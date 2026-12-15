@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GO_TO_LIMIT, SEARCH_ROW, entryKeys, goToRows, goToStatus, keepHighlight, pastedKeyTarget, whereOnBoard, wholeKey } from './goTo';
+import { GO_TO_LIMIT, SEARCH_ROW, entryKeys, goToRows, goToStatus, issueTabPath, keepHighlight, pastedKeyTarget, searchTabPath, whereOnBoard, wholeKey } from './goTo';
 import type { IssueCard, Status } from '../types';
 
 /* Spread onto rather than written whole, so a new field on IssueCard is one
@@ -386,5 +386,39 @@ describe('pastedKeyTarget', () => {
     expect(pastedKeyTarget('455', false, board)).toBeNull();
     expect(pastedKeyTarget('HA-455 x', false, board)).toBeNull();
     expect(pastedKeyTarget('', false, board)).toBeNull();
+  });
+});
+
+describe('issueTabPath', () => {
+  it('is the issue page when the tab has no scope', () => {
+    expect(issueTabPath('HA-455', [])).toBe('/issues/HA-455');
+  });
+
+  it('carries one scoped project in the address', () => {
+    expect(issueTabPath('HA-455', ['AER'])).toBe('/issues/HA-455?scope=AER');
+  });
+
+  it('keeps the commas of a scope of two', () => {
+    expect(issueTabPath('HA-455', ['AER', 'FIL'])).toBe('/issues/HA-455?scope=AER,FIL');
+  });
+});
+
+describe('searchTabPath', () => {
+  it('is the Search page for the text, with no scope', () => {
+    expect(searchTabPath('dash', [])).toBe('/search?q=dash');
+  });
+
+  it('adds the scope after the text', () => {
+    expect(searchTabPath('dash', ['AER'])).toBe('/search?q=dash&scope=AER');
+    expect(searchTabPath('dash', ['AER', 'FIL'])).toBe('/search?q=dash&scope=AER,FIL');
+  });
+
+  it('encodes text that needs it and trims it', () => {
+    expect(searchTabPath('  a&b c ', ['AER'])).toBe('/search?q=a%26b+c&scope=AER');
+  });
+
+  it('is null for blank text, as the Search row is', () => {
+    expect(searchTabPath('', ['AER'])).toBeNull();
+    expect(searchTabPath('   ', [])).toBeNull();
   });
 });

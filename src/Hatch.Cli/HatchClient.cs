@@ -210,7 +210,16 @@ public sealed partial class HatchClient : IDisposable
         TimeProvider? clock = null, Action<string>? onWaiting = null)
     {
         _owned = handler is null;
-        _http = new HttpClient(handler ?? new HttpClientHandler(), disposeHandler: _owned)
+        // Asks for brotli and gzip and reads both, so a runner downloads about a
+        // tenth of the bytes for the same answers. Only the handler built here: one
+        // a test passes in is left as given. The trimmed single-file binary
+        // decompresses both with the framework's own streams, no package.
+        _http = new HttpClient(
+            handler ?? new HttpClientHandler
+            {
+                AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Brotli,
+            },
+            disposeHandler: _owned)
         {
             BaseAddress = new Uri(settings.Base + "/"),
             Timeout = TimeSpan.FromMinutes(2),

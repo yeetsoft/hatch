@@ -36,6 +36,21 @@
   --mono-label: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
+/* Aliases the shared editor's own CSS (MarkdownEditor.css) reaches for, so it
+   follows Peck's own colours rather than @hatch/ui's tokens, which this page
+   never loads. A second block, not folded into the one above: tokens.test.ts
+   reads the first `:root` alone, and day and night must stay equal to light
+   and dark. These resolve at `:root`, so they follow dark the same way. */
+:root {
+  --line: var(--rule);
+  --line-strong: var(--strong-rule);
+  --primary-bg: var(--accent-wash);
+  --primary-ink: var(--accent-text);
+  --warn: var(--accent-text);
+  --warn-bg: var(--accent-wash);
+  --warn-ink: var(--accent-text);
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #14120f;
@@ -698,6 +713,64 @@ body {
   color: var(--accent-text);
   border-color: transparent;
 }
+
+/* The tickets a session's purpose and notes name: a chip for each, a link to the ticket where the reader may see it. */
+.peck-session-tickets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-chip--link {
+  display: inline-flex;
+  align-items: center;
+  /* The space after the key is dropped at the edge of a flex item: the gap says it. */
+  gap: 0.3em;
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  color: var(--accent-text);
+  text-decoration: none;
+}
+
+.peck-chip--link:hover {
+  background: var(--accent-wash);
+}
+
+.peck-chip--link:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+/* A key in a drawn note that names one of the session's tickets. */
+.peck-ticket-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Ticket, under a note box or a purpose line: 44 pixels tall, with the line that says a key did not fit beside it. */
+.peck-ticket-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.375rem;
+}
+
+.peck-clocked-in-actions .peck-ticket-button,
+.peck-ticket-button,
+.peck-attach-button {
+  min-height: 2.75rem;
+  min-width: 4.5rem;
+}
+
+.peck-ticket-said {
+  font-size: 0.875rem;
+}
+
 
 /* A ticket a todo is tied to, on the todo's page: bordered like the chip, and
    as plain. The key is a link, never smaller than 44px to the touch. */
@@ -1931,6 +2004,13 @@ a.peck-ticket-card-key {
 
 .peck-markdown pre {
   overflow-x: auto;
+}
+
+/* The same mono stack the shared editor draws its own text in (HA-3284,
+   criterion 10), so a saved note's code reads in the typeface it was typed in. */
+.peck-markdown code,
+.peck-markdown pre {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 .peck-markdown img {
@@ -4412,4 +4492,1144 @@ a.peck-ticket-card-key {
   .peck-report-times {
     grid-column: 1 / -1;
   }
+}
+
+/* While the person is clocked in, on every screen: a bar at the top in the page's own flow, held there as the page
+   scrolls. It sits above every screen's fixed bottom bar, never over one. Drawn once, outside the routes. */
+.peck-clocked-in,
+.peck-session-ended {
+  position: sticky;
+  top: 0;
+  z-index: 9;
+  padding: 0.625rem 1rem;
+  background: var(--accent-wash);
+  color: var(--ink);
+  border-bottom: 2px solid var(--accent);
+}
+
+.peck-session-ended {
+  background: var(--card);
+}
+
+.peck-clocked-in-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.peck-clocked-in-line:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-clocked-in-words,
+.peck-session-ended-title,
+.peck-session-ended-length {
+  margin: 0;
+}
+
+.peck-clocked-in-title,
+.peck-session-ended-title {
+  color: var(--accent-text);
+  font-weight: 800;
+}
+
+.peck-clocked-in-since {
+  color: var(--muted);
+}
+
+.peck-clocked-in-elapsed {
+  flex: none;
+  margin: 0;
+  font-weight: 700;
+}
+
+.peck-clocked-in-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.peck-clocked-in-actions .peck-button {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+}
+
+.peck-clocked-in-form {
+  margin-top: 0.5rem;
+}
+
+.peck-clocked-in-form p {
+  margin: 0 0 0.5rem;
+}
+
+.peck-clocked-in-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 700;
+}
+
+.peck-clocked-in-form input {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  font: inherit;
+}
+
+.peck-clocked-in-sentence,
+.peck-clock-in-sentence {
+  margin: 0.5rem 0 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+/* Clock in: where the person is not clocked in. In a list's masthead it sits under the counts, small, on the orange. */
+.peck-clock-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.peck-clock-in--masthead {
+  margin-top: 0.5rem;
+}
+
+.peck-clock-in--masthead .peck-clock-in-button {
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+.peck-clock-in--masthead .peck-clock-in-sentence {
+  color: var(--ink);
+}
+
+.peck-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.peck-card .peck-card-actions .peck-button {
+  margin-top: 0;
+}
+
+/* The note form, /peck/note: a labelled box, Save, and under them the session's notes oldest first. Every control is at
+   least 44px. The colours are the page's own, so the dark look follows. */
+.peck-note-masthead {
+  display: block;
+}
+
+.peck-note-masthead-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: -0.5rem;
+}
+
+.peck-masthead.peck-note-masthead h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: clamp(2rem, 7vw, 3rem);
+}
+
+.peck-note-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+
+.peck-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.peck-note-form label {
+  font-weight: 800;
+}
+
+.peck-note-box {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 7rem;
+  padding: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  font: inherit;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.peck-note-box:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.peck-note-box[readonly] {
+  opacity: 0.75;
+}
+
+/* The shared editor (HA-3284), dressed as the plain box it replaces on a
+   computer. MarkdownEditor.css reaches for tokens this page never loads
+   (`--r-ctl`, `--mono`, `--t-body`, `--lh-body`), so every property it sets is
+   restated here, in Peck's own. The mono stack is system fonts, not
+   `--mono-label`'s IBM Plex Mono: a webfont still loading would measure
+   differently than it paints, which Monaco would lay its lines out against. */
+.peck-note-box.hatch-md-editor {
+  padding: 0;
+  min-height: 0;
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  background: var(--card);
+  font-size: 1rem;
+  line-height: 1.4;
+  --md-inset: 12px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+.peck-note-box.hatch-md-editor:hover:not(:focus-within) {
+  border-color: var(--ink);
+}
+
+.peck-note-box.hatch-md-editor:focus-within {
+  border-color: var(--ink);
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.peck-note-box--readonly {
+  opacity: 0.75;
+}
+
+/* The plain box (a touch screen, or until the editor has arrived): unchanged,
+   since `font: inherit` is what it already drew. */
+.peck-note-box.hatch-description-editor {
+  font: inherit;
+}
+
+.peck-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.peck-note-actions .peck-button {
+  min-height: 2.75rem;
+  min-width: 6rem;
+}
+
+.peck-note-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+/* A file dropped on a note box (HA-3252). The overlay shows only while a file is dragged over the box, and
+   `pointer-events: none` keeps it from stealing the drop it announces. */
+/* `width: 100%`, since a note box in Add a session sits in a column whose items hug their content. */
+.peck-dropzone {
+  position: relative;
+  width: 100%;
+}
+
+.peck-dropzone__overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.peck-attach-said {
+  font-size: 0.875rem;
+}
+
+.peck-note-sentence,
+.peck-note-reading {
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.peck-note-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.peck-note-notes > p {
+  margin: 0;
+}
+
+.peck-note-notes .peck-button {
+  min-height: 2.75rem;
+}
+
+.peck-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+}
+
+.peck-note-time {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.peck-note-text {
+  min-width: 0;
+}
+
+.peck-note-text p {
+  margin: 0 0 0.5rem;
+}
+
+.peck-note-text ul,
+.peck-note-text ol {
+  margin: 0 0 0.5rem;
+}
+
+.peck-note-text a {
+  color: var(--accent-text);
+}
+
+.peck-note-text table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* A todo made or finished during a session, among its notes: bold word, the title as a link, then the time above. */
+.peck-todo-line-text {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.peck-todo-line-word {
+  font-weight: 800;
+}
+
+.peck-todo-line-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+
+.peck-todo-line-unseen {
+  color: var(--muted);
+}
+
+.peck-note-none p {
+  margin: 0 0 0.75rem;
+}
+
+/* At a computer's width the bar is one row: the words at the left, the buttons at the right. */
+@media (min-width: 40rem) {
+  .peck-clocked-in:not(:has(form)) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .peck-clocked-in:not(:has(form)) .peck-clocked-in-line {
+    flex: 0 1 auto;
+    gap: 1.5rem;
+  }
+
+  .peck-clocked-in:not(:has(form)) .peck-clocked-in-actions {
+    margin-top: 0;
+  }
+
+  .peck-clocked-in:not(:has(form)) .peck-clocked-in-sentence {
+    flex-basis: 100%;
+  }
+
+  .peck-clocked-in:not(:has(form)) {
+    flex-wrap: wrap;
+  }
+}
+
+/* Focus fills the screen with `min-height: 100dvh`, so a bar above it would push the page down by its own height and
+   leave a scroll that was never there. Where one is drawn the page is a column instead, and Focus takes what is left.
+   Only Focus: every other screen is as tall as what it holds. */
+#root:has(> .peck-focus):has(> :is(.peck-clocked-in, .peck-session-ended)) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+#root:has(> .peck-focus):has(> :is(.peck-clocked-in, .peck-session-ended)) > .peck-focus {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+@media print {
+  .peck-clocked-in,
+  .peck-session-ended {
+    display: none;
+  }
+}
+
+/* The links under a list's name: Report and Time, side by side. The pair takes the negative margins Report had alone. */
+.peck-list-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 0 1.25rem;
+  margin-block: -0.375rem -0.625rem;
+}
+
+.peck-list-links .peck-list-report {
+  align-self: auto;
+  margin-block: 0;
+}
+
+/* The Time page, /peck/time: the month in the masthead with its two steps, then the sessions by day. Every control is
+   at least 44px. Only the page's own colours, so the dark look follows. */
+.peck-time-masthead {
+  display: block;
+}
+
+.peck-time-masthead-inner {
+  max-width: 44rem;
+  margin: 0 auto;
+}
+
+.peck-time-masthead-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: -0.5rem;
+}
+
+.peck-masthead.peck-time-masthead h1 {
+  margin: 0.25rem 0 0.25rem;
+  font-size: clamp(2rem, 7vw, 3rem);
+}
+
+.peck-time-total {
+  margin: 0 0 0.5rem;
+  font-weight: 700;
+}
+
+.peck-time-month {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.peck-time-step {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.875rem;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.peck-time-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.peck-time-step:focus-visible,
+.peck-time-fold:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* The month's steps and the page's switch, side by side, wrapping on a narrow phone. */
+.peck-time-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.peck-time-view {
+  margin-bottom: 0;
+}
+
+/* The calendar is the wider view: its page and its masthead's column widen together, so the two share a left edge. */
+.peck-time-page.peck-time--calendar,
+.peck-time-masthead.peck-time--calendar .peck-time-masthead-inner {
+  max-width: 64rem;
+}
+
+/* Round hours: a radio and its name, each row a thumb tall, as the focus look's choices are. */
+.peck-rounding {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+}
+
+.peck-rounding legend {
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.25rem;
+}
+
+.peck-rounding:disabled,
+.peck-rounding[disabled] {
+  opacity: 0.6;
+}
+
+.peck-rounding-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.peck-rounding:disabled .peck-rounding-choice {
+  cursor: default;
+}
+
+.peck-rounding-choice input {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.peck-rounding-choice input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-rounding-sentence {
+  width: 100%;
+  margin: 0.25rem 0 0;
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+/* Download CSV: a quiet button a thumb tall and the sentence beside it, wrapping under it on a narrow phone. */
+.peck-month-csv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.5rem;
+}
+
+.peck-month-csv-button {
+  min-height: 2.75rem;
+}
+
+.peck-month-csv-button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-month-csv-sentence {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.peck-month-csv-sentence[role='alert'] {
+  flex-basis: 100%;
+  font-weight: 800;
+  /* The masthead is the accent in light, so the accent's own text colour would vanish on it. */
+  color: var(--ink);
+}
+
+.peck-time-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+
+.peck-time-page .peck-button {
+  min-height: 2.75rem;
+}
+
+.peck-time-waiting {
+  margin: 0;
+  font-weight: 800;
+}
+
+.peck-time-empty p {
+  margin: 0;
+  font-weight: 800;
+}
+
+.peck-time-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.peck-time-sessions,
+.peck-time-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-time-session {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+}
+
+.peck-time-session--running {
+  border-color: var(--accent-text);
+}
+
+.peck-time-line,
+.peck-time-purpose {
+  margin: 0;
+}
+
+.peck-time-line {
+  font-weight: 800;
+}
+
+.peck-time-running {
+  color: var(--accent-text);
+}
+
+.peck-time-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--muted);
+}
+
+.peck-time-note .peck-note-text p {
+  margin: 0 0 0.5rem;
+}
+
+.peck-time-note .peck-note-text a {
+  color: var(--accent-text);
+}
+
+.peck-time-note .peck-note-text table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* A session's time line on the Time page opens the session. The whole line is the link, a thumb tall. */
+.peck-time-open {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.peck-time-open:hover {
+  text-decoration: underline;
+}
+
+.peck-time-open:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* A long note shows its first lines only, until Show more. */
+.peck-time-note-text--folded {
+  max-height: 9rem;
+  overflow: hidden;
+}
+
+.peck-time-fold {
+  align-self: flex-start;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  background: transparent;
+  color: var(--accent-text);
+  border: 0;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* A session's page, /peck/time/{id}: its fields, its notes and the delete. Every control is at least 44px; only the
+   page's own colours, so the dark look follows. */
+.peck-session-form,
+.peck-session-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.peck-session-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.peck-session-field > label,
+.peck-session-field > .peck-label,
+.peck-note-edit > label {
+  font-weight: 800;
+}
+
+.peck-session-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.75rem;
+  font: inherit;
+}
+
+.peck-session-input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.peck-session-input[readonly] {
+  opacity: 0.75;
+}
+
+.peck-session-fixed,
+.peck-session-confirm p,
+.peck-note-confirm p {
+  margin: 0;
+}
+
+.peck-session-sentence,
+.peck-note-sentence {
+  margin: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.peck-session-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0;
+}
+
+.peck-session-facts dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.peck-session-facts dd {
+  min-height: 1.5rem;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.peck-session-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.peck-session-notes > p {
+  margin: 0;
+}
+
+.peck-session-notes .peck-note-list {
+  align-self: stretch;
+}
+
+.peck-session-heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.peck-session-notes .peck-button,
+.peck-session-delete,
+.peck-session-confirm .peck-button,
+.peck-note-confirm .peck-button,
+.peck-note .peck-note-actions .peck-button {
+  min-height: 2.75rem;
+}
+
+.peck-session-delete {
+  align-self: flex-start;
+}
+
+.peck-note-edit,
+.peck-note-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The form that adds a session after the fact, /peck/time/new: Start, End and Hours on one row where the phone is
+   wide enough, one under another where it is not. Every control is at least 44px. */
+.peck-add-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.peck-add-times label,
+.peck-add-note > label {
+  font-weight: 800;
+}
+
+.peck-add-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.peck-add-note-list {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-add-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.peck-add-note .peck-session-input,
+.peck-add-note .peck-note-box {
+  align-self: stretch;
+}
+
+.peck-add-note-hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.peck-add-notes .peck-button,
+.peck-add-note .peck-button,
+.peck-session-form .peck-note-actions .peck-button {
+  min-height: 2.75rem;
+}
+
+/* The Time page's masthead: Clock in and Add a session side by side, wrapping on a narrow phone. */
+.peck-time-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 0.75rem;
+}
+
+.peck-time-actions .peck-clock-in--masthead {
+  margin-top: 0;
+}
+
+.peck-time-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  text-decoration: none;
+}
+
+.peck-time-empty .peck-time-add {
+  margin-top: 0.5rem;
+}
+
+/* The Time page's calendar: the month as seven columns, Monday first. A day is a cell and the grid's one focus stop.
+   Only the page's own colours, so the dark look follows. Nothing is told by colour alone: today is a word and a
+   thick outline wide, a filled number narrow; a running session is a word and a dashed border; a pressed day is
+   aria-selected and a thick outline; a day outside the month is empty as well as faint. */
+.peck-cal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.peck-cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.peck-cal-heading {
+  padding: 0.25rem;
+  color: var(--muted);
+  font-family: var(--heading);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.peck-cal-day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: 7rem;
+  padding: 0.375rem;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.5rem;
+}
+
+.peck-cal-day--outside {
+  background: transparent;
+  border-color: var(--muted);
+  border-style: dotted;
+  opacity: 0.45;
+}
+
+.peck-cal-day--today {
+  outline: 4px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.peck-cal-day:focus-visible {
+  outline: 4px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+.peck-cal-number {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin: 0;
+  font-family: var(--heading);
+  font-weight: 800;
+}
+
+.peck-cal-today {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.peck-cal-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-cal-session,
+.peck-cal-more,
+.peck-cal-add {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.125rem 0.25rem;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 0.375rem;
+  font-family: var(--heading);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+/* A running session: dashed as well as the word Running. */
+.peck-cal-session--running {
+  border-style: dashed;
+  border-color: var(--accent-text);
+}
+
+.peck-cal-session--running strong {
+  color: var(--accent-text);
+}
+
+.peck-cal-more,
+.peck-cal-add {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.peck-cal-add {
+  margin-top: auto;
+  color: var(--accent-text);
+}
+
+.peck-cal-session:hover,
+.peck-cal-more:hover,
+.peck-cal-add:hover {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.peck-cal-session:focus-visible,
+.peck-cal-more:focus-visible,
+.peck-cal-add:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-cal-total {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-align: end;
+}
+
+/* A phone: seven thumb-tall cells showing the day, its count and its hours. The day is the control. */
+.peck-cal--narrow .peck-cal-day {
+  align-items: center;
+  gap: 0;
+  min-height: 2.75rem;
+  padding: 0.25rem 0;
+  border-width: 1px;
+  cursor: pointer;
+}
+
+.peck-cal--narrow .peck-cal-day--today {
+  outline: 0;
+}
+
+.peck-cal--narrow .peck-cal-row {
+  gap: 0.125rem;
+}
+
+.peck-cal--narrow .peck-cal-number span {
+  min-width: 1.5rem;
+  border-radius: 999px;
+  text-align: center;
+}
+
+/* Today, narrow: the number in a filled circle, a shape as well as a colour. */
+.peck-cal--narrow .peck-cal-number--today span {
+  background: var(--ink);
+  color: var(--card);
+}
+
+.peck-cal--narrow .peck-cal-count,
+.peck-cal--narrow .peck-cal-total {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.peck-cal--narrow .peck-cal-count {
+  font-weight: 700;
+}
+
+.peck-cal--narrow .peck-cal-day[aria-selected='true'] {
+  outline: 3px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.peck-cal-key {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.peck-cal-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.peck-cal-panel .peck-time-day-head,
+.peck-cal-panel-empty {
+  margin: 0;
+}
+
+.peck-cal-panel-empty {
+  font-weight: 800;
+}
+
+/* The line the card after Clock out keeps once a purpose is saved. */
+.peck-session-ended-purpose {
+  margin: 0.5rem 0 0;
+  font-weight: 700;
 }

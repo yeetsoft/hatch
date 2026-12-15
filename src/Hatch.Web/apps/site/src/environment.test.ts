@@ -13,12 +13,14 @@ type Site = Awaited<ReturnType<typeof buildSite>>
 
 /* Every root-relative src=/href= under the given base, except the links
    into docs/ - a /docs/#x ref names a page and a fragment, not a file, and
-   links.test.ts checks those. */
+   links.test.ts checks those - and into demo/, which buildSite() does not
+   write (demoPrivacy.test.ts builds it). */
 const assetsOf = (html: string, base: string): string[] =>
   [...html.matchAll(/(?:src|href)="(\/[^"]*)"/g)]
     .map(([, path]) => path)
     .filter((path) => path !== base)
     .filter((path) => !path.slice(base.length).startsWith('docs/'))
+    .filter((path) => !path.slice(base.length).startsWith('demo/'))
 
 /* Every src=/href= value in the page, relative references included - unlike
    assetsOf, which only sees root-relative ones. Used to prove 404.html, served

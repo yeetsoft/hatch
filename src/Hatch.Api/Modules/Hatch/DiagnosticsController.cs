@@ -1,0 +1,104 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// Where a running Hatch spends its time (HA-3215), and what it is short of
+/// (HA-3216), read from the process that answers. It runs no statement, and
+/// nothing from the settings, a connection string or a person goes in the
+/// answer.
+/// </summary>
+[ApiController]
+[Route("api/diagnostics")]
+[RequireRole(PersonRole.Admin, AcceptKey = true)]
+public class DiagnosticsController(RequestTable table, ProcessPressure pressure) : ControllerBase
+{
+    /// <summary>
+    /// Every route this process has served since it started, the largest total
+    /// time first. With more than one process the answer is for the one that
+    /// gave it, which <c>startedAt</c> and <c>machine</c> name.
+    /// </summary>
+    /// <param name="top">The most rows to answer; one or more. Omit for all of them.</param>
+    [HttpGet("requests")]
+    public IActionResult GetRequests([FromQuery] int? top = null)
+    {
+        if (top is < 1) return BadRequest(new { error = "top must be 1 or more" });
+
+        return Ok(new
+        {
+            startedAt = table.StartedAt,
+            machine = RequestTable.Machine,
+            rows = table.Snapshot(top).Select(r => new
+            {
+                method = r.Method,
+                route = r.Route,
+                count = r.Count,
+                totalMs = r.TotalMs,
+                maxMs = r.MaxMs,
+                p50Ms = r.P50Ms,
+                p95Ms = r.P95Ms,
+                statements = r.Statements,
+                bytes = r.Bytes,
+                errors5xx = r.Errors5xx,
+                scans = r.Scans,
+                loads = r.Loads,
+            }),
+        });
+    }
+
+    /// <summary>
+    /// Whether this process is short of CPU, memory, threads or database
+    /// connections. Limits are the control group's, on Linux under control
+    /// groups v2, and null elsewhere; a pool's counts are null until it has
+    /// been opened, and a pool with no connection string is null.
+    /// </summary>
+    [HttpGet("process")]
+    public IActionResult GetProcess()
+    {
+        var r = pressure.Read();
+
+        return Ok(new
+        {
+            machine = RequestTable.Machine,
+            process = new
+            {
+                startedAt = r.Process.StartedAt,
+                cpuSeconds = r.Process.CpuSeconds,
+                processors = r.Process.Processors,
+            },
+            limits = new
+            {
+                cpuLimit = r.Limits.CpuLimit,
+                periods = r.Limits.Periods,
+                periodsThrottled = r.Limits.PeriodsThrottled,
+                throttledSeconds = r.Limits.ThrottledSeconds,
+                memoryLimitBytes = r.Limits.MemoryLimitBytes,
+                memoryBytes = r.Limits.MemoryBytes,
+            },
+            gc = new
+            {
+                heapBytes = r.Gc.HeapBytes,
+                pausedSeconds = r.Gc.PausedSeconds,
+                pausedShare = r.Gc.PausedShare,
+                fullCollections = r.Gc.FullCollections,
+                server = r.Gc.Server,
+            },
+            threadPool = new
+            {
+                threads = r.ThreadPool.Threads,
+                queued = r.ThreadPool.Queued,
+            },
+            pools = new
+            {
+                hatch = Pool(r.Hatch),
+                quartz = Pool(r.Quartz),
+            },
+            answered503 = r.Answered503,
+        });
+    }
+
+    private static object? Pool(PoolFigures? pool) =>
+        pool is null ? null : new { size = pool.Size, inUse = pool.InUse, idle = pool.Idle };
+}

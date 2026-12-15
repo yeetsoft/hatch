@@ -1,5 +1,6 @@
 /// <reference types="node" />
 import { build } from 'vite'
+import { spawnSync } from 'node:child_process'
 import { readFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -37,4 +38,29 @@ export async function buildSite(
     for (const key of Object.keys(process.env)) delete process.env[key]
     Object.assign(process.env, savedEnv)
   }
+}
+
+const demoScript = resolve(__dirname, '../../scripts/build-demo.mjs')
+
+/**
+ * `buildSite`, then the demo built into `<dir>/demo` the way `npm run build` does.
+ * Kept apart from `buildSite` so the suites that need no demo do not wait for it.
+ * `env` reaches the demo's build as well as the site's.
+ */
+export async function buildSiteWithDemo(
+  env?: Record<string, string | undefined>,
+): ReturnType<typeof buildSite> {
+  const site = await buildSite(env)
+  const childEnv: Record<string, string | undefined> = { ...process.env }
+  for (const key of ENV_KEYS_TO_CLEAR) delete childEnv[key]
+  for (const [key, value] of Object.entries(env ?? {})) {
+    if (value === undefined) delete childEnv[key]
+    else childEnv[key] = value
+  }
+  const run = spawnSync(process.execPath, [demoScript, join(site.dir, 'demo')], {
+    env: childEnv as NodeJS.ProcessEnv,
+    encoding: 'utf8',
+  })
+  if (run.status !== 0) throw new Error(`the demo build failed (${run.status}):\n${run.stdout}\n${run.stderr}`)
+  return site
 }

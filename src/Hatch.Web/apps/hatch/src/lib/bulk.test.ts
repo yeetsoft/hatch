@@ -2,22 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_FORM,
   KEEP,
-  NO_FILTERS,
   PICK,
   buildBulkEdit,
-  bulkSearch,
   isEmptyForm,
   movedOutOfScope,
   parentMode,
   parentModeValue,
   summarize,
 } from './bulk';
-import type { BulkForm, Filters } from './bulk';
+import type { BulkForm } from './bulk';
 
 const form = (over: Partial<BulkForm> = {}): BulkForm => ({ ...EMPTY_FORM, ...over });
-const filters = (over: Partial<Filters> = {}): Filters => ({ ...NO_FILTERS, ...over });
 const KEYS = ['AER-1', 'AER-2'];
-const SCOPE = [1, 2];
 
 describe('buildBulkEdit', () => {
   it('sends nothing when nothing was chosen', () => {
@@ -95,6 +91,37 @@ describe('buildBulkEdit', () => {
     const request = buildBulkEdit(KEYS, form({ projectId: KEEP, statusId: 3 }))!;
     expect('projectId' in request).toBe(false);
     expect('moveDescendants' in request).toBe(false);
+  });
+});
+
+describe('the priority, pre-approval and human work edits', () => {
+  it('leaves all three off the body when they are left alone', () => {
+    const request = buildBulkEdit(KEYS, form({ statusId: 3 }))!;
+    expect('priority' in request).toBe(false);
+    expect('preApproval' in request).toBe(false);
+    expect('humanWork' in request).toBe(false);
+    expect(JSON.stringify(request)).not.toContain(KEEP);
+  });
+
+  it('is not empty for any one of them alone, and sends only that one', () => {
+    expect(buildBulkEdit(KEYS, form({ priority: 'expedited' }))).toEqual({ keys: KEYS, priority: 'expedited' });
+    expect(buildBulkEdit(KEYS, form({ preApproval: 'express' }))).toEqual({ keys: KEYS, preApproval: 'express' });
+    expect(buildBulkEdit(KEYS, form({ humanWork: 'human' }))).toEqual({ keys: KEYS, humanWork: 'human' });
+    expect(isEmptyForm(form({ priority: 'paused' }))).toBe(false);
+    expect(isEmptyForm(form({ preApproval: 'none' }))).toBe(false);
+    expect(isEmptyForm(form({ humanWork: 'agent' }))).toBe(false);
+  });
+
+  it('sends inherit by name, never as the empty string', () => {
+    const request = buildBulkEdit(KEYS, form({ priority: 'inherit', preApproval: 'inherit', humanWork: 'inherit' }))!;
+    expect(request).toEqual({ keys: KEYS, priority: 'inherit', preApproval: 'inherit', humanWork: 'inherit' });
+    expect(Object.values(request)).not.toContain('');
+  });
+
+  it('carries all three and a column in one request', () => {
+    expect(
+      buildBulkEdit(KEYS, form({ statusId: 3, priority: 'low', preApproval: 'preapproved', humanWork: 'agent' })),
+    ).toEqual({ keys: KEYS, statusId: 3, priority: 'low', preApproval: 'preapproved', humanWork: 'agent' });
   });
 });
 
@@ -193,55 +220,5 @@ describe('movedOutOfScope', () => {
 
   it('names nothing when everything is in scope', () => {
     expect(movedOutOfScope([{ from: 'AER-2', to: 'FIL-3' }], () => true)).toEqual([]);
-  });
-});
-
-describe('bulkSearch', () => {
-  it('searches every project in the scope when none is chosen', () => {
-    expect(bulkSearch(filters(), SCOPE).projectId).toEqual([1, 2]);
-  });
-
-  it('leaves the project out of the request when unscoped and none is chosen', () => {
-    expect(bulkSearch(filters(), []).projectId).toBeNull();
-  });
-
-  it('narrows to the chosen project when it is in the scope', () => {
-    expect(bulkSearch(filters({ projectId: 2 }), SCOPE).projectId).toEqual([2]);
-  });
-
-  it('ignores a chosen project the scope has since left behind', () => {
-    expect(bulkSearch(filters({ projectId: 3 }), SCOPE).projectId).toEqual([1, 2]);
-  });
-
-  it('lets any chosen project through when unscoped', () => {
-    expect(bulkSearch(filters({ projectId: 3 }), []).projectId).toEqual([3]);
-  });
-
-  it('keeps "no parent at all" apart from "any parent"', () => {
-    expect(bulkSearch(filters({ parentKey: '' }), SCOPE).parentKey).toBe('');
-    expect(bulkSearch(filters({ parentKey: KEEP }), SCOPE).parentKey).toBeNull();
-    expect(bulkSearch(filters({ parentKey: 'AER-9' }), SCOPE).parentKey).toBe('AER-9');
-  });
-
-  it('reads a half-chosen parent filter as "any parent"', () => {
-    expect(bulkSearch(filters({ parentKey: PICK }), SCOPE).parentKey).toBeNull();
-  });
-
-  it('trims the text and drops it when nothing is left', () => {
-    expect(bulkSearch(filters({ text: '  needle ' }), SCOPE).text).toBe('needle');
-    expect(bulkSearch(filters({ text: '' }), SCOPE).text).toBeNull();
-    expect(bulkSearch(filters({ text: '   ' }), SCOPE).text).toBeNull();
-  });
-
-  it('sends type, column and ancestor only when set', () => {
-    const empty = bulkSearch(filters(), SCOPE);
-    expect(empty.type).toBeNull();
-    expect(empty.statusId).toBeNull();
-    expect(empty.ancestorKey).toBeNull();
-
-    const set = bulkSearch(filters({ type: 'bug', statusId: 3, ancestorKey: 'AER-1' }), SCOPE);
-    expect(set.type).toBe('bug');
-    expect(set.statusId).toBe(3);
-    expect(set.ancestorKey).toBe('AER-1');
   });
 });

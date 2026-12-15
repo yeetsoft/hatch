@@ -25,6 +25,8 @@ import {
   removeChatAppToken,
   getActivity,
   getAllRunners,
+  getRunnerByName,
+  getRunners,
   getAttachments,
   getAuthMe,
   getActivityReport,
@@ -51,6 +53,9 @@ import {
   revokeRunner,
   searchIssues,
   getIssueQuestions,
+  getKnownFailures,
+  recordKnownFailure,
+  retireKnownFailure,
   overturnQuestion,
   promoteQuestion,
   setQuestionLevel,
@@ -223,13 +228,31 @@ describe('runners page calls', () => {
     return fetchMock;
   };
 
-  it('getAllRunners GETs /api/runners with no live flag', async () => {
+  it('getAllRunners GETs /api/runners without ended sessions and with no live flag', async () => {
     const rows = [{ name: 'Gone' }] as Runner[];
     const fetchMock = answering(rows);
 
     await expect(getAllRunners()).resolves.toEqual(rows);
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/runners', expect.objectContaining({}));
+    expect(fetchMock).toHaveBeenCalledWith('/api/runners?ended=false', expect.objectContaining({}));
+  });
+
+  it('getRunnerByName GETs one runner whole, its name escaped', async () => {
+    const row = { name: 'Quill Two' } as Runner;
+    const fetchMock = answering(row);
+
+    await expect(getRunnerByName('Quill Two')).resolves.toEqual(row);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/runners/Quill%20Two', expect.objectContaining({}));
+  });
+
+  it('getRunners GETs the live runners without ended sessions', async () => {
+    const rows = [{ name: 'Live' }] as Runner[];
+    const fetchMock = answering(rows);
+
+    await expect(getRunners()).resolves.toEqual(rows);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/runners?live=true&ended=false', expect.objectContaining({}));
   });
 
   it('suggestRunnerName GETs suggest-name and reads the bare string', async () => {
@@ -945,6 +968,18 @@ describe('getQueue', () => {
     expect(urls[0]).not.toContain('takers');
     expect(urls[1]).toContain('takers=true');
   });
+
+  it('asks for no descriptions only where told to', async () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getQueue();
+    await getQueue(null, true, false);
+
+    const urls = fetchMock.mock.calls.map((call) => String((call as unknown[])[0]));
+    expect(urls[0]).not.toContain('descriptions');
+    expect(urls[1]).toContain('descriptions=false');
+  });
 });
 
 describe('overturnQuestion', () => {
@@ -1204,5 +1239,57 @@ describe("everybody's Slack links", () => {
     vi.stubGlobal('fetch', fetchMock);
     await deleteChatLink(9);
     expect(fetchMock).toHaveBeenCalledWith('/api/chat/links/9', expect.objectContaining({ method: 'DELETE' }));
+  });
+});
+
+describe('known failures', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stub = () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('reads the active ones by default and the retired filter when asked', async () => {
+    const fetchMock = stub();
+
+    await getKnownFailures(4);
+    await getKnownFailures(4, 'all');
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/projects/4/known-failures?retired=false', expect.anything());
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/projects/4/known-failures?retired=all', expect.anything());
+  });
+
+  it('POSTs a record with its four fields', async () => {
+    const fetchMock = stub();
+    const input = { name: 'Suite.Slow', summary: 'Times out.', where: null, evidence: 'Run 12' };
+
+    await recordKnownFailure(4, input);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/projects/4/known-failures',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify(input) }),
+    );
+  });
+
+  it('POSTs a retirement with its note, or with none', async () => {
+    const fetchMock = stub();
+
+    await retireKnownFailure(4, 9, 'Fixed upstream.');
+    await retireKnownFailure(4, 9, null);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/projects/4/known-failures/9/retire',
+      expect.objectContaining({ method: 'POST', body: '{"note":"Fixed upstream."}' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/projects/4/known-failures/9/retire',
+      expect.objectContaining({ method: 'POST', body: '{"note":null}' }),
+    );
   });
 });

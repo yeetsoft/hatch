@@ -333,6 +333,10 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
    increment, so the bars are the account's and not the last session's. It is
    asked while the loop naps between passes too, however long `--interval` is,
    and each answer is beaten at once, so an idle runner's reading stays fresh.
+   A reading that finds the session or weekly window already full, with a
+   reset still ahead, starts the usage-limit wait below before a claim is
+   even tried - a per-model weekly window at 100% still only narrows that
+   model, the same as ever.
 2. **Heartbeat and stop conditions.** The heartbeat says this runner is here
    and reads back what **Agents → Runners** would like it to do: paused, stopping, a
    different scope, different bounds. Anything the board changed is printed
@@ -352,6 +356,13 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
    checkout inherits the pause until it ends.
 5. **Usage-limit wait.** A runner whose account ran out of usage takes
    nothing until it resets, obeying every bound and Ctrl-C meanwhile.
+   However the wait ends - its reset time passing, the usage probe reading
+   room, or the backstop - the runner runs one cheap check session before it
+   claims anything. A check refused for usage starts the wait again from the
+   reset it names, and releases or comments on nothing. A check that passes
+   lets the next pass claim. The session and weekly windows are judged
+   separately: a weekly limit is not ended by a session window with room.
+   A person's order runs without a check.
    A runner whose last two runs never started their agent waits the same
    way - five minutes, then fifteen, then sixty - and claims again only after
    a cheap session starts and answers ([Stalls](#stalls)).
@@ -429,8 +440,9 @@ signing in again, carrying the sentence it was recognised from.
 
 Each of those machine faults is named on the release. A signed-out agent
 (`agent-signed-out`), an agent that never started (`agent-not-starting`), a
-ticket let go because this runner cannot sign commits (`signing`) and a pull
-request this increment left written and waiting (`forge`) each send their kind,
+ticket let go because this runner cannot sign commits (`signing`), a pull
+request this increment left written and waiting (`forge`) and a pinned .NET SDK
+that would not install before the session (`install`) each send their kind,
 and what the tool said, with the release. The board writes both on the ticket's
 `claim_released` event and links the runner's open failure of that kind to the
 ticket. The issue page's History draws that release as its own line, `build-box
@@ -464,11 +476,13 @@ limit is, though: the runner stopped the session on purpose, which says
 nothing about whether the increment itself was going well.
 
 Running out of usage commits and pushes whatever the session left onto the
-issue's own branch, and the runner writes one comment: that it ran out, when
-it expects to resume, and the agent's resume command for that session (`claude --resume <id>`,
+issue's own branch, and writes nothing on the ticket: no comment, no question.
+The runner gives the ticket back as `usage-limited` with the session's id, and
+the work log row carries that id. The terminal prints when the runner expects
+to resume and the agent's resume command for that session (`claude --resume <id>`,
 `codex exec resume <id>`, `grok -r <id>`, or `codex exec resume --oss
---local-provider ollama <id>`). No
-question is asked, and nothing blocks the next dispatch — the loop itself
+--local-provider ollama <id>`). A session that ran out of usage after it moved
+or filed something is still given back as `worked`. Nothing blocks the next dispatch — the loop itself
 stops taking tickets until the account resets, obeying every bound
 meanwhile, and waiting out a limit still fetches its own checkout's trunk
 every ten minutes, restarting as a newer build the same way a claimed pass

@@ -1,10 +1,11 @@
 /**
- * Where this bundle is mounted, as far as the browser is concerned: the
- * origin's root (HA-2248). React Router's `basename` has to agree with
- * whatever the address bar is showing, and now there is only one shape to
- * agree with.
+ * Where this bundle is mounted, as far as the browser is concerned. A real
+ * build is served from the origin's root (HA-2248), so this is `/`. The static
+ * demo is built with a `base` such as `/hatch/demo/` and is served from there;
+ * React Router's `basename` has to agree with it, without the trailing slash
+ * the build's base carries.
  */
-export const APP_BASENAME = '/';
+export const APP_BASENAME = import.meta.env.BASE_URL.replace(/\/+$/, '') || '/';
 
 export function routerBasename(_pathname: string): string {
   return APP_BASENAME;
@@ -23,7 +24,8 @@ export function routerBasename(_pathname: string): string {
  * conditional on it, falling back to a routed <Link> instead.
  */
 export function hrefWithin(basename: string, path: string): string {
-  return basename === '/' ? path : `${basename}${path}`;
+  const base = basename.replace(/\/+$/, '');
+  return base === '' ? path : `${base}${path}`;
 }
 
 /** The same, against whatever address this document was actually served at. */

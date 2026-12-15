@@ -13,7 +13,7 @@ import type { ShownListsState } from './lib/useShownLists';
  * stretch (a boolean, true unless a test says it has not); the phone's lists are
  * `useShownLists`, stood in for below.
  */
-let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState; running?: MeetingState; looked?: boolean } = {
+let controlled: { me: PeckMe; marker: Marker; stranger?: Stranger | null; shown?: ShownListsState; running?: MeetingState; looked?: boolean; clockedIn?: boolean } = {
   me: { kind: 'loading' },
   marker: 'none',
 };
@@ -38,6 +38,12 @@ vi.mock('./lib/useStranger', () => ({ useStranger: () => controlled.stranger ?? 
 // The avatar's button is its own test too, for the same reason.
 vi.mock('./components/AvatarButton', () => ({ AvatarButton: ({ name }: { name: string }) => `the avatar of ${name}` }));
 
+// The bar and the card are their own tests, and read the phone's own session. Stood in for by a line a test turns on,
+// since the routes' own answers are read whole elsewhere in this file.
+vi.mock('./components/ClockedInBar', () => ({ ClockedInBar: () => (controlled.clockedIn ? 'the clocked-in bar|' : '') }));
+vi.mock('./components/SessionEndedCard', () => ({ SessionEndedCard: () => '' }));
+vi.mock('./components/ClockInButton', () => ({ ClockInButton: () => 'the clock in button' }));
+
 // The new list button holds its own state, which the stand-in for `useState` would answer for.
 vi.mock('./components/NewListButton', () => ({ NewListButton: () => 'the new list button' }));
 
@@ -50,12 +56,19 @@ vi.mock('./components/TodoPage', () => ({ TodoPage: ({ list, todoRef }: { list: 
 
 // Meeting mode is HA-3006's own, read the same way.
 vi.mock('./components/MeetingScreen', () => ({ MeetingScreen: ({ listKey }: { listKey: string }) => `the meeting screen for ${listKey}` }));
+// The meeting's review and the report are their own, read the same way.
+vi.mock('./components/MeetingReview', () => ({ MeetingReview: ({ listKey }: { listKey: string }) => `the meeting review for ${listKey}` }));
+vi.mock('./components/ReportScreen', () => ({ ReportScreen: ({ listKey }: { listKey: string }) => `the report for ${listKey}` }));
 // Sort is HA-3027's own, read the same way.
 vi.mock('./components/SortScreen', () => ({ SortScreen: ({ listKey }: { listKey: string }) => `the sort screen for ${listKey}` }));
 // Focus is HA-3034's own, read the same way.
 vi.mock('./components/FocusScreen', () => ({
   FocusScreen: ({ list, todoRef }: { list: string; todoRef?: string }) => `the focus screen for ${list}${todoRef === undefined ? '' : `/${todoRef}`}`,
 }));
+// The note form is its own test, read the same way.
+vi.mock('./components/NoteScreen', () => ({ NoteScreen: () => 'the note form' }));
+// The Time page is its own test, read the same way.
+vi.mock('./components/TimeScreen', () => ({ TimeScreen: () => 'the time page' }));
 vi.mock('./lib/useRoute', async () => {
   const { routeOf } = await import('./lib/route');
   return { useRoute: () => routeOf(location.pathname) };
@@ -139,6 +152,15 @@ describe('<App>', () => {
     expect(html).toContain('You&#x27;re not in a list yet.');
     expect(html).toContain('the new list button');
     expect(html).toContain('the avatar of Mary');
+  });
+
+  it('offers Time to a person in no list, beside Clock in', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists: [], last: undefined } };
+
+    const html = markup();
+
+    expect(html).toContain('the clock in button');
+    expect(html).toMatch(/<a class="peck-button peck-button--quiet" href="\/peck\/time">Time<\/a>/);
   });
 
   it('does not say the person is in no list before the phone has looked', () => {
@@ -419,5 +441,122 @@ describe('<App> on a focus route', () => {
 
     expect(html).toContain('the stranger block');
     expect(html).not.toContain('the focus screen');
+  });
+});
+
+describe('<App> on the note route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the note form for /peck/note, whatever `me` is', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/note';
+
+    expect(markup()).toBe('the note form');
+  });
+
+  it('keeps the plain signed-out page once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/note';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the note form');
+  });
+
+  it('keeps the stranger block', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/note';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the note form');
+  });
+});
+
+describe('<App> on the time route', () => {
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it('draws the Time page for /peck/time, whatever `me` is', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none' };
+    location.pathname = '/peck/time';
+
+    expect(markup()).toBe('the time page');
+  });
+
+  it('keeps the plain signed-out page once the marker is set', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'owed' };
+    location.pathname = '/peck/time';
+
+    const html = markup();
+
+    expect(html).toContain('Signed out');
+    expect(html).not.toContain('the time page');
+  });
+
+  it('keeps the stranger block', () => {
+    const stranger: Stranger = { owner: { kind: 'person', name: 'Mary' }, now: { kind: 'person', name: 'Susan' }, unsent: 2 };
+    controlled = { me: { kind: 'named', name: 'Susan' }, marker: 'none', stranger };
+    location.pathname = '/peck/time';
+
+    const html = markup();
+
+    expect(html).toContain('the stranger block');
+    expect(html).not.toContain('the time page');
+  });
+});
+
+describe('<App> with the person clocked in', () => {
+  const held = (key: string) => ({ key, full: { name: key } }) as unknown as ShownList;
+  const lists = [held('A'), held('B')];
+  const running = (list: string): MeetingState => ({ ready: true, meeting: { list, name: 'Weekly', startedAt: 0, people: [], asking: null, notes: [] } });
+  const bar = 'the clocked-in bar|';
+
+  afterEach(() => {
+    location.pathname = '/peck/';
+  });
+
+  it.each([
+    ['a list', '/peck/lists/FERN', 'the list screen for FERN'],
+    ['a todo’s page', '/peck/lists/FERN/todos/TODO-3', 'the todo page for FERN/TODO-3'],
+    ['Sort', '/peck/lists/FERN/sort', 'the sort screen for FERN'],
+    ['the report', '/peck/lists/FERN/report', 'the report for FERN'],
+    ['Focus', '/peck/lists/FERN/focus', 'the focus screen for FERN'],
+    ['the note form', '/peck/note', 'the note form'],
+    ['the meeting’s review', '/peck/lists/FERN/meeting/review', 'the meeting review for FERN'],
+    ['meeting mode', '/peck/lists/FERN/meeting', 'the meeting screen for FERN'],
+  ])('draws the bar over %s', (_name, path, screen) => {
+    controlled = { me: { kind: 'error' }, marker: 'none', clockedIn: true };
+    location.pathname = path;
+
+    expect(markup()).toBe(`${bar}${screen}`);
+  });
+
+  it('draws the bar over the meeting that `/peck/` opens', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none', shown: { ready: true, lists, last: 'B' }, running: running('A'), clockedIn: true };
+
+    expect(markup()).toBe(`${bar}the meeting screen for A`);
+  });
+
+  it('draws the bar over the list `/peck/` opens', () => {
+    controlled = { me: { kind: 'error' }, marker: 'none', shown: { ready: true, lists, last: 'B' }, clockedIn: true };
+
+    expect(markup()).toBe(`${bar}the list screen for B`);
+  });
+
+  it('draws the bar over the screen of a person in no list, with Clock in beside New list', () => {
+    controlled = { me: { kind: 'named', name: 'Mary' }, marker: 'none', shown: { ready: true, lists: [], last: undefined }, clockedIn: true };
+
+    const html = markup();
+
+    expect(html.startsWith(bar)).toBe(true);
+    expect(html).toContain('the new list button');
+    expect(html).toContain('the clock in button');
   });
 });

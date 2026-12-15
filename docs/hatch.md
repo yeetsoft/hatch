@@ -28,6 +28,8 @@ the next heading of the same level and stop.
     project the caller cannot see leaving the data layer, and what is let
     through on purpose?
   - [Logo](#logo) - How is a project's logo stored and its type decided?
+  - [Known failure](#known-failure) - What is a recorded pre-existing failure,
+    and how is one re-confirmed or retired?
   - [Repository](#repository) - How does a project bind its git remotes?
   - [Status](#status) - What is a board column, and which flags make it
     behave?
@@ -864,6 +866,7 @@ read these four for a repository only a list binds. No route can bind one:
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
   `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
+  `ProjectKnownFailures`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -1094,6 +1097,31 @@ and the `DELETE`, checked again in the action.
 stable `/api/projects/{id}/logo?v={ticks}` URL and still see a new
 upload the moment it lands — the same role `PersonDto.PhotoUpdatedAt` plays for
 a person's photo. Deleting a project takes its logo with it.
+
+### Known failure
+
+`EfHatchProjectKnownFailure` — a check that fails on a project's trunk and is
+not the fault of a change, recorded so the next session need not rediscover it.
+Table `ProjectKnownFailures`: `Id`, `ProjectId` (FK, cascade, project-scoped like
+the report note), `Name` (one line, 200), `Summary` (plain text, 1,000), `Where`
+(optional, 100), `Evidence` (500), `ConfirmedBy` and `ConfirmedAt` (the name as
+text, so it reads after the key is gone), and `RetiredBy`, `RetiredAt` and
+`RetiredNote` (300), all null while the record is active. `RetiredAt` is what
+makes a record active or not; the index is on `(ProjectId, RetiredAt)`.
+
+Routes are under `/projects/{id}/known-failures` (`ProjectKnownFailuresController`)
+and **a key may write all three** — a session is who finds these, unlike the
+report note, which is a person's. Recording a name that matches an active record
+ignoring case **re-confirms** it: summary, where and evidence are replaced and
+`ConfirmedBy` and `ConfirmedAt` stamped, with a `200`; otherwise a new row and a
+`201`. A retired name recorded again makes a new row, so the history stays.
+Records are never deleted; retiring stamps the three Retired fields, and
+retiring a retired record is a `200` that changes nothing.
+
+`WorkDto.KnownFailures` carries the issue's project's active records, newest
+confirmed first and at most 25, on every work item including a hop. It is null,
+not an empty list, where there are none. `BoardVersion` ignores the table: the
+review answer does not read it.
 
 ### Repository
 
@@ -1399,19 +1427,22 @@ whoever has it, beside the assignee, set and cleared by `TodoGiving`),
 `TitleLevel` is an integer column on the issue, one of three
 (`TitleLevels` in `Hatch.Contracts`): `tidy` (0, the default), `rewrite` (1)
 and `locked` (2). Tidy is zero so every issue filed before the column existed,
-and every issue any path files, reads `tidy`. It is the issue's **own and never
-inherited**: a child under a locked parent reads `tidy`, so the read carries one
-field, `titleLevel` on `IssueDto`, where the local-model level carries three.
+and every filing that names no level, reads `tidy`. It is the issue's **own and
+never inherited**: a child under a locked parent reads `tidy`, so the read carries
+one field, `titleLevel` on `IssueDto`, where the local-model level carries three.
 `titleLevel` is optional on the wire - absent means the board sent none, which is
-how a runner newer than its board tells; this board always sends it. Written only
-through its own route, `PUT /issues/{key}/title-level`
+how a runner newer than its board tells; this board always sends it. A person
+sets it through its own route, `PUT /issues/{key}/title-level`
 (`IssueTitleLevelController.PutIssueTitleLevel`), `{ level }` one of the three
-names - a person's call, never a key's, the same reach as Local model
-(`IssueLocalModelController`): any person who may edit the issue may set it, and a
-key is `403` before the issue is looked up. An unknown name is `400`, naming the
-three. Sending the level the issue already holds writes nothing, adds no event
+names, or by naming it at filing, `POST /issues`' `TitleLevel` - a person's call
+either way, never a key's, the same reach as Local model
+(`IssueLocalModelController`): any person who may edit or file the issue may set it,
+and a key is `403` before the issue is looked up or the project is found. An
+unknown name is `400`, naming the three, the same sentence either route gives.
+Sending the level the issue already holds writes nothing, adds no event
 and leaves `UpdatedAt` where it was; a change writes `title_level_changed` with
-`{ from, to }`, each one of the three names, and sets `UpdatedAt`. **Only `locked` is kept to, and only by the API**: `PatchIssue` calls
+`{ from, to }`, each one of the three names, and sets `UpdatedAt` - a level named
+at filing is born with the issue in the one save, with no such event. **Only `locked` is kept to, and only by the API**: `PatchIssue` calls
 `TitleRefusal` after the load and before anything is staged, and a key that sends a
 different title (trimmed, a blank one ignored - the comparison `StageEditAsync` makes)
 to a locked issue is `403`, "this issue's title is locked - changing it is a person's
@@ -1873,6 +1904,14 @@ the issue page and on the board's peek that opens onto every level in a band,
 the issue's own level marked, and a press sets exactly that one — the same
 shape the status picker offers for a column, pressed rather than dragged.
 
+**Many issues at once is `POST /api/issues/bulk` with `priority`**, the same
+names as the single route, `inherit` taking the issue's own level off and
+`""` refused with the single route's sentence. A key naming it is refused
+`403` before any issue is looked up. Each issue whose own level differs gets
+one `priority_changed` event with the same `{ from, to }`, records the caller
+as `PrioritySetBy` (cleared at `inherit`), and an issue already holding it is
+listed under `unchanged`.
+
 Two things it deliberately is not.
 
 **It is a sort key, not a gate — for the level an issue sets on itself.** Every
@@ -2064,6 +2103,19 @@ up. It follows that there is no `hatch` verb that sets it — the CLI
 authenticates with a key, so the terminal shows the level (`show`, `board`,
 `next`, `queue`) and sets it nowhere.
 
+**Many issues at once is `POST /api/issues/bulk` with `preApproval`**, `inherit`,
+`none`, `express` or `preapproved`, `""` refused `400` in the single route's
+sentence. A key naming it gets `403` before any issue is looked up, and that
+refusal is in the action, since `IssuesController` accepts a key on every route.
+Each issue is asked the single route's own gate: `preapproved`, or lowering from
+it, needs an owner or approver of the issue's project; any other change needs
+whoever may move work into the send-back column. Where the same edit also moves
+the issue to another project, the gate is asked of the project it moves into.
+A refused issue is listed under `failures` with the single route's sentence and
+the rest of the batch goes through; an issue already holding the level is
+`unchanged`. Each change writes one `pre_approval_changed` event and records the
+caller as `PreApprovalSetBy`, cleared at `inherit`.
+
 Setting a board up so a pre-approved epic runs this way end to end, with
 nobody pressing anything but the one drag [the hop](#the-hop) cannot make
 for it, is [its own walkthrough](#a-night-mode-board).
@@ -2206,6 +2258,12 @@ economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
 so a person moving their own card is never refused by it.
+
+**Many issues at once is `POST /api/issues/bulk` with `humanWork`**, one of
+`human`, `agent` or `inherit` and nothing else - `""` is `400` in the single
+route's sentence. A key naming it gets `403` before any issue is looked up.
+Each issue whose own value differs gets one `human_work_changed` event with the
+same `{ from, to }`; one already holding it is listed under `unchanged`.
 
 #### Omitted runners
 
@@ -3370,9 +3428,9 @@ caps how many such resumes a ticket gets in a row before it holds for a
 person instead — see `letGo`, below.
 
 **A release may say how the increment ended.** `DELETE …/claim?token=…` takes
-an optional `outcome`, `dropped`, `worked`, `preempted`, `recused`, `unservable`, `abandoned` or `unstarted` — absent
+an optional `outcome`, `dropped`, `worked`, `preempted`, `recused`, `unservable`, `abandoned`, `unstarted` or `usage-limited` — absent
 is accepted exactly as it always has been, which covers the pick's own
-release, a restart, and an older CLI, and a value that is none of the seven is
+release, a restart, and an older CLI, and a value that is none of the eight is
 `400`. It is read only where a token is given: the operator's tokenless
 clobber names no increment to have an outcome. The `claim_released` event
 carries it, and it is what `letGo` counts (see [Comment, question and
@@ -3383,7 +3441,7 @@ what it pushed lands as its own comment, not as a dropped increment.
 `recused` is skipped the other way: it *stops* the count exactly as `worked`
 does, because the session's own `hatch recuse` is the decision, and the
 omission — not the let-go count — is what folds the ticket; a recusal never
-raises the let-go fold on its own. `unservable` means the runner's model could not be spawned; it is skipped over exactly like `preempted` (neither counted nor resetting the let-go count), because the increment neither stalled nor did work. `abandoned` means the loop that ran the increment died - a crash, a closed window - and the next loop in that checkout ended the session it left and released the claim for it (see *A loop that died* under [What a runner does, in order](#what-a-runner-does-in-order)); it is skipped over exactly like `unservable`, because no increment chose to end there. `unstarted` means the session's agent never started on this runner - it printed nothing before the process ended - so the ticket was never touched; it is skipped over exactly like `unservable`, neither counted nor stopped at, because there was no increment to let go.
+raises the let-go fold on its own. `unservable` means the runner's model could not be spawned; it is skipped over exactly like `preempted` (neither counted nor resetting the let-go count), because the increment neither stalled nor did work. `abandoned` means the loop that ran the increment died - a crash, a closed window - and the next loop in that checkout ended the session it left and released the claim for it (see *A loop that died* under [What a runner does, in order](#what-a-runner-does-in-order)); it is skipped over exactly like `unservable`, because no increment chose to end there. `unstarted` means the session's agent never started on this runner - it printed nothing before the process ended - so the ticket was never touched; it is skipped over exactly like `unservable`, neither counted nor stopped at, because there was no increment to let go. `usage-limited` means the runner's account ran out of usage, so the session could not do the work; it is skipped over exactly like `unstarted`, neither counted nor stopped at, and it does not count toward the three-in-a-row pause.
 
 **A `dropped` release whose claim spent nothing carries a mark the board added.**
 "Spent nothing" is one rule, in `SpentNothing`, and the stall route asks it too
@@ -3420,7 +3478,12 @@ names a work-log row of this issue and an outcome was given, that row's
 event, and the payload gains `sessionId` beside `outcome` and `reason`, present
 only then. A `sessionId` naming no row, or given with no outcome, stamps
 nothing and is never refused for it: the row the CLI posts before it releases
-is what the stamp looks for, and a mismatch is not a failure.
+is what the stamp looks for, and a mismatch is not a failure. Naming no
+session at all, with an outcome still given, stamps that one row instead
+when exactly one of the issue's work-log rows posted since the claim was
+taken has no outcome yet — a runner too old to send its own session id is
+still read, as long as there is only one row to read it from; none, or more
+than one, leaves every row untouched, same as before.
 
 **A release may also name the runner failure the increment ended on**, with
 `failure` (a kind from `RunnerFailureKinds.All`) and `failureWhy` (what the tool
@@ -4231,13 +4294,17 @@ or work-log match decides whether an issue is found, not where it sorts.
 Ties: closed ahead of open, then newest-closed, then newest-created. Without
 `q` — or with one that reduces to no terms, where `SearchQuery.ToTsQuery`
 returns null — the list is newest first by closed, or created where open, so
-a column's issues come most-recently-closed first.
+a column's issues come most-recently-closed first. An HQL query ranks the same
+way when it holds a `~` clause that is not under a `not`: `ts_rank` of the
+issue's own vector against the words of every such clause, joined by "or", and
+newest first otherwise.
 
 **`matched` on a hit** lists which of `title`, `previous-title`,
 `description`, `specification`, `comment`, `work-log` found it, in that order. A hit also
 carries `previousTitles`, the issue's own previous titles newest first,
 whether or not `previous-title` is among what matched - empty on an issue
-never retitled.
+never retitled. For an HQL query the flags read the words of its non-negated
+`~` clauses, and are all false where it has none.
 
 **Event payloads are deliberately not indexed**: they are superseded copies
 of text already indexed elsewhere, and indexing the JSON wholesale would
@@ -4248,6 +4315,93 @@ the one exception, each held once, outside the payload, in
 
 **Done issues are in the result by default**; `statusId` narrows to one
 column, and none of the board's done-horizon folding applies.
+
+**`mode` says how `q` is read: `auto`, `text` or `hql`.** `mode=hql` reads `q` as a query, not as words; `mode=text` reads it as words. HQL, the Hatch Query
+Language, is clauses of `field operator value` joined by `and`, `or`, `not`
+and brackets, with `not` binding tightest and `or` loosest. It lives in
+[`Hql/`](../src/Hatch.Api/Modules/Hatch/Hql): `HqlSyntax` (a hand-written
+lexer and a [Superpower](https://github.com/datalust/superpower) grammar,
+which know no field names, and the limits: 1,000 characters, 50 clauses, 100
+values in a list, 32 deep), `HqlFields` (the one list of fields: `key`,
+`project`, `type`, `status` or `column`, `parent`, `under`, `assignee`, the five dates
+`created`, `updated`, `closed`, `ready` and `due`, and `text`, `title`, `creator`,
+`priority`, each with the operators it takes, how it reads a value, and its "is one of"
+condition, a date's also `Compare`, its `<` `<=` `>` `>=` condition; one
+reader, `DateAsync`, serves all five - a bare date is that whole day in UTC,
+an instant or `-12h`, `-7d`, `-2w` is exact, and `today` and the time before
+now read against the route's own `TimeProvider`, which `HqlReading` carries; `Empty`
+is a factory that reads, since `assignee is empty` depends on who is live) and
+`HqlCheck` (which reads each clause's values against the database and joins the
+conditions into one `Expression<Func<EfHatchIssue, bool>>`). The route puts
+that condition on `db.Issues` beside the other filters, with the query filters
+on, and a query with no `~` clause never asks a search vector. **`auto` (the
+default, and what a blank `mode` means) decides which**, in `HqlAuto`, a function
+of `q` and the list of fields with no database in it: `q` is a query when
+`HqlSyntax.Parse` reads it and every field a clause names is one `HqlFields.Find`
+knows, and words otherwise. A name that is not a field falls back to words
+(`e = mc2`); a bad value or an operator a field does not take does not, and is
+refused as `mode=hql` refuses it (`type = epik`). The answer's `readAs` is `hql`
+or `text`, null for a blank `q`, and `hqlHint` is the refusal sentence where
+`auto` read words although `q` opens like a query (a word then `=`, `!=`, `<`,
+`<=`, `>`, `>=`, `~` or `!~`; or a field then `in`, `not in`, `is empty` or
+`is not empty`) - the parse's own sentence if it had one, else
+`HqlCheck.ShapeOf` for the first clause whose field or operator is wrong, so it
+names a bad shape where `mode=hql` would name an earlier bad value. A `q` over
+1,000 characters is words under `auto`, not refused. **`text` and
+`title` read words, and `SearchQuery.ToTsQuery` reads them,** as the search box
+does, so the same words find the same issues. `text ~` is the id set plain
+search builds, `SearchMatches.Ids` - the issue, comment and work-log indexes
+joined, each table keeping its own query filter - and `title ~` matches
+`TitleVector`, so each `~` clause narrows through an index and nothing judges
+every issue (HA-3220). `!~` is the negation of the same condition. The words
+of every `~` clause not under a `not` are joined by "or" (`SearchQuery.AnyOf`)
+into the one tsquery the route ranks and marks `matched` by. **A clause is true or false,
+never unknown:** `!=`, `not in` and `is not empty` are the negation of a
+condition written never to be null, so `parent != AER-1` lists an issue with no
+parent too. Only listed fields reach the database; nothing reads a row's
+columns by name, and every value reaches Postgres as a parameter. A query that
+cannot be read is a `400` with one sentence opening `column N:`; a project or
+issue beyond the reader gets the sentence a missing one does. **People:**
+`HqlReading` reads `IActorDirectory.LiveAsync` and `MeAsync` once per request,
+however many clauses name people, so who is live is the directory's rule and no
+second one. `assignee` matches every live person and key of a name, and holds
+what the card shows: a person first, then a key, so `assignee is empty` is the
+negation of "held by any live actor" and takes in an assignee who is gone. A
+todo held by a key counts only where the key still reaches its list
+(`ListAgents.ReachingAsync`), as `IssueProjection.AssigneesOfAsync` reads it.
+`me` is `MeAsync`, in `assignee` as an actor that must be live and in `creator`
+as its name.
+**`priority` is
+the first field with `<` `<=` `>` `>=`**, so a field may carry an `Order`
+reader beside `Read`: it takes the six levels, `paused` to `emergency`, in that
+order, and reads them off `PriorityTree.Effective` - the level the card shows,
+not a second rule in SQL. The route loads that tree once, for the clause and
+the cards both; the tree reads every project, so the clause lists ids the
+reader may not see, and the condition on `db.Issues` with its query filters on
+is what keeps them out. `inherit` is refused (a setting, not a level), as is
+`is empty`.
+
+**A query may end in its own `order by`, which then orders the hits itself.**
+Lexed as one token (`order` plus whitespace plus `by`, any case) so `order` and
+`by` alone stay ordinary words; the grammar reads it as one to three
+`field [asc|desc]` items split by commas, `asc` where neither is written, with
+a direction that is neither refused after the parse so the sentence is ours.
+`HqlParsed.Order` carries the fields read, or is empty; `Tree` is null for a
+query that is `order by` alone. The fields that sort are their own list,
+[`HqlSorts`](../src/Hatch.Api/Modules/Hatch/Hql/HqlSorts.cs) - `key`,
+`created`, `updated`, `closed`, `ready`, `due` and `status` (`column` too) -
+separate from `HqlFields` because `created`, `updated`, `closed`, `ready` and
+`due` are not filter fields yet. `status` sorts on `EfHatchStatus.SortOrder`,
+never the column's id or name; a nullable date sorts an "is empty" key
+ascending first, so an empty `ClosedAt`, `ReadyAt` or `DueAt` sorts last
+whichever way the field itself reads. `HqlCheck` checks the named fields
+against `HqlSorts` after the tree, so a refusal of either stays left to right.
+The route applies the chain in place of both its existing ones - the rank
+chain and the newest-first chain - when a query names an order, then always
+`ThenByDescending(CreatedAt).ThenByDescending(Id)`, so a page never repeats or
+skips a hit; `text ~`, `title ~` and `matched` still read as before, since
+`order by` only changes what the hits are sorted by. See
+[HQL](../src/Hatch.Web/apps/hatch/docs/hql.md).
 
 ### Dream
 
@@ -5204,7 +5358,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read but each with `load` and `claimedInbound` too, `null` only where no column is flagged (see [WIP](#wip)) — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
 | `/board/health` | GET | The board's health in one read for a program: 24 bars over a `window` of `2h`, `4h`, `8h` (default), `12h` or `24h` - moves right by the board, a runner and a person, the bands waiting, in flight and done, and what waits on a person, whose last bar is the attention control's own count, a lane for each runner the caller may see (`runners`), each bar's four `ages` counts against its column's normal, and the issues in flight now (`inFlightIssues`). `project` (repeatable), which the lanes ignore. Open to a key. `400` for another window or an unknown `project` - see [the board health read](#the-board-health-read) |
 | `/issues` | GET, POST | GET filters on `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`, `text`, `filedFromKey` (`""` finds the issues filed from nothing), ANDed, all optional; POST takes `filedFromKey` |
-| `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
+| `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
 | `/issues/{key}` | GET, PATCH, DELETE | PATCH writes one event per changed field; `""` clears a parent, a date or the pull request URL; `wipOverride` — see [WIP](#wip) — moves a full section or a full epic anyway, `409` (`WipRefusalDto`, carrying the epic's own numbers when it is the epic's limit) otherwise, `403` from a key; `projectId` with `moveDescendants` moves it to another project — see [Moving between projects](#moving-between-projects) — re-keying it and (by default) everything below it, and keeping its parent unless `parentKey` names another or `""`; `400` on an unknown project, `403` from a key, `409` naming any issue in the moving set holding a live claim, or a one-PR story's tasks that the move would leave in another project |
 | `/issues/{key}/move` | POST | `{ statusId, afterKey?, beforeKey?, fromStatusId?, wipOverride? }` — the server computes the rank. A card no longer in `fromStatusId` is a 409 and nothing is written; a move into a full [WIP](#wip) section or past [an epic's own limit](#an-epics-own-limit) is the same (`409` carrying the epic's own numbers when it is the epic's), unless `wipOverride` is set (person only - `403` from a key). **A key is refused with `409` while the issue's live claim is a [check](#check)'s** — *"<KEY>'s live claim is a check's - a session judges here, it does not move the ticket"* — before anything else is read, a reorder inside one column included; a person's move is not |
 | `/issues/{key}/comments` | GET, POST | POST carries the kind (a note, `question`, `answer`, `message`, `repeat`, `draft` or — though only the apply has a reason to — `verdict`), the `answersId`, and a question's options; every comment carries `deliveredAt` and `deliveredTo` |
@@ -5242,7 +5396,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/waiting-pull-request` | PUT, DELETE | Keeps one [waiting pull request](#a-pull-request-waiting-to-be-opened) on an issue. **PUT** is open to a key: `{ title, body?, branch, sha, remote?, why }`, trimmed, answering the `IssueDto`; the caller's name is kept as its runner. Refused, in a sentence, with `400` for a blank title, branch, sha or why, a title over 256 characters, a why over 500 or a body over the forge's limit, `409` once a pull request url is recorded, and `404` on an unknown key. A second write replaces the first; one that changes nothing writes no event and does not move `UpdatedAt`. **DELETE** is a person's alone (a key gets `403`), answers `204`, and answers `204` with no event where nothing waits. The column is not checked. Each real change adds a `waiting_pull_request_changed` event |
 | `/issues/{key}/landing` | PUT | Keeps what a repository holds for an issue's branch — see [landing](#landing). `{ remote, sha, trunk?, containedBy?, runner? }`; answers with what it now holds. Refused, in a sentence, for a remote that does not canonicalise, an empty or non-hex sha, and `containedBy` given without a `trunk`; `404` on an unknown key. The column is not checked. A write that repeats the stored sha and `containedBy` writes no event |
 | `/questions` | GET | Every open question in the house |
-| `/search` | GET | `q`, `projectId`, `type`, `statusId`, `createdFrom`, `createdTo`, `closedFrom`, `closedTo`, `limit` (50, max 200), `offset`, all optional and ANDed — see [Search](#search). Done issues are included by default; `statusId` narrows to one column |
+| `/search` | GET | `q`, `projectId`, `type`, `statusId`, `createdFrom`, `createdTo`, `closedFrom`, `closedTo`, `limit` (50, max 200), `offset`, `mode` (`auto`, the default, `text` or `hql`: how `q` is read, as words or as a query, see [Search](#search)), all optional and ANDed — see [Search](#search). Done issues are included by default; `statusId` narrows to one column |
 | `/plan`, `/plan/{key}` | GET | See [the level above the board](#the-level-above-the-board) |
 | `/work/next` | GET | See [the dispatcher](#the-dispatcher). `?heldToken=` names a [claim](#claim) of one's own, so it is not folded past as somebody else's. `?remote=` (repeatable), `?standing=` and `?clones=` declare what the runner has; absent is undeclared and folds nothing. `?tag=` (repeatable) declares which [runner tags](#project) it advertises; absent is advertising none, and a tag that breaks `RunnerTags`'s own rule is a `400` naming it. `?dangerous=false` declares that it refuses dangerous work, folding an issue [flagged dangerous](#the-dispatcher); absent or `true` folds nothing. `?model=` (repeatable) and `?agent=` declare which models and which agent the runner offers, folding a move whose model it cannot spawn — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?has=` (repeatable, `id` or `id@version`) declares the development dependencies the runner has, folding a move that runs the issue's code whose project's bound repositories declare a dependency none of these satisfies, or whose `.hatch/dependencies.json` is invalid — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?mine=true` narrows the pass to the caller's own tickets — see [one more, on `next` alone](#one-more-on-next-alone); `400` when the calling key belongs to nobody. `?runner=<name>` names the caller's own runner, so a ticket that runner let go of last is folded for it while another live runner could take it — see [what a pass skipped](#what-a-pass-skipped); absent folds nothing. The same `?runner=` also folds a ticket that runner is [omitted](#omitted-runners) from, its own or an ancestor's — see [the dispatcher](#the-dispatcher) — and a clear row left for a runner marked [preferred](#runners-on-the-board) that is free to take it. Carries `letGo`, the count of this issue's trailing dropped releases — `0` on a client too old to read it. Also carries `nextBriefLimit`, the next row's brief limit — see the paragraph below `WorkDto.FailStatusName`'s for what it is and when it is null |
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |
@@ -5309,6 +5463,13 @@ moves every key through that same staged path a single `PATCH` does, with one
 difference worth saying plainly: when the batch names both an issue and one of
 its own descendants, the descendant is carried by the ancestor's move and
 reported `unchanged` rather than moved a second time.
+
+`priority`, `preApproval` and `humanWork` are the three fields that are not the
+patch's: each is a name, `inherit` is the clear, and `""` is a `400` rather than
+one. They are a person's call, so a key naming any of them gets a `403` before
+any issue is looked up. A person's edit writes each issue's own setting, with the
+single route's event, and asks pre-approval its own gate per issue — a failing
+one is a per-key failure, the rest go through.
 
 ## The battery
 
@@ -6539,7 +6700,7 @@ that way for a while.
 
 One runner claiming one ticket again and again with the ticket not moving
 (HA-2499). `LetGo.Count` skips several release outcomes (`unservable`,
-`abandoned`, `unstarted`, none, and a drop marked `SpentNothing`), so a runner
+`abandoned`, `unstarted`, `usage-limited`, none, and a drop marked `SpentNothing`), so a runner
 can take one ticket many times and no counter on the board moves; this check
 counts `claim_taken` events instead, whatever outcome the release carried
 (`RepeatClaimsCheck.cs`). Its subject is the issue's key and its project the
@@ -9092,6 +9253,26 @@ runner live: only its own beats do - see [Runners on the
 board](#runners-on-the-board) for what moves a runner's last-seen time and what
 does not.
 
+**What a tick reads, and who shares it.** A running loop's merge train reads
+`GET /api/work/review` on every tick (5 seconds by default) and its poll reads it
+once a minute, so an install with several loops asks the same question many times
+a minute. The route keeps one answer per caller scope and declared checkout set
+(`ReviewShare`) and hands it to the next caller who asks the same thing. An
+answer is used only while **all** of this holds: the *board version* is still
+the one read before the answer was built (a counter in the API process, moved
+after every commit that wrote a table the answer reads - `BoardVersion.Inputs`
+- and by nothing else, so a row moved into merges, or a build that passes, is
+seen at the next tick); the clock has not reached the earliest moment a
+judgement in the answer changes by itself (a build's `SettleWindow` or
+`ForgeCatchUpWindow` running out); and `Hatch:ReviewShareSeconds` (5 by default)
+have not passed since it was built. A caller that asks while the answer is being
+built waits for it, and a caller whose builder was cancelled builds its own.
+`Hatch:ReviewShareSeconds` at `0` turns sharing off and the route reads the
+database on every call. The counter and the share live in the process, so the
+install is one replica; with more, a write made through another replica is seen
+when the setting's seconds run out. A new table must be classified as an input
+or not in `BoardVersion`; a test fails until it is.
+
 **One train per project.** `Dispatch.Train` (`Dispatch.cs:370-396`) groups a
 project's merges-column rows by `ProjectId` (`.GroupBy(i => i.ProjectId)`,
 `:377`) and returns one `TrainSlot` (`Position`, `IsHead`, `HeadKey` — the
@@ -10835,8 +11016,12 @@ run and says why. A second loop that finds the default workspace's lock held
 says so (`this run will not clone`), drops the workspace's clones from what it
 serves, serves its own checkouts, and is not refused; a workspace somebody
 named is refused, naming the pid and the checkout and `hatch config --here
---workspace <dir>`. `--workspace off`, `HATCH_WORKSPACE=off` or `hatch config
---workspace off` turns it off outright for a runner that must never clone.
+--workspace <dir>`. A workspace somebody named is refused where it contains
+or sits inside a checkout that is not one of its clones (one at
+`<workspace>/<host>/<owner>/<repo>`, or deeper, is a clone), so a session the
+loop starts in a clone under it runs every `hatch` command. `--workspace off`,
+`HATCH_WORKSPACE=off` or `hatch config --workspace off` turns it off outright
+for a runner that must never clone.
 
 What says "one loop" is a directory under `TMPDIR`, holding the pid of the run
 that took it: a `LoopLock` per served checkout, taken in order at startup,
@@ -11422,8 +11607,8 @@ the issue's branch (cut first if the tree was still on the trunk) and pushed to
 the one push that commits the session's uncommitted work first, because a session
 that cannot say whether it is finished never gets to say whether it is fit to
 publish either. `Leave` then runs exactly as above and
-finds a clean tree, and the ticket gets the usage-limit comment described below
-instead of the ordinary tidy-up note.
+finds a clean tree. The ticket gets no comment for a usage limit, neither the
+ordinary tidy-up note nor any other: the release names `usage-limited` instead.
 
 #### Checking the branches in review
 
@@ -11825,14 +12010,14 @@ zone (falls back to the runner's own zone rather than giving up), and a reset na
 all, read against the runner's own zone rather than falling to the one-hour-away
 treatment. A time with no date is the next occurrence of that clock time after
 the session ended, in the named zone; a limit the session named but whose time
-could not be parsed at all is treated as an hour away, and both the terminal and
-the ticket say so. No stall comment is written and no question is opened — the
+could not be parsed at all is treated as an hour away, and the terminal says so. No stall comment is written and no question is opened — the
 ticket is left exactly where the session left it, with no flag blocking the next
 dispatch — because nothing here is wrong with the ticket. The terminal says the
-runner is out of Claude usage and the reset time it read, and after [the tree is
-pushed](#leaving-the-tree), the ticket gets one comment: that the runner ran out
-of usage, when it expects to resume, the branch and sha that were pushed (or
-that there was nothing to push), and the agent's resume command. The night's
+runner is out of Claude usage, the reset time it read, and the agent's resume
+command. After [the tree is pushed](#leaving-the-tree) the ticket gets no comment
+at all: the runner gives it back with the outcome `usage-limited` and the
+session id, which the work log row carries too (a session that had already moved
+or filed something is still given back `worked`). The night's
 tally counts it as **interrupted**, a third list beside *moved* and *stalled* —
 not a failure, and not one of the three in a row that end a night, the same
 treatment a lost lease gets and for the same reason: this is the loop working

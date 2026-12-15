@@ -12,12 +12,24 @@ namespace Hatch.Api.Services.Chat;
 /// <param name="Lines">Short facts, one per line, in order.</param>
 /// <param name="Links">Where to go next. A link with no <see cref="ChatLink.Url"/> shows its label as text.</param>
 /// <param name="Actions">Buttons under the message, in order. Null - never an empty list - means none, so a message with none stores the JSON it always had.</param>
+/// <param name="Rich">Lines after the body, each made of spans that may be bold, italic or a link. Null - the default - means none, so a message with none stores the JSON it always had.</param>
+/// <param name="InPlaceOfActions">Lines shown before <paramref name="Rich"/> only where the message goes without its buttons - a workspace with no app-level token - so what a button offered is still read. Null means none.</param>
+/// <param name="TitlePrefix">Plain text before the title, on its line but not in its weight - "shipped task:" before a bold "HA-12 Title". Null - the default - means none, so a message with none stores the JSON it always had.</param>
+/// <param name="TitleType">An issue type named after <paramref name="TitlePrefix"/> as an emoji, chosen when the message is sent by the workspace it goes to - see <see cref="ChatTypeEmoji"/>. Null means none.</param>
+/// <param name="Reaction">A reaction the app keeps on the message, or takes off it. Null leaves reactions alone.</param>
+/// <param name="TitleLink">A link inside the title: the first place its label appears in <paramref name="Title"/> is shown as the link. Null - the default - links nothing, so a message with none stores the JSON it always had. A title that does not hold the label shows as plain text.</param>
 public sealed record ChatMessageContent(
     string Title,
     string? Body,
     IReadOnlyList<string> Lines,
     IReadOnlyList<ChatLink> Links,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatAction>? Actions = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ChatAction>? Actions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatLink? TitleLink = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ChatSpan>>? Rich = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ChatSpan>>? InPlaceOfActions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChatReaction? Reaction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitlePrefix = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitleType = null)
 {
     /// <summary>The JSON stored in <c>ChatMessages.Content</c>. The same content always gives the same text.</summary>
     public string Write() => JsonSerializer.Serialize(this, JsonSerializerOptions.Web);
@@ -35,6 +47,22 @@ public sealed record ChatMessageContent(
         }
     }
 }
+
+/// <summary>
+/// A piece of a <see cref="ChatMessageContent.Rich"/> line: plain text, never markup, shown bold, italic
+/// or as a link to <paramref name="Url"/>. A null or unsafe URL shows the text alone.
+/// </summary>
+public sealed record ChatSpan(
+    string Text,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Bold = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Italic = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null);
+
+/// <summary>
+/// A reaction the app puts on its own message, by the service's name for it, or takes off when
+/// <paramref name="On"/> is false. Best effort: a refused reaction never fails the message.
+/// </summary>
+public sealed record ChatReaction(string Name, bool On);
 
 /// <summary>A label and where it goes. A null <paramref name="Url"/> is shown as the label alone.</summary>
 public sealed record ChatLink(string Label, string? Url);

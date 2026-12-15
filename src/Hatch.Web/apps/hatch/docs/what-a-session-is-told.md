@@ -371,10 +371,25 @@ is carried here instead, so it is neither lost nor delivered twice. Each says
 who sent it and when, and asks the session to say on the ticket if it changes
 its plan.
 
+### Known failures on this project
+
+When the ticket's project has active known failures: checks that were
+confirmed as already failing on the trunk before any change, and so are not
+caused by one. Each is a bullet: its id and name, `where:` when it applies only
+somewhere, when and by whom it was last confirmed, a summary, and the evidence.
+Every field is folded to one line, so a record cannot open a heading or a code
+fence in the prompt. The section tells the session to cite a record that has the
+same name and look in its ticket comment as `known failure #<id>` and not
+diagnose it again, and to treat one that differs as a new failure that is its
+own. It also says to retire a record the change fixes and to record a new one no
+change caused, with `hatch known-failure`. A project with none carries no
+section. It follows *Said to you since the last session* and comes before
+*Reaching Hatch*.
+
 ### Reaching Hatch
 
 Always. The `hatch` commands a session makes, to be run from the repository
-root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `depends`, `dangerous`, and `api` for
+root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `install`, `depends`, `dangerous`, `known-failure`, and `api` for
 everything else. The key is already in the environment, and the brief above is already
 current, so there is no `show`: the prompt says `hatch show` would only print it
 again. Where the brief is the Specification that sentence is left off, because
@@ -390,13 +405,15 @@ again. Where the brief is the Specification that sentence is left off, because
 - Beside the paragraph on filing through `api`, a sentence says that work which
   cannot start until another issue lands is declared with `hatch depends`, one
   call per edge, because filing issues in order does not order them.
-- On a check's prompt, the `hatch dangerous` and `hatch depends` lines and the
+- On a check's prompt, the `hatch dangerous`, `hatch known-failure` and `hatch depends` lines and the
   sentences on them are absent: a check records a verdict and does not flag or
   file work.
 - `recuse` is the way out when the session finds the work is one this runner
   cannot do: it omits this runner from the ticket with a reason, and the loop
   moves on without a stall (see [Stalls](one-increment-and-the-loop#stalls)).
   A check's prompt carries it too.
+- `install` puts a missing tool on this machine with no administrator. A
+  session tries it before it recuses for a tool the runner lacks.
 
 Every prompt, a check's included, also says that the description is the person's
 and that the API refuses a key's change to it, so the session writes the
@@ -483,8 +500,14 @@ A tool or a sign-in this runner lacks is not a decision, so the session is told
 not to ask about it. Where *Opening a pull request* is in the prompt, it is told
 to use `hatch pr` with a title and a body: where this runner cannot open the
 pull request, the text is left on the ticket and another runner opens it. Where
-the work itself needs something this runner lacks, it uses `hatch recuse` with
-the reason. `hatch ask` stays for a choice between named things.
+the work itself needs a tool this runner lacks, it is told to try `hatch
+install <id>@<version>` first, with the id and the version the repository
+wants - read from `.hatch/dependencies.json` on the trunk, or from
+`global.json` for a .NET pin - and carry on. It recuses only where `install`
+refuses, quoting the sentence it printed; a reason is at most 200 characters,
+so the quote is trimmed to fit. Where the work needs something else this
+runner lacks, it uses `hatch recuse` with the reason. `hatch ask` stays for a
+choice between named things.
 
 ### This ticket is express
 

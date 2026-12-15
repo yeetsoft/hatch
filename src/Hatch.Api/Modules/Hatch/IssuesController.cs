@@ -405,10 +405,14 @@ public class IssuesController(
         if (request.LocalModel is { } localModelName && !LocalModelLevels.TryParse(localModelName, out localModel))
             return BadRequest(IssueLocalModelController.UnknownLevel(localModelName));
 
+        var titleLevel = TitleLevels.Tidy;
+        if (request.TitleLevel is { } titleLevelName && !TitleLevels.TryParse(titleLevelName, out titleLevel))
+            return BadRequest(IssueTitleLevelController.UnknownLevel(titleLevelName));
+
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -435,7 +439,7 @@ public class IssuesController(
     /// for the request's <c>FiledFromKey</c>, which can never name a todo.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -562,6 +566,7 @@ public class IssuesController(
                 PreApproval = preApproval,
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
+                TitleLevel = titleLevel,
                 OnePullRequest = onePr,
                 Priority = priority,
                 PrioritySetBy = priority is null ? null : setBy,
@@ -755,6 +760,7 @@ public class IssuesController(
     public async Task<ActionResult<IssueBulkResultDto>> BulkEdit(IssueBulkEditRequest request, CancellationToken ct)
     {
         justClosed.Clear();
+        if (await LevelFieldsRefusal(request, ct) is { } notAPersonLevels) return notAPersonLevels;
         if (await ProjectMoveRefusal(request.ProjectId, ct) is { } notAPersonMove) return notAPersonMove;
         if (request.ProjectId is { } targetId && !await db.Projects.AnyAsync(p => p.Id == targetId, ct))
             return BadRequest($"there is no project {targetId}");
@@ -773,6 +779,32 @@ public class IssuesController(
 
         if (Invalid(null, null, request.Type, required: false) is { } invalid) return BadRequest(invalid);
         if (!ReadEdit(patch, out var edit, out var editError)) return BadRequest(editError);
+
+        // The three levels ride only on the bulk request, never on the patch,
+        // so ReadEdit does not know them. Each is a name, and "inherit" is the
+        // clear: the parsers refuse "" and anything unknown, in the single
+        // route's sentence.
+        if (request.Priority is not null)
+        {
+            if (!PriorityLevels.TryParseOwn(request.Priority, out var priority))
+                return BadRequest(IssueExpediteController.UnknownPriority(request.Priority));
+            edit = edit with { SetPriority = true, Priority = priority };
+        }
+
+        if (request.PreApproval is not null)
+        {
+            if (!PreApprovalLevels.TryParseOwn(request.PreApproval, out var preApproval))
+                return BadRequest(IssuePreApprovalController.UnknownLevel(request.PreApproval));
+            edit = edit with { SetPreApproval = true, PreApproval = preApproval };
+        }
+
+        if (request.HumanWork is not null)
+        {
+            if (!HumanWorkValues.TryParse(request.HumanWork, out var humanWork))
+                return BadRequest(IssueHumanWorkController.UnknownValue(request.HumanWork));
+            edit = edit with { SetHumanWork = true, HumanWork = humanWork };
+        }
+
         if (edit.IsEmpty) return BadRequest("a bulk edit has to change something");
 
         var actor = await caller.ActorNameAsync(ct);
@@ -1032,6 +1064,14 @@ public class IssuesController(
             if (filedFrom.Error is { } filedFromError) return (false, filedFromError, null, null, [], null);
         }
 
+        // Pre-approval is asked the single route's own gate, of the project the
+        // issue will stand in - the one it moves into, when this same edit also
+        // moves it, as the column gate above does. Before the WIP admission,
+        // which stays last.
+        if (edit.SetPreApproval && edit.PreApproval != issue.PreApproval
+            && await IssuePreApprovalController.LevelRefusalAsync(db, access, targetProject ?? issue.Project!, issue.PreApproval, edit.PreApproval, ct) is { } preForbidden)
+            return (false, null, null, null, [], (string)preForbidden.Value!);
+
         // Asked last, and only when the column is actually changing, so a
         // board with no limit set pays no read and nothing after this can
         // refuse the edit once the gate has admitted it.
@@ -1218,6 +1258,36 @@ public class IssuesController(
             issue.LeftOutOfReport = edit.LeftOutOfReport;
         }
 
+        // The three levels: each writes its own setting and nothing below it,
+        // with the single route's event and payload. Who set a priority or a
+        // pre-approval level is recorded as the single route records it, and
+        // cleared on inherit.
+        if (edit.SetPriority && edit.Priority != issue.Priority)
+        {
+            events.Add(Event(
+                actor, EfHatchIssueEvent.PriorityChanged,
+                new { from = PriorityLevels.OwnName(issue.Priority), to = PriorityLevels.OwnName(edit.Priority) }, now));
+            issue.Priority = edit.Priority;
+            issue.PrioritySetBy = edit.Priority is null ? null : who;
+        }
+
+        if (edit.SetPreApproval && edit.PreApproval != issue.PreApproval)
+        {
+            events.Add(Event(
+                actor, EfHatchIssueEvent.PreApprovalChanged,
+                new { from = PreApprovalLevels.OwnName(issue.PreApproval), to = PreApprovalLevels.OwnName(edit.PreApproval) }, now));
+            issue.PreApproval = edit.PreApproval;
+            issue.PreApprovalSetBy = edit.PreApproval is null ? null : who;
+        }
+
+        if (edit.SetHumanWork && edit.HumanWork != issue.HumanWork)
+        {
+            events.Add(Event(
+                actor, EfHatchIssueEvent.HumanWorkChanged,
+                new { from = HumanWorkValues.Name(issue.HumanWork), to = HumanWorkValues.Name(edit.HumanWork) }, now));
+            issue.HumanWork = edit.HumanWork;
+        }
+
         // Present-but-empty clears, the same as the dates. The event is what
         // makes the trail hold every pull request the issue ever had, while the
         // column holds the one it is being reviewed at now.
@@ -1377,6 +1447,11 @@ public class IssuesController(
         // cause, so express stops carrying it until a person approves.
         var covered = await db.Issues.Where(i => i.StopgapCauseId == issue.Id).ToListAsync(ct);
         foreach (var other in covered) other.StopgapCauseId = null;
+
+        // A work-session line about a todo goes with it. The database's cascade is the guarantee; this is
+        // for the providers that do not apply one.
+        if (issue.Type == EfHatchIssue.Todo)
+            db.WorkSessionEntries.RemoveRange(await db.WorkSessionEntries.Where(e => e.TodoId == issue.Id).ToListAsync(ct));
 
         db.Issues.Remove(issue);
         await db.SaveChangesAsync(ct);
@@ -1831,6 +1906,21 @@ public class IssuesController(
             : null;
 
     /// <summary>
+    /// A person, not a key. Setting an issue's priority, pre-approval or human
+    /// work is a person's call by the single routes, and a bulk edit is no way
+    /// round them. Fires on the raw presence of any of the three, whatever the
+    /// value, before any issue is looked up, so an agent learns nothing from the
+    /// answer and nothing is written.
+    /// </summary>
+    private async Task<ObjectResult?> LevelFieldsRefusal(IssueBulkEditRequest request, CancellationToken ct) =>
+        (request.Priority is not null || request.PreApproval is not null || request.HumanWork is not null) && await caller.IsProgramAsync(ct)
+            ? new ObjectResult("setting an issue's priority, pre-approval or human work is a person's call, not an agent's")
+            {
+                StatusCode = StatusCodes.Status403Forbidden,
+            }
+            : null;
+
+    /// <summary>
     /// A person, not a key. The description is the person's own words, so a
     /// key never changes it - a session writes the Specification instead. Fires
     /// only on a description that differs, character for character, from the
@@ -1875,13 +1965,13 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c> or <c>localModel</c>, even as
-    /// <c>normal</c> or <c>none</c>, before either is parsed or the project is looked up, so an
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c> or <c>titleLevel</c>, even as
+    /// <c>normal</c>, <c>none</c> or <c>tidy</c>, before either is parsed or the project is looked up, so an
     /// agent learns nothing from the answer.
     /// </summary>
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct) =>
-        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null) && await caller.IsProgramAsync(ct)
-            ? new ObjectResult("choosing an issue's priority, pre-approval or local-model level is a person's call, not an agent's")
+        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null) && await caller.IsProgramAsync(ct)
+            ? new ObjectResult("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's")
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             }
@@ -1985,13 +2075,20 @@ public class IssuesController(
         bool SetNeedsTicket = false,
         bool NeedsTicket = false,
         bool SetLeftOutOfReport = false,
-        bool LeftOutOfReport = false)
+        bool LeftOutOfReport = false,
+        bool SetPriority = false,
+        int? Priority = null,
+        bool SetPreApproval = false,
+        int? PreApproval = null,
+        bool SetHumanWork = false,
+        bool? HumanWork = null)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>
             Title is null && Description is null && Type is null && StatusId is null
             && ParentKey is null && FiledFromKey is null && Specification is null && !SetReady && !SetDue && !SetPullRequest && ProjectId is null
-            && !SetAskedBy && !SetSource && !SetNeedsTicket && !SetLeftOutOfReport;
+            && !SetAskedBy && !SetSource && !SetNeedsTicket && !SetLeftOutOfReport
+            && !SetPriority && !SetPreApproval && !SetHumanWork;
     }
 
     /// <summary>

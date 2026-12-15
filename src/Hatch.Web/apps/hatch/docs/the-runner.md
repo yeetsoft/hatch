@@ -182,7 +182,10 @@ Each flag writes one thing and asks nothing:
   clones every repository the board binds that it has no checkout of.
   `--workspace off` never clones. A workspace may not sit inside a named
   checkout, nor a named checkout inside it: a clone under a tree being reset is
-  two owners of one path.
+  two owners of one path. A checkout at the depth a clone sits at
+  (`<workspace>/<host>/<owner>/<repo>`) is one of the workspace's own clones,
+  not a second owner, so a session the loop starts in a clone can run `hatch`
+  with the workspace set.
 - `--here` writes this checkout's `scripts/.env` instead of the per-user file,
   for every write above. The checkout's git must already ignore the file.
   Refused outside a checkout, or combined with `--show`.
@@ -230,6 +233,13 @@ it:
 ```
 hatch: HATCH_KEY in <checkout-a>/scripts/.env is ignored - HATCH_BASE comes from <per-user config>/profiles/<profile-a>, and a key goes with its origin. Set both in <checkout-a>/scripts/.env, or neither.
 ```
+
+The line is printed only when the ignored key's layer has no `HATCH_BASE` of its
+own, names a different one, or names one that cannot be compared with the
+winning origin (a value that is not a URL). A layer that names the same origin
+is silent, since that key could only ever go to the same board; the origins
+match when scheme, host, port and path agree, ignoring case and a trailing
+slash. `hatch config --show` still marks every ignored key.
 
 An exported key gets `Export both, or neither.` in the same place. So a layer
 that names an origin and no key is keyless on purpose, and `hatch config --here
@@ -584,6 +594,13 @@ covers says why once on stderr, as `hatch: <id> not detected - <why>`, and an
 id read from `PATH` after the shell failed says so once, as `hatch: <id> read
 from PATH, not the shell - <why>`.
 
+**Detection runs again after an install.** A runner installs what a repository
+declares and it lacks, before the board's fold applies - see [What a repository
+needs](#what-a-repository-needs). When an install finishes, detection runs once
+more, the merged set is rebuilt from what it finds and what `HATCH_HAS`
+declares, and the next beat advertises it. `hatch runners` and the Runners page
+show the new set with no restart.
+
 **A container `hatch image build` built declares a set of its own too** -
 baked to `/etc/hatch/dependencies.json` at build time ([`hatch
 image`](cli-reference#image) says how). It joins
@@ -623,7 +640,9 @@ machine facts do.
 
 `hatch install` puts what it installs in `toolchains`, a folder beside the
 per-user file `hatch config` writes, one subfolder per id: the .NET SDK is
-`toolchains/dotnet`. It is the operator's own and needs no administrator, and
+`toolchains/dotnet`, Node.js is `toolchains/node`, whose tools are in its
+`bin` folder (the folder itself on Windows), and PowerShell 7 is
+`toolchains/pwsh`. It is the operator's own and needs no administrator, and
 `hatch config --show` prints the per-user file whose folder it sits in.
 
 Every `hatch` command, on start, puts each tool folder that exists first on its
@@ -632,7 +651,9 @@ everything it starts: the agent, git and the detection probes. That is why `hatc
 queue` advertises `dotnet 10` straight after `hatch install dotnet@10`, with no
 restart - and why a login shell's profile that puts another `dotnet` first
 cannot hide it: the probe puts the folder first again after the profile ran.
-With no folder, or nothing installed in it, nothing changes.
+The `pwsh` folder goes on `PATH` after `dotnet` and sets no `DOTNET_ROOT`,
+since PowerShell carries its own runtime; `hatch queue` advertises its version
+the same way. With no folder, or nothing installed in it, nothing changes.
 
 `hatch install` is on by default. `HATCH_INSTALL=off` (`hatch config --install
 off`) makes it refuse, and it refuses inside a container image whatever the
@@ -704,6 +725,53 @@ the review self-move while it is conflict or build work. Never a hop, never the
 move into the implementation column, and never breakdown or analysis, which read
 a repository and do not build it. A runner that falls short is folded with the
 sentence quoted under [Has](#has).
+
+**What a runner does about it first.** A runner installs what it can before the
+fold applies. At the start of `go-to-work`, `do-my-work` and `work`, it reads the
+board's dependency files, keeps the parsed ones for the repositories it serves,
+and installs each entry its set lacks that this host has a recipe for - the .NET
+SDK, Node.js, PowerShell and Playwright's browsers so far, at the declared
+version, with whatever a recipe needs put first: `playwright-browsers` needs
+`node`, so an unmet set installs that before it. The poll does the same
+whenever it reports a declaration, so one that changes mid-night is met with
+no restart. Detection then runs again, and the next beat advertises the new
+set ([Has](#has)). Each id and version is tried once per process, and every
+line is said once.
+
+- An id with no host recipe is not attempted. The runner says `hatch: <id> not
+  detected - <why>; install it by hand: <how>`, the same advice `hatch install`
+  gives.
+- An install that fails says so once, with the tool's last line, and the runner
+  carries on. The fold still keeps it off the step, exactly as before.
+- With `HATCH_INSTALL=off` it installs nothing and says so once, naming the
+  variable. `hatch config --install on` turns it back on.
+- A runner from a container image installs nothing: its image is built from the
+  declaration instead ([Image](#image)).
+
+**What a `global.json` pins.** The declaration above is a minimum, but a
+`global.json` at the root of a checkout can name an exact SDK band, and the .NET
+muxer refuses a build when that band is missing, whatever its roll-forward rule
+says. The pin is the muxer's to judge, so the runner asks it: before a
+development session starts, from `go-to-work`, `do-my-work` or `work`, it runs
+`dotnet --version` in each checkout whose `global.json` names an `sdk.version`.
+A non-zero answer means the pin is unmet, and the runner installs `dotnet@<that
+version>` the way [`hatch install`](#the-toolchain-directory) does, then asks
+again. A pin it met is one comment on the ticket, *Installed .NET SDK 10.0.100 to
+`<dir>`, which this repository's global.json pins*. A pin still unmet is one
+comment, `hatch: could not install dotnet 10.0.100 - <the tool's last line>`, and
+the session starts anyway, so it can recuse as it does today. A `global.json`
+with no `sdk.version` is left alone, and one that is not JSON is reported once
+on stderr and left alone. Breakdown, analysis and the merge train do none of
+this. With `HATCH_INSTALL=off`, or in a container image, the check still runs
+and only reports on stderr; nothing is installed.
+
+**What a failed install tells the board.** An install that fails - this check, or
+one the declaration asked for - is sent on the runner's heartbeat, so
+[`hatch runners`](cli-reference#runners) lists `cannot install <id>`. The runner keeps
+saying so until that same dependency is later found or installed, whatever
+happens to others. A pin that would not install is also named on the ticket's
+release, and the increment's closing lines say `Installed dotnet 10.0.100` or
+`Could not install dotnet 10.0.100`.
 
 **What a branch's own edit holds.** The merge check a runner takes on a
 branch also reports whether that branch's diff touches `.hatch/dependencies.json`

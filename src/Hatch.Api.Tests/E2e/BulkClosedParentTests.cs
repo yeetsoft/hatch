@@ -10,10 +10,11 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// HA-2837: Bulk edit's Parent filter, Ancestor filter and Parent edit find an
-/// issue closed long ago by title words, Find lists what hangs under it, and
-/// Apply makes it the parent of every ticked issue. In a scoped tab none of the
-/// three offers an issue of a project outside the scope.
+/// HA-2837, HA-3262: <c>/bulk</c> opens Search with bulk edit on; there
+/// <c>under = KEY</c> lists what hangs under an issue closed long ago, the
+/// Change form's Parent edit finds that issue by title words, and Apply makes it
+/// the parent of every ticked issue. In a scoped tab the parent field offers no
+/// issue of a project outside the scope, and the page does not scroll sideways.
 ///
 /// <para>Seeded: project CLO with an open task, a closed epic (closed 30 days
 /// ago, so off the board under its default horizon) and an open task filed
@@ -31,7 +32,7 @@ public class BulkClosedParentTests(ITestOutputHelper output)
     private const string TitleWords = "zenith horizon";
 
     private const string PickerSearch = ".hatch-issue-picker-popup .hatch-issue-picker-search";
-    private const string ParentFilterSelect = "select[aria-label=\"Parent filter\"]";
+    private const string SearchBox = "input[aria-label=\"Search issues\"]";
     private const string ParentChangeSelect = "select[aria-label=\"Parent change\"]";
 
     private static string Button(string label) => $"button[role=combobox][aria-label=\"{label}\"]";
@@ -65,82 +66,73 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             await SeedAsync(harness.Services);
 
-            // Unscoped: every project is searched, so both closed epics turn up.
+            // The old address opens Search with bulk edit on, replacing its own history entry.
             await harness.OpenAsync(deadline, baseUrl, "/bulk");
-            await harness.WaitForVisibleAsync(deadline, ParentFilterSelect);
             var page = harness.Page!;
-
-            // Parent filter: choose "An issue", find the closed epic, Find lists its child.
-            await harness.SelectOptionAsync(deadline, ParentFilterSelect, "issue");
-            var found = await FindAsync(harness, deadline, "Parent filter issue", "CLO-2");
-            Assert.Contains("OTH-1", found);
-            output.WriteLine("unscoped parent filter options: " + found);
-            output.WriteLine("bulk-parent-filter: " + await harness.ScreenshotAsync(deadline, "bulk-parent-filter"));
-            await TakeAsync(harness, deadline, "Parent filter issue", "CLO-2");
-            await FindIssuesAsync(harness, deadline);
-            var rows = await ResultRowsAsync(harness, deadline, "CLO-3");
-            Assert.DoesNotContain("CLO-1", rows);
-
-            // Ancestor filter, with the parent filter put back to "any".
-            await harness.SelectOptionAsync(deadline, ParentFilterSelect, "keep");
-            var ancestor = await FindAsync(harness, deadline, "Ancestor", "CLO-2");
-            Assert.Contains("OTH-1", ancestor);
-            await TakeAsync(harness, deadline, "Ancestor", "CLO-2");
-            await FindIssuesAsync(harness, deadline);
-            rows = await ResultRowsAsync(harness, deadline, "CLO-3");
-            Assert.DoesNotContain("CLO-1", rows);
-
-            // The Ancestor filter keeps its "any" row.
-            await harness.ClickAsync(deadline, Button("Ancestor"));
+            await deadline.BoundAsync("waiting for Search with bulk on", () => page.WaitForURLAsync(new System.Text.RegularExpressions.Regex(@"/search\?bulk=1$")));
+            await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
+            await ResultRowsAsync(harness, deadline, "OTH-1");
             await deadline.BoundAsync(
-                "waiting for the any row",
-                () => page.Locator(Options("Ancestor"), new() { HasTextString = "— any —" }).First.WaitForAsync());
-            await deadline.BoundAsync(
-                "taking any",
-                () => page.Locator(Options("Ancestor"), new() { HasTextString = "— any —" }).First.ClickAsync());
+                "waiting for every hit ticked",
+                () => page.Locator(".hatch-search-bulk-line", new() { HasTextString = "4 of 4 ticked" }).WaitForAsync());
+            output.WriteLine("bulk-search-open: " + await harness.ScreenshotAsync(deadline, "bulk-search-open"));
 
-            // Parent edit: find the open task by title, make the closed epic its parent.
-            await deadline.BoundAsync("typing the title filter", () => page.GetByLabel("Title contains").FillAsync("Open task"));
-            await FindIssuesAsync(harness, deadline);
+            // `under` finds what hangs below the closed epic, as the old Ancestor filter did.
+            await deadline.BoundAsync("typing under", () => page.Locator(SearchBox).FillAsync("under = CLO-2"));
+            var rows = "";
+            await ResultRowsAsync(harness, deadline, "CLO-3");
+            await harness.WaitForFunctionAsync(
+                deadline,
+                "waiting for the new hits only",
+                "() => ![...document.querySelectorAll('tbody tr')].some((r) => r.textContent.includes('CLO-1'))");
+            rows = string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync());
+            Assert.DoesNotContain("CLO-1", rows);
+            Assert.Contains("bulk=1", page.Url);
+            await deadline.BoundAsync(
+                "waiting for the new hit ticked",
+                () => page.Locator(".hatch-search-bulk-line", new() { HasTextString = "1 of 1 ticked" }).WaitForAsync());
+
+            // A search that matches nothing leaves the button off, with its sentence.
+            await deadline.BoundAsync("typing nonsense", () => page.Locator(SearchBox).FillAsync("under = CLO-999"));
+            await deadline.BoundAsync(
+                "waiting for the sentence",
+                () => page.GetByText("Bulk edit needs results.").WaitForAsync());
+            Assert.True(await page.GetByRole(AriaRole.Button, new() { Name = "Bulk edit", Exact = true }).IsDisabledAsync());
+
+            // Parent edit: find the open task by title words, make the closed epic its parent.
+            await deadline.BoundAsync("typing title words", () => page.Locator(SearchBox).FillAsync("title ~ \"Open task\""));
             rows = await ResultRowsAsync(harness, deadline, "CLO-1");
             Assert.DoesNotContain("CLO-3", rows);
             await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
             await harness.SelectOptionAsync(deadline, ParentChangeSelect, "issue");
             var change = await FindAsync(harness, deadline, "Parent change issue", "CLO-2");
             Assert.Contains("OTH-1", change);
+            output.WriteLine("unscoped parent change options: " + change);
             output.WriteLine("bulk-parent-change: " + await harness.ScreenshotAsync(deadline, "bulk-parent-change"));
             await TakeAsync(harness, deadline, "Parent change issue", "CLO-2");
+            await AssertFitsAsync(harness, deadline, profile is not null);
             await harness.ClickAsync(deadline, "button:has-text(\"Apply to 1\")");
             await deadline.BoundAsync(
                 "waiting for the outcome line",
                 () => page.Locator(".hatch-bulk-outcome", new() { HasTextString = "1 changed" }).WaitForAsync());
+            output.WriteLine("bulk-outcome: " + await harness.ScreenshotAsync(deadline, "bulk-outcome"));
 
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             var task = await http.GetFromJsonAsync<IssueDto>("/api/issues/CLO-1", Web);
             Assert.Equal("CLO-2", task!.ParentKey);
 
-            // Scoped to CLO: the other project's closed epic is not offered, in any of the three.
-            await harness.GoToAsync(deadline, "/bulk?scope=CLO");
-            await harness.WaitForVisibleAsync(deadline, ParentFilterSelect);
-
-            await harness.SelectOptionAsync(deadline, ParentFilterSelect, "issue");
-            var scopedParent = await FindAsync(harness, deadline, "Parent filter issue", "CLO-2");
-            output.WriteLine("scoped parent filter options: " + scopedParent);
-            Assert.DoesNotContain("OTH-1", scopedParent);
-            await deadline.BoundAsync("closing the picker", () => page.Keyboard.PressAsync("Escape"));
-
-            var scopedAncestor = await FindAsync(harness, deadline, "Ancestor", "CLO-2");
-            output.WriteLine("scoped ancestor options: " + scopedAncestor);
-            Assert.DoesNotContain("OTH-1", scopedAncestor);
-            await deadline.BoundAsync("closing the picker", () => page.Keyboard.PressAsync("Escape"));
-
-            await FindIssuesAsync(harness, deadline);
+            // Scoped to CLO: the other project's closed epic is not offered.
+            await harness.GoToAsync(deadline, "/search?bulk=1&scope=CLO");
             await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
+            await ResultRowsAsync(harness, deadline, "CLO-3");
+            Assert.DoesNotContain("OTH-1", string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync()));
+
             await harness.SelectOptionAsync(deadline, ParentChangeSelect, "issue");
             var scopedChange = await FindAsync(harness, deadline, "Parent change issue", "CLO-2");
             output.WriteLine("scoped parent change options: " + scopedChange);
             Assert.DoesNotContain("OTH-1", scopedChange);
             output.WriteLine("bulk-scoped: " + await harness.ScreenshotAsync(deadline, "bulk-scoped"));
+            await AssertFitsAsync(harness, deadline, profile is not null);
 
             harness.AssertNoPageErrors();
         }
@@ -178,8 +170,15 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             () => page.Locator(Button(label), new() { HasTextString = key }).WaitForAsync());
     }
 
-    private static Task FindIssuesAsync(E2eHarness harness, Deadline deadline) =>
-        harness.ClickAsync(deadline, "button:has-text(\"Find issues\")");
+    /// <summary>The page may not scroll sideways on the phone; on the desktop the same check costs nothing, so it is made there too.</summary>
+    private static async Task AssertFitsAsync(E2eHarness harness, Deadline deadline, bool phone)
+    {
+        var overflow = await harness.EvaluateAsync<double>(
+            deadline,
+            "measuring sideways scroll",
+            "() => document.documentElement.scrollWidth - window.innerWidth");
+        Assert.True(overflow <= 1, $"the page scrolls sideways{(phone ? " on the phone" : "")} by {overflow}px");
+    }
 
     private static async Task<string> ResultRowsAsync(E2eHarness harness, Deadline deadline, string expect)
     {

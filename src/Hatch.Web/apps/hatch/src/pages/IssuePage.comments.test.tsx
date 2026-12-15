@@ -9,6 +9,7 @@ import type { Comment } from '../types';
    mount, the same stub BallotTree.test.tsx gives its own no-DOM renders. */
 vi.mock('../lib/clientLogger', () => ({ clientLogger: { info() {}, warn() {}, error() {} } }));
 vi.mock('../lib/markdown', () => ({ renderMarkdown: (source: string) => source }));
+vi.mock('@hatch/ui', async (orig) => ({ ...(await orig<typeof import('@hatch/ui')>()), useTheme: () => ({ resolved: 'light', palette: null }) }));
 
 const noop = () => undefined;
 

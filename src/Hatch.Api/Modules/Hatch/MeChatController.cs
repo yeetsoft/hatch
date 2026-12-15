@@ -136,6 +136,7 @@ public class MeChatController(
     /// </summary>
     [HttpPost("links")]
     [RequireRole(PersonRole.User)]
+    [NeverCompressed]
     public async Task<ActionResult<MeChatLinkDto>> PostLink([FromBody] MeChatLinkRequest body, CancellationToken ct)
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
@@ -245,6 +246,7 @@ public class MeChatController(
     /// </summary>
     [HttpPost("links/confirm")]
     [RequireRole(PersonRole.User)]
+    [NeverCompressed]
     public async Task<ActionResult<MeChatLinkDto>> ConfirmLink([FromBody] MeChatConfirmRequest body, CancellationToken ct)
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;

@@ -2,8 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   isEscapeShortcut,
   isGoToShortcut,
+  isHelpShortcut,
   isNewIssueShortcut,
-  isTypingTarget, isUndoShortcut, postShortcutLabel, undoShortcutLabel } from './shortcuts';
+  isNewTabShortcut,
+  isMacCaretChord,
+  isMacPlatform,
+  isPrintShortcut,
+  isTypingTarget,
+  isUndoShortcut,
+  postShortcutLabel,
+  printShortcutLabel,
+  undoShortcutLabel,
+} from './shortcuts';
 
 const chord = (key: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>> = {}) => ({
   key,
@@ -32,6 +42,46 @@ describe('isGoToShortcut', () => {
   it('is not any other key', () => {
     expect(isGoToShortcut(chord('?', { shiftKey: true }))).toBe(false);
     expect(isGoToShortcut(chord('z'))).toBe(false);
+  });
+});
+
+describe('isHelpShortcut', () => {
+  it('is a question mark, which most layouts type with Shift', () => {
+    expect(isHelpShortcut(chord('?'))).toBe(true);
+    expect(isHelpShortcut(chord('?', { shiftKey: true }))).toBe(true);
+  });
+
+  it('steps aside for Meta, Ctrl and Alt', () => {
+    expect(isHelpShortcut(chord('?', { metaKey: true }))).toBe(false);
+    expect(isHelpShortcut(chord('?', { ctrlKey: true }))).toBe(false);
+    expect(isHelpShortcut(chord('?', { altKey: true }))).toBe(false);
+  });
+
+  it('is not any other key', () => {
+    expect(isHelpShortcut(chord('/'))).toBe(false);
+    expect(isHelpShortcut(chord('h'))).toBe(false);
+  });
+});
+
+describe('isNewTabShortcut', () => {
+  it('is not a bare Enter', () => {
+    expect(isNewTabShortcut(chord('Enter'))).toBe(false);
+  });
+
+  it('is Enter with any one of Shift, Ctrl, Alt or Meta', () => {
+    expect(isNewTabShortcut(chord('Enter', { shiftKey: true }))).toBe(true);
+    expect(isNewTabShortcut(chord('Enter', { ctrlKey: true }))).toBe(true);
+    expect(isNewTabShortcut(chord('Enter', { altKey: true }))).toBe(true);
+    expect(isNewTabShortcut(chord('Enter', { metaKey: true }))).toBe(true);
+  });
+
+  it('is Enter with two held together', () => {
+    expect(isNewTabShortcut(chord('Enter', { ctrlKey: true, shiftKey: true }))).toBe(true);
+  });
+
+  it('is not any other key, modified or not', () => {
+    expect(isNewTabShortcut(chord('a', { metaKey: true }))).toBe(false);
+    expect(isNewTabShortcut(chord(' ', { ctrlKey: true }))).toBe(false);
   });
 });
 
@@ -158,5 +208,70 @@ describe('postShortcutLabel', () => {
     for (const platform of ['Win32', 'Windows', 'Linux x86_64', '']) {
       expect(postShortcutLabel(platform)).toBe('Ctrl+Enter');
     }
+  });
+});
+
+describe('isPrintShortcut', () => {
+  it('is p with Meta or Ctrl', () => {
+    expect(isPrintShortcut(chord('p', { metaKey: true }))).toBe(true);
+    expect(isPrintShortcut(chord('p', { ctrlKey: true }))).toBe(true);
+  });
+
+  it('accepts the capital Caps Lock sends', () => {
+    expect(isPrintShortcut(chord('P', { metaKey: true }))).toBe(true);
+    expect(isPrintShortcut(chord('P', { ctrlKey: true }))).toBe(true);
+  });
+
+  it('refuses a bare p', () => {
+    expect(isPrintShortcut(chord('p'))).toBe(false);
+  });
+
+  it('refuses Shift and Alt, which are other chords', () => {
+    expect(isPrintShortcut(chord('p', { metaKey: true, shiftKey: true }))).toBe(false);
+    expect(isPrintShortcut(chord('P', { ctrlKey: true, shiftKey: true }))).toBe(false);
+    expect(isPrintShortcut(chord('p', { ctrlKey: true, altKey: true }))).toBe(false);
+    expect(isPrintShortcut(chord('p', { metaKey: true, altKey: true }))).toBe(false);
+  });
+
+  it('refuses another key', () => {
+    expect(isPrintShortcut(chord('o', { metaKey: true }))).toBe(false);
+  });
+});
+
+describe('printShortcutLabel', () => {
+  it('says ⌘P on a Mac, an iPhone and an iPad', () => {
+    for (const platform of ['MacIntel', 'macOS', 'iPhone', 'iPad']) {
+      expect(printShortcutLabel(platform)).toBe('⌘P');
+    }
+  });
+
+  it('says Ctrl+P on Windows, Linux and where the platform is unknown', () => {
+    for (const platform of ['Win32', 'Windows', 'Linux x86_64', '']) {
+      expect(printShortcutLabel(platform)).toBe('Ctrl+P');
+    }
+  });
+});
+
+describe('isMacPlatform', () => {
+  it('knows a Mac from the rest', () => {
+    expect(isMacPlatform('MacIntel')).toBe(true);
+    expect(isMacPlatform('Win32')).toBe(false);
+  });
+});
+
+describe('isMacCaretChord', () => {
+  it('is Ctrl without Meta on a Mac', () => {
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'MacIntel')).toBe(true);
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'macOS')).toBe(true);
+  });
+
+  it('is not Meta on a Mac, or both held', () => {
+    expect(isMacCaretChord(chord('p', { metaKey: true }), 'MacIntel')).toBe(false);
+    expect(isMacCaretChord(chord('p', { metaKey: true, ctrlKey: true }), 'MacIntel')).toBe(false);
+  });
+
+  it('is never so on Windows or Linux', () => {
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'Win32')).toBe(false);
+    expect(isMacCaretChord(chord('p', { ctrlKey: true }), 'Linux x86_64')).toBe(false);
   });
 });

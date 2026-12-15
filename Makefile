@@ -198,6 +198,14 @@ test-e2e: db
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
 		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP) --filter "FullyQualifiedName~$(E2E_FILTER)"'
 
+# Builds the static demo under /hatch/demo/ and serves it for a local look
+# (HA-3202). DEMO_BASE and DEMO_OUT_DIR override the path and the folder.
+demo:
+	bash -c 'export NVM_DIR="$$HOME/.nvm"; [ -s "$$NVM_DIR/nvm.sh" ] && \. "$$NVM_DIR/nvm.sh"; \
+	set -e; \
+	cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci; \
+	npm run demo -w apps/hatch'
+
 # One `npm ci` at the workspace root, then each app in turn. The apps are still
 # named one at a time rather than run with `--workspaces` so that the "==>" line
 # says which one is building when something fails.

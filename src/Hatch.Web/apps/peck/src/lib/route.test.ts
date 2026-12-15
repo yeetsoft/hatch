@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusPath, listPath, meetingPath, meetingReviewPath, reportPath, routeOf, sortPath, todoPath } from './route';
+import { focusPath, listPath, meetingPath, meetingReviewPath, newSessionPath, notePath, reportPath, routeOf, sessionPath, sortPath, timePath, todoPath } from './route';
 
 describe('routeOf', () => {
   it('is a list route for /peck/lists/{key}', () => {
@@ -168,5 +168,81 @@ describe('the report', () => {
     expect(routeOf('/peck/lists/FERN/report')).toEqual({ kind: 'report', key: 'FERN' });
     expect(routeOf('/peck/lists/FERN/report/')).toEqual({ kind: 'report', key: 'FERN' });
     expect(routeOf(reportPath('F E'))).toEqual({ kind: 'report', key: 'F E' });
+  });
+});
+
+describe('the note form', () => {
+  it('is /peck/note, with or without a trailing slash, and notePath writes it', () => {
+    expect(routeOf('/peck/note')).toEqual({ kind: 'note' });
+    expect(routeOf('/peck/note/')).toEqual({ kind: 'note' });
+    expect(routeOf(notePath())).toEqual({ kind: 'note' });
+  });
+
+  it('is not a longer address that starts the same', () => {
+    expect(routeOf('/peck/note/more')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/notes')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('the Time page', () => {
+  it('is /peck/time, with or without a trailing slash, and timePath writes it', () => {
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+    expect(routeOf('/peck/time/')).toEqual({ kind: 'time' });
+    expect(routeOf(timePath())).toEqual({ kind: 'time' });
+  });
+
+  it('writes the month into the address, which is a query and so no part of the route', () => {
+    expect(timePath('2026-11')).toBe('/peck/time?month=2026-11');
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+  });
+
+  it('writes the list with no view, so an address in use before the calendar is unchanged, and the calendar with one', () => {
+    expect(timePath('2026-11', {})).toBe('/peck/time?month=2026-11');
+    expect(timePath('2026-11', { view: 'calendar' })).toBe('/peck/time?month=2026-11&view=calendar');
+  });
+
+  it('writes the day the list opens at after the month', () => {
+    expect(timePath('2026-11', { day: '2026-11-05' })).toBe('/peck/time?month=2026-11&day=2026-11-05');
+    expect(timePath('2026-11', { view: 'calendar', day: '2026-11-05' })).toBe('/peck/time?month=2026-11&view=calendar&day=2026-11-05');
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+  });
+
+  it('is not a longer address that starts the same', () => {
+    expect(routeOf('/peck/time/a/b')).toEqual({ kind: 'home' });
+    expect(routeOf('/peck/times')).toEqual({ kind: 'home' });
+  });
+});
+
+describe('a work session\'s page', () => {
+  it('is /peck/time/{id}, with or without a trailing slash, and sessionPath writes it', () => {
+    expect(routeOf('/peck/time/ws-1')).toEqual({ kind: 'session', id: 'ws-1' });
+    expect(routeOf('/peck/time/ws-1/')).toEqual({ kind: 'session', id: 'ws-1' });
+    expect(routeOf(sessionPath('ws-1'))).toEqual({ kind: 'session', id: 'ws-1' });
+  });
+
+  it('encodes the id, and reads it back', () => {
+    expect(sessionPath('a b/c')).toBe('/peck/time/a%20b%2Fc');
+    expect(routeOf('/peck/time/a%20b')).toEqual({ kind: 'session', id: 'a b' });
+  });
+
+  it('leaves the Time page its own address', () => {
+    expect(routeOf('/peck/time')).toEqual({ kind: 'time' });
+  });
+});
+
+describe('the form that adds a session', () => {
+  it('is /peck/time/new, read before the session pattern would take `new` for an id', () => {
+    expect(routeOf('/peck/time/new')).toEqual({ kind: 'newSession' });
+    expect(routeOf('/peck/time/new/')).toEqual({ kind: 'newSession' });
+    expect(routeOf(newSessionPath().split('?')[0])).toEqual({ kind: 'newSession' });
+  });
+
+  it('writes the day it opens on as its query', () => {
+    expect(newSessionPath()).toBe('/peck/time/new');
+    expect(newSessionPath('2026-11-05')).toBe('/peck/time/new?day=2026-11-05');
+  });
+
+  it('leaves a session whose id merely starts with new its own page', () => {
+    expect(routeOf('/peck/time/newer')).toEqual({ kind: 'session', id: 'newer' });
   });
 });

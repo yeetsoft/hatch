@@ -232,6 +232,51 @@ internal sealed class FakeChatProvider : IChatProvider
         return ChatListenEnd.Stopped();
     }
 
+    public async Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        CancellationToken ct)
+    {
+        var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
+        foreach (var mention in script?.Mentions ?? []) mentioned(mention);
+
+        return await ListenAsync(appToken, opened, pressed, ct);
+    }
+
+    /// <summary>Every reply in a thread, in order, whatever the script answered.</summary>
+    public List<(string Token, string ChannelId, string ThreadId, ChatMessageContent Content)> ThreadPosts { get; } = [];
+
+    /// <summary>Answers each reply in a thread. Unset, it is sent.</summary>
+    public Func<ChatMessageContent, ChatSendResult>? ThreadScript { get; set; }
+
+    public Task<ChatSendResult> PostInThreadAsync(
+        string token, string channelId, string threadId, ChatMessageContent content, CancellationToken ct)
+    {
+        ThreadPosts.Add((token, channelId, threadId, content));
+        return Task.FromResult(ThreadScript?.Invoke(content) ?? ChatSendResult.Sent($"ts-thread-{ThreadPosts.Count}"));
+    }
+
+    /// <summary>Every reaction put on a message, in order.</summary>
+    public List<(string Token, string ChannelId, string MessageId, string Name)> Reactions { get; } = [];
+
+    public Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct)
+    {
+        Reactions.Add((token, channelId, messageId, name));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Every member looked up by id, in order.</summary>
+    public List<(string Token, string MemberId)> MemberLookups { get; } = [];
+
+    /// <summary>A member by id is found in <see cref="Members"/>, under the token.</summary>
+    public Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct)
+    {
+        MemberLookups.Add((token, memberId));
+
+        if (MemberRefusals.TryGetValue(token, out var refusal)) return Task.FromResult(ChatMemberFound.Refused(refusal));
+
+        return Task.FromResult(ChatMemberFound.Of(Members.GetValueOrDefault(token, []).FirstOrDefault(m => m.Id == memberId)));
+    }
+
     private Task<ChatSendResult> Send(SendCall call)
     {
         Sends.Add(call);
@@ -254,6 +299,9 @@ internal sealed class ListenScript
     public bool CallOpened { get; init; } = true;
 
     public IReadOnlyList<ChatPress> Presses { get; init; } = [];
+
+    /// <summary>The mentions reported, before the presses.</summary>
+    public IReadOnlyList<ChatMention> Mentions { get; init; } = [];
 
     public ChatListenEnd? End { get; init; }
 

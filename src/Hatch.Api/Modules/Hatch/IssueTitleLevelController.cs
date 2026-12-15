@@ -9,8 +9,9 @@ namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
 /// How far a session may change an issue's title - see
-/// <see cref="EfHatchIssue.TitleLevel"/>. Set by a person; nothing keeps to it
-/// yet.
+/// <see cref="EfHatchIssue.TitleLevel"/>. Set by a person, here or by naming it
+/// when filing (<see cref="IssueCreateRequest.TitleLevel"/>); nothing keeps to
+/// it yet.
 /// </summary>
 /// <remarks>
 /// <para>Its own controller, cut the way <see cref="IssueLocalModelController"/>

@@ -61,6 +61,8 @@ public static class Banner
             $"  Took {Took(report)}",
         ];
 
+        if (report.InstallLine is { Length: > 0 } install) lines.Add($"  {install}");
+
         if (usageLine is { Length: > 0 }) lines.Add($"  {usageLine}");
 
         return lines;

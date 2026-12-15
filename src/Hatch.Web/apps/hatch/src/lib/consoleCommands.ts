@@ -75,6 +75,9 @@ export interface CommandEnv {
   /** Asks for the New issue dialog: the board's own on the board, the
       console's elsewhere. */
   newIssue: () => void;
+  /** Opens the browser's print dialog once the console is off the page, so the
+      printed page never shows it. */
+  print: () => void;
 }
 
 export interface Command {
@@ -228,7 +231,7 @@ export function preApprovalStepRows(view: IssueView): Command[] {
 
 /** Every command offered here, in declared order: Status where an issue is in
     view, then Priority and Pre-approval where the caller is a person, then the pages the primary nav lists for this person, Board first and
-    Settings last, then New issue, the queue and the themes, then the board's filter
+    Settings last, then New issue, the queue, the themes and Print this page, then the board's filter
     rows when there is a board, then a `Status → <Column>` for each column, and a
     `Priority → <Level>` and `Pre-approval → <Level>` for each level. Those come
     last so the bare preview is not a screenful of them. */
@@ -277,6 +280,7 @@ export function commandList(ctx: CommandContext): Command[] {
         hint: 'theme',
         run: (env) => env.setTheme(choice),
       })),
+      { id: 'print', name: 'Print this page', hint: 'print', run: (env) => env.print() },
       ...filterCommands(ctx.filters),
       ...(view
         ? view.statuses.map((status) => statusRow(view, status, `Status → ${status.name}`, `status:${status.id}`))

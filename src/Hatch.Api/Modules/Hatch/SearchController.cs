@@ -1,5 +1,6 @@
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch.Hql;
 using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -39,9 +40,19 @@ public class SearchController(
     /// open ones among equals; without, newest first, where newest means closed,
     /// or created where still open. A <paramref name="q"/>
     /// that reduces to no terms is no <paramref name="q"/> at all, because an
-    /// empty search box means the whole list rather than none of it.
+    /// empty search box means the whole list rather than none of it. A query
+    /// (<c>hql</c>) is newest first too, unless it holds a <c>~</c> clause that
+    /// is not under a <c>not</c>: then the words of every such clause rank the
+    /// hits and mark where they were found, exactly as the same words in
+    /// <c>text</c> mode would - unless the query ends in its own <c>order by</c>,
+    /// which then orders the hits instead, by the fields it names
+    /// (see <see cref="Hql.HqlSorts"/>), with newest-made then id breaking every tie.
     /// </remarks>
-    /// <param name="q">Words to find; each is a prefix, and all must be present.</param>
+    /// <param name="q">
+    /// Words to find, each a prefix, all of which must be present; or a query in the
+    /// Hatch Query Language. <paramref name="mode"/> says which; left out, it is read as
+    /// a query when it is one and as words when it is not.
+    /// </param>
     /// <param name="createdFrom">
     /// Made at or after this. A bare date is the start of that day, in UTC.
     /// </param>
@@ -53,6 +64,12 @@ public class SearchController(
     /// <param name="closedTo">Closed at or before this; an open issue never matches.</param>
     /// <param name="limit">How many hits to list, 1 to <see cref="MaxLimit"/>.</param>
     /// <param name="offset">How many hits, best first, to skip before the page starts.</param>
+    /// <param name="mode">
+    /// How <paramref name="q"/> is read: <c>text</c> for words, <c>hql</c> for a query, or
+    /// <c>auto</c> (the default, and what a blank one means) for whichever it is - a query
+    /// when it parses as one and every field it names is a field. Any other value is refused.
+    /// The answer's <c>readAs</c> says which reading was made.
+    /// </param>
     [HttpGet]
     public async Task<ActionResult<SearchDto>> GetSearch(
         [FromQuery] string? q,
@@ -65,8 +82,18 @@ public class SearchController(
         [FromQuery] string? closedTo,
         [FromQuery] int limit = DefaultLimit,
         [FromQuery] int offset = 0,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        [FromQuery] string? mode = null)
     {
+        var reading = mode?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "auto" => "auto",
+            "text" => "text",
+            "hql" => "hql",
+            _ => null,
+        };
+        if (reading is null) return BadRequest($"a mode is auto, text or hql - not \"{mode}\"");
+
         if (type is not null && !EfHatchIssue.IsBoardType(type))
             return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
 
@@ -97,40 +124,120 @@ public class SearchController(
         if (closedAfter is { } xFrom) query = query.Where(i => i.ClosedAt >= xFrom);
         if (closedBefore is { } xTo) query = query.Where(i => i.ClosedAt <= xTo);
 
-        // Null is "no words", which is the whole list - not "no results".
-        var tsquery = SearchQuery.ToTsQuery(q);
+        // The cards and a priority clause read one tree, built the first time either asks.
+        PriorityTree? priorityTree = null;
+        async Task<PriorityTree> LoadPriorities() => priorityTree ??= await PriorityTree.ForReaderAsync(db, actors, ct);
 
-        if (tsquery is not null)
+        // A query is read into one condition, and no search vector is asked unless
+        // it holds a "~" clause. A blank one is the whole list, as a blank box is,
+        // and was read as neither.
+        string? readAs = null;
+        string? hint = null;
+        string? queryWords = null;
+        var hql = false;
+        IReadOnlyList<HqlOrder> order = [];
+
+        if (!string.IsNullOrWhiteSpace(q))
         {
-            query = query.Where(i =>
-                i.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)) ||
-                db.Comments.Any(c => c.IssueId == i.Id &&
-                    c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))) ||
-                db.WorkLog.Any(w => w.IssueId == i.Id &&
-                    w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))));
+            HqlParsed? hqlQuery = null;
+
+            if (reading == "hql")
+            {
+                var parsed = HqlSyntax.Parse(q);
+                if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
+
+                hqlQuery = parsed;
+            }
+            else if (reading == "auto")
+            {
+                var decided = HqlAuto.Decide(q);
+                hqlQuery = decided.Query;
+                hint = decided.Hint;
+            }
+
+            readAs = hqlQuery is null ? "text" : "hql";
+
+            if (hqlQuery is not null)
+            {
+                hql = true;
+
+                var read = await HqlCheck.RunAsync(db, time, actors, hqlQuery, LoadPriorities, ct);
+                if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
+
+                if (read.Condition is not null) query = query.Where(read.Condition);
+                queryWords = read.Words;
+                order = read.Order;
+            }
         }
 
-        var total = await query.CountAsync(ct);
+        // Null is "no words", which is the whole list - not "no results". For a
+        // query it is the words of the "~" clauses that rank, and null where it has none.
+        var tsquery = hql ? queryWords : SearchQuery.ToTsQuery(q);
 
-        var ordered = tsquery is not null
-            ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
-                // The bool key is false before true, so this puts the closed
-                // issues first among equals, and among those, newest-closed first.
-                .ThenBy(i => i.ClosedAt == null)
-                .ThenByDescending(i => i.ClosedAt)
-                .ThenByDescending(i => i.CreatedAt)
-                .ThenByDescending(i => i.Id)
-            : query.OrderByDescending(i => i.ClosedAt ?? i.CreatedAt)
-                .ThenByDescending(i => i.CreatedAt)
-                .ThenByDescending(i => i.Id);
+        // A query's "~" clause carries its own match, so only plain search filters here.
+        if (tsquery is not null && !hql)
+        {
+            // The ids of every issue with a match, through the one match plain
+            // search and a "~" clause share (HA-3220).
+            var matching = SearchMatches.Ids(db, tsquery);
 
-        var page = ordered.Skip(offset).Take(limit);
+            query = query.Where(i => matching.Contains(i.Id));
+        }
+
+        // An "order by" sorts the hits itself, in place of the rank or the
+        // newest-first chain below it - so it wins over HA-3237's best-match
+        // order even where the query also holds a "~" clause.
+        IOrderedQueryable<EfHatchIssue> ordered;
+        if (order.Count > 0)
+        {
+            ordered = HqlSorts.Find(order[0].Field)!.Apply(query, order[0].Descending, true);
+            for (var n = 1; n < order.Count; n++)
+                ordered = HqlSorts.Find(order[n].Field)!.Apply(ordered, order[n].Descending, false);
+
+            ordered = ordered.ThenByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id);
+        }
+        else
+        {
+            ordered = tsquery is not null
+                ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                    // The bool key is false before true, so this puts the closed
+                    // issues first among equals, and among those, newest-closed first.
+                    .ThenBy(i => i.ClosedAt == null)
+                    .ThenByDescending(i => i.ClosedAt)
+                    .ThenByDescending(i => i.CreatedAt)
+                    .ThenByDescending(i => i.Id)
+                : query.OrderByDescending(i => i.ClosedAt ?? i.CreatedAt)
+                    .ThenByDescending(i => i.CreatedAt)
+                    .ThenByDescending(i => i.Id);
+        }
+
+        // Without words the page and the count are two cheap reads of the board
+        // as it is. With words the match runs once, for the ids of every hit in
+        // order: that list is the total, and its slice is the page. The rows,
+        // and the flags that say where each was found, are then read for the
+        // page alone (HA-3220).
+        int total;
+        List<long>? pageIds = null;
+        IQueryable<EfHatchIssue> page;
+
+        if (tsquery is null)
+        {
+            total = await query.CountAsync(ct);
+            page = ordered.Skip(offset).Take(limit);
+        }
+        else
+        {
+            var matchIds = await ordered.Select(i => i.Id).ToListAsync(ct);
+            total = matchIds.Count;
+            pageIds = matchIds.Skip(offset).Take(limit).ToList();
+            page = db.Issues.AsNoTracking().Where(i => pageIds.Contains(i.Id));
+        }
 
         // Both arms project the same columns, and so are one type. The match
         // flags are the only difference: without words they are constants, so
         // nothing off the InMemory provider's model (SearchVector is not on it)
         // is touched and the loop below reads one shape.
-        var rows = await (tsquery is null
+        var rowQuery = (tsquery is null
             ? page.Select(i => new
             {
                 i.Id,
@@ -228,11 +335,21 @@ public class SearchController(
                     c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
                 WorkLogMatched = db.WorkLog.Any(w => w.IssueId == i.Id &&
                     w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery))),
-            }))
-            .ToListAsync(ct);
+            }));
+
+        // Nothing to read when the words found nothing, or the page is past the end.
+        var rows = pageIds is { Count: 0 } ? EmptyLike(rowQuery) : await rowQuery.ToListAsync(ct);
+
+        // The page's rows come back in no order of their own; the ids were ranked.
+        if (pageIds is not null)
+        {
+            var place = new Dictionary<long, int>(pageIds.Count);
+            foreach (var id in pageIds) place[id] = place.Count;
+            rows = rows.OrderBy(r => place[r.Id]).ToList();
+        }
 
         var now = time.GetUtcNow();
-        var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
+        var priorities = await LoadPriorities();
 
         // A todo held by a key reads as nobody's once the key no longer reaches its list; asked once for the whole page.
         var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
@@ -326,8 +443,11 @@ public class SearchController(
             hits.Add(new SearchHitDto(card, i.CreatedAt, i.ClosedAt, matched, previousTitles));
         }
 
-        return new SearchDto(total, hits);
+        return new SearchDto(total, hits, readAs, hint);
     }
+
+    /// <summary>An empty list of what <paramref name="query"/> reads, for a read that need not be sent.</summary>
+    private static List<T> EmptyLike<T>(IQueryable<T> query) => [];
 
     /// <summary>
     /// Reads one of the four date bounds off the query string. Blank is "no

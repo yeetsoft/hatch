@@ -32,6 +32,12 @@ public class SlackChatProvider(
 
     public const string UsersListEndpoint = "https://slack.com/api/users.list";
 
+    /// <summary>One member, by id: the name of somebody who mentioned the app.</summary>
+    public const string UsersInfoEndpoint = "https://slack.com/api/users.info";
+
+    /// <summary>The one event the app subscribes to: a message that mentions it.</summary>
+    public const string MentionEvent = "app_mention";
+
     public const string ConversationsOpenEndpoint = "https://slack.com/api/conversations.open";
 
     /// <summary>Asks Slack for a socket address. Used only to learn whether an app-level token is good; the address is never read.</summary>
@@ -43,6 +49,12 @@ public class SlackChatProvider(
     public const string PostMessageEndpoint = "https://slack.com/api/chat.postMessage";
 
     public const string UpdateMessageEndpoint = "https://slack.com/api/chat.update";
+
+    /// <summary>Puts a reaction on a message.</summary>
+    public const string ReactionsAddEndpoint = "https://slack.com/api/reactions.add";
+
+    /// <summary>Takes a reaction off a message.</summary>
+    public const string ReactionsRemoveEndpoint = "https://slack.com/api/reactions.remove";
 
     /// <summary>Asks Slack where a file's bytes are to be sent.</summary>
     public const string GetUploadUrlEndpoint = "https://slack.com/api/files.getUploadURLExternal";
@@ -84,10 +96,12 @@ public class SlackChatProvider(
         ("chat:write", "chat.postMessage, chat.update"),
         ("channels:read", "conversations.list (public channels)"),
         ("groups:read", "conversations.list (private channels the bot is in)"),
-        ("users:read", "users.list"),
+        ("users:read", "users.list, users.info"),
         ("users:read.email", "users.lookupByEmail"),
         ("im:write", "conversations.open (a direct message)"),
         ("files:write", "files.getUploadURLExternal, files.completeUploadExternal"),
+        ("reactions:write", "reactions.add, reactions.remove (the mark on an answered question, or a filed ticket)"),
+        ("app_mentions:read", "the app_mention event (a message that mentions the app files a ticket)"),
     ];
 
     /// <summary>
@@ -167,6 +181,7 @@ public class SlackChatProvider(
             {
                 ["socket_mode_enabled"] = true,
                 ["interactivity"] = new Dictionary<string, object?> { ["is_enabled"] = true },
+                ["event_subscriptions"] = new Dictionary<string, object?> { ["bot_events"] = new[] { MentionEvent } },
                 ["org_deploy_enabled"] = false,
                 ["token_rotation_enabled"] = false,
             },
@@ -201,8 +216,13 @@ public class SlackChatProvider(
 
     private const string DroppedSentence = "The connection to Slack failed";
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
-        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, CancellationToken ct)
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -315,6 +335,21 @@ public class SlackChatProvider(
                                 }
 
                                 break;
+
+                            case "events_api":
+                                if (MentionOf(root) is { } mention)
+                                {
+                                    try
+                                    {
+                                        mentioned(mention);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's mentioned callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+
+                                break;
                         }
                     }
                 }
@@ -364,6 +399,75 @@ public class SlackChatProvider(
         if (member is null || channel is null || message is null || actionId is null || replyUrl is null) return null;
 
         return new ChatPress(member, channel, message, actionId, Str(action, "value"), replyUrl);
+    }
+
+    /// <summary>
+    /// The <c>app_mention</c> event of an <c>events_api</c> envelope, or null for any other event, one
+    /// a bot wrote, an edit, and one missing a part.
+    /// </summary>
+    private static ChatMention? MentionOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != MentionEvent) return null;
+
+        // A bot's own message, and an edit or any other kind of message, files nothing.
+        if (Str(e, "bot_id") is not null || Str(e, "subtype") is not null) return null;
+
+        var member = Str(e, "user");
+        var channel = Str(e, "channel");
+        var ts = Str(e, "ts");
+        var text = Str(e, "text");
+        if (member is null || channel is null || ts is null || text is null) return null;
+
+        // The app's own member id, so its mention is the one taken out; others stay as people.
+        string? self = null;
+        if (payload.TryGetProperty("authorizations", out var auths) && auths.ValueKind == JsonValueKind.Array)
+            foreach (var a in auths.EnumerateArray())
+                if (a.ValueKind == JsonValueKind.Object && Bool(a, "is_bot") && Str(a, "user_id") is { } id)
+                    self = id;
+
+        var (plain, members) = PlainText(text, self);
+        return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Markup = new("<([^<>]*)>");
+
+    /// <summary>
+    /// Slack's message markup as plain text. The app's own mention goes; where <paramref name="self"/> is
+    /// unknown, the first member mention goes, which is where Slack puts it when a message opens with it.
+    /// Another member is <c>@</c> and their id; a channel is <c>#</c> and its name; a link is its label
+    /// and its address, or its address; <c>@here</c> and its kind are their names. Then the three escapes.
+    /// </summary>
+    internal static (string Text, IReadOnlyList<string> Members) PlainText(string text, string? self)
+    {
+        var members = new List<string>();
+        var selfTaken = false;
+
+        var plain = Markup.Replace(text, m =>
+        {
+            var inner = m.Groups[1].Value;
+            var bar = inner.IndexOf('|');
+            var target = bar < 0 ? inner : inner[..bar];
+            var label = bar < 0 ? null : inner[(bar + 1)..];
+
+            if (target.StartsWith("@", StringComparison.Ordinal))
+            {
+                var id = target[1..];
+                if (id == self || (self is null && !selfTaken)) { selfTaken = true; return ""; }
+                if (!members.Contains(id)) members.Add(id);
+                return "@" + id;
+            }
+
+            if (target.StartsWith("#", StringComparison.Ordinal)) return "#" + (label ?? target[1..]);
+            if (target.StartsWith("!subteam^", StringComparison.Ordinal)) return label ?? "@group";
+            if (target.StartsWith("!", StringComparison.Ordinal)) return "@" + (label ?? target[1..]);
+
+            return label is null || label == target ? target : $"{label} ({target})";
+        });
+
+        plain = plain.Replace("&lt;", "<").Replace("&gt;", ">").Replace("&amp;", "&");
+        return (plain.Trim(), members);
     }
 
     public async Task<ChatTokenCheck> CheckTokenAsync(string token, CancellationToken ct)
@@ -519,6 +623,21 @@ public class SlackChatProvider(
         return ChatMemberList.Of(members);
     }
 
+    public async Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct)
+    {
+        var reply = await CallAsync("users.info", token,
+            () => new HttpRequestMessage(HttpMethod.Post, UsersInfoEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["user"] = memberId }),
+            }, ct);
+
+        if (reply.Code == "user_not_found") return ChatMemberFound.Of(null);
+        if (reply.Refusal is not null) return ChatMemberFound.Refused(reply.Refusal);
+
+        return ChatMemberFound.Of(
+            reply.Root!.Value.TryGetProperty("user", out var user) && MemberOf(user) is { } member ? member : null);
+    }
+
     public async Task<ChatConversationOpened> OpenDirectMessageAsync(string token, string memberId, CancellationToken ct)
     {
         var reply = await CallAsync("conversations.open", token,
@@ -656,6 +775,14 @@ public class SlackChatProvider(
     public Task<ChatSendResult> PostAsync(string token, string channelId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(PostMessageEndpoint, "chat.postMessage", token,
             new Dictionary<string, string> { ["channel"] = channelId }, content, ct);
+
+    public Task<ChatSendResult> PostInThreadAsync(
+        string token, string channelId, string threadId, ChatMessageContent content, CancellationToken ct) =>
+        SendAsync(PostMessageEndpoint, "chat.postMessage", token,
+            new Dictionary<string, string> { ["channel"] = channelId, ["thread_ts"] = threadId }, content, ct);
+
+    public Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(UpdateMessageEndpoint, "chat.update", token,
@@ -803,6 +930,32 @@ public class SlackChatProvider(
         }
     }
 
+    /// <summary>
+    /// Puts the reaction on the message, or takes it off where an edit says it is off. A new message
+    /// has nothing to take off, so nothing is asked. Slack's own "already there" and "not there" are
+    /// the state wanted, and any other refusal - an app installed before it asked for
+    /// <c>reactions:write</c> - is logged and left: the message itself went.
+    /// </summary>
+    private async Task ReactAsync(string token, string channel, string ts, ChatReaction reaction, bool edit, CancellationToken ct)
+    {
+        if (!reaction.On && !edit) return;
+
+        var (method, endpoint) = reaction.On
+            ? ("reactions.add", ReactionsAddEndpoint)
+            : ("reactions.remove", ReactionsRemoveEndpoint);
+
+        var reply = await CallAsync(method, token, () => new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["channel"] = channel, ["timestamp"] = ts, ["name"] = reaction.Name,
+            }),
+        }, ct);
+
+        if (reply.Refusal is not null && reply.Code is not ("already_reacted" or "no_reaction"))
+            logger.LogWarning("Slack {Method} was not applied: {Code}", method, reply.Code ?? "unknown");
+    }
+
     private async Task<ChatSendResult> SendAsync(
         string endpoint, string method, string token, Dictionary<string, string> form, ChatMessageContent content, CancellationToken ct)
     {
@@ -851,6 +1004,10 @@ public class SlackChatProvider(
                 var id = Str(root, "ts");
                 if (id is null) logger.LogWarning("Slack {Method} accepted a message and named no id", method);
 
+                // Best effort, after the message is in: a reaction refused never fails the send.
+                if (content.Reaction is { } reaction && (form.GetValueOrDefault("ts") ?? id) is { } at)
+                    await ReactAsync(token, form["channel"], at, reaction, method == "chat.update", ct);
+
                 return ChatSendResult.Sent(id);
             }
 
@@ -885,10 +1042,18 @@ public class SlackChatProvider(
     /// </summary>
     internal static string Format(ChatMessageContent content, int max = MaxTextLength)
     {
-        var title = "*" + Cut(OneLine(content.Title), MaxTitleLength - 2) + "*";
+        // The send job names the type by its workspace's pattern; anything else gets the standard emoji.
+        content = ChatTypeEmoji.Apply(content, null);
+        var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
+        // A prefix goes before the bold, in the plain weight, and is never cut: it is a few words.
+        if (!string.IsNullOrWhiteSpace(content.TitlePrefix)) title = Escape(OneLine(content.TitlePrefix)) + " " + title;
         var links = LinksLine(content.Links);
 
-        var room = Math.Max(0, max - title.Length - (links is null ? 0 : links.Length + 1));
+        // Rich lines are kept whole, as the links are: a cut could split a link or a mark.
+        var rich = RichLines(content);
+        var richCost = rich.Sum(r => r.Length + 1);
+
+        var room = Math.Max(0, max - title.Length - richCost - (links is null ? 0 : links.Length + 1));
 
         var body = string.IsNullOrWhiteSpace(content.Body) ? null : content.Body.Trim();
         var lines = content.Lines.Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
@@ -930,6 +1095,7 @@ public class SlackChatProvider(
 
         var text = new StringBuilder(title);
         foreach (var part in parts) text.Append('\n').Append(part);
+        foreach (var line in rich) text.Append('\n').Append(line);
         if (links is not null) text.Append('\n').Append(links);
 
         return text.ToString();
@@ -990,6 +1156,63 @@ public class SlackChatProvider(
 
         return cut.Append(Ellipsis).ToString();
     }
+
+    /// <summary>
+    /// The title as Slack text, at most <paramref name="max"/> characters, with the first place the
+    /// link's label appears shown as the link. Escaped as any title is. A link with no URL, an unsafe
+    /// URL, a label the title does not hold, or one the cut would reach shows the title as plain text.
+    /// </summary>
+    private static string TitleText(string title, ChatLink? link, int max)
+    {
+        var line = OneLine(title);
+        if (link is not { Url: { } url } || !IsSafeUrl(url) || string.IsNullOrWhiteSpace(link.Label))
+            return Cut(line, max);
+
+        var label = OneLine(link.Label);
+        var at = line.IndexOf(label, StringComparison.Ordinal);
+        if (at < 0) return Cut(line, max);
+
+        var before = Escape(line[..at]);
+        var linked = $"<{url}|{Escape(label)}>";
+        var after = line[(at + label.Length)..];
+
+        var left = max - before.Length - linked.Length;
+        if (left < 0) return Cut(line, max);
+
+        var rest = Escape(after).Length <= left ? Escape(after) : (left - 1 >= MinCut ? Cut(after, left) : "");
+        return before + linked + rest;
+    }
+
+    /// <summary>
+    /// The rich lines as Slack text: the lines that stand in for buttons, where there are none, then
+    /// the message's own. Each span is escaped as any ticket text is, so none can mention or link.
+    /// </summary>
+    private static List<string> RichLines(ChatMessageContent content)
+    {
+        var lines = new List<IReadOnlyList<ChatSpan>>();
+        if (content.Actions is not { Count: > 0 } && content.InPlaceOfActions is { } stand) lines.AddRange(stand);
+        if (content.Rich is { } own) lines.AddRange(own);
+
+        return lines
+            .Select(spans => string.Concat(spans.Select(SpanText)))
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+    }
+
+    private static string SpanText(ChatSpan span)
+    {
+        // Line breaks become spaces, but the spaces at the ends stay: they part this span from the next.
+        var raw = span.Text.Length > MaxSpanLength ? span.Text[..MaxSpanLength] + Ellipsis : span.Text;
+        var text = Escape(raw.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' '));
+        if (text.Trim().Length == 0) return text;
+        if (span.Url is { } url && IsSafeUrl(url)) text = $"<{url}|{text}>";
+        if (span.Italic) text = $"_{text}_";
+        if (span.Bold) text = $"*{text}*";
+        return text;
+    }
+
+    /// <summary>The longest a span's own text runs before it is cut.</summary>
+    private const int MaxSpanLength = 600;
 
     /// <summary>A cut shorter than this is not worth showing.</summary>
     private const int MinCut = 20;

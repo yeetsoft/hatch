@@ -1846,7 +1846,7 @@ public class IssuesControllerTests
 
         var obj = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
-        Assert.Equal("choosing an issue's priority, pre-approval or local-model level is a person's call, not an agent's", obj.Value);
+        Assert.Equal("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's", obj.Value);
         Assert.Empty(h.Db.Issues);
         Assert.Equal(before, await NextNumberAsync(h));
     }
@@ -3002,6 +3002,235 @@ public class IssuesControllerTests
         var result = await h.Issues.BulkEdit(Bulk(["AER-1"], statusId: h.Approved), default);
 
         Assert.Equal(["AER-1"], Value(result).Changed);
+    }
+
+    // ---- Bulk: priority, pre-approval and human work ----
+
+    [Fact]
+    public async Task ABulkEdit_SetsEachLevelFieldThenTakesItOffWithInherit()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Owner);
+        h.Actors.Me = ada;
+
+        var set = Value(await h.Issues.BulkEdit(
+            Bulk(["AER-1"], priority: "expedited", preApproval: "preapproved", humanWork: "human"), default));
+
+        Assert.Equal(["AER-1"], set.Changed);
+        var issue = Value(await h.Issues.GetIssue("AER-1", default));
+        Assert.Equal(PriorityLevels.ExpeditedName, issue.PriorityOwn);
+        Assert.Equal(PreApprovalLevels.PreApprovedName, issue.PreApprovalOwn);
+        Assert.Equal(HumanWorkValues.Human, issue.HumanWorkOwn);
+        var stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.NotNull(stored.PrioritySetBy);
+        Assert.NotNull(stored.PreApprovalSetBy);
+
+        var events = await h.EventsAsync("AER-1");
+        var priority = Assert.Single(events, e => e.Kind == EfHatchIssueEvent.PriorityChanged).Payload!.Value;
+        Assert.Equal(PriorityLevels.InheritName, priority.GetProperty("from").GetString());
+        Assert.Equal(PriorityLevels.ExpeditedName, priority.GetProperty("to").GetString());
+        var pre = Assert.Single(events, e => e.Kind == EfHatchIssueEvent.PreApprovalChanged).Payload!.Value;
+        Assert.Equal(PreApprovalLevels.InheritName, pre.GetProperty("from").GetString());
+        Assert.Equal(PreApprovalLevels.PreApprovedName, pre.GetProperty("to").GetString());
+        var human = Assert.Single(events, e => e.Kind == EfHatchIssueEvent.HumanWorkChanged).Payload!.Value;
+        Assert.Equal(HumanWorkValues.Inherit, human.GetProperty("from").GetString());
+        Assert.Equal(HumanWorkValues.Human, human.GetProperty("to").GetString());
+
+        var off = Value(await h.Issues.BulkEdit(
+            Bulk(["AER-1"], priority: "inherit", preApproval: "inherit", humanWork: "inherit"), default));
+
+        Assert.Equal(["AER-1"], off.Changed);
+        issue = Value(await h.Issues.GetIssue("AER-1", default));
+        Assert.Equal(PriorityLevels.InheritName, issue.PriorityOwn);
+        Assert.Equal(PreApprovalLevels.InheritName, issue.PreApprovalOwn);
+        Assert.Equal(HumanWorkValues.Inherit, issue.HumanWorkOwn);
+        h.Db.ChangeTracker.Clear();
+        stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.Null(stored.PrioritySetBy);
+        Assert.Null(stored.PreApprovalSetBy);
+        Assert.Equal(2, (await h.EventsAsync("AER-1")).Count(e => e.Kind == EfHatchIssueEvent.PriorityChanged));
+    }
+
+    [Fact]
+    public async Task ASecondIdenticalBulkLevelEdit_IsUnchangedAndWritesNothing()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Owner);
+        h.Actors.Me = ada;
+        await h.Issues.BulkEdit(Bulk(["AER-1"], priority: "low", preApproval: "express", humanWork: "agent"), default);
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var again = Value(await h.Issues.BulkEdit(Bulk(["AER-1"], priority: "low", preApproval: "express", humanWork: "agent"), default));
+
+        Assert.Empty(again.Changed);
+        Assert.Equal(["AER-1"], again.Unchanged);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+    }
+
+    [Theory]
+    [InlineData("priority", "nonsense")]
+    [InlineData("priority", "")]
+    [InlineData("preApproval", "nonsense")]
+    [InlineData("preApproval", "")]
+    [InlineData("humanWork", "nonsense")]
+    [InlineData("humanWork", "")]
+    public async Task ABadLevelName_Is400InTheSingleRoutesSentenceAndWritesNothing(string field, string name)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        await h.CreateAsync("story", "another");
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var request = field switch
+        {
+            "priority" => Bulk(["AER-1", "AER-2"], priority: name, humanWork: "human"),
+            "preApproval" => Bulk(["AER-1", "AER-2"], preApproval: name, humanWork: "human"),
+            _ => Bulk(["AER-1", "AER-2"], humanWork: name, priority: "low"),
+        };
+        var result = await h.Issues.BulkEdit(request, default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(
+            field switch
+            {
+                "priority" => IssueExpediteController.UnknownPriority(name),
+                "preApproval" => IssuePreApprovalController.UnknownLevel(name),
+                _ => IssueHumanWorkController.UnknownValue(name),
+            },
+            bad.Value);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+        Assert.Equal(HumanWorkValues.Inherit, Value(await h.Issues.GetIssue("AER-2", default)).HumanWorkOwn);
+        Assert.Equal(PriorityLevels.InheritName, Value(await h.Issues.GetIssue("AER-2", default)).PriorityOwn);
+    }
+
+    [Theory]
+    [InlineData("priority", "normal")]
+    [InlineData("preApproval", "none")]
+    [InlineData("humanWork", "inherit")]
+    public async Task AKeyNamingALevelField_Is403AndWritesNothing(string field, string value)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        h.Caller.Key = AProgram();
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var request = field switch
+        {
+            "priority" => Bulk(["AER-1"], priority: value),
+            "preApproval" => Bulk(["AER-1"], preApproval: value),
+            _ => Bulk(["AER-1"], humanWork: value),
+        };
+        var result = await h.Issues.BulkEdit(request, default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal("setting an issue's priority, pre-approval or human work is a person's call, not an agent's", obj.Value);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task AKeyNamingALevelFieldAndAnUnknownKey_IsRefusedBeforeAnyIssueIsLookedUp()
+    {
+        var h = await NewAsync();
+        h.Caller.Key = AProgram();
+
+        var result = await h.Issues.BulkEdit(Bulk(["AER-99"], priority: "nonsense"), default);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+    }
+
+    [Fact]
+    public async Task AKeyBulkEditingNoLevelField_StillWorks()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        h.Caller.Key = AProgram();
+
+        var result = Value(await h.Issues.BulkEdit(Bulk(["AER-1"], dueAt: "2030-01-01"), default));
+
+        Assert.Equal(["AER-1"], result.Changed);
+    }
+
+    [Fact]
+    public async Task ARequestNamingOnlyALevelField_IsNotEmpty()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+
+        var result = Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "agent"), default));
+
+        Assert.Equal(["AER-1"], result.Changed);
+    }
+
+    [Fact]
+    public async Task APersonWhoApprovesOneProjectButNotTheOther_SetsPreapprovedOnOneAndIsRefusedOnTheOther()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "ours");
+        await h.CreateAsync("story", "theirs", projectId: h.OtherProjectId);
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Approver);
+        h.Actors.Me = ada;
+
+        var result = Value(await h.Issues.BulkEdit(Bulk(["AER-1", "OPS-1"], preApproval: "preapproved"), default));
+
+        Assert.Equal(["AER-1"], result.Changed);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal("OPS-1", failure.Key);
+        Assert.Equal("only an owner or approver of OPS may set pre-approval - it is the approve press given in advance", failure.Reason);
+        Assert.Equal(PreApprovalLevels.PreApprovedName, Value(await h.Issues.GetIssue("AER-1", default)).PreApprovalOwn);
+        Assert.Equal(PreApprovalLevels.InheritName, Value(await h.Issues.GetIssue("OPS-1", default)).PreApprovalOwn);
+        Assert.DoesNotContain(await h.EventsAsync("OPS-1"), e => e.Kind == EfHatchIssueEvent.PreApprovalChanged);
+    }
+
+    [Fact]
+    public async Task AMovingBulkEdit_AsksThePreApprovalGateOfTheTargetProject()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "one");
+        await h.CreateAsync("story", "two");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Approver, h.OtherProjectId);
+        h.Actors.Me = ada;
+
+        // Ada approves only the project the issue is moving into, so the move succeeds.
+        var into = Value(await h.Issues.BulkEdit(
+            Bulk(["AER-1"], projectId: h.OtherProjectId, preApproval: "preapproved"), default));
+
+        Assert.Single(into.Rekeyed);
+        Assert.Empty(into.Failures);
+        var moved = Value(await h.Issues.GetIssue(into.Rekeyed[0].To, default));
+        Assert.Equal(PreApprovalLevels.PreApprovedName, moved.PreApprovalOwn);
+    }
+
+    [Fact]
+    public async Task AMovingBulkEdit_RefusesWhereTheApproverOnlyApprovesTheSourceProject()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "one");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Approver);
+        h.Actors.Me = ada;
+
+        var result = Value(await h.Issues.BulkEdit(
+            Bulk(["AER-1"], projectId: h.OtherProjectId, preApproval: "preapproved"), default));
+
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal("only an owner or approver of OPS may set pre-approval - it is the approve press given in advance", failure.Reason);
+        Assert.Empty(result.Rekeyed);
+        Assert.Equal("AER-1", Value(await h.Issues.GetIssue("AER-1", default)).Key);
+    }
+
+    [Fact]
+    public void NoPatchRequest_CarriesALevelField()
+    {
+        Assert.DoesNotContain(
+            typeof(IssuePatchRequest).GetProperties(),
+            p => p.Name is "Priority" or "PreApproval" or "HumanWork");
     }
 
     [Fact]
@@ -5771,8 +6000,11 @@ public class IssuesControllerTests
         string? dueAt = null,
         int? projectId = null,
         bool? moveDescendants = null,
-        string? filedFromKey = null) =>
-        new(keys, type, statusId, parentKey, readyAt, dueAt, projectId, moveDescendants, filedFromKey);
+        string? filedFromKey = null,
+        string? priority = null,
+        string? preApproval = null,
+        string? humanWork = null) =>
+        new(keys, type, statusId, parentKey, readyAt, dueAt, projectId, moveDescendants, filedFromKey, priority, preApproval, humanWork);
 
     private static T Value<T>(ActionResult<T> result) =>
         result.Value ?? throw new InvalidOperationException($"expected a value, got {Reason(result.Result)}");

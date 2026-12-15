@@ -243,8 +243,9 @@ is its own `--project`, set where it is started, not here.
 An issue outside the tab's scope still opens from a link, says so under its
 header, and offers to add its project to the tab in one press.
 
-**Manage → Bulk edit** finds only the scope's issues: its Project filter lists
-the scope's projects and its results are theirs. Its *move to project* target
+**Search → Bulk edit** changes only what Search found, and in a scoped tab
+that is the scope's issues: its Project facet lists the scope's projects and
+its hits are theirs. Its *move to project* target
 is deliberately not narrowed, because moving an issue out of a scope is an
 edit, and the result names the issues that left. **Manage → Import** offers
 only the scope's projects in its Project chooser, and has the project already
@@ -271,6 +272,10 @@ with none chosen the results are those of every project in scope. A
 current one. A result found that way lists the old titles under the current
 one, newest first, and reads "previous title" under Matched.
 
+**Search**'s one box takes either HQL or words, and shows which it was read
+as under the box, with a control beside it to force either reading. See
+[the Search page](hql#the-search-page).
+
 **Track → Dreams** follows the scope too. Its list holds the dreams of the
 projects in scope and every dream that leans toward no project, which always
 shows. Its one **Project** picker, above the composer, lists only the scope's
@@ -293,10 +298,16 @@ key (`HA-455`, any case, with the hyphen) and press **↵**, and you land on tha
 issue at once, with no lookup first, even before the list has filled: on the
 board, a card the board holds is peeked, and any other key opens its issue
 page, which says so when the key names nothing. Move the highlight with
-**↑↓** or the mouse first, and **↵** takes that row instead. The last row,
-**Search everything**, carries what you typed to the Search page - the way to
+**↑↓** or the mouse first, and **↵** takes that row instead. Hold **⌘** with
+**↵** (**Ctrl+Enter** elsewhere; **Shift** or **Alt** with **↵** work too) and the
+same row opens in a new tab, in this tab's scope, while this tab stays as it
+was, with no card peeked. The installed app has no second tab, the command
+list has no page to open, and the question after a move is answered, so in
+those three a held key does what **↵** alone does. The last row,
+**Search everything**, carries what you typed to the Search page, verbatim -
+read there the same way Search always reads a box, HQL included - the way to
 find an issue by a title it used to have, since the console itself matches
-current titles only. A key or a number finds closed issues too, not only the
+current titles only; with a held key it opens Search in a new tab. A key or a number finds closed issues too, not only the
 ones on the board: each project knows the highest number it has handed out,
 so typing `455` lists issue 455 of every project that got that far, at once.
 The rows for keys the page already holds show their titles right away; the
@@ -306,6 +317,27 @@ keys say `50 of 112 — keep typing`. It is not a
 shortcut while you are typing:
 `/` in a text box, a description editor, or the board's own search box is a
 slash.
+
+Press `?` and the console opens the same way, on its help list: the prompt
+already holds `?`, and the list names the prefixes and then the keys: `/`, `?`
+and **⌘P**. **Backspace** empties the prompt and the console lists issues, as if you
+had typed the `?` yourself. Like `/`, it is a character while you are typing:
+in a text box, a description editor or the board's search box, `?` types `?`.
+It opens nothing with Ctrl, Cmd or Alt held, and nothing under a dialog other
+than the board's peek, or while a card is being dragged.
+
+Press **⌘P** (**Ctrl+P** elsewhere; either works on every platform) and the
+console opens, in place of the browser's print dialog, wherever `/` opens it and
+from a text box, a description editor or the board's search box too. On a Mac,
+Ctrl+P in a text box is the caret key (up a line) and is left alone, in the
+console's own prompt as well. Under a dialog other than the peek, and while a
+card is being dragged, it prints as before, and so does the report's print view
+(`/ambitions/print`), which has no console. With the console open, **⌘P** again
+closes it and opens the print dialog once the console is off the page, the same as
+`>print` (**Print this page**). When the chord opened the console, its footer
+shows `⌘P print` (`Ctrl+P print` elsewhere), and the help list says the same in
+two lines: the chord also opens the console, and again, or `>print`, prints the
+page.
 
 Press `c` on the board and the New issue dialog opens, with its title box
 empty and ready to type in. It is the same dialog the **+** button opens, and
@@ -329,7 +361,7 @@ The first character of the prompt says what it lists:
 | --- | --- |
 | none, or `/` | issues, as above (`/ha-3` is `ha-3`) |
 | `>` | commands |
-| `?` | this list of prefixes; **↵** does nothing on it |
+| `?` | this list of prefixes and keys; **↵** does nothing on it |
 
 The prompt's verb (**go**, **run** or **help**) and the status line say which
 is on. A search for an issue cannot start with `>` or `?`.
@@ -356,6 +388,8 @@ The commands are:
   coming back to it with Back does not open it again.
 - **Theme → Auto**, **Theme → Light** and **Theme → Dark**, the three choices
   of the theme switch. You stay on the page you were on.
+- **Print this page**, found by `>print`. It closes the console and opens the
+  browser's print dialog, so the printed page does not show the console.
 - On the board only, the filter rows. **Filter → Blocked** and **Filter → Needs me**
   each switch the same button in the filter row, and say **on** or **off** at
   their right according to what the board shows now. When the board offers more
@@ -455,6 +489,11 @@ one does nothing.
 Only a person is offered these rows. The controls draw a word instead of a
 button for an API key, since the server refuses the write, and the console
 follows. They are also absent where no issue is in view (see above).
+
+The same two can be set on many issues at once from Search: with **Bulk edit**
+on, the **Change** form has **Priority** and **Pre-approval** fields, and
+**Pre-approved** there is for an owner or approver too (see
+[Import and bulk edit](issues#import-and-bulk-edit)).
 
 A refusal from the server shows in the status line in its own words and the
 console stays open. A set that works puts the console away.

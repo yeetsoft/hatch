@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 
 namespace Hatch.Cli.Tests;
@@ -322,6 +323,49 @@ public sealed class BoardCommandsTests
         Assert.Contains("&descriptions=false", calls[1].Query, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_idle_queue_read_sends_the_flag_and_a_plain_one_does_not()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
+
+        await h.Board.QueueAsync([], null, 0, default, descriptions: false);
+        await h.Board.QueueAsync([], null, 0, default, descriptions: false, idle: true);
+
+        var calls = h.Wire.To("GET", "/api/work/queue");
+        Assert.DoesNotContain("idle", calls[0].Query, StringComparison.Ordinal);
+        Assert.Contains("&idle=true", calls[1].Query, StringComparison.Ordinal);
+    }
+
+    /// <summary>The digest and the tier walk read the stub a folded row becomes exactly as they read the whole row.</summary>
+    [Fact]
+    public async Task An_idle_queue_read_prints_the_same_digest_lines_as_a_full_one()
+    {
+        using var h = new CliHarness();
+        var rows = new[]
+        {
+            Fixtures.Row("AER-1", "assigned to a person", projectPriority: ProjectPriorities.Expedited) with { BlockedKind = "assigned" },
+            Fixtures.Row("AER-2"),
+            Fixtures.Row("AER-3", "waiting on AER-1", priority: PriorityLevels.EmergencyName),
+            Fixtures.Row("AER-4", "assigned to a person") with { BlockedKind = "assigned" },
+        };
+        h.Wire.Json("GET", "/api/work/queue", rows);
+
+        var full = await h.Board.QueueAsync([], null, 0, default, descriptions: false);
+        var idle = await h.Board.QueueAsync([], null, 0, default, descriptions: false, idle: true);
+
+        Assert.Equal(full.Select(q => q.Issue.Key), idle.Select(q => q.Issue.Key));
+        Assert.Equal(Digest.Of(full), Digest.Of(idle));
+        foreach (var spawned in new[] { PriorityLevels.NormalName, PriorityLevels.ExpeditedName, PriorityLevels.EmergencyName })
+        foreach (var project in new string?[] { null, ProjectPriorities.Expedited })
+            Assert.Equal(
+                Digest.Above(full, spawned, project).Select(q => q.Issue.Key),
+                Digest.Above(idle, spawned, project).Select(q => q.Issue.Key));
+        Assert.Equal(
+            JsonSerializer.Serialize(rows[1], Fixtures.Json),
+            JsonSerializer.Serialize(idle.Single(q => q.Blocked is null), Fixtures.Json));
+    }
+
     /// <summary>Nothing the idle report, the queue command or the pick prints or reads is a queue entry's description.</summary>
     [Fact]
     public async Task The_queue_command_and_the_idle_report_send_descriptions_false()
@@ -336,6 +380,20 @@ public sealed class BoardCommandsTests
             h.Wire.To("GET", "/api/work/queue"),
             c => Assert.Contains("descriptions=false", c.Query, StringComparison.Ordinal));
         Assert.Equal(2, h.Wire.To("GET", "/api/work/queue").Count);
+    }
+
+    [Fact]
+    public async Task The_idle_report_sends_idle_and_the_queue_command_does_not()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+        await new Idle(h.Board, h.Cli.Say, []).ReportAsync(null, null, 0, default);
+
+        var calls = h.Wire.To("GET", "/api/work/queue");
+        Assert.DoesNotContain("idle=true", calls[0].Query, StringComparison.Ordinal);
+        Assert.Contains("idle=true", calls[1].Query, StringComparison.Ordinal);
     }
 
     [Fact]

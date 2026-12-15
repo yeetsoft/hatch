@@ -129,6 +129,18 @@ describe('the home page, under an environment', () => {
     expect(html).toMatch(/<a\b[^>]*href="\/docs\/"[^>]*>Read the docs<\/a>/)
   })
 
+  it('points Try the demo under the base path, beside Read the docs', async () => {
+    const html = await homeOf({ base_path: '/project' })
+    expect(html).toMatch(/<a\b[^>]*href="\/project\/demo\/"[^>]*>Try the demo<\/a>/)
+    expect(html.indexOf('Read the docs')).toBeLessThan(html.indexOf('Try the demo'))
+    expect(html).toMatch(/<a\b[^>]*href="\/project\/demo\/"[^>]*>Demo<\/a>/)
+  })
+
+  it('points Try the demo at /demo/ with no base path', async () => {
+    const html = await homeOf()
+    expect(html).toMatch(/<a\b[^>]*href="\/demo\/"[^>]*>Try the demo<\/a>/)
+  })
+
   it('names the clone URL from the forge when it is set', async () => {
     const html = await homeOf({
       GITHUB_SERVER_URL: 'https://git.example.invalid',

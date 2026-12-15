@@ -254,4 +254,18 @@ public sealed class BannerTests
 
         Assert.All(lines, l => Assert.DoesNotContain('\x1b', l));
     }
+
+    [Theory]
+    [InlineData("Installed dotnet 10.0.100")]
+    [InlineData("Could not install dotnet 10.0.100")]
+    public void AnInstall_IsNamedInTheClosingBanner(string said)
+    {
+        var report = Report();
+        report.InstallLine = said;
+
+        Assert.Contains($"  {said}", Banner.Closing(report));
+    }
+
+    [Fact]
+    public void NoInstall_AddsNoLine() => Assert.Equal(3, Banner.Closing(Report()).Count);
 }

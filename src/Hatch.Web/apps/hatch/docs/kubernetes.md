@@ -17,11 +17,18 @@ API expects of a cluster, and what an operator writes.
     Quartz's tables.
   - So on any Postgres but the `hatch-db` image, create the `quartz`
     database and run the part of `containers/hatch-db/pginit.sql` after its
-    `\c quartz` line (line 5).
+    `\c quartz` line (line 11).
   - For a managed Postgres instead of one you run yourself, see [Backup,
     restore and replication](backup-restore-and-replication).
   - Size it for the pools the API opens: [Sizing
     Postgres](deployment-overview#sizing-postgres).
+  - Turn on statement statistics, so you can ask which statements cost the
+    database the most. Add `pg_stat_statements` to the server's
+    `shared_preload_libraries` and restart it, then run `CREATE EXTENSION IF
+    NOT EXISTS pg_stat_statements;` in the `hatch` database. The migration
+    does not create it, so a role that may not create extensions still
+    migrates. The four queries under [Asking
+    Postgres](troubleshooting#asking-postgres) then apply as written.
   - To have Hatch back itself up, mount a volume into the pod and set
     `Hatch__BackupPath` to where it is mounted; or use your own Postgres
     backups and leave it unset ([Backup, restore and
@@ -59,9 +66,16 @@ API expects of a cluster, and what an operator writes.
 - **One replica.** Quartz's scheduler instance id is never configured, so
   every replica's check-in collapses onto one cluster row
   (`Jobs/SchedulerCheckout.cs:21-25`). The sign-in rate limiter is per
-  process (`Program.cs:284-288`). The database pool defaults are sized for
+  process (`Program.cs:284-288`). The board version that decides when
+  `GET /work/review` may share its answer is a counter in the process, so with
+  more than one replica a write made through another is seen only when
+  `Hatch__ReviewShareSeconds` runs out (5 seconds by default; `0` turns the
+  sharing off). The database pool defaults are sized for
   one replica too - more than one divides them: [Sizing
   Postgres](deployment-overview#sizing-postgres).
+- **The pod's CPU and memory limits.** The API reports whether it is held
+  back by either, and how to tell which: [Sizing the
+  API](deployment-overview#sizing-the-api).
 
 ## The secret key
 

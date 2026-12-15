@@ -30,6 +30,7 @@ import { useShownLists } from '../lib/useShownLists';
 import { useStanding } from '../lib/useStanding';
 import { go, rememberScroll, scrollToRestore } from '../lib/useRoute';
 import { CaptureBar } from './CaptureBar';
+import { ClockInButton } from './ClockInButton';
 import { Fold } from './Fold';
 import { InboxBanner } from './InboxBanner';
 import { ListPeople } from './ListPeople';
@@ -37,6 +38,7 @@ import { ListSwitcher } from './ListSwitcher';
 import { MeetingEntry } from './MeetingEntry';
 import { PeckMark } from './PeckMark';
 import { StatusStrip } from './StatusStrip';
+import { TimeLink } from './TimeLink';
 import { AgentRow, DoneRow, TodoRow, WaitingRow } from './TodoRow';
 import { UndoBar } from './UndoBar';
 
@@ -448,7 +450,11 @@ export function ListScreen({ listKey }: { listKey: string }) {
           )}
           <h1>Today</h1>
           {shape && <p className="peck-list-count peck-count">{`${shape.toGo} to go · ${shape.doneToday} done today`}</p>}
-          {found && <ReportLink listKey={found.key} />}
+          <div className="peck-list-links">
+            {found && <ReportLink listKey={found.key} />}
+            <TimeLink />
+          </div>
+          <ClockInButton className="peck-clock-in--masthead" />
         </div>
         {state.kind === 'found' && (
           <ListPeople

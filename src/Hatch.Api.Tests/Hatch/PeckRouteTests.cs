@@ -101,6 +101,24 @@ public class PeckRouteTests
     }
 
     /// <summary>
+    /// <c>api/me/work-sessions</c> is not under Peck's own prefixes, so the rule that
+    /// reads the routes off the code does not reach it: each action is named here.
+    /// </summary>
+    [Fact]
+    public void EveryWorkSessionRoute_WearsRequirePeck()
+    {
+        var actions = typeof(MeWorkSessionsController)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes<HttpMethodAttribute>().Any())
+            .ToList();
+
+        Assert.Equal(14, actions.Count);
+        Assert.All(actions, m => Assert.True(
+            Wears<RequirePeckAttribute>(typeof(MeWorkSessionsController), m),
+            $"MeWorkSessionsController.{m.Name} must wear [RequirePeck]"));
+    }
+
+    /// <summary>
     /// An exception holds only while it is true: the route is still there, still
     /// one the rule would catch, and still does not wear the attribute.
     /// </summary>
@@ -235,8 +253,10 @@ public class PeckRouteTests
             foreach (var (who, client) in new[] { ("a person", probe.AdminOnly ? admin : owner), ("a key", key) })
             {
                 var (status, body) = await SendAsync(client, req);
-                // An admin's route takes no key, and the role gate says so before Peck is asked.
-                var expected = probe.AdminOnly && client == key ? "key_not_accepted" : Refused;
+                // An admin's route takes no key, nor does a person's own work session, and the role gate says so before Peck is asked.
+                var expected = (probe.AdminOnly || name.StartsWith("MeWorkSessionsController.", StringComparison.Ordinal)) && client == key
+                    ? "key_not_accepted"
+                    : Refused;
                 if (status != HttpStatusCode.Forbidden || Error(body) != expected)
                     failures.Add($"off: {name} to {who} answered {(int)status} {body}, not 403 {expected}");
             }
@@ -288,7 +308,7 @@ public class PeckRouteTests
         foreach (var (name, probe) in probes.OrderBy(p => p.Probe.Destructive || p.Probe.Last))
         {
             var (status, body) = await SendAsync(probe.AdminOnly ? admin : owner, probe.Builds[0](target));
-            if (status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound || (int)status >= 500)
+            if (status is HttpStatusCode.Forbidden || (status is HttpStatusCode.NotFound && !probe.MemberAnswersNotFound) || (int)status >= 500)
                 failures.Add($"on again: {name} answered {(int)status} {body}");
         }
 

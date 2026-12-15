@@ -152,6 +152,39 @@ nothing to set for that one.
 - **Never the repository**, a commit, an issue or a plan (`docs/ethos.md`).
 - **In a cluster, a Secret:** see [Kubernetes](kubernetes).
 
+## Compression
+
+Hatch compresses its own answers, so a proxy in front of it need not. A client
+that sends `Accept-Encoding: br` or `gzip` gets Brotli or gzip back, at the
+fastest level, for the API's JSON and for the board's scripts, styles, vector
+drawings and web manifest. The board's answer is about a tenth of its size
+under either, and the `hatch` client asks for both. A client that does not ask
+gets the plain bytes it always did, so a runner built before this works
+unchanged, and a runner built after it works against a Hatch that does not
+compress.
+
+The proxy should leave the answer as it is. Hatch names the encoding in
+`Content-Encoding` and says `Vary: Accept-Encoding`, and a proxy that
+compresses again, or that strips `Accept-Encoding` from the request, only costs
+time. It reads the request as HTTPS from `X-Forwarded-Proto`, so compression
+applies behind a proxy that ends TLS.
+
+Three kinds of answer are never compressed:
+
+- **Anything that carries a secret.** A minted or rotated runner key, an
+  agent's credential, an invite code, a chat link, and every answer under
+  `/auth` and `/api/auth`. A compressed answer that mixes a secret with text
+  a caller can choose can give the secret away by its length, so these stay
+  plain.
+- **Files.** The runner download, attachments, images, video, PDFs and CSV
+  are already compressed or are not worth compressing again.
+- **Anything that is not a success.** A refusal from the wall, the `503` when
+  the database pool is exhausted, a `404`: each is a few hundred bytes and
+  reads exactly as it always did.
+
+To see it for yourself, see [checking that the answers are
+compressed](troubleshooting#checking-that-the-answers-are-compressed).
+
 ## What the API reads
 
 Each key below is the environment spelling (`__` per level) of an
@@ -185,6 +218,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__PreviousSecretKey` | empty | **A secret.** The key before the current one, kept while a change of key is under way. It opens what it sealed and seals nothing. Same form as `Hatch__SecretKey`. See [changing the key](the-secret-key#changing-the-key). |
 | `Hatch__ClaimTtlSeconds` | `300` | How long a claim survives without a heartbeat. |
 | `Hatch__RunnerGoneAfterSeconds` | `90` | How long a runner may go without a heartbeat before its row reads *gone*. |
+| `Hatch__ReviewShareSeconds` | `5` | How long callers with the same scope and checkouts may share one answer to `GET /work/review`, the merge train's read, while nothing it reads has been written. `0` turns sharing off. |
 | `Hatch__StallLapseMinutes` | `5` | How long a claim may go untouched before it is considered quiet. |
 | `Hatch__StallResumeMinutes` | `15` | How long a marked issue is folded before the loop picks it back up on its own. |
 | `Hatch__StallResumeLimit` | `3` | How many consecutive stalls an issue may resume through before it holds for a person instead. |
@@ -194,6 +228,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__DoneHorizonHours` | `48` | How long a card sits in a terminal column before the board stops handing it over. |
 | `Hatch__BackupPath` | empty | The folder inside the container the daily `pg_dump` copy is written to; empty means backups are off. |
 | `Hatch__BackupKeepDays` | `14` | How many days of copies are kept; a copy goes only past this age and only while that many newer copies remain; `0` keeps everything. |
+| `Hatch__SlowRequestMs` | `1000` | How many milliseconds a request may take before it writes one Information line naming its route pattern, time, statements and bytes. `0` turns the line off; a negative value falls back to `1000`. See [where the time goes](troubleshooting#where-the-time-goes). |
 | `Hatch__GooseIntervalSeconds` | `60` | Seconds between the goose's sweeps of the board. Zero or less falls back to `60`. |
 | `Hatch__GooseKeepDays` | `7` | How many days a goose run is kept after its last sweep; `0` keeps everything, and less than that falls back to `7`. |
 | `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the goose's `train-ready` check opens a finding. `0` turns the check off; a negative value falls back to `30`. |
@@ -286,6 +321,65 @@ in `postgresql.conf` or a `command:` override on the `db` service.
 | How many backends are open, and in what state? | `SELECT state, count(*) FROM pg_stat_activity GROUP BY state;` |
 | How much memory does one backend hold? | The process's own PSS: `grep Pss /proc/<pid>/smaps_rollup` inside the `db` container, where `<pid>` is a backend's OS process id (`SELECT pid FROM pg_stat_activity`); or `SELECT * FROM pg_log_backend_memory_contexts(<pid>)` and read the next line it writes to the Postgres log. |
 | How big is the database, and is `shared_buffers` keeping up? | `SELECT pg_size_pretty(pg_database_size(current_database()));` for the first; `SELECT blks_hit, blks_read FROM pg_stat_database WHERE datname = current_database();` for the second - a `blks_hit` far above `blks_read` is `shared_buffers` doing its job. |
+
+## Sizing the API
+
+A route that is slow ([Where the time
+goes](troubleshooting#where-the-time-goes)) can be slow because the API is
+held under a CPU limit, because the garbage collector is short of memory, or
+because every database connection is busy. From a browser these look alike.
+The API says which, for the process that answers:
+
+```
+hatch api GET /api/diagnostics/process
+```
+
+For example:
+
+```
+{ "machine": "api-1",
+  "process": { "startedAt": "2026-12-11T04:10:00+00:00",
+               "cpuSeconds": 1840.2, "processors": 2 },
+  "limits": { "cpuLimit": 1.5, "periods": 412000, "periodsThrottled": 9300,
+              "throttledSeconds": 610.4,
+              "memoryLimitBytes": 1073741824, "memoryBytes": 702545920 },
+  "gc": { "heapBytes": 214958080, "pausedSeconds": 41.7, "pausedShare": 0.0019,
+          "fullCollections": 23, "server": true },
+  "threadPool": { "threads": 14, "queued": 0 },
+  "pools": { "hatch": { "size": 30, "inUse": 4, "idle": 9 },
+             "quartz": { "size": 10, "inUse": 1, "idle": 2 } },
+  "answered503": 0 }
+```
+
+Most of these figures count up from the start of the process, so one answer
+says little. Read two, minutes apart, and compare: the change between them is
+the rate. None of them has a value that is right for every install
+(`docs/ethos.md`) - each is read against the same install's own figures at a
+quiet time.
+
+- **The CPU limit.** `limits` is what the container's or the pod's control
+  group states, on Linux under control groups v2. If `periodsThrottled` keeps
+  rising between two reads, the process is being held back for reaching
+  `cpuLimit`, and `throttledSeconds` says for how long. A limit that holds it
+  back while requests are slow is too low. `processors` already reflects a CPU
+  limit, rounded up. Off Linux, under control groups v1, or with no limit set,
+  these figures are null.
+- **Memory.** `memoryBytes` near `memoryLimitBytes` is a process about to be
+  killed for memory. Before that, the garbage collector works harder: a
+  `pausedShare` that climbs, or `fullCollections` rising quickly between two
+  reads, means the heap (`heapBytes`) has too little room, and the memory
+  limit is what to raise.
+- **Threads.** `queued` that stays above zero across reads is work waiting for
+  a thread. It usually follows one of the other two rather than causing them.
+- **The database pools.** A pool whose `inUse` sits at its `size` has no
+  connection to give the next request, which waits up to
+  `Database__PoolWaitSeconds` and is then answered `503`; `answered503` counts
+  those since the start. [Sizing Postgres](#sizing-postgres) is what to read
+  next. `inUse` and `idle` are null until the API has opened that pool.
+
+It is one process, since it started: with more than one API process each
+answers for itself, and `machine` and `startedAt` say which. It runs no
+statement, and carries no connection string, database host or password.
 
 ## How to stop
 

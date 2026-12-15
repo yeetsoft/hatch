@@ -23,7 +23,7 @@ namespace Hatch.Api.Common;
 /// different message, and has to stay a 500: that is a stuck statement, not
 /// a full pool, and retrying it immediately is not the fix.</para>
 /// </summary>
-public class PoolExhaustedMiddleware(RequestDelegate next, ILogger<PoolExhaustedMiddleware> logger)
+public class PoolExhaustedMiddleware(RequestDelegate next, PoolExhaustedCount count, ILogger<PoolExhaustedMiddleware> logger)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -33,6 +33,7 @@ public class PoolExhaustedMiddleware(RequestDelegate next, ILogger<PoolExhausted
         }
         catch (Exception e) when (IsPoolExhausted(e) && !context.Response.HasStarted)
         {
+            count.Add();
             logger.LogWarning(e, "The database's connection pool was full, so {Path} is answered 503 rather than left to wait indefinitely.", context.Request.Path.Value);
 
             context.Response.Headers.RetryAfter = "1";
@@ -50,4 +51,18 @@ public class PoolExhaustedMiddleware(RequestDelegate next, ILogger<PoolExhausted
 
         return false;
     }
+}
+
+/// <summary>
+/// How many requests <see cref="PoolExhaustedMiddleware"/> has answered 503
+/// since the process started (HA-3216). Held in memory, one per process, and
+/// read by <c>GET /api/diagnostics/process</c>.
+/// </summary>
+public sealed class PoolExhaustedCount
+{
+    private long value;
+
+    public long Value => Interlocked.Read(ref value);
+
+    public void Add() => Interlocked.Increment(ref value);
 }

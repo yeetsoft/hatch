@@ -7,12 +7,14 @@
    the third state is spelled here, once, rather than being reinvented per
    field.
 
-   This is the module the whole page hangs on, and it is separate from the page
-   for one reason: getting it slightly wrong is silent. A form that sends
+   This is the module the Search page's bulk edit hangs on, and it is separate
+   from the page for one reason: getting it slightly wrong is silent. A form that sends
    `parentKey: ''` where it meant to send nothing does not fail - it quietly
    outdents fifty issues. */
 
-import type { IssueBulkEditRequest, IssueBulkRekeyed, IssueBulkResult, IssueSearch, IssueType } from '../types';
+import type { HumanWork, IssueBulkEditRequest, IssueBulkRekeyed, IssueBulkResult, IssueType } from '../types';
+import type { PreApprovalOwn } from './preApproval';
+import type { PriorityOwn } from './priority';
 
 /** The value a picker carries when it is not being used. Never a real key: no issue key is empty and none is this. */
 export const KEEP = '__keep__';
@@ -50,6 +52,12 @@ export interface BulkForm {
   readyAt: string;
   setDue: boolean;
   dueAt: string;
+  /** KEEP leaves the priority alone, otherwise its name - `inherit` takes the setting off. Never ''. */
+  priority: PriorityOwn | typeof KEEP;
+  /** As priority. */
+  preApproval: PreApprovalOwn | typeof KEEP;
+  /** As priority. */
+  humanWork: HumanWork | typeof KEEP;
 }
 
 export const EMPTY_FORM: BulkForm = {
@@ -62,6 +70,9 @@ export const EMPTY_FORM: BulkForm = {
   readyAt: '',
   setDue: false,
   dueAt: '',
+  priority: KEEP,
+  preApproval: KEEP,
+  humanWork: KEEP,
 };
 
 /** Whether the form would change anything, which is what enables the button. */
@@ -71,7 +82,10 @@ export const isEmptyForm = (form: BulkForm): boolean =>
   (form.parent === KEEP || form.parent === PICK) &&
   form.projectId === KEEP &&
   !form.setReady &&
-  !form.setDue;
+  !form.setDue &&
+  form.priority === KEEP &&
+  form.preApproval === KEEP &&
+  form.humanWork === KEEP;
 
 /**
  * The request, or null when there is nothing to send - no issues chosen, or a
@@ -93,46 +107,15 @@ export function buildBulkEdit(keys: string[], form: BulkForm): IssueBulkEditRequ
   }
   if (form.setReady) request.readyAt = form.readyAt;
   if (form.setDue) request.dueAt = form.dueAt;
+  if (form.priority !== KEEP) request.priority = form.priority;
+  if (form.preApproval !== KEEP) request.preApproval = form.preApproval;
+  if (form.humanWork !== KEEP) request.humanWork = form.humanWork;
 
   return request;
 }
 
-/** The filter, before it is turned into a query. '' is "any", which is not a value the API takes. */
-export interface Filters {
-  projectId: number | '';
-  type: IssueType | '';
-  statusId: number | '';
-  parentKey: string;
-  ancestorKey: string;
-  text: string;
-}
-
-export const NO_FILTERS: Filters = { projectId: '', type: '', statusId: '', parentKey: KEEP, ancestorKey: '', text: '' };
-
-/**
- * The search the filter becomes, kept apart from the page so the scope rule is
- * testable. With no project chosen the search covers every project in the
- * scope, and a project chosen from a scope that has since narrowed is ignored.
- * Unscoped (`scopeIds` empty) the Project filter lists every project, so any
- * choice stands and no choice leaves the field out of the request.
- */
-export function bulkSearch(filters: Filters, scopeIds: number[]): IssueSearch {
-  const chosen = filters.projectId;
-  const valid = chosen !== '' && (scopeIds.length === 0 || scopeIds.includes(chosen));
-  const projectId = valid ? [chosen] : scopeIds.length > 0 ? scopeIds : null;
-
-  return {
-    projectId,
-    type: filters.type === '' ? null : filters.type,
-    statusId: filters.statusId === '' ? null : filters.statusId,
-    // KEEP is "any parent", and so is PICK - a filter half-chosen is not yet a
-    // filter. The empty string is a filter of its own - "no parent at all" -
-    // and has to reach the API as one.
-    parentKey: filters.parentKey === KEEP || filters.parentKey === PICK ? null : filters.parentKey,
-    ancestorKey: filters.ancestorKey || null,
-    text: filters.text.trim() || null,
-  };
-}
+/** How many issues one bulk edit takes. Mirrors `IssuesController.MaxBulkKeys`. */
+export const MAX_BULK = 500;
 
 /**
  * What happened, in one line. Says the boring parts out loud on purpose:

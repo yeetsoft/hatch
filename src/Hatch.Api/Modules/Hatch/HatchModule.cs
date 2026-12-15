@@ -69,6 +69,14 @@ public static class HatchModule
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
         services.AddScoped<ChangelogMessages>();
+        services.AddSingleton<RequestTable>();
+        services.AddSingleton<ControlGroupReader>();
+        services.AddSingleton<ProcessPressure>();
+
+        // The counter the contexts' interceptors move (see AddModuleContext and Program.cs, which hand them the same
+        // instance), and the one answer to the merge train's poll that callers with the same scope share (HA-3229).
+        services.AddSingleton(BoardVersion.Instance);
+        services.AddSingleton<ReviewShare>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it
@@ -148,6 +156,7 @@ public static class HatchModule
         services.AddScoped<QuestionAnswers>();
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
+        services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
 
         // Scoped, so the filter that resolves the caller's scope and the
         // HatchContext whose query filters read it share one holder for the

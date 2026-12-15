@@ -43,6 +43,14 @@ public class HatchContext : DbContext, IModuleContext
     private VisibleProjects Scope => request?.Effective() ?? VisibleProjects.Everything;
     private bool Unbounded => Scope.Unbounded;
     private int[] Visible => Scope.Ids;
+
+    /// <summary>
+    /// Whose rows this context reads, as a string: <c>*</c> for every board, or
+    /// the visible project ids, sorted. Two contexts with the same key have the
+    /// same query filters on boards, so an answer built through one is the
+    /// answer through the other (<see cref="ReviewShare"/>).
+    /// </summary>
+    public string ScopeKey => Unbounded ? "*" : string.Join(",", Visible.Order());
     private int[] Lists => request?.AllowedLists.ToArray() ?? [];
 
     // What a key holds, on a route that asked for it (TakesHeldTodos) and nowhere else. Arrays, as above, so EF parameterises them.
@@ -151,9 +159,13 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPersonScopeProject> PersonScopeProjects => Set<EfHatchPersonScopeProject>();
     public DbSet<EfHatchPersonHome> PersonHomes => Set<EfHatchPersonHome>();
     public DbSet<EfHatchPersonClock> PersonClocks => Set<EfHatchPersonClock>();
+    public DbSet<EfHatchPersonRounding> PersonRoundings => Set<EfHatchPersonRounding>();
     public DbSet<EfHatchPersonVisit> PersonVisits => Set<EfHatchPersonVisit>();
+    public DbSet<EfHatchWorkSession> WorkSessions => Set<EfHatchWorkSession>();
+    public DbSet<EfHatchWorkSessionEntry> WorkSessionEntries => Set<EfHatchWorkSessionEntry>();
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
+    public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
     public DbSet<EfHatchStatus> Statuses => Set<EfHatchStatus>();
     public DbSet<EfHatchIssue> Issues => Set<EfHatchIssue>();
@@ -524,6 +536,38 @@ public class HatchContext : DbContext, IModuleContext
 
         modelBuilder.Entity<EfHatchPersonVisit>().HasKey(v => new { v.PersonId, v.Page });
 
+        // A person has at most one running session, on every device: the index
+        // covers only the rows with no end, so ended sessions are as many as they
+        // like and two clock-ins at once cannot both land.
+        modelBuilder.Entity<EfHatchWorkSession>(e =>
+        {
+            e.Property(w => w.Id).ValueGeneratedNever();
+            e.HasIndex(w => w.PersonId)
+                .IsUnique()
+                .HasDatabaseName("IX_WorkSessions_PersonId_Running")
+                .HasFilter("\"EndedAt\" IS NULL");
+            e.HasIndex(w => new { w.PersonId, w.StartedAt });
+        });
+
+        // A session's log goes with the session.
+        modelBuilder.Entity<EfHatchWorkSessionEntry>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasOne(x => x.WorkSession)
+                .WithMany(w => w.Entries)
+                .HasForeignKey(x => x.WorkSessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.WorkSessionId, x.At });
+
+            // A line about a todo goes with the todo, as a stretch of time on it does. Reopening
+            // the todo leaves the line; deleting it takes the line.
+            e.HasOne(x => x.Todo)
+                .WithMany()
+                .HasForeignKey(x => x.TodoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TodoId);
+        });
+
         // An edge has no meaning without either row, so deleting either takes
         // it, in both directions. No inverse navigation on the dream or the
         // issue for either end - two collections told apart only by name, and
@@ -741,6 +785,17 @@ public class HatchContext : DbContext, IModuleContext
             .WithOne()
             .HasForeignKey<EfHatchProjectReportNote>(n => n.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // Known failures go with their project. Many per project, so no
+        // one-to-one; the index serves "this project's active ones".
+        modelBuilder.Entity<EfHatchProjectKnownFailure>(e =>
+        {
+            e.HasOne(f => f.Project)
+                .WithMany()
+                .HasForeignKey(f => f.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(f => new { f.ProjectId, f.RetiredAt });
+        });
 
         // Cascade off the project, same reasoning as its repository bindings:
         // a project's memberships are not a reason to keep it around. No
@@ -1185,7 +1240,8 @@ public class HatchContext : DbContext, IModuleContext
         // navigation: the rule should read the same whichever way EF composes
         // it.
         //
-        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonVisits,
+        // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
+        // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
@@ -1216,6 +1272,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectReportNote>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectKnownFailure>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e =>

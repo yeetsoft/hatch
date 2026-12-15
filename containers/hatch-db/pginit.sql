@@ -1,6 +1,12 @@
 CREATE DATABASE hatch;
 CREATE DATABASE quartz;
 
+-- Statement statistics in hatch. The library is loaded by compose.yaml's
+-- `command:` for `db`; without it the extension is still created,
+-- and only reading it fails.
+\c hatch
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
 -- Scope to quartz db for init commands
 \c quartz
 

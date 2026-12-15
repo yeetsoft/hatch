@@ -87,6 +87,11 @@ const ALLOWLIST: readonly AllowlistEntry[] = [
     literal: '#7a5cff',
     reason: 'a sample project colour - operator data',
   },
+  ...['#8b5cf6', '#6b7280', '#3b82f6', '#f59e0b', '#06b6d4', '#22c55e'].map((literal) => ({
+    file: 'apps/hatch/src/demo/sample/project.ts',
+    literal,
+    reason: "a column's colour in the demo's sample - board data the API carries as #rrggbb, not a theme token",
+  })),
   {
     file: 'packages/ui/src/theme/palette/oklch.ts',
     literal: 'rgba(',

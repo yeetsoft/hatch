@@ -37,6 +37,9 @@ public class AttentionFailingRunnersTests(ITestOutputHelper output)
     private static readonly AttentionRunnerFailureDto Row = new(
         "build-box", "host:/checkouts/one", RunnerFailureKinds.Forge, "gh: token expired", DateTimeOffset.UtcNow.AddMinutes(-20));
 
+    private static readonly AttentionRunnerFailureDto InstallRow = new(
+        "build-box", "host:/checkouts/one", RunnerFailureKinds.Install, "dotnet: a line the tool printed last", DateTimeOffset.UtcNow.AddMinutes(-10));
+
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task AFailingRunner_LightsTheControlAndIsListed_AtTheDesktopProfile() =>
         RunAsync("AttentionFailingDesktop", "desktop", null, failing: true);
@@ -91,6 +94,11 @@ public class AttentionFailingRunnersTests(ITestOutputHelper output)
                     + $":has(.hatch-attention-key:text-is(\"{Row.Name}\")):has(.hatch-attention-title:text-is(\"{Row.Where}\"))"
                     + ":has-text(\"Cannot reach its forge since\"):has-text(\"gh said: gh: token expired\")"
                     + ":has-text(\"Sign gh in on that machine.\")");
+                await harness.WaitForVisibleAsync(
+                    deadline,
+                    $"{PanelSelector} a.hatch-attention-row[href=\"/runners/{InstallRow.Name}\"]"
+                    + ":has-text(\"Cannot install dotnet since\"):has-text(\"dotnet said: a line the tool printed last\")"
+                    + ":has-text(\"Read what the tool said, on the runner's page.\")");
             }
             else
             {
@@ -123,7 +131,7 @@ public class AttentionFailingRunnersTests(ITestOutputHelper output)
             InReviewWithoutPullRequest: 0,
             Questions: [],
             Conflicts: [],
-            RunnerFailures: failing ? [Row] : []);
+            RunnerFailures: failing ? [Row, InstallRow] : []);
 
         return context.RouteAsync("**/api/attention", route => route.FulfillAsync(new()
         {

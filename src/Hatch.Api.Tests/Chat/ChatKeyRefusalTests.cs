@@ -23,7 +23,7 @@ public class ChatKeyRefusalTests
     private static readonly string[] Actions =
     [
         "ConnectWorkspace", "CreateRoom", "GetChannels", "GetDelivery", "GetLinks", "GetManifest", "GetRooms", "GetWorkspaces",
-        "PatchRoom", "PostTestMessage", "PutAppToken", "PutProjects", "RemoveAppToken", "RemoveLink", "RemoveRoom", "RemoveWorkspace",
+        "PatchRoom", "PostTestMessage", "PutAppToken", "PutProjects", "PutTypeEmoji", "RemoveAppToken", "RemoveLink", "RemoveRoom", "RemoveWorkspace",
         "ReplaceToken",
     ];
 

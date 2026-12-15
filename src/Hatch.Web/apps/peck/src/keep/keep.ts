@@ -1,7 +1,7 @@
 import { createApi, type FileResult, type SendResult } from './api';
 import { waitingFor, type AskedByValue, type Aside, type ChangeInput, type MakeFields, type QueuedChange, type Waiting } from './changes';
 import { openKeepDb, STEPS, type Held, type KeepDb, type MeetingMove, type NewChange, type StretchMove } from './db';
-import { createFindTickets, type FindResult } from './findTickets';
+import { createFindTickets, type FindOptions, type FindResult } from './findTickets';
 import { createHandoffHold, type HandoffHold } from './handoffHold';
 import { createSentHold, type SentHold } from './sentHold';
 import { repeatBody } from '../lib/repeatAsk';
@@ -10,7 +10,9 @@ import { lay } from './overlay';
 import { createPickTimer, type Decision } from './pickTimer';
 import { prepare } from './prepare';
 import { createRefresh } from './refresh';
+import { createDownloadMonthCsv } from './monthCsv';
 import { createDownloadReportPdf, createReadReport, type ReportResult } from './report';
+import { createReadSessions, createSetRounding, type RoundingStep, type SessionsQuery, type SessionsResult } from './timeMonth';
 import type { Reader, ReportQuery } from '../lib/reportPeriod';
 import { discard, resend, resolveClash } from './resolveClash';
 import { createSend, type Locks } from './send';
@@ -18,6 +20,7 @@ import { clearMarker as clearSessionMarker, readMarker, writeMarker, type Leavin
 import { asks, begin, counted, cut, elapsed, endAt, lastActiveFor, MIN_SECONDS, type Answer, type Owed, type Stretch } from './stretch';
 import type { Failure, KeptList, KeptProject, Owner, ShownList, ShownTodo, Status, Stranger } from './types';
 import { newId } from './uuid';
+import { createWorkSession, type WorkOutcome } from './workSession';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { clearPeckDatabase } from '@hatch/ui/peckPhone';
 import type { LingerTimers } from '../lib/linger';
@@ -661,7 +664,9 @@ export function createKeep(deps: KeepDeps) {
    * Tickets a todo could wait on, found by a key, a number or title words. Needs signal and is never queued:
    * with none it answers `no-signal`, and the sheet offers a whole key typed in instead.
    */
-  const findTickets = async (query: string): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query));
+  const findTickets = async (query: string, options?: FindOptions): Promise<FindResult> => (stranger ? { kind: 'failed' } : findOnBoard(query, options));
+
+  const workSession = createWorkSession({ api, db, isOnline, notify, stranger: () => stranger !== null, refuse: () => markRefused(true) });
 
   const reportFromHatch = createReadReport({ api, isOnline });
 
@@ -669,6 +674,26 @@ export function createKeep(deps: KeepDeps) {
   async function readReport(list: string, query: ReportQuery, written: Reader = 'person'): Promise<ReportResult> {
     if (stranger) return { kind: 'failed' };
     const result = await reportFromHatch(list, query, written);
+    if (result.kind === 'signed-out') markRefused(true);
+    return result;
+  }
+
+  const sessionsFromHatch = createReadSessions({ api, isOnline });
+
+  /** The person's work sessions for some days. Needs signal, is never queued and nothing of it is kept. */
+  async function readSessions(query: SessionsQuery): Promise<SessionsResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await sessionsFromHatch(query);
+    if (result.kind === 'signed-out') markRefused(true);
+    return result;
+  }
+
+  const roundingToHatch = createSetRounding({ api, isOnline });
+
+  /** Sets the person's own rounding step. Needs signal, is never queued and nothing of it is kept. */
+  async function setRounding(step: RoundingStep): Promise<WorkOutcome> {
+    if (stranger) return { kind: 'failed' };
+    const result = await roundingToHatch(step);
     if (result.kind === 'signed-out') markRefused(true);
     return result;
   }
@@ -681,6 +706,16 @@ export function createKeep(deps: KeepDeps) {
   ): Promise<FileResult> {
     if (stranger) return { kind: 'failed' };
     const result = await pdfFromHatch(list, query, periodKind, includeHours);
+    if (result.kind === 'unauthorized') markRefused(true);
+    return result;
+  }
+
+  const monthCsvFromHatch = createDownloadMonthCsv({ api, isOnline });
+
+  /** One month of ended work sessions as a CSV. Needs signal, is never queued and nothing of it is kept. */
+  async function downloadMonthCsv(month: string, offsetMinutes: number): Promise<FileResult> {
+    if (stranger) return { kind: 'failed' };
+    const result = await monthCsvFromHatch(month, offsetMinutes);
     if (result.kind === 'unauthorized') markRefused(true);
     return result;
   }
@@ -780,6 +815,8 @@ export function createKeep(deps: KeepDeps) {
     // The marker goes first: it shuts `db()` before anything already running
     // gets its turn, so nothing reopens the database while it is being cleared.
     writeMarker(deps.session, 'owed');
+    // What the phone holds of the session is in the database cleared below; the card is only in memory. Hatch is not told.
+    workSession.forget();
     notify();
     // The call starts here, or is already started by whoever the notice woke,
     // and is joined at the end: asking again then could find it already over.
@@ -843,6 +880,7 @@ export function createKeep(deps: KeepDeps) {
       }
       opening = null;
     }
+    workSession.forget();
     try {
       await clearPeckDatabase(deps.indexedDB);
     } catch {
@@ -962,6 +1000,33 @@ export function createKeep(deps: KeepDeps) {
     owed,
     answerOwed,
     meeting,
+    /** The work session running, as the phone holds it; null where none, and for a stranger. */
+    workSession: workSession.running,
+    /** The session that just ended, until Done; null where none. */
+    workSessionCard: workSession.card,
+    clockIn: workSession.clockIn,
+    clockOut: workSession.clockOut,
+    moveWorkStart: workSession.moveStart,
+    moveWorkEnd: workSession.moveEnd,
+    /** One session with its notes, read from Hatch: it needs signal. */
+    readSession: workSession.readSession,
+    /** Changes a session's start, end or purpose, or deletes it. Needs signal, never queued. */
+    saveSession: workSession.saveSession,
+    deleteSession: workSession.deleteSession,
+    /** Adds a note to a session at a time given, changes a note, or deletes it. Needs signal, never queued. */
+    addSession: workSession.addSession,
+    addNoteAt: workSession.addNoteAt,
+    changeNote: workSession.changeNote,
+    deleteNote: workSession.deleteNote,
+    doneWithSession: workSession.done,
+    /** The notes of the session running, read from Hatch: they need signal. */
+    workNotes: workSession.notes,
+    /** Saves a note on the session running; never queued. */
+    addNote: workSession.addNote,
+    uploadAttachment: workSession.uploadAttachment,
+    /** The note typed and not saved for the session running. */
+    noteDraft: workSession.draft,
+    setNoteDraft: workSession.setDraft,
     startMeeting,
     endMeeting,
     chooseAsker,
@@ -977,7 +1042,10 @@ export function createKeep(deps: KeepDeps) {
     removeAgent,
     findTickets,
     readReport,
+    readSessions,
+    setRounding,
     downloadReportPdf,
+    downloadMonthCsv,
     /** The changes waiting to be sent, in the order made. */
     readChanges,
     /** The changes Hatch held back or refused, for the person to choose over. */

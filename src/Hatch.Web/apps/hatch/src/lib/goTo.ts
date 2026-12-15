@@ -13,7 +13,7 @@
    which can only mean that issue, and the row says it is out of scope. */
 
 import { compareIssueKeys, matchesText, splitKey } from './issuePicker';
-import { cardsInScope } from './scope';
+import { SCOPE, cardsInScope, scopeSearch, scopedPath } from './scope';
 import { searchPath } from './search';
 import type { IssueCard, Status } from '../types';
 
@@ -276,4 +276,25 @@ export function pastedKeyTarget(
   if (key === null) return null;
   const card = cards.find((c) => c.key.toUpperCase() === key);
   return card ? { card } : { key };
+}
+
+/**
+ * The address of an issue for a tab of its own. A new tab holds no scope, so the
+ * scope is in the address.
+ */
+export function issueTabPath(key: string, scopeKeys: string[]): string {
+  return scopedPath(`/issues/${key}`, scopeKeys);
+}
+
+/**
+ * The address of the Search page for the typed text, for a tab of its own: `q`,
+ * and `scope` when the tab has one. Null for blank text, as `searchPath` is.
+ */
+export function searchTabPath(asked: string, scopeKeys: string[]): string | null {
+  const trimmed = asked.trim();
+  if (!trimmed) return null;
+
+  const params = new URLSearchParams({ q: trimmed });
+  if (scopeKeys.length > 0) params.set(SCOPE, scopeKeys.join(','));
+  return `/search${scopeSearch(params)}`;
 }

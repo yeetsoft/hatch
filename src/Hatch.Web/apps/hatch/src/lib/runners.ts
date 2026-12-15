@@ -319,11 +319,14 @@ const RANK: Record<RunnerGlyphState, number> = {
 /**
  * The glyph a runner's row draws: the highest-ranked state among its live
  * sessions, or `gone`/`none` where it has none live - `gone` when it has ever
- * had a session at all, `none` when it never has.
+ * been heard from, `none` when it never has. "Heard from" is the runner's own
+ * `lastSeenAt`, which the server takes over every session it has had, ended
+ * ones included, so the answer holds on a list read that carries live
+ * sessions alone.
  */
 export function runnerGlyphState(runner: Runner, now: Date): RunnerGlyphState {
   const live = liveSessions(runner, now);
-  if (live.length === 0) return (runner.sessions ?? []).length > 0 ? 'gone' : 'none';
+  if (live.length === 0) return runner.lastSeenAt !== null ? 'gone' : 'none';
 
   return live
     .map((session) => sessionActivity(session, runner, now))
@@ -349,14 +352,13 @@ export function heardPhrase(at: string | null, now: Date): string {
   return at === null ? 'never heard from' : agoPhrase(at, now);
 }
 
-/** The newest `lastSeenAt` over every session a runner has ever carried -
-    live, ended or history - or null with none at all. */
+/** When the runner was last heard from, or null for a key that never has been:
+    the runner's own `lastSeenAt`, which the server takes as the newest of its
+    heartbeat row and every session it has had, live, ended or history. Read
+    off the runner rather than its sessions, because the list read carries
+    live sessions alone. */
 export function runnerLastSeen(runner: Runner): string | null {
-  const sessions = runner.sessions ?? [];
-  if (sessions.length === 0) return null;
-
-  return sessions.reduce((latest, session) => (Date.parse(session.lastSeenAt) > Date.parse(latest.lastSeenAt) ? session : latest))
-    .lastSeenAt;
+  return runner.lastSeenAt;
 }
 
 /** The row's second line, worded by its glyph state. */
@@ -570,9 +572,18 @@ export function failureKindWords(kind: string): string {
       return 'Its agent will not start';
     case 'board-paused':
       return 'Paused by the board';
+    case 'install':
+      return 'Cannot install a dependency';
     default:
       return kind;
   }
+}
+
+/** An install failure's `why`, split into the id and what it said: `dotnet: it failed` becomes `{ id: 'dotnet', line: 'it failed' }` - or null where `why` is null or carries no id. */
+function splitInstallWhy(why: string | null): { id: string; line: string } | null {
+  if (why === null) return null;
+  const match = /^([^\s:]+): (.*)$/s.exec(why);
+  return match ? { id: match[1], line: match[2] } : null;
 }
 
 /** Who said the reason: gh for the forge, git for signing, the agent for its own two, the board for its pause. */
@@ -624,15 +635,21 @@ const failureClock = (at: string | null, now: Date): string =>
 
 const failureAt = (f: Pick<RunnerFailure, 'where'>, withWhere: boolean): string => (withWhere && f.where ? ` at ${f.where}` : '');
 
-/** One current failure: `Cannot reach its forge since 7:40pm - gh said: token expired`. The reason is left off where the board kept none. */
+/** One current failure: `Cannot reach its forge since 7:40pm - gh said: token expired`. The reason is left off where the board kept none. An install failure names the tool instead of the kind: `Cannot install dotnet since 7:40pm - dotnet said: <the tool's last line>`. */
 export function failureWords(f: Pick<RunnerFailure, 'kind' | 'where' | 'why' | 'beganAt'>, now: Date, withWhere = false): string {
-  const line = `${failureKindWords(f.kind)}${failureAt(f, withWhere)} since ${failureClock(f.beganAt, now)}`;
-  return f.why ? `${line} - ${failureWho(f.kind)} said: ${f.why}` : line;
+  const split = f.kind === 'install' ? splitInstallWhy(f.why) : null;
+  const opening = split ? `Cannot install ${split.id}` : failureKindWords(f.kind);
+  const line = `${opening}${failureAt(f, withWhere)} since ${failureClock(f.beganAt, now)}`;
+  if (!f.why) return line;
+  const said = split ? `${split.id} said: ${split.line}` : `${failureWho(f.kind)} said: ${f.why}`;
+  return `${line} - ${said}`;
 }
 
-/** One ended failure: `Cannot sign its commits - began 7:40pm, ended 8:10pm`. */
+/** One ended failure: `Cannot sign its commits - began 7:40pm, ended 8:10pm`. An install failure names the tool: `Cannot install dotnet - began 7:40pm, ended 8:10pm`. */
 export function earlierWords(f: RunnerFailure, now: Date, withWhere = false): string {
-  return `${failureKindWords(f.kind)}${failureAt(f, withWhere)} - began ${failureClock(f.beganAt, now)}, ended ${failureClock(f.endedAt, now)}`;
+  const split = f.kind === 'install' ? splitInstallWhy(f.why) : null;
+  const opening = split ? `Cannot install ${split.id}` : failureKindWords(f.kind);
+  return `${opening}${failureAt(f, withWhere)} - began ${failureClock(f.beganAt, now)}, ended ${failureClock(f.endedAt, now)}`;
 }
 
 /** Whether a runner's forge sign-in fails. A word this build does not know is no answer, so false. */

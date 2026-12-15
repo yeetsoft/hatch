@@ -118,6 +118,19 @@ describe('RunnerList', () => {
     expect(html).toContain('data-state="gone"');
   });
 
+  it('draws a runner whose list read carries no sessions as Gone, last seen, and ahead of a never-seen key', () => {
+    const html = draw({
+      runners: [
+        runner({ name: 'a:/never', apiKeyId: 'k1', lastSeenAt: null, sessions: [] }),
+        runner({ name: 'b:/ended', apiKeyId: 'k2', lastSeenAt: at(-3_600_000), sessions: [] }),
+      ],
+    });
+
+    expect(html).toContain('Gone - last seen');
+    expect(html).toContain('Not started');
+    expect(html.indexOf('b%3A%2Fended')).toBeLessThan(html.indexOf('a%3A%2Fnever'));
+  });
+
   it('has no details group without a revoked runner', () => {
     expect(draw({ runners: [live('a:/one')] })).not.toContain('<details');
   });

@@ -91,6 +91,11 @@ public class AdminSurfaceTests
         // ProjectReportNoteController, AcceptsKey and PersonOnly.
         "ProjectReportNoteController.GetReportNote",
         "ProjectReportNoteController.PutReportNote",
+        // A project's known failures: a session records, reads and retires them.
+        // See ProjectKnownFailuresController.
+        "ProjectKnownFailuresController.GetKnownFailures",
+        "ProjectKnownFailuresController.PostKnownFailure",
+        "ProjectKnownFailuresController.RetireKnownFailure",
         // A pasted image: read by a key named in a brief.
         "ImagesController.GetImage",
         // A stored file: read by a key named in a brief, deleted by a person.
@@ -285,6 +290,8 @@ public class AdminSurfaceTests
         // which is a fact about the caller rather than about the house - and
         // it already narrows to the caller's own runners, the same as `--mine`.
         "UtilizationController.Get",
+        "DiagnosticsController.GetRequests",
+        "DiagnosticsController.GetProcess",
 
         // The build on a repository's trunk, key-accepting for the reason
         // BuildCheckController is: a key may read and write it, the same as a
@@ -370,6 +377,20 @@ public class AdminSurfaceTests
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
+        "MeWorkSessionsController.Add",
+        "MeWorkSessionsController.AddEntry",
+        "MeWorkSessionsController.ClockIn",
+        "MeWorkSessionsController.ClockOut",
+        "MeWorkSessionsController.Delete",
+        "MeWorkSessionsController.DeleteEntry",
+        "MeWorkSessionsController.Get",
+        "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.List",
+        "MeWorkSessionsController.MonthTickets",
+        "MeWorkSessionsController.MonthCsv",
+        "MeWorkSessionsController.Patch",
+        "MeWorkSessionsController.PatchEntry",
+        "MeWorkSessionsController.PutRounding",
 
         // A person's own Slack links, never a key's - see MeChatController.
         "MeChatController.ConfirmLink",
@@ -632,6 +653,7 @@ public class AdminSurfaceTests
         "ChatController.GetManifest",
         "ChatController.GetDelivery",
         "ChatController.PutProjects",
+        "ChatController.PutTypeEmoji",
         "ChatController.GetChannels",
         "ChatController.GetRooms",
         "ChatController.CreateRoom",
@@ -957,6 +979,7 @@ public class AdminSurfaceTests
         "ChatController.GetManifest",
         "ChatController.GetDelivery",
         "ChatController.PutProjects",
+        "ChatController.PutTypeEmoji",
         "ChatController.GetChannels",
         "ChatController.GetRooms",
         "ChatController.CreateRoom",
@@ -976,6 +999,20 @@ public class AdminSurfaceTests
         "MeClockController.PutClock",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
+        "MeWorkSessionsController.Add",
+        "MeWorkSessionsController.AddEntry",
+        "MeWorkSessionsController.ClockIn",
+        "MeWorkSessionsController.ClockOut",
+        "MeWorkSessionsController.Delete",
+        "MeWorkSessionsController.DeleteEntry",
+        "MeWorkSessionsController.Get",
+        "MeWorkSessionsController.GetRunning",
+        "MeWorkSessionsController.List",
+        "MeWorkSessionsController.MonthTickets",
+        "MeWorkSessionsController.MonthCsv",
+        "MeWorkSessionsController.Patch",
+        "MeWorkSessionsController.PatchEntry",
+        "MeWorkSessionsController.PutRounding",
 
         // A person's own Slack links, never a key's or a keyless runner's. See MeChatController.
         "MeChatController.ConfirmLink",
@@ -1203,6 +1240,9 @@ public class AdminSurfaceTests
         "PlaybookProposalsController.GetProposals",
         "PlaybookProposalsController.SubmitProposal",
         "PlaybooksController.GetPlaybooks",
+        "ProjectKnownFailuresController.GetKnownFailures",
+        "ProjectKnownFailuresController.PostKnownFailure",
+        "ProjectKnownFailuresController.RetireKnownFailure",
         "ProjectReportNoteController.GetReportNote",
         "ProjectsController.CreateProject",
         "ProjectsController.DeleteProject",
@@ -1244,6 +1284,8 @@ public class AdminSurfaceTests
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",
         "UtilizationController.Get",
+        "DiagnosticsController.GetRequests",
+        "DiagnosticsController.GetProcess",
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
         "WorkController.ClosedWork",
@@ -1265,6 +1307,11 @@ public class AdminSurfaceTests
     /// <summary>Hatch routes that are the operator's, mirroring <see cref="UserOutsideHatch"/>.</summary>
     private static readonly string[] AdminInHatch =
     [
+        // Admin and a key, both: the table of routes and the process's pressure are
+        // the install's, not a project's, and a session holding a key reads them
+        // without the logs or the database.
+        "DiagnosticsController.GetRequests",
+        "DiagnosticsController.GetProcess",
         "RunnersController.SetRunnerOwner",
         "ScopesController.GetScopes",
         "ScopesController.GetScope",
@@ -1278,6 +1325,7 @@ public class AdminSurfaceTests
         "ChatController.GetManifest",
         "ChatController.GetDelivery",
         "ChatController.PutProjects",
+        "ChatController.PutTypeEmoji",
         "ChatController.GetChannels",
         "ChatController.GetRooms",
         "ChatController.CreateRoom",

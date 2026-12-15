@@ -74,6 +74,14 @@ describe('RunnerFailuresView', () => {
     expect(draw([], [])).toBe('');
   });
 
+  it('draws an install failure naming the tool, under Failing and under Earlier', () => {
+    const failing = draw([row('install', { why: 'dotnet: the tool said this' })], []);
+    expect(failing).toContain(`Cannot install dotnet since ${clock(at(-3_600_000))} - dotnet said: the tool said this`);
+
+    const earlier = draw([], [row('install', { why: 'dotnet: the tool said this', endedAt: at(-1_800_000) })]);
+    expect(earlier).toContain(`Cannot install dotnet - began ${clock(at(-3_600_000))}, ended ${clock(at(-1_800_000))}`);
+  });
+
   it('names the checkout when two rows in a list share a kind', () => {
     const html = draw([row('forge', { where: 'here:/one' }), row('forge', { where: 'here:/two' })], []);
     expect(html).toContain('at here:/one since');

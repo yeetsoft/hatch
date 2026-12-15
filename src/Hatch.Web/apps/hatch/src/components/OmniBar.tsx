@@ -38,7 +38,15 @@ import {
 } from 'react';
 import { StatusDot } from './StatusPill';
 import { boardColumns } from '../lib/columns';
-import { SEARCH_ROW, entryKeys, goToStatus, pastedKeyTarget, whereOnBoard } from '../lib/goTo';
+import {
+  SEARCH_ROW,
+  entryKeys,
+  goToStatus,
+  issueTabPath,
+  pastedKeyTarget,
+  searchTabPath,
+  whereOnBoard,
+} from '../lib/goTo';
 import type { Mark } from '../lib/goTo';
 import { listEntries, mergeAnswer, scopeToken } from '../lib/goToKeys';
 import type { GoToListing } from '../lib/goToKeys';
@@ -52,7 +60,7 @@ import {
   statusStepRows,
 } from '../lib/consoleCommands';
 import type { Command, CommandContext, CommandEnv, CommandStep } from '../lib/consoleCommands';
-import { MODE_LABEL, MODE_VERB, PREFIXES, parsePrompt } from '../lib/consolePrompt';
+import { MODE_LABEL, MODE_VERB, PREFIXES, keyRows, parsePrompt } from '../lib/consolePrompt';
 import { closeQuestion, questionRows } from '../lib/consoleQuestion';
 import { message } from '../lib/errors';
 import { PRE_APPROVAL_OWN_LEVELS } from '../lib/preApproval';
@@ -61,10 +69,26 @@ import { PRIORITY_OWN_LEVELS } from '../lib/priority';
 import type { PriorityOwn } from '../lib/priority';
 import { confirmMove } from '../lib/protectedColumns';
 import { searchPath } from '../lib/search';
+import { appHref } from '../lib/basename';
+import {
+  currentPlatform,
+  isMacCaretChord,
+  isNewTabShortcut,
+  isPrintShortcut,
+  postShortcutLabel,
+  printShortcutLabel,
+} from '../lib/shortcuts';
+import { useStandalone } from '../lib/viewport';
 import type { CloseSubtree } from '../lib/useCloseSubtree';
 import type { IssueCard, Project, Status } from '../types';
 
 export interface OmniBarProps {
+  /** What the prompt starts with, caret at the end: `?` opens on help, empty on
+      the issue list. Read once, since the console is mounted only while open. */
+  initialQuery: string;
+  /** The console was opened by the print chord, so its footer says the chord
+      prints. Read once, like `initialQuery`. */
+  openedByPrint: boolean;
   /** Every issue the board holds, filtered or not - the console narrows them to
       the scope itself. */
   cards: IssueCard[];
@@ -93,7 +117,7 @@ export interface OmniBarProps {
   /** Where the person is and who they are, for which commands are offered. */
   commandContext: CommandContext;
   /** What a command that closes the console runs against. */
-  env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue'>;
+  env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'print'>;
   /** The question after a move that closes work: its state, and what answering
       does. It lives above the console, so the move's own page can hand it an
       offer. */
@@ -137,6 +161,8 @@ function Marked({ text, marks }: { text: string; marks: Mark[] }): ReactNode {
 }
 
 export function OmniBar({
+  initialQuery,
+  openedByPrint,
   cards,
   statuses,
   visibleKeys,
@@ -154,7 +180,7 @@ export function OmniBar({
   onSet,
   onClose,
 }: OmniBarProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   /* The second list a command opened, or null. In one, the prompt's text only
      narrows that list: there is no prefix to read. */
   const [step, setStep] = useState<CommandStep | null>(null);
@@ -178,6 +204,8 @@ export function OmniBar({
      back from the card. Also what makes a dismissal happen only once, when a
      scrim press and the blur it causes arrive together. */
   const done = useRef(false);
+
+  const standalone = useStandalone();
 
   const base = useId();
   const listId = `${base}-list`;
@@ -382,8 +410,36 @@ export function OmniBar({
     }
   }
 
+  /* Enter with a modifier on a listed issue, or on the Search row: the page in a
+     tab of its own, in this tab's scope, and the console closed with nothing
+     taken - no card is peeked and this tab goes nowhere. Called in the key
+     handler itself, so the popup blocker sees the person's keystroke. Returns
+     whether it handled the key; false leaves it to plain Enter, as in the
+     installed app, the command list and the question after a move. */
+  function openInNewTab(): boolean {
+    if (standalone || mode !== 'issues' || offer || step || done.current || movingNow.current) return false;
+
+    const pasted = pastedKeyTarget(asked, highlight !== null, cards);
+    let path: string | null = null;
+    if (pasted) path = issueTabPath('card' in pasted ? pasted.card.key : pasted.key, scopeKeys);
+    else if (order[activeIndex] === SEARCH_ROW) path = searchTabPath(asked, scopeKeys);
+    else if (entries[activeIndex]) path = issueTabPath(entries[activeIndex].key, scopeKeys);
+
+    if (path === null) return true;
+    window.open(appHref(path), '_blank', 'noopener,noreferrer');
+    dismiss();
+    return true;
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
+    if (isPrintShortcut(e.nativeEvent) && !isMacCaretChord(e.nativeEvent, currentPlatform())) {
+      /* The chord that opened the console, pressed again: the browser's own print
+         dialog is replaced by the page's, which opens once the console is off it. */
+      e.preventDefault();
+      if (done.current) return;
+      dismiss();
+      env.print();
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault(); // so the caret does not jump to the end of the prompt
       move(activeIndex + 1);
     } else if (e.key === 'ArrowUp') {
@@ -391,6 +447,7 @@ export function OmniBar({
       move(activeIndex - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      if (isNewTabShortcut(e) && openInNewTab()) return;
       /* A whole key that was pasted or typed goes straight to its issue, whatever
          row the list has highlighted by now - unless the person moved the
          highlight, which says which row they want. */
@@ -415,6 +472,13 @@ export function OmniBar({
       else dismiss();
     }
   }
+
+  // Focus can land on a prompt that starts with text with the caret at the start:
+  // put it at the end, so Backspace takes the `?` the console opened on.
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (el) el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
 
   // `nearest` so the list does not jump when the row is already on screen.
   useLayoutEffect(() => {
@@ -501,7 +565,7 @@ export function OmniBar({
           className="hatch-omni-list"
           id={listId}
           role={mode === 'help' && !offer ? 'list' : 'listbox'}
-          aria-label={offer ? 'Answers' : mode === 'help' ? 'Prefixes' : mode === 'commands' ? 'Commands' : 'Issues'}
+          aria-label={offer ? 'Answers' : mode === 'help' ? 'Prefixes and keys' : mode === 'commands' ? 'Commands' : 'Issues'}
         >
           {offer && (
             <li className="hatch-omni-row hatch-omni-row--help hatch-omni-row--question" role="presentation">
@@ -541,6 +605,15 @@ export function OmniBar({
               <li key={row.prefix} className="hatch-omni-row hatch-omni-row--help">
                 <span className="hatch-omni-marker" aria-hidden="true" />
                 <span className="hatch-omni-prefix">{row.prefix}</span>
+                <span className="hatch-omni-title">{row.line}</span>
+              </li>
+            ))}
+          {mode === 'help' &&
+            !offer &&
+            keyRows(currentPlatform()).map((row) => (
+              <li key={`key-${row.key}-${row.line}`} className="hatch-omni-row hatch-omni-row--help">
+                <span className="hatch-omni-marker" aria-hidden="true" />
+                <span className="hatch-omni-prefix">{row.key}</span>
                 <span className="hatch-omni-title">{row.line}</span>
               </li>
             ))}
@@ -658,6 +731,16 @@ export function OmniBar({
               <>
                 <kbd>↑↓</kbd> move <kbd>↵</kbd>{' '}
                 {offer ? 'answer' : step ? 'set' : mode === 'commands' ? 'run' : 'open'}{' '}
+                {mode === 'issues' && !offer && !step && !standalone && (
+                  <>
+                    <kbd>{postShortcutLabel(currentPlatform())}</kbd> new tab{' '}
+                  </>
+                )}
+              </>
+            )}
+            {openedByPrint && (
+              <>
+                <kbd>{printShortcutLabel(currentPlatform())}</kbd> print{' '}
               </>
             )}
             <kbd>esc</kbd>

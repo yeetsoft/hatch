@@ -298,6 +298,7 @@ public sealed class IncrementTests
             Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, default);
 
         Assert.True(report.UsageLimited);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
         Assert.Contains(h.Say.Said, l => l.Contains("out of Fake Agent usage", StringComparison.Ordinal));
         Assert.All(h.Say.Said, l => Assert.DoesNotContain("Claude", l, StringComparison.OrdinalIgnoreCase));
 
@@ -409,7 +410,7 @@ public sealed class IncrementTests
 
         Assert.True(report.UsageLimited);
         Assert.False(report.Unservable);
-        Assert.NotEqual(ClaimOutcomes.Unservable, report.ReleaseOutcome);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
     }
 
     /// <summary>
@@ -1107,6 +1108,232 @@ public sealed class IncrementTests
         await claim.ReleaseAsync();
     }
 
+    // ---- HA-3178: a pinned .NET SDK is met before a development session ----
+
+    /// <summary>
+    /// An increment on a checkout whose <c>global.json</c> pins an SDK, with <c>dotnet --version</c>
+    /// answering <paramref name="answers"/> in turn. Returns what the board was told and how many times
+    /// the muxer was asked.
+    /// </summary>
+    private static async Task<(IReadOnlyList<string> Comments, int Probes, int Spawns, List<string> Installs)> PinnedAsync(
+        WorkDto work, IReadOnlyList<ProbeResult> answers, (bool Ok, string Line) install, bool pinned = true,
+        (string Id, string? Why)? before = null, Action<IncrementReport, (string Id, string? Why)?>? after = null,
+        (string Id, string? Why)? declaredBefore = null)
+    {
+        using var h = new Harness();
+        if (pinned) File.WriteAllText(Path.Combine(h.Root, "global.json"), """{ "sdk": { "version": "10.0.100" } }""");
+
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        var probes = 0;
+        var installs = new List<string>();
+        var pins = new GlobalJson(h.Say)
+        {
+            DotnetVersion = (_, _) => Task.FromResult(answers[Math.Min(probes++, answers.Count - 1)]),
+            Install = (argument, _) =>
+            {
+                installs.Add(argument);
+                return Task.FromResult(install);
+            },
+            InstallDirectory = () => "/toolchains/dotnet",
+            AfterInstall = () => { },
+        };
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", work);
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+        h.Wire.Json("POST", "/api/issues/AER-1/comments",
+            new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
+        h.Wire.Json("PUT", "/api/issues/AER-1/stall", Fixtures.Issue("AER-1"));
+
+        if (before is { } held) h.Runtime.Installs.Record(InstallSlot.Pin, held.Id, held.Why);
+        if (declaredBefore is { } declared) h.Runtime.Installs.Record(InstallSlot.Declared, declared.Id, declared.Why);
+
+        var report = await (h.Runtime with { Pins = pins }).Increment().RunAsync(
+            work, h.Root, "opus", "high", quiet: false, claim, default);
+
+        after?.Invoke(report, h.Runtime.InstallAnswer());
+
+        await claim.ReleaseAsync(report.ReleaseOutcome);
+
+        var comments = h.Wire.To("POST", "/api/issues/AER-1/comments")
+            .Select(call => call.Read<CommentCreateRequest>().Body).ToList();
+        return (comments, probes, h.Sessions.Spawned.Count, installs);
+    }
+
+    private static WorkDto Implementation() =>
+        Fixtures.Work("AER-1", from: "To Do", to: "In Progress", failStatusName: "In Progress");
+
+    private static ProbeResult Fails() => new(true, 145, "A compatible .NET SDK was not found.");
+
+    private static ProbeResult Answers() => new(true, 0, "10.0.100");
+
+    [Fact]
+    public async Task An_implementation_step_with_an_unmet_pin_installs_it_says_so_on_the_ticket_and_spawns()
+    {
+        var (comments, probes, spawns, installs) = await PinnedAsync(
+            Implementation(), [Fails(), Answers()], (true, "hatch: installed dotnet 10.0.100"));
+
+        Assert.Equal(["dotnet@10.0.100"], installs);
+        Assert.Equal(2, probes);
+        Assert.Equal(1, spawns);
+        Assert.Contains(
+            "Installed .NET SDK 10.0.100 to /toolchains/dotnet, which this repository's global.json pins.", comments);
+    }
+
+    [Fact]
+    public async Task A_failed_install_is_one_comment_in_the_failed_install_shape_and_the_session_still_starts()
+    {
+        var (comments, _, spawns, _) = await PinnedAsync(
+            Implementation(), [Fails()], (false, "hatch: could not install dotnet 10.0.100 - the download answered 404"));
+
+        Assert.Equal(1, spawns);
+        Assert.Single(comments, "hatch: could not install dotnet 10.0.100 - the download answered 404");
+    }
+
+    [Fact]
+    public async Task A_step_that_does_not_build_probes_nothing()
+    {
+        var breakdown = Fixtures.Work("AER-1", from: "Backlog", to: "To Do", failStatusName: "In Progress");
+
+        var (comments, probes, spawns, installs) = await PinnedAsync(
+            breakdown, [Fails()], (true, "hatch: installed dotnet 10.0.100"));
+
+        Assert.Equal(0, probes);
+        Assert.Empty(installs);
+        Assert.Equal(1, spawns);
+        Assert.DoesNotContain(comments, body => body.Contains(".NET SDK", StringComparison.Ordinal) || body.Contains("dotnet", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_review_step_that_is_not_conflict_or_build_work_probes_nothing()
+    {
+        var merge = Fixtures.Work("AER-1", from: "In Review", to: "Done", failStatusName: "In Progress");
+
+        var (_, probes, _, installs) = await PinnedAsync(merge, [Fails()], (true, "hatch: installed dotnet 10.0.100"));
+
+        Assert.Equal(0, probes);
+        Assert.Empty(installs);
+    }
+
+    [Fact]
+    public async Task A_checkout_with_no_pin_is_not_asked()
+    {
+        var (comments, probes, spawns, _) = await PinnedAsync(
+            Implementation(), [Fails()], (true, "hatch: installed dotnet 10.0.100"), pinned: false);
+
+        Assert.Equal(0, probes);
+        Assert.Equal(1, spawns);
+        Assert.DoesNotContain(comments, body => body.Contains(".NET SDK", StringComparison.Ordinal));
+    }
+
+    // ---- HA-3189: a failed install is reported ----
+
+    private const string NoSdk = "hatch: could not install dotnet 10.0.100 - the download answered 404";
+
+    [Fact]
+    public async Task An_unmet_pin_is_recorded_for_the_beat_named_on_the_release_and_the_session_still_starts()
+    {
+        IncrementReport? report = null;
+        (string Id, string? Why)? answer = null;
+
+        var (_, _, spawns, _) = await PinnedAsync(
+            Implementation(), [Fails()], (false, NoSdk), after: (r, a) => (report, answer) = (r, a));
+
+        Assert.Equal(1, spawns);
+        Assert.Equal(("dotnet", NoSdk), answer);
+        Assert.Equal(new ReleaseFailure(RunnerFailureKinds.Install, $"dotnet: {NoSdk}"), report!.ReleaseFailure);
+        Assert.Equal("Could not install dotnet 10.0.100", report.InstallLine);
+    }
+
+    [Fact]
+    public async Task A_pin_that_is_installed_clears_the_failure()
+    {
+        IncrementReport? report = null;
+        (string Id, string? Why)? answer = null;
+
+        await PinnedAsync(
+            Implementation(), [Fails(), Answers()], (true, "hatch: installed dotnet 10.0.100"),
+            before: ("dotnet", NoSdk), after: (r, a) => (report, answer) = (r, a));
+
+        Assert.Equal(("dotnet", (string?)null), answer);
+        Assert.Null(report!.ReleaseFailure);
+        Assert.Equal("Installed dotnet 10.0.100", report.InstallLine);
+    }
+
+    [Fact]
+    public async Task A_pin_already_met_clears_the_failure_and_says_nothing_in_the_banner()
+    {
+        IncrementReport? report = null;
+        (string Id, string? Why)? answer = null;
+
+        await PinnedAsync(
+            Implementation(), [Answers()], (false, NoSdk),
+            before: ("dotnet", NoSdk), after: (r, a) => (report, answer) = (r, a));
+
+        Assert.Equal(("dotnet", (string?)null), answer);
+        Assert.Null(report!.InstallLine);
+    }
+
+    [Fact]
+    public async Task A_checkout_with_no_pin_leaves_a_standing_failure_alone()
+    {
+        (string Id, string? Why)? answer = null;
+
+        await PinnedAsync(
+            Implementation(), [Fails()], (false, NoSdk), pinned: false,
+            before: ("dotnet", NoSdk), after: (_, a) => answer = a);
+
+        Assert.Equal(("dotnet", NoSdk), answer);
+    }
+
+    [Fact]
+    public async Task A_second_increment_on_the_same_unmet_pin_still_reports_it_failing()
+    {
+        using var h = new Harness();
+        File.WriteAllText(Path.Combine(h.Root, "global.json"), """{ "sdk": { "version": "10.0.100" } }""");
+        var pins = new GlobalJson(h.Say)
+        {
+            DotnetVersion = (_, _) => Task.FromResult(Fails()),
+            Install = (_, _) => Task.FromResult((false, NoSdk)),
+            AfterInstall = () => { },
+        };
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Implementation());
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+        h.Wire.Json("POST", "/api/issues/AER-1/comments",
+            new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
+        h.Wire.Json("PUT", "/api/issues/AER-1/stall", Fixtures.Issue("AER-1"));
+        var increment = (h.Runtime with { Pins = pins }).Increment();
+
+        await increment.RunAsync(Implementation(), h.Root, "opus", "high", quiet: false, claim, default);
+
+        // Another project's met pin ended it meanwhile; this one is still unmet.
+        h.Runtime.Installs.Record(InstallSlot.Pin, "dotnet", null);
+        var again = await increment.RunAsync(Implementation(), h.Root, "opus", "high", quiet: false, claim, default);
+
+        Assert.Equal(("dotnet", NoSdk), h.Runtime.InstallAnswer());
+        Assert.Null(again.InstallLine);
+        await claim.ReleaseAsync();
+    }
+
+    // ---- HA-3191: the declared side's failure outlives the pin side's fine ----
+
+    [Fact]
+    public async Task A_declared_install_failure_for_dotnet_stays_failing_through_a_run_whose_pin_is_met()
+    {
+        (string Id, string? Why)? answer = null;
+
+        await PinnedAsync(
+            Implementation(), [Answers()], (true, "hatch: installed dotnet 10.0.100"),
+            declaredBefore: ("dotnet", NoSdk), after: (_, a) => answer = a);
+
+        Assert.Equal(("dotnet", NoSdk), answer);
+    }
+
     // ---- HA-2287: what the CLI said when a session never started ----
 
     private const string LimitSentence = "You've hit your limit · resets 3pm";
@@ -1229,6 +1456,7 @@ public sealed class IncrementTests
         Assert.False(report.Started);
         Assert.True(report.UsageLimited);
         Assert.False(report.Unstarted);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
     }
 
@@ -1395,6 +1623,7 @@ public sealed class IncrementTests
 
         Assert.True(report.UsageLimited);
         Assert.False(report.AuthFailed);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
     }
 
     [Fact]
@@ -1840,11 +2069,11 @@ public sealed class IncrementTests
     /// it is not released worked (the board counts only worked rows as a pass),
     /// and it writes no stall mark and no comment.
     /// </summary>
-    private static void AssertCutShort(IncrementReport report, Harness h, bool commentOk = false)
+    private static void AssertCutShort(IncrementReport report, Harness h, bool commentOk = false, string? outcome = null)
     {
         Assert.Equal([2, 3], report.Judged);
         Assert.Empty(report.Filed);
-        Assert.Null(report.ReleaseOutcome);
+        Assert.Equal(outcome, report.ReleaseOutcome);
         Assert.NotEqual(ClaimOutcomes.Worked, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
         if (!commentOk) Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
@@ -1864,7 +2093,7 @@ public sealed class IncrementTests
         using var _ = h;
 
         Assert.True(report.UsageLimited);
-        AssertCutShort(report, h);
+        AssertCutShort(report, h, outcome: ClaimOutcomes.UsageLimited);
     }
 
     [Fact]
@@ -2465,8 +2694,39 @@ public sealed class IncrementTests
         Assert.False(report.Moved);
         Assert.Null(report.Flag);
         Assert.Equal(0, report.Asked);
+        Assert.Equal(ClaimOutcomes.UsageLimited, report.ReleaseOutcome);
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
         Assert.Contains(h.Say.Said, l => l.Contains("out of Claude usage", StringComparison.Ordinal));
+
+        await claim.ReleaseAsync();
+    }
+
+    /// <summary>A limited session that still moved the ticket did work, and says so: worked, not usage-limited.</summary>
+    [Fact]
+    public async Task A_usage_limit_after_the_ticket_moved_is_released_worked()
+    {
+        using var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Sessions.Behaviour = (_, onLine, _) =>
+        {
+            onLine?.Invoke(Fixtures.Init());
+            onLine?.Invoke(Fixtures.Result(
+                error: true, said: "You've hit your session limit · resets 7:40pm (America/New_York)"));
+            return Task.FromResult(new SessionResult(1, ""));
+        };
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", from: "In Review"));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+
+        var report = await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, default);
+
+        Assert.True(report.UsageLimited);
+        Assert.True(report.Moved);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
 
         await claim.ReleaseAsync();
     }

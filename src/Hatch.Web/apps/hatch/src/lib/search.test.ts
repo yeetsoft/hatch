@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SEARCH,
+  SEARCH_MODES,
   SEARCH_PAGE,
+  SEARCH_ROUTE_MAX,
+  bulkRedirectPath,
   countLine,
   hasMore,
   isSearching,
+  loadAllPages,
   matchedWords,
+  readBulk,
   previousTitlesShown,
+  readingLine,
   readSearch,
   scrubbedProjectId,
   searchPath,
   searchRequest,
   statusPath,
+  withBulk,
   writeSearch,
   type SearchFilters,
 } from './search';
@@ -73,6 +80,22 @@ describe('readSearch', () => {
   it('reads garbage as empty', () => {
     expect(readSearch(params({ createdFrom: 'garbage' })).createdFrom).toBe('');
   });
+
+  it('reads no mode as Auto', () => {
+    expect(readSearch(params({}))).toEqual(EMPTY_SEARCH);
+  });
+
+  it('reads mode=text as itself', () => {
+    expect(readSearch(params({ mode: 'text' })).mode).toBe('text');
+  });
+
+  it('reads mode=hql as itself', () => {
+    expect(readSearch(params({ mode: 'hql' })).mode).toBe('hql');
+  });
+
+  it.each(['auto', 'HQL', 'nonsense'])('reads mode=%s as Auto', (raw) => {
+    expect(readSearch(params({ mode: raw })).mode).toBe('');
+  });
 });
 
 describe('writeSearch', () => {
@@ -94,6 +117,7 @@ describe('writeSearch', () => {
       createdTo: '2026-01-31',
       closedFrom: '2026-02-01',
       closedTo: '2026-02-28',
+      mode: 'hql',
     };
 
     expect([...writeSearch(full).keys()]).toEqual([
@@ -105,6 +129,7 @@ describe('writeSearch', () => {
       'createdTo',
       'closedFrom',
       'closedTo',
+      'mode',
     ]);
   });
 
@@ -118,9 +143,19 @@ describe('writeSearch', () => {
       createdTo: '2026-01-31',
       closedFrom: '2026-02-01',
       closedTo: '2026-02-28',
+      mode: 'text',
     };
 
     expect(readSearch(writeSearch(full))).toEqual(full);
+  });
+
+  it('omits mode for Auto', () => {
+    expect(writeSearch({ ...EMPTY_SEARCH, mode: '' }).has('mode')).toBe(false);
+  });
+
+  it('writes mode=text and mode=hql', () => {
+    expect(writeSearch({ ...EMPTY_SEARCH, mode: 'text' }).get('mode')).toBe('text');
+    expect(writeSearch({ ...EMPTY_SEARCH, mode: 'hql' }).get('mode')).toBe('hql');
   });
 });
 
@@ -148,6 +183,10 @@ describe('searchRequest', () => {
 
   it('sends no projectId for no scope and no project', () => {
     expect(searchRequest(EMPTY_SEARCH, 0).has('projectId')).toBe(false);
+  });
+
+  it('carries the mode', () => {
+    expect(searchRequest({ ...EMPTY_SEARCH, mode: 'hql' }, 0).get('mode')).toBe('hql');
   });
 });
 
@@ -182,6 +221,34 @@ describe('isSearching', () => {
 
   it('is true when any field is set', () => {
     expect(isSearching({ ...EMPTY_SEARCH, projectId: '1' })).toBe(true);
+  });
+
+  it('is true for a lone mode, with nothing else set', () => {
+    expect(isSearching({ ...EMPTY_SEARCH, mode: 'hql' })).toBe(true);
+  });
+});
+
+describe('readingLine', () => {
+  it('is null for a blank box', () => {
+    expect(readingLine(null)).toBeNull();
+  });
+
+  it('reads HQL', () => {
+    expect(readingLine('hql')).toBe('Read as HQL.');
+  });
+
+  it('reads words', () => {
+    expect(readingLine('text')).toBe('Read as words.');
+  });
+});
+
+describe('SEARCH_MODES', () => {
+  it('offers Auto, Text and HQL, in that order', () => {
+    expect(SEARCH_MODES.map((m) => m.label)).toEqual(['Auto', 'Text', 'HQL']);
+  });
+
+  it('Auto is the empty mode', () => {
+    expect(SEARCH_MODES[0].value).toBe('');
   });
 });
 
@@ -271,5 +338,81 @@ describe('searchPath', () => {
 
   it('encodes a query with special characters rather than splitting it', () => {
     expect(searchPath('a&b=c')).toBe('/search?q=a%26b%3Dc');
+  });
+});
+
+describe('bulk in the address', () => {
+  it('reads only bulk=1 as on', () => {
+    expect(readBulk(params({ bulk: '1' }))).toBe(true);
+    expect(readBulk(params({}))).toBe(false);
+    expect(readBulk(params({ bulk: '0' }))).toBe(false);
+    expect(readBulk(params({ bulk: 'true' }))).toBe(false);
+  });
+
+  it('is not part of the filter', () => {
+    expect(readSearch(params({ bulk: '1' }))).toEqual(EMPTY_SEARCH);
+    expect(isSearching(readSearch(params({ bulk: '1' })))).toBe(false);
+    expect(searchRequest(readSearch(params({ q: 'x', bulk: '1' })), 0).has('bulk')).toBe(false);
+  });
+
+  it('writes bulk=1 last, and takes it off again', () => {
+    const on = withBulk(writeSearch({ ...EMPTY_SEARCH, q: 'needle', type: 'bug' }), true);
+    expect(on.toString()).toBe('q=needle&type=bug&bulk=1');
+    expect(withBulk(on, false).toString()).toBe('q=needle&type=bug');
+    expect(withBulk(on, true).toString()).toBe('q=needle&type=bug&bulk=1');
+  });
+
+  it('leaves the params it was given alone', () => {
+    const before = params({ q: 'x' });
+    withBulk(before, true);
+    expect(before.toString()).toBe('q=x');
+  });
+});
+
+describe('searchRequest limit', () => {
+  it('asks for a page unless a limit is given', () => {
+    expect(searchRequest(EMPTY_SEARCH, 0).get('limit')).toBe(String(SEARCH_PAGE));
+    expect(searchRequest(EMPTY_SEARCH, 50, [], 200).get('limit')).toBe('200');
+    expect(searchRequest(EMPTY_SEARCH, 50, [], 200).get('offset')).toBe('50');
+  });
+});
+
+describe('loadAllPages', () => {
+  it('has nothing to ask for when everything is loaded', () => {
+    expect(loadAllPages(50, 50)).toEqual([]);
+    expect(loadAllPages(0, 0)).toEqual([]);
+  });
+
+  it('asks for the rest in one request when it fits the route', () => {
+    expect(loadAllPages(50, 120)).toEqual([{ offset: 50, limit: 70 }]);
+  });
+
+  it('splits at what the route holds', () => {
+    expect(loadAllPages(50, 500)).toEqual([
+      { offset: 50, limit: SEARCH_ROUTE_MAX },
+      { offset: 250, limit: SEARCH_ROUTE_MAX },
+      { offset: 450, limit: 50 },
+    ]);
+  });
+
+  it('stops at 500 where there are more matches', () => {
+    const pages = loadAllPages(50, 2000);
+    expect(pages.at(-1)).toEqual({ offset: 450, limit: 50 });
+    expect(pages.reduce((n, p) => n + p.limit, 50)).toBe(500);
+  });
+
+  it('asks for nothing when 500 are already loaded', () => {
+    expect(loadAllPages(500, 2000)).toEqual([]);
+  });
+});
+
+describe('bulkRedirectPath', () => {
+  it('opens Search with bulk edit on', () => {
+    expect(bulkRedirectPath('')).toBe('/search?bulk=1');
+  });
+
+  it('keeps the old address\'s scope and nothing else', () => {
+    expect(bulkRedirectPath('?scope=CLO&q=x')).toBe('/search?scope=CLO&bulk=1');
+    expect(bulkRedirectPath('?scope=AER,FIL')).toBe('/search?scope=AER%2CFIL&bulk=1');
   });
 });

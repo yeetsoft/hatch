@@ -126,7 +126,7 @@ public static class RunnerFailures
     private static List<(string Kind, Verdict Verdict, string? Why)> Verdicts(
         EfHatchRunnerSession session, RunnerHeartbeatRequest request, DateTimeOffset now)
     {
-        var said = new List<(string, Verdict, string?)>(5);
+        var said = new List<(string, Verdict, string?)>(6);
 
         // Any word the board knows but `fails` is a sent word that does not fail;
         // a word it does not know was stored as no answer, and clears the session's own.
@@ -135,6 +135,13 @@ public static class RunnerFailures
             var failing = RunnersController.NormaliseForge(request.Forge) == RunnerForge.Fails;
             said.Add((RunnerFailureKinds.Forge, failing ? Verdict.Failing : Verdict.Fine,
                 failing ? RunnersController.ForgeWhy(request.Forge, request.ForgeWhy) : null));
+        }
+
+        if (request.Install is not null)
+        {
+            var failing = !string.IsNullOrEmpty(request.InstallWhy);
+            var why = failing ? RunnersController.Fits($"{request.Install}: {request.InstallWhy}", EfHatchRunnerFailure.MaxWhyLength) : null;
+            said.Add((RunnerFailureKinds.Install, failing ? Verdict.Failing : Verdict.Fine, why));
         }
 
         if (request.Signing is not null)

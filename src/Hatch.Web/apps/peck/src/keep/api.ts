@@ -115,7 +115,7 @@ export function createApi(fetch: typeof globalThis.fetch) {
    * carry the sentence Hatch gave: a list's key taken, an owner's alone. A 403
    * saying `pending_approval` is the person's sign-in, not a refusal to read out.
    */
-  async function send<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<SendResult<T>> {
+  async function send<T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<SendResult<T>> {
     let response: Response;
     try {
       response = await fetch(path, {
@@ -124,6 +124,33 @@ export function createApi(fetch: typeof globalThis.fetch) {
         headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
+    } catch {
+      return { kind: 'no-signal' };
+    }
+
+    if (!response.headers.has(REVISION)) return { kind: 'no-signal' };
+    if (response.status === 401) return { kind: 'unauthorized' };
+    if (response.status === 400 || response.status === 403 || response.status === 409) {
+      const sentence = await readSentence(response);
+      if (response.status === 403 && isPendingApproval(sentence)) return { kind: 'unauthorized' };
+      return { kind: 'refused', status: response.status, sentence };
+    }
+    if (!response.ok) return { kind: 'failed' };
+    // A delete answers 204 with nothing to read: that is the answer, and its body is null.
+    if (response.status === 204) return { kind: 'ok', body: null as T };
+
+    const read = await readJson<T>(response);
+    return read.ok && read.value !== null ? { kind: 'ok', body: read.value } : { kind: 'failed' };
+  }
+
+  /**
+   * A multipart upload, such as a file attached to a note: classified as {@link send} is. No `Content-Type` is set,
+   * so the browser writes the multipart boundary itself.
+   */
+  async function upload<T>(path: string, form: FormData): Promise<SendResult<T>> {
+    let response: Response;
+    try {
+      response = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: form });
     } catch {
       return { kind: 'no-signal' };
     }
@@ -204,7 +231,7 @@ export function createApi(fetch: typeof globalThis.fetch) {
     return typeof me.body.clock === 'boolean' ? { kind: 'ok', owner, clock: me.body.clock } : { kind: 'ok', owner };
   }
 
-  return { call, post, send, file, signOut, readMe };
+  return { call, post, send, upload, file, signOut, readMe };
 }
 
 export type Api = ReturnType<typeof createApi>;

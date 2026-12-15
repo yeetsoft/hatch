@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EDITOR_TOKEN_NAMES, editorTheme, type EditorTokens } from './editorTheme';
+import { EDITOR_TOKEN_NAMES, editorTheme, type EditorTokens } from '@hatch/ui/editorTheme';
 
 const light: EditorTokens = {
   '--card': ' #ffffff',

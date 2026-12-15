@@ -234,7 +234,7 @@ public sealed class RunnersCommand(Cli cli)
         if (row.Failures.Count == 0) yield break;
 
         var failures = row.Failures
-            .Select(f => (Words: FailureWords(f.Kind), Where: f.Where is { Length: > 0 } w ? w : "-", Ago: Format.Ago(now - f.BeganAt), f.Kind, f.Why))
+            .Select(f => (Words: FailureWords(f.Kind, f.Why), Where: f.Where is { Length: > 0 } w ? w : "-", Ago: Format.Ago(now - f.BeganAt), f.Kind, f.Why))
             .ToList();
 
         var wordsWidth = failures.Max(f => f.Words.Length);
@@ -244,12 +244,23 @@ public sealed class RunnersCommand(Cli cli)
         {
             yield return "  failing  " + f.Words.PadRight(wordsWidth) + "  " + f.Where.PadRight(whereWidth) + "  " + f.Ago;
             if (f.Why is { Length: > 0 } why)
-                yield return FailureWho(f.Kind) is { } who ? $"  {who} said: {why}" : $"  said: {why}";
+            {
+                // An install row's reason opens with the id, which the line already names.
+                if (f.Kind == RunnerFailureKinds.Install && Install(why) is { } install)
+                    yield return $"  {install.Id} said: {install.Line}";
+                else
+                    yield return FailureWho(f.Kind) is { } who ? $"  {who} said: {why}" : $"  said: {why}";
+            }
         }
     }
 
-    private static string FailureWords(string kind) => kind switch
+    /// <summary>An install row's <c>id: line</c>, or null where the reason is not in that shape.</summary>
+    private static (string Id, string Line)? Install(string? why) =>
+        why?.Split(": ", 2) is [{ Length: > 0 } id, var line] ? (id, line) : null;
+
+    private static string FailureWords(string kind, string? why) => kind switch
     {
+        RunnerFailureKinds.Install => $"cannot install {Install(why)?.Id ?? "a dependency"}",
         RunnerFailureKinds.Forge => "cannot reach its forge",
         RunnerFailureKinds.Signing => "cannot sign its commits",
         RunnerFailureKinds.AgentSignedOut => "agent is signed out",

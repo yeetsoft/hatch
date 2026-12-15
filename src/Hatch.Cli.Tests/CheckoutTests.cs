@@ -452,18 +452,93 @@ public sealed class CheckoutTests : IDisposable
         Assert.False(Directory.Exists(workspace));
     }
 
+    private string CheckoutDirectlyUnder(string workspace, string name)
+    {
+        var dir = Path.Combine(workspace, name);
+        Directory.CreateDirectory(dir);
+        Git(dir, "init", "--quiet");
+        Git(dir, "remote", "add", "origin", $"https://example.test/owner/{name}.git");
+        return dir;
+    }
+
     [Fact]
-    public void A_workspace_somebody_chose_is_refused_on_the_same_overlap()
+    public void A_workspace_somebody_chose_serves_a_session_standing_in_one_of_its_clones()
     {
         var workspace = Tree("workspace");
         var clone = CloneUnder(workspace, "repo");
 
-        Assert.False(Checkouts.TryDiscoverServing(
+        Assert.True(Checkouts.TryDiscoverServing(
             clone, [], workspace, defaulted: false,
+            out var checkouts, out _, out var refusal, out var used, out var note));
+
+        Assert.Equal("", refusal);
+        Assert.Null(note);
+        Assert.Equal(workspace, used);
+        var entry = Assert.Single(checkouts);
+        Assert.Equal(clone, entry.Path);
+        Assert.True(entry.Standing);
+    }
+
+    [Fact]
+    public void A_workspace_somebody_chose_is_refused_where_a_checkout_sits_directly_in_it()
+    {
+        var workspace = Tree("workspace");
+        var checkout = CheckoutDirectlyUnder(workspace, "a-checkout");
+
+        Assert.False(Checkouts.TryDiscoverServing(
+            checkout, [], workspace, defaulted: false,
             out _, out _, out var refusal, out var used, out _));
 
         Assert.Equal(workspace, used);
         Assert.Contains("one contains the other", refusal, StringComparison.Ordinal);
+        Assert.Contains(checkout, refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_workspace_somebody_chose_is_refused_for_a_named_checkout_that_is_not_one_of_its_clones()
+    {
+        var workspace = Tree("workspace");
+        var clone = CloneUnder(workspace, "repo");
+        var other = CheckoutDirectlyUnder(workspace, "mine");
+
+        Assert.False(Checkouts.TryDiscover(
+            clone, [other], workspace, out _, out _, out var refusal));
+
+        Assert.Contains("one contains the other", refusal, StringComparison.Ordinal);
+        Assert.Contains(other, refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_workspace_somebody_chose_is_refused_inside_the_standing_checkout_or_equal_to_it()
+    {
+        var checkout = Tree("home");
+        var inside = Path.Combine(checkout, "deep", "er", "workspace");
+        Directory.CreateDirectory(inside);
+
+        Assert.False(Checkouts.TryDiscoverServing(
+            checkout, [], inside, defaulted: false,
+            out _, out _, out var insideRefusal, out _, out _));
+        Assert.Contains("one contains the other", insideRefusal, StringComparison.Ordinal);
+
+        Assert.False(Checkouts.TryDiscoverServing(
+            checkout, [], checkout, defaulted: false,
+            out _, out _, out var equalRefusal, out _, out _));
+        Assert.Contains("one contains the other", equalRefusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_clone_shaped_path_is_no_overlap_but_one_a_level_short_is()
+    {
+        var workspace = Tree("workspace");
+
+        Assert.True(Checkouts.OverlapsCheckout(
+            workspace, [Path.Combine(workspace, "host", "owner", "repo")], out _));
+        Assert.True(Checkouts.OverlapsCheckout(
+            workspace, [Path.Combine(workspace, "host", "owner", "group", "repo")], out _));
+        Assert.False(Checkouts.OverlapsCheckout(
+            workspace, [Path.Combine(workspace, "host", "owner")], out _));
+        Assert.False(Checkouts.OverlapsCheckout(
+            workspace, [Path.Combine(workspace, "host", "owner", "repo")], out _, allowClones: false));
     }
 
     [Fact]

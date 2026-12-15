@@ -36,7 +36,7 @@
    and shared. */
 import { fileURLToPath } from 'node:url';
 import { build, type Plugin } from 'vite';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /** The fields this test reads off a built chunk. Kept local, rather than
     imported from rolldown's own (unlisted, transitive) types, so this test
@@ -98,7 +98,15 @@ function built(): Promise<{ chunk: Chunk; entry: Chunk }> {
   return cached;
 }
 
+/* The build runs in a hook with a timeout sized for a build, not in the first
+   test under vitest's default 5 seconds: on a loaded CI runner a real Vite
+   build of the whole app takes longer than that, and the test then failed on
+   the clock rather than on the chunk graph. */
+const BUILD_TIMEOUT_MS = 120_000;
+
 describe('the mermaid chunk', () => {
+  beforeAll(() => built().then(() => undefined), BUILD_TIMEOUT_MS);
+
   it('finds the chunk it reads', async () => {
     const { chunk } = await built();
     expect(chunk.fileName).toMatch(/^assets\/mermaid-/);

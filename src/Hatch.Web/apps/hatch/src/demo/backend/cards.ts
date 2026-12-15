@@ -1,0 +1,96 @@
+/* The board's cards, worked out from the sample's issues. The sample holds
+   source facts, so what a card adds - the open questions, when it entered its
+   column - is read off the sample's own questions and events here. */
+
+import type { Issue, IssueCard, Question } from '../../types';
+import type { DemoState } from './state';
+
+/** The questions on `key` nobody has answered. */
+export function openQuestionsOf(questions: Question[], key: string): Question[] {
+  return questions.filter((question) => question.issueKey === key && question.answers.length === 0);
+}
+
+/** When `issue` entered the column it stands in: the newest move into it, else the day it was made. */
+export function enteredColumnAt(state: DemoState, issue: Issue): string {
+  const events = state.events[issue.key] ?? [];
+  const move = events.find((event) => event.kind === 'status_changed' && event.payload?.toId === issue.statusId);
+  return move?.at ?? issue.createdAt;
+}
+
+/** One issue as the board shows it. Every field is set by name, so nothing the
+    card does not carry - the description, the specification, the child keys -
+    can follow it onto the wire by being spread in. */
+export function cardOf(state: DemoState, issue: Issue): IssueCard {
+  return {
+    key: issue.key,
+    projectKey: issue.projectKey,
+    type: issue.type,
+    title: issue.title,
+    statusId: issue.statusId,
+    rank: issue.rank,
+    parentKey: issue.parentKey,
+    readyAt: issue.readyAt,
+    dueAt: issue.dueAt,
+    openQuestions: openQuestionsOf(state.questions, issue.key).length,
+    enteredColumnAt: enteredColumnAt(state, issue),
+    aged: false,
+    assignee: issue.assignee,
+    contribution: issue.contribution,
+    claim: issue.claim,
+    expedited: issue.expedited,
+    priority: issue.priority,
+    priorityOwn: issue.priorityOwn,
+    priorityFrom: issue.priorityFrom,
+    express: issue.express,
+    preApproval: issue.preApproval,
+    preApprovalOwn: issue.preApprovalOwn,
+    preApprovalFrom: issue.preApprovalFrom,
+    preApprovalPassedOver: issue.preApprovalPassedOver,
+    preApprovalPassedOverLevel: issue.preApprovalPassedOverLevel,
+    priorityPassedOver: issue.priorityPassedOver,
+    priorityPassedOverLevel: issue.priorityPassedOverLevel,
+    pullPassedOver: issue.pullPassedOver,
+    parentBeyondScope: issue.parentBeyondScope,
+    childBeyondScope: issue.childBeyondScope,
+    fromBeyondScope: issue.fromBeyondScope,
+    localModel: issue.localModel,
+    localModelOwn: issue.localModelOwn,
+    localModelFrom: issue.localModelFrom,
+    humanWork: issue.humanWork,
+    humanWorkOwn: issue.humanWorkOwn,
+    humanWorkFrom: issue.humanWorkFrom,
+    runnerTags: issue.runnerTags,
+    runnerTagsOwn: issue.runnerTagsOwn,
+    runnerTagsFrom: issue.runnerTagsFrom,
+    dangerousOwn: issue.dangerousOwn,
+    dangerous: issue.dangerous,
+    dangerousFrom: issue.dangerousFrom,
+    omittedRunnersOwn: issue.omittedRunnersOwn,
+    omittedRunners: issue.omittedRunners,
+    stalledAt: issue.stalledAt,
+    stalledWhy: issue.stalledWhy,
+    held: issue.held,
+    pullRequestUrl: issue.pullRequestUrl,
+    onePr: issue.onePr,
+    onePrOwn: issue.onePrOwn,
+    onePrFrom: issue.onePrFrom,
+    closedAt: issue.closedAt,
+    noCode: issue.noCode,
+    createdBy: issue.createdBy,
+    projectPriority: state.project.priority,
+  };
+}
+
+/** Board order: columns by their place, then an expedited card above the rest, then by rank. */
+export function inBoardOrder(state: DemoState, issues: Issue[]): Issue[] {
+  const place = new Map(state.statuses.map((status) => [status.id, status.sortOrder]));
+  const column = (issue: Issue): number => place.get(issue.statusId) ?? Number.MAX_SAFE_INTEGER;
+  return [...issues].sort(
+    (a, b) => column(a) - column(b) || Number(b.expedited) - Number(a.expedited) || a.rank - b.rank,
+  );
+}
+
+/** Every issue as a card, in board order. */
+export function cardsOf(state: DemoState, issues: Issue[] = state.issues): IssueCard[] {
+  return inBoardOrder(state, issues).map((issue) => cardOf(state, issue));
+}

@@ -1412,6 +1412,42 @@ public sealed class ConfigCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Workspace_is_written_from_inside_one_of_its_own_clones()
+    {
+        var workspace = Path.Combine(_temp, "clones");
+        var clone = Path.Combine(workspace, "example.test", "owner", "repo");
+        Directory.CreateDirectory(Path.Combine(clone, ".git"));
+
+        Assert.Equal(0, await Command(new Replies(), root: clone).RunAsync(["--workspace", workspace], default));
+
+        Assert.Contains($"HATCH_WORKSPACE={workspace}", File.ReadAllLines(ConfigPath));
+    }
+
+    [Fact]
+    public async Task Workspace_is_refused_from_a_checkout_that_is_not_one_of_its_clones()
+    {
+        var checkout = Tree("checkout");
+        var workspace = Path.Combine(checkout, "clones");
+
+        Assert.Equal(1, await Command(new Replies(), root: checkout).RunAsync(["--workspace", workspace], default));
+
+        Assert.Contains("one contains the other", Complained, StringComparison.Ordinal);
+        Assert.False(File.Exists(ConfigPath));
+    }
+
+    [Fact]
+    public async Task Workspace_is_refused_over_a_checkout_sitting_directly_in_it()
+    {
+        var workspace = Path.Combine(_temp, "clones");
+        var checkout = Path.Combine(workspace, "mine");
+        Directory.CreateDirectory(Path.Combine(checkout, ".git"));
+
+        Assert.Equal(1, await Command(new Replies(), root: checkout).RunAsync(["--workspace", workspace], default));
+
+        Assert.Contains("one contains the other", Complained, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Show_with_no_workspace_says_unset_and_where_clones_go_instead()
     {
         await Command(new Replies()).RunAsync(["--show"], default);

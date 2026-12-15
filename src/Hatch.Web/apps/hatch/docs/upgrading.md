@@ -311,6 +311,21 @@ as the section above describes. To stop the refusal in a row of your own, change
 each place where it says a session writes the "description" to say the
 Specification, the same change the section above lists.
 
+## Statement statistics
+
+From this version `db` starts with `pg_stat_statements` loaded, so Postgres
+keeps the numbers behind [Asking Postgres](troubleshooting#asking-postgres). A
+new volume gets the extension on its own. A volume made before this version
+needs it created once, after the `up -d` that starts the new `db`:
+
+```
+docker compose exec db psql -U user -d hatch -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
+```
+
+In a checkout, `make db-shell` opens the same shell. The line is safe to run
+twice. The migration does not run it, so a Postgres where Hatch's role may not
+create extensions still migrates.
+
 ## The runner after an upgrade
 
 Download the runner again from **Agents → Get the runner**. That page prints

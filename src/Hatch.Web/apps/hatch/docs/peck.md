@@ -36,6 +36,14 @@ on, there is no link either, and nothing else on the board changes.
 An installed Hatch stays in its own window when you follow the link, because
 its scope covers `/peck/`.
 
+While you are clocked in, a mark beside the **Peck** link says **Clocked in**
+and the time so far, such as `2h 5m`. On a phone it is in the bar's menu, with
+the **Peck** link. Pressing it opens Peck's note form in the same window, so a
+note on your work is one press from any page. The board asks Hatch when a page
+opens and when the window comes back into view, and the time moves on its own
+between the two. If you are not clocked in, or the board cannot tell, there is
+no mark. The public demo has none.
+
 ## The list
 
 `/peck/lists/{list key}` shows one list: how today stands, and every open todo
@@ -1164,11 +1172,14 @@ Peck, until it is answered.
 A [list's report](lists-and-todos#the-report) adds up this time for any dates, everybody's together. It takes the time that counted,
 from each stretch's start, and only the part that falls inside the dates asked for. Nothing built for the board counts it.
 
+Your own Focus time inside [a work session](#time) is shown there too, the same way: the part of each stretch that falls inside
+the session's own start and end. It adds no hours to the session, and nothing about Focus itself changes for it being shown there.
+
 ## The report
 
 `/peck/lists/{list key}/report` adds up one list over any dates: what came in, what went out, who
 asked, what went to engineering and how long it took. Open it with **Report**, under the counts in
-[the list](#the-list)'s masthead. **‹ Back** returns to the list. What each figure counts is in
+[the list](#the-list)'s masthead, where **Time** stands beside it: that one is [your work sessions](#time). **‹ Back** returns to the list. What each figure counts is in
 [a list's report](lists-and-todos#the-report).
 
 **It needs signal.** Hatch adds it up, since the phone's copy does not reach far enough back. With
@@ -1281,6 +1292,337 @@ the period's last day, `Fern Street report 2026-12-04.pdf`, a character the file
 made the button says "Preparing…" and cannot be pressed twice; where it cannot be made, the sentence saying why stands under
 it, and with no signal it says so instead of trying.
 
+## Clock in and out
+
+**Clock in** says you are sitting down to work. It starts a work session: a start, and an end once you clock out.
+It is a person's own, not a list's, and it is not the clock that [Focus](#focus-on-one-todo) keeps on a todo.
+
+A person who is not clocked in sees **Clock in** under the counts in a list's masthead, and on Peck's first screen
+when they are in no list, beside **New list**. One press starts a session now. [**Time**](#time) is there too, beside
+**Report** in a list's masthead and beside **Clock in** on the first screen, and the line on the bar that says since when
+and how long is a link to it.
+
+While you are clocked in, a bar sits at the top of every screen: the list, a todo's page, Sort, the report, Focus,
+meeting mode and its review. It says **Clocked in**, the time the session started and how long it has run, in
+hours and minutes, such as `2h 5m`. The length moves each minute while a screen is open. The bar holds **Clock out**
+and **What did you just do?**, which opens [the note form](#write-down-what-you-just-did). It stays at the top as the
+page scrolls and never covers a screen's own bar at the foot.
+
+**Started earlier?** shows for the first ten minutes. It takes a time of day and moves the start there: the latest
+moment at or before now that reads that time, so today's, or yesterday's where the time is still ahead of now. That is
+never more than 24 hours back. Where the new start would run into another of your sessions, or Hatch says no for another
+reason, the bar shows Hatch's sentence and nothing changes.
+
+**Clock out** is one press. Peck then shows a card with how long the session ran, **What was it for?**, **It ended
+earlier** and **Done**. **What was it for?** is a one-line box, **Ticket** and **Save**: the line is the session's purpose, at most
+300 characters, and it shows on [the Time page](#time). Once saved it stays on the card under the words `For:`.
+A ticket the line names is shown as a chip on the Time page, as [below](#tickets-in-a-session) says: type its key in any
+case, or press **Ticket** to find it.
+**It ended earlier** takes a time of day between the start and now. The card stays until **Done**, or until you clock in
+again. A session that has run more than 24 hours is not ended by one press: **Clock out** asks for a date and time
+first, from the start to 24 hours after it, or to now where that is sooner, and ends nothing until it has one.
+
+A todo you make or finish while clocked in joins the session as a line, **Made** or **Done**, among its notes: on [the
+note form](#write-down-what-you-just-did), on [the Time page](#time) and on [a session's page](#a-sessions-page). A
+session [added after the fact](#add-a-session) gathers none.
+
+Clocking in, clocking out, moving a start or an end, saving a note and saving a purpose are never queued. Each needs
+signal, and with none says so and does nothing else. The bar keeps counting from the start the phone holds. A session you start on one device shows on
+your others the next time they look, with no reload, and so does its end.
+
+Signing out of Peck clears what the phone holds of the session, the card and any note you had typed and not saved.
+Hatch is not told: the session keeps running there, and shows again when you sign in. The routes are in [the API
+reference](api-reference).
+
+### Write down what you just did
+
+**What did you just do?** on the bar opens the note form, from any screen. It has an address of its own,
+`/peck/note`, so a link can go straight to it. The form is not drawn over itself: on the form the bar leaves the
+button off. The back arrow returns to where you were; opened by its address with nothing of Peck's behind it, it goes to
+your lists.
+
+The form is a box labelled **What did you just do?** and **Save**. **Ctrl+Enter**, or **Command+Enter**, saves too.
+A blank box sends nothing, and **Save** waits until there is text. After a save the box is empty and has the cursor,
+so the next note can be typed at once. A note is saved on the session running, as plain text with markdown.
+
+On a computer the box is the same editor the board's comment box writes in: markdown is highlighted as you type,
+coloured for Peck's own look and the device's light or dark setting. On a touch screen, or until the editor has
+arrived, it is the plain box instead - Monaco does not support touch.
+
+Under the box are the session's notes so far, oldest first. Each has the time it was made, as `14:05`, and a short date
+before it where it was not made today. The text is drawn as markdown, the way a todo's comments are.
+
+A todo you made or finished in the session is a line among the notes, in time order with them: **Made** or **Done** in
+bold, the todo's title, and the time as a note's time reads. The title opens the todo. A todo you can no longer see, such
+as one in a list you have left, reads `Made a todo you can no longer see`, with no title and no link. A line has no
+buttons here: it is deleted on [the session's page](#a-sessions-page), and it is never edited.
+
+Each note has **Edit** and **Delete**. **Edit** opens its text and its time, as a date and time, with **Save** and
+**Cancel**; the time stays between the session's start and now, and **Save** sends only what you changed. **Delete**
+asks once, `Delete this note?`, with **Delete** and **Keep**, since the text is lost. Both need signal, and a refusal
+shows Hatch's own sentence beside the note and changes nothing. The list changes in place.
+
+A note typed and not saved is still in the box when you open the form again on that phone, even after the screen was
+closed. It goes when the note is saved, when the session it was typed in is no longer the one running, and when you
+sign out.
+
+Notes are never queued, as the clock is not. Saving needs signal: with none, **Save** says `Saving a note needs signal.`
+and the text stays in the box. The notes are read from Hatch each time the form opens, and again when signal returns,
+and the phone keeps no copy of them; with no signal they say `Notes need signal to show.`. Where a save is lost on the
+way, the same note sent again is written once. Where Hatch refuses a note, such as for a session that has ended, the
+form shows Hatch's sentence.
+
+With no session running the form says so and offers **Clock in**.
+
+Name the tickets you worked on by typing their keys, such as `HA-12` or `ha-12`, or press **Ticket** under the box.
+**Ticket** opens a search for a ticket by its key or by words in its title. Each ticket it finds is a row with its
+key, its column and its title, and pressing one writes its key into the box where the cursor was, with a space either
+side where one is needed, and puts the cursor after it. A ticket that has landed is offered too, since a note is as
+much about a ticket that is done. A ticket you may not see is never found. **Ticket** is under every note box: this
+one, the one that opens with **Edit**, and the one that opens with **Add a note** on [a session's
+page](#a-sessions-page). So is [**Attach**](#attach-a-file).
+
+The search needs signal. With none, the sheet says `No signal, so Peck cannot search. Type the key into the note
+yourself.` and offers nothing; a key you type yourself works as ever.
+
+### Attach a file
+
+Put a picture or a file in a note. **Attach** is beside **Ticket**, under every note box: the one on this form, the one
+that opens with **Edit**, the one that opens with **Add a note** on [a session's page](#a-sessions-page), and each note
+on [Add a session](#add-a-session). It opens the phone's own chooser, which offers the camera, the photos and the files.
+Pick one file; **Attach** picks one at a time.
+
+On a computer you can also **paste** a picture into the box, and **drop** files on it. Both work in the editor and in the
+plain box alike. Over the box a file shows `Drop to attach`. Several files dropped together are uploaded in order, one
+to a line; if Hatch refuses one, the ones after it are not sent, nothing is written, and the sentence names the file.
+
+The file goes to Hatch with no project named. While it uploads the box says `Uploading a file…`, and **Save** waits, so a
+note is never saved before its link is in it. Then the link is written into the text where the cursor was, as markdown:
+a picture as an image, `![door.png](/api/images/…)`, and any other file as a link under its own name,
+`[invoice.pdf](/api/attachments/…)`. A picture over 2 MB is drawn smaller before it is sent, as the board does; any other
+file is sent as it is.
+
+A file Hatch refuses, such as `That file is larger than 25 MB.` or `that file is empty`, shows Hatch's own sentence under
+the box and leaves the text as it was. Attaching needs signal and is never queued: with none, **Attach** is shut and says
+`Attach needs signal.`, and so does a paste or a drop.
+
+A saved note draws a picture inside the note, no wider than the column. Any other file is a link, and opening it
+downloads the file.
+
+The note's text is the only record of what is attached. Take the link out of the text, and the file is no longer on the
+note. The file itself is not deleted from Hatch: Peck never deletes one.
+
+**Who can read an attached file.** Hatch does not tie a file to the note it was attached to. Once a link exists, any
+person signed in to Hatch and approved, and any API key, can read the file at that link - not only someone who can see
+the note. The link holds a long random id, so it cannot be guessed, but anyone who has it can use it. Do not attach what
+only the people on the note should read.
+
+### Tickets in a session
+
+Hatch reads the keys out of a session's purpose and its notes, and the page shows the tickets they name as chips under
+the purpose, in the order each first appears: on the note form, on [the Time page](#time) in the list and in [the
+calendar](#the-calendar), and on [a session's page](#a-sessions-page). Each chip is a link that opens the ticket on the
+board in a new tab, and shows the key and the column the ticket stands in. A screen reader also hears its title and type.
+
+A key in a note's text that names one of the session's tickets is a link too, whatever case it was typed in, and stays
+as it was typed. A key that names no ticket, or sits in a code span or inside a link of its own, stays plain text.
+
+A ticket you may not see is a plain chip reading **outside your scope**, with no link, and `landed` after it where it
+has. The chips are read from Hatch with the session: after you save, change or delete a note, the page reads the session
+again, so a key you have just typed shows as a chip. If that read fails, the chips stay as they were.
+
+## Time
+
+`/peck/time` lists the work sessions you have kept, a month at a time, with each one's hours and what is in it.
+Open it with **Time** beside **Report** in a list's masthead, by pressing the time on [the
+bar](#clock-in-and-out) while you are clocked in, or with **Time** on Peck's first screen when you are in no list.
+**‹ Back** returns to where you were. The sessions are your own: nobody else's is ever shown, and an agent's key
+cannot read them.
+
+**It needs signal.** Hatch lists them, since the phone keeps no copy of past sessions. With no signal the page says
+`Time needs signal. It reads again when signal returns.`, keeps the month control and offers **Try again**; it reads
+again when the signal returns. A month already on screen stays while the month is the same, and clocking in or out
+shows on it at once.
+
+The page opens on this month. The two arrows in the masthead move to the month before and the month after; the next
+is shut on this month, since no session starts in the future. The address keeps the month, such as `?month=2026-11`,
+so a reload or a copied link shows the same one. Days are your device's own, read by one offset from UTC for the whole
+month.
+
+The masthead says the month, the total hours of its ended sessions and how many sessions it has. Under it the
+sessions are grouped by the day they started, the newest day first, each day headed by its date and its hours. A
+session that crosses midnight is under the day it started, and its end carries a short date, such as `22:00–1 Dec
+00:30`.
+
+**Round hours** is in the masthead: **Exact**, **Quarter hour** or **Half hour**. It rounds every session's hours to
+the nearest step, a tie going up, and is off (**Exact**) until you choose otherwise; the choice is your own and holds
+on every device. Changing it changes every figure on the page at once. A session a step moved shows its exact length
+beside its hours, as `2.50 h · 2:37`; one that rounds to nothing is still listed, as `0.00 h`. A session you are still
+in is never rounded, whatever the step.
+
+Each session shows when it started and ended, and its hours as a decimal to two places: `09:00–11:30 · 2.50 h`. That
+line is a link to [the session's own page](#a-sessions-page), so it can be copied or opened in a new tab. It
+shows its purpose where it has one, and its notes in order, each with its time, a short date before it where it was
+made on another day than the session began, and its text drawn as markdown. A note of more than six lines, or more than
+400 characters, is folded: **Show more** opens it and **Show less** folds it again. The tickets the purpose and the notes
+name are [chips](#tickets-in-a-session) under the purpose, and a key in a note that names one is a link.
+
+A todo made or finished while the session ran is a line among its notes, in time order: **Made** or **Done** in bold,
+the todo's title as a link that opens it, and the time, with a short date where it was on another day. A todo you can
+no longer see reads `Made a todo you can no longer see`, as plain text. The Time page gives a line no buttons.
+
+Under the notes, a session says how much of it you spent in [Focus](#what-focus-counts), as `1 h 10 min in Focus`, where any of
+it was; a session with none draws nothing here. Under that, the todos Focus time falls on are listed, the most time first, each
+opening its page; time on a todo you can no longer see is added into one row, **todos you can no longer see**, which sorts in by
+its own seconds too. This adds no hours to the session - a session's hours, and the day's and the month's totals, are its own
+start and end alone - and nothing about Focus itself changes: opening it does not clock you in, and clocking out does not stop it.
+
+A session you are still in is listed first and marked `Running · 1h 12m so far`. It is in no total, since it has no
+end yet. The day and month totals add up the hours on screen, so what is on screen always adds up.
+
+A month with no session says so in a sentence and offers **Clock in**. **Clock in** is in the masthead too, for a
+person who is not clocked in, and so is [**Add a session**](#add-a-session), which is how you put a day right after the
+fact. The routes are in [the API reference](api-reference).
+
+### The month as a CSV
+
+**Download CSV** is in the masthead, under **Round hours**, in the list and in the calendar. It saves the month on
+screen as a file, one row for each session that has ended, so the hours can go into a spreadsheet. A line beside it
+says how many sessions the file holds, as `3 sessions in the file.` A session you are still in is left out until you
+clock out, and the line says so. A month with no session shows no button, and one with none ended has it shut.
+
+**It needs signal.** The file is made by Hatch each time you press the button, since the phone keeps no copy of past
+sessions. While it is on its way the button says **Preparing…** and does nothing more if pressed again. With no signal
+it is shut and says `Download CSV needs signal.`; where Hatch refuses, the page says why in its words.
+
+The file is named `work-sessions-2026-11.csv` for the month it holds, and opens as UTF-8, so a spreadsheet reads
+accents and dashes as they were written. It has one row for each session, oldest first, and no totals row. Its columns:
+
+- **Date**: the day the session started, as `2026-11-03`.
+- **Time**: when it started, on a 24 hour clock, as `09:10`.
+- **Hours**: its hours as a decimal, to at most two places, rounded by your [**Round hours**](#time) step, such as `2.5`.
+- **Purpose**: the session's purpose where it has one. Where it has none, Hatch makes one from its notes: the first line
+  of each note, with a heading or list mark taken off, joined with `; `, then ` - ` and the ticket keys those lines do
+  not already hold. It is cut at 300 characters, ending in `…`. Todo lines and Focus are never used. A purpose that
+  starts `=`, `+`, `-` or `@` gets a `'` in front, so a spreadsheet does not read it as a formula.
+
+### The calendar
+
+The **View** switch in the masthead, beside the month arrows, changes the page between **List** and **Calendar**. The
+two read the same month: moving a month, the totals and rounding in the masthead, and the sentence for no signal are
+the list's own. The address keeps the choice beside the month, `?month=2026-11&view=calendar`, so a reload or a copied
+link opens the same view. The list is the default and is written with no `view`, so an address you already hold is
+unchanged. Moving a month keeps the view.
+
+The calendar is the month as a grid of weeks, Monday first, as a list's report starts its weeks. Today is marked with
+the word **Today** and a thick outline. A day outside the month is dimmed and empty. Each day shows its sessions in the
+order they started, each as its start and its hours, such as `09:00 · 2.50 h`, and the day's total. A session you are
+still in is drawn on the day it started as `09:00 · Running`, with a dashed border, and is in no total. A session is a
+link to [its page](#a-sessions-page). **Add** on a day opens [the form](#add-a-session) with that day filled in; a day
+after today has none, since the form refuses one. An empty month still draws the grid, since every day has **Add**.
+
+A day shows its first three sessions. Past three it says `+2 more`, and pressing that opens the list at that day:
+`?month=2026-11&day=2026-11-05`. The list scrolls to the day and puts focus on its heading.
+
+On a screen narrower than 48rem, a phone, a day has no room for its sessions and shows its number, how many sessions it
+has and its hours, one under another. Today's number is filled in. Pressing a day, by tap, **Enter** or **Space**,
+selects it and lists its sessions under the grid, with **Add**. Moving to another month clears the selection. A session
+listed there is drawn as on the list, so its [ticket chips](#tickets-in-a-session) show with it.
+
+**Keys.** The grid is one place on the **Tab** key: today where it is in the month, else the 1st. The arrow keys move
+between days: **Left** and **Right** by a day, **Up** and **Down** by a week, **Home** and **End** to the first and
+last day of the week in the month. A move that would leave the month stays where it is. **Tab** from a day then reaches
+that day's own links. A screen reader hears each day's date, whether it is today, how many sessions it has and their
+hours, such as `Tuesday 10 November, today, 2 sessions, 3.50 hours`, or `no sessions`.
+
+Nothing on the calendar is told by colour alone: today is a word and a thick outline, a running session is a word and a
+dashed border, a pressed day is marked selected and has a thick outline, and a day outside the month is empty.
+
+### Add a session
+
+**Add a session** is in the masthead beside **Clock in**, and in a month with no session. It opens a form at
+`/peck/time/new` for time you did not clock. **This is the ordinary way to put right a day the clock was not used**: open
+the month it was in, press **Add a session**, and give the day, the start and the end. Any day in the past is taken, in
+any month or year. In a month gone by the form opens on that month's last day, so you land in the month you were
+reading; in this month it opens on today. Change **Day** to the day it was.
+
+The form has these fields, each with a label:
+
+- **Day**, a date that cannot be later than today.
+- **Start** and **End**, as clock times on that day. An end that is not after the start is read as the next day's, so a
+  session that ran past midnight is `22:00` to `01:30`.
+- **Hours**, a decimal such as `1.5`. **End** and **Hours** work each other out: type `1.5` and the end is set 90 minutes
+  after the start; set the end and the hours show to two places, exact, as `1.33`. Whichever you typed last stands.
+- **What was it for?**, the purpose, as on [a session's page](#a-sessions-page), with **Ticket** under it. Where the
+  key will not fit in the 300 characters, nothing is written and a line beside **Ticket** says so.
+- **Notes**, as many as you like. **Add a note** opens a box and a time; leave the time blank and the note is placed at the
+  end of the session. Each box has its own **Ticket**, which writes a key where the cursor is, as in [the note
+  form](#write-down-what-you-just-did), and its own [**Attach**](#attach-a-file), which puts a picture or a file in the note. **Save** waits while a file is uploading. **Remove** takes a note off the form. Each box is [the same
+  editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch screen.
+
+**Save** is shut until a start and an end are known. It writes the session and its notes together, so a refusal writes
+none of them, and then it returns to the Time page on the month the session is in, with the session in its place.
+Where Hatch says no, its own sentence shows and everything you typed stays, so you can mend it and press **Save** again.
+A session that would run into another of yours is refused with a sentence that names the other by its day and time, such
+as `this would run into the session that started 2026-12-05 09:00 and ended 2026-12-05 11:00`. A session may be added
+while you are clocked in, so long as the two do not overlap. One that ends in the future, or is more than 24 hours long,
+is refused too. Sessions that touch end to end, one ending when the next starts, do not overlap.
+
+Pressing **Save** again after an answer was lost writes the session once. **‹ Back** and **Cancel** return to the Time
+page without writing anything. Adding a session needs signal and is never queued: with none, the form says `Adding a
+session needs signal.` and keeps what you typed.
+
+### A session's page
+
+Any session may be changed, the one you are in and any that ended, whenever it was. Open one by pressing its time on
+the Time page. It has an address of its own, `/peck/time/{id}`, which survives a reload and can be copied. **‹ Back**
+returns to the Time page of the session's month. The heading is the day the session began.
+
+**It needs signal.** Hatch holds the session, so the page reads it each time it opens, and again when signal returns,
+and the phone keeps no copy. With no signal it says `A session needs signal. It reads again when signal returns.` and
+offers **Try again**. A session Hatch no longer has, such as one deleted on another device, says so and offers **Back
+to Time**.
+
+The page has these fields, each with a label:
+
+- **Start** and **End**, as a date and time. Where the session is still running, the end is not a box: the page says
+  `Its end is set by Clock out.`, and **Clock out** on the bar ends it. When you do, the page turns into an ended
+  session's with no reload.
+- **Length**, the span between the two as they stand in the boxes, in hours and minutes, such as `2:37`. It moves as you
+  type, and is blank where the two times are not a span, such as an end before the start. For a running session it is
+  `Length so far`.
+- **Hours**, as Hatch last saved them, to two places, rounded as your [**Round hours**](#time) step says. Peck does no
+  rounding of its own, so **Hours** moves when you press **Save**, not as you type.
+- **What was it for?**, the session's purpose: one line, at most 300 characters. Clear it and save to remove it. **Ticket**
+  is under it, as under a note, and writes a key where the cursor is, unless the key would not fit.
+
+**Save** sends only the fields you changed and shuts until one has changed. Hatch holds what you save: where it
+says no, its own sentence shows beside the field it belongs to, the end if you changed the end, else the start, else
+the purpose, and nothing you typed is cleared. A change that runs into another of your sessions, or is
+more than 24 hours long, is refused this way. A note that would fall outside the new times moves to the nearest end of
+the session, and none is lost; the page shows the notes as Hatch now has them.
+
+Under the fields are the session's [ticket chips](#tickets-in-a-session).
+
+Below them, as on the Time page, the session says how much of it you spent in [Focus](#what-focus-counts) and lists the
+todos it was on, most time first, each a link to its page; nothing is drawn where the session has none. It moves with **Save**:
+changing the start or the end changes how much of your Focus time now falls inside the session.
+
+Under that are the session's notes, oldest first, each with **Edit** and **Delete** as in [the note
+form](#write-down-what-you-just-did), here on any session. The todos made or finished in the session are lines among
+them, **Made** or **Done** and the todo's title, which opens the todo. A line has **Delete** and no **Edit**: it asks
+once, `Delete this line? The todo stays.`, with **Delete** and **Keep**, and the todo is not touched. It needs signal,
+and a refusal shows Hatch's sentence under the line and keeps it. A session with only lines does not say `No notes.` **Add a note** opens the same two boxes, with **Ticket** and [**Attach**](#attach-a-file), with the time at the
+end of an ended session, or now for a running one, and you may pick any time inside the session. The text box is
+[the same editor](#write-down-what-you-just-did) a computer gets elsewhere in Peck, and the plain box on a touch
+screen. Each save needs signal and shows Hatch's sentence where it is refused.
+
+**Delete session** asks once, `Delete this session and its 3 notes?`, with the number of notes that go with it, and
+**Delete** and **Keep**. Where the session has todo lines it counts them too, `Delete this session and its 2 notes and
+1 todo line?`, or `...its 2 todo lines?` with no notes. **Delete** removes the session, its notes and its lines, and the page returns to the Time page of its
+month. A session you are still in may be deleted too: the bar then goes, as it does after **Clock out**. Nothing is
+queued: with no signal the sentence says so and nothing is deleted.
+
 ## Install it
 
 Peck installs as an app of its own, named Peck, with its own icon: an egg with
@@ -1307,7 +1649,9 @@ any address under it, and every list you are in is still there to read: see
 list](#the-list) draws from this kept copy, signal or none, and so does plain
 `/peck/`: it opens the list you used last. Only a phone that holds no list yet
 still says **Couldn't reach Hatch.** with no signal. The browser keeps Peck's files only where Hatch is served over
-HTTPS, or from the machine you are at.
+HTTPS, or from the machine you are at. The editor is never among the files it keeps - a touch screen never needs it,
+and a screen with no note box never asks for it - so with no signal, [the plain box](#write-down-what-you-just-did)
+is what you get, and nothing breaks.
 
 With signal, Peck asks Hatch for the page first, so a new deploy shows at once.
 A new version of Peck never replaces the one you are using. Peck looks for one
@@ -1460,6 +1804,12 @@ Each look sends the mark Peck holds for each list, so a list that has not
 changed costs a short answer. Each list records when Hatch last answered for
 it, on the phone's clock, so a screen can say "as of 09:14".
 
+Each look also reads the work session running now, if you are [clocked in](#clock-in-and-out), as its id
+and when it started, or that you are not. The phone keeps that to count the bar from, and a look that cannot read it
+leaves the last copy. The card shown after a clock-out is held in memory only, and a reload drops it. The one other
+thing kept of the session is the note you have typed and not saved: see [the note
+form](#write-down-what-you-just-did). The notes themselves are not kept on the phone.
+
 Each look also reads who you are, and whether you keep a clock. The phone keeps
 that one setting, **Keep time on my todos**, and takes Hatch's answer on each
 look, unless a change of it is still waiting to be sent, when the phone's own
@@ -1566,7 +1916,7 @@ safe, since a change is never written twice either way.
 
 Signing out of the board clears Peck's database from this phone: the lists it
 kept, the queue of changes it was holding, any of them Hatch had set aside,
-who the phone belonged to, and which list you had open last. Nothing of you is left behind for the next person to
+who the phone belonged to, which list you had open last, the work session it held and any note typed and not saved. Hatch is not told the session ended: it keeps running there. Nothing of you is left behind for the next person to
 pick the phone up.
 
 When Peck holds changes that have not been sent to Hatch, the board asks first

@@ -25,6 +25,7 @@ export type ReportQuery = { from: string; to: string; offsetMinutes: number };
 const DAY_MS = 86_400_000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const parts = (day: string) => ({ year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)), date: Number(day.slice(8, 10)) });
 
@@ -52,7 +53,7 @@ export function today(now: Date): string {
 }
 
 /** `text` where it is a real day this century or near it, else null. */
-function readDay(text: string | null): string | null {
+export function readDay(text: string | null): string | null {
   if (text === null || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
   const { year } = parts(text);
   return year >= 1970 && year <= 2999 && dayAt(utc(text)) === text ? text : null;
@@ -178,4 +179,17 @@ export function weekWords(monday: string, now: Date): string {
 /** A day as it is named under its bars: `Mon 30`. */
 export function shortDayWords(day: string): string {
   return `${WEEKDAYS[new Date(utc(day)).getUTCDay()]} ${parts(day).date}`;
+}
+
+/** A day as it is spoken, in full: `Tuesday 10 November`. Its year is said where it is not this one. */
+export function spokenDayWords(day: string, now: Date): string {
+  const { year, month, date } = parts(day);
+  const words = `${WEEKDAY_NAMES[new Date(utc(day)).getUTCDay()]} ${date} ${MONTHS[month - 1]}`;
+  return year === now.getFullYear() ? words : `${words} ${year}`;
+}
+
+/** A month named in full, with its year: `November 2026`. */
+export function monthName(first: string): string {
+  const { year, month } = parts(first);
+  return `${MONTHS[month - 1]} ${year}`;
 }

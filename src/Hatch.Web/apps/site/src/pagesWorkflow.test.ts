@@ -6,7 +6,10 @@ const workflow = readFileSync(new URL('../../../../../.github/workflows/pages.ym
 const TREES = [
   'src/Hatch.Web/apps/site/**',
   'src/Hatch.Web/apps/hatch/docs/**',
-  'src/Hatch.Web/apps/hatch/src/lib/**',
+  'src/Hatch.Web/apps/hatch/src/**',
+  'src/Hatch.Web/apps/hatch/index.html',
+  'src/Hatch.Web/apps/hatch/public/**',
+  'src/Hatch.Web/apps/hatch/vite.demo.config.ts',
   'src/Hatch.Web/packages/ui/**',
   'src/Hatch.Web/package-lock.json',
   '.github/workflows/pages.yml',

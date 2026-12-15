@@ -405,6 +405,9 @@ public class ChatSendJob(
             return false;
         }
 
+        // A type named in the title is an emoji of the workspace's choosing.
+        content = ChatTypeEmoji.Apply(content, workspace.TypeEmoji);
+
         // Buttons need the socket an app-level token opens, or a press has nowhere to go. The stored
         // row is left as it is, so a token set later gives the next edit its buttons, and setting one
         // sends nothing again.

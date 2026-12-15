@@ -123,6 +123,39 @@ public partial class RunnerFailuresTests
         Assert.Equal(["here:/a"], (await h.RowsAsync()).Where(r => r.EndedAt is not null).Select(r => r.Where));
     }
 
+    // ---- A dependency's install ----
+
+    [SkippableFact]
+    public async Task AnInstallThatFails_OpensOneRow_AndASecondBeatMovesItsLastReportedTimeAndReason()
+    {
+        var h = await NewAsync(await ConnectAsync());
+
+        await h.BeatAsync(Install("dotnet", "dotnet: command not found"));
+        var first = Assert.Single(await h.RowsAsync());
+        Assert.Equal((RunnerFailureKinds.Install, "dotnet: dotnet: command not found", Now, (DateTimeOffset?)null),
+            (first.Kind, first.Why, first.LastReportedAt, first.EndedAt));
+
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        await h.BeatAsync(Install("dotnet", "permission denied"));
+
+        var second = Assert.Single(await h.RowsAsync());
+        Assert.Equal(first.Id, second.Id);
+        Assert.Equal((Now.AddSeconds(20), "dotnet: permission denied"), (second.LastReportedAt, second.Why));
+    }
+
+    [SkippableFact]
+    public async Task AnInstallThatWorks_EndsTheRowAtThatBeat()
+    {
+        var h = await NewAsync(await ConnectAsync());
+        await h.BeatAsync(Install("dotnet", "no"));
+
+        h.Time.Advance(TimeSpan.FromSeconds(30));
+        await h.BeatAsync(Install("dotnet"));
+
+        var row = Assert.Single(await h.RowsAsync());
+        Assert.Equal(Now.AddSeconds(30), row.EndedAt);
+    }
+
     // ---- Signing ----
 
     [SkippableFact]
@@ -453,6 +486,9 @@ public partial class RunnerFailuresTests
 
     private static RunnerHeartbeatRequest Forge(string word, string? why = null) =>
         new(Kind: "loop", Where: Tree, Forge: word, ForgeWhy: why);
+
+    private static RunnerHeartbeatRequest Install(string id, string? why = null) =>
+        new(Kind: "loop", Where: Tree, Install: id, InstallWhy: why);
 
     private static RunnerHeartbeatRequest Agent(bool down, string? kind = null, string? line = null) =>
         new(Kind: "loop", Where: Tree, AgentDown: down, AgentDownKind: kind, AgentDownLine: line,

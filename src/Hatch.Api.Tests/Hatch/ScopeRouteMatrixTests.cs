@@ -106,6 +106,8 @@ public class ScopeRouteMatrixTests
         ("AttachmentsController.GetAttachment", Ha2388),
         ("AttachmentsController.GetAttachments", Ha2388),
         ("AttachmentsController.PostAttachment", Ha2388),
+        ("DiagnosticsController.GetRequests", "the answer is route patterns and their timings in this process, and holds no row of any project"),
+        ("DiagnosticsController.GetProcess", "the answer is this process's CPU, memory, threads and pool counts, and holds no row of any project"),
         ("BackupController.GetBackup", HouseBackup),
         ("BackupController.PostBackupRun", HouseBackup),
         ("ChatController.ConnectWorkspace", ChatBoundIdsPinned),
@@ -115,6 +117,7 @@ public class ScopeRouteMatrixTests
         ("ChatController.RemoveWorkspace", ChatWorkspaces),
         ("ChatController.ReplaceToken", ChatBoundIdsPinned),
         ("ChatController.PutAppToken", ChatBoundIdsPinned),
+        ("ChatController.PutTypeEmoji", ChatBoundIdsPinned),
         ("ChatController.RemoveAppToken", ChatWorkspaces),
         ("ChatController.GetChannels", ChatRoomRoutesNameNoProject),
         ("ChatController.PostTestMessage", ChatRoomRoutesNameNoProject),
@@ -165,6 +168,20 @@ public class ScopeRouteMatrixTests
         ("MeClockController.PutClock", "turns the caller's own Peck clock on or off; it names no project and returns none"),
         ("MeHomeController.PutHome", "sets the caller's own home screen; it names no project and returns none"),
         ("MeVisitController.PutAmbitions", "records the caller's own last visit to the Ambitions page; it names no project and returns none"),
+        ("MeWorkSessionsController.Add", "adds a whole work session after the fact for the caller; it names no project and returns none"),
+        ("MeWorkSessionsController.AddEntry", "adds a note to the caller's own running work session; it names no project and returns none"),
+        ("MeWorkSessionsController.ClockIn", "starts the caller's own work session; it names no project and returns none"),
+        ("MeWorkSessionsController.ClockOut", "ends the caller's own running work session; it names no project and returns none"),
+        ("MeWorkSessionsController.Delete", "deletes the caller's own work session and its notes; it names no project and returns none"),
+        ("MeWorkSessionsController.DeleteEntry", "deletes a note from the caller's own work session; it names no project and returns none"),
+        ("MeWorkSessionsController.Get", "reads one of the caller's own work sessions; it names no project and returns none"),
+        ("MeWorkSessionsController.GetRunning", "reads the caller's own running work session; it names no project and returns none"),
+        ("MeWorkSessionsController.List", "lists the caller's own work sessions for the days asked; it names no project and returns none"),
+        ("MeWorkSessionsController.MonthTickets", "reads the board tickets the caller's own work sessions of a month named; it names no project and returns none"),
+        ("MeWorkSessionsController.MonthCsv", "reads the caller's own work sessions of a month as a CSV; it names no project and returns none"),
+        ("MeWorkSessionsController.Patch", "changes the start, end or purpose of the caller's own work session; it names no project and returns none"),
+        ("MeWorkSessionsController.PatchEntry", "changes the text or time of a note in the caller's own work session; it names no project and returns none"),
+        ("MeWorkSessionsController.PutRounding", "sets the caller's own rounding step; it names no project and returns none"),
         ("ProjectsController.CreateProject", "names no project; it makes one"),
         ("RunnerController.Download", RunnerBinary),
         ("RunnerController.Get", RunnerBinary),
@@ -248,6 +265,12 @@ public class ScopeRouteMatrixTests
 
         /// <summary>The visible twin cannot be told from the nonexistent one by status; the reason is the comment at the entry.</summary>
         public bool NoTwin { get; init; }
+
+        /// <summary>
+        /// The route asks for a thing of the caller's own that the seed made none of, so its member is answered a 404 too.
+        /// The list's answer is still held to the missing one's.
+        /// </summary>
+        public bool MemberAnswersNotFound { get; init; }
 
         /// <summary>A key is refused a body it sends here before scope is read, as for a person-only route.</summary>
         public bool RefusesKey { get; init; }
@@ -533,6 +556,9 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.DeleteLogo", Lookup(t => Delete($"/api/projects/{t.ProjectId}/logo")) with { Destructive = true }),
         ("ProjectReportNoteController.GetReportNote", Lookup(t => Get($"/api/projects/{t.ProjectId}/report-note"))),
         ("ProjectReportNoteController.PutReportNote", Lookup(t => Put($"/api/projects/{t.ProjectId}/report-note", new { note = "words" }))),
+        ("ProjectKnownFailuresController.GetKnownFailures", Lookup(t => Get($"/api/projects/{t.ProjectId}/known-failures"))),
+        ("ProjectKnownFailuresController.PostKnownFailure", Lookup(t => Post($"/api/projects/{t.ProjectId}/known-failures", new { name = "a check", summary = "fails", evidence = "ran it" }))),
+        ("ProjectKnownFailuresController.RetireKnownFailure", Lookup(t => Post($"/api/projects/{t.ProjectId}/known-failures/1/retire", new { note = "fixed" }))),
         ("ProjectsController.GetMembers", Lookup(t => Get($"/api/projects/{t.ProjectId}/members"))),
         ("ProjectsController.PutMember", Lookup(t => Put($"/api/projects/{t.ProjectId}/members/{t.PersonId}", new { role = "owner" }))),
         ("ProjectsController.DeleteMember", Lookup(t => Delete($"/api/projects/{t.ProjectId}/members/{t.PersonId}")) with { Destructive = true }),

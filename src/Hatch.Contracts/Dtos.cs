@@ -196,7 +196,10 @@ public record PersonScopeWriteRequest(string? Mode, IReadOnlyList<int>? ProjectI
 /// </summary>
 public record ChatWorkspaceDto(
     int Id, string Provider, string ExternalId, string Name, bool HasToken, bool HasAppToken, bool AppTokenUnreadable,
-    DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds);
+    DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds, string? TypeEmoji = null);
+
+/// <summary>A workspace's type emoji pattern, such as <c>issue-{type}</c>; empty or null clears it.</summary>
+public record ChatTypeEmojiRequest(string? Pattern);
 
 /// <summary>
 /// What is waiting to be sent to one workspace, and what the chat service last
@@ -1479,8 +1482,15 @@ public static class ClaimOutcomes
     /// </summary>
     public const string Unstarted = "unstarted";
 
+    /// <summary>
+    /// The runner's account ran out of usage, so the session could not do the
+    /// work. Not a drop and not work, so <c>LetGo</c> steps over it as over
+    /// <see cref="Unstarted"/>.
+    /// </summary>
+    public const string UsageLimited = "usage-limited";
+
     public static bool IsValid(string outcome) =>
-        outcome is Dropped or Worked or Preempted or Recused or Unservable or Abandoned or Unstarted;
+        outcome is Dropped or Worked or Preempted or Recused or Unservable or Abandoned or Unstarted or UsageLimited;
 }
 
 /// <summary>
@@ -2276,6 +2286,14 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// is <c>none</c>. A person's call: a key that names it is refused. Born in
 /// the one save, with no second event.
 /// </param>
+/// <param name="TitleLevel">
+/// The title level the issue is born at - <c>rewrite</c>, <c>tidy</c> or
+/// <c>locked</c>, the names <c>PUT .../title-level</c> takes. Absent (or null)
+/// is <c>tidy</c>. A person's call: a key that names it, even as <c>tidy</c>,
+/// is refused before anything else is read. Any person who may file the issue
+/// may name any of the three; there is no approver question. Born in the one
+/// save, with no <c>title_level_changed</c> event.
+/// </param>
 /// <param name="Specification">
 /// The issue's Specification, born with it. Absent (or null) is none. A key's
 /// text is always its Specification, so a key may send this or
@@ -2296,7 +2314,8 @@ public record IssueCreateRequest(
     string? PreApproval = null,
     string? FiledFromKey = null,
     string? LocalModel = null,
-    string? Specification = null);
+    string? Specification = null,
+    string? TitleLevel = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -2479,6 +2498,22 @@ public record RunnerSessionRefusalDto(string Error, DateTimeOffset LastSeenAt, i
 /// their own subtrees. Either way the moved issue keeps its own parent unless
 /// <paramref name="ParentKey"/> names another or is <c>""</c>.
 /// </param>
+/// <param name="Priority">
+/// The priority to set on each issue, by the name <c>PUT /issues/{key}/priority</c>
+/// takes: <c>inherit</c>, <c>paused</c>, <c>economy</c>, <c>low</c>, <c>normal</c>,
+/// <c>expedited</c> or <c>emergency</c>. <c>inherit</c> takes the issue's own
+/// setting off; there is no <c>""</c> clear. A person's call - a key naming it is refused.
+/// </param>
+/// <param name="PreApproval">
+/// The pre-approval level to set, by the name <c>PUT /issues/{key}/pre-approval</c>
+/// takes: <c>inherit</c>, <c>none</c>, <c>express</c> or <c>preapproved</c>. Each issue is
+/// asked the single route's own gate, so one refused issue does not take the batch with it.
+/// A person's call - a key naming it is refused.
+/// </param>
+/// <param name="HumanWork">
+/// The human-work setting, by the name <c>PUT /issues/{key}/human-work</c> takes:
+/// <c>inherit</c>, <c>human</c> or <c>agent</c>. A person's call - a key naming it is refused.
+/// </param>
 public record IssueBulkEditRequest(
     IReadOnlyList<string> Keys,
     string? Type = null,
@@ -2488,7 +2523,10 @@ public record IssueBulkEditRequest(
     string? DueAt = null,
     int? ProjectId = null,
     bool? MoveDescendants = null,
-    string? FiledFromKey = null);
+    string? FiledFromKey = null,
+    string? Priority = null,
+    string? PreApproval = null,
+    string? HumanWork = null);
 
 // ---- Comments and events ----
 
@@ -2848,7 +2886,17 @@ public record SearchHitDto(
 /// How many issues matched every filter, before the page was cut - so a client can say
 /// "12 of 340" and know whether to ask for more.
 /// </param>
-public record SearchDto(int Total, IReadOnlyList<SearchHitDto> Hits);
+/// <param name="Hits">The page of issues, best first.</param>
+/// <param name="ReadAs">
+/// How the search read <c>q</c>: <c>hql</c> for a query, <c>text</c> for words. Null when
+/// <c>q</c> was blank, since nothing was read.
+/// </param>
+/// <param name="HqlHint">
+/// Set only where <c>q</c> was read as words although it opens like a query: the sentence
+/// that <c>mode=hql</c> would refuse it with, so a person who meant HQL can see why it was
+/// not read as HQL. Otherwise null.
+/// </param>
+public record SearchDto(int Total, IReadOnlyList<SearchHitDto> Hits, string? ReadAs, string? HqlHint);
 
 /// <summary>
 /// One row of the console's go-to list: an issue a typed number or key names, with
@@ -3971,6 +4019,57 @@ public record ProjectReportNoteRequest(string? Note)
 /// <param name="WrittenAt">When it was last saved.</param>
 public record ProjectReportNoteDto(string? Note, string? WrittenBy, DateTimeOffset? WrittenAt);
 
+/// <summary>One known pre-existing failure on a project, as its routes answer it.</summary>
+/// <param name="Id">The record's id, for retiring it.</param>
+/// <param name="Name">The test or check that fails, one line.</param>
+/// <param name="Summary">What it looks like and why it is unrelated to a change. Plain text.</param>
+/// <param name="Where">The platform or environment it fails on, where it is not everywhere.</param>
+/// <param name="Evidence">How it was confirmed, for instance a ticket key and a command.</param>
+/// <param name="ConfirmedBy">The name of whoever last recorded or re-confirmed it.</param>
+/// <param name="ConfirmedAt">When it was last recorded or re-confirmed.</param>
+/// <param name="RetiredBy">The name of whoever retired it. Null while it is active.</param>
+/// <param name="RetiredAt">When it was retired. Null while it is active.</param>
+/// <param name="RetiredNote">Why it was retired. Null while it is active, and where no reason was given.</param>
+public record KnownFailureDto(
+    int Id,
+    string Name,
+    string Summary,
+    string? Where,
+    string Evidence,
+    string ConfirmedBy,
+    DateTimeOffset ConfirmedAt,
+    string? RetiredBy,
+    DateTimeOffset? RetiredAt,
+    string? RetiredNote);
+
+/// <summary>Records a known failure on a project, or re-confirms the active one of the same name.</summary>
+/// <param name="Name">The test or check that fails. Trimmed; one line.</param>
+/// <param name="Summary">What it looks like and why it is unrelated to a change. Plain text.</param>
+/// <param name="Where">The platform or environment, where it is not everywhere. Optional.</param>
+/// <param name="Evidence">How it was confirmed.</param>
+public record KnownFailureRequest(string? Name, string? Summary, string? Where, string? Evidence)
+{
+    /// <summary>The longest name the server will accept, measured after trimming.</summary>
+    public const int MaxName = 200;
+
+    /// <summary>The longest summary the server will accept, measured after trimming.</summary>
+    public const int MaxSummary = 1000;
+
+    /// <summary>The longest where the server will accept, measured after trimming.</summary>
+    public const int MaxWhere = 100;
+
+    /// <summary>The longest evidence the server will accept, measured after trimming.</summary>
+    public const int MaxEvidence = 500;
+}
+
+/// <summary>Retires a known failure.</summary>
+/// <param name="Note">Why it no longer holds. Optional.</param>
+public record KnownFailureRetireRequest(string? Note)
+{
+    /// <summary>The longest note the server will accept, measured after trimming.</summary>
+    public const int MaxNote = 300;
+}
+
 /// <summary>A project's report note on a progress row whose period holds the moment it was written.</summary>
 /// <param name="Note">The note, plain text, served as stored. No reader may render it as markdown or HTML.</param>
 /// <param name="WrittenBy">The name of the person who last saved it.</param>
@@ -4840,6 +4939,11 @@ public record DreamRemandResultDto(
 /// Specification and has a recorded breakdown. Null on every other dispatch, on a
 /// hop, where neither text differs, and on an older board's answer.
 /// </param>
+/// <param name="KnownFailures">
+/// The issue's project's active known failures, newest confirmed first and at most
+/// 25: checks that fail on the trunk and are not the fault of a change. Null where
+/// the project has none, and on an older board's answer; never an empty list.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -4880,7 +4984,8 @@ public record WorkDto(
     bool AllowsUnsignedCommits = true,
     WorkChangeDto? Changing = null,
     WorkShapingDto? Shaping = null,
-    WorkSinceBreakdownDto? SinceBreakdown = null);
+    WorkSinceBreakdownDto? SinceBreakdown = null,
+    IReadOnlyList<KnownFailureDto>? KnownFailures = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -5232,6 +5337,32 @@ public record QueueEntryDto(
     string? ProjectPriority = null,
     string? Answering = null,
     string? Changing = null);
+
+/// <summary>
+/// One row of the queue as an idle runner reads it (<c>GET /api/work/queue?idle=true</c>):
+/// the whole <see cref="QueueEntryDto"/> where nothing folded the row, and only
+/// what a count of folded rows reads where something did.
+/// </summary>
+/// <remarks>
+/// A folded row carries no <see cref="IssueDto"/>, which writes about a hundred
+/// properties however little of it is filled. The list keeps the board's order,
+/// which the runner's tiers rely on.
+/// </remarks>
+/// <param name="Key">The issue's key.</param>
+/// <param name="Title">The issue's title.</param>
+/// <param name="Priority">The issue's effective priority name, as <see cref="IssueDto.Priority"/>.</param>
+/// <param name="ProjectPriority">As <see cref="QueueEntryDto.ProjectPriority"/>.</param>
+/// <param name="Blocked">As <see cref="QueueEntryDto.Blocked"/>; null where the row is clear.</param>
+/// <param name="BlockedKind">As <see cref="QueueEntryDto.BlockedKind"/>.</param>
+/// <param name="Entry">The whole row where <paramref name="Blocked"/> is null; null where the row folded.</param>
+public record IdleQueueRowDto(
+    string Key,
+    string Title,
+    string Priority,
+    string? ProjectPriority,
+    string? Blocked,
+    string? BlockedKind,
+    QueueEntryDto? Entry);
 
 /// <summary>
 /// One live runner that cannot take a queue row right now, and why - see
@@ -7101,8 +7232,11 @@ public static class RunnerFailureKinds
     /// <summary>The board stood the session down after several empty failures in a row.</summary>
     public const string BoardPaused = "board-paused";
 
-    /// <summary>All five.</summary>
-    public static readonly string[] All = [Forge, Signing, AgentSignedOut, AgentNotStarting, BoardPaused];
+    /// <summary>A dependency this repository needs would not install.</summary>
+    public const string Install = "install";
+
+    /// <summary>All six.</summary>
+    public static readonly string[] All = [Forge, Signing, AgentSignedOut, AgentNotStarting, BoardPaused, Install];
 }
 
 /// <summary>One thing a runner could not do, from when it began to when it ended.</summary>
@@ -7795,6 +7929,13 @@ public enum RunnerBoardDrift
 /// What the forge said, where <paramref name="Forge"/> is <c>fails</c> - the first line,
 /// scrubbed of keys and cut to 200 characters. Read only with that word.
 /// </param>
+/// <param name="Install">
+/// The dependency id this beat checked - e.g. <c>dotnet</c>. Present with
+/// <paramref name="InstallWhy"/> null or empty means this beat found the tool
+/// present or just installed it; present with <paramref name="InstallWhy"/> set
+/// means it still fails. Absent leaves a stored row alone.
+/// </param>
+/// <param name="InstallWhy">The tool's last line, where it still fails. Present only then.</param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -7854,7 +7995,9 @@ public record RunnerHeartbeatRequest(
     string? Signing = null,
     string? SigningWhy = null,
     string? Forge = null,
-    string? ForgeWhy = null);
+    string? ForgeWhy = null,
+    string? Install = null,
+    string? InstallWhy = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's
@@ -8122,6 +8265,180 @@ public record MeDto(
 /// <c>true</c> or <c>false</c>. Anything else, or nothing, is a 400.
 /// </param>
 public record PutClockRequest(bool? On);
+
+/// <summary>One work session, as the <c>/api/me/work-sessions</c> routes answer it.</summary>
+/// <param name="Id">The session's id.</param>
+/// <param name="StartedAt">When it started.</param>
+/// <param name="EndedAt">When it ended; null while it is running.</param>
+/// <param name="Purpose">What it was for, in a few words; null where nobody has said.</param>
+/// <param name="Entries">What was written during it, oldest first; empty for a new session.</param>
+/// <param name="Seconds">Its exact length in whole seconds, rounded down; null while it is running.</param>
+/// <param name="Hours">
+/// Its length in hours at the person's rounding step, to two places; null while it is running. A
+/// total is the sum of these.
+/// </param>
+/// <param name="Tickets">
+/// The board issues the session's purpose or notes name, once each, in order of first
+/// appearance.
+/// </param>
+/// <param name="Focus">
+/// How much of the session the person spent in Focus (HA-3254), and on which todos; null where
+/// none of it was. Adds nothing to <see cref="Seconds"/> or <see cref="Hours"/> - Focus and a
+/// session are counted apart, so the same minute is never counted twice.
+/// </param>
+public record WorkSessionDto(
+    Guid Id, DateTimeOffset StartedAt, DateTimeOffset? EndedAt, string? Purpose, IReadOnlyList<WorkSessionEntryDto> Entries,
+    long? Seconds, decimal? Hours, IReadOnlyList<WorkSessionTicketDto> Tickets, WorkSessionFocusDto? Focus = null);
+
+/// <summary>What <c>GET /api/me/work-sessions</c> answers.</summary>
+/// <param name="Sessions">The sessions that started in the days asked for, newest first; a running one is first.</param>
+/// <param name="Rounding">The step in force: <c>none</c>, <c>quarter</c> or <c>half</c>, even for an empty list.</param>
+public record WorkSessionsDto(IReadOnlyList<WorkSessionDto> Sessions, string Rounding);
+
+/// <summary>The body of <c>PUT /api/me/work-sessions/rounding</c>.</summary>
+/// <param name="Step"><c>none</c>, <c>quarter</c> or <c>half</c>, lower case. Anything else, or nothing, is a 400.</param>
+public record PutWorkRoundingRequest(string? Step);
+
+/// <summary>What <c>PUT /api/me/work-sessions/rounding</c> answers.</summary>
+/// <param name="Step">The step now in force.</param>
+public record WorkRoundingDto(string Step);
+
+/// <summary>One line in a work session's log.</summary>
+/// <param name="Id">The entry's id; for a note, the one the device made.</param>
+/// <param name="Kind">What it is: <c>note</c>, <c>todo_made</c> or <c>todo_done</c>.</param>
+/// <param name="At">When it happened.</param>
+/// <param name="Text">What was written; null for a kind with no text, which a todo line is.</param>
+/// <param name="Todo">The todo a todo line is about, as it stands now. Null on a note, and on a todo line whose todo the caller can no longer see.</param>
+public record WorkSessionEntryDto(Guid Id, string Kind, DateTimeOffset At, string? Text, WorkSessionTodoDto? Todo = null);
+
+/// <summary>The todo a work-session line is about, read as it stands now.</summary>
+/// <param name="Key">The todo's key, such as <c>TODO-12</c>.</param>
+/// <param name="Title">Its title now, so a rename shows.</param>
+/// <param name="ListKey">The key of the list it is in now.</param>
+/// <param name="ListName">The name of that list.</param>
+public record WorkSessionTodoDto(string Key, string Title, string ListKey, string ListName);
+
+/// <summary>
+/// How much of a session the person spent in Focus (HA-3254): the seconds in all, and the
+/// seconds for each todo it was on, the most time first.
+/// </summary>
+/// <param name="Seconds">The Focus seconds that fall inside the session, in all.</param>
+/// <param name="Todos">
+/// The todos Focus time falls on, most seconds first; ties by the todo's key, with the
+/// "can no longer see" row, if there is one, last of a tie.
+/// </param>
+public record WorkSessionFocusDto(long Seconds, IReadOnlyList<WorkSessionFocusTodoDto> Todos);
+
+/// <summary>One todo's share of a session's Focus time, or the share of every todo the caller can no longer see.</summary>
+/// <param name="Seconds">The Focus seconds spent on this todo (or, on the hidden row, on every todo the caller can no longer see) that fall inside the session.</param>
+/// <param name="Todo">The todo, as it stands now; null for the one row holding every todo the caller can no longer see.</param>
+public record WorkSessionFocusTodoDto(long Seconds, WorkSessionTodoDto? Todo);
+
+/// <summary>
+/// One board issue a work session's purpose or a note names, read as it stands now. A ticket the
+/// caller may not see has an empty <see cref="Key"/>, <see cref="Title"/>, <see cref="Type"/> and
+/// <see cref="Column"/>, and <see cref="Landed"/> false.
+/// </summary>
+/// <param name="Key">The ticket's key, such as <c>HA-12</c>; empty where the caller may not see it.</param>
+/// <param name="Title">Its title now, so a rename shows; empty where hidden.</param>
+/// <param name="Type">Its issue type, such as <c>story</c> or <c>task</c>; empty where hidden.</param>
+/// <param name="Column">The name of the column it stands in now; empty where hidden.</param>
+/// <param name="Landed">Whether its column is terminal or deferred; false where hidden.</param>
+public record WorkSessionTicketDto(string Key, string Title, string Type, string Column, bool Landed);
+
+/// <summary>One board ticket a month's work sessions named, read as it stands now.</summary>
+/// <param name="Key">The ticket's key, such as <c>HA-12</c>.</param>
+/// <param name="Title">Its title now, so a rename shows.</param>
+/// <param name="Type">Its issue type, such as <c>story</c> or <c>task</c>.</param>
+/// <param name="Column">The name of the column it stands in now.</param>
+/// <param name="Landed">Whether its column is terminal or deferred.</param>
+/// <param name="Days">The distinct days, <c>YYYY-MM-DD</c>, oldest first, of the sessions that named it; a session's day is the day it started.</param>
+public record WorkSessionMonthTicketDto(string Key, string Title, string Type, string Column, bool Landed, IReadOnlyList<string> Days);
+
+/// <summary>What <c>GET /api/me/work-sessions/tickets</c> answers.</summary>
+/// <param name="Month">The month asked for, <c>YYYY-MM</c>.</param>
+/// <param name="Tickets">Each ticket the month's sessions named, once, in the order first named, running session included.</param>
+/// <param name="Hidden">How many distinct tickets named that month the caller may not see; none of them is named here.</param>
+public record WorkSessionMonthTicketsDto(string Month, IReadOnlyList<WorkSessionMonthTicketDto> Tickets, int Hidden);
+
+/// <summary>The body of <c>POST /api/me/work-sessions/{id}/entries</c>.</summary>
+/// <param name="Id">A GUID the device made; it becomes the note's id. Missing or all zeros is a 400.</param>
+/// <param name="Text">The note. Trimmed; blank or over 100,000 characters is a 400.</param>
+/// <param name="At">When it was written, from the session's start to its end (or now); now when absent, or the end of an ended session.</param>
+public record AddWorkSessionEntryRequest(Guid? Id, string? Text, DateTimeOffset? At);
+
+/// <summary>What the work-session entry routes answer.</summary>
+/// <param name="Entry">The note, as written now or as written before.</param>
+public record WorkSessionEntryAnswerDto(WorkSessionEntryDto Entry);
+
+/// <summary>What <c>GET /api/me/work-sessions/running</c> answers.</summary>
+/// <param name="Session">The running session, or null when the person is not clocked in.</param>
+public record RunningWorkSessionDto(WorkSessionDto? Session);
+
+/// <summary>What the clock routes answer: the session they left or found.</summary>
+/// <param name="Session">The session.</param>
+public record WorkSessionAnswerDto(WorkSessionDto Session);
+
+/// <summary>The body of <c>POST /api/me/work-sessions/clock-in</c>.</summary>
+/// <param name="StartedAt">When the session started; now when absent.</param>
+public record ClockInRequest(DateTimeOffset? StartedAt);
+
+/// <summary>One note of <see cref="AddWorkSessionRequest"/>.</summary>
+/// <param name="Text">The note. Trimmed; blank or over 100,000 characters is a 400.</param>
+/// <param name="At">When it was written, from the session's start to its end; the session's end when absent.</param>
+public record AddWorkSessionNote(string? Text, DateTimeOffset? At);
+
+/// <summary>The body of <c>POST /api/me/work-sessions</c>: a whole session added after the fact.</summary>
+/// <param name="Id">A GUID the device made; it becomes the session's id. Missing or all zeros is a 400. Sent again on the caller's own session it answers that session and writes nothing.</param>
+/// <param name="StartedAt">When it started. Required.</param>
+/// <param name="EndedAt">When it ended: not before it started, not in the future, at most 24 hours on. Required; a session with no end is made by clocking in.</param>
+/// <param name="Purpose">What it was for; at most 300 characters. Optional.</param>
+/// <param name="Notes">Up to 200 notes, written in the same save.</param>
+/// <param name="OffsetMinutes">Minutes east of UTC, so a refusal words the other session's times in the person's own clock. Default 0, which words them in UTC.</param>
+public record AddWorkSessionRequest(
+    Guid? Id, DateTimeOffset? StartedAt, DateTimeOffset? EndedAt, string? Purpose,
+    IReadOnlyList<AddWorkSessionNote>? Notes, int OffsetMinutes = 0);
+
+/// <summary>The body of <c>POST /api/me/work-sessions/clock-out</c>.</summary>
+/// <param name="EndedAt">When the session ended; now when absent.</param>
+public record ClockOutRequest(DateTimeOffset? EndedAt);
+
+/// <summary>The body of <c>PATCH /api/me/work-sessions/{id}</c>.</summary>
+/// <remarks>
+/// Not positional, because <see cref="EndedAt"/> has to say whether the body named it:
+/// an absent <c>startedAt</c> or <c>purpose</c> and an explicit null both mean "leave it", but
+/// <c>"endedAt": null</c> is a request to start the session again, which is refused.
+/// </remarks>
+public record WorkSessionPatchRequest
+{
+    private DateTimeOffset? endedAt;
+
+    /// <summary>The new start, or absent (or null) to leave it.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>The new end, or absent to leave it. On a running session it ends it.</summary>
+    public DateTimeOffset? EndedAt
+    {
+        get => endedAt;
+        init
+        {
+            endedAt = value;
+            EndedAtGiven = true;
+        }
+    }
+
+    /// <summary>True where the body named <c>endedAt</c>, even as null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool EndedAtGiven { get; private init; }
+
+    /// <summary>What the session was for. Line breaks become spaces; blank clears it; at most 300 characters. Absent (or null) leaves it.</summary>
+    public string? Purpose { get; init; }
+}
+
+/// <summary>The body of <c>PATCH /api/me/work-sessions/{id}/entries/{entryId}</c>.</summary>
+/// <param name="Text">The new text of a note. Trimmed; blank or over 100,000 characters is a 400. Absent leaves it.</param>
+/// <param name="At">The new time, from the session's start to its end (or now). Absent leaves it.</param>
+public record WorkSessionEntryPatchRequest(string? Text, DateTimeOffset? At);
 
 /// <summary>The body of <c>PUT /api/me/home</c>.</summary>
 /// <param name="Home">

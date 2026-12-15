@@ -3,17 +3,25 @@ import { useEffect, useState, type ReactNode } from 'react';
 // component styles with it.
 import { redirectToSignIn, signInHref } from '@hatch/ui/signIn';
 import { AvatarButton } from './components/AvatarButton';
+import { ClockedInBar } from './components/ClockedInBar';
+import { ClockInButton } from './components/ClockInButton';
 import { FocusScreen } from './components/FocusScreen';
 import { ListScreen } from './components/ListScreen';
 import { LongStretchSheet } from './components/LongStretchSheet';
 import { MeetingReview } from './components/MeetingReview';
 import { MeetingScreen } from './components/MeetingScreen';
 import { NewListButton } from './components/NewListButton';
+import { NoteScreen } from './components/NoteScreen';
 import { PeckMark } from './components/PeckMark';
 import { ReportScreen } from './components/ReportScreen';
+import { SessionEndedCard } from './components/SessionEndedCard';
 import { SortScreen } from './components/SortScreen';
 import { StatusStrip } from './components/StatusStrip';
 import { StrangerBlock } from './components/StrangerBlock';
+import { SessionScreen } from './components/SessionScreen';
+import { AddSessionScreen } from './components/AddSessionScreen';
+import { TimeScreen } from './components/TimeScreen';
+import { TimeLink } from './components/TimeLink';
 import { TodoPage } from './components/TodoPage';
 import { readMe, keep, type PeckMe } from './keep';
 import { clearAndCarryOn, signOutForOwner } from './lib/chooseForStranger';
@@ -29,7 +37,22 @@ import { useSession } from './lib/useSession';
 import { useShownLists } from './lib/useShownLists';
 import { useStranger } from './lib/useStranger';
 
+/**
+ * Every screen, with the bar that says the person is clocked in over it, and the card that follows a clock-out.
+ * They draw nothing where there is no session to show, where Peck is signed out and for another person's phone,
+ * and they sit outside `Routes` so that the meeting screens, which draw through no wrapper, carry them too.
+ */
 export function App() {
+  return (
+    <>
+      <ClockedInBar />
+      <SessionEndedCard />
+      <Routes />
+    </>
+  );
+}
+
+function Routes() {
   const [me, setMe] = useState<PeckMe>({ kind: 'loading' });
   const shownLists = useShownLists();
   const marker = useSession();
@@ -134,6 +157,18 @@ export function App() {
   if (route.kind === 'report' && marker === 'none' && !stranger) {
     return withOwed(<ReportScreen key={route.key} listKey={route.key} />);
   }
+  if (route.kind === 'note' && marker === 'none' && !stranger) {
+    return withOwed(<NoteScreen />);
+  }
+  if (route.kind === 'time' && marker === 'none' && !stranger) {
+    return withOwed(<TimeScreen />);
+  }
+  if (route.kind === 'newSession' && marker === 'none' && !stranger) {
+    return withOwed(<AddSessionScreen />);
+  }
+  if (route.kind === 'session' && marker === 'none' && !stranger) {
+    return withOwed(<SessionScreen key={route.id} id={route.id} />);
+  }
   if (route.kind === 'meeting' && marker === 'none' && !stranger) {
     return <MeetingScreen listKey={route.list} />;
   }
@@ -203,7 +238,11 @@ export function App() {
             {shownLists.ready && (
               <section className="peck-card">
                 <p>You're not in a list yet.</p>
-                <NewListButton />
+                <div className="peck-card-actions">
+                  <NewListButton />
+                  <ClockInButton />
+                  <TimeLink className="peck-button peck-button--quiet" />
+                </div>
               </section>
             )}
             <a className="peck-button" href="/docs/peck">

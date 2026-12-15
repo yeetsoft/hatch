@@ -33,7 +33,7 @@ public class QuestionChatMessageTests
         Assert.Equal(h.QuestionsRoom, row.RoomId);
         Assert.Equal($"comment:{asked.Id}", row.Subject);
         var content = ChatMessageContent.Read(row.Content)!;
-        Assert.Equal($"{h.Key} {h.Issue.Title}", content.Title);
+        Assert.Equal($"❓ {h.Key} {h.Issue.Title}", content.Title);
         Assert.Equal("leaf-weighted or child-weighted?", content.Body);
     }
 
@@ -79,7 +79,7 @@ public class QuestionChatMessageTests
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.Equal($"{h.Caller.Local!.Name} answered: leaf-weighted", content.Lines[^1]);
+        Assert.EndsWith($"_{Capitalized(h.Caller.Local!.Name)} said:_ \"leaf-weighted\" [change in Hatch]", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public class QuestionChatMessageTests
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.Equal($"{h.Caller.Local!.Name} answered: child-weighted", content.Lines[^1]);
+        Assert.EndsWith($"_{Capitalized(h.Caller.Local!.Name)} said:_ \"child-weighted\" [change in Hatch]", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public class QuestionChatMessageTests
         Assert.Equal(before.Id, after.Id);
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.Equal("Level: build", content.Lines.Single(l => l.StartsWith("Level:")));
+        Assert.Contains("_🔨 Work goes ahead but won't merge until someone answers._", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -229,4 +229,6 @@ public class QuestionChatMessageTests
             await Db.SaveChangesAsync();
         }
     }
+
+    private static string Capitalized(string name) => char.ToUpperInvariant(name[0]) + name[1..];
 }

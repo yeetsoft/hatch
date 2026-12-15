@@ -254,6 +254,11 @@ public sealed class Poll
         // project reads it.
         await ReadDependencyFilesAsync(runtime, complain, headsByPath, ct);
 
+        // A tool installed by hand mid-night, with no restart and no
+        // declaration change: cheap, since it does nothing when nothing is
+        // standing unmet (HA-3191).
+        if (runtime.Provision is { } provision) await provision.RecheckAsync(ct);
+
         // The changelog-file half (HA-2367): only the checkouts whose
         // repository some project elects for a changelog, since the board
         // files a task for a gap it finds there.
@@ -868,9 +873,10 @@ public sealed class Poll
                 var content = blob.Outcome == BlobOutcome.Found ? Convert.ToBase64String(blob.Content!) : null;
                 var url = await runtime.Forge(checkout.Path, matched?.Canonical).FileUrlAsync(stored.Path, heads.Trunk, ct);
 
+                DependencyFileDto? held;
                 try
                 {
-                    await runtime.QuietBoard.DependencyFileAsync(
+                    held = await runtime.QuietBoard.DependencyFileAsync(
                         new DependencyFileRequest(checkout.Remote!, heads.Trunk, sha, content, url, runtime.RunnerName), ct);
                 }
                 catch (HatchException e)
@@ -882,6 +888,13 @@ public sealed class Poll
                 }
 
                 _seenDependencyFile[checkout.Path] = sha;
+
+                // A declaration that changed mid-night is met now, not at the next restart.
+                if (runtime.Provision is { } provision && held is { State: Provision.ParsedState })
+                {
+                    await provision.EnsureAsync(
+                        held.Entries.Select(entry => new DeclaredDependency(entry.Id, entry.Version)).ToList(), ct);
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

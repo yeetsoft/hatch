@@ -56,6 +56,7 @@ export function renderFrame({ title, description, main, up, mermaid, search, can
       </a>
       <nav class="site-nav" aria-label="Primary">
         <a href="%BASE_URL%docs/">Docs</a>
+        <a href="%BASE_URL%demo/">Demo</a>
       </nav>
     </header>
     <main id="main" class="site-column">

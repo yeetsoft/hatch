@@ -9,6 +9,7 @@ This page takes you from no Slack app to a room that got a message from Hatch.
 Follow [the steps](#set-up-slack-start-to-finish) in order. The rest of the page
 is for after: [what a message looks like](#what-a-message-looks-like),
 [how to turn answering on](#turn-answering-on),
+[how to file a ticket from Slack](#file-a-ticket-from-slack),
 [what to do when something is wrong](#when-something-is-wrong),
 and [when a room's progress report posts](#the-progress-report).
 
@@ -157,6 +158,46 @@ gap, or a new **opened** time, is not a fault. The cell is read again every half
 minute while the page is open. Buttons are drawn while a token is held, whether
 or not Hatch is listening at that moment.
 
+## File a ticket from Slack
+
+Anybody in a room can file a ticket by mentioning the app in a message. It
+needs the same app-level token as answering, and an app made from a manifest
+that asks for the `app_mentions:read` scope and the `app_mention` event. The
+manifest on the Chat screen asks for both. An app made from an earlier one
+needs the new manifest pasted in, and installing again.
+
+```
+@Hatch bug The export page will not load
+It spins, then shows a blank page.
+```
+
+The first line, after the type, is the title. The lines under it are the
+description. Hatch answers in the message's thread, and puts ✅ on the message:
+
+```
+created 🪲 bug DEMO-12 The export page will not load
+```
+
+- **The type** is the first word: `ambition`, `epic`, `story`, `task`, `bug` or
+  `reflection`, with or without a colon after it. The type's emoji works too:
+  🪲 for a bug, or the workspace's own, such as `:issue-bug:` (see
+  [Your own emoji for the types](#your-own-emoji-for-the-types)). A message
+  that names no type files a **task**.
+- **The project** is the room's, when it carries one. A room that carries
+  several needs the project's key at the front, before or after the type:
+  `@Hatch DEMO bug The export page will not load`. Without it, Hatch asks
+  which, in the thread, and files nothing.
+- **Who filed it** is the Hatch person the Slack member has
+  [linked](#link-your-slack-account), or the member's own Slack name where they
+  have not linked. Anybody in the channel may file: Slack decides who is in it.
+- **Where it lands** is the column marked for filing, as a program's ticket
+  does, or the leftmost column when none is.
+
+A channel that is not a room, a room that carries no project, and a message with
+no title each get a reply in the thread saying so, and nothing is filed. A
+title longer than a ticket allows is cut, and the whole message goes in the
+description.
+
 ## What a message looks like
 
 Every message has a bold title, then a short body or facts, then a line of
@@ -168,61 +209,88 @@ line per thing.
 ### A changelog message
 
 When an issue with no parent closes, a room with **Changelog** on and the issue's
-project hears of it. At first it has the title and the key:
+project hears of it. At first it is one line: "shipped", the type, then the key
+and the title in bold.
 
 ```
-story shipped: Tickets in a human voice
-DEMO-12
+shipped 📘 story DEMO-12 Tickets in a human voice
 ```
+
+Each type has its own emoji: 🎯 ambition, 🏛️ epic, 📘 story, 🔧 task, 🪲 bug
+and 💭 reflection. A workspace with its own emoji for the types names the type
+with its emoji alone, since hovering one in Slack shows its name: see
+[Your own emoji for the types](#your-own-emoji-for-the-types).
 
 The key is a link to `https://hatch.<domain>/issues/DEMO-12` when links are
 on. When someone writes the release note, the same message is edited to carry it:
 
 ```
-story shipped: Tickets in a human voice
+shipped 📘 story DEMO-12 Tickets in a human voice
 A ticket now opens with one sentence saying who gets what.
-DEMO-12
 ```
 
 ### A question
 
 Asking a question posts a message to each room with **Questions** on and the
-issue's project. It names the ticket, gives the question, lists the options with
-the recommended one marked, and the level. In a workspace with an
-[app-level token](#turn-answering-on) it also carries a button for each option,
-in the order of the lines, and **Accept recommended** first when exactly one
-option is recommended:
+issue's project. It opens with ❓ and the ticket, the key a link to it. Then
+come the question, and a line saying in words what the question's level means
+for the ticket, with **Answer in Hatch**, a link to the Ballot. In a workspace
+with an [app-level token](#turn-answering-on) each option is a button. The
+recommended option comes first, green and marked **(recommended)**:
 
 ```
-DEMO-12 Tickets in a human voice
+❓ DEMO-12 Tickets in a human voice
 Which of these should the title follow?
-Five words (recommended)
-One sentence
-Level: hold
-DEMO-12 · Answer it
-[Accept recommended] [Five words] [One sentence]
+⏸️ This ticket is paused until someone answers. · Answer in Hatch
+[Five words (recommended)] [One sentence]
 ```
 
-A question asked in prose has no buttons, and a question that recommends
-nothing has no **Accept recommended**. A button reads its option's label, cut
-with an ellipsis if it is long; the line above always gives the whole label.
+The line follows the level:
 
-When somebody answers, the same message is edited. It gains the latest answer
-and who gave it, and the buttons go:
+- `hold`: **⏸️ This ticket is paused until someone answers.**
+- `build`: **🔨 Work goes ahead but won't merge until someone answers.**
+- `merge`: **🚀 Work goes ahead and merges. The answer is checked afterwards.**
+
+With no app-level token there are no buttons, so the options are listed
+instead, numbered, the recommended one in bold:
 
 ```
-DEMO-12 Tickets in a human voice
+❓ DEMO-12 Tickets in a human voice
 Which of these should the title follow?
-Five words (recommended)
-One sentence
-Level: hold
-Sam answered: Five words
-DEMO-12 · Answer it
+1. Five words (recommended)
+2. One sentence
+⏸️ This ticket is paused until someone answers. · Answer in Hatch
 ```
 
-If every answer so far came from a key, the line says **A program answered**
-rather than naming one. **Answer it** links to the Ballot. The detail is in
-[Questions in a room](#questions-in-a-room).
+A question asked in prose has no options and no buttons. When no option, or more
+than one, is recommended, no button is green. A button reads its option's label,
+cut with an ellipsis if it is long.
+
+When somebody answers, the same message is edited. The buttons go, the options
+are listed, numbered, with the one picked in bold, who picked it, and a link to
+change the answer on the Ballot. The app also puts a ✅ reaction on the
+message:
+
+```
+❓ DEMO-12 Tickets in a human voice
+Which of these should the title follow?
+1. Five words (recommended) --> picked by Sam [change in Hatch]
+2. One sentence
+```
+
+An answer typed in rather than picked leaves every option plain, and goes under
+them in quotes:
+
+```
+1. Five words (recommended)
+2. One sentence
+Sam said: "Three words, if we can." [change in Hatch]
+```
+
+The name is shown with a capital first letter. If every answer so far came from
+a key, it says **a program** rather than naming one. When an answer is
+overturned and the question is open again, the buttons come back and the ✅ is
+taken off. The detail is in [Questions in a room](#questions-in-a-room).
 
 ### A problem
 
@@ -518,7 +586,7 @@ no project** on hears of it, in every workspace. A runner belongs to no project,
 so a room with only **Problems** on hears of none. The switch says it also
 carries the goose stopping, backups and runner failures.
 
-Five kinds of failure post, each in the words `hatch runners` and the runner's
+Six kinds of failure post, each in the words `hatch runners` and the runner's
 page use:
 
 - **Cannot reach its forge**: the forge refused the runner's sign-in.
@@ -528,6 +596,7 @@ page use:
 - **Its agent will not start.**
 - **Paused by the board**: the board stood the runner down after several
   increments in a row ended in error without spending a token.
+- **Cannot install a dependency**: the runner's page names which one.
 
 Running out of usage and the hourly token cap are not failures, and post nothing.
 
@@ -592,10 +661,10 @@ posted as a new failure the next time it is checked.
 ## Changelog messages in a room
 
 A room with the **Changelog** switch on, and a project it carries, hears about
-each issue of that project as it ships. The message says the issue's type and
-title, for example **story shipped: Tickets in a human voice**. It shows the
-release note under it when the issue has one, and names the issue's key, as a
-link when [links are on](#links-in-messages).
+each issue of that project as it ships. The message says the issue's type, key
+and title, for example **shipped 📘 story DEMO-12 Tickets in a human voice**, with
+the key a link when [links are on](#links-in-messages). It shows the release
+note under it when the issue has one.
 
 - Only an issue with no parent is news, as in the changelog. A task or story
   closing under a parent posts nothing.
@@ -621,19 +690,45 @@ A message names its ticket. It links to the ticket only when Hatch knows the
 address people open it at, which is `HATCH_PUBLIC_URL`. Without it, the Chat
 screen says messages name the ticket with no link, and [what to do](#links-are-missing) is above.
 
+## Your own emoji for the types
+
+A changelog message names the issue's type with a standard emoji and the word,
+`shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
+type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
+`:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
+on the workspace's row on the Chat screen, set **Type emoji** to the name with
+`{type}` where the type goes, here `issue-{type}`, and save. From then on its
+messages read `shipped :issue-task:`, with no word, since hovering the emoji in
+Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
+uses them too, `created :issue-task:`, and a message that files one may name its
+type with one.
+
+The name is lower-case letters, numbers, hyphens and underscores, and colons
+around it are taken off. Clear the box and save to go back to the standard emoji.
+A type with no emoji uploaded under the name shows as the name in colons, so
+upload one for every type. The setting is the workspace's: each workspace Hatch
+is connected to chooses its own.
+
 ## Questions in a room
 
 Asking a question - from a comment, or from a check that has failed twice in a
 row - posts one message to each **Questions** room bound to the issue's
-project. It names the ticket, the question itself, its options with the
-recommended one marked (a question asked in prose shows no options), and its
-level, and links to the ticket and to the Ballot.
+project. It names the ticket, the question itself and what its level means in
+words, and links to the ticket and to the Ballot. Its options are buttons, or a
+numbered list where the workspace has no app-level token, with the recommended
+one marked (a question asked in prose shows no options).
 
 Answering, overturning or changing the level edits that same message rather
 than posting a new one. An answered message shows the latest answer alone, not
 a history of earlier ones, and who gave it - unless every answer so far is a
-key's, in which case it says a program answered rather than naming one. A
-level change updates the message's level line alone.
+key's, in which case it says a program answered rather than naming one. An
+answered message carries a ✅ reaction, and one whose answer is overturned has
+it taken off. A level change updates the message's level line alone.
+
+The reaction needs the bot scope `reactions:write`, which the manifest on the
+Chat screen asks for. An app made from an earlier manifest does not have it:
+paste the new manifest into the app's manifest page in Slack and install the app
+again. Until then the message is still edited, with no ✅.
 
 A long question is cut to fit Slack's own limit, the same as any message, and
 its links are always kept.

@@ -50,6 +50,53 @@ public static class DependencyRecipes
     }
 
     /// <summary>
+    /// <paramref name="set"/> closed over what each recipe needs installed first: every entry given, plus a
+    /// bare entry for each requirement the set lacks, transitively. Ordered so a requirement comes before
+    /// the id that needs it, and otherwise by id then version, ordinal. The one place the requirements
+    /// table is read, so an image and a host install cannot disagree about what comes first.
+    /// </summary>
+    public static IReadOnlyList<DeclaredDependency> Closure(IReadOnlyList<DeclaredDependency> set)
+    {
+        var entries = set.ToList();
+        var ids = new SortedSet<string>(entries.Select(entry => entry.Id), StringComparer.Ordinal);
+
+        for (var pending = ids.ToList(); pending.Count > 0;)
+        {
+            var added = new List<string>();
+            foreach (var id in pending)
+            {
+                if (!Requires.TryGetValue(id, out var needed)) continue;
+                foreach (var other in needed)
+                {
+                    if (!ids.Add(other)) continue;
+                    entries.Add(new DeclaredDependency(other, null));
+                    added.Add(other);
+                }
+            }
+
+            pending = added;
+        }
+
+        var ordered = new List<DeclaredDependency>();
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+
+        void Visit(string id)
+        {
+            if (!visited.Add(id)) return;
+            if (Requires.TryGetValue(id, out var needed))
+            {
+                foreach (var other in needed.Order(StringComparer.Ordinal)) Visit(other);
+            }
+
+            ordered.AddRange(entries.Where(entry => entry.Id == id)
+                .OrderBy(entry => entry.Version, StringComparer.Ordinal));
+        }
+
+        foreach (var id in ids) Visit(id);
+        return ordered;
+    }
+
+    /// <summary>
     /// The Dockerfile text for <paramref name="set"/> closed over its requirements, and that closed set in id
     /// order - what the text installs - or the one sentence saying why not.
     /// </summary>
@@ -69,7 +116,7 @@ public static class DependencyRecipes
         }
 
         var versions = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var group in set.GroupBy(entry => entry.Id, StringComparer.Ordinal))
+        foreach (var group in Closure(set).GroupBy(entry => entry.Id, StringComparer.Ordinal))
         {
             var pinned = group.Select(entry => entry.Version).OfType<string>()
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
@@ -78,12 +125,6 @@ public static class DependencyRecipes
                 return (null, null, $"`{group.Key}` is declared at {pinned[0]} and at {pinned[1]} - a recipe installs one version");
 
             versions[group.Key] = pinned.Count == 1 ? pinned[0] : null;
-        }
-
-        foreach (var id in versions.Keys.ToList())
-        {
-            if (!Requires.TryGetValue(id, out var needed)) continue;
-            foreach (var other in needed) versions.TryAdd(other, null);
         }
 
         var text = new StringBuilder();

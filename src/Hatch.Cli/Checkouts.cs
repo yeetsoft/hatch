@@ -173,7 +173,9 @@ public static class Checkouts
         if (defaulted && workspace is not null)
         {
             var others = standingRoot is null ? named : (IReadOnlyList<string>)[standingRoot, .. named];
-            if (!OverlapsCheckout(workspace, others, out var overlap))
+            // Strict: a defaulted workspace gives way to a clone too, quietly,
+            // so a run that was never told about a workspace never serves one.
+            if (!OverlapsCheckout(workspace, others, out var overlap, allowClones: false))
             {
                 workspaceUsed = null;
 
@@ -212,6 +214,11 @@ public static class Checkouts
     /// <summary>Whether <paramref name="path"/> lies under <paramref name="directory"/>.</summary>
     public static bool IsUnder(string directory, string path) =>
         IsAncestor(Checkout.Canonical(directory), Checkout.Canonical(path));
+
+    /// <summary>Whether <paramref name="other"/> lies at least three segments below <paramref name="ws"/> - the depth of <c>host/owner/repo</c>. Both canonical.</summary>
+    private static bool IsCloneShaped(string ws, string other) =>
+        IsAncestor(ws, other)
+        && other[(ws.Length + 1)..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).Length >= 3;
 
     private static bool IsAncestor(string a, string b) => b.StartsWith(a + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
@@ -269,13 +276,21 @@ public static class Checkouts
         }
     }
 
-    /// <summary>Two owners of one path: a clone under a tree being reset, or a tree under a directory of clones.</summary>
-    public static bool OverlapsCheckout(string workspace, IReadOnlyList<string> others, out string refusal)
+    /// <summary>
+    /// Two owners of one path: a clone under a tree being reset, or a tree under a directory of clones.
+    /// With <paramref name="allowClones"/>, a checkout at the depth a clone sits at
+    /// (<see cref="PathFor"/>: host, owner and repository, so at least three segments
+    /// below the workspace) is one of the workspace's own clones and is no overlap -
+    /// a session the loop starts stands in one. A checkout directly under the
+    /// workspace, one that holds it, or the workspace itself still is.
+    /// </summary>
+    public static bool OverlapsCheckout(string workspace, IReadOnlyList<string> others, out string refusal, bool allowClones = true)
     {
         var ws = Checkout.Canonical(workspace);
         foreach (var raw in others)
         {
             var other = Checkout.Canonical(raw);
+            if (allowClones && IsCloneShaped(ws, other)) continue;
             if (other == ws || IsAncestor(ws, other) || IsAncestor(other, ws))
             {
                 refusal = $"hatch: {workspace} and {raw} - one contains the other, and a clone under a tree being " +

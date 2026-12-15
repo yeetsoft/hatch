@@ -122,10 +122,20 @@ describe('AttentionPanel', () => {
       ['agent-signed-out', 'Sign the agent in on that machine.'],
       ['agent-not-starting', 'Read what the agent said, on the runner&#x27;s page.'],
       ['board-paused', 'Read why on the runner&#x27;s page, where the pause can be lifted.'],
+      ['install', 'Read what the tool said, on the runner&#x27;s page.'],
     ];
     for (const [kind, words] of advice) {
       expect(render(attention({ runnerFailures: [failing({ kind })] }))).toContain(words);
     }
+  });
+
+  it('names the tool for an install failure in the attention list', () => {
+    const html = render(attention({
+      runnerFailures: [failing({ kind: 'install', why: 'dotnet: the tool said this' })],
+    }));
+
+    expect(html).toContain('Cannot install dotnet since');
+    expect(html).toContain('dotnet said: the tool said this');
   });
 
   it('makes the whole row a link to that runner\'s page', () => {

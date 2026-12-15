@@ -114,8 +114,10 @@ hold; it pulls nothing by itself.
 Five cards, in this order. Above them, a card with a **Failing** list and an
 **Earlier** list is drawn when there is anything to put in either. **Failing**
 has one line for each thing the runner cannot do now, `Cannot reach its forge
-since 7:40pm - gh said: token expired`; **Earlier** has one for each that ended,
-`Cannot sign its commits - began 7:40pm, ended 8:10pm`. A list with no rows draws
+since 7:40pm - gh said: token expired`, or, for a failed install, `Cannot
+install dotnet since 7:40pm - dotnet said: <the tool's last line>`; **Earlier**
+has one for each that ended, `Cannot sign its commits - began 7:40pm, ended
+8:10pm`. A list with no rows draws
 no heading. A line whose failure cost a ticket its increment ends with those
 tickets, each a link: `- cost HA-12, HA-15`.
 
@@ -684,8 +686,9 @@ words, the way [hatch queue](cli-reference#queue) does at the terminal.
 **Agent** - things the loop is already on: **Branches that
 conflict**, **Branch builds that fail**. A separate **Failing runners** section
 sits above both, and above **Out of usage**, for any of your own runners that
-cannot reach their forge, sign their commits or start their agent, or that the
-board has paused. Each row says which runner, what it cannot do, since when and
+cannot reach their forge, sign their commits or start their agent, install a
+tool they need, or that the board has paused. Each row says which runner, what
+it cannot do, since when and
 what the tool said, then what to do about it, and a click opens that runner's
 page. It counts towards the badge, so the control says *1 runner is failing*,
 and it clears itself when the runner is well again or has gone quiet. An admin

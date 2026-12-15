@@ -119,7 +119,8 @@ public sealed class PostgresChatListenLock(DatabaseConnections connections, ILog
 /// opened again at once and is no failure. One the service refuses is waited
 /// on by <see cref="ChatDelivery.Backoff"/>, or as long as a throttle asked,
 /// and the workspace row says why. What a press does is up to the registered
-/// <see cref="IChatPressHandler"/>s, run apart from the connection.
+/// <see cref="IChatPressHandler"/>s, and what a mention does is up to the
+/// <see cref="IChatMentionHandler"/>s, both run apart from the connection.
 ///
 /// <para>The first service in Hatch that runs for the life of the server:
 /// <see cref="SecretReseal"/> runs once. It does nothing in migrate mode or
@@ -146,6 +147,8 @@ public sealed class ChatListenService(
     private bool listeningCleared;
     private CancellationTokenSource? stopping;
     private Task? loop;
+    private readonly object stopGate = new();
+    private Task? stop;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -162,7 +165,21 @@ public sealed class ChatListenService(
         loop = Task.Run(() => LoopAsync(ct), CancellationToken.None);
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Stops once, however often it is asked. Under WebApplicationFactory the
+    /// host is stopped twice at once - by the factory's dispose, and by the
+    /// entry point's RunAsync, which the first wakes - so every hosted
+    /// service's StopAsync runs twice, concurrently. A second call waits on the
+    /// first's work. Run twice, this cleared the listening rows twice and raced
+    /// itself to dispose the one hold, and an unlock in flight on a connection
+    /// the other call was closing never came back (HA-3279).
+    /// </summary>
+    public Task StopAsync(CancellationToken cancellationToken)
+    {
+        lock (stopGate) return stop ??= StopOnceAsync(cancellationToken);
+    }
+
+    private async Task StopOnceAsync(CancellationToken cancellationToken)
     {
         using var budget = new CancellationTokenSource(ChatListen.StopBudget, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(budget.Token, cancellationToken);
@@ -210,7 +227,7 @@ public sealed class ChatListenService(
                 logger.LogDebug("Could not clear which workspaces were listening at stop: {Error}", e.GetType().Name);
             }
 
-            await DropHoldAsync();
+            await DropHoldAsync(ct);
         }
     }
 
@@ -250,7 +267,7 @@ public sealed class ChatListenService(
             {
                 // Not cleared here: whoever takes the lock next clears what this left set.
                 logger.LogWarning("The chat listen lock was lost, so every connection is closed until it is taken again.");
-                await DropHoldAsync();
+                await DropHoldAsync(ct);
                 await StopAllAsync(ct);
                 return;
             }
@@ -289,15 +306,24 @@ public sealed class ChatListenService(
         }
     }
 
-    private async Task DropHoldAsync()
+    /// <summary>
+    /// Lets go of the hold, if there is one, waiting no longer than
+    /// <paramref name="ct"/> allows. A release that does not answer in time
+    /// leaves its session behind: the lock goes when the session does, and a
+    /// stop must not wait on it.
+    /// </summary>
+    private async Task DropHoldAsync(CancellationToken ct)
     {
-        var dropped = hold;
-        hold = null;
+        var dropped = Interlocked.Exchange(ref hold, null);
         if (dropped is null) return;
 
         try
         {
-            await dropped.DisposeAsync();
+            await dropped.DisposeAsync().AsTask().WaitAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Releasing the chat listen lock did not finish in time, so its session is left behind.");
         }
         catch (Exception e)
         {
@@ -456,6 +482,7 @@ public sealed class ChatListenService(
                                     if (!await RecordOpenedAsync(c, openedCt)) await c.Cts.CancelAsync();
                                 },
                                 press => Enqueue(c, press),
+                                mention => Enqueue(c, mention),
                                 ct);
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -549,10 +576,12 @@ public sealed class ChatListenService(
         }
     }
 
-    private void Enqueue(Connection c, ChatPress press)
+    private void Enqueue(Connection c, object heard)
     {
-        if (!c.Presses.Writer.TryWrite(press))
-            logger.LogWarning("A button press for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.", c.Id, ChatListen.PressQueue);
+        if (!c.Presses.Writer.TryWrite(heard))
+            logger.LogWarning(
+                "A {What} for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.",
+                heard is ChatMention ? "mention" : "button press", c.Id, ChatListen.PressQueue);
     }
 
     /// <summary>The one reader of a connection's presses: each goes to every handler, in a fresh scope.</summary>
@@ -562,11 +591,12 @@ public sealed class ChatListenService(
 
         try
         {
-            await foreach (var press in c.Presses.Reader.ReadAllAsync(ct))
+            await foreach (var heard in c.Presses.Reader.ReadAllAsync(ct))
             {
                 try
                 {
-                    await DeliverAsync(c.Id, press, ct);
+                    if (heard is ChatPress press) await DeliverAsync(c.Id, press, ct);
+                    else if (heard is ChatMention mention) await DeliverAsync(c.Id, mention, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -579,11 +609,18 @@ public sealed class ChatListenService(
         }
     }
 
-    private async Task DeliverAsync(int workspaceId, ChatPress press, CancellationToken ct)
+    private Task DeliverAsync(int workspaceId, ChatPress press, CancellationToken ct) =>
+        DeliverAsync<IChatPressHandler>(workspaceId, "a button press", (h, t) => h.HandleAsync(workspaceId, press, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatMention mention, CancellationToken ct) =>
+        DeliverAsync<IChatMentionHandler>(workspaceId, "a mention", (h, t) => h.HandleAsync(workspaceId, mention, t), ct);
+
+    private async Task DeliverAsync<THandler>(
+        int workspaceId, string what, Func<THandler, CancellationToken, Task> handle, CancellationToken ct) where THandler : notnull
     {
         await using var scope = scopes.CreateAsyncScope();
 
-        foreach (var handler in scope.ServiceProvider.GetServices<IChatPressHandler>())
+        foreach (var handler in scope.ServiceProvider.GetServices<THandler>())
         {
             ct.ThrowIfCancellationRequested();
 
@@ -593,7 +630,7 @@ public sealed class ChatListenService(
 
             try
             {
-                task = handler.HandleAsync(workspaceId, press, linked.Token);
+                task = handle(handler, linked.Token);
                 await task.WaitAsync(ChatListen.HandlerTimeout, time, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -603,8 +640,8 @@ public sealed class ChatListenService(
             catch (Exception e) when (e is TimeoutException || (e is OperationCanceledException && timeout.IsCancellationRequested))
             {
                 logger.LogWarning(
-                    "{Handler} did not finish a button press for chat workspace {WorkspaceId} in {Seconds} seconds, so the next is read.",
-                    handler.GetType().Name, workspaceId, (int)ChatListen.HandlerTimeout.TotalSeconds);
+                    "{Handler} did not finish {What} for chat workspace {WorkspaceId} in {Seconds} seconds, so the next is read.",
+                    handler.GetType().Name, what, workspaceId, (int)ChatListen.HandlerTimeout.TotalSeconds);
 
                 // A handler that ignores its token runs on; its failure, if any, is not left unobserved.
                 if (task is { IsCompleted: false })
@@ -612,7 +649,7 @@ public sealed class ChatListenService(
             }
             catch (Exception e)
             {
-                logger.LogWarning(e, "{Handler} failed on a button press for chat workspace {WorkspaceId}.", handler.GetType().Name, workspaceId);
+                logger.LogWarning(e, "{Handler} failed on {What} for chat workspace {WorkspaceId}.", handler.GetType().Name, what, workspaceId);
             }
         }
     }
@@ -632,7 +669,8 @@ public sealed class ChatListenService(
 
         public CancellationTokenSource Cts { get; } = new();
 
-        public Channel<ChatPress> Presses { get; } = Channel.CreateBounded<ChatPress>(
+        /// <summary>The presses and mentions heard, in order: a <see cref="ChatPress"/> or a <see cref="ChatMention"/>.</summary>
+        public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 
         /// <summary>Refusals in a row, kept here and not on the row: a restart begins from none.</summary>

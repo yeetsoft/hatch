@@ -8,7 +8,14 @@ import { consoleSource } from '../lib/consoleSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
 import { BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, scopedPath } from '../lib/scope';
-import { isGoToShortcut, isTypingTarget } from '../lib/shortcuts';
+import {
+  currentPlatform,
+  isGoToShortcut,
+  isHelpShortcut,
+  isMacCaretChord,
+  isPrintShortcut,
+  isTypingTarget,
+} from '../lib/shortcuts';
 import { ConsoleContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
@@ -54,9 +61,18 @@ function dialogOpen(): boolean {
  * offers to close under it is asked inline, by the console, rather than in the
  * dialog the page would have opened.
  *
- * `/` is left alone where text is being typed, under any dialog but the board's
- * peek, and mid-drag. preventDefault keeps the slash out of the prompt and
- * Firefox's find bar shut.
+ * `?` opens the same console with `?` already in the prompt, which is its help
+ * list. Backspace then empties the prompt, as it would had `?` been typed.
+ *
+ * ⌘P (Ctrl+P off a Mac, and either on every platform) opens it too, in place of
+ * the browser's print dialog, and from a text field as well; pressed again with
+ * the console open it prints, through the same path as `>print`. On a Mac,
+ * Ctrl+P in a text field is the caret key and is left alone.
+ *
+ * `/` and `?` are left alone where text is being typed; all three, under any
+ * dialog but the board's peek, and mid-drag - and then ⌘P prints as it always
+ * did. preventDefault keeps the key out of the prompt and Firefox's find bar
+ * shut.
  */
 export function ConsoleProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -65,6 +81,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const { setChoice } = useTheme();
   const scope = useScope();
   const [open, setOpen] = useState(false);
+  /** How the console was opened: what the prompt starts with (`?` on help, else
+      empty), and whether the print chord did it, which the footer then says. */
+  const [opened, setOpened] = useState<{ query: '' | '?'; byPrint: boolean }>({ query: '', byPrint: false });
   const [host, setHostState] = useState<ConsoleHost | null>(null);
   /** The issues the New issue dialog offers as parents, read off the board. */
   const [candidates, setCandidates] = useState<IssueCard[]>([]);
@@ -72,6 +91,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [filing, setFiling] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const directoryRead = useRef(false);
 
@@ -81,12 +101,23 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (paused || e.defaultPrevented || !isGoToShortcut(e)) return;
-      if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
+      if (paused || e.defaultPrevented) return;
+      const help = isHelpShortcut(e);
+      const print = isPrintShortcut(e);
+      if (!help && !print && !isGoToShortcut(e)) return;
+      const target = document.activeElement as HTMLElement | null;
+      if (print) {
+        // A text field answers the print chord too, except where a Mac's Ctrl+P
+        // is its own: the caret up a line.
+        if (isTypingTarget(target) && isMacCaretChord(e, currentPlatform())) return;
+      } else if (isTypingTarget(target)) return;
       if (dialogOpen()) return;
 
+      // Only here, past every refusal above: a chord the console leaves alone
+      // still reaches the browser, and prints.
       e.preventDefault();
       setFocusedKey(focusedIssueKey(document.activeElement));
+      setOpened({ query: help ? '?' : '', byPrint: print });
       setOpen(true);
     };
 
@@ -205,6 +236,15 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     navigate(path);
   };
 
+  // The print dialog opens from an effect, which runs once React has taken the
+  // console off the page: a `window.print()` inside the command would run first
+  // and print the console too.
+  useEffect(() => {
+    if (!printing || open) return;
+    setPrinting(false);
+    window.print();
+  }, [printing, open]);
+
   const canSet = directory?.me?.kind === 'person';
   const filters = host?.filters;
   const commandContext = useMemo<CommandContext>(
@@ -215,7 +255,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
-  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue'> = {
+  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'print'> = {
+    print: () => setPrinting(true),
     go: (path) => navigate(scopedPath(path, scope.keys)),
     setTheme: setChoice,
     // Off the board there is no host, so land on the board with the flag it
@@ -239,6 +280,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       {children}
       {open && (
         <OmniBar
+          initialQuery={opened.query}
+          openedByPrint={opened.byPrint}
           cards={cards}
           statuses={statuses}
           visibleKeys={host ? host.visibleKeys : null}

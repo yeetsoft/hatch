@@ -35,6 +35,7 @@ public static class ModuleRegistration
         {
             ConfigureModule(o, DatabaseConnections.From(configuration).Hatch, schema, quietCommandErrors);
             o.AddInterceptors(StatementCounter.Instance);
+            o.AddInterceptors(BoardVersion.Instance.Interceptors);
         });
 
         // Registered a second time under the marker interface: this is what lets the

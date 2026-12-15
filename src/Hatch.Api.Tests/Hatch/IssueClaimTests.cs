@@ -1445,11 +1445,76 @@ public class IssueClaimTests
         await using var h = await NewAsync();
         var issue = await h.FileAsync();
         var token = await h.TakeAsync(issue);
+        // Already stamped, so inference has nothing to pick up: this test
+        // keeps asserting the pre-inference behaviour, not the new one.
+        await SeedRowAsync(h, issue, "s-1", outcome: ClaimOutcomes.Worked);
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
+        Assert.Equal(ClaimOutcomes.Worked, (await h.Connect().WorkLog.AsNoTracking().SingleAsync()).Outcome);
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.False(payload.TryGetProperty("sessionId", out _));
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSession_StampsTheOneUnstampedRowSinceTheClaim()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
         await SeedRowAsync(h, issue, "s-1");
 
         Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
 
+        var row = await h.Connect().WorkLog.AsNoTracking().SingleAsync();
+        Assert.Equal(ClaimOutcomes.Worked, row.Outcome);
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.Equal("s-1", payload.GetProperty("sessionId").GetString());
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSessionWithTwoUnstampedRows_StampsNeither()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
+        await SeedRowAsync(h, issue, "s-1");
+        await SeedRowAsync(h, issue, "s-2");
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
+        Assert.All(await h.Connect().WorkLog.AsNoTracking().ToListAsync(), row => Assert.Null(row.Outcome));
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.False(payload.TryGetProperty("sessionId", out _));
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSessionWithARowFromBeforeTheClaim_StampsNothing()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await SeedRowAsync(h, issue, "s-1");
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        var token = await h.TakeAsync(issue);
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
         Assert.Null((await h.Connect().WorkLog.AsNoTracking().SingleAsync()).Outcome);
+        var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
+        Assert.False(payload.TryGetProperty("sessionId", out _));
+    }
+
+    [SkippableFact]
+    public async Task AReleaseNamingNoSessionWithAnAlreadyStampedRow_StampsNothing()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
+        await SeedRowAsync(h, issue, "s-1", outcome: ClaimOutcomes.Dropped);
+
+        Assert.IsType<NoContentResult>(await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.Worked, default));
+
+        Assert.Equal(ClaimOutcomes.Dropped, (await h.Connect().WorkLog.AsNoTracking().SingleAsync()).Outcome);
         var payload = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased).Payload!.Value;
         Assert.False(payload.TryGetProperty("sessionId", out _));
     }
@@ -1677,6 +1742,23 @@ public class IssueClaimTests
     }
 
     [SkippableFact]
+    public async Task AReleaseWithUsageLimitedOutcome_RecordsItOnTheEvent()
+    {
+        await using var h = await NewAsync();
+        var issue = await h.FileAsync();
+        var token = await h.TakeAsync(issue);
+
+        // The runner's account ran out of usage - neither a drop nor work.
+        Assert.IsType<NoContentResult>(
+            await h.Claims.ReleaseClaim(issue, token, ClaimOutcomes.UsageLimited, ClaimLostReasons.Error, default));
+
+        var released = (await h.EventsAsync(issue)).Single(e => e.Kind == EfHatchIssueEvent.ClaimReleased);
+        Assert.Equal(ClaimOutcomes.UsageLimited, released.Payload!.Value.GetProperty("outcome").GetString());
+        Assert.Equal(ClaimLostReasons.Error, released.Payload!.Value.GetProperty("reason").GetString());
+        Assert.Null((await h.RowAsync(issue)).ClaimToken);
+    }
+
+    [SkippableFact]
     public async Task AnOutcomeThatIsNeitherValue_Is400()
     {
         await using var h = await NewAsync();
@@ -1684,7 +1766,7 @@ public class IssueClaimTests
         var token = await h.TakeAsync(issue);
 
         Assert.Equal(
-            "\"quit\" is not an outcome - it is \"dropped\", \"worked\", \"preempted\", \"recused\", \"unservable\", \"abandoned\", \"unstarted\", or nothing at all",
+            "\"quit\" is not an outcome - it is \"dropped\", \"worked\", \"preempted\", \"recused\", \"unservable\", \"abandoned\", \"unstarted\", \"usage-limited\", or nothing at all",
             BadRequest(await h.Claims.ReleaseClaim(issue, token, "quit", default)));
 
         // Refused before anything was touched.
@@ -3242,7 +3324,8 @@ public class IssueClaimTests
         }
     }
 
-    private static async Task SeedRowAsync(Harness h, string issue, string sessionId)
+    private static async Task SeedRowAsync(
+        Harness h, string issue, string sessionId, DateTimeOffset? createdAt = null, string? outcome = null)
     {
         var db = h.Connect();
         db.WorkLog.Add(new EfHatchWorkLogEntry
@@ -3252,7 +3335,8 @@ public class IssueClaimTests
             StartedAt = Now,
             EndedAt = Now,
             DurationMs = 1,
-            CreatedAt = Now,
+            CreatedAt = createdAt ?? Now,
+            Outcome = outcome,
         });
         await db.SaveChangesAsync();
     }
@@ -3442,6 +3526,7 @@ public class IssueClaimTests
     [InlineData(ClaimOutcomes.Unservable)]
     [InlineData(ClaimOutcomes.Abandoned)]
     [InlineData(ClaimOutcomes.Unstarted)]
+    [InlineData(ClaimOutcomes.UsageLimited)]
     [InlineData(ClaimOutcomes.Preempted)]
     [InlineData(null)]
     public async Task AReleaseWithAnyOtherOutcome_IsNeverMarked(string? outcome)
@@ -3684,6 +3769,22 @@ public class IssueClaimTests
         await DropAsync(h, await h.FileAsync(), tokens: 500, outcome: ClaimOutcomes.Worked);
         await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.Worked);
         Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
+    }
+
+    [SkippableFact]
+    public async Task AUsageLimitedRelease_LeavesTheCountAlone()
+    {
+        var (h, id) = await PausableAsync();
+        await using var _ = h;
+        await DropAsync(h, await h.FileAsync());
+        await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.UsageLimited);
+        Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
+
+        await DropAsync(h, await h.FileAsync());
+        await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.UsageLimited);
+        var session = await h.SessionAsync(id);
+        Assert.Equal(2, session.PauseStreak);
+        Assert.Null(session.AgentDownUntil);
     }
 
     [SkippableFact]

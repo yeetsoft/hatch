@@ -106,20 +106,45 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <paramref name="descriptions"/> false asks the board to leave each entry's
     /// description empty: nothing that reads the queue reads one, and the board
     /// then makes no read of the column. The brief comes from the named issue's own
-    /// route when a ticket is picked.
+    /// route when a ticket is picked. <paramref name="idle"/> asks for the small
+    /// answer, in which a folded row carries only what <see cref="Digest"/> and
+    /// the pick read: those rows come back as a stub entry (key, title, priority,
+    /// project priority, sentence and kind, every other field defaulted), and the
+    /// rest are whole. The list, and what a caller reads of it, is otherwise the same.
     /// </summary>
     public async Task<IReadOnlyList<QueueEntryDto>> QueueAsync(
         IReadOnlyList<CheckoutEntry> checkouts, string? under, int offsetMinutes, CancellationToken ct,
-        bool clones = false, bool mine = false, string? runner = null, bool takers = false, bool descriptions = true)
+        bool clones = false, bool mine = false, string? runner = null, bool takers = false, bool descriptions = true,
+        bool idle = false)
     {
         var scope = string.IsNullOrEmpty(under) ? "" : $"&ancestorKey={Uri.EscapeDataString(under)}";
         var narrowed = mine ? "&mine=true" : "";
         var asking = string.IsNullOrEmpty(runner) ? "" : $"&runner={Uri.EscapeDataString(runner)}";
         var who = takers ? "&takers=true" : "";
         var text = descriptions ? "" : "&descriptions=false";
-        return await Client.GetAsync<List<QueueEntryDto>>(
-            $"/api/work/queue?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{who}{text}{Declare(checkouts, clones)}", ct) ?? [];
+        var small = idle ? "&idle=true" : "";
+        var path = $"/api/work/queue?offsetMinutes={offsetMinutes}{scope}{narrowed}{asking}{who}{text}{small}{Declare(checkouts, clones)}";
+        if (!idle) return await Client.GetAsync<List<QueueEntryDto>>(path, ct) ?? [];
+
+        var rows = await Client.GetAsync<List<IdleQueueRowDto>>(path, ct) ?? [];
+        return rows.Select(Whole).ToList();
     }
+
+    /// <summary>
+    /// An idle row as the entry the rest of the loop reads: the whole entry where
+    /// the board sent one, otherwise a stub carrying the fields an idle pass
+    /// reads of a folded row and nothing else.
+    /// </summary>
+    private static QueueEntryDto Whole(IdleQueueRowDto row) =>
+        row.Entry ?? new QueueEntryDto(
+            new IssueDto(
+                row.Key, 0, "", "", row.Title, "", 0, 0, null, [], [], [], null, null, null, null, null, null, "",
+                default, default, Priority: row.Priority),
+            new StatusDto(0, "", 0, false, false, false, ""),
+            null,
+            row.Blocked,
+            BlockedKind: row.BlockedKind,
+            ProjectPriority: row.ProjectPriority);
 
     /// <summary>
     /// Every issue in the review column that this runner holds a checkout for,
@@ -200,21 +225,30 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     }
 
     /// <summary>
-    /// Every runner that has spoken to this Hatch lately, for a person to look
-    /// at - <c>hatch config</c>'s own listing. Throws on a Hatch too old to
-    /// have the route, the same as every other read here; the caller decides
-    /// what that means.
+    /// Every runner that has spoken to this Hatch lately, each with its live
+    /// sessions alone, for a person to look at - the plain <c>hatch runners</c>
+    /// list, which prints no ended session. Throws on a Hatch too old to have
+    /// the route, the same as every other read here; the caller decides what
+    /// that means.
     /// </summary>
     public async Task<IReadOnlyList<RunnerDto>> RunnersAsync(CancellationToken ct) =>
-        await Client.GetAsync<List<RunnerDto>>(RunnersPath, ct) ?? [];
+        await Client.GetAsync<List<RunnerDto>>(RunnersListPath, ct) ?? [];
 
     /// <summary>
-    /// The one read <c>hatch runners</c> makes, plain list and <c>--json</c> alike,
-    /// so the two never name different runners: the live ones, and those whose
-    /// key still calls though their loop is not beating (<c>quiet</c>). An older
-    /// board ignores the second flag and answers the live ones alone.
+    /// The read <c>hatch runners --json</c> makes: the live runners, and those
+    /// whose key still calls though their loop is not beating (<c>quiet</c>),
+    /// each with every session it has had. An older board ignores the second
+    /// flag and answers the live ones alone.
     /// </summary>
     public const string RunnersPath = "/api/runners?live=true&quiet=true";
+
+    /// <summary>
+    /// The read the plain <c>hatch runners</c> list makes: the same runners as
+    /// <see cref="RunnersPath"/>, each without its ended sessions, which the list
+    /// never prints. An older board ignores <c>ended</c> and sends them all, and
+    /// the list's own live filter leaves them out.
+    /// </summary>
+    public const string RunnersListPath = RunnersPath + "&ended=false";
 
     /// <summary>One named runner, whole - <c>GET /api/runners/{name}</c>.</summary>
     public Task<RunnerDto?> RunnerAsync(string name, CancellationToken ct) =>
@@ -842,6 +876,20 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>Flags the issue as dangerous to run, with the reason; an empty reason clears it.</summary>
     public Task<IssueDto?> SetDangerousAsync(string key, string reason, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/dangerous", new DangerousRequest(reason), ct);
+
+    /// <summary>A project's known failures; <paramref name="retired"/> is <c>false</c>, <c>true</c> or <c>all</c>.</summary>
+    public async Task<IReadOnlyList<KnownFailureDto>> KnownFailuresAsync(int projectId, string retired, CancellationToken ct) =>
+        await Client.GetAsync<List<KnownFailureDto>>(
+            $"/api/projects/{projectId}/known-failures?retired={Uri.EscapeDataString(retired)}", ct) ?? [];
+
+    /// <summary>Records a known failure on a project, or re-confirms the active one of the same name.</summary>
+    public Task<KnownFailureDto?> AddKnownFailureAsync(int projectId, KnownFailureRequest request, CancellationToken ct) =>
+        Client.PostAsync<KnownFailureDto>($"/api/projects/{projectId}/known-failures", request, ct);
+
+    /// <summary>Retires a known failure, with an optional note.</summary>
+    public Task<KnownFailureDto?> RetireKnownFailureAsync(int projectId, int id, string? note, CancellationToken ct) =>
+        Client.PostAsync<KnownFailureDto>(
+            $"/api/projects/{projectId}/known-failures/{id}/retire", new KnownFailureRetireRequest(note), ct);
 
     /// <summary>Omits a runner from the issue, with the reason; the answer is the issue with its omitted runners as they now stand.</summary>
     public Task<IssueDto?> OmitRunnerAsync(string key, string runner, string reason, CancellationToken ct) =>

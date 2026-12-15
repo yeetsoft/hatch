@@ -5,10 +5,13 @@
    It reads `SearchMatch` from ../types and copies none of it. */
 
 import { ISSUE_TYPES, type SearchHit, type SearchMatch } from '../types';
+import { MAX_BULK } from './bulk';
 
 /** The filter the Search page's controls hold. Every field is a string,
     `''` meaning unset - what a `<select>` and an `<input type="date">` hold.
-    Field names are the query parameters' own (SearchController.cs:58-67). */
+    Field names are the query parameters' own (SearchController.cs:58-67).
+    `mode` is `''` for Auto, as every other unset field is, rather than
+    `'auto'` - the route's own default spelling. */
 export interface SearchFilters {
   q: string;
   projectId: string;
@@ -18,6 +21,7 @@ export interface SearchFilters {
   createdTo: string;
   closedFrom: string;
   closedTo: string;
+  mode: '' | 'text' | 'hql';
 }
 
 export const EMPTY_SEARCH: SearchFilters = {
@@ -29,7 +33,22 @@ export const EMPTY_SEARCH: SearchFilters = {
   createdTo: '',
   closedFrom: '',
   closedTo: '',
+  mode: '',
 };
+
+/** The control's three choices, in the order they are drawn. */
+export const SEARCH_MODES: { value: SearchFilters['mode']; label: string }[] = [
+  { value: '', label: 'Auto' },
+  { value: 'text', label: 'Text' },
+  { value: 'hql', label: 'HQL' },
+];
+
+/** The reading line under the box, from the answer's `readAs` - null draws
+    nothing, which is what a blank box answers. */
+export function readingLine(readAs: 'hql' | 'text' | null): string | null {
+  if (readAs === null) return null;
+  return readAs === 'hql' ? 'Read as HQL.' : 'Read as words.';
+}
 
 const POSITIVE_INTEGER = /^[1-9]\d*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,6 +63,7 @@ const dateOrEmpty = (raw: string | null): string => (raw !== null && ISO_DATE.te
     trimmed. */
 export function readSearch(params: URLSearchParams): SearchFilters {
   const type = params.get('type');
+  const mode = params.get('mode');
 
   return {
     q: params.get('q') ?? '',
@@ -54,6 +74,7 @@ export function readSearch(params: URLSearchParams): SearchFilters {
     createdTo: dateOrEmpty(params.get('createdTo')),
     closedFrom: dateOrEmpty(params.get('closedFrom')),
     closedTo: dateOrEmpty(params.get('closedTo')),
+    mode: mode === 'text' || mode === 'hql' ? mode : '',
   };
 }
 
@@ -68,6 +89,7 @@ const FIELD_ORDER: (keyof SearchFilters)[] = [
   'createdTo',
   'closedFrom',
   'closedTo',
+  'mode',
 ];
 
 /** The filter, onto a URL. Only non-empty fields are written, in
@@ -86,20 +108,71 @@ export function writeSearch(filters: SearchFilters): URLSearchParams {
 /** How many hits a page holds. */
 export const SEARCH_PAGE = 50;
 
-/** The request `getSearch` takes: `writeSearch(filters)` plus `limit`, plus
+/** The most hits one request holds - mirrors `SearchController.MaxLimit`. */
+export const SEARCH_ROUTE_MAX = 200;
+
+/** The request `getSearch` takes: `writeSearch(filters)` plus `limit` (a page
+    unless one is given), plus
     `offset` when it is not the first page. With no project chosen, one
     `projectId` per id in `scopeIds` is appended, so a scoped tab searches only
     its projects; a chosen project is sent alone, and `scopeIds` is not
     consulted. */
-export function searchRequest(filters: SearchFilters, offset: number, scopeIds: number[] = []): URLSearchParams {
+export function searchRequest(
+  filters: SearchFilters,
+  offset: number,
+  scopeIds: number[] = [],
+  limit: number = SEARCH_PAGE,
+): URLSearchParams {
   const params = writeSearch(filters);
   if (filters.projectId === '') {
     for (const id of scopeIds) params.append('projectId', String(id));
   }
-  params.set('limit', String(SEARCH_PAGE));
+  params.set('limit', String(limit));
   if (offset !== 0) params.set('offset', String(offset));
 
   return params;
+}
+
+/** The page's `bulk` switch, off the URL. It is not a filter: it is not in
+    `SearchFilters`, so `isSearching`, `searchRequest` and the page's reload key
+    never see it. Only the exact value `1` turns it on. */
+export function readBulk(params: URLSearchParams): boolean {
+  return params.get('bulk') === '1';
+}
+
+/** `params` with `bulk` set as asked, written last so the filters' own order
+    holds. A new object: `params` is not touched. */
+export function withBulk(params: URLSearchParams, on: boolean): URLSearchParams {
+  const next = new URLSearchParams(params);
+  next.delete('bulk');
+  if (on) next.set('bulk', '1');
+  return next;
+}
+
+/** Where the old Bulk edit address leads: Search with bulk edit on, and the
+    old address's own `scope`, if it had one. Nothing else is carried. */
+export function bulkRedirectPath(oldSearch: string): string {
+  const scope = new URLSearchParams(oldSearch).get('scope');
+  const params = new URLSearchParams();
+  if (scope) params.set('scope', scope);
+  params.set('bulk', '1');
+  return `/search?${params}`;
+}
+
+/** The requests that bring `loaded` hits up to every match, or to `cap` where
+    there are more: `{offset, limit}` pairs, each at most one route's worth.
+    Empty when there is nothing more to load. */
+export function loadAllPages(
+  loaded: number,
+  total: number,
+  cap: number = MAX_BULK,
+): { offset: number; limit: number }[] {
+  const want = Math.min(total, cap);
+  const pages: { offset: number; limit: number }[] = [];
+  for (let offset = loaded; offset < want; offset += SEARCH_ROUTE_MAX) {
+    pages.push({ offset, limit: Math.min(SEARCH_ROUTE_MAX, want - offset) });
+  }
+  return pages;
 }
 
 /** `projectId` as the Project facet would actually offer it: itself when

@@ -125,6 +125,10 @@ note, which opens Search already filtered to what closed there. In a tab scoped
 to projects, Search's own Project filter is scoped the same way: see
 [Scoping a tab to projects](the-board-and-its-columns#scoping-a-tab-to-projects).
 
+Search's own box takes more than words: type `type = epic and project = AER`
+and it lists that project's epics, in the Hatch Query Language. See
+[the Search page](hql#the-search-page).
+
 Unless you put up the wall ([the wall, off, on and
 required](the-wall-off-on-and-required)), there is no sign-in. A Hatch started this way does not ask who you are and has
 nowhere to look it up, so it signs what you do with whatever your shell already
@@ -158,6 +162,18 @@ runner has found that file current, behind, missing or not Hatch's own;
 **Remove** takes one off.
 Nothing is stored until **Save**. Binding is how the
 board knows which repository a project's tickets are about.
+
+The row's **Known failures** column shows how many failures the project already
+has that no change caused, and its button opens them. The dialog lists each with
+its name, where it happens, a summary, the evidence, and who last confirmed it
+and how long ago. A record nobody has confirmed for 90 days is marked
+**Possibly stale**, so an old record is seen and can be retired. **Retire** opens
+a box for an optional note; **Show retired** adds the retired records, with who
+retired each and why. **Record a failure** at the foot files a new one, and
+recording a name that is already active confirms that record again instead of
+adding a second. The count is one small read per project once the page loads,
+since a project carries no count of its own; a dash stands where a read is
+pending or failed.
 
 The dialog also has **Reflects every N day(s)**: a cadence at which the project
 reflects on its own recent work, filing hypotheses as it goes. Leave it blank

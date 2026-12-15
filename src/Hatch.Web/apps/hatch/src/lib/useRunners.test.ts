@@ -17,10 +17,11 @@ vi.mock('react', () => ({
 vi.mock('../api/client', () => ({
   getRunners: vi.fn(),
   getAllRunners: vi.fn(),
+  getRunnerByName: vi.fn(),
 }));
 
-import { getRunners } from '../api/client';
-import { POLL_MS, useRunners } from './useRunners';
+import { getAllRunners, getRunnerByName, getRunners } from '../api/client';
+import { POLL_MS, useRunner, useRunners } from './useRunners';
 
 function stubDocument(state: string) {
   const listeners = new Set<() => void>();
@@ -46,6 +47,8 @@ describe('useRunners', () => {
     cleanups = [];
     vi.mocked(getRunners).mockReset();
     vi.mocked(getRunners).mockResolvedValue([] as never);
+    vi.mocked(getAllRunners).mockReset();
+    vi.mocked(getAllRunners).mockResolvedValue([] as never);
   });
   afterEach(() => {
     cleanups.forEach((c) => c());
@@ -95,11 +98,66 @@ describe('useRunners', () => {
     expect(getRunners).not.toHaveBeenCalled();
   });
 
+  it('reads the list with ended sessions left out, not the live-only one, when `all` is asked for', () => {
+    stubDocument('visible');
+    useRunners(true, true);
+    expect(getAllRunners).toHaveBeenCalledTimes(1);
+    expect(getRunners).not.toHaveBeenCalled();
+  });
+
   it('reads at once when turned on while visible', () => {
     stubDocument('visible');
     useRunners(false);
     expect(getRunners).not.toHaveBeenCalled();
     useRunners(true);
     expect(getRunners).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useRunner', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    cleanups = [];
+    vi.mocked(getRunnerByName).mockReset();
+    vi.mocked(getRunnerByName).mockResolvedValue({ name: 'Quill' } as never);
+  });
+  afterEach(() => {
+    cleanups.forEach((c) => c());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('reads the named runner once on mount, and again every interval', () => {
+    stubDocument('visible');
+    useRunner('Quill');
+    expect(getRunnerByName).toHaveBeenCalledTimes(1);
+    expect(getRunnerByName).toHaveBeenCalledWith('Quill');
+    vi.advanceTimersByTime(POLL_MS - 1);
+    expect(getRunnerByName).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(getRunnerByName).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads nothing with no name picked', async () => {
+    stubDocument('visible');
+    const { reload, runner } = useRunner(undefined);
+    vi.advanceTimersByTime(HOUR);
+    await reload();
+    expect(getRunnerByName).not.toHaveBeenCalled();
+    expect(runner).toBeNull();
+  });
+
+  it('sends nothing while hidden, however long it stays hidden', () => {
+    stubDocument('hidden');
+    useRunner('Quill');
+    vi.advanceTimersByTime(HOUR);
+    expect(getRunnerByName).not.toHaveBeenCalled();
+  });
+
+  it('lets an explicit reload ask while hidden', async () => {
+    stubDocument('hidden');
+    const { reload } = useRunner('Quill');
+    await reload();
+    expect(getRunnerByName).toHaveBeenCalledTimes(1);
   });
 });

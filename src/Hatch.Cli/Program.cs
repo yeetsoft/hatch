@@ -429,6 +429,20 @@ try
         var has = detection.Merge(declaredHas);
         board.Has = has;
 
+        // What a repository declares and this machine lacks is installed where there is a recipe, before the
+        // first beat advertises the set - so the board does not fold the runner off work it could do. `queue`
+        // only reads, so it never gets here. Anything that goes wrong is a line; the board's fold still holds.
+        var installs = new InstallSlot();
+        var provision = new Provision(say, declaredHas, detection)
+        {
+            Installs = installs,
+            Off = settings.RefusesInstall,
+            Environment = environment,
+            OnChange = changed => board.Has = changed,
+        };
+        await ProvisionDeclaredAsync(provision, board, checkouts, say, cancelling.Token);
+        has = provision.Has;
+
         // Once per process, same as detection above - a supervisor restart
         // reads it again rather than carrying it over.
         var machine = await MachineFacts.ReadAsync(adapter, Detect.RealProbe, settings.OllamaHost.IsLocal, cancelling.Token);
@@ -460,9 +474,12 @@ try
             SetDir = environment.GetValueOrDefault(RunnerSet.DirVariable),
             Slot = memberSlot,
             Has = has,
+            Provision = provision,
+            Installs = installs,
             Machine = machine,
             Readout = readoutState,
             Controls = controls,
+            Pins = new GlobalJson(say) { Refusal = GlobalJson.RefusalFor(settings) },
         }.WithGit();
 
         board.Models = () => runtime.AdvertisedModels() ?? [];
@@ -568,6 +585,7 @@ try
         "omit" => await new OmitCommand(cli).RunAsync(rest, cancelling.Token),
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
         "dream" => await new DreamCommand(cli).RunAsync(rest, cancelling.Token),
+        "known-failure" => await new KnownFailureCommand(cli).RunAsync(rest, cancelling.Token),
         "ask" => await new QuestionCommands(cli).AskAsync(rest, cancelling.Token),
         "questions" => await new QuestionCommands(cli).QuestionsAsync(rest, cancelling.Token),
         "answer" => await new QuestionCommands(cli).AnswerAsync(rest, cancelling.Token),
@@ -645,6 +663,37 @@ PosixSignalRegistration? Handle(PosixSignal signal)
 internal partial class Program
 {
     /// <summary>
+    /// Reads what the board holds of every repository's declared dependencies, keeps the parsed rows of the
+    /// checkouts this runner serves, and has <paramref name="provision"/> meet them. A board that will not
+    /// answer is one line and the runner carries on: the fold still protects every step.
+    /// </summary>
+    internal static async Task ProvisionDeclaredAsync(
+        Provision provision, Board board, IReadOnlyList<CheckoutEntry> checkouts, Terminal say, CancellationToken ct)
+    {
+        var remotes = checkouts.Where(c => c.Remote is not null).Select(c => c.Remote!).ToHashSet(StringComparer.Ordinal);
+        if (remotes.Count == 0) return;
+
+        DependencyFilesDto stored;
+        try
+        {
+            stored = await new Board(board.Client.Quiet()).DependencyFilesAsync(ct);
+        }
+        catch (HatchException e)
+        {
+            say.Complain($"hatch: could not read the board's dependency files, so nothing was installed - {e.Message}");
+            return;
+        }
+
+        var wanted = stored.Files
+            .Where(file => file.State == Provision.ParsedState && remotes.Contains(file.Remote))
+            .SelectMany(file => file.Entries)
+            .Select(entry => new DeclaredDependency(entry.Id, entry.Version))
+            .ToList();
+
+        await provision.EnsureAsync(wanted, ct);
+    }
+
+    /// <summary>
     /// The commands something other than a person runs, and no session is ever
     /// told about.
     /// </summary>
@@ -677,7 +726,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
-        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -730,6 +779,7 @@ internal partial class Program
         "  hatch image dockerfile       the Dockerfile this checkout's declared dependencies render to",
         "  hatch image build            build and tag the image that Dockerfile describes",
         "  hatch install dotnet@10.0.100  put a .NET SDK on this machine, with no administrator",
+        "  hatch install node@22        put Node.js 22 (with npm) on this machine, the same way",
         "  hatch version                one line of JSON: this build's revision, sequence and launcher version",
         "  hatch board                  the columns, and how many cards in each",
         "  hatch next                   top workable card of \"todo\"",
@@ -783,6 +833,9 @@ internal partial class Program
         "  hatch recuse AER-12 \"why\"    this runner is wrong for it: the board never hands it here again",
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
+        "  hatch known-failure          the project's known failures: checks already failing before any change",
+        "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
+        "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",
         "  hatch ask AER-12 \"how should retries be scoped?\" \\",
         "      --recommend \"Per-node: one budget per node, so a slow node cannot starve\" \\",
         "      --option \"Global: one budget for the drain, simpler to reason about\"",

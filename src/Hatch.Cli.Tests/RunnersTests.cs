@@ -620,7 +620,7 @@ public sealed class RunnersTests
             await new GoToWorkCommand(h.Supervised).RunAsync(
                 ["--interval", "1", "--max-runs", "1", "--restart-after", "0"], default));
 
-        Assert.Single(h.Sessions.Spawned);
+        Assert.Single(h.Sessions.Spawned, r => r.Prompt != AgentCheck.Prompt);
     }
 
     // ---- Being told what it may spend ----

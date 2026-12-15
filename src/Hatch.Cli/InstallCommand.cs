@@ -1,3 +1,7 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using Hatch.Contracts;
 
 namespace Hatch.Cli;
@@ -9,15 +13,19 @@ namespace Hatch.Cli;
 /// <remarks>
 /// <para>Reads the machine-bound settings layers and nothing on the board, so it
 /// works with nothing configured - the way <see cref="ImageCommand"/> does. Only
-/// the .NET SDK has a host recipe so far; the other ids say what to do instead.</para>
+/// the .NET SDK, Node.js and PowerShell have a host recipe so far; the other ids say what to do instead.</para>
 ///
 /// <para>Several SDKs share one folder, so an install never writes into it
 /// directly. The installer runs into a staging directory beside it, and only a
 /// finished result is merged into <c>dotnet</c> - the <c>sdk</c> directory last,
 /// so an <c>sdk/&lt;version&gt;</c> that is there is a whole SDK. A download or
 /// unpack that fails is deleted and leaves nothing on <c>PATH</c>.</para>
+///
+/// <para>Node.js holds one version at a time, so it is unpacked into a staging directory and swapped
+/// in for the <c>node</c> folder whole: the old folder is moved aside, the new one moved in, and the
+/// old one put back if that second move fails.</para>
 /// </remarks>
-public sealed record InstallCommand(Terminal Say)
+public sealed partial record InstallCommand(Terminal Say)
 {
     /// <summary>Microsoft's installer for macOS and Linux - the address the image recipe uses.</summary>
     public const string DotnetScriptUrl = "https://dot.net/v1/dotnet-install.sh";
@@ -34,6 +42,13 @@ public sealed record InstallCommand(Terminal Say)
         "",
         "  hatch install dotnet@10.0.100   the .NET SDK, that exact version",
         "  hatch install dotnet@10         ...the latest SDK of a channel: 10, or 10.0",
+        "  hatch install node@22           Node.js, with npm: the latest 22.x release",
+        "  hatch install node@22.1         ...the latest 22.1.x; node@22.1.0 is that exact release",
+        "  hatch install node              the latest long-term-support release",
+        "  hatch install pwsh@7            PowerShell 7: the latest stable 7.x release",
+        "  hatch install pwsh@7.6          ...the latest 7.6.x, or pwsh@7.6.2 for exactly that",
+        "  hatch install pwsh              the latest stable release, whichever it is",
+        "  hatch install playwright-browsers   npm ci, then npx playwright install, in a checkout",
         "  hatch install dotnet@10 dotnet@8   several, each reported; non-zero if any failed",
         "",
         "  Puts the dependency in the `toolchains` folder beside the per-user file",
@@ -42,11 +57,21 @@ public sealed record InstallCommand(Terminal Say)
         "  PATH of everything it starts, so `hatch queue` advertises what was just",
         "  installed with no restart.",
         "",
-        "  Only the .NET SDK has a recipe on this host so far, and it needs a version:",
-        "  one or two components is a channel and gets its latest, three is that exact",
-        "  SDK, which is not downloaded again if the folder already has it. docker,",
-        "  postgres and make say how to install them by hand. The installer script is",
-        "  downloaded fresh each time from Microsoft.",
+        "  Only the .NET SDK, Node.js, PowerShell and Playwright's browsers have a recipe",
+        "  on this host so far. The SDK needs a version: one or two components is a",
+        "  channel and gets its latest, three is that exact SDK, which is not downloaded",
+        "  again if the folder already has it. The installer script is downloaded fresh",
+        "  each time from Microsoft. Node.js takes the same one, two or three components,",
+        "  from nodejs.org, and checks the archive against the published SHA-256 list",
+        "  before unpacking it; one version lives in the `node` folder at a time.",
+        "  PowerShell is the archive for this platform from the PowerShell release feed,",
+        "  checked against the sha256 the release publishes and unpacked into the `pwsh`",
+        "  folder; its version has one, two or three components, or none for the latest.",
+        "  playwright-browsers takes no version - it runs npm ci and npx playwright",
+        "  install inside a checkout, so the browsers match whatever that checkout's own",
+        "  package-lock.json pins; node installs first, through its own recipe, when it is",
+        "  missing. Run outside a checkout it refuses. docker, postgres and make say how",
+        "  to install them by hand.",
         "",
         "  Refused where HATCH_INSTALL is off (`hatch config --install on|off`), and",
         "  inside a container image, which is built from its declaration instead -",
@@ -63,6 +88,9 @@ public sealed record InstallCommand(Terminal Say)
     /// <summary><c>windows</c>, <c>macos</c> or <c>linux</c>. A seam.</summary>
     public string Os { get; init; } = Detect.CurrentOs();
 
+    /// <summary>The processor architecture in the vendor's words: <c>x64</c>, <c>arm64</c>, or whatever else this is. A seam.</summary>
+    public string Arch { get; init; } = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
+
     /// <summary>Whether this process runs inside a container image. A seam.</summary>
     public Func<bool> InContainer { get; init; } = InRealContainer;
 
@@ -78,6 +106,16 @@ public sealed record InstallCommand(Terminal Say)
     /// </summary>
     public Func<string, string[], string, IReadOnlyDictionary<string, string?>, CancellationToken, Task<ProbeResult>> Run { get; init; } =
         (file, args, directory, environment, ct) => Detect.ProbeIn(file, args, InstallTimeout, ct, directory, environment);
+
+    /// <summary>The checkout this process runs in, or null outside one. A seam, because a test's temp directory carries no <c>.git</c>.</summary>
+    public Func<string?> CheckoutRoot { get; init; } = () => Checkout.Find(null, Environment.CurrentDirectory);
+
+    /// <summary>
+    /// Puts a tool just installed first on this process's own <c>PATH</c>, given the toolchain directory it
+    /// was installed under, so a child process this command starts right after - <c>npm</c>, say, once
+    /// <see cref="InstallNodeAsync"/> has run - can find it. A seam, because a test must not touch the real one.
+    /// </summary>
+    public Action<string> ReapplyToolchain { get; init; } = root => Toolchain.ApplyToProcess(new Dictionary<string, string?>(), root);
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
     {
@@ -125,7 +163,27 @@ public sealed record InstallCommand(Terminal Say)
         return failed ? 1 : 0;
     }
 
-    private async Task<(bool Ok, string Line)> InstallOneAsync(string arg, CancellationToken ct)
+    /// <summary>
+    /// Whether this host can install <paramref name="id"/> itself - the .NET SDK, Node.js, PowerShell and
+    /// Playwright's browsers so far.
+    /// </summary>
+    public static bool HasHostRecipe(string id) => id is "dotnet" or "node" or "pwsh" or "playwright-browsers";
+
+    /// <summary>
+    /// What to do by hand for <paramref name="id"/>, as the clause after <c>could not install X - </c>, or null
+    /// where this host installs it (see <see cref="HasHostRecipe"/>).
+    /// </summary>
+    public static string? ManualHint(string id) => id switch
+    {
+        "docker" => "install Docker Desktop, or Docker with the platform's package manager, by hand",
+        "postgres" => "install PostgreSQL with the platform's package manager, or run it in Docker, by hand",
+        "make" => "install the platform's build tools, which bring make, by hand",
+        "dotnet" or "node" or "pwsh" or "playwright-browsers" => null,
+        _ => "no host recipe yet",
+    };
+
+    /// <summary>One dependency, <c>id@version</c>: whether it was put on this machine and the sentence saying so.</summary>
+    internal async Task<(bool Ok, string Line)> InstallOneAsync(string arg, CancellationToken ct)
     {
         var at = arg.IndexOf('@');
         var id = at < 0 ? arg : arg[..at];
@@ -137,19 +195,15 @@ public sealed record InstallCommand(Terminal Say)
         if (Dependencies.Default.IdProblem(id) is { } idProblem) return (false, Failed(idProblem));
         if (DependencyVersion.Problem(version) is { } versionProblem) return (false, Failed(versionProblem));
 
-        switch (id)
+        if (ManualHint(id) is { } hint) return (false, Failed(hint));
+
+        return id switch
         {
-            case "docker":
-                return (false, Failed("install Docker Desktop, or Docker with the platform's package manager, by hand"));
-            case "postgres":
-                return (false, Failed("install PostgreSQL with the platform's package manager, or run it in Docker, by hand"));
-            case "make":
-                return (false, Failed("install the platform's build tools, which bring make, by hand"));
-            case "dotnet":
-                return await InstallDotnetAsync(name, version, ct);
-            default:
-                return (false, Failed("no host recipe yet"));
-        }
+            "node" => await InstallNodeAsync(name, version, ct),
+            "pwsh" => await InstallPwshAsync(name, version, ct),
+            "playwright-browsers" => await InstallPlaywrightBrowsersAsync(name, version, ct),
+            _ => await InstallDotnetAsync(name, version, ct),
+        };
     }
 
     private async Task<(bool Ok, string Line)> InstallDotnetAsync(string name, string? version, CancellationToken ct)
@@ -237,6 +291,139 @@ public sealed record InstallCommand(Terminal Say)
         }
     }
 
+    /// <summary>The file in a Node.js folder that says which release it holds.</summary>
+    public const string NodeVersionFile = ".hatch-version";
+
+    private async Task<(bool Ok, string Line)> InstallNodeAsync(string name, string? version, CancellationToken ct)
+    {
+        string Failed(string why) => $"hatch: could not install {name} - {why}";
+
+        if (Arch is not ("x64" or "arm64")) return (false, Failed($"Node.js has no build for the {Arch} architecture"));
+        if (NodeRelease.ArchiveName("0.0.0", Os, Arch) is null) return (false, Failed($"Node.js has no build for {Os}"));
+
+        var windows = Os == "windows";
+        var folder = Toolchain.Folder(Root, "node");
+        var rootExisted = Directory.Exists(Root);
+        var scratch = Directory.CreateTempSubdirectory("hatch-install-").FullName;
+        var staging = Path.Combine(Root, $".staging-node-{Guid.NewGuid():N}");
+        var aside = Path.Combine(Root, $".staging-node-old-{Guid.NewGuid():N}");
+        var swapped = false;
+
+        try
+        {
+            string release;
+            if (version is not null && NodeRelease.IsExact(version)) release = version;
+            else
+            {
+                var index = Path.Combine(scratch, "index.json");
+                if (await Download(NodeRelease.IndexUrl, index, ct) is { } indexProblem) return (false, Failed(indexProblem));
+
+                string? chosen;
+                try { chosen = NodeRelease.Choose(File.ReadAllText(index), version); }
+                catch (System.Text.Json.JsonException) { return (false, Failed("the release index from nodejs.org is not readable")); }
+
+                if (chosen is null) return (false, Failed($"nodejs.org lists no release of {version}"));
+                release = chosen;
+            }
+
+            var which = version is null ? " (latest long-term support)" : "";
+
+            if (HeldVersion(folder) == release)
+                return (true, $"hatch: node {release} is already in {folder}{which}");
+
+            var shasums = Path.Combine(scratch, "SHASUMS256.txt");
+            if (await Download(NodeRelease.ShasumsUrl(release), shasums, ct) is { } shasumsProblem)
+                return (false, Failed(shasumsProblem.EndsWith("answered 404") ? $"no such release: node {release}" : shasumsProblem));
+
+            var file = NodeRelease.ArchiveName(release, Os, Arch)!;
+            if (NodeRelease.Checksum(File.ReadAllText(shasums), file) is not { } expected)
+                return (false, Failed($"node {release} has no build for {Os} on {Arch}"));
+
+            var archive = Path.Combine(scratch, file);
+            if (await Download(NodeRelease.ReleaseUrl(release) + file, archive, ct) is { } archiveProblem)
+                return (false, Failed(archiveProblem));
+
+            string actual;
+            await using (var stream = File.OpenRead(archive))
+                actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
+            if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                return (false, Failed($"{file} does not match the SHA-256 nodejs.org publishes for it, so nothing was unpacked"));
+
+            string unpacked;
+            try
+            {
+                Directory.CreateDirectory(staging);
+                if (windows) ZipFile.ExtractToDirectory(archive, staging);
+                else
+                {
+                    await using var compressed = File.OpenRead(archive);
+                    await using var tar = new GZipStream(compressed, CompressionMode.Decompress);
+                    await TarFile.ExtractToDirectoryAsync(tar, staging, overwriteFiles: false, ct);
+                }
+
+                var top = Directory.GetFileSystemEntries(staging);
+                if (top.Length != 1 || !Directory.Exists(top[0])) return (false, Failed($"{file} did not unpack to one folder"));
+
+                unpacked = top[0];
+                File.WriteAllText(Path.Combine(unpacked, NodeVersionFile), release + "\n");
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                return (false, Failed($"{file} would not unpack: {e.Message}"));
+            }
+
+            var binary = windows ? Path.Combine(unpacked, "node.exe") : Path.Combine(unpacked, "bin", "node");
+            if (!File.Exists(binary)) return (false, Failed($"{file} unpacked with no {Path.GetRelativePath(unpacked, binary)} in it"));
+
+            try
+            {
+                var held = Directory.Exists(folder);
+                if (held) Directory.Move(folder, aside);
+
+                try
+                {
+                    Directory.Move(unpacked, folder);
+                }
+                catch
+                {
+                    if (held) Directory.Move(aside, folder);
+                    throw;
+                }
+
+                swapped = true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return (false, Failed(e.Message));
+            }
+
+            return (true, $"hatch: installed node {release} to {folder}{which}");
+        }
+        finally
+        {
+            TryDelete(staging);
+            // Kept only when the old folder was moved aside and could not be moved back.
+            if (swapped || !Directory.Exists(aside) || Directory.Exists(folder)) TryDelete(aside);
+            TryDelete(scratch);
+            if (!rootExisted && Directory.Exists(Root) && !Directory.EnumerateFileSystemEntries(Root).Any())
+                TryDelete(Root);
+        }
+    }
+
+    /// <summary>The release a Node.js folder says it holds, or null where there is none or it says nothing.</summary>
+    private static string? HeldVersion(string folder)
+    {
+        try
+        {
+            var path = Path.Combine(folder, NodeVersionFile);
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The newest SDK version directory an installer left under <paramref name="staging"/>, or null.</summary>
     private static string? NewestSdk(string staging)
     {
@@ -300,7 +487,8 @@ public sealed record InstallCommand(Terminal Say)
         }
     }
 
-    private static bool InRealContainer() =>
+    /// <summary>Whether this process runs inside a container image - the real answer, from the baked file and the container facts.</summary>
+    public static bool InRealContainer() =>
         File.Exists(ImageCommand.BakedPath)
         || MachineFacts.InContainer(File.Exists, path =>
         {
@@ -312,8 +500,14 @@ public sealed record InstallCommand(Terminal Say)
     {
         try
         {
-            using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-            using var response = await client.GetAsync(url, ct);
+            // The PowerShell archive is about 70 MB. GitHub answers 403 to a request with no User-Agent,
+            // and the name is generic: no person, no host.
+            using var client = new HttpClient { Timeout = InstallTimeout };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("hatch-install");
+            if (new Uri(url).Host == "api.github.com")
+                client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             if (!response.IsSuccessStatusCode)
                 return $"{url} answered {(int)response.StatusCode}";
 

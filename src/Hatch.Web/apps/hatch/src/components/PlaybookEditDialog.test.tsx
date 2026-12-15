@@ -102,14 +102,16 @@ const ONE_PROJECT: Project[] = [
   },
 ];
 
+const TWO_PROJECTS: Project[] = [ONE_PROJECT[0], { ...ONE_PROJECT[0], id: 2, key: 'BEE', name: 'Bees' }];
+
 const PRESCRIBED = 'aria-label="Prescribed text"';
 const DROP = 'Drop the operator&#x27;s own wording';
 
 function noop() {}
 
-function render(playbook: Playbook | null) {
+function render(playbook: Playbook | null, projects: Project[] = ONE_PROJECT) {
   return renderToStaticMarkup(
-    <PlaybookEditDialog open playbook={playbook} statuses={STATUSES} projects={ONE_PROJECT} onClose={noop} onSaved={noop} />,
+    <PlaybookEditDialog open playbook={playbook} statuses={STATUSES} projects={projects} onClose={noop} onSaved={noop} />,
   );
 }
 
@@ -301,5 +303,34 @@ describe('PlaybookEditDialog quiet limit and run limit fields', () => {
     expect(html).toContain('Run limit (seconds)');
     expect(html).not.toContain('value="1500"');
     expect(html).not.toContain('value="3600"');
+  });
+});
+
+/** Where a field's label sits in the markup. "All projects" is an option, not a label, so the span is matched whole. */
+function labelAt(html: string, label: string, from = 0): number {
+  return html.indexOf(`hatch-field__label">${label}<`, from);
+}
+
+describe('PlaybookEditDialog project field', () => {
+  it('puts Project first on a new playbook with two projects, then From, then To', () => {
+    const html = render(null, TWO_PROJECTS);
+    const project = labelAt(html, 'Project');
+    const from = labelAt(html, 'From');
+    const to = labelAt(html, 'To');
+    expect(project).toBeGreaterThan(-1);
+    expect(project).toBeLessThan(from);
+    expect(from).toBeLessThan(to);
+  });
+
+  it('puts Project first on an edit with two projects, and has no From', () => {
+    const html = render(BASE, TWO_PROJECTS);
+    const first = html.indexOf('hatch-field__label">', html.indexOf('hatch-field-grid'));
+    expect(first).toBe(labelAt(html, 'Project'));
+    expect(labelAt(html, 'From')).toBe(-1);
+  });
+
+  it('shows no Project field with one project', () => {
+    expect(labelAt(render(null), 'Project')).toBe(-1);
+    expect(labelAt(render(BASE), 'Project')).toBe(-1);
   });
 });

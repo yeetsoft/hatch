@@ -41,10 +41,15 @@ public sealed class FakeSessions : ISessionRunner
         }
     }
 
-    /// <summary>What a session does. The default emits a few events and finishes well.</summary>
+    /// <summary>
+    /// What a session does. The default emits a few events and finishes well; the cheap check session
+    /// (<see cref="AgentCheck.Prompt"/>) answers on its result, as the check reads it, and passes.
+    /// </summary>
     public Func<SessionRequest, Action<string>?, CancellationToken, Task<SessionResult>> Behaviour { get; set; } =
-        (_, onLine, _) =>
+        (request, onLine, _) =>
         {
+            if (request.Prompt == AgentCheck.Prompt) return Task.FromResult(new SessionResult(0, Fixtures.Result()));
+
             onLine?.Invoke(Fixtures.Init());
             onLine?.Invoke(Fixtures.ToolUse("Bash", "make test-api"));
             onLine?.Invoke(Fixtures.Result(said: "```work-log\nDid a thing\n\nIn detail.\n```"));

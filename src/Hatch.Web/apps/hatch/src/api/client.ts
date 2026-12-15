@@ -63,6 +63,7 @@ import type {
   IssueSearch,
   Me,
   PeckState,
+  RunningWorkSession,
   AuthMe,
   ParsedEpic,
   PastedPlan,
@@ -125,6 +126,8 @@ import type {
   ProjectRepoSourcedWriteRequest,
   ProjectRepository,
   ProjectReportNote,
+  KnownFailure,
+  KnownFailureInput,
   ProjectRepositoryWriteRequest,
   ProjectRunnerTagsWriteRequest,
   Question,
@@ -225,6 +228,18 @@ export const getProjectReportNote = (id: number) =>
 /** Saves the project's report note; null clears it. A refusal carries the server's own sentence. */
 export const putProjectReportNote = (id: number, note: string | null) =>
   fetchJson<ProjectReportNote>(`/api/projects/${id}/report-note`, { method: 'PUT', ...asJson({ note }) });
+/** A project's known failures, newest confirmed first: the active ones, the retired ones, or all. */
+export const getKnownFailures = (projectId: number, retired: 'false' | 'true' | 'all' = 'false') =>
+  fetchJson<KnownFailure[]>(`/api/projects/${projectId}/known-failures?retired=${retired}`);
+/** Records a known failure; an active one of the same name is re-confirmed instead. */
+export const recordKnownFailure = (projectId: number, input: KnownFailureInput) =>
+  fetchJson<KnownFailure>(`/api/projects/${projectId}/known-failures`, { method: 'POST', ...asJson(input) });
+/** Retires a known failure, with an optional note. */
+export const retireKnownFailure = (projectId: number, failureId: number, note: string | null) =>
+  fetchJson<KnownFailure>(`/api/projects/${projectId}/known-failures/${failureId}/retire`, {
+    method: 'POST',
+    ...asJson({ note }),
+  });
 export const putProjectReflection = (id: number, cadenceDays: number | null) =>
   fetchJson<Project>(`/api/projects/${id}/reflection`, { method: 'PUT', ...asJson({ cadenceDays }) });
 /** Files the reflection the dialog's *Reflect now* button asks for, or
@@ -416,7 +431,16 @@ export const getChangelogFiles = () => fetchJson<ChangelogFilesDto>('/api/change
 // There is no heartbeat here. A browser is not a runner, and the only caller
 // that could ever post one is the loop itself.
 
-export const getRunners = () => fetchJson<Runner[]>('/api/runners?live=true');
+// Which read carries what. A list read (`getRunners`, `getAllRunners`) carries
+// each runner's live sessions alone, because `ended=false` leaves out every ended
+// one and a runner's whole past is most of the bytes. A runner's own read
+// (`getRunnerByName`) carries every session it has had, and is how the Runners
+// page learns the past of the one runner picked.
+
+/** The live runners, each carrying its live sessions alone: `ended=false`
+    leaves out every ended one, which the board and the issue page never draw.
+    The Runners page lists every runner, so it reads `getAllRunners`. */
+export const getRunners = () => fetchJson<Runner[]>('/api/runners?live=true&ended=false');
 export const getRunnerFailures = (name: string) =>
   fetchJson<RunnerFailures>(`/api/runners/${seg(name)}/failures`);
 export const patchRunner = (name: string, request: RunnerPatchRequest) =>
@@ -431,8 +455,13 @@ export const withdrawOrder = (name: string) =>
 // The runners page's own calls. Admin only, except the reads and the per-session
 // writes a person owns - the controller decides, and a 403 is its answer.
 
-/** Every runner, revoked and gone ones too: no `live` flag, unlike `getRunners`. */
-export const getAllRunners = () => fetchJson<Runner[]>('/api/runners');
+/** Every runner, revoked and gone ones too: no `live` flag, unlike `getRunners`.
+    Each carries its live sessions alone (`ended=false`); a runner's own `lastSeenAt`
+    still covers every session it has had. The picked runner's past comes from
+    `getRunnerByName`. */
+export const getAllRunners = () => fetchJson<Runner[]>('/api/runners?ended=false');
+/** One runner, whole: every session it has had, ended ones included. */
+export const getRunnerByName = (name: string) => fetchJson<Runner>(`/api/runners/${seg(name)}`);
 /** A name nobody has taken, answered as a bare string. */
 export const suggestRunnerName = () => fetchJson<string>('/api/runners/suggest-name');
 /** The response carries the secret, once. */
@@ -800,13 +829,19 @@ export const getNextWorkUnder = (ancestorKey: string) =>
  *
  * `takers`, given, adds to each clear row the live runners that could take its
  * step (`takers`) and, where fewer than two can, why each of the rest cannot
- * (`untaken`). It costs the server one scan per live runner, so only the queue
- * modal asks; the flow-viz board poll does not.
+ * (`untaken`). It costs the server one scan per live runner; both callers ask
+ * for it.
+ *
+ * `descriptions`, given `false`, leaves every entry's issue description and
+ * Specification empty. Neither caller reads either off a queue entry, so
+ * both pass `false`; the route's own default is `true`, for a caller - the
+ * runner loop's own poll, `hatch queue` - that does.
  */
-export const getQueue = (asRunner: string | null = null, takers = false) => {
+export const getQueue = (asRunner: string | null = null, takers = false, descriptions = true) => {
   const params = new URLSearchParams({ offsetMinutes: String(-new Date().getTimezoneOffset()) });
   if (asRunner !== null) params.set('asRunner', asRunner);
   if (takers) params.set('takers', 'true');
+  if (!descriptions) params.set('descriptions', 'false');
   return fetchJson<QueueEntry[]>(`/api/work/queue?${params.toString()}`);
 };
 
@@ -998,6 +1033,10 @@ export const getMe = () => fetchJson<Me | undefined>('/api/me').then((me) => me 
 /** Whether Peck is on. Any signed-in person may read it; the bar asks once per
     page load to decide whether to draw its link. */
 export const getPeck = () => fetchJson<PeckState>('/api/peck');
+
+/** The person's running work session, if any. The board reads it to draw the clocked-in mark; a person with no
+    role, or a key, is refused, and the mark reads that as not clocked in. */
+export const getRunningWorkSession = () => fetchJson<RunningWorkSession>('/api/me/work-sessions/running');
 
 /** Ends the grant and clears the cookie; the caller navigates to sign in. */
 export const signOut = () => fetchJson<void>('/api/auth/sign-out', { method: 'POST' });
@@ -1367,6 +1406,8 @@ export const replaceChatToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/token`, { method: 'PUT', ...asJson({ token }) });
 export const setChatAppToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'PUT', ...asJson({ token }) });
+export const setChatTypeEmoji = (id: number, pattern: string) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
 export const removeChatAppToken = (id: number) =>
   fetchJson<void>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'DELETE' });
 export const deleteChatWorkspace = (id: number) =>

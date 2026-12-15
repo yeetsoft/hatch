@@ -862,6 +862,129 @@ public class EfHatchPersonClock
     public required DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>
+/// One stretch of one person's work: from a clock-in to its clock-out. A row with
+/// no <see cref="EndedAt"/> is the running session, and a person has at most one.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter. A person with no rows is not clocked in, which is what makes the
+/// table safe to add to an installation that has people already. The one-running rule
+/// is a unique partial index in <see cref="HatchContext"/>, so the database holds it.
+/// </remarks>
+[Table("WorkSessions")]
+public class EfHatchWorkSession
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    public required Guid PersonId { get; set; }
+
+    public required DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>What the session was for, in a few words; null until a person says (HA-3247).</summary>
+    [MaxLength(300)]
+    public string? Purpose { get; set; }
+
+    /// <summary>What the person wrote or did during the session; empty for a new one.</summary>
+    public ICollection<EfHatchWorkSessionEntry> Entries { get; set; } = [];
+}
+
+/// <summary>The kinds of line a work session's log holds.</summary>
+public static class WorkSessionEntryKind
+{
+    public const string Note = "note";
+
+    public const string TodoMade = "todo_made";
+
+    public const string TodoDone = "todo_done";
+
+    public const int MaxLength = 16;
+}
+
+/// <summary>
+/// One line in a work session's log: a note the person wrote while clocked in, or a todo
+/// they made or finished. The id of a note is made by the device that wrote it, so a post
+/// sent twice lands once.
+/// </summary>
+/// <remarks>
+/// Deleting the session deletes its entries (a cascade in <see cref="HatchContext"/>), and
+/// so does deleting the todo a line names. A line is the person's own, so it has no query
+/// filter: it must outlast the todo leaving their sight. What the todo is called is read
+/// through the filtered issues, so a todo they cannot see reads as none (HA-3280).
+/// </remarks>
+[Table("WorkSessionEntries")]
+public class EfHatchWorkSessionEntry
+{
+    [Key]
+    public Guid Id { get; set; }
+
+    public required Guid WorkSessionId { get; set; }
+
+    public EfHatchWorkSession? WorkSession { get; set; }
+
+    [MaxLength(WorkSessionEntryKind.MaxLength)]
+    public required string Kind { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+
+    [MaxLength(EfHatchComment.MaxBodyLength)]
+    public string? Text { get; set; }
+
+    /// <summary>The todo a <c>todo_made</c> or <c>todo_done</c> line is about; null on a note.</summary>
+    public long? TodoId { get; set; }
+
+    public EfHatchIssue? Todo { get; set; }
+}
+
+/// <summary>The steps a person can have each session's hours rounded to (HA-3255).</summary>
+public static class WorkRoundingStep
+{
+    public const string None = "none";
+
+    public const string Quarter = "quarter";
+
+    public const string Half = "half";
+
+    public const int MaxLength = 16;
+
+    public static bool IsKnown(string? step) => step is None or Quarter or Half;
+
+    /// <summary>The step in whole seconds; 0 for <see cref="None"/>.</summary>
+    public static int Seconds(string step) => step switch
+    {
+        Quarter => 900,
+        Half => 1800,
+        _ => 0,
+    };
+}
+
+/// <summary>
+/// The step one person has each session's hours rounded to. A person with no row
+/// rounds nothing, which is what makes the table safe to add to an installation that
+/// has people already.
+/// </summary>
+/// <remarks>
+/// <see cref="PersonId"/> is a bare <see cref="Guid"/>, for the reason
+/// <see cref="EfHatchPersonHome.PersonId"/> is one; it names no project, so it has no
+/// query filter.
+/// </remarks>
+[Table("PersonRoundings")]
+public class EfHatchPersonRounding
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PersonId { get; set; }
+
+    /// <summary>One of <see cref="WorkRoundingStep"/>.</summary>
+    [MaxLength(WorkRoundingStep.MaxLength)]
+    public required string Step { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
 /// <summary>The pages Hatch remembers a person's last visit to, and nothing else.</summary>
 public static class PersonVisitPage
 {
@@ -962,6 +1085,57 @@ public class EfHatchProjectReportNote
 
     /// <summary>When it was last saved, also where the words did not change. A report carries the note only where this falls inside its period.</summary>
     public required DateTimeOffset WrittenAt { get; set; }
+}
+
+/// <summary>
+/// A check that fails on a project's trunk and is not the fault of a change: a
+/// session records it so the next one need not rediscover it. Many per project.
+/// A record is never deleted - retiring stamps the three Retired fields, and a
+/// retired record stays readable.
+/// </summary>
+[Table("ProjectKnownFailures")]
+public class EfHatchProjectKnownFailure
+{
+    [Key]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The test or check named, one line, trimmed. Unique among a project's active records, ignoring case; the controller keeps that.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxName)]
+    public required string Name { get; set; }
+
+    /// <summary>Plain text: what it looks like and why it is unrelated to a change. Served as stored; no reader renders it as markdown or HTML.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxSummary)]
+    public required string Summary { get; set; }
+
+    /// <summary>The platform or environment it fails on, where it is not everywhere.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxWhere)]
+    public string? Where { get; set; }
+
+    /// <summary>How it was confirmed, for instance a ticket key and a command.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRequest.MaxEvidence)]
+    public required string Evidence { get; set; }
+
+    /// <summary>Who last recorded or re-confirmed it, kept as text so it still reads after the person or key is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string ConfirmedBy { get; set; }
+
+    /// <summary>When it was last recorded or re-confirmed.</summary>
+    public required DateTimeOffset ConfirmedAt { get; set; }
+
+    /// <summary>Who retired it. Null while it is active.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? RetiredBy { get; set; }
+
+    /// <summary>When it was retired. Null while it is active - this is what makes a record active.</summary>
+    public DateTimeOffset? RetiredAt { get; set; }
+
+    /// <summary>Why it was retired, where a reason was given.</summary>
+    [MaxLength(global::Hatch.Contracts.KnownFailureRetireRequest.MaxNote)]
+    public string? RetiredNote { get; set; }
 }
 
 /// <summary>
@@ -1826,12 +2000,13 @@ public class EfHatchIssue
     /// <summary>
     /// How far a session may change this issue's title - a
     /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
-    /// Tidy is zero, so every row that exists, and every row any filing path
-    /// writes, reads Tidy.
+    /// Tidy is zero, so every row that exists, and every row a filing that
+    /// names no level writes, reads Tidy.
     /// </summary>
     /// <remarks>
     /// The issue's own and never inherited: a child under a locked parent reads
-    /// Tidy. Only a person sets it. Nothing keeps to it yet - it is stored,
+    /// Tidy. Only a person sets it, through its own route or by naming it at filing.
+    /// Nothing keeps to it yet - it is stored,
     /// served and shown.
     /// </remarks>
     public int TitleLevel { get; set; }
@@ -4713,7 +4888,7 @@ public class EfHatchWorkLogEntry
     public const int MaxSummaryLength = 2000;
     public const int MaxModelPlacementLength = 8;
     public const int MaxModelDigestLength = 80;
-    public const int MaxOutcomeLength = 10;
+    public const int MaxOutcomeLength = 13;
     public const int MaxReasonLength = 8;
 
     /// <summary>The placements a row may carry. Anything else is stored as null, never guessed.</summary>
@@ -6057,6 +6232,14 @@ public class EfHatchChatWorkspace
 
     /// <summary>The app-level token, sealed as <c>v2</c> for the row name <c>SecretStores.ChatWorkspaceAppToken</c> gives. Null while none is set. <see cref="ChatListenService"/> opens the socket connection with it.</summary>
     public string? AppToken { get; set; }
+
+    /// <summary>
+    /// How this workspace's messages name an issue's type: an emoji name with <c>{type}</c> where the
+    /// type goes, such as <c>issue-{type}</c> for custom emoji uploaded as <c>:issue-task:</c> and the
+    /// rest. Null means the standard emoji. See <see cref="Services.Chat.ChatTypeEmoji"/>.
+    /// </summary>
+    [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
+    public string? TypeEmoji { get; set; }
 
     public const int MaxRefusalLength = 500;
 

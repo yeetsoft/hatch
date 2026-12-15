@@ -36,18 +36,14 @@ public class QuestionButtonsEndToEndTests
 
         await h.TickAsync();
 
-        // Asked: both rooms got the message, with a button for each option and one to accept the recommended.
+        // Asked: both rooms got the message, with a button for each option, the recommended one first.
         Assert.NotEmpty(h.Provider.Sends);
         Assert.All(h.Provider.Sends, s => Assert.Equal("post", s.Kind));
         var asked = h.Provider.Sends[0].Content;
         Assert.Equal(
-            [
-                ChatPressAction.WriteRecommended(world.QuestionId),
-                ChatPressAction.Write(world.QuestionId, 0),
-                ChatPressAction.Write(world.QuestionId, 1),
-            ],
+            [ChatPressAction.Write(world.QuestionId, 0), ChatPressAction.Write(world.QuestionId, 1)],
             asked.Actions!.Select(a => a.Id));
-        Assert.Equal(["Accept recommended", "leaf-weighted", "child-weighted"], asked.Actions!.Select(a => a.Label));
+        Assert.Equal(["leaf-weighted (recommended)", "child-weighted"], asked.Actions!.Select(a => a.Label));
 
         // A linked person presses the second option.
         // It presses the message the fake said it posted in the first room.
@@ -64,14 +60,15 @@ public class QuestionButtonsEndToEndTests
         h.Time.Advance(TimeSpan.FromMinutes(1));
         await h.TickAsync();
 
-        // Answered: the edit says who answered with what, and the buttons are gone.
+        // Answered: the edit says who picked what, the buttons are gone, and the check goes on.
         var edits = h.Provider.Sends.Skip(before).ToList();
         Assert.NotEmpty(edits);
         Assert.All(edits, e =>
         {
             Assert.Equal("update", e.Kind);
             Assert.Null(e.Content.Actions);
-            Assert.Contains("Ada answered: child-weighted", e.Content.Lines);
+            Assert.Contains("2. *child-weighted* --&gt; _picked by Ada_", SlackChatProvider.Format(e.Content));
+            Assert.Equal(new ChatReaction(QuestionChatContent.AnsweredReaction, true), e.Content.Reaction);
         });
     }
 }

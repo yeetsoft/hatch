@@ -263,9 +263,7 @@ public sealed class ClaudeAdapterTests : IDisposable
         }
 
         var script = Path.Combine(directory, "fake-claude.sh");
-        File.WriteAllText(script, $"#!/bin/sh\necho '{json}'\n");
-        File.SetUnixFileMode(script,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        RunnableFile.Script(script, $"#!/bin/sh\necho '{json}'\n");
         return script;
     }
 

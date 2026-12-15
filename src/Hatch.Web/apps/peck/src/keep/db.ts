@@ -1,6 +1,7 @@
 import type { Aside, QueuedChange } from './changes';
 import type { Meeting } from './meeting';
 import type { Owed, Stretch } from './stretch';
+import type { HeldWorkSession, NoteDraft } from './workSession';
 import type { KeptList, KeptProject, Owner, PersistAnswer } from './types';
 // The subpath, never the `@hatch/ui` barrel: that one brings the board's components.
 import { PECK_DB_NAME } from '@hatch/ui/peckPhone';
@@ -31,7 +32,12 @@ export const STEPS: Step[] = [
 export const VERSION = STEPS.length;
 
 /** What `meta` holds, by name. */
-export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; owed: Owed[]; meeting: Meeting; projects: KeptProject[]; clock: { on: boolean } };
+export type MetaValues = { owner: Owner; persist: PersistAnswer; lastList: string; stretch: Stretch; owed: Owed[]; meeting: Meeting; projects: KeptProject[]; clock: { on: boolean };
+  /** The work session running now, as Hatch last said; null is not clocked in. Never queued: Hatch is the only one who ends it. */
+  workSession: HeldWorkSession | null;
+  /** The note typed and not saved, for the session it was typed in; null is none. Never queued, and gone with a sign-out. */
+  noteDraft: NoteDraft | null;
+};
 
 /** What one refresh changes, all in one transaction. */
 export type Commit = {
@@ -48,6 +54,8 @@ export type Commit = {
    * reads in the same transaction, since the phone's own value stands until Hatch has been told.
    */
   clock?: boolean;
+  /** The work session Hatch says is running, or null for none. Left off where the read failed, so the copy stands. */
+  workSession?: HeldWorkSession | null;
 };
 
 /** The copy and the queue as they stood at one moment. */
@@ -226,6 +234,8 @@ function apply(changes: Commit, lists: IDBObjectStore, meta: IDBObjectStore, que
   }
 
   if (changes.projects) meta.put(changes.projects, 'projects');
+
+  if (changes.workSession !== undefined) meta.put(changes.workSession, 'workSession');
 
   if (changes.clock !== undefined) {
     const on = changes.clock;

@@ -75,8 +75,9 @@ public class QuestionAnswersTests
         Assert.Equal($"comment:{question.Id}", after.Subject);
         Assert.Equal(2, after.Revision);
         var content = ChatMessageContent.Read(after.Content)!;
-        Assert.Equal("HA-1 Rank weighting", content.Title);
-        Assert.Contains("Ada answered: leaf-weighted", content.Lines);
+        Assert.Equal("❓ HA-1 Rank weighting", content.Title);
+        Assert.Contains("by Ada", SlackChatProvider.Format(content));
+        Assert.Contains("leaf-weighted", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -88,8 +89,8 @@ public class QuestionAnswersTests
         await h.Answers.WriteAsync(h.Issue.Id, question.Id, "go ahead", new AnsweringActor("runner-1", ActorKind.Key), null, default);
 
         var content = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
-        Assert.Contains("A program answered: go ahead", content.Lines);
-        Assert.DoesNotContain(content.Lines, l => l.Contains("runner-1"));
+        Assert.Contains("_A program said:_ \"go ahead\"", SlackChatProvider.Format(content));
+        Assert.DoesNotContain("runner-1", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -102,7 +103,7 @@ public class QuestionAnswersTests
         await h.Answers.WriteAsync(h.Issue.Id, question.Id, "no, hold", new AnsweringActor("Ada", ActorKind.Person), null, default);
 
         var content = ChatMessageContent.Read((await h.Db.ChatMessages.SingleAsync()).Content)!;
-        Assert.Contains("Ada answered: no, hold", content.Lines);
+        Assert.Contains("_Ada said:_ \"no, hold\"", SlackChatProvider.Format(content));
     }
 
     [Fact]

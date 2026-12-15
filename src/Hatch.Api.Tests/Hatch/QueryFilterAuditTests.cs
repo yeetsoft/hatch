@@ -38,6 +38,11 @@ public class QueryFilterAuditTests
             "A wait on a ticket of a board the caller cannot see still shows that the todo waits and whether it "
             + "landed, so a todo that waits on it does not read as free. The read carries no key, title or column "
             + "of it, and narrows to boards, so a list's todo is never read this way."),
+        ["WorkSessions.ResolveAsync"] = (1, ListRule.LeftOut,
+            "A key in a work session's purpose or a note can name a ticket of a board the caller cannot see, so "
+            + "the session still says one was named rather than silently dropping it. The read carries only the "
+            + "project key and the number already in the text, never the ticket's title, type or column, and "
+            + "narrows to boards, so a list's todo is never read this way."),
         ["ListReport.ReadTicketsAsync"] = (1, ListRule.LeftOut,
             "The tickets a list's todos sent to engineering are counted whether or not the reader may see them, so a "
             + "report does not read short to a member scoped out of a board. The read takes ids, times and the column's "
@@ -244,6 +249,13 @@ public class QueryFilterAuditTests
             + "key's todo and every unassigned or person-held todo in the list are not read. What leaves is the set of "
             + "that key's todo ids, their lists, the file ids their text links and their display keys - never a title or a body."
             + " List: the read is of the key's own todos in lists it reaches on purpose, and leaves ids only; the list itself, its members and every other todo in it are not read."),
+        ["HqlFields.ReachedAsync"] = (1, ListRule.Reads,
+            "The ids of every list, past the filters, to ask which of them each key still reaches (ListAgents.ReachingAsync), "
+            + "so that an HQL assignee clause holds a todo of a key only where the card does: a request that has not been "
+            + "let through to a list is hidden from it, and this is the read that says which lists there are to ask about. "
+            + "The ids go no further than the condition the clause puts on issues the reader's own filters already narrow; "
+            + "no title, member or todo is read, and the answer carries none."
+            + " List: the read is of the lists' ids alone on purpose, so the reach can be asked of every list; the ids feed a condition and never leave."),
         ["ListMemberships.IdsAsync"] = (1, ListRule.Reads,
             "The ids of the lists the caller is a member of: the read that decides which lists a request is let "
             + "through to, so it cannot be filtered by the answer it is finding. It is keyed on the caller's own "
@@ -329,6 +341,13 @@ public class QueryFilterAuditTests
             + "caller has since left still counts, and the filter would hide it, so the same minute would be kept twice. The reads "
             + "are narrowed to the caller's own person id and select only a start and a counted length. "
             + "List: it reads the caller's own stretches in a list's todos for their times and returns none; what leaves is a number of seconds kept."),
+        ["WorkSessions.FocusOfAsync"] = (1, ListRule.Reads,
+            "A session's Focus time (HA-3254), read from the caller's own kept stretches on any todo, so a stretch kept on a todo "
+            + "of a list the caller has since left still counts inside the session it falls in - the filter would hide it, which "
+            + "is how such a stretch is told apart to name the 'todos you can no longer see' row rather than being lost. The read "
+            + "is narrowed to the caller's own person id and selects only a todo id, a start and a counted length. "
+            + "List: it reads the caller's own stretches in a list's todos for their times; what leaves is a number of seconds, "
+            + "and the todo's name once a second, filtered read finds it is one the caller still sees."),
     };
 
     private static readonly Regex Call = new(@"\.IgnoreQueryFilters\(", RegexOptions.Compiled);

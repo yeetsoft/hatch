@@ -1337,6 +1337,28 @@ export interface ProjectReportNote {
   writtenAt: string | null;
 }
 
+/** One known pre-existing failure a project holds. Mirrors KnownFailureDto. All text is plain; never markdown or HTML. */
+export interface KnownFailure {
+  id: number;
+  name: string;
+  summary: string;
+  where: string | null;
+  evidence: string;
+  confirmedBy: string;
+  confirmedAt: string;
+  retiredBy: string | null;
+  retiredAt: string | null;
+  retiredNote: string | null;
+}
+
+/** What recording a known failure sends. `where` is optional. */
+export interface KnownFailureInput {
+  name: string;
+  summary: string;
+  where: string | null;
+  evidence: string;
+}
+
 /** A project's report note on a progress row whose period holds the day it was written. Mirrors ProjectNoteDto. */
 export interface ProjectNote {
   note: string;
@@ -2012,6 +2034,9 @@ export interface IssueCreateRequest {
   /** Left out for Inherit, the dialog's starting step, the same reason
       `priority` is left out for Inherit. None is sent as `none`. */
   preApproval?: 'none' | 'express' | 'preapproved' | null;
+  /** Left out for Tidy, the dialog's starting level - the server refuses the
+      field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
+  titleLevel?: TitleLevel | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or
@@ -2100,6 +2125,10 @@ export interface SearchHit {
 export interface SearchResult {
   total: number;
   hits: SearchHit[];
+  /** How the server read `q`; null when `q` was blank. */
+  readAs: 'hql' | 'text' | null;
+  /** Why `q` was not read as HQL, where it opened like it was; otherwise null. */
+  hqlHint: string | null;
 }
 
 /** One row of GET /api/go-to - mirrors GoToRowDto: an issue a typed number or key
@@ -2392,6 +2421,10 @@ export interface IssueBulkEditRequest {
   dueAt?: string | null;
   projectId?: number | null;
   moveDescendants?: boolean | null;
+  /** An issue's own setting by name, `inherit` included. Never `''`: the route refuses it. */
+  priority?: PriorityOwn | null;
+  preApproval?: PreApprovalOwn | null;
+  humanWork?: HumanWork | null;
 }
 
 export interface IssueBulkFailure {
@@ -3449,7 +3482,7 @@ export interface AttentionRunnerFailure {
   name: string;
   /** The checkout it is at, `host:/path`, or null where none was named. */
   where: string | null;
-  /** `forge`, `signing`, `agent-signed-out`, `agent-not-starting` or `board-paused`. */
+  /** `forge`, `signing`, `agent-signed-out`, `agent-not-starting`, `board-paused` or `install`. */
   kind: string;
   /** What the tool said, one line, or null where it said nothing. */
   why: string | null;
@@ -3494,6 +3527,12 @@ export interface Me {
 /** Whether Peck, the app at `/peck/`, is on. Mirrors what `GET /api/peck` answers. */
 export interface PeckState {
   enabled: boolean;
+}
+
+/** What `GET /api/me/work-sessions/running` answers: the person's running work session, or none. The board
+    reads only the start, to draw the clocked-in mark. */
+export interface RunningWorkSession {
+  session: { startedAt: string; endedAt: string | null } | null;
 }
 
 /** `none` is a scope with no project in it; `all` does not list the projects
@@ -4412,6 +4451,10 @@ export interface ChatWorkspace {
   appTokenUnreadable: boolean;
   createdAt: string;
   projectIds: number[];
+  /** How its messages name an issue's type: an emoji name with `{type}` where the type goes, such as
+      `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
+      emoji and the type in words. */
+  typeEmoji?: string | null;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`

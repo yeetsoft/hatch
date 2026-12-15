@@ -4648,7 +4648,7 @@ public sealed class GoToWorkTests
 
         Assert.Equal(0, await new GoToWorkCommand(runtime).RunAsync(["--interval", "1", "--max-runs", "1"], default));
 
-        Assert.Single(fake.Inner.Spawned);
+        Assert.Single(fake.Inner.Spawned, r => !IsCheck(r));
 
         // A literal built by hand from correctedAt and the fixed offset,
         // rather than through UsageLimit.Clock(correctedAt, known: true) -
@@ -4679,7 +4679,7 @@ public sealed class GoToWorkTests
 
         Assert.Equal(0, await new GoToWorkCommand(runtime).RunAsync(["--once"], default));
 
-        Assert.Single(fake.Inner.Spawned);
+        Assert.Single(fake.Inner.Spawned, r => !IsCheck(r));
         Assert.DoesNotContain(h.Say.Said, l => l.Contains("out of Claude usage", StringComparison.Ordinal));
     }
 
@@ -4699,7 +4699,7 @@ public sealed class GoToWorkTests
 
         Assert.Equal(0, await new GoToWorkCommand(runtime).RunAsync(["--interval", "1", "--max-runs", "1"], default));
 
-        Assert.Single(fake.Inner.Spawned);
+        Assert.Single(fake.Inner.Spawned, r => !IsCheck(r));
         Assert.Contains(h.Say.Said, l => l.Contains(UsageLimit.Clock(carriedUntil, known: true), StringComparison.Ordinal));
     }
 
@@ -4732,6 +4732,190 @@ public sealed class GoToWorkTests
         }
     }
 
+    // ---- HA-3195: a usage wait ends in a check, never a claim ----
+
+    private const string SessionLimitResult = "You've hit your session limit · resets 7:40pm (America/New_York)";
+
+    /// <summary>A fake that answers the check with <paramref name="onCheck"/> and every other session as an ordinary good run.</summary>
+    private static void AnswerCheck(FakeSessions sessions, Func<SessionResult> onCheck, Action<string>? onCheckLine = null)
+    {
+        var normal = sessions.Behaviour;
+        sessions.Behaviour = (request, onLine, ct) =>
+        {
+            if (!IsCheck(request)) return normal(request, onLine, ct);
+
+            onLine?.Invoke(Fixtures.Init());
+            onCheckLine?.Invoke("");
+            return Task.FromResult(onCheck());
+        };
+    }
+
+    [Fact]
+    public async Task A_wait_that_runs_out_checks_once_before_any_claim_and_the_next_pass_claims()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = start.AddMinutes(1) });
+
+        var claimsAtCheck = -1;
+        var normal = h.Sessions.Behaviour;
+        h.Sessions.Behaviour = (request, onLine, ct) =>
+        {
+            if (!IsCheck(request)) return normal(request, onLine, ct);
+
+            claimsAtCheck = Claims(h).Length;
+            return Task.FromResult(new SessionResult(0, Fixtures.Result()));
+        };
+
+        var clock = new FakeTimeProvider(start);
+        var run = new GoToWorkCommand(h.Supervised with { Clock = clock }).RunAsync(
+            ["--interval", "1", "--max-runs", "1", "--restart-after", "0"], default);
+        await DriveAsync(clock, run, TimeSpan.FromMinutes(1));
+
+        Assert.Equal(0, await run);
+
+        Assert.Equal(2, h.Sessions.Spawned.Count);
+        Assert.True(IsCheck(h.Sessions.Spawned[0]));
+        Assert.False(IsCheck(h.Sessions.Spawned[1]));
+        Assert.Equal(0, claimsAtCheck);
+        Assert.Single(Claims(h));
+
+        var said = h.Say.Said.ToList();
+        Assert.Contains(said, l => l.StartsWith("hatch: checking whether Claude usage is back", StringComparison.Ordinal));
+        Assert.Contains(said, l => l.StartsWith("hatch:   the check cost $", StringComparison.Ordinal));
+        Assert.Contains("hatch: back within Claude usage - taking tickets again", said);
+        Assert.True(
+            said.IndexOf("hatch: back within Claude usage - taking tickets again")
+                > said.FindIndex(l => l.StartsWith("hatch:   the check cost $", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_check_refused_for_usage_starts_the_wait_again_and_claims_nothing()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = start.AddMinutes(1) });
+        AnswerCheck(h.Sessions, () => new SessionResult(1, Fixtures.Result(error: true, said: SessionLimitResult)));
+
+        var clock = new FakeTimeProvider(start);
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Supervised with { Clock = clock }).RunAsync(
+            ["--interval", "1", "--restart-after", "0"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(30),
+            () => h.Say.Said.Any(l => l.StartsWith("hatch: still out of Claude usage - checking again at ", StringComparison.Ordinal)),
+            "the sentence a refused check is said with");
+
+        cts.Cancel();
+        await running;
+
+        // Exactly the check: nothing was claimed, released or commented on.
+        Assert.Single(h.Sessions.Spawned);
+        Assert.True(IsCheck(h.Sessions.Spawned[0]));
+        Assert.Empty(Claims(h));
+        Assert.DoesNotContain(h.Wire.Calls, c => c.Path.EndsWith("/comments", StringComparison.Ordinal));
+        Assert.Contains(h.Say.Said, l => l.StartsWith("hatch:   the check cost $", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Say.Said, l => l.Contains("taking tickets again", StringComparison.Ordinal));
+
+        // The wait stands again, from the reset the refusal named: later than the one it carried.
+        var last = Beats(h).Last(b => b.ExhaustedUntil is not null);
+        Assert.True(last.ExhaustedUntil > start.AddMinutes(1));
+    }
+
+    [Fact]
+    public async Task A_check_that_fails_for_another_reason_pauses_the_agent_and_claims_nothing()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = start.AddMinutes(1) });
+        h.Sessions.Behaviour = (_, _, _) => Task.FromResult(new SessionResult(0, "", Stderr: ["boom"]));
+
+        var clock = new FakeTimeProvider(start);
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Supervised with { Clock = clock }).RunAsync(
+            ["--interval", "1", "--restart-after", "0"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(30),
+            () => h.Say.Said.Any(l => l.StartsWith("hatch: the agent is still not starting", StringComparison.Ordinal)),
+            "the sentence a failed check is said with");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Single(h.Sessions.Spawned);
+        Assert.True(IsCheck(h.Sessions.Spawned[0]));
+        Assert.Empty(Claims(h));
+        Assert.Contains(Beats(h), b => b.AgentDown == true);
+    }
+
+    [Fact]
+    public async Task A_probe_that_reads_room_ends_the_wait_and_a_check_runs_before_the_claim()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = start.AddDays(1), ExhaustedAt = start });
+
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => [Fixtures.UsageReport([("session", 20, start.AddHours(3).ToString("O"))]), Fixtures.Result(turns: 0)],
+        };
+        var runtime = h.Supervised with { Clock = clock, Sessions = fake };
+
+        var run = new GoToWorkCommand(runtime).RunAsync(["--interval", "1", "--max-runs", "1", "--restart-after", "0"], default);
+        await DriveAsync(clock, run, TimeSpan.FromMinutes(1));
+
+        Assert.Equal(0, await run);
+
+        Assert.Equal(2, fake.Inner.Spawned.Count);
+        Assert.True(IsCheck(fake.Inner.Spawned[0]));
+        Assert.False(IsCheck(fake.Inner.Spawned[1]));
+    }
+
+    [Fact]
+    public async Task A_weekly_wait_is_not_ended_by_a_probe_reading_room_in_the_session_window()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = start.AddDays(3), ExhaustedWindow = "weekly", ExhaustedAt = start });
+
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () =>
+            [
+                Fixtures.UsageReport([("session", 20, start.AddHours(3).ToString("O")), ("weekly_all", 100, start.AddDays(3).ToString("O"))]),
+                Fixtures.Result(turns: 0),
+            ],
+        };
+        var runtime = h.Supervised with { Clock = clock, Sessions = fake };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(runtime).RunAsync(["--interval", "1", "--restart-after", "0"], cts.Token);
+
+        for (var i = 0; i < 20; i++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            await Task.Delay(5);
+        }
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(fake.Inner.Spawned);
+        Assert.Empty(Claims(h));
+    }
+
     [Fact]
     public async Task A_reset_rolled_a_day_out_is_clamped_to_the_sessions_own_window()
     {
@@ -4752,7 +4936,7 @@ public sealed class GoToWorkTests
 
         // Spawned at all, while the carried ExhaustedUntil (a day out) was
         // nowhere near reached, is only possible through the clamp.
-        Assert.Single(fake.Inner.Spawned);
+        Assert.Single(fake.Inner.Spawned, r => !IsCheck(r));
         Assert.Contains(h.Say.Said, l => l.Contains("back within Claude usage", StringComparison.Ordinal));
     }
 
@@ -4842,8 +5026,10 @@ public sealed class GoToWorkTests
 
         var calls = 0;
         var fake = new FakeProbingSessions { Behaviour = () => null };
-        fake.Inner.Behaviour = (_, onLine, _) =>
+        fake.Inner.Behaviour = (request, onLine, _) =>
         {
+            if (IsCheck(request)) return Task.FromResult(new SessionResult(0, Fixtures.Result()));
+
             onLine?.Invoke(Fixtures.Init());
             if (++calls == 1)
             {
@@ -4867,7 +5053,7 @@ public sealed class GoToWorkTests
 
         // Rolled to tomorrow it would be 23h out and only the five-hour clamp
         // would free the runner; read as just passed it is back in minutes.
-        Assert.Equal(2, fake.Inner.Spawned.Count);
+        Assert.Equal(2, fake.Inner.Spawned.Count(r => !IsCheck(r)));
         Assert.True(clock.GetUtcNow() - start < TimeSpan.FromHours(1), "the retry waited as long as a day's roll would");
         Assert.Contains(h.Say.Said, l => l.Contains("just passed", StringComparison.Ordinal));
     }
@@ -4994,7 +5180,7 @@ public sealed class GoToWorkTests
 
         Assert.Equal(0, await run);
 
-        Assert.Single(fake.Inner.Spawned);
+        Assert.Single(fake.Inner.Spawned, r => !IsCheck(r));
         Assert.Contains(h.Say.Said, l => l.Contains("probe's own session window reset", StringComparison.Ordinal) && l.Contains("still waiting", StringComparison.Ordinal));
     }
 
@@ -5176,6 +5362,101 @@ public sealed class GoToWorkTests
 
         Assert.Empty(h.Sessions.Spawned);
         Assert.Contains(h.Say.Said, l => l.Contains("--max-tokens 1M reached at 1M", StringComparison.Ordinal));
+    }
+
+    // ---- HA-3196: a full usage reading stops claims before they start ----
+
+    [Fact]
+    public async Task A_full_session_reading_starts_the_wait_before_any_claim()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        var reset = start.AddHours(3);
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => [Fixtures.UsageReport([("session", 100, reset.ToString("O"))]), Fixtures.Result(turns: 0)],
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Runtime with { Clock = clock, Sessions = fake }).RunAsync(
+            ["--interval", "1"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(1),
+            () => Beats(h).Any(b => b.Exhausted == true), "the beat that carries the fresh wait");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
+        var beat = Beats(h).First(b => b.Exhausted == true);
+        Assert.Equal(reset, beat.ExhaustedUntil);
+    }
+
+    [Fact]
+    public async Task A_full_weekly_reading_starts_the_wait_before_any_claim()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        var reset = start.AddDays(2);
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => [Fixtures.UsageReport([("weekly_all", 100, reset.ToString("O"))]), Fixtures.Result(turns: 0)],
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Runtime with { Clock = clock, Sessions = fake }).RunAsync(
+            ["--interval", "1"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(1),
+            () => Beats(h).Any(b => b.Exhausted == true), "the beat that carries the fresh wait");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
+        var beat = Beats(h).First(b => b.Exhausted == true);
+        Assert.Equal(reset, beat.ExhaustedUntil);
+    }
+
+    /// <summary>Both windows read full at once: the wait is the weekly one's, since it still blocks after the session window resets.</summary>
+    [Fact]
+    public async Task Both_windows_full_at_once_waits_on_the_weekly_reset_not_the_sessions()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        var sessionReset = start.AddHours(3);
+        var weeklyReset = start.AddDays(2);
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () =>
+            [
+                Fixtures.UsageReport([("session", 100, sessionReset.ToString("O")), ("weekly_all", 100, weeklyReset.ToString("O"))]),
+                Fixtures.Result(turns: 0),
+            ],
+        };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(h.Runtime with { Clock = clock, Sessions = fake }).RunAsync(
+            ["--interval", "1"], cts.Token);
+
+        await DriveUntilAsync(clock, TimeSpan.FromSeconds(1),
+            () => Beats(h).Any(b => b.Exhausted == true), "the beat that carries the fresh wait");
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
+        var beat = Beats(h).First(b => b.Exhausted == true);
+        Assert.Equal(weeklyReset, beat.ExhaustedUntil);
     }
 
     // ---- The last beat of a night that ended on its own bounds ----

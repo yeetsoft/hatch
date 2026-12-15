@@ -44,7 +44,7 @@ public class QuestionPressesTests
         for (var i = 0; i < after.Count; i++)
         {
             Assert.Equal(before[i].Revision + 1, after[i].Revision);
-            Assert.Contains("Ada answered: child-weighted", ChatMessageContent.Read(after[i].Content)!.Lines);
+            Assert.Contains("--&gt; _picked by Ada_", SlackChatProvider.Format(ChatMessageContent.Read(after[i].Content)!));
         }
     }
 

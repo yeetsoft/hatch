@@ -11,6 +11,8 @@
    Statuses admin page, not whether a move may land here. */
 
 import { originLabel } from './contribution';
+import { PERMISSION_TITLE, approvalLocked } from './preApproval';
+import type { PreApprovalOwn } from './preApproval';
 import type { Issue, IssueCard, Project, Status } from '../types';
 
 /** Why a move into `target` is refused, or null where it is allowed.
@@ -70,7 +72,7 @@ export function columnBlocked(
     refusal when the status patch would actually change the status (`statusId
     != issue.StatusId`) - so it is skipped, the same no-op the server would make
     of it. The reason names the first blocking result's key, the same
-    `<code>{key}</code> — {reason}` shape BulkPage's own outcome.failures list
+    `<code>{key}</code> — {reason}` shape the bulk edit's own outcome.failures list
     already uses, since a composed reason naming nobody would leave the caller
     guessing which of up to fifty results is the problem one. */
 export function bulkBlocked(
@@ -82,6 +84,30 @@ export function bulkBlocked(
     if (issue.statusId === target.id) continue;
     const reason = moveBlocked(target, projectsByKey.get(issue.projectKey), issue);
     if (reason) return `${issue.key}: ${reason}`;
+  }
+  return null;
+}
+
+/** Why setting every selected result's pre-approval to `level` would be refused
+    for at least one of them, or null where none would be. The route asks the
+    gate of the project the issue lands in, so `moveInto` - the project a bulk
+    edit moves them to, when it moves them - stands in for each result's own.
+    A result already at `level` is skipped: setting what is held is no change,
+    and `approvalLocked` says as much. A project not found fails closed, the
+    same as a non-approver. Only the approver gate is modelled; anything else
+    the route refuses comes back against that issue's key. Names the first
+    blocked result, as `bulkBlocked` does. */
+export function bulkApprovalBlocked(
+  level: PreApprovalOwn,
+  issues: IssueCard[],
+  projectsByKey: Map<string, Project>,
+  moveInto?: Pick<Project, 'canApprove'> | null,
+): string | null {
+  for (const issue of issues) {
+    const project = moveInto ?? projectsByKey.get(issue.projectKey);
+    if (approvalLocked(level, issue.preApprovalOwn, project?.canApprove === true)) {
+      return `${issue.key}: ${PERMISSION_TITLE}`;
+    }
   }
   return null;
 }

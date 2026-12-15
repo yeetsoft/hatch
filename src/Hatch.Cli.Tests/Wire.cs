@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Hatch.Cli.Tests;
 
@@ -152,9 +153,40 @@ public sealed class Wire : HttpMessageHandler
             }
             : new HttpResponseMessage(matched.Code)
             {
-                Content = new StringContent(matched.Compute?.Invoke(call) ?? matched.Body, Encoding.UTF8, "application/json"),
+                Content = new StringContent(Answer(call, matched.Compute?.Invoke(call) ?? matched.Body), Encoding.UTF8, "application/json"),
             };
 
         return Task.FromResult(response);
+    }
+
+    /// <summary>
+    /// What the real queue route does with <c>idle=true</c>: scripted rows are
+    /// whole queue entries, and an idle read gets each one as the small row the
+    /// board sends, its entry kept only where nothing folded it.
+    /// </summary>
+    private static string Answer(Call call, string body)
+    {
+        if (call.Route != "GET /api/work/queue" || !call.Query.Contains("idle=true", StringComparison.Ordinal)) return body;
+        if (!body.TrimStart().StartsWith('[')) return body;
+        if (JsonNode.Parse(body) is not JsonArray rows) return body;
+
+        var small = new JsonArray();
+        foreach (var node in rows)
+        {
+            if (node is not JsonObject entry || entry["issue"] is not JsonObject issue) return body;
+            var blocked = entry["blocked"]?.GetValue<string>();
+            small.Add(new JsonObject
+            {
+                ["key"] = issue["key"]?.DeepClone(),
+                ["title"] = issue["title"]?.DeepClone(),
+                ["priority"] = issue["priority"]?.DeepClone(),
+                ["projectPriority"] = entry["projectPriority"]?.DeepClone(),
+                ["blocked"] = blocked,
+                ["blockedKind"] = entry["blockedKind"]?.DeepClone(),
+                ["entry"] = blocked is null ? entry.DeepClone() : null,
+            });
+        }
+
+        return small.ToJsonString();
     }
 }

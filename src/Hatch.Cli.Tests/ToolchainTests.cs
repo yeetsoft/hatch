@@ -48,6 +48,24 @@ public sealed class ToolchainTests : IDisposable
     }
 
     [Fact]
+    public void An_installed_pwsh_goes_on_PATH_after_dotnet_and_sets_no_DOTNET_ROOT()
+    {
+        var pwsh = Path.Combine(_root, "pwsh");
+        Directory.CreateDirectory(pwsh);
+        var environment = Env(Joined("/usr/bin"));
+
+        Toolchain.Apply(environment, _root);
+        Assert.Equal(Joined(pwsh, "/usr/bin"), environment["PATH"]);
+        Assert.False(environment.ContainsKey("DOTNET_ROOT"));
+
+        Directory.CreateDirectory(Dotnet);
+        var both = Env(Joined("/usr/bin"));
+        Toolchain.Apply(both, _root);
+        Assert.Equal(Joined(Dotnet, pwsh, "/usr/bin"), both["PATH"]);
+        Assert.Equal(Dotnet, both["DOTNET_ROOT"]);
+    }
+
+    [Fact]
     public void An_installed_dotnet_goes_first_on_PATH_and_is_DOTNET_ROOT()
     {
         Directory.CreateDirectory(Dotnet);
@@ -120,6 +138,47 @@ public sealed class ToolchainTests : IDisposable
 
         Assert.Equal(Joined(Dotnet, @"C:\Windows"), environment["Path"]);
         Assert.False(environment.ContainsKey("PATH"));
+    }
+
+    // On macOS and Linux Node.js's tools are in bin; on Windows they are at the top of its folder.
+    private string NodeTools =>
+        OperatingSystem.IsWindows() ? Path.Combine(_root, "node") : Path.Combine(_root, "node", "bin");
+
+    [Fact]
+    public void An_installed_node_goes_first_on_PATH_by_its_tools_folder()
+    {
+        Directory.CreateDirectory(NodeTools);
+        var environment = Env(Joined("/usr/bin", "/bin"));
+
+        Toolchain.Apply(environment, _root);
+
+        Assert.Equal(Joined(NodeTools, "/usr/bin", "/bin"), environment["PATH"]);
+        Assert.False(environment.ContainsKey("DOTNET_ROOT"));
+    }
+
+    [Fact]
+    public void Node_and_dotnet_are_both_put_first_in_a_fixed_order()
+    {
+        Directory.CreateDirectory(NodeTools);
+        Directory.CreateDirectory(Dotnet);
+        var environment = Env("/usr/bin");
+
+        Toolchain.Apply(environment, _root);
+
+        Assert.Equal(Joined(Dotnet, NodeTools, "/usr/bin"), environment["PATH"]);
+    }
+
+    [Fact]
+    public void An_empty_node_folder_changes_nothing_on_macOS_and_Linux()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        Directory.CreateDirectory(Path.Combine(_root, "node"));
+        var environment = Env("/usr/bin");
+
+        Toolchain.Apply(environment, _root);
+
+        Assert.Equal("/usr/bin", environment["PATH"]);
     }
 
     [Fact]

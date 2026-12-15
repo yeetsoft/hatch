@@ -9,6 +9,7 @@ import {
   removeChatAppToken,
   replaceChatToken,
   setChatAppToken,
+  setChatTypeEmoji,
 } from '../api/client';
 import { ChatBindings } from '../components/ChatBindings';
 import { ChatRooms } from '../components/ChatRooms';
@@ -104,6 +105,16 @@ export function ChatPage() {
     }
   }
 
+  async function setTypeEmoji(workspace: ChatWorkspace, pattern: string) {
+    setBusy(true);
+    try {
+      await setChatTypeEmoji(workspace.id, pattern);
+    } finally {
+      setBusy(false);
+      await loadAll();
+    }
+  }
+
   // No dialog: an app-level token costs nothing to paste again.
   async function removeAppToken(workspace: ChatWorkspace) {
     setBusy(true);
@@ -173,6 +184,7 @@ export function ChatPage() {
             onReplace={replace}
             onSetAppToken={setAppToken}
             onRemoveAppToken={removeAppToken}
+            onSetTypeEmoji={setTypeEmoji}
             onRemove={setPending}
           />
         </Card>
@@ -265,6 +277,7 @@ export function WorkspaceTable({
   onReplace,
   onSetAppToken,
   onRemoveAppToken,
+  onSetTypeEmoji,
   onRemove,
 }: {
   workspaces: ChatWorkspace[];
@@ -280,6 +293,8 @@ export function WorkspaceTable({
   /** Rejects with the service's sentence when the app-level token is refused. */
   onSetAppToken: (workspace: ChatWorkspace, token: string) => Promise<void>;
   onRemoveAppToken: (workspace: ChatWorkspace) => void;
+  /** Rejects with the server's sentence when the pattern is refused. */
+  onSetTypeEmoji: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
   onRemove: (workspace: ChatWorkspace) => void;
 }) {
   return (
@@ -289,6 +304,7 @@ export function WorkspaceTable({
           <th>Workspace</th>
           <th>Token</th>
           <th>App token</th>
+          <th>Type emoji</th>
           <th>Projects</th>
           <th>Sending</th>
           <th>Connected</th>
@@ -310,6 +326,10 @@ export function WorkspaceTable({
                 onRemove={onRemoveAppToken}
               />
               <ListenState workspace={workspace} state={delivery.find((d) => d.workspaceId === workspace.id)} now={now} />
+            </td>
+            <td className="hatch-chat-typeemoji-cell">
+              {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
+              <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
             </td>
             <td className="hatch-chat-projects-cell">
               <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
@@ -446,6 +466,55 @@ export function ReplaceTokenForm({
       />
       <Button type="submit" disabled={busy || token.trim() === ''}>
         Replace token
+      </Button>
+      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
+    </form>
+  );
+}
+
+/** How a workspace's messages name an issue's type. Empty is the standard emoji and the word
+    ("shipped 🔧 task"); a pattern such as `issue-{type}` is the workspace's own emoji, `:issue-task:`,
+    alone, since hovering it in Slack shows its name. The line under the box says which is in force. */
+export function TypeEmojiCell({
+  workspace,
+  busy,
+  onSet,
+}: {
+  workspace: ChatWorkspace;
+  busy: boolean;
+  /** Rejects with the server's sentence when the pattern is refused. */
+  onSet: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
+}) {
+  const saved = workspace.typeEmoji ?? '';
+  const [pattern, setPattern] = useState(saved);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await onSet(workspace, pattern.trim());
+      setFailure(null);
+    } catch (err) {
+      setFailure(message(err));
+    }
+  }
+
+  return (
+    <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
+      <Text tone="muted" className="hatch-chat-typeemoji__state">
+        {saved ? `Posts read shipped :${saved.replace('{type}', 'task')}:` : 'Standard emoji, with the type'}
+      </Text>
+      <input
+        type="text"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="issue-{type}"
+        aria-label={`Type emoji for ${workspace.name}`}
+        value={pattern}
+        onChange={(e) => setPattern(e.target.value)}
+      />
+      <Button type="submit" disabled={busy || pattern.trim() === saved}>
+        Save
       </Button>
       {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
     </form>

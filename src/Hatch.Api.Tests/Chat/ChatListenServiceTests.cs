@@ -323,6 +323,21 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task AMention_ReachesTheMentionHandlers_AndNoPressHandler()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var mention = new ChatMention("U1", "C1", "1.1", "1.1", "bug The page will not load", []);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Mentions = [mention], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Mentioned.Count == 1 && h.Handled.Count == 2);
+
+        Assert.Equal((acme, mention), Assert.Single(h.Mentioned));
+        Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
     public async Task AHandlerThatThrows_DoesNotStopTheNextHandler_OrTheNextPress()
     {
         await using var h = new Harness { ThrowOn = "first" };
@@ -459,6 +474,52 @@ public class ChatListenServiceTests
         Assert.True(h.Lock.Holds[0].Disposed);
     }
 
+    /// <summary>
+    /// Under WebApplicationFactory the host is stopped twice at once - by the
+    /// factory's dispose and by the entry point's RunAsync, which the first
+    /// wakes - so every hosted service's StopAsync runs twice, concurrently.
+    /// Stopped twice, the listener released its one hold twice, and the unlock
+    /// in flight on a connection the other call was closing never came back.
+    /// </summary>
+    [Fact]
+    public async Task Shutdown_AskedTwiceAtOnce_ReleasesTheLockOnce_AndTheSecondWaitsForTheFirst()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.OpenAsync(acme);
+        var hold = h.Lock.Holds[0];
+        hold.DisposeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = h.Service.StopAsync(default);
+        await h.UntilAsync(() => hold.DisposeCalls == 1);
+
+        var second = h.Service.StopAsync(default);
+        await Task.Delay(100);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted);
+
+        hold.DisposeGate.SetResult();
+        await first;
+        await second;
+        Assert.Equal(1, hold.DisposeCalls);
+    }
+
+    [Fact]
+    public async Task Shutdown_ReturnsInsideItsBudget_EvenWithAHoldThatNeverReleases()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.OpenAsync(acme);
+        h.Lock.Holds[0].DisposeGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var stopping = h.Service.StopAsync(default);
+        await h.AdvanceUntilAsync(() => stopping.IsCompleted, ChatListen.StopBudget);
+
+        await stopping;
+        Assert.Equal(1, h.Lock.Holds[0].DisposeCalls);
+        Assert.Equal(1, h.Log.Count(LogLevel.Warning, "chat listen lock"));
+    }
+
     [Fact]
     public async Task NoLogLine_AndNoStoredRefusal_HoldsATokenOrAnAddress()
     {
@@ -544,6 +605,7 @@ public class ChatListenServiceTests
             collection.AddScoped<ScopeMarker>();
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("first", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("second", this, sp.GetRequiredService<ScopeMarker>()));
+            collection.AddScoped<IChatMentionHandler>(_ => new RecordingMentionHandler(this));
             services = collection.BuildServiceProvider();
 
             Service = new ChatListenService(
@@ -566,6 +628,8 @@ public class ChatListenServiceTests
         public CapturingLog Log { get; } = new();
         public ChatListenService Service { get; }
         public System.Collections.Concurrent.ConcurrentQueue<Handled> Handled { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMention Mention)> Mentioned { get; } = new();
 
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
@@ -700,6 +764,15 @@ public class ChatListenServiceTests
         public Guid Id { get; } = Guid.NewGuid();
     }
 
+    internal sealed class RecordingMentionHandler(Harness h) : IChatMentionHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatMention mention, CancellationToken ct)
+        {
+            h.Mentioned.Enqueue((workspaceId, mention));
+            return Task.CompletedTask;
+        }
+    }
+
     internal sealed class RecordingHandler(string name, Harness h, ScopeMarker scope) : IChatPressHandler
     {
         public async Task HandleAsync(int workspaceId, ChatPress press, CancellationToken ct)
@@ -733,17 +806,27 @@ public class ChatListenServiceTests
         }
     }
 
+    /// <summary>A hold with no session behind it. It counts how often it is disposed, and its dispose can be held at a gate: a release that is slow, or never comes.</summary>
     internal sealed class FakeHold : IChatListenHold
     {
+        private int disposeCalls;
+
         public bool Lost { get; set; }
-        public bool Disposed { get; private set; }
+
+        /// <summary>How many times the dispose was asked for. One, however often the service is stopped.</summary>
+        public int DisposeCalls => Volatile.Read(ref disposeCalls);
+
+        public bool Disposed => DisposeCalls > 0;
+
+        /// <summary>When set, a dispose waits here before it returns.</summary>
+        public TaskCompletionSource? DisposeGate { get; set; }
 
         public Task<bool> StillHeldAsync(CancellationToken ct) => Task.FromResult(!Lost);
 
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
-            Disposed = true;
-            return ValueTask.CompletedTask;
+            Interlocked.Increment(ref disposeCalls);
+            if (DisposeGate is not null) await DisposeGate.Task;
         }
     }
 

@@ -10,6 +10,9 @@ export type FindResult =
   /** Hatch answered and it was not an answer to read. */
   | { kind: 'failed' };
 
+/** What a search may be told: `landed` offers tickets that have landed, which a todo's wait never wants. */
+export type FindOptions = { landed?: boolean };
+
 /** The most tickets one search lists. */
 export const MOST_TICKETS = 20;
 
@@ -22,9 +25,18 @@ type StatusRow = { id?: unknown; isTerminal?: unknown; isDeferred?: unknown };
  * landed - in a terminal or a deferred column - is left out, as is one the
  * person's scope does not reach: a todo cannot wait on either.
  *
+ * With `{ landed: true }` a ticket that has landed is offered too, and the statuses are not read: a ticket is
+ * named in a note whether or not it has landed. The scope rule is the same.
+ *
  * Which columns have landed is read from `GET /api/statuses` once, and again only
  * when a ticket stands in a column that read did not name.
  */
+const found = (row: GoToRow): FoundTicket => ({
+  key: String(row.key),
+  title: typeof row.title === 'string' ? row.title : '',
+  column: typeof row.statusName === 'string' ? row.statusName : '',
+});
+
 export function createFindTickets({ api, isOnline }: { api: Api; isOnline: () => boolean }) {
   // Column id to whether a ticket there has landed; filled by the first read.
   let landed: Map<number, boolean> | null = null;
@@ -37,7 +49,7 @@ export function createFindTickets({ api, isOnline }: { api: Api; isOnline: () =>
     return 'ok';
   }
 
-  return async function findTickets(query: string): Promise<FindResult> {
+  return async function findTickets(query: string, options: FindOptions = {}): Promise<FindResult> {
     const wanted = query.trim();
     if (wanted === '') return { kind: 'ok', tickets: [] };
     if (!isOnline()) return { kind: 'no-signal' };
@@ -48,6 +60,7 @@ export function createFindTickets({ api, isOnline }: { api: Api; isOnline: () =>
     const rows = read.body.rows;
 
     const stands = rows.filter((row) => row.outOfScope !== true && typeof row.key === 'string' && row.key !== '');
+    if (options.landed === true) return { kind: 'ok', tickets: stands.map(found) };
     const unread = () => stands.some((row) => typeof row.statusId !== 'number' || !landed?.has(row.statusId));
     if (stands.length > 0 && unread()) {
       const statuses = await readStatuses();
@@ -56,7 +69,7 @@ export function createFindTickets({ api, isOnline }: { api: Api; isOnline: () =>
 
     const tickets = stands.flatMap((row) => {
       if (typeof row.statusId === 'number' && landed?.get(row.statusId) === true) return [];
-      return [{ key: String(row.key), title: typeof row.title === 'string' ? row.title : '', column: typeof row.statusName === 'string' ? row.statusName : '' }];
+      return [found(row)];
     });
     return { kind: 'ok', tickets };
   };

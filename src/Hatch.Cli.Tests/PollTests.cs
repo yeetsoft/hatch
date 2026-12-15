@@ -1486,6 +1486,103 @@ public sealed class PollTests
         Assert.Equal("test:/checkout", put.Runner);
     }
 
+    /// <summary>A runner that lacks dotnet and docker, whose installs are recorded and succeed.</summary>
+    private static Provision LackingProvision(Rig rig, List<string> installs) =>
+        new(rig.H.Say, [], new Detection([]))
+        {
+            InContainer = () => false,
+            Install = (arg, _) =>
+            {
+                installs.Add(arg);
+                return Task.FromResult((true, $"hatch: installed {arg}"));
+            },
+            Redetect = _ => Task.FromResult(new Detection([new DetectorResult("dotnet", true, "10.0.103", null)])),
+        };
+
+    [Fact]
+    public async Task A_dependency_file_put_that_comes_back_parsed_is_met_once_by_the_runner()
+    {
+        using var rig = NoStoredDependencyFile();
+        rig.H.Workspace.BlobsFor[(rig.H.Root, "main", ".hatch/dependencies.json")] = new BlobRead(BlobOutcome.Found, "{}"u8.ToArray(), null);
+        rig.KeepsDependencyFile(Fixtures.DependencyFile() with
+        {
+            Entries = [new DependencyFileEntryDto("dotnet", ".NET SDK", "10.0.100"), new DependencyFileEntryDto("docker", "Docker", null)],
+        });
+
+        var installs = new List<string>();
+        var runtime = rig.Runtime with { Provision = LackingProvision(rig, installs) };
+
+        await rig.Poll.RunAsync(runtime, Interval, default);
+
+        Assert.Equal(["dotnet@10.0.100"], installs);
+        Assert.Contains("install it by hand", Assert.Single(rig.H.Say.Complained), StringComparison.Ordinal);
+        Assert.Equal(["dotnet@10.0.103"], runtime.AdvertisedHas);
+    }
+
+    [Fact]
+    public async Task A_dependency_file_put_that_comes_back_unparsed_installs_nothing()
+    {
+        using var rig = NoStoredDependencyFile();
+        rig.H.Workspace.BlobsFor[(rig.H.Root, "main", ".hatch/dependencies.json")] = new BlobRead(BlobOutcome.Found, "{}"u8.ToArray(), null);
+        rig.KeepsDependencyFile(Fixtures.DependencyFile() with
+        {
+            State = "invalid",
+            Entries = [new DependencyFileEntryDto("dotnet", ".NET SDK", "10.0.100")],
+        });
+
+        var installs = new List<string>();
+        await rig.Poll.RunAsync(rig.Runtime with { Provision = LackingProvision(rig, installs) }, Interval, default);
+
+        Assert.Empty(installs);
+    }
+
+    // ---- HA-3191: a tool installed by hand mid-run, with no restart and no dependency-file change ----
+
+    [Fact]
+    public async Task A_tool_found_present_on_a_poll_clears_its_row_though_the_dependency_file_sha_never_changes()
+    {
+        using var rig = new Rig().Board();
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+
+        var installs = new List<string>();
+        var present = false;
+        var provision = new Provision(rig.H.Say, [], new Detection([]))
+        {
+            InContainer = () => false,
+            Install = (arg, _) =>
+            {
+                installs.Add(arg);
+                return Task.FromResult((true, $"hatch: installed {arg}"));
+            },
+            Redetect = _ => Task.FromResult(present
+                ? new Detection([new DetectorResult("docker", true, "27.0.0", null)])
+                : new Detection([new DetectorResult("docker", false, null, "docker did not answer")])),
+        };
+
+        // Seeds a standing unmet id the way an earlier EnsureAsync would, with
+        // no host recipe so nothing is attempted.
+        await provision.EnsureAsync([new DeclaredDependency("docker", null)], default);
+        Assert.Empty(installs);
+
+        var runtime = rig.Runtime with { Provision = provision };
+
+        await rig.Poll.RunAsync(runtime, Interval, default);
+
+        // The dependency file's sha never moved, so that path never ran -
+        // RecheckAsync is the only thing that could have looked again.
+        Assert.Equal(0, rig.Count("fetch"));
+        Assert.Null(provision.Installs.Answer());
+
+        present = true;
+        rig.Later();
+        await rig.Poll.RunAsync(runtime, Interval, default);
+
+        Assert.Equal(0, rig.Count("fetch"));
+        Assert.Empty(installs);
+        Assert.Equal(("docker", (string?)null), provision.Installs.Answer());
+        Assert.Equal(["docker@27.0.0"], runtime.AdvertisedHas);
+    }
+
     [Fact]
     public async Task A_dependency_file_the_board_already_holds_at_the_trunks_sha_is_neither_fetched_nor_put()
     {

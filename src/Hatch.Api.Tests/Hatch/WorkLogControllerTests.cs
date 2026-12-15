@@ -266,7 +266,7 @@ public class WorkLogControllerTests
         var sentence = await h.RefusalAsync(outcome: "finished");
 
         Assert.Equal(
-            "an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted or none - not \"finished\"",
+            "an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted, usage-limited or none - not \"finished\"",
             sentence);
     }
 
@@ -1080,6 +1080,24 @@ public class WorkLogControllerTests
     }
 
     [Fact]
+    public async Task Sessions_UsageLimited_IsReadByItsOwnOutcomeAndNotByDropped()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        await h.SpendAsync(issue, 1_000, Now.AddHours(-2), outcome: "usage-limited", reason: "error");
+        await h.SpendAsync(issue, 2_000, Now.AddHours(-1), outcome: "dropped", reason: "quiet");
+
+        var limited = Assert.Single((await h.SessionsAsync(outcome: "usage-limited")).Sessions);
+        Assert.Equal("usage-limited", limited.Outcome);
+        Assert.Equal("error", limited.Reason);
+        Assert.Equal(1_000, limited.TotalTokens);
+
+        var dropped = Assert.Single((await h.SessionsAsync(outcome: "dropped")).Sessions);
+        Assert.Equal("dropped", dropped.Outcome);
+    }
+
+    [Fact]
     public async Task Sessions_OutcomeNone_ReadsOnlyTheUnstampedRows()
     {
         var h = await NewAsync();
@@ -1149,7 +1167,7 @@ public class WorkLogControllerTests
         var sentence = await h.SessionRefusalAsync(outcome: "finished");
 
         Assert.Equal(
-            "an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted or none - not \"finished\"",
+            "an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted, usage-limited or none - not \"finished\"",
             sentence);
     }
 
@@ -1233,7 +1251,7 @@ public class WorkLogControllerTests
         var sentence = await h.ByPlaybookRefusalAsync(outcome: "finished");
 
         Assert.Equal(
-            "an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted or none - not \"finished\"",
+            "an outcome is dropped, worked, preempted, recused, unservable, abandoned, unstarted, usage-limited or none - not \"finished\"",
             sentence);
     }
 

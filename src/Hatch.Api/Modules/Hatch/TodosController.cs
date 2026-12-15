@@ -160,6 +160,13 @@ public class TodosController(
         // Placed after the column is set, and saved in one call with it, so a renumbered column and the todo that
         // caused it never land separately.
         todo.Rank = await ranks.PlaceAsync(to.Id, todo.Id, after, before, ct);
+
+        // A todo finished while clocked in joins the session as a line, in this save. Dropping and reopening add
+        // none, and the same-state return above covers done-on-done. A todo closed because its column was ticked
+        // Done is closed by no route here, so it adds none either (HA-3280).
+        if (state == TodoStates.Done)
+            await WorkSessionTodoLines.AddAsync(db, actors, time, WorkSessionEntryKind.TodoDone, todo, ct);
+
         await db.SaveChangesAsync(ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, todo, claims, now, ct);

@@ -180,7 +180,7 @@ public sealed class RunnersCommandTests
     }
 
     [Fact]
-    public async Task The_plain_list_and_json_ask_the_same_read_for_the_same_runners()
+    public async Task The_plain_list_leaves_out_ended_sessions_and_json_asks_for_every_one_for_the_same_runners()
     {
         using var h = new CliHarness(clock: new FrozenClock(Now));
         h.Wire.Json("GET", "/api/runners", new List<RunnerDto> { ARunner() });
@@ -191,8 +191,8 @@ public sealed class RunnersCommandTests
 
         var calls = h.Wire.To("GET", "/api/runners");
         Assert.Equal(2, calls.Count);
-        Assert.Equal("?live=true&quiet=true", calls[0].Query);
-        Assert.Equal(calls[0].Query, calls[1].Query);
+        Assert.Equal("?live=true&quiet=true&ended=false", calls[0].Query);
+        Assert.Equal("?live=true&quiet=true", calls[1].Query);
     }
     [Fact]
     public async Task A_row_with_dependencies_closes_with_them_before_its_projects_and_a_row_with_none_does_not()
@@ -865,6 +865,21 @@ public sealed class RunnersCommandTests
     }
 
     [Fact]
+    public async Task A_failed_install_names_the_dependency_once_on_each_line()
+    {
+        var failure = AFailure(
+            RunnerFailureKinds.Install, "Fry:/code/hatch", "dotnet: could not reach the download", Now.AddMinutes(-5));
+        var lines = (await RenderedAsync(ARunner(failures: [failure]))).Split('\n');
+
+        Assert.Equal("  failing  cannot install dotnet  Fry:/code/hatch  5m ago", lines[2]);
+        Assert.Equal("  dotnet said: could not reach the download", lines[3]);
+        Assert.Equal(4, lines.Length);
+
+        var bare = (await RenderedAsync(ARunner(failures: [AFailure(RunnerFailureKinds.Install, "Fry:/code/hatch", null, Now.AddMinutes(-5))]))).Split('\n');
+        Assert.Equal("  failing  cannot install a dependency  Fry:/code/hatch  5m ago", bare[2]);
+    }
+
+    [Fact]
     public async Task Two_failures_print_in_the_order_given_with_aligned_columns()
     {
         var said = await RenderedAsync(ARunner(failures: [
@@ -1075,5 +1090,4 @@ public sealed class RunnersRefuseCommandTests
 
         Assert.Contains(RunnersCommand.NotAKeyRefusal, h.Complained);
     }
-
 }

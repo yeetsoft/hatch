@@ -25,6 +25,10 @@ public class QueryFilterModelAuditTests
     /// </summary>
     private static readonly Dictionary<string, string> Unfiltered = new()
     {
+        ["EfHatchWorkSessionEntry"] =
+            "A line in a person's work session, which reaches a project only through the todo a todo line names. "
+            + "A line is the person's own and must survive the todo leaving their sight, so a filter would hide it. "
+            + "The title is read through the filtered Issues, so a todo the person cannot see reads as none.",
         ["EfHatchPersonScopeProject"] =
             "The projects a person's scope names. The resolver reads it to learn what a caller may see, so a "
             + "filter on it would ask the answer to find itself; it holds ids and no content, and only the "
@@ -92,7 +96,9 @@ public class QueryFilterModelAuditTests
     [InlineData(typeof(EfHatchPersonScope))]
     [InlineData(typeof(EfHatchPersonHome))]
     [InlineData(typeof(EfHatchPersonClock))]
+    [InlineData(typeof(EfHatchPersonRounding))]
     [InlineData(typeof(EfHatchPersonVisit))]
+    [InlineData(typeof(EfHatchWorkSession))]
     [InlineData(typeof(EfHatchRunner))]
     [InlineData(typeof(EfHatchRunnerConfig))]
     [InlineData(typeof(EfHatchRunnerSession))]

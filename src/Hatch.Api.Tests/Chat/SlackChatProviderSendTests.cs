@@ -202,6 +202,52 @@ public class SlackChatProviderSendTests
     }
 
     [Fact]
+    public void ATitleLink_LinksItsLabelInsideTheTitle_AndTheRestStaysEscaped()
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "shipped task HA-3 fish & <!here>", null, [], [],
+            TitleLink: new ChatLink("HA-3", "https://hatch.example/issues/HA-3")));
+
+        Assert.Equal("*shipped task <https://hatch.example/issues/HA-3|HA-3> fish &amp; &lt;!here&gt;*", text);
+    }
+
+    [Fact]
+    public void ATitlePrefix_GoesBeforeTheBoldTitle_InThePlainWeight_Escaped()
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "HA-3 thing", null, [], [],
+            TitleLink: new ChatLink("HA-3", "https://hatch.example/issues/HA-3"), TitlePrefix: "🔧 shipped <task>:"));
+
+        Assert.Equal("🔧 shipped &lt;task&gt;: *<https://hatch.example/issues/HA-3|HA-3> thing*", text);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://x/a|b")]
+    public void ATitleLink_WithNoSafeUrl_LeavesTheTitlePlain(string? url)
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "shipped task HA-3 thing", null, [], [], TitleLink: new ChatLink("HA-3", url)));
+
+        Assert.Equal("*shipped task HA-3 thing*", text);
+    }
+
+    [Fact]
+    public void ATitleLink_TheTitleDoesNotHold_LeavesTheTitlePlain()
+    {
+        var text = SlackChatProvider.Format(new ChatMessageContent(
+            "shipped task thing", null, [], [], TitleLink: new ChatLink("HA-3", "https://hatch.example/issues/HA-3")));
+
+        Assert.Equal("*shipped task thing*", text);
+    }
+
+    [Fact]
+    public void ContentWithNoTitleLink_StoresTheJsonItAlwaysHad()
+    {
+        Assert.DoesNotContain("titleLink", Message("T").Write());
+    }
+
+    [Fact]
     public void ALongBody_IsCut_WithAnEllipsis_AndTheLinkIsKept()
     {
         var content = Message(
@@ -217,7 +263,7 @@ public class SlackChatProviderSendTests
     }
 
     [Fact]
-    public void ALongQuestion_IsCut_WithItsIssueAndBallotLinksKept()
+    public void ALongQuestion_IsCut_WithItsIssueAndBallotLinksKept_AndItsOptionsListedWithNoButtons()
     {
         var links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = "https://hatch.example" }));
         var content = QuestionChatContent.Build(
@@ -225,11 +271,12 @@ public class SlackChatProviderSendTests
             [new QuestionOptionDto("leaf-weighted", Recommended: true), new QuestionOptionDto("child-weighted")],
             QuestionLevels.HoldName);
 
-        var text = SlackChatProvider.Format(content);
+        var text = SlackChatProvider.Format(content with { Actions = null });
 
         Assert.True(text.Length <= SlackChatProvider.MaxTextLength, $"{text.Length} characters");
-        Assert.EndsWith("\n<https://hatch.example/issues/HA-1|HA-1> · <https://hatch.example/ballot|Answer it>", text);
-        Assert.StartsWith("*HA-1 A long question*", text);
+        Assert.Contains("\n1. *leaf-weighted* (recommended)\n2. child-weighted\n", text);
+        Assert.EndsWith("\n_⏸️ This ticket is paused until someone answers._ · <https://hatch.example/ballot|Answer in Hatch>", text);
+        Assert.StartsWith("*❓ <https://hatch.example/issues/HA-1|HA-1> A long question*", text);
     }
 
     private static ChatMessageContent WithButtons(params ChatAction[] actions) =>
@@ -383,13 +430,73 @@ public class SlackChatProviderSendTests
 
         var section = BlocksOf(handler)[0].GetProperty("text").GetProperty("text").GetString()!;
         Assert.True(section.Length <= SlackChatProvider.MaxBlockTextLength, $"{section.Length} characters");
-        Assert.EndsWith("\n<https://hatch.example/issues/HA-1|HA-1> · <https://hatch.example/ballot|Answer it>", section);
+        Assert.EndsWith("\n_⏸️ This ticket is paused until someone answers._ · <https://hatch.example/ballot|Answer in Hatch>", section);
         Assert.True(handler.LastForm["text"].Length > SlackChatProvider.MaxBlockTextLength);
         Assert.Equal(SlackChatProvider.Format(content), handler.LastForm["text"]);
     }
 
+    private static ChatMessageContent Question(bool answered) => QuestionChatContent.Build(
+        new ChatLinks(Options.Create(new HatchOptions())), 7, "HA-1", "Q", "which?",
+        [new QuestionOptionDto("Five words", Recommended: true), new QuestionOptionDto("One sentence")],
+        QuestionLevels.HoldName, answeredBy: answered ? "ada" : null, answerBody: answered ? "Five words" : null);
+
     [Fact]
-    public async Task EightOptionsAndAcceptRecommended_AreNineButtonsInOneRow()
+    public async Task AnAnsweredQuestion_GetsTheCheckReaction_OnTheMessageJustSent()
+    {
+        var handler = Ok();
+
+        var result = await NewProvider(handler).PostAsync(Token, "C1", Question(answered: true), default);
+
+        Assert.Equal(ChatSendOutcome.Sent, result.Outcome);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(SlackChatProvider.ReactionsAddEndpoint, handler.Requests[1].Url);
+        Assert.Equal("C1", handler.LastForm["channel"]);
+        Assert.Equal("1700000000.000100", handler.LastForm["timestamp"]);
+        Assert.Equal("white_check_mark", handler.LastForm["name"]);
+    }
+
+    [Fact]
+    public async Task AnEditBackToAsked_TakesTheCheckOff_ButANewQuestionAsksNothing()
+    {
+        var posted = Ok();
+        await NewProvider(posted).PostAsync(Token, "C1", Question(answered: false), default);
+        Assert.Single(posted.Requests);
+
+        var edited = Ok();
+        await NewProvider(edited).UpdateAsync(Token, "C1", "1.5", Question(answered: false), default);
+
+        Assert.Equal(2, edited.Requests.Count);
+        Assert.Equal(SlackChatProvider.ReactionsRemoveEndpoint, edited.Requests[1].Url);
+        Assert.Equal("1.5", edited.LastForm["timestamp"]);
+    }
+
+    [Theory]
+    [InlineData("missing_scope")]
+    [InlineData("already_reacted")]
+    public async Task ARefusedReaction_NeverFailsTheMessage(string code)
+    {
+        var handler = new StubHttpMessageHandler(
+            StubHttpMessageHandler.Json(HttpStatusCode.OK, """{"ok":true,"channel":"C1","ts":"1.1"}"""),
+            StubHttpMessageHandler.Json(HttpStatusCode.OK, $$"""{"ok":false,"error":"{{code}}"}"""));
+
+        var result = await NewProvider(handler).PostAsync(Token, "C1", Question(answered: true), default);
+
+        Assert.Equal(ChatSendOutcome.Sent, result.Outcome);
+        Assert.Equal("1.1", result.MessageId);
+    }
+
+    [Fact]
+    public async Task AMessageWithNoReaction_AsksForNone()
+    {
+        var handler = Ok();
+
+        await NewProvider(handler).UpdateAsync(Token, "C1", "1.5", Message(), default);
+
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task EightOptions_AreEightButtonsInOneRow()
     {
         var handler = Ok();
         var options = Enumerable.Range(0, QuestionOptionDto.MaxPerQuestion).Select(i => new QuestionOptionDto($"Option {i}", Recommended: i == 0)).ToList();
@@ -397,7 +504,7 @@ public class SlackChatProviderSendTests
 
         await NewProvider(handler).PostAsync(Token, "C1", content, default);
 
-        Assert.Equal(QuestionOptionDto.MaxPerQuestion + 1, BlocksOf(handler)[1].GetProperty("elements").GetArrayLength());
+        Assert.Equal(QuestionOptionDto.MaxPerQuestion, BlocksOf(handler)[1].GetProperty("elements").GetArrayLength());
     }
 
     [Fact]

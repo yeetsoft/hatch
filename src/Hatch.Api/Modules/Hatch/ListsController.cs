@@ -903,6 +903,11 @@ public class ListsController(
 
             db.Issues.Add(todo);
 
+            // A todo made while clocked in joins the session as a line, saved with it. Added on every attempt:
+            // the tracker is cleared on a retry, and the line goes with it. A split and a todo pulled in from
+            // a ticket are made todos and count (HA-3280).
+            await WorkSessionTodoLines.AddAsync(db, actors, time, WorkSessionEntryKind.TodoMade, todo, ct);
+
             try
             {
                 await db.SaveChangesAsync(ct);

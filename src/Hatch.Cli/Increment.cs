@@ -94,7 +94,8 @@ public sealed class IncrementReport
     /// <see cref="ClaimOutcomes.Dropped"/> for a stall, flagged or let go
     /// alike, and <see cref="ClaimOutcomes.Unservable"/> for a session the
     /// account refused for its model, and <see cref="ClaimOutcomes.Unstarted"/> for a
-    /// session whose agent never started. Left null for a lost lease, a usage limit, an
+    /// session whose agent never started, and <see cref="ClaimOutcomes.UsageLimited"/> for a
+    /// session that ran out of usage and moved nothing. Left null for a lost lease, an
     /// interrupted increment, and a board read that failed: none of those is
     /// this increment's verdict to give, because none of them ran to one.
     /// A pass cut short after recording verdicts is the same: its verdicts
@@ -108,6 +109,12 @@ public sealed class IncrementReport
     /// of a signer, or a pull request this increment left waiting. Null for everything else.
     /// </summary>
     public ReleaseFailure? ReleaseFailure { get; set; }
+
+    /// <summary>
+    /// What the closing banner says about the pinned SDK this increment installed, or tried to.
+    /// Null where it installed nothing.
+    /// </summary>
+    public string? InstallLine { get; set; }
 
     /// <summary>
     /// The runner could not sign a commit and the project allows only signed
@@ -538,7 +545,7 @@ public sealed class Increment(
     IReadOnlyList<CheckoutEntry> checkouts,
     ReadoutState? readout = null, string? tempDirectory = null, Controls? controls = null,
     Func<string, string?, IWorkspace>? workspace = null, Board? quietBoard = null,
-    TimeProvider? clock = null, TimeSpan? toolCeiling = null)
+    TimeProvider? clock = null, TimeSpan? toolCeiling = null, GlobalJson? pins = null, InstallSlot? installs = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ReadoutState _readout = readout ?? new();
@@ -756,6 +763,9 @@ public sealed class Increment(
                     say.Complain($"hatch: {report.Key} - origin did not answer for {primary.Remote}, so {reference.Path} was not checked - spawning anyway");
                 }
             }
+
+            if (pins is not null && (Prompt.BoundForImplementation(work) || conflict is not null || build is not null))
+                await MeetPinsAsync(pins, report, root, repositories, ct);
 
             var result = await SpawnAsync(work, root, model, effort, quiet, facts, claim, stopping, addDirs, repositories, branches, conflict?.Found, build?.Found, since, signing);
             report.ExitCode = result.ExitCode;
@@ -1253,6 +1263,10 @@ public sealed class Increment(
                 // once a worked row names it - so a normal end is worked, and
                 // a stall (no work-log, or an errored run) is still a stall.
                 else if (work.Answering is not null && !report.Stalled && !report.Recused && !report.Unservable && !cutShort) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                // A session that ran out of usage and moved nothing gives the
+                // ticket back as usage-limited: the account ran out, not the
+                // increment. The runner has written nothing on the ticket for it.
+                else if (report.UsageLimited && !report.LostLease && !report.Unservable) report.ReleaseOutcome = ClaimOutcomes.UsageLimited;
             }
             catch (OperationCanceledException)
             {
@@ -1505,6 +1519,65 @@ public sealed class Increment(
     /// </summary>
     private const long HardLimitMultiplierNumerator = 3;
     private const long HardLimitMultiplierDenominator = 2;
+
+    /// <summary>
+    /// Before a development session, installs the .NET SDK a checkout's <c>global.json</c> pins where the
+    /// machine lacks it, and says so on the ticket. Whatever comes of it, the session still starts: it
+    /// can recuse as it does today. A failed install is also named on the release and recorded for the
+    /// next beat.
+    /// </summary>
+    private async Task MeetPinsAsync(
+        GlobalJson pins, IncrementReport report, string root, IReadOnlyList<Checkouts.RepositoryLine>? repositories,
+        CancellationToken ct)
+    {
+        const string id = "dotnet";
+        var key = report.Key;
+        string? tried = null, failed = null, standing = null, installed = null;
+        var met = false;
+
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var directories = (repositories ?? []).Select(r => r.Path).OfType<string>().Distinct(comparer).ToList();
+        if (directories.Count == 0) directories.Add(root);
+
+        foreach (var directory in directories)
+        {
+            var verdict = await pins.CheckAsync(directory, ct);
+            met |= verdict.PinMet;
+            standing ??= verdict.Standing;
+            if (verdict.Outcome == GlobalJson.Outcome.Installed) installed ??= verdict.Version;
+            if (verdict.Outcome == GlobalJson.Outcome.Unmet)
+            {
+                tried ??= verdict.Version;
+                failed ??= verdict.Comment;
+            }
+
+            if (verdict.Comment is not { } comment) continue;
+
+            try
+            {
+                await board.CommentAsync(key, comment, ct);
+            }
+            catch (HatchException e)
+            {
+                say.Complain($"hatch: {key} - could not write the .NET SDK note on the ticket - {e.Message}");
+            }
+        }
+
+        // Recorded once for the whole pass, so a second checkout's met pin cannot
+        // clear the failure of the first.
+        if ((failed ?? standing) is { } why) installs?.Record(InstallSlot.Pin, id, why);
+        else if (met || installed is not null) installs?.Record(InstallSlot.Pin, id, null);
+
+        if (failed is not null)
+        {
+            report.ReleaseFailure = new(RunnerFailureKinds.Install, $"{id}: {InstallSlot.OneLine(failed)}");
+            report.InstallLine = $"Could not install {id} {tried}";
+        }
+        else if (installed is not null)
+        {
+            report.InstallLine = $"Installed {id} {installed}";
+        }
+    }
 
     private async Task<SessionResult> SpawnAsync(
         WorkDto work, string root, string model, string effort, bool quiet,

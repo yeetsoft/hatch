@@ -60,6 +60,7 @@ without the flag.
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
 | `dream` | No | Yes: adds a dream |
+| `known-failure` | No | Only with `add` or `retire` |
 | `ask` | No | Yes: adds a question |
 | `questions` | No | No |
 | `answer` | No | Yes: answers a question |
@@ -391,10 +392,41 @@ settings and makes no board call, so it works with nothing configured.
   as the image recipe. A bare `dotnet` is refused with a sentence asking for a
   version. An exact SDK the folder already holds is not downloaded again: the
   command says so and exits 0.
+- `pwsh` installs PowerShell 7 with no installer at all: the archive for this
+  platform and architecture (Windows, macOS and Linux, x64 and arm64), chosen
+  from PowerShell's own GitHub release feed, its sha256 checked against the hash
+  the release publishes before anything is unpacked, then unpacked in-process
+  into `toolchains/pwsh`. The old folder is replaced only once the new one
+  has run `pwsh --version`, and is put back if the swap fails. On macOS the
+  quarantine mark is cleared. Alpine (musl) and architectures other than x64 and
+  arm64 are refused in one sentence. The version follows the same
+  component rule: `pwsh@7` is the latest stable 7.x, `pwsh@7.6` the latest
+  7.6.x, `pwsh@7.6.2` exactly that release, and a bare `pwsh` the latest stable
+  release, saying which it chose. Prereleases and drafts are never chosen. An
+  exact version the folder already holds is not downloaded again; a channel
+  reads the feed and skips only the archive when its latest is already there.
 - `docker`, `postgres` and `make` are refused with one sentence each saying how
-  to install them by hand. `node`, `pwsh` and `playwright-browsers` are refused
-  with *no host recipe yet*. An id the master list does not know is refused with
+  to install them by hand. An id the master list does not know is refused with
   the list's own sentence.
+- `node` has a recipe too, and brings `npm` and `npx` with it. `node@22` installs
+  the latest 22.x release, `node@22.1` the latest 22.1.x and `node@22.1.0` exactly
+  that; a bare `node` installs the latest long-term-support release and says so.
+  The release is chosen from `nodejs.org`'s own release index, never a
+  prerelease, comparing numbers (22.10 is above 22.9). The archive for this
+  platform and architecture is checked against the vendor's SHA-256 list before
+  it is unpacked, and a mismatch installs nothing. It is unpacked into the single
+  folder `toolchains/node`, replacing what was there only once it has fully
+  unpacked, so `node@20` replaces `node@22`. A release the folder already holds
+  is not downloaded again: the command says so and exits 0.
+- `playwright-browsers` runs inside a checkout rather than from a vendor
+  archive: `npm ci` where it holds a `package-lock.json`, then `npx playwright
+  install`, so the browsers landed match whatever version that checkout's own
+  lockfile pins. It takes no version - there is nothing to choose, the
+  checkout already has. `node` installs first, through its own recipe above,
+  when this host has none. Run outside a checkout it is refused, saying it
+  needs one. On Linux, where the browsers need system libraries only an
+  administrator can install, a failure ends with Playwright's own last line
+  and says `npx playwright install-deps` needs one.
 - Several ids may be given. Each prints one line - `hatch: installed dotnet
   10.0.100 to <dir>`, or `hatch: could not install dotnet 10.0.100 - <the
   tool's last line>` - and the exit code is non-zero if any failed.
@@ -406,7 +438,7 @@ settings and makes no board call, so it works with nothing configured.
   see [`image`](#image).
 
 Every `hatch` command puts the toolchain folder's tools first on its own `PATH`
-and sets `DOTNET_ROOT`, for itself and for everything it starts, so `hatch
+and sets `DOTNET_ROOT` for the .NET one, for itself and for everything it starts, so `hatch
 queue` advertises what was just installed with no restart. See [the
 runner](the-runner#the-toolchain-directory).
 
@@ -696,7 +728,7 @@ prints one sentence saying so. It writes nothing.
 
 The `heard` column is the loop's own last word - its heartbeat or its sessions' last beat - and never the key's last use, so a key that still calls the board after its loop stopped beating reads `loop not beating` (below), and one that has not called either reads `gone`. A runner that never beat and never had a session, and whose key has not called within the bound, reads `gone` and `never heard from`. `--json` carries both: `lastSeenAt` (null for such a runner) is the loop's, and `lastUsedAt` is the key's.
 
-The list also holds a runner whose key still calls the board though its loop is not beating: the key is not revoked and has called within the runner's own gone bound. That row reads `loop not beating` in the state column, and its heard column says when the loop last beat and when the key last called, `loop last beat 3h ago, key last called 2m ago`, or `loop never beat, key last called 2m ago` where it never beat. A key that has not called within the bound is left out, and a revoked key is never listed this way. The plain list and `--json` both ask `GET /api/runners?live=true&quiet=true`, so they name the same runners; a board built before `quiet` ignores it and lists the live runners alone.
+The list also holds a runner whose key still calls the board though its loop is not beating: the key is not revoked and has called within the runner's own gone bound. That row reads `loop not beating` in the state column, and its heard column says when the loop last beat and when the key last called, `loop last beat 3h ago, key last called 2m ago`, or `loop never beat, key last called 2m ago` where it never beat. A key that has not called within the bound is left out, and a revoked key is never listed this way. The plain list asks `GET /api/runners?live=true&quiet=true&ended=false`, since it prints live sessions alone, and `--json` asks `GET /api/runners?live=true&quiet=true`, the endpoint's whole answer with ended sessions included. Both name the same runners. A board built before `quiet` ignores it and lists the live runners alone, and one built before `ended` sends every session, which the plain list leaves out itself.
 
 A runner whose own agent is not starting, or is signed out, reads `agent not
 starting` or `needs signing in` in place of its ordinary state - ranked under
@@ -731,11 +763,12 @@ A runner's row is also followed, after its session lines, by one `failing` line
 for each failure the board lists for it now, in the order the board sent them
 (newest began first): `  failing  <what>  <where>  <how long ago>`, aligned the
 same way. `<what>` is `cannot reach its forge`, `cannot sign its commits`,
-`agent is signed out`, `agent will not start` or `paused by the board`; a kind
-this `hatch` does not know prints as it came. `<where>` is the checkout, or `-`
+`agent is signed out`, `agent will not start`, `paused by the board` or
+`cannot install <id>` (the dependency, such as `dotnet`); a kind this `hatch`
+does not know prints as it came. `<where>` is the checkout, or `-`
 where none was named. Where the tool said why, one more line follows:
-`  gh said: <why>`, `git said:`, `agent said:` or `board said:` by kind, or a bare
-`  said:` for an unknown kind. A runner with no failure prints no line, and an
+`  gh said: <why>`, `git said:`, `agent said:`, `board said:` or, for an install,
+`<id> said:` by kind, or a bare `  said:` for an unknown kind. A runner with no failure prints no line, and an
 older board, which sends none, leaves the output as it was. `--json` carries
 `failures` on every row.
 
@@ -1348,6 +1381,36 @@ words, a second bare argument and a flag `dream` does not take are refused and
 call nothing; the server's own refusal, a length cap for one, reaches the
 terminal as it is. Open to a key.
 
+### known-failure
+
+```
+hatch known-failure [--project AER] [--all]
+hatch known-failure add "<name>" --summary "..." --evidence "..." [--where "..."] [--project AER]
+hatch known-failure retire <id> ["note"] [--project AER]
+```
+
+A project's known failures: checks that already fail on the trunk and are not
+the fault of any change. With no subcommand it lists the active ones, and
+`--all` adds the retired ones, marked `[retired]`. Each is one block: `#<id>`,
+the name and, in brackets, where it applies; the summary; who confirmed it and
+on what UTC date; the evidence. A project with none prints `no known failures
+on <KEY>`.
+
+`add` records one and prints `recorded known failure #<id>`. The name is one
+quoted line. `--summary` (what it looks like and why no change caused it) and
+`--evidence` (how it was confirmed) are required; `--where` names the platform
+or environment, where it is not everywhere. Adding a name that is already
+active re-confirms that record. `retire` takes the id, which must be a whole
+number, and an optional quoted note, and prints `retired known failure #<id>`.
+
+`--project` names the project by key. Without it the command uses the only
+project the key can see, and where there are several it refuses and says to pass
+`--project`. A ticket key is not taken: the prompt shows the project key.
+Every field is trimmed first, and a name over 200 characters, a summary over
+1000, a where over 100, evidence over 500 or a note over 300 is refused before
+any call, saying the limit and the length. A flag the command does not take, a
+multi-line name and a second bare argument are refused too. Open to a key.
+
 ### ask
 
 ```
@@ -1509,7 +1572,10 @@ has what it prints and every exit code.
   list is for this run; `HATCH_REPOS` is not consulted when it is given.
 - `--workspace <dir>` clones into `<dir>` every repository the board binds that
   this runner has no checkout of. `HATCH_WORKSPACE` is not consulted when it is
-  given, and `--workspace off` never clones.
+  given, and `--workspace off` never clones. A workspace is refused where it
+  contains or sits inside a checkout that is not one of its clones; a checkout
+  at `<dir>/<host>/<owner>/<repo>` is one, so a session standing in a clone
+  under the workspace is not refused.
 
 ### go-to-work
 
@@ -1555,7 +1621,10 @@ is simply never on the board this key reads.
   on a ticket in review, which happens during a session.
 - `--merge-interval <seconds>` is the merge train's own clock, separate from
   `--interval`: approved pull requests merge on it without waiting for an idle
-  pass. The default is 5.
+  pass. The default is 5. Its read of the review column is answered from one
+  shared answer where several loops ask the same thing within
+  `Hatch:ReviewShareSeconds` (5 by default) and nothing it reads has changed, so
+  the clock is the same and a move or a passing build is still seen at the next tick.
 - `--agent <id>` beats `HATCH_AGENT`. It is resolved once before the loop starts
   and carried the whole night, unlike `--model` and `--effort`, which `work`
   reads fresh each run.
