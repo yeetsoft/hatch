@@ -64,6 +64,7 @@ export function PlaybookRow({
         {playbook.answersQuestions && <Badge tone="muted">answers questions</Badge>}
         {playbook.worksOutChanges && <Badge tone="muted">works out changes</Badge>}
         {playbook.shapesAmbition && <Badge tone="muted">shapes an ambition</Badge>}
+        {playbook.designs && <Badge tone="muted">designs</Badge>}
         {playbook.unreachableReason && <Badge tone="danger">{playbook.unreachableReason}</Badge>}
         {isOverridden(playbook) && <Badge tone="muted">the operator&apos;s own wording</Badge>}
         {limitNotes(playbook).map((n) => (

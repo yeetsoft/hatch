@@ -931,15 +931,32 @@ public class PlaybooksControllerTests
     public async Task ARowThatIsMoreThanOneOfTheFourKinds_IsRefusedOnCreate(
         bool isCheck, bool answersQuestions, bool worksOutChanges, bool shapesAmbition)
     {
+        await RefusedOnCreateAsync(isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs: false);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, false, false, true)]
+    public async Task ARowThatDesignsAndIsAnyOtherKind_IsRefusedOnCreate(
+        bool isCheck, bool answersQuestions, bool worksOutChanges, bool shapesAmbition)
+    {
+        await RefusedOnCreateAsync(isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs: true);
+    }
+
+    private static async Task RefusedOnCreateAsync(
+        bool isCheck, bool answersQuestions, bool worksOutChanges, bool shapesAmbition, bool designs)
+    {
         var h = await NewAsync();
 
         var refusal = await h.Playbooks.CreatePlaybook(
             new PlaybookCreateRequest(
                 h.Todo, h.InProgress, [], "do it", "sonnet", "high",
                 IsCheck: isCheck, AnswersQuestions: answersQuestions, WorksOutChanges: worksOutChanges,
-                ShapesAmbition: shapesAmbition), default);
+                ShapesAmbition: shapesAmbition, Designs: designs), default);
 
-        Assert.Equal("a playbook is a check, answers questions, works out changes or shapes an ambition - never more than one", Reason(refusal.Result));
+        Assert.Equal("a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one", Reason(refusal.Result));
         Assert.Empty(await h.Db.Playbooks.ToListAsync());
     }
 
@@ -957,7 +974,7 @@ public class PlaybooksControllerTests
         var both = await h.Playbooks.PatchPlaybook(
             check.Id, new PlaybookPatchRequest(null, null, null, null, null, null, IsCheck: true, AnswersQuestions: true), default);
 
-        const string sentence = "a playbook is a check, answers questions, works out changes or shapes an ambition - never more than one";
+        const string sentence = "a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one";
         Assert.Equal(sentence, Reason(toAnswer.Result));
         Assert.Equal(sentence, Reason(toCheck.Result));
         Assert.Equal(sentence, Reason(both.Result));
@@ -992,7 +1009,7 @@ public class PlaybooksControllerTests
         var toAnswering = await h.Playbooks.PatchPlaybook(
             works.Id, new PlaybookPatchRequest(null, null, null, null, null, null, AnswersQuestions: true), default);
 
-        const string sentence = "a playbook is a check, answers questions, works out changes or shapes an ambition - never more than one";
+        const string sentence = "a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one";
         Assert.Equal(sentence, Reason(onCheck.Result));
         Assert.Equal(sentence, Reason(onAnswering.Result));
         Assert.Equal(sentence, Reason(toCheck.Result));
@@ -1053,7 +1070,7 @@ public class PlaybooksControllerTests
         var toWorks = await h.Playbooks.PatchPlaybook(
             shapes.Id, new PlaybookPatchRequest(null, null, null, null, null, null, WorksOutChanges: true), default);
 
-        const string sentence = "a playbook is a check, answers questions, works out changes or shapes an ambition - never more than one";
+        const string sentence = "a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one";
         Assert.Equal(sentence, Reason(onCheck.Result));
         Assert.Equal(sentence, Reason(onAnswering.Result));
         Assert.Equal(sentence, Reason(onWorks.Result));
@@ -1068,6 +1085,70 @@ public class PlaybooksControllerTests
         Assert.False(kept.IsCheck);
         Assert.False(kept.AnswersQuestions);
         Assert.False(kept.WorksOutChanges);
+    }
+
+    [Fact]
+    public async Task Designs_IsSetAndReadBack()
+    {
+        var h = await NewAsync();
+        var plain = await h.CreateAsync();
+        Assert.False(plain.Designs);
+
+        var row = await h.CreateAsync(projectId: h.ProjectA.ToString(), designs: true);
+        Assert.True(row.Designs);
+        Assert.True((await h.ReadAsync(row.Id)).Designs);
+
+        var toFalse = await h.SetAsync(row.Id, designs: false);
+        Assert.False(toFalse.Designs);
+        Assert.False((await h.ReadAsync(row.Id)).Designs);
+
+        var toTrue = await h.SetAsync(row.Id, designs: true);
+        Assert.True(toTrue.Designs);
+
+        // A patch that names another field leaves it alone.
+        var other = await h.SetAsync(row.Id, budget: "3");
+        Assert.True(other.Designs);
+    }
+
+    [Fact]
+    public async Task SettingDesignsOnAnyOtherKindOfRow_IsRefusedOnPatch_AndTheOtherWayRound()
+    {
+        var h = await NewAsync();
+        var check = Created(await h.Playbooks.CreatePlaybook(
+            new PlaybookCreateRequest(h.Todo, h.InProgress, ["story"], "do it", "sonnet", "high", IsCheck: true), default));
+        var answering = Created(await h.Playbooks.CreatePlaybook(
+            new PlaybookCreateRequest(h.Todo, h.InProgress, ["bug"], "do it", "sonnet", "high", AnswersQuestions: true), default));
+        var works = Created(await h.Playbooks.CreatePlaybook(
+            new PlaybookCreateRequest(h.Todo, h.InProgress, ["task"], "do it", "sonnet", "high", WorksOutChanges: true), default));
+        var shapes = Created(await h.Playbooks.CreatePlaybook(
+            new PlaybookCreateRequest(h.Todo, h.InProgress, ["ambition"], "do it", "sonnet", "high", ShapesAmbition: true), default));
+        var designs = Created(await h.Playbooks.CreatePlaybook(
+            new PlaybookCreateRequest(h.Todo, h.InProgress, [], "do it", "sonnet", "high", Designs: true), default));
+
+        var refusals = new[]
+        {
+            await h.Playbooks.PatchPlaybook(check.Id, new PlaybookPatchRequest(null, null, null, null, null, null, Designs: true), default),
+            await h.Playbooks.PatchPlaybook(answering.Id, new PlaybookPatchRequest(null, null, null, null, null, null, Designs: true), default),
+            await h.Playbooks.PatchPlaybook(works.Id, new PlaybookPatchRequest(null, null, null, null, null, null, Designs: true), default),
+            await h.Playbooks.PatchPlaybook(shapes.Id, new PlaybookPatchRequest(null, null, null, null, null, null, Designs: true), default),
+            await h.Playbooks.PatchPlaybook(designs.Id, new PlaybookPatchRequest(null, null, null, null, null, null, IsCheck: true), default),
+            await h.Playbooks.PatchPlaybook(designs.Id, new PlaybookPatchRequest(null, null, null, null, null, null, AnswersQuestions: true), default),
+            await h.Playbooks.PatchPlaybook(designs.Id, new PlaybookPatchRequest(null, null, null, null, null, null, WorksOutChanges: true), default),
+            await h.Playbooks.PatchPlaybook(designs.Id, new PlaybookPatchRequest(null, null, null, null, null, null, ShapesAmbition: true), default),
+        };
+
+        const string sentence = "a playbook is a check, answers questions, works out changes, shapes an ambition or designs - never more than one";
+        Assert.All(refusals, r => Assert.Equal(sentence, Reason(r.Result)));
+        Assert.False((await h.ReadAsync(check.Id)).Designs);
+        Assert.False((await h.ReadAsync(answering.Id)).Designs);
+        Assert.False((await h.ReadAsync(works.Id)).Designs);
+        Assert.False((await h.ReadAsync(shapes.Id)).Designs);
+        var kept = await h.ReadAsync(designs.Id);
+        Assert.True(kept.Designs);
+        Assert.False(kept.IsCheck);
+        Assert.False(kept.AnswersQuestions);
+        Assert.False(kept.WorksOutChanges);
+        Assert.False(kept.ShapesAmbition);
     }
 
     // ---- Model families ----
@@ -1412,22 +1493,23 @@ public class PlaybooksControllerTests
         public async Task<PlaybookDto> CreateAsync(
             string? budget = null, string? briefLimit = null, string? projectId = null, IReadOnlyList<string>? deniedTools = null,
             bool? isCheck = null, string? quietLimitSeconds = null, string? maxRunSeconds = null, string? localModel = null,
-            bool? answersQuestions = null, bool? worksOutChanges = null, bool? shapesAmbition = null) =>
+            bool? answersQuestions = null, bool? worksOutChanges = null, bool? shapesAmbition = null, bool? designs = null) =>
             Created(await Playbooks.CreatePlaybook(
                 new PlaybookCreateRequest(Todo, InProgress, [], "do it", "sonnet", "high", budget, briefLimit,
                     ProjectId: projectId, DeniedTools: deniedTools, IsCheck: isCheck, QuietLimitSeconds: quietLimitSeconds,
                     MaxRunSeconds: maxRunSeconds, LocalModel: localModel, AnswersQuestions: answersQuestions,
-                    WorksOutChanges: worksOutChanges, ShapesAmbition: shapesAmbition), default));
+                    WorksOutChanges: worksOutChanges, ShapesAmbition: shapesAmbition, Designs: designs), default));
 
         public async Task<PlaybookDto> SetAsync(
             int id, string? budget = null, string? briefLimit = null, string? projectId = null, IReadOnlyList<string>? deniedTools = null,
             bool? isCheck = null, string? prompt = null, string? quietLimitSeconds = null, string? maxRunSeconds = null,
-            string? localModel = null, bool? answersQuestions = null, bool? worksOutChanges = null, bool? shapesAmbition = null) =>
+            string? localModel = null, bool? answersQuestions = null, bool? worksOutChanges = null, bool? shapesAmbition = null,
+            bool? designs = null) =>
             Value(await Playbooks.PatchPlaybook(
                 id, new PlaybookPatchRequest(null, null, null, prompt, null, null, budget, briefLimit,
                     ProjectId: projectId, DeniedTools: deniedTools, IsCheck: isCheck, QuietLimitSeconds: quietLimitSeconds,
                     MaxRunSeconds: maxRunSeconds, LocalModel: localModel, AnswersQuestions: answersQuestions,
-                    WorksOutChanges: worksOutChanges, ShapesAmbition: shapesAmbition), default));
+                    WorksOutChanges: worksOutChanges, ShapesAmbition: shapesAmbition, Designs: designs), default));
 
         /// <summary>There is no API to set a prescribed text, so a test sets it on the row.</summary>
         public async Task SetDefaultPromptAsync(int id)
