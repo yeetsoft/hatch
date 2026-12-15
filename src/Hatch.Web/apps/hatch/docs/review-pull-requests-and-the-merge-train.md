@@ -159,6 +159,10 @@ A runner that drives a project keeps being told so. The board names the projects
 
 Only the head is touched on a tick. A clean branch whose build passed merges; a clean branch that is behind the trunk is brought current with it first, and waits for the next tick. Nothing behind the head moves, whatever its own branch and build would otherwise allow. The train acts in the repository the pull request is in, which its url names, even when the project binds several and that one is not the first; a runner without a checkout of that repository leaves the ticket to one that has.
 
+The forge brings a branch current. Where it will not with the runner's sign-in, because the trunk's side changes a CI workflow file and the `gh` token has no `workflow` scope, the runner makes the same merge with git and pushes it over its checkout's own remote, and the ticket says so. `gh auth refresh -s workflow` on that machine lets the forge do it again. Any other refusal is said on the ticket once per pull request head, and the runner keeps asking. [Troubleshooting](troubleshooting#the-merge-train-stands-on-a-branch-it-cannot-bring-current) has both.
+
+A head that can be acted on and is not, for `Hatch__TrainStallMinutes`, passes its driver over to another live runner that could drive the project. While none is live, the passed-over runner is the driver again, so a runner that goes quiet after taking the train - a laptop that sleeps - hands it straight back.
+
 None of this spends an increment or a session. The runner acts on its own clock, separate from the clock that reads the build and merge checks above — [`--merge-interval`](cli-reference#go-to-work) against `--interval`. A ticket can therefore be merged under a session that is still working it: if that session's own earlier push already left the branch clean and green, and its turn in the train had come by the time the train ran, the train merges it. That is the design, not a race to fix.
 
 ### A pull request nobody on the board knows

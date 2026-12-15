@@ -34,7 +34,7 @@ export function TopBarPage() {
 
       <GallerySection
         title="As it ships"
-        note="What the hatch app renders: PrimaryNav in leading, wearing the same accent-tone triggers the gear itself does, and the session cluster - the battery and the attention control, stood in for here with a Badge - in trailing. It passes width full, below, so the bar reaches the same edges the board under it does; the auth app leaves the default and gets a centred, --measure-capped bar instead. Board is forced active here (the page this specimen actually renders on is not `/color`), Plan sits at rest, and Agents is forced open with defaultOpen, so a resting link, the active link and an open menu are all on the bar at once. Hover any of them to see the hover paint live."
+        note="What the hatch app renders: PrimaryNav in leading, wearing the same accent-tone triggers the gear itself does, New issue and the session cluster - the battery and the attention control, stood in for here with a Badge - in trailing. It passes width full, below, so the bar reaches the same edges the board under it does; the auth app leaves the default and gets a centred, --measure-capped bar instead. Board is forced active here (the page this specimen actually renders on is not `/color`), Plan sits at rest, and Agents is forced open with defaultOpen, so a resting link, the active link and an open menu are all on the bar at once. Hover any of them to see the hover paint live."
       >
         <div className="design-stage">
           <TopBar
@@ -62,7 +62,20 @@ export function TopBarPage() {
                 </Menu.Bar>
               </nav>
             }
-            trailing={<Badge tone="primary">3 waiting</Badge>}
+            trailing={
+              <>
+                {/* New issue, restated the way the nav links above are: the
+                    app's own class, on a button that opens nothing here. */}
+                <Button variant="primary" className="hatch-topbar-new" aria-label="New issue" title="New issue (c)">
+                  <svg className="hatch-topbar-new-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <rect x="11" y="4" width="2" height="16" rx="1" />
+                    <rect x="4" y="11" width="16" height="2" rx="1" />
+                  </svg>
+                  New
+                </Button>
+                <Badge tone="primary">3 waiting</Badge>
+              </>
+            }
             menu={
               <>
                 <Menu.Item href="/">Settings</Menu.Item>

@@ -41,9 +41,19 @@ export interface ConsoleControl {
   setHost: (host: ConsoleHost | null) => void;
   /** Let the console move issues for this page, or take the offer back. Stable. */
   setMoves: (moves: HeldMoves | null) => void;
+  /** Open the New issue dialog: the board's own where the board is the host,
+      else the provider's, over whatever page this is. Stable. */
+  newIssue: () => void;
 }
 
 export const ConsoleContext = createContext<ConsoleControl | null>(null);
+
+/** The top bar's New issue button reaches the dialog through this. */
+export function useNewIssue(): () => void {
+  const held = useContext(ConsoleContext);
+  if (!held) throw new Error('useNewIssue outside ConsoleProvider');
+  return held.newIssue;
+}
 
 /**
  * Be the console's host while this page is on screen. `host` is null while the

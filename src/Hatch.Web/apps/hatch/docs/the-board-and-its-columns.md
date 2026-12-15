@@ -109,8 +109,10 @@ across every column and hop above, start to finish.
 On a desktop window the header is one row, left to right: **Search**,
 **Project**, **Types**, **Needs me**, **Blocked**, **Contributions**, **…** (More filters), the count
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
-the work queue, the flow view and **+** (New issue). The work queue also opens
-from [the console](#the-console) with `>queue`. **Search** rests narrow
+the work queue and the flow view. New issue is not in this row: it is the
+**New** button in the top bar, first in its right-hand group, on every page (a
+plus alone on a window narrower than 75rem, about 1200px, and on a phone). The
+work queue also opens from [the console](#the-console) with `>queue`. **Search** rests narrow
 and widens while you type in it. **Project** shows only its key (or **All**)
 when closed, and its open list keeps the full names. **Types** opens a checkbox per
 type, each with the number of cards it holds; hovering a row shows **Only**,
@@ -339,13 +341,16 @@ shows `⌘P print` (`Ctrl+P print` elsewhere), and the help list says the same i
 two lines: the chord also opens the console, and again, or `>print`, prints the
 page.
 
-Press `c` on the board and the New issue dialog opens, with its title box
-empty and ready to type in. It is the same dialog the **+** button opens, and
-the button's tooltip says `c`. The dialog opens with a band across the top in
-the chosen project's colour, which holds **Project** and **Type** and titles the
-dialog by both, as in *New epic in AER Aerie*; picking another project or type
-changes the band, the title and the key in the footer, and the two presses in
-the footer, **File it** and **File and open**, wear the project's colour too.
+Press `c` on any page and the New issue dialog opens, with its title box
+empty and ready to type in. It is the same dialog the top bar's **New issue**
+button opens, and the button's tooltip says `c`. On the board it is the board's
+own dialog; on any other page it opens over that page, on the tab's first
+project and offering only the tab's projects. The dialog opens with a band
+across the top in the chosen project's colour, which holds **Project** and
+**Type** and titles the dialog by both, as in *New epic in AER Aerie*; picking
+another project or type changes the band, the title and the key in the footer,
+and the two presses in the footer, **File it** and **File and open**, wear the
+project's colour too.
 **File it** files the issue and leaves you where you are, with a chicklet
 in the corner; **File and open** files it and goes to the new issue's page, with
 the tab's scope kept. On the board it reloads the board first, so Back returns
@@ -356,7 +361,7 @@ and open**. On a phone the two presses stack in the footer. Like `/`, it is a le
 in a text box, a description editor or the board's search box, `c` types `c`.
 It opens nothing with Ctrl, Cmd or Alt held, so Ctrl+C and Cmd+C still copy,
 and nothing while a dialog, the peek or the console is open, or while a card
-is being dragged. It works on the board only. The dialog opens on *epic*; a
+is being dragged. The dialog opens on *epic*; a
 type you pick and file carries to the next filing on the same page.
 
 Press Escape on the board and the flow view's banding goes off, and the band
@@ -389,7 +394,7 @@ The commands are:
 - **Go to** each page the primary nav lists, plus **Board** and **Settings**.
   The tab's scope is kept. **Go to Users** is there for an Admin only, as it is
   in the nav.
-- **New issue** opens the same dialog the board's **+** does. On the board it
+- **New issue** opens the same dialog the top bar's **New issue** does. On the board it
   is the board's own, on the project the board's filter names. On any other
   page it opens over that page, on the tab's first project and offering only
   the tab's projects. There **File it** stays on the page and leaves the
