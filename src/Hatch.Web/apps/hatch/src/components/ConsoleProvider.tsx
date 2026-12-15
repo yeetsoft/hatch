@@ -13,6 +13,7 @@ import {
   isGoToShortcut,
   isHelpShortcut,
   isMacCaretChord,
+  isNewIssueShortcut,
   isPrintShortcut,
   isTypingTarget,
 } from '../lib/shortcuts';
@@ -61,6 +62,9 @@ function dialogOpen(): boolean {
  * offers to close under it is asked inline, by the console, rather than in the
  * dialog the page would have opened.
  *
+ * `c` opens the New issue dialog from every page, and the top bar's button does
+ * the same: the board's own dialog where the board is the host, else this one.
+ *
  * `?` opens the same console with `?` already in the prompt, which is its help
  * list. Backspace then empties the prompt, as it would had `?` been typed.
  *
@@ -97,7 +101,14 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const directoryRead = useRef(false);
 
-  const control = useMemo<ConsoleControl>(() => ({ setHost: setHostState, setMoves }), []);
+  /* What the top bar's button and `c` call. It reads the latest `fileNew`
+     through a ref, so `control` never changes and the pages that hold it do not
+     render again when the host does. */
+  const filer = useRef<() => void>(() => {});
+  const control = useMemo<ConsoleControl>(
+    () => ({ setHost: setHostState, setMoves, newIssue: () => filer.current() }),
+    [],
+  );
   const paused = host?.paused ?? false;
   const hosted = host !== null;
 
@@ -121,6 +132,28 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       setFocusedKey(focusedIssueKey(document.activeElement));
       setOpened({ query: help ? '?' : '', byPrint: print });
       setOpen(true);
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [paused]);
+
+  // `c` opens the New issue dialog from every page, on the same terms as Undo
+  // on the board: not while somebody types, not with a modifier (the shortcut
+  // test), not mid-drag, and not under any dialog - the peek and the console
+  // included, which is why this is not `dialogOpen()`. It prevents the key's
+  // default so the letter does not land in the title box, which is autofocused
+  // on a desk with a mouse.
+  useEffect(() => {
+    if (paused) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isNewIssueShortcut(e) || e.defaultPrevented) return;
+      if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+
+      e.preventDefault();
+      filer.current();
     };
 
     document.addEventListener('keydown', onKeyDown);
@@ -262,6 +295,19 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     [isAdmin, pathname, view, canSet, filters],
   );
 
+  // New issue: the board's own dialog where the board is the host, else this one. The
+  // top bar's button and `c` reach it through `filer`, the console's `>new` directly.
+  const fileNew = () => {
+    if (host) return host.onNewIssue();
+    // A second filing must not show the first one's parents while this read lands.
+    setCandidates([]);
+    setFilingStatuses([]);
+    setFiling(true);
+  };
+  useEffect(() => {
+    filer.current = fileNew;
+  });
+
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
@@ -277,13 +323,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         ? host.openQueue()
         : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_QUEUE]: true } }),
     changeFilter: (next) => host?.filters.onChange(next),
-    newIssue: () => {
-      if (host) return host.onNewIssue();
-      // A second filing must not show the first one's parents while this read lands.
-      setCandidates([]);
-      setFilingStatuses([]);
-      setFiling(true);
-    },
+    newIssue: fileNew,
   };
 
   return (

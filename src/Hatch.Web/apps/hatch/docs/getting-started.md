@@ -196,7 +196,7 @@ not drawn. Anyone who is not an owner reads it as a sentence, *Expedited.* or
 
 ## Your first epic
 
-Press **+** (New issue) on the board. **Project** and **Type** are in the band
+Press **New issue** in the top bar. **Project** and **Type** are in the band
 across the top of the dialog, in the project's own colour: leave **Type** on
 *epic*, which is what it opens on, and set **Project** to the one you just made.
 The band's title reads *New epic in* and the project, so you can see where it

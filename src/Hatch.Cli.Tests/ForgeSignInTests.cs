@@ -595,6 +595,20 @@ public sealed class ForgeSignInTests
     }
 
     [Fact]
+    public async Task A_workflow_refusal_asks_nothing_since_the_sign_in_answered()
+    {
+        using var h = new Harness();
+        var runtime = Serving(h, Clock(), "a");
+        h.Forge.UpdateAnswer = new UpdateAnswer(
+            UpdateOutcomes.WorkflowRefused,
+            "refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope");
+
+        await runtime.Forge(Path("a"), null).UpdateAsync(1, "s", default);
+
+        Assert.Empty(h.Forge.SignInAsked);
+    }
+
+    [Fact]
     public async Task The_check_itself_is_made_by_the_unwatched_forge_so_a_reason_cannot_start_a_check_that_starts_a_check()
     {
         using var h = new Harness();

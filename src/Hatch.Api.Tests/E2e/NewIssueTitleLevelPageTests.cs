@@ -63,7 +63,7 @@ public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
 
         var harness = new E2eHarness(name);
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
-        var opener = profile is null ? ".hatch-board-new" : ".hatch-board-filing";
+        var opener = ".hatch-topbar-new";
         try
         {
             await harness.LaunchBrowserAsync(deadline, profile);

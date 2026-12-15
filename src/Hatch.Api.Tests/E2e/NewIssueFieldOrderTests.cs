@@ -144,8 +144,8 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             await harness.OpenBoardAsync(deadline, baseUrl);
             await harness.WaitForFirstColumnAsync(deadline);
             if (width is { } w) await harness.SetViewportAsync(deadline, w, 844);
-            // The board draws the filing button as a labelled one on a phone, an icon-only one beside it otherwise.
-            await harness.ClickAsync(deadline, stacked ? ".hatch-board-filing" : ".hatch-board-new");
+            // The top bar's button: the plus and the word on a desk, the plus alone on a phone.
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
             await harness.WaitForVisibleAsync(deadline, ".hatch-field-pair");
 

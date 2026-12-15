@@ -509,6 +509,9 @@ public sealed class WorkspaceCheckTests : RepoFixture
         Assert.Equal("ar-77-something", synced.Branch);
         Assert.Equal(synced.Sha, OriginTip("ar-77-something"));
         Assert.Equal(other, OriginTip("ha-2300-other"));
+
+        // The trunk it brought in, by full sha - what the merge train writes its merge check at.
+        Assert.Equal(OriginTip("main"), synced.TrunkSha);
     }
 
     [Fact]
