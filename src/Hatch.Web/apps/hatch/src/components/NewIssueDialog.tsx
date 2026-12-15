@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Field, Modal, Text, markVars } from '@hatch/ui';
 import { createIssue } from '../api/client';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
 import { appendBlock } from '../lib/descriptionImage';
 import { message } from '../lib/errors';
+import { fileChord } from '../lib/shortcuts';
 import { PROBABLE_KEY_HINT, newIssueTitle, probableKey } from '../lib/newIssueHeader';
 import { onePrToFile } from '../lib/onePr';
 import { startBlocked, startColumns, startInForce, statusIdToFile } from '../lib/startColumn';
@@ -112,7 +113,10 @@ export function NewIssueDialog({
       the issue page and the peek already do. */
   directory: AssigneeDirectory | null;
   onClose: () => void;
-  onCreated: (created: Issue) => void;
+  /** Called with the filed issue once it is filed, and whether the person asked
+      to open it (**File and open**) rather than stay where they are (**File it**).
+      Not awaited: the dialog closes at once. */
+  onCreated: (created: Issue, andOpen: boolean) => void | Promise<void>;
 }) {
   const [projectId, setProjectId] = useState<number | null>(null);
   const [type, setType] = useState<IssueType>('epic');
@@ -127,7 +131,13 @@ export function NewIssueDialog({
   const [readyAt, setReadyAt] = useState('');
   const [dueAt, setDueAt] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  // Which press is in flight: only that button spins, the other waits.
+  const [mode, setMode] = useState<'file' | 'open' | null>(null);
+  const saving = mode !== null;
+  // A chord can reach `submit` twice (the editor's own hook and the document
+  // listener below), and a second filing of the same fields must not go out.
+  const inFlight = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const { confirm } = useIssueConfirmations();
   // A touch screen opens the dialog with no field focused, so no keyboard rises over it.
   const coarse = useCoarsePointer();
@@ -164,13 +174,15 @@ export function NewIssueDialog({
     onClose();
   }
 
-  async function submit() {
+  async function submit(andOpen: boolean) {
+    if (inFlight.current) return;
     if (chosen === null) {
       setError('there are no projects yet - make one on the Projects page');
       return;
     }
 
-    setSaving(true);
+    inFlight.current = true;
+    setMode(andOpen ? 'open' : 'file');
     try {
       const created = await createIssue({
         projectId: chosen,
@@ -203,14 +215,38 @@ export function NewIssueDialog({
       setReadyAt('');
       setDueAt('');
       setError(null);
-      onCreated(created);
+      // Not awaited: the dialog closes at once while the board reloads.
+      void onCreated(created, andOpen);
       onClose();
     } catch (err) {
       setError(message(err));
     } finally {
-      setSaving(false);
+      inFlight.current = false;
+      setMode(null);
     }
   }
+
+  // The chords act from anywhere in the dialog, the band's pills included. The
+  // latest `submit` is read through a ref so the listener is bound once.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const press = fileChord(e);
+      if (!press) return;
+      // Only the topmost dialog answers, as Modal's Escape does.
+      const panels = document.querySelectorAll('[aria-modal="true"]');
+      const mine = panelRef.current?.closest('[aria-modal="true"]');
+      if (!mine || panels[panels.length - 1] !== mine) return;
+      e.preventDefault();
+      void submitRef.current(press === 'open');
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   // Project and Type are the band across the top: the one thing to read before typing a word.
   const band = project ? (
@@ -253,7 +289,7 @@ export function NewIssueDialog({
         disabled={projects.length === 0}
         projectId={chosen}
       >
-        <div className="hatch-form">
+        <div className="hatch-form" ref={panelRef}>
           {projects.length === 0 ? (
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
@@ -282,6 +318,8 @@ export function NewIssueDialog({
                   ariaLabel="Description"
                   handle={editorRef}
                   attachmentProjectId={chosen}
+                  onCtrlEnter={() => void submitRef.current(false)}
+                  onCtrlShiftEnter={() => void submitRef.current(true)}
                 />
               </Field>
 
@@ -386,16 +424,28 @@ export function NewIssueDialog({
             <div className="hatch-newissue-actions__buttons">
               <Button onClick={handleClose}>Cancel</Button>
               {projects.length > 0 && (
-                <Button
-                  variant="primary"
-                  className="hatch-newissue-file"
-                  style={markVars(project?.color)}
-                  loading={saving}
-                  disabled={chosen === null}
-                  onClick={() => void submit()}
-                >
-                  File it
-                </Button>
+                <>
+                  <Button
+                    variant="primary"
+                    className="hatch-newissue-file"
+                    style={markVars(project?.color)}
+                    loading={mode === 'file'}
+                    disabled={chosen === null || mode === 'open'}
+                    onClick={() => void submit(false)}
+                  >
+                    File it
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="hatch-newissue-file"
+                    style={markVars(project?.color)}
+                    loading={mode === 'open'}
+                    disabled={chosen === null || mode === 'file'}
+                    onClick={() => void submit(true)}
+                  >
+                    File and open
+                  </Button>
+                </>
               )}
             </div>
           </div>

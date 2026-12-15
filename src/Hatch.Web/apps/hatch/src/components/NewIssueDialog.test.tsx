@@ -407,6 +407,7 @@ describe('NewIssueDialog', () => {
 
     expect(html).toContain('No projects yet. Make one on the Projects page first.');
     expect(html).not.toContain('File it');
+    expect(html).not.toContain('File and open');
     expect(html).not.toContain('hatch-key-preview');
   });
 
@@ -677,6 +678,17 @@ describe('NewIssueDialog header band', () => {
     expect(bandTag(html)).toContain('--mark-color:#1f6feb');
     expect(bandTag(html)).toContain('--mark-ink:');
     expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File it/.test(html)).toBe(true);
+  });
+
+  it('draws File it and File and open side by side in the footer, both in the project colour', () => {
+    const html = render([PROJECT, COLOURED], 'AER');
+    const footer = html.slice(html.indexOf('hatch-newissue-actions__buttons'));
+
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File it<\/button>/.test(footer)).toBe(true);
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File and open<\/button>/.test(footer)).toBe(true);
+    expect(footer.indexOf('>File it<')).toBeLessThan(footer.indexOf('>File and open<'));
+    // E2E selectors match has-text("File it"): the second press must not.
+    expect('File and open'.includes('File it')).toBe(false);
   });
 
   it('leaves a project with no colour to the muted ground, and File it to primary', () => {

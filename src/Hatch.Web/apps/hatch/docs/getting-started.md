@@ -200,7 +200,7 @@ Press **+** (New issue) on the board. **Project** and **Type** are in the band
 across the top of the dialog, in the project's own colour: leave **Type** on
 *epic*, which is what it opens on, and set **Project** to the one you just made.
 The band's title reads *New epic in* and the project, so you can see where it
-will land before you type. Then give it a **Title** and press **File it**. It starts in the column the dialog's **Starts in** shows, **Draft** by default, and it crosses three
+will land before you type. Then give it a **Title** and press **File it**, or **File and open** to land on the new epic. It starts in the column the dialog's **Starts in** shows, **Draft** by default, and it crosses three
 columns before anything is chosen to be built:
 
 - **Draft** is yours, and nothing reads it. Write what you want in the

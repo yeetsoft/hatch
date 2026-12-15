@@ -112,6 +112,10 @@ export interface MarkdownEditorProps {
   deferred?: boolean;
   /** Meta/Ctrl+Enter pressed in the box. */
   onCtrlEnter?: () => void;
+  /** Meta/Ctrl+Shift+Enter pressed in the box. Left undefined, Shift makes no
+      difference to the chord (the textarea) or Monaco keeps its own (insert
+      line above). */
+  onCtrlShiftEnter?: () => void;
   /** A way in for a caller that needs to insert text at the caret itself. */
   handle?: Ref<MarkdownEditorHandle>;
   /** Stores a pasted image and resolves to the markdown to insert. Left
@@ -247,6 +251,7 @@ function PlainEditor({
   id,
   readOnly,
   onCtrlEnter,
+  onCtrlShiftEnter,
   onPasteImage,
   acceptsImage,
   bodyHandle,
@@ -319,7 +324,9 @@ function PlainEditor({
         onChange={(e) => onChange(e.target.value)}
         onPaste={(e) => image.onPaste(e.nativeEvent)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onCtrlEnter?.();
+          if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+          if (e.shiftKey && onCtrlShiftEnter) onCtrlShiftEnter();
+          else onCtrlEnter?.();
         }}
         onFocus={onWanted}
         onPointerEnter={onWanted}
@@ -393,6 +400,7 @@ function MonacoEditor({
   id,
   readOnly,
   onCtrlEnter,
+  onCtrlShiftEnter,
   onPasteImage,
   acceptsImage,
   resolved,
@@ -408,8 +416,10 @@ function MonacoEditor({
     onChangeRef.current = onChange;
   });
   const onCtrlEnterRef = useRef(onCtrlEnter);
+  const onCtrlShiftEnterRef = useRef(onCtrlShiftEnter);
   useEffect(() => {
     onCtrlEnterRef.current = onCtrlEnter;
+    onCtrlShiftEnterRef.current = onCtrlShiftEnter;
   });
 
   const executeInsert = (text: string) => {
@@ -530,6 +540,13 @@ function MonacoEditor({
     // which would put the editor in this page's chunk.
     if (onCtrlEnterRef.current) {
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => onCtrlEnterRef.current?.());
+    }
+    // Likewise only where asked: Monaco's own Shift+Ctrl+Enter inserts a line above.
+    if (onCtrlShiftEnterRef.current) {
+      editor.addCommand(
+        monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
+        () => onCtrlShiftEnterRef.current?.(),
+      );
     }
 
     // Carry the caret over from the textarea this replaces. Read fresh, not
