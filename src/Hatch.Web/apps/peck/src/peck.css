@@ -5419,6 +5419,111 @@ a.peck-ticket-card-key {
   margin-top: 0.5rem;
 }
 
+/* The Time page's tickets: what the month's sessions name, one line each, then Copy as text and Download. Only the
+   page's own colours, so the dark look follows. A row is a link at least 44px tall, and a long title wraps. */
+.peck-month-tickets {
+  margin-top: 1.5rem;
+}
+
+.peck-month-tickets-head {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.peck-month-tickets-sentence,
+.peck-month-tickets-hidden {
+  margin: 0 0 0.75rem;
+  font-weight: 800;
+}
+
+.peck-month-tickets-hidden {
+  color: var(--muted);
+}
+
+.peck-month-tickets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.peck-month-ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 0.5rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.peck-month-ticket:hover .peck-month-ticket-title {
+  text-decoration: underline;
+}
+
+.peck-month-ticket:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.peck-month-ticket-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.peck-month-ticket-column {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The two buttons side by side, stacked at a phone's width. The copy block's own parts join this row, so its
+   "Copied" line, and the box where the clipboard was refused, fall under both buttons. */
+.peck-month-tickets-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.peck-month-tickets-actions .peck-copy-block {
+  display: contents;
+}
+
+.peck-month-tickets-actions .peck-copy,
+.peck-month-tickets-actions .peck-month-tickets-download {
+  flex: 0 1 auto;
+  width: auto;
+  min-height: 2.75rem;
+  margin-top: 0;
+  text-align: center;
+}
+
+.peck-month-tickets-actions .peck-copy-status,
+.peck-month-tickets-actions .peck-copy-box,
+.peck-month-tickets-actions .peck-client-panel-note {
+  order: 1;
+  flex: 0 0 100%;
+  margin-block: 0;
+}
+
+.peck-month-tickets-download:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (max-width: 30rem) {
+  .peck-month-tickets-actions .peck-copy,
+  .peck-month-tickets-actions .peck-month-tickets-download {
+    flex: 1 1 100%;
+  }
+}
+
 /* The Time page's calendar: the month as seven columns, Monday first. A day is a cell and the grid's one focus stop.
    Only the page's own colours, so the dark look follows. Nothing is told by colour alone: today is a word and a
    thick outline wide, a filled number narrow; a running session is a word and a dashed border; a pressed day is

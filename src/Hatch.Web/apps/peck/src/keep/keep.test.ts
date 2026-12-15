@@ -1885,3 +1885,39 @@ describe('a ticket filed from a todo', () => {
     expect(after.tickets.map((ticket) => ticket.key)).toEqual(['HA-1']);
   });
 });
+
+describe('the tickets a month names', () => {
+  const query = { month: '2026-11', offsetMinutes: 0 };
+  const answered = { month: '2026-11', hidden: 1, tickets: [{ key: 'HA-1', title: 'One', type: 'Task', column: 'To Do', landed: false, days: ['2026-11-03'] }] };
+
+  it('reads them from Hatch', async () => {
+    const hatch = createHatch();
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (String(input).startsWith('/api/me/work-sessions/tickets') ? hatchSays(200, answered) : hatch.fetch(input, init)));
+    const keep = createKeep({ fetch, indexedDB: new IDBFactory(), session: fakeSession(), now: () => new Date(AT) });
+
+    expect(await keep.readMonthTickets(query)).toEqual({ kind: 'ok', hidden: 1, tickets: answered.tickets });
+    expect(keep.signedOut()).toBe(false);
+  });
+
+  it('marks the phone refused where Hatch answers 401', async () => {
+    const keep = createKeep({ fetch: async () => hatchSays(401), indexedDB: new IDBFactory(), session: fakeSession(), now: () => new Date(AT) });
+
+    expect(await keep.readMonthTickets(query)).toEqual({ kind: 'signed-out' });
+    expect(keep.signedOut()).toBe(true);
+  });
+
+  it('answers failed, and asks nothing, for another person’s phone', async () => {
+    const phone = setup();
+    phone.hatch.hold('AAA', 'a1', ['One']);
+    await phone.keep.refresh();
+    phone.hatch.state.me = { kind: 'person', name: 'Susan' };
+    const stranger = createKeep({ fetch: phone.hatch.fetch, indexedDB: phone.factory, session: fakeSession(), now: () => new Date(phone.clock.at), wait: () => new Promise(() => {}) });
+    const stop = stranger.start(aPage().page);
+    await vi.waitFor(() => expect(stranger.stranger()).not.toBeNull());
+    const before = phone.hatch.fetch.mock.calls.length;
+
+    expect(await stranger.readMonthTickets(query)).toEqual({ kind: 'failed' });
+    expect(phone.hatch.fetch.mock.calls.length).toBe(before);
+    stop();
+  });
+});

@@ -11,6 +11,7 @@ vi.mock('./StatusStrip', () => ({ StatusStrip: () => 'the status strip' }));
 vi.mock('@hatch/ui/signIn', () => ({ signInHref: () => '/auth/sign-in' }));
 vi.mock('../lib/useRoute', () => ({ go: () => {}, goBack: () => {}, replace: () => {}, useSearch: () => search }));
 vi.mock('../keep', () => ({ keep: { setRounding: () => Promise.resolve({ kind: 'ok' }) } }));
+vi.mock('../lib/useMonthTickets', () => ({ useMonthTickets: () => ({ state: { kind: 'ready', tickets: [{ key: 'HA-12', title: 'A title', type: 'Task', column: 'In Progress', landed: false, days: ['2026-11-05'] }], hidden: 1 }, retry: () => {} }) }));
 vi.mock('../lib/useSignal', () => ({ useSignal: () => true }));
 vi.mock('../lib/useTimeMonth', () => ({
   useTimeMonth: () => ({
@@ -99,5 +100,20 @@ describe('<TimeScreen> views', () => {
 
     expect(html).toContain('role="group" aria-label="View"');
     expect(html).toContain('role="group" aria-label="Month"');
+  });
+
+  it('draws the Tickets section under the list, and under the calendar, once the sessions are drawn', () => {
+    search = '?month=2026-11';
+    const list = renderToStaticMarkup(<TimeScreen />);
+    search = '?month=2026-11&view=calendar';
+    const calendar = renderToStaticMarkup(<TimeScreen />);
+
+    for (const html of [list, calendar]) {
+      expect(html).toContain('<section class="peck-month-tickets" aria-label="Tickets">');
+      expect(html).toContain('href="/issues/HA-12"');
+      expect(html).toContain('and 1 more');
+    }
+    expect(list.indexOf('time-day-2026-11-05')).toBeLessThan(list.indexOf('aria-label="Tickets"'));
+    expect(calendar.indexOf('role="grid"')).toBeLessThan(calendar.indexOf('aria-label="Tickets"'));
   });
 });

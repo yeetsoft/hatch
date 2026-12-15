@@ -17,6 +17,7 @@ import { useSignal } from '../lib/useSignal';
 import { useTimeMonth, type TimeState } from '../lib/useTimeMonth';
 import { ClockInButton } from './ClockInButton';
 import { DownloadMonthCsv } from './DownloadMonthCsv';
+import { MonthTickets } from './MonthTickets';
 import { PeckMark } from './PeckMark';
 import { SessionItem } from './SessionItem';
 import { StatusStrip } from './StatusStrip';
@@ -270,9 +271,15 @@ export function TimeScreen() {
         {state.kind !== 'ready' ? (
           <TimeWaiting state={state.kind} onRetry={retry} />
         ) : view === 'calendar' ? (
-          <TimeCalendar key={month.first} sessions={state.sessions} offsetMinutes={query.offsetMinutes} month={month} now={now} rounding={state.rounding} narrow={narrow} />
+          <>
+            <TimeCalendar key={month.first} sessions={state.sessions} offsetMinutes={query.offsetMinutes} month={month} now={now} rounding={state.rounding} narrow={narrow} />
+            <MonthTickets month={monthKey(month)} offsetMinutes={query.offsetMinutes} />
+          </>
         ) : (
-          <TimeBody sessions={state.sessions} query={query} month={month} now={now} rounding={state.rounding} />
+          <>
+            <TimeBody sessions={state.sessions} query={query} month={month} now={now} rounding={state.rounding} />
+            <MonthTickets month={monthKey(month)} offsetMinutes={query.offsetMinutes} />
+          </>
         )}
       </main>
     </>
