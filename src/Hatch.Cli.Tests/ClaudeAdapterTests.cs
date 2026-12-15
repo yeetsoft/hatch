@@ -12,7 +12,15 @@ public sealed class ClaudeAdapterTests : IDisposable
 {
     private readonly string _bin = Path.GetTempFileName();
 
-    public void Dispose() => File.Delete(_bin);
+    private readonly string? _exportedConnectors = Environment.GetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable);
+
+    public ClaudeAdapterTests() => Environment.SetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable, null);
+
+    public void Dispose()
+    {
+        File.Delete(_bin);
+        Environment.SetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable, _exportedConnectors);
+    }
 
     /// <summary>What a current CLI's <c>--help</c> lists, in the shape it lists it.</summary>
     private const string CurrentHelp = """
@@ -85,6 +93,47 @@ public sealed class ClaudeAdapterTests : IDisposable
         Assert.Equal("Bash,Read,Edit,Write,Grep,Glob,Monitor,TaskStop", args[args.IndexOf("--tools") + 1]);
         Assert.Single(args, "--tools");
         Assert.Contains("--exclude-dynamic-system-prompt-sections", args);
+    }
+
+    [Fact]
+    public void BuildHeadless_with_a_tools_list_turns_account_connectors_off()
+    {
+        var request = new SessionRequest("/root", "sonnet", "high", "prompt", Quiet: true);
+
+        var start = Adapter().BuildHeadless(request);
+
+        Assert.Equal("false", start.Environment[ClaudeAdapter.ConnectorsVariable]);
+    }
+
+    [Fact]
+    public void A_connectors_value_the_operator_exported_is_left_as_it_is()
+    {
+        Environment.SetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable, "true");
+        var request = new SessionRequest("/root", "sonnet", "high", "prompt", Quiet: true);
+
+        var start = Adapter().BuildHeadless(request);
+
+        Assert.Equal("true", start.Environment[ClaudeAdapter.ConnectorsVariable]);
+    }
+
+    [Fact]
+    public void The_full_tool_set_leaves_connectors_alone_because_ToolSearch_defers_them()
+    {
+        var request = new SessionRequest("/root", "sonnet", "high", "prompt", Quiet: true);
+
+        var start = Adapter("default").BuildHeadless(request);
+
+        Assert.False(start.Environment.ContainsKey(ClaudeAdapter.ConnectorsVariable));
+    }
+
+    [Fact]
+    public void BuildAttached_leaves_connectors_alone()
+    {
+        var request = new SessionRequest("/root", "sonnet", "high", "say hello", Quiet: false);
+
+        var start = Adapter().BuildAttached(request);
+
+        Assert.False(start.Environment.ContainsKey(ClaudeAdapter.ConnectorsVariable));
     }
 
     [Fact]

@@ -281,7 +281,9 @@ HATCH_BASE           the origin of your Hatch
 HATCH_KEY            hatch_ak_...; optional against a Hatch with its wall off
 HATCH_CLAUDE_BIN     the claude CLI, if it is not on PATH
 HATCH_CLAUDE_TOOLS   the tools an unattended claude session starts with (default: Bash,Read,
-                     Edit,Write,Grep,Glob,Monitor,TaskStop; `default` is claude's full set)
+                     Edit,Write,Grep,Glob,Monitor,TaskStop; `default` is claude's full set).
+                     With a list, account connectors are off for the session
+                     (ENABLE_CLAUDEAI_MCP_SERVERS=false); export it as true to restore them
 HATCH_CODEX_BIN      the codex CLI, if it is not on PATH
 HATCH_GROK_BIN       the grok CLI, if it is not on PATH
 HATCH_AGENT          claude, codex, grok or ollama (default: claude)
