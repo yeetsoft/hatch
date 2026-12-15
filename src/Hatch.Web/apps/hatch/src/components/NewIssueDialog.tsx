@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { Button, EmptyState, Field, Modal, Text } from '@hatch/ui';
+import { Button, EmptyState, Field, Modal, Text, markVars } from '@hatch/ui';
 import { createIssue } from '../api/client';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
 import { appendBlock } from '../lib/descriptionImage';
 import { message } from '../lib/errors';
+import { PROBABLE_KEY_HINT, newIssueTitle, probableKey } from '../lib/newIssueHeader';
 import { onePrToFile } from '../lib/onePr';
 import { parentCandidates, parentEmptyMessage, parentHint, parentInForce, parentLookupFilter } from '../lib/parents';
 import type { PickedRow } from '../lib/pickerLookup';
@@ -77,8 +78,9 @@ export function OnePrField({
 }
 
 /**
- * Filing an issue: a project, a type, the two levels (priority and pre-approval, on one
- * row), a title, the parent it hangs under, and somewhere to start writing.
+ * Filing an issue: a header band naming the project and the type, then a title, somewhere
+ * to start writing, the parent it hangs under, the two dates, and the two levels (priority
+ * and pre-approval, on one row).
  * No status and no position - the server puts a new issue in the leftmost
  * column at the bottom, so there is nothing here to get wrong.
  */
@@ -135,9 +137,10 @@ export function NewIssueDialog({
   const parents = projectKey ? parentCandidates(candidates, projectKey, type) : [];
   const picked = parentInForce(parentPick, projectKey, type);
   const parent = picked?.key ?? null;
-  const keyPreview = projectKey ? `${projectKey}-…` : null;
-  const canApprove = projects.find((p) => p.id === chosen)?.canApprove ?? false;
-  const enforced = projects.find((p) => p.id === chosen)?.onePullRequestPolicy === 'enforced';
+  const project = projects.find((p) => p.id === chosen);
+  const keyPreview = probableKey(project);
+  const canApprove = project?.canApprove ?? false;
+  const enforced = project?.onePullRequestPolicy === 'enforced';
   // Clamped on the way out like `parent` is: a stored preapproved that the
   // chosen project's approver may not set would otherwise be refused by the
   // server once File it is pressed, rather than kept locked here as it was
@@ -195,8 +198,41 @@ export function NewIssueDialog({
     }
   }
 
+  // Project and Type are the band across the top: the one thing to read before typing a word.
+  const band = project ? (
+    <>
+      <ProjectChooser
+        legend="Project"
+        projects={projects}
+        value={chosen}
+        onChange={(id) => {
+          setProjectId(id);
+          setOnePr('inherit');
+        }}
+      />
+
+      <Field label="Type" as="div">
+        <TypeControl
+          issueKey=""
+          type={type}
+          busy={saving}
+          onChange={(next) => {
+            setType(next);
+            setOnePr('inherit');
+          }}
+        />
+      </Field>
+    </>
+  ) : undefined;
+
   return (
-    <Modal open={open} onClose={handleClose} title="New issue">
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title={newIssueTitle(type, project)}
+      band={band}
+      bandStyle={markVars(project?.color)}
+    >
       <AttachmentDropZone
         editor={editorRef}
         onAppend={(text) => setDescription((d) => appendBlock(d, text))}
@@ -208,36 +244,67 @@ export function NewIssueDialog({
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
             <>
-              <ProjectChooser
-                legend="Project"
-                projects={projects}
-                value={chosen}
-                onChange={(id) => {
-                  setProjectId(id);
-                  setOnePr('inherit');
-                }}
-              />
-
-              <Field label="Type" as="div">
-                <TypeControl
+              <div className="hatch-newissue-title-row">
+                <Field label="Title">
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!coarse} />
+                </Field>
+                <TitleLevelControl
                   issueKey=""
-                  type={type}
+                  titleLevel={titleLevel}
+                  directory={directory}
                   busy={saving}
-                  onChange={(next) => {
-                    setType(next);
-                    setOnePr('inherit');
-                  }}
+                  size="sm"
+                  label="Set the new issue's title level"
+                  onChange={setTitleLevel}
+                />
+              </div>
+
+              <Field label="Description" as="div" hint="Markdown, rendered on the issue page.">
+                <MarkdownEditor
+                  value={description}
+                  onChange={setDescription}
+                  rows={6}
+                  className="hatch-grows"
+                  ariaLabel="Description"
+                  handle={editorRef}
+                  attachmentProjectId={chosen}
                 />
               </Field>
 
-              <OnePrField
-                type={type}
-                projectKey={projectKey}
-                enforced={enforced}
-                value={onePr}
-                busy={saving}
-                onChange={setOnePr}
+              <AttachmentList
+                text={description}
+                onDeleted={(id) => setDescription((d) => removeAttachmentLinks(d, id))}
+                onDeleteError={setError}
               />
+
+              {/* `as="div"` for the reason on the issue page's Parent field: the
+                  popup would otherwise join the control's accessible name. */}
+              {LEGAL_PARENT_TYPES[type].length > 0 && (
+                <Field label="Parent" as="div" hint={parentHint(type)}>
+                  <IssuePicker
+                    label="Parent"
+                    value={parent}
+                    valueRow={picked}
+                    candidates={parents}
+                    emptyMessage={parentEmptyMessage(projectKey, type)}
+                    homeProject={projectKey}
+                    lookup={projectKey ? { projectIds: [], accept: parentLookupFilter(type) } : undefined}
+                    onChange={async (_key, row) => setParentPick(row)}
+                  />
+                </Field>
+              )}
+
+              {/* Both optional, and both usually left empty. They are here rather than
+                  behind a second visit because the moment worth setting a ready date
+                  is the moment the thing is thought of - buy a certificate today,
+                  file the renewal for next August before closing the tab. */}
+              <MomentField
+                label="Ready"
+                hint="Folded off the board until this day."
+                value={readyAt}
+                onChange={setReadyAt}
+              />
+              <MomentField label="Due" value={dueAt} onChange={setDueAt} />
 
               {/* Two levels, one row: a classification decision taken with the type. */}
               <div className="hatch-field-pair">
@@ -267,78 +334,36 @@ export function NewIssueDialog({
                 </Field>
               </div>
 
-              <div className="hatch-newissue-title-row">
-                <Field label="Title">
-                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!coarse} />
-                </Field>
-                <TitleLevelControl
-                  issueKey=""
-                  titleLevel={titleLevel}
-                  directory={directory}
-                  busy={saving}
-                  size="sm"
-                  label="Set the new issue's title level"
-                  onChange={setTitleLevel}
-                />
-              </div>
-
-              {/* `as="div"` for the reason on the issue page's Parent field: the
-                  popup would otherwise join the control's accessible name. */}
-              {LEGAL_PARENT_TYPES[type].length > 0 && (
-                <Field label="Parent" as="div" hint={parentHint(type)}>
-                  <IssuePicker
-                    label="Parent"
-                    value={parent}
-                    valueRow={picked}
-                    candidates={parents}
-                    emptyMessage={parentEmptyMessage(projectKey, type)}
-                    homeProject={projectKey}
-                    lookup={projectKey ? { projectIds: [], accept: parentLookupFilter(type) } : undefined}
-                    onChange={async (_key, row) => setParentPick(row)}
-                  />
-                </Field>
-              )}
-
-              <Field label="Description" as="div" hint="Markdown, rendered on the issue page.">
-                <MarkdownEditor
-                  value={description}
-                  onChange={setDescription}
-                  rows={6}
-                  className="hatch-grows"
-                  ariaLabel="Description"
-                  handle={editorRef}
-                  attachmentProjectId={chosen}
-                />
-              </Field>
-
-              <AttachmentList
-                text={description}
-                onDeleted={(id) => setDescription((d) => removeAttachmentLinks(d, id))}
-                onDeleteError={setError}
+              <OnePrField
+                type={type}
+                projectKey={projectKey}
+                enforced={enforced}
+                value={onePr}
+                busy={saving}
+                onChange={setOnePr}
               />
-
-              {/* Both optional, and both usually left empty. They are here rather than
-                  behind a second visit because the moment worth setting a ready date
-                  is the moment the thing is thought of - buy a certificate today,
-                  file the renewal for next August before closing the tab. */}
-              <MomentField
-                label="Ready"
-                hint="Folded off the board until this day."
-                value={readyAt}
-                onChange={setReadyAt}
-              />
-              <MomentField label="Due" value={dueAt} onChange={setDueAt} />
 
               {error && <p className="text-danger">{error}</p>}
             </>
           )}
 
           <div className="hatch-form-actions hatch-newissue-actions">
-            {keyPreview && <span className="hatch-key-preview">{keyPreview}</span>}
+            {keyPreview && (
+              <span className="hatch-key-preview" title={PROBABLE_KEY_HINT}>
+                {keyPreview}
+              </span>
+            )}
             <div className="hatch-newissue-actions__buttons">
               <Button onClick={handleClose}>Cancel</Button>
               {projects.length > 0 && (
-                <Button variant="primary" loading={saving} disabled={chosen === null} onClick={() => void submit()}>
+                <Button
+                  variant="primary"
+                  className="hatch-newissue-file"
+                  style={markVars(project?.color)}
+                  loading={saving}
+                  disabled={chosen === null}
+                  onClick={() => void submit()}
+                >
                   File it
                 </Button>
               )}
