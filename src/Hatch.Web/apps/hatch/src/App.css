@@ -145,9 +145,64 @@
   .hatch-topbar .hatch-menu__trigger--accent,
   .hatch-scope-strip .hatch-menu__trigger--accent,
   .hatch-attention-control,
-  .hatch-battery {
+  .hatch-battery,
+  .hatch-topbar-new {
     min-height: 44px;
   }
+}
+
+/* New issue, the first control of the bar's right-hand group. A primary Button
+   at the board's facet height (that variable is the board header's own, so it
+   is restated here). Plus and the word on a desktop window; the plus alone on a
+   phone, where it takes a 44px square so a thumb finds it. */
+.hatch-topbar-new {
+  --facet-h: 2.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: var(--sp-1);
+  box-sizing: border-box;
+  height: var(--facet-h);
+  white-space: nowrap;
+}
+
+.hatch-topbar-new-glyph {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+/* Below 75rem the word goes and the plus stays, a square at the bar's facet
+   height; the accessible name and the tooltip are the button's own, so they
+   stay. The nav and the scope control, with several projects in scope, need the
+   room more: at 1150px the word was what squeezed the brand link (see
+   BarFitsPhoneTests). */
+@media (max-width: 75rem) {
+  .hatch-topbar-new-word {
+    display: none;
+  }
+
+  .hatch-topbar-new {
+    min-width: var(--facet-h);
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* And one step less between the right-hand controls, so the brand link keeps
+     its whole name beside a scope control with several projects in it. */
+  .hatch-topbar .hatch-topbar__side--end {
+    gap: var(--sp-2);
+  }
+}
+
+/* The phone's button, the plus alone: a 44px square. After the 75rem rule above
+   so that rule's narrower minimum does not win at phone width. */
+.hatch-topbar-new--icon {
+  min-width: 44px;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Which projects this tab is looking at, on a phone: the bar has no room for
@@ -503,23 +558,6 @@
      inside. */
   .hatch-board-page--pinned .hatch-board--stacked {
     overflow-y: auto;
-  }
-
-  .hatch-board-filing {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    flex: none;
-    height: var(--facet-h);
-  }
-
-  /* Child 1 drew the plus glyph with no rule of its own; sized and coloured
-     the way .hatch-queue-glyph is. */
-  .hatch-board-filing-glyph {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
   }
 
   /* The Filters <summary>, keyed off its <details> rather than off
@@ -2121,10 +2159,9 @@ button.hatch-card-stories:focus-visible {
   }
 }
 
-/* The icon-only controls at the row's ends. Square at the row's height, like
-   .hatch-queue-control beside them. */
-.hatch-filter-reset,
-.hatch-board-new {
+/* The icon-only control at the row's end. Square at the row's height, like
+   .hatch-queue-control beside it. */
+.hatch-filter-reset {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2152,8 +2189,7 @@ button.hatch-card-stories:focus-visible {
   outline-offset: 2px;
 }
 
-.hatch-filter-reset-glyph,
-.hatch-board-new .hatch-board-filing-glyph {
+.hatch-filter-reset-glyph {
   flex: none;
   width: 18px;
   height: 18px;

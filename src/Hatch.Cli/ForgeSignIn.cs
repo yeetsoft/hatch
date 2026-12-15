@@ -134,8 +134,10 @@ internal sealed class WatchedForge(IForge inner, Runtime runtime, string path, s
         await Watch(await inner.EditBodyAsync(url, body, ct), a => a.Why, ct);
 
     // A conflict is the forge answering: it has read the branch and said no, which a refused sign-in cannot.
+    // So is a workflow refusal: the sign-in works, and lacks one scope the merge needs.
     public async Task<UpdateAnswer> UpdateAsync(long number, string sha, CancellationToken ct) =>
-        await Watch(await inner.UpdateAsync(number, sha, ct), a => a.Outcome == UpdateOutcomes.Conflicted ? null : a.Why, ct);
+        await Watch(await inner.UpdateAsync(number, sha, ct),
+            a => a.Outcome is UpdateOutcomes.Conflicted or UpdateOutcomes.WorkflowRefused ? null : a.Why, ct);
 
     public async Task<RerunAnswer> RerunAsync(FailingCheck check, CancellationToken ct) =>
         await Watch(await inner.RerunAsync(check, ct), a => a.Why, ct);

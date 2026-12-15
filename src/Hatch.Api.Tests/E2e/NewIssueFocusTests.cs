@@ -46,7 +46,7 @@ public class NewIssueFocusTests(ITestOutputHelper output)
 
             await harness.OpenBoardAsync(deadline, baseUrl);
             await harness.WaitForFirstColumnAsync(deadline);
-            await harness.ClickAsync(deadline, ".hatch-board-new");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
 
             var onTitle = await harness.EvaluateOnAsync<bool>(
@@ -63,7 +63,7 @@ public class NewIssueFocusTests(ITestOutputHelper output)
             var onOpener = await harness.EvaluateAsync<bool>(
                 deadline,
                 "checking focus returned to the opener",
-                "() => document.activeElement.matches('.hatch-board-new')");
+                "() => document.activeElement.matches('.hatch-topbar-new')");
             await harness.ScreenshotAsync(deadline, "NewIssueFocus-closed");
             Assert.True(onOpener, "focus did not return to the button that opened the dialog");
 
@@ -102,8 +102,8 @@ public class NewIssueFocusTests(ITestOutputHelper output)
 
             await harness.OpenBoardAsync(deadline, baseUrl);
             await harness.WaitForFirstColumnAsync(deadline);
-            // On a phone the opener is the labelled New button, not the desk's + button.
-            await harness.ClickAsync(deadline, ".hatch-board-filing");
+            // The opener is the top bar's New issue button at every width.
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
 
             var inField = await harness.EvaluateAsync<bool>(

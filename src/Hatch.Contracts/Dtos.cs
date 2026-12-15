@@ -2301,6 +2301,13 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// as the Specification and the description is left empty. A person's two
 /// texts go into their own fields as sent.
 /// </param>
+/// <param name="HumanWork">
+/// Who works the issue - <c>human</c>, <c>agent</c> or <c>inherit</c>, the
+/// names <c>PUT .../human-work</c> takes (<see cref="HumanWorkValues"/>). Absent
+/// (or null) is <c>inherit</c>. A person's call: a key that names it, even as
+/// <c>inherit</c>, is refused before anything else is read. Born in the one
+/// save, with no <c>human_work_changed</c> event.
+/// </param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2315,7 +2322,8 @@ public record IssueCreateRequest(
     string? FiledFromKey = null,
     string? LocalModel = null,
     string? Specification = null,
-    string? TitleLevel = null);
+    string? TitleLevel = null,
+    string? HumanWork = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which

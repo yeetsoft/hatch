@@ -89,7 +89,7 @@ public class DescriptionCaretTests
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
 
-            await harness.ClickAsync(deadline, ".hatch-board-new");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
             await harness.WaitForVisibleAsync(deadline, EditorHost);
             await harness.ClickAsync(deadline, EditorHost);
