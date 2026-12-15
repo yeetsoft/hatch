@@ -246,6 +246,7 @@ public sealed partial class Workspace
         if (!merge.Ok) return new Synced(SyncOutcome.MergeFailed, trunk, branch, Why: merge.Why);
 
         var tree = merge.Out.Split('\n')[0].Trim();
+        var trunkSha = FullSha(trunkRef);
         var commit = Git("commit-tree", tree, "-p", remote, "-p", trunkRef, "-m", $"Merge branch '{trunk}' into {branch}");
         if (!commit.Ok) return new Synced(SyncOutcome.CommitFailed, trunk, branch, Why: commit.Why);
 
@@ -257,7 +258,7 @@ public sealed partial class Workspace
         // push by sha to a full ref name is not what every git updates it
         // on. Asked, and fetched once more only where it did not move.
         var refetchFailed = FullSha(remote) != sha && !Fetch();
-        return new Synced(SyncOutcome.Pushed, trunk, branch, Sha: sha, RefetchFailed: refetchFailed);
+        return new Synced(SyncOutcome.Pushed, trunk, branch, Sha: sha, RefetchFailed: refetchFailed, TrunkSha: trunkSha);
     }
 
     /// <summary>Today's six <c>Leave</c> notes, translated from <see cref="Sync"/>'s outcome.</summary>
