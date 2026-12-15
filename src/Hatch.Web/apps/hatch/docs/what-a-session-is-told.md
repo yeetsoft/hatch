@@ -595,6 +595,13 @@ The prompt is one half of it; the other is how the agent CLI is started. For
   one, since every request re-reads its starting context from cache and the
   unused tool definitions were most of it; `HATCH_CLAUDE_TOOLS` widens it. A
   `claude` CLI too old to know the flag is spawned without it, with one warning.
+- The connectors signed in on the runner's Claude account are off for it:
+  Hatch sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` whenever it passes `--tools`,
+  because without `ToolSearch` every connector definition is loaded in full and
+  rewrites the prompt cache on turn 2. Export `ENABLE_CLAUDEAI_MCP_SERVERS=true`
+  on the runner to bring them back, or set `HATCH_CLAUDE_TOOLS=default`, which
+  sets nothing. An attended session is never changed, and neither are MCP
+  servers a repository configures itself.
 - `hatch` is first on its `PATH`, is the same binary that spawned it, and
   inherits `HATCH_BASE` and `HATCH_KEY` from it - already
   pointed at the same board, with the key it holds.

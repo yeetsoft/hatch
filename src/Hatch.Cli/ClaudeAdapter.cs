@@ -23,6 +23,11 @@ public sealed class ClaudeAdapter(
 
     private const string ToolsFlag = "--tools";
 
+    /// <summary>
+    /// The variable that turns off the connectors signed in on the account.
+    /// </summary>
+    internal const string ConnectorsVariable = "ENABLE_CLAUDEAI_MCP_SERVERS";
+
     private const string StableSystemPromptFlag = "--exclude-dynamic-system-prompt-sections";
 
     /// <summary>How long a probe is given before it is killed the way a lost lease is.</summary>
@@ -177,6 +182,15 @@ public sealed class ClaudeAdapter(
         {
             start.ArgumentList.Add(ToolsFlag);
             start.ArgumentList.Add(toolList);
+
+            // Without ToolSearch in the list Claude Code cannot defer connector
+            // tools, so it loads every definition in full. The connectors finish
+            // connecting after the first request, the tool list changes on turn
+            // 2, and the prompt cache is written again from near the start. A
+            // value the operator exported is left alone. With the full set,
+            // ToolSearch defers them, so nothing is set.
+            if (string.IsNullOrEmpty(start.Environment.TryGetValue(ConnectorsVariable, out var exported) ? exported : null))
+                start.Environment[ConnectorsVariable] = "false";
         }
 
         // Keeps the system prompt identical from one session to the next, so it
