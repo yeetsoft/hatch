@@ -28,11 +28,15 @@ html, body, #root {
 
   /* The board page, pinned (standalone at phone width): a fixed-height shell
      again, so .hatch-board and .hatch-column-cards scroll as they do on the
-     desk. :has() outranks the plain selectors above whatever the source order. */
+     desk. :has() outranks the plain selectors above whatever the source order.
+     overflow: hidden alongside, so the window itself can never scroll past
+     the shell's own bottom edge - before or after a dialog raises and lowers
+     the keyboard, which the board's search box and New issue both do. */
   html:has(.hatch-board-page--pinned),
   body:has(.hatch-board-page--pinned),
   #root:has(.hatch-board-page--pinned) {
     height: 100dvh;
+    overflow: hidden;
   }
 }
 

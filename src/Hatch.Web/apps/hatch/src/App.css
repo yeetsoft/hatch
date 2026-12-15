@@ -26,9 +26,15 @@
     min-height: 100%;
   }
 
-  /* Resolves against #root, which theme.css pins to 100dvh by the same :has(). */
+  /* Resolves against #root, which theme.css pins to 100dvh by the same :has().
+     overflow: hidden alongside: a height bounds this box's own size, it does
+     not stop the box - or the window - from scrolling if anything inside
+     renders taller than that, or if dismissing a keyboard (the board's search
+     box and New issue both raise one) leaves the visual viewport's own scroll
+     position off zero. */
   .hatch-app:has(.hatch-board-page--pinned) {
     height: 100dvh;
+    overflow: hidden;
   }
 }
 
@@ -341,8 +347,15 @@
 }
 
 /* Below the phone breakpoint .hatch-app no longer offers a bounded height for
-   flex: 1 to divide up (above), so the board takes its height from the
-   viewport directly.
+   flex: 1 to divide up (above) - unless pinned (standalone), where it still
+   does: theme.css and this file both give the shell a real 100dvh height in
+   that case, so .hatch-board-page's own min-height: 0 (above) is all flex
+   needs to give it the exact remaining space, whatever the bar or the scope
+   strip actually render at. Unpinned, the board takes its height from the
+   viewport directly instead, and that is what the min-height rules below are
+   for - :not(.hatch-board-page--pinned) keeps them out of the pinned case,
+   where the hand-counted number below could push the board past the
+   shell's bound instead of the harmless document-scroll floor it is unpinned.
 
    48px is the bar's own --topbar-h (packages/ui/src/components/TopBar.css)
    restated as a literal: that property is scoped to .hatch-topbar, a sibling
@@ -361,11 +374,14 @@
    strip. The strip mounts only on a phone with two or more projects. */
 @media (max-width: 40rem) {
   .hatch-board-page {
-    min-height: calc(100dvh - 48px);
     padding: var(--sp-4) var(--sp-4) 0;
   }
 
-  .hatch-app:has(.hatch-scope-strip) .hatch-board-page {
+  .hatch-board-page:not(.hatch-board-page--pinned) {
+    min-height: calc(100dvh - 48px);
+  }
+
+  .hatch-app:has(.hatch-scope-strip) .hatch-board-page:not(.hatch-board-page--pinned) {
     min-height: calc(100dvh - 48px - 44px);
   }
 
@@ -1403,8 +1419,10 @@
   }
 
   /* The wrapped cluster is a second row of 44px pills, which the board's
-     height above must give up as well as the strip's own first row. */
-  .hatch-app:has(.hatch-scope-strip .hatch-scope-cluster) .hatch-board-page {
+     height above must give up as well as the strip's own first row. Unpinned
+     only, as above: pinned, flex division already accounts for the strip's
+     actual rendered height, wrapped cluster included. */
+  .hatch-app:has(.hatch-scope-strip .hatch-scope-cluster) .hatch-board-page:not(.hatch-board-page--pinned) {
     min-height: calc(100dvh - 48px - 44px - 44px);
   }
 
