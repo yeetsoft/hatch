@@ -1111,12 +1111,12 @@ request URL. A column change that would overflow the WIP section 409s with a
 and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program
-that names `priority`, `preApproval`, `localModel` or `titleLevel`, even as `normal`, `none` or `tidy`, is 403'd
+that names `priority`, `preApproval`, `localModel`, `titleLevel` or `design`, even as `normal`, `none`, `tidy` or `false`, is 403'd
 before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human`: a key may mark what it files as a person's, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
 `preapproved` must be an owner or approver of the project, and one who names
 `express` must be allowed to move work into the board's send-back column - the
 two questions `PUT /issues/{key}/pre-approval` asks - and a refusal files
-nothing; `localModel` needs no approver, and neither does `titleLevel`. An unknown level name 400s, naming the levels. A project move 409s if any issue in the moving set - the root,
+nothing; `localModel` needs no approver, and neither does `titleLevel` or `design`. An unknown level name 400s, naming the levels. A project move 409s if any issue in the moving set - the root,
 or the whole subtree unless `moveDescendants: false` - holds a live claim. It also 409s when
 it would leave a one-PR story's tasks in another project, and 400s a task moving away from
 such a story; a bulk batch reports that key as a failure and moves the rest.
@@ -1137,6 +1137,7 @@ not mint an issue number - try again".
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express`. A person may also set it on many issues with `POST /issues/bulk`, each issue asked this route's own gate |
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
+| design | PUT | `/issues/{key}/design` | **person** | A bool, `{ "on": true }` - marks the issue for design |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
 | human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
@@ -1265,6 +1266,16 @@ event naming both sides, and needs no approver - any person may set it, and a ke
 403'd. `IssueDto` and `IssueCardDto` carry `localModel`, `localModelOwn` and
 `localModelFrom`, read live from the nearest ancestor that is not `none`. An unknown
 name 400s, naming the levels. Nothing in dispatch reads the level yet.
+`design` takes a bool, `{ "on": true }` (`DesignRequest(On)`), and answers the issue read. A person's
+call, no approver needed, and a key is 403'd with `marking an issue for design is a person's call, not
+an agent's`. A change writes one `design_changed` event, `{ from, to }` with each side a boolean;
+setting the value the issue already holds writes nothing and leaves `UpdatedAt` alone. Turning it on
+sets `designedAt`, and turning it off clears it in the same write. `IssueDto` and `IssueCardDto`
+carry `design` and `designedAt`, the issue's own and never inherited - there is no effective or
+`designFrom` value. Unlike `local-model` and `title-level`, `design` also fires once at filing: a
+`POST /issues` naming `design: true` writes `design_changed` `{ from: false, to: true }` in the same
+save as `created`. Plan import and the bulk endpoint have no field for it. Nothing in dispatch reads
+it yet.
 `title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
 answers the issue read. Any person who may edit the issue may set it. A change writes
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
@@ -2494,12 +2505,15 @@ capabilities the epic serves. The work-log row the runner posts carries the same
 `id` as `changeEventId`.
 The `WorkDto` also carries `shaping`, null on every dispatch that is not for
 shaping a draft ambition, and on an older board's answer. It holds `dreams`, the
-dreams `GET /issues/{key}/dreams` lists, each with `id`, `body` and `source`, and
-`files`, every `/api/attachments/{id}` and `/api/images/{id}` link in the
-description, once each, with `id`, `fileName`, `contentType`, `size` and `deleted`
-- true, with the rest null, for a file that is no longer stored. It is read when
-the answer is built and nothing is stored for it. With nothing given it is
-present with two empty lists.
+dreams `GET /issues/{key}/dreams` lists, each with `id`, `body` and `source`. It
+is read when the answer is built and nothing is stored for it. With no dream
+recorded it is present with an empty list.
+The `WorkDto` also carries `files`: every `/api/attachments/{id}` and
+`/api/images/{id}` link in the issue's description and Specification, once each,
+in the order the links first appear, with `id`, `fileName`, `contentType`, `size`
+and `deleted` - true, with the rest null, for a file that is no longer stored. It
+is null, not an empty list, where they link none, and on a hop, and on an older
+board's answer. `GET /work/queue` returns `QueueEntryDto`, which does not carry it.
 The `WorkDto` also carries `knownFailures`: the issue's project's active
 [known failures](#projects), newest confirmed first and at most 25, as
 `KnownFailureDto`. It is null, not an empty list, where the project has none, and
@@ -2745,9 +2759,10 @@ beside the row's own `DefaultPrompt`, `Model`, `LocalModel` (the Ollama id a mov
 (millions of tokens), `BriefLimit` (characters), `QuietLimitSeconds` (seconds a
 claim may go without a word; null inherits the server's quiet lapse) and
 `MaxRunSeconds` (seconds a session may run before it is cut off; null means no
-limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a row a session runs on to answer one question; the match never returns it, and a row is never also a check, a row that works out changes or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
-`WorksOutChanges` (a row a session runs on to work out what a change to an ambition does to its epics in flight; the match never returns it, and a row is never also a check, a row that answers questions or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
-`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, Specification and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
+limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a row a session runs on to answer one question; the match never returns it, and a row is never also a check, a row that works out changes or a row that shapes an ambition or a row that designs - a `POST` or `PATCH` that would make it more than one is a `400`),
+`WorksOutChanges` (a row a session runs on to work out what a change to an ambition does to its epics in flight; the match never returns it, and a row is never also a check, a row that answers questions or a row that shapes an ambition or a row that designs - a `POST` or `PATCH` that would make it more than one is a `400`),
+`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, Specification and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes or a row that designs - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
+`Designs` (a row a session runs on to design a ticket before it is broken down - flows, pictures and a direction written into its Specification; the match never returns it, and a row is never also a check, a row that answers questions, a row that works out changes or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
 `Source` - `"board"` or `"project"`, by whether `ProjectId` names one - and
 `UnreachableReason`.
 `UnreachableReason` is read-only and null wherever the dispatcher could pick
@@ -2884,7 +2899,7 @@ and the new task is filed from the newest entry with no open task of its own.
 | POST | `/playbook-proposals/reject-all` | **person, at the browser** | Marks every row named in `{ proposalIds }` rejected, naming an issue's events; `409` naming the reload where that set is not exactly what is pending |
 | POST | `/playbook-proposals/approve-all` | **person, at the browser** | Applies every row named in `{ proposalIds }` in one transaction; `409` naming the reload, the out-of-date change, or the live-board refusal, applying nothing |
 
-A session that found a playbook's prompt, model, effort or shape wrong can propose a fix without being handed the write a key is refused on `/playbooks` - the body is `{ reason, issueKey?, changes: [{ playbookId, ...PATCH's fields }] }`, each change naming a playbook and at least one field `PATCH /playbooks/{id}` takes - and the change sits for a person to decide on the Playbooks page, not anything live. Each `PlaybookProposalChangeDto` carries `before` and `after` as full `PlaybookDto`s, `changedFields` (the fixed vocabulary `fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit, deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, projectId` - `quietLimitSeconds` and `maxRunSeconds` are not in it), and `outOfDate`/`outOfDateReason` for whether the playbook has since been edited or deleted. `POST` 400s a blank reason, an empty `changes` list, a change naming no field, the same sentences `PATCH /playbooks/{id}` gives against the live board, and a change naming a project that reads its playbooks from its own repository rather than from rows here at all; a playbook already named by a pending proposal refuses a second, naming it - one pending change per row at a time. An `issueKey` naming no issue is `404`. A named issue gets a `playbook_proposed` event.
+A session that found a playbook's prompt, model, effort or shape wrong can propose a fix without being handed the write a key is refused on `/playbooks` - the body is `{ reason, issueKey?, changes: [{ playbookId, ...PATCH's fields }] }`, each change naming a playbook and at least one field `PATCH /playbooks/{id}` takes - and the change sits for a person to decide on the Playbooks page, not anything live. Each `PlaybookProposalChangeDto` carries `before` and `after` as full `PlaybookDto`s, `changedFields` (the fixed vocabulary `fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit, deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs, projectId` - `quietLimitSeconds` and `maxRunSeconds` are not in it), and `outOfDate`/`outOfDateReason` for whether the playbook has since been edited or deleted. `POST` 400s a blank reason, an empty `changes` list, a change naming no field, the same sentences `PATCH /playbooks/{id}` gives against the live board, and a change naming a project that reads its playbooks from its own repository rather than from rows here at all; a playbook already named by a pending proposal refuses a second, naming it - one pending change per row at a time. An `issueKey` naming no issue is `404`. A named issue gets a `playbook_proposed` event.
 
 ### Runners and settings
 
@@ -3757,6 +3772,7 @@ PUT    /issues/{key}/expedite
 PUT    /issues/{key}/pre-approval
 PUT    /issues/{key}/express
 PUT    /issues/{key}/local-model
+PUT    /issues/{key}/design
 PUT    /issues/{key}/title-level
 PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold

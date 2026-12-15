@@ -86,7 +86,8 @@ public class PlaybooksController(HatchContext db, TimeProvider time, ICallerIden
         var answersQuestions = request.AnswersQuestions ?? false;
         var worksOutChanges = request.WorksOutChanges ?? false;
         var shapesAmbition = request.ShapesAmbition ?? false;
-        if (PlaybookPatches.MoreThanOneKind(isCheck, answersQuestions, worksOutChanges, shapesAmbition))
+        var designs = request.Designs ?? false;
+        if (PlaybookPatches.MoreThanOneKind(isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs))
             return BadRequest(PlaybookPatches.OneKindRefusal);
 
         var prompt = request.Prompt?.Trim() ?? "";
@@ -159,6 +160,7 @@ public class PlaybooksController(HatchContext db, TimeProvider time, ICallerIden
             AnswersQuestions = request.AnswersQuestions ?? false,
             WorksOutChanges = request.WorksOutChanges ?? false,
             ShapesAmbition = shapesAmbition,
+            Designs = designs,
             ProjectId = projectId,
             CreatedAt = now,
             UpdatedAt = now,
@@ -201,6 +203,7 @@ public class PlaybooksController(HatchContext db, TimeProvider time, ICallerIden
         playbook.AnswersQuestions = next.AnswersQuestions;
         playbook.WorksOutChanges = next.WorksOutChanges;
         playbook.ShapesAmbition = next.ShapesAmbition;
+        playbook.Designs = next.Designs;
         playbook.ProjectId = next.ProjectId;
         playbook.UpdatedAt = time.GetUtcNow();
 
@@ -244,7 +247,7 @@ public class PlaybooksController(HatchContext db, TimeProvider time, ICallerIden
         var unreachableReason = statuses is not null
             ? Columns.UnreachableReason(
                 statuses, p.FromStatusId, p.ToStatusId, p.IsCheck,
-                p.Types, p.AnswersQuestions, p.WorksOutChanges, p.ShapesAmbition)
+                p.Types, p.AnswersQuestions, p.WorksOutChanges, p.ShapesAmbition, p.Designs)
             : null;
         return From(
             p.Id, PlaybookState.Of(p), p.FromStatus?.Name ?? "", p.ToStatus?.Name ?? "", p.UpdatedAt,
@@ -285,5 +288,6 @@ public class PlaybooksController(HatchContext db, TimeProvider time, ICallerIden
         state.LocalModel,
         state.AnswersQuestions,
         state.WorksOutChanges,
-        state.ShapesAmbition);
+        state.ShapesAmbition,
+        state.Designs);
 }

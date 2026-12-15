@@ -1475,6 +1475,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<bool>("Design")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("DesignedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2266,6 +2272,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<string>("DeniedTools")
                         .HasColumnType("jsonb");
+
+                    b.Property<bool>("Designs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Effort")
                         .IsRequired()

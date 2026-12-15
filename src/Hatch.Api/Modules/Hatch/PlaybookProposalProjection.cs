@@ -72,7 +72,7 @@ internal static class PlaybookProposalProjection
             beforeDto.Model, beforeDto.Effort, beforeDto.Budget, beforeDto.BriefLimit, beforeDto.QuietLimitSeconds,
             EfHatchPlaybook.WriteDeniedTools(beforeDto.DeniedTools), beforeDto.IsCheck, beforeDto.ProjectId,
             beforeDto.MaxRunSeconds, beforeDto.LocalModel, AnswersQuestions: beforeDto.AnswersQuestions,
-            WorksOutChanges: beforeDto.WorksOutChanges, ShapesAmbition: beforeDto.ShapesAmbition);
+            WorksOutChanges: beforeDto.WorksOutChanges, ShapesAmbition: beforeDto.ShapesAmbition, Designs: beforeDto.Designs);
 
         var after = PlaybookPatches.Apply(before, patch);
 
@@ -88,7 +88,7 @@ internal static class PlaybookProposalProjection
         var (afterProjectKey, afterProjectName) = ProjectOf(p.After.ProjectId, p.BeforeDto, projects);
         var afterUnreachableReason = Columns.UnreachableReason(
             statuses, p.After.FromStatusId, p.After.ToStatusId, p.After.IsCheck,
-            p.After.Types, p.After.AnswersQuestions, p.After.WorksOutChanges, p.After.ShapesAmbition);
+            p.After.Types, p.After.AnswersQuestions, p.After.WorksOutChanges, p.After.ShapesAmbition, p.After.Designs);
 
         var after = PlaybooksController.From(
             p.BeforeDto.Id, p.After, afterFromName, afterToName, p.BeforeDto.UpdatedAt, afterProjectKey, afterProjectName,
@@ -144,6 +144,7 @@ internal static class PlaybookProposalProjection
         if (before.AnswersQuestions != after.AnswersQuestions) fields.Add("answersQuestions");
         if (before.WorksOutChanges != after.WorksOutChanges) fields.Add("worksOutChanges");
         if (before.ShapesAmbition != after.ShapesAmbition) fields.Add("shapesAmbition");
+        if (before.Designs != after.Designs) fields.Add("designs");
         if (before.ProjectId != after.ProjectId) fields.Add("projectId");
         return fields;
     }

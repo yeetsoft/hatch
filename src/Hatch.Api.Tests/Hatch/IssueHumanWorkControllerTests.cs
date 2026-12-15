@@ -308,7 +308,7 @@ public class IssueHumanWorkControllerTests
 
     // ---- Filing with it ----
 
-    private const string CombinedCreateRefusal = "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's";
+    private const string CombinedCreateRefusal = "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's";
 
     private static IssueCreateRequest Filing(int projectId, string? humanWork, string? priority = null) =>
         new(projectId, "task", "a thing", null, null, null, null, Priority: priority, HumanWork: humanWork);

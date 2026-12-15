@@ -29,6 +29,7 @@ const BASE: Playbook = {
   answersQuestions: false,
   worksOutChanges: false,
   shapesAmbition: false,
+  designs: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -176,9 +177,27 @@ describe('PlaybookEditDialog flag boxes', () => {
     }
   });
 
-  it('opens a plain row and a new playbook with all four boxes unticked and enabled', () => {
+  it('opens a designs row with the other four disabled and unticked', () => {
+    const html = render({ ...BASE, designs: true });
+    expect(checkbox(html, 'Designs')).toContain('checked');
+    expect(checkbox(html, 'Designs')).not.toContain('disabled');
+    for (const label of ['Is check', 'Answers questions', 'Works out changes', 'Shapes an ambition']) {
+      expect(checkbox(html, label)).toContain('disabled');
+      expect(checkbox(html, label)).not.toContain('checked');
+    }
+  });
+
+  it('disables Designs on a row that is any of the other four', () => {
+    for (const flags of [{ isCheck: true }, { answersQuestions: true }, { worksOutChanges: true }, { shapesAmbition: true }]) {
+      const html = render({ ...BASE, ...flags });
+      expect(checkbox(html, 'Designs')).toContain('disabled');
+      expect(checkbox(html, 'Designs')).not.toContain('checked');
+    }
+  });
+
+  it('opens a plain row and a new playbook with all five boxes unticked and enabled', () => {
     for (const html of [render(BASE), render(null)]) {
-      for (const label of ['Is check', 'Answers questions', 'Works out changes', 'Shapes an ambition']) {
+      for (const label of ['Is check', 'Answers questions', 'Works out changes', 'Shapes an ambition', 'Designs']) {
         expect(checkbox(html, label)).not.toContain('checked');
         expect(checkbox(html, label)).not.toContain('disabled');
       }
@@ -187,19 +206,25 @@ describe('PlaybookEditDialog flag boxes', () => {
 
   it('says what the Answers questions box is for', () => {
     expect(render(null)).toContain(
-      'The row a session runs on to answer one question asked under an ambition. It edits nothing. A row is this, a check, a row that works out changes or a row that shapes an ambition - never more than one.',
+      'The row a session runs on to answer one question asked under an ambition. It edits nothing. A row is this, a check, a row that works out changes, a row that shapes an ambition or a row that designs - never more than one.',
     );
   });
 
   it('says what the Works out changes box is for', () => {
     expect(render(null)).toContain(
-      'The row a session runs on to work out what a change to an ambition does to its epics in flight. It edits nothing. A row is this, a check, a row that answers questions or a row that shapes an ambition - never more than one.',
+      'The row a session runs on to work out what a change to an ambition does to its epics in flight. It edits nothing. A row is this, a check, a row that answers questions, a row that shapes an ambition or a row that designs - never more than one.',
     );
   });
 
   it('says what the Shapes an ambition box is for', () => {
     expect(render(null)).toContain(
-      'The row a session runs on to shape a draft ambition: its title, its description and its capabilities. It edits nothing in the tree. A row is this, a check, a row that answers questions or a row that works out changes - never more than one.',
+      'The row a session runs on to shape a draft ambition: its title, its description and its capabilities. It edits nothing in the tree. A row is this, a check, a row that answers questions, a row that works out changes or a row that designs - never more than one.',
+    );
+  });
+
+  it('says what the Designs box is for', () => {
+    expect(render(null)).toContain(
+      'The row a session runs on to design a ticket before it is broken down: the flows, the pictures and the direction, written into its Specification. A row is this, a check, a row that answers questions, a row that works out changes or a row that shapes an ambition - never more than one.',
     );
   });
 });

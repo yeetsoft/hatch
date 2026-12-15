@@ -2295,6 +2295,100 @@ public class DispatchTests
         Assert.Equal(2, Dispatch.MatchWeave([flagged, ShapesAmbitionRow(2, "epic", shapesAmbition: false, fromSort: 20)], 1)!.Id);
     }
 
+    // ---- A row that designs is never matched by the ordinary matches ----
+
+    private static EfHatchPlaybook DesignsRow(int id, string types, bool designs, int fromSort = 30, int? toSort = null, int? projectId = null, string shape = EfHatchPlaybook.AnyShape) => new()
+    {
+        Id = id,
+        FromStatusId = fromSort,
+        FromStatus = new EfHatchStatus { Name = $"c{fromSort}", SortOrder = fromSort },
+        ToStatusId = toSort ?? fromSort,
+        ProjectId = projectId,
+        Types = types,
+        Shape = shape,
+        Prompt = "do the thing",
+        Model = "sonnet",
+        Effort = "high",
+        Designs = designs,
+        CreatedAt = Now,
+        UpdatedAt = Now,
+    };
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("story")]
+    public void Match_SkipsADesigningRow_WhateverItsTypesSay(string types)
+    {
+        var rows = new List<EfHatchPlaybook> { DesignsRow(1, types, designs: true, fromSort: 30, toSort: 40) };
+
+        Assert.Null(Dispatch.Match(rows, 30, 40, "story", isParent: false, projectId: 1));
+        rows.Add(DesignsRow(2, "story", designs: false, fromSort: 30, toSort: 40));
+        Assert.Equal(2, Dispatch.Match(rows, 30, 40, "story", isParent: false, projectId: 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("reflection")]
+    [InlineData("")]
+    public void MatchReflection_SkipsADesigningRow(string types)
+    {
+        var flagged = DesignsRow(1, types, designs: true);
+
+        Assert.Null(Dispatch.MatchReflection([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchReflection([flagged, DesignsRow(2, "reflection", designs: false)], 1)!.Id);
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("")]
+    public void MatchWeave_SkipsADesigningRow(string types)
+    {
+        // Leftmost column, so only the flag keeps it from being picked.
+        var flagged = DesignsRow(1, types, designs: true, fromSort: 10);
+
+        Assert.Null(Dispatch.MatchWeave([flagged], 1));
+        Assert.Equal(2, Dispatch.MatchWeave([flagged, DesignsRow(2, "epic", designs: false, fromSort: 20)], 1)!.Id);
+    }
+
+    // ---- A ticket marked for design is matched to the row that designs it ----
+
+    [Theory]
+    [InlineData("ambition")]
+    [InlineData("epic")]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    public void MatchDesigning_CoversEveryType_WithItsTypesLeftEmpty(string type)
+    {
+        var rows = new List<EfHatchPlaybook> { DesignsRow(1, "", designs: true, fromSort: 30, toSort: 40) };
+
+        Assert.Equal(1, Dispatch.MatchDesigning(rows, 30, 40, type, isParent: false, projectId: 1)!.Id);
+    }
+
+    [Fact]
+    public void MatchDesigning_ReturnsNothing_OnAnotherEdgeOrForAnUnflaggedRow()
+    {
+        var flagged = DesignsRow(1, "", designs: true, fromSort: 30, toSort: 40);
+        var plain = DesignsRow(2, "", designs: false, fromSort: 30, toSort: 40);
+
+        Assert.Null(Dispatch.MatchDesigning([flagged], 20, 40, "story", isParent: false, projectId: 1));
+        Assert.Null(Dispatch.MatchDesigning([flagged], 30, 50, "story", isParent: false, projectId: 1));
+        Assert.Null(Dispatch.MatchDesigning([plain], 30, 40, "story", isParent: false, projectId: 1));
+    }
+
+    [Fact]
+    public void MatchDesigning_RanksTheProjectsRowFirst_ThenSpecificity_ThenTheOlderRow()
+    {
+        var board = DesignsRow(1, "", designs: true, fromSort: 30, toSort: 40);
+        var project = DesignsRow(5, "", designs: true, fromSort: 30, toSort: 40, projectId: 1);
+        var other = DesignsRow(3, "", designs: true, fromSort: 30, toSort: 40, projectId: 2);
+        var specific = DesignsRow(4, "story", designs: true, fromSort: 30, toSort: 40);
+        var later = DesignsRow(6, "", designs: true, fromSort: 30, toSort: 40);
+
+        Assert.Equal(5, Dispatch.MatchDesigning([board, project, other], 30, 40, "story", isParent: false, projectId: 1)!.Id);
+        Assert.Equal(4, Dispatch.MatchDesigning([board, specific], 30, 40, "story", isParent: false, projectId: 1)!.Id);
+        Assert.Equal(1, Dispatch.MatchDesigning([later, board], 30, 40, "story", isParent: false, projectId: 1)!.Id);
+    }
+
     // ---- StalledFold: SL-418's one shared held/stall rule ----
 
     [Fact]

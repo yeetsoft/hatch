@@ -266,7 +266,7 @@ public class IssueLocalModelControllerTests
 
         var obj = Assert.IsType<ObjectResult>(refusal.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
-        Assert.Equal("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's", obj.Value);
+        Assert.Equal("choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's", obj.Value);
         Assert.Empty(h.Db.Issues);
     }
 
