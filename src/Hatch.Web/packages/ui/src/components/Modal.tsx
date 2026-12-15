@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { panelTakesFocus } from './modalFocus';
 import { modalViewport } from './modalViewport';
 import './Modal.css';
@@ -27,6 +27,11 @@ export interface ModalProps {
   /** `console` paints the panel on `--console` with `--on-console` ink, for a dialog whose content is drawn for
       that ground. Left off, the card it has always been. */
   tone?: ModalTone;
+  /** A header band drawn under the title inside the head's own ground, bleeding to the panel's edges. Given one,
+      the head and the band are wrapped together and `bandStyle` paints the wrapper (a caller sets `--mark-color`
+      and `--mark-ink` on it). Left off, the head is the plain one it has always been. */
+  band?: ReactNode;
+  bandStyle?: CSSProperties;
 }
 
 /**
@@ -95,7 +100,7 @@ export interface ModalProps {
  * finds `wasOpenRef` already set. A server render has no `document` and no effect,
  * so it records nothing.
  */
-export function Modal({ open, onClose, title, children, footer, width = 'default', tone = 'card' }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, width = 'default', tone = 'card', band, bandStyle }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -175,6 +180,15 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
 
   const framed = Boolean(footer);
 
+  const head = (
+    <div className="hatch-modal__head">
+      <h3 id={titleId}>{title}</h3>
+      <button type="button" className="hatch-modal__close" onClick={onClose} aria-label="Close">
+        ✕
+      </button>
+    </div>
+  );
+
   return (
     <div
       ref={overlayRef}
@@ -191,12 +205,14 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
         tabIndex={-1}
         className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}`}
       >
-        <div className="hatch-modal__head">
-          <h3 id={titleId}>{title}</h3>
-          <button type="button" className="hatch-modal__close" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+        {band ? (
+          <div className="hatch-modal__band" style={bandStyle}>
+            {head}
+            <div className="hatch-modal__band-body">{band}</div>
+          </div>
+        ) : (
+          head
+        )}
         {framed ? (
           <>
             <div className="hatch-modal__body">{children}</div>

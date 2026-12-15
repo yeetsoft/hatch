@@ -38,11 +38,16 @@ while it is the full board; it brings back the usual side-by-side columns. The
 choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
 and stacked is the default. Off the phone the board is always the full one.
 
+On a phone the top bar stays at the top of the screen as a page scrolls, so
+New issue, the projects in scope and what is waiting on you are always one
+press away. The one exception is the board in the installed app, whose page
+does not scroll: its columns do, under the bar.
+
 On a phone the board opens on what is waiting on you, with the columns stacked
 one under another instead of side by side. A **Full board** toggle, remembered
-per browser, brings the columns back side by side. The plus in the top bar opens
-New issue, on every page. The dialog opens with no field focused on a touch
-screen, so the keyboard stays down until you tap a field.
+per browser, brings the columns back side by side. The plus in the top bar
+opens New issue, on every page; the dialog opens with no field focused on a
+touch screen, so the keyboard stays down until you tap a field.
 
 The health strip above the board is one row of five numbers on a phone: moved,
 in flight, oldest, waiting and runners, each with a short line under it and no

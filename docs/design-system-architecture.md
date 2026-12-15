@@ -284,6 +284,22 @@ browser chrome to collapse and no on-screen-keyboard editor on that page, the
 two reasons the document scroller was chosen, so it pins the shell back to
 `100dvh` (`.hatch-board-page--pinned`) and its columns scroll inside it.
 
+The top bar is stuck while the document scrolls: `position: sticky` at the top
+of `.hatch-app`, in a phone block of
+[`App.css`](../src/Hatch.Web/apps/hatch/src/App.css), and not a shell pinned to
+the screen's height on every page. A pinned shell would take the document away
+as the scroller, which is the thing the paragraph above chose it for: the
+issue page's editor would sit under the keyboard, and a browser's own bar
+would stop folding away. The rule is that app's own and reaches only its direct
+child bar, so `TopBar.css`, which the auth app and Peck share, does not change.
+The pinned board is the exception, left alone by a `:not(:has())` test, as its
+bar is already fixed above the scrolling columns. Whatever else sticks takes
+the bar's `48px` as its offset (a stacked column head, the remand cloud), the
+root's `scroll-padding-top` keeps a link to a place in a page and focus
+scrolling below it, and a panel opened from the bar is capped to the room
+under it. `48px` is written out because `--topbar-h` is scoped to the bar and a
+sibling cannot read it.
+
 A dialog's sheet follows the visual viewport while the keyboard is up: `dvh`
 does not shrink for a keyboard, so `Modal` reads `visualViewport` and sets
 `--hatch-modal-top`, `--hatch-modal-bottom` and `--hatch-modal-height` on its

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NewIssueDialog, OnePrField, omitDefault } from './NewIssueDialog';
 import { REMEMBERED_PROJECT_STORAGE_KEY } from '../lib/defaultProject';
+import { PROBABLE_KEY_HINT } from '../lib/newIssueHeader';
 import { parentHint } from '../lib/parents';
 import { IssueConfirmationsContext, type IssueConfirmations } from '../lib/useIssueConfirmations';
 import type { AssigneeDirectory, Project } from '../types';
@@ -189,6 +190,9 @@ const OTHER: Project = {
 
 const noop = () => undefined;
 
+/** The footer's key preview span alone - the dialog's title now names the project too. */
+const keyPreview = (html: string) => /<span class="hatch-key-preview"[^>]*>[^<]*<\/span>/.exec(html)![0];
+
 describe('NewIssueDialog', () => {
   const open = () =>
     renderToStaticMarkup(
@@ -238,7 +242,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('AER-…');
+    expect(keyPreview(html)).toContain('AER-1<');
     const fileIt = /<button[^>]*>File it<\/button>/.exec(html)![0];
     expect(fileIt).not.toContain('disabled=""');
   });
@@ -258,7 +262,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('AER-…');
+    expect(keyPreview(html)).toContain('AER-1<');
   });
 
   it('falls back to the first project with neither a filter nor a memory', () => {
@@ -276,7 +280,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('HATCH-…');
+    expect(keyPreview(html)).toContain('HATCH-1<');
   });
 
   it('opens on the first offered project when the filter and the memory name projects not offered', () => {
@@ -297,7 +301,8 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('AER-…');
+    expect(keyPreview(html)).toContain('AER-1<');
+    expect(keyPreview(html)).not.toContain('HATCH');
     expect(html).not.toContain('HATCH');
   });
 
@@ -317,7 +322,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('ZED-…');
+    expect(keyPreview(html)).toContain('ZED-1<');
   });
 
   it('opens on Epic, and draws the Parent field an epic takes', () => {
@@ -525,10 +530,11 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Priority, Pre-approval, Title, Parent, Description, Ready, Due', () => {
+  it('runs Type, Title, Description, Parent, Ready to start, Due, Priority, Pre-approval', () => {
     const html = opened();
 
-    const at = ['Type', 'Priority', 'Pre-approval', 'Title', 'Parent', 'Description', 'Ready', 'Due'].map((text) =>
+    const at = ['Type', 'Title', 'Description', 'Parent', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
+
       html.indexOf(label(text)),
     );
 
@@ -536,16 +542,25 @@ describe('NewIssueDialog field order', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
-  it('puts Priority and Pre-approval in one paired row, ahead of Title', () => {
+  it('labels the two dates by what they do', () => {
+    const html = opened();
+
+    expect(html).toContain(label('Ready to start'));
+    expect(html).toContain(label('Due'));
+    expect(html).toContain('The card is folded off the board until this day.');
+  });
+
+  it('puts Priority and Pre-approval in one paired row, after Due and before the end', () => {
     const html = opened();
 
     const pair = html.indexOf('hatch-field-pair"');
-    const between = html.slice(pair, html.indexOf(label('Title')));
+    const after = html.slice(pair);
 
-    expect(pair).toBeGreaterThan(html.indexOf(label('Type')));
+    expect(pair).toBeGreaterThan(html.indexOf(label('Due')));
     expect(pair).toBeLessThan(html.indexOf(label('Priority')));
-    expect(between).toContain(label('Priority'));
-    expect(between).toContain(label('Pre-approval'));
+    expect(after).toContain(label('Priority'));
+    expect(after).toContain(label('Pre-approval'));
+    expect(after.indexOf(label('Priority'))).toBeLessThan(after.indexOf(label('Pre-approval')));
   });
 
   it('gains no new labelled row for the title-level pill', () => {
@@ -558,11 +573,92 @@ describe('NewIssueDialog field order', () => {
     const html = opened();
 
     const row = html.indexOf('hatch-newissue-title-row');
-    const between = html.slice(row, html.indexOf(label('Parent')));
+    const between = html.slice(row, html.indexOf(label('Description')));
 
     expect(row).toBeGreaterThan(0);
     expect(between).toContain(label('Title'));
     expect(between).toContain('hatch-titlelevel-pill-press');
+  });
+});
+
+const label = (text: string) => `hatch-field__label">${text}<`;
+
+describe('NewIssueDialog header band', () => {
+  const COLOURED: Project = { ...OTHER, color: '#1f6feb', lastIssueNumber: 12 };
+
+  const render = (projects: Project[], defaultProjectKey = '') => {
+    stubStorage();
+    return renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects,
+        candidates: [],
+        defaultProjectKey,
+        directory: directory(),
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+  };
+
+  /** The band's slice of the markup: from its wrapper to the dialog's own body. */
+  const bandOf = (html: string) => {
+    const from = html.indexOf('hatch-modal__band"');
+    return html.slice(from, html.indexOf('hatch-form', from));
+  };
+
+  /** The band wrapper's own opening tag, where the project's colour is set. */
+  const bandTag = (html: string) => /<div class="hatch-modal__band"[^>]*>/.exec(html)![0];
+
+  it('titles the dialog by type and project, and previews the probable next key', () => {
+    const html = render([PROJECT, COLOURED], 'AER');
+
+    expect(html).toContain('<h3');
+    expect(html).toContain('New epic in AER Aerie');
+    expect(keyPreview(html)).toContain('AER-13<');
+    expect(keyPreview(html)).toContain(`title="${PROBABLE_KEY_HINT}"`);
+  });
+
+  it('follows the chosen project in the title and the key preview', () => {
+    const a = render([PROJECT, COLOURED], 'AER');
+    const b = render([PROJECT, COLOURED], 'HATCH');
+
+    expect(a).toContain('New epic in AER Aerie');
+    expect(b).toContain('New epic in HATCH Hatch');
+    expect(keyPreview(b)).toContain('HATCH-1<');
+  });
+
+  it('paints the band with the project colour, and File it with it', () => {
+    const html = render([PROJECT, COLOURED], 'AER');
+
+    expect(bandTag(html)).toContain('--mark-color:#1f6feb');
+    expect(bandTag(html)).toContain('--mark-ink:');
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File it/.test(html)).toBe(true);
+  });
+
+  it('leaves a project with no colour to the muted ground, and File it to primary', () => {
+    const html = render([PROJECT, COLOURED], 'HATCH');
+
+    expect(bandTag(html)).not.toContain('--mark-color');
+    expect(/<button[^>]*hatch-newissue-file[^>]*>File it/.exec(html)![0]).not.toContain('--mark-color');
+  });
+
+  it('draws the band with one checked tile for a single project', () => {
+    const html = render([COLOURED]);
+    const band = bandOf(html);
+
+    expect(band).toContain('hatch-project-chooser__tile');
+    expect(band.match(/type="radio"/g)).toHaveLength(1);
+    expect(band.match(/checked=""/g)).toHaveLength(1);
+    expect(band).toContain(label('Type'));
+  });
+
+  it('draws no band when there are no projects, and titles the dialog plainly', () => {
+    const html = render([]);
+
+    expect(html).not.toContain('hatch-modal__band');
+    expect(html).toContain('New issue');
+    expect(html).toContain('No projects yet.');
   });
 });
 
