@@ -32,6 +32,18 @@ export function isPrintShortcut(e: KeyChord): boolean {
   return (e.key === 'p' || e.key === 'P') && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
 }
 
+/**
+ * Which press of the New issue dialog this keystroke is: Enter with Meta or
+ * Ctrl held and no Alt is **File it**, and with Shift as well it is **File and
+ * open**. Anything else is neither.
+ *
+ * Either of Meta and Ctrl is accepted on every platform, as for Undo.
+ */
+export function fileChord(e: KeyChord): 'file' | 'open' | null {
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.altKey) return null;
+  return e.shiftKey ? 'open' : 'file';
+}
+
 /** Whether the platform the browser reports is a Mac (or an iPhone or iPad). */
 export function isMacPlatform(platform: string): boolean {
   return /mac|iphone|ipad/i.test(platform);
