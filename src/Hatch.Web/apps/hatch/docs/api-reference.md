@@ -995,7 +995,7 @@ an `IssueCardDto` carries it, not just this one.
 |---|---|---|
 | GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
-| POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key that sends it is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
+| POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
 | POST | `/issues/bulk` | One edit applied to many issues by key; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
@@ -1111,8 +1111,8 @@ request URL. A column change that would overflow the WIP section 409s with a
 and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program
-that names `priority`, `preApproval`, `localModel`, `titleLevel` or `humanWork`, even as `normal`, `none`, `tidy` or `inherit`, is 403'd
-before the project is looked up or a number is minted. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
+that names `priority`, `preApproval`, `localModel` or `titleLevel`, even as `normal`, `none` or `tidy`, is 403'd
+before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human`: a key may mark what it files as a person's, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
 `preapproved` must be an owner or approver of the project, and one who names
 `express` must be allowed to move work into the board's send-back column - the
 two questions `PUT /issues/{key}/pre-approval` asks - and a refusal files
@@ -1138,7 +1138,7 @@ not mint an issue number - try again".
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
-| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues` |
+| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
@@ -1322,9 +1322,9 @@ ancestor - including the issue itself - whose own value is not `inherit`;
 `agent` with nothing set. Unlike `localModel`'s walk, an explicit `agent`
 stops it the same as an explicit `human` does, so a descendant can opt back
 out from under a human ancestor. An unknown value 400s, naming the three. `POST /issues` takes
-the same three names as `humanWork`, born with the issue and with no event; there a key is
-403'd with the same sentence when `humanWork` is the only level it names (the combined
-create sentence when it names another too), and an unknown name 400s with the same words. A
+the same three names as `humanWork`, born with the issue and with no event; there a key may send `human`
+and nothing else: any other name is 403'd with the same sentence when `humanWork` is the only level it
+names (the combined create sentence when it names another too), and an unknown name from a person 400s with the same words. A
 human issue - its own or the nearest ancestor's - is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with "human work - a
 person does this one, and no runner picks it up", or "human work from
@@ -3801,6 +3801,8 @@ reads `404` for a todo, and which the action then refuses with `403 key_not_acce
 would miss all three; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
+
+One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` only, so a breakdown can file a story a person must do. Any other name from a key is refused. No route changes its attribute.
 
 ## Refusals
 

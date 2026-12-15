@@ -2304,8 +2304,9 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// <param name="HumanWork">
 /// Who works the issue - <c>human</c>, <c>agent</c> or <c>inherit</c>, the
 /// names <c>PUT .../human-work</c> takes (<see cref="HumanWorkValues"/>). Absent
-/// (or null) is <c>inherit</c>. A person's call: a key that names it, even as
-/// <c>inherit</c>, is refused before anything else is read. Born in the one
+/// (or null) is <c>inherit</c>. A key may send <c>human</c> and nothing else, so a
+/// breakdown can file a story only a person can do; any other name from a key is
+/// refused before anything else is read. Born in the one
 /// save, with no <c>human_work_changed</c> event.
 /// </param>
 public record IssueCreateRequest(
