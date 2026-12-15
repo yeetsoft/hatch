@@ -5268,6 +5268,24 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
+/* On a phone the two presses stack, full width: File it above File and open,
+   Cancel last, and the key preview above them all. */
+@media (max-width: 40rem) {
+  .hatch-newissue-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hatch-newissue-actions__buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hatch-newissue-actions__buttons > :first-child {
+    order: 1;
+  }
+}
+
 .hatch-key-preview {
   color: var(--muted);
   font-size: var(--t-label);
