@@ -2491,12 +2491,15 @@ capabilities the epic serves. The work-log row the runner posts carries the same
 `id` as `changeEventId`.
 The `WorkDto` also carries `shaping`, null on every dispatch that is not for
 shaping a draft ambition, and on an older board's answer. It holds `dreams`, the
-dreams `GET /issues/{key}/dreams` lists, each with `id`, `body` and `source`, and
-`files`, every `/api/attachments/{id}` and `/api/images/{id}` link in the
-description, once each, with `id`, `fileName`, `contentType`, `size` and `deleted`
-- true, with the rest null, for a file that is no longer stored. It is read when
-the answer is built and nothing is stored for it. With nothing given it is
-present with two empty lists.
+dreams `GET /issues/{key}/dreams` lists, each with `id`, `body` and `source`. It
+is read when the answer is built and nothing is stored for it. With no dream
+recorded it is present with an empty list.
+The `WorkDto` also carries `files`: every `/api/attachments/{id}` and
+`/api/images/{id}` link in the issue's description and Specification, once each,
+in the order the links first appear, with `id`, `fileName`, `contentType`, `size`
+and `deleted` - true, with the rest null, for a file that is no longer stored. It
+is null, not an empty list, where they link none, and on a hop, and on an older
+board's answer. `GET /work/queue` returns `QueueEntryDto`, which does not carry it.
 The `WorkDto` also carries `knownFailures`: the issue's project's active
 [known failures](#projects), newest confirmed first and at most 25, as
 `KnownFailureDto`. It is null, not an empty list, where the project has none, and

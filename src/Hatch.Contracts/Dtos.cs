@@ -4929,9 +4929,9 @@ public record DreamRemandResultDto(
 /// </param>
 /// <param name="Shaping">
 /// What the person gave a draft ambition that a shaping dispatch is for: the dreams
-/// recorded on it and the files its description links. Null on every other
-/// dispatch, and on an older board's answer. Present with two empty lists where
-/// the dispatch is for shaping and nothing was given.
+/// recorded on it. Null on every other dispatch, and on an older board's answer.
+/// Present with an empty list where the dispatch is for shaping and no dream was
+/// recorded.
 /// </param>
 /// <param name="SinceBreakdown">
 /// The earlier text of the description, and of the Specification, where a person
@@ -4944,6 +4944,11 @@ public record DreamRemandResultDto(
 /// The issue's project's active known failures, newest confirmed first and at most
 /// 25: checks that fail on the trunk and are not the fault of a change. Null where
 /// the project has none, and on an older board's answer; never an empty list.
+/// </param>
+/// <param name="Files">
+/// The files the ticket's description and Specification link, each once, in the
+/// order the links first appear. Null where they link none, on a hop, and on an
+/// older board's answer; never an empty list.
 /// </param>
 public record WorkDto(
     IssueDto Issue,
@@ -4986,7 +4991,8 @@ public record WorkDto(
     WorkChangeDto? Changing = null,
     WorkShapingDto? Shaping = null,
     WorkSinceBreakdownDto? SinceBreakdown = null,
-    IReadOnlyList<KnownFailureDto>? KnownFailures = null);
+    IReadOnlyList<KnownFailureDto>? KnownFailures = null,
+    IReadOnlyList<WorkFileDto>? Files = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -5024,14 +5030,11 @@ public record WorkChangeDto(
 
 /// <summary>
 /// What a shaping dispatch was given: the dreams recorded on the draft, newest
-/// first, and the files its description links, in the order the links first
-/// appear. Read when the answer is built; nothing is stored for it.
+/// first. Read when the answer is built; nothing is stored for it. The files the
+/// draft links are on <see cref="WorkDto.Files"/>, as on every other dispatch.
 /// </summary>
 /// <param name="Dreams">The dreams <c>GET /api/issues/{key}/dreams</c> lists.</param>
-/// <param name="Files">Every <c>/api/attachments/{id}</c> and <c>/api/images/{id}</c> link in the description, once each.</param>
-public record WorkShapingDto(
-    IReadOnlyList<WorkDreamDto> Dreams,
-    IReadOnlyList<WorkFileDto> Files);
+public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
 
 /// <summary>
 /// What a person changed since the issue was last broken down: each text as it
@@ -5055,7 +5058,10 @@ public record WorkSinceBreakdownDto(string? DescriptionWas, string? Specificatio
 /// <param name="Source">Where it came from, or null.</param>
 public record WorkDreamDto(long Id, string Body, string? Source);
 
-/// <summary>One file a draft's description links.</summary>
+/// <summary>
+/// One file a ticket's description or Specification links, through
+/// <c>/api/attachments/{id}</c> or <c>/api/images/{id}</c>.
+/// </summary>
 /// <param name="Id">The file's id, which <c>hatch attachment get</c> takes.</param>
 /// <param name="FileName">The name it was stored under. Null where <paramref name="Deleted"/>.</param>
 /// <param name="ContentType">Its content type. Null where <paramref name="Deleted"/>.</param>
