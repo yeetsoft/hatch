@@ -7,6 +7,7 @@ import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
 import { NavAttention } from './components/NavAttention';
 import { NavBuild } from './components/NavBuild';
+import { NewIssueButton } from './components/NewIssueButton';
 import { NavLocalPerson } from './components/NavLocalPerson';
 import { NavSetupPrompt } from './components/NavSetupPrompt';
 import { NavUtilization } from './components/NavUtilization';
@@ -135,6 +136,9 @@ function AppShell() {
             }
             trailing={
               <>
+                {/* First, so it is where the eye lands on the right of every
+                    page: New issue, here and on `c`. */}
+                <NewIssueButton />
                 {/* What the bar says about this session rather than about the
                     board. Draws nothing until a runner of mine has reported a
                     reading - a fresh install, and anybody who has never run

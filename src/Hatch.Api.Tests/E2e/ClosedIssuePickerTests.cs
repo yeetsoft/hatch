@@ -168,7 +168,7 @@ public class ClosedIssuePickerTests(ITestOutputHelper output)
             // The same dialog, opened from the board.
             await harness.GoToAsync(deadline, "/?project=CLO");
             await harness.WaitForFirstColumnAsync(deadline);
-            await harness.ClickAsync(deadline, "button[aria-label=\"New issue\"]");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, Panel);
             await harness.ClickAsync(deadline, DialogParentButton);
             await deadline.BoundAsync("typing title words", () => page.Locator(PickerSearch).FillAsync(TitleWords));

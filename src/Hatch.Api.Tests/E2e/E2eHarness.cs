@@ -36,6 +36,8 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>The bar's controls, named by <see cref="BarMeasurement.Controls"/> and in bar order: <c>TopBar.tsx</c>, <c>UtilizationBattery.tsx</c>, <c>NavAttention.tsx</c>, and the gear <c>Menu</c> trigger.</summary>
     public const string BrandSelector = ".hatch-topbar__brand";
 
+    public const string NewIssueSelector = ".hatch-topbar-new";
+
     public const string BatterySelector = ".hatch-battery";
 
     public const string AttentionSelector = ".hatch-attention-control";
@@ -565,6 +567,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         (string Name, string Selector)[] controls =
         [
             ("brand", BrandSelector),
+            ("new", NewIssueSelector),
             ("battery", BatterySelector),
             ("attention", AttentionSelector),
             ("gear", GearSelector),
