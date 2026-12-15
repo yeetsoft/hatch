@@ -2109,7 +2109,11 @@ public class WorkController(
             !hopped && Columns.LeftOfImplementation(statuses, issue.StatusId)
                 ? await SinceBreakdown.ReadAsync(db, issue, ct)
                 : null,
-            await KnownFailuresAsync(issue, ct));
+            await KnownFailuresAsync(issue, ct),
+            // The files either text links, for every dispatch that spawns a session.
+            // Read from the entity's own texts: issueDto may hold the Specification
+            // under description. Not on a hop: no session is spawned for one.
+            !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null);
     }
 
     /// <summary>

@@ -233,58 +233,68 @@ public static class Detect
     public static DetectorResult PlaywrightBrowsers(string os, Func<string, string?> env)
     {
         const string id = "playwright-browsers";
-        if (os is not ("windows" or "macos" or "linux"))
-            throw new ArgumentOutOfRangeException(nameof(os), os, "expected windows, macos or linux");
-
-        var overridden = env("PLAYWRIGHT_BROWSERS_PATH");
-        string dir;
-        if (!string.IsNullOrWhiteSpace(overridden))
-        {
-            if (overridden.Trim() == "0")
-                return new DetectorResult(id, false, null,
-                    "`PLAYWRIGHT_BROWSERS_PATH=0` keeps browsers inside `node_modules`, where detection cannot look; declare them with `HATCH_HAS=playwright-browsers`");
-            dir = overridden;
-        }
-        else
-        {
-            string? root;
-            string name;
-            switch (os)
-            {
-                case "windows":
-                    name = "LOCALAPPDATA";
-                    root = env(name);
-                    dir = Path.Combine(root ?? "", "ms-playwright");
-                    break;
-                case "macos":
-                    name = "HOME";
-                    root = env(name);
-                    dir = Path.Combine(root ?? "", "Library", "Caches", "ms-playwright");
-                    break;
-                default:
-                    var xdg = env("XDG_CACHE_HOME");
-                    if (!string.IsNullOrWhiteSpace(xdg))
-                    {
-                        name = "XDG_CACHE_HOME";
-                        root = xdg;
-                        dir = Path.Combine(xdg, "ms-playwright");
-                    }
-                    else
-                    {
-                        name = "HOME";
-                        root = env(name);
-                        dir = Path.Combine(root ?? "", ".cache", "ms-playwright");
-                    }
-                    break;
-            }
-
-            if (string.IsNullOrWhiteSpace(root))
-                return new DetectorResult(id, false, null, $"`{name}` is not set, so there is no Playwright cache to look in");
-        }
+        var (dir, problem) = PlaywrightCache(os, env);
+        if (dir is null) return new DetectorResult(id, false, null, problem);
 
         return HoldsAnything(dir)
             ? new DetectorResult(id, true, null, null)
             : new DetectorResult(id, false, null, $"Playwright cache `{dir}` is missing or empty");
+    }
+
+    /// <summary>
+    /// The directory Playwright keeps its browsers in, by the one rule every
+    /// reader shares: <c>PLAYWRIGHT_BROWSERS_PATH</c> when it is set, else
+    /// <c>ms-playwright</c> under the platform's per-user cache. A null
+    /// directory comes with the reason there is none to look in.
+    /// </summary>
+    public static (string? Dir, string? Problem) PlaywrightCache(string os, Func<string, string?> env)
+    {
+        if (os is not ("windows" or "macos" or "linux"))
+            throw new ArgumentOutOfRangeException(nameof(os), os, "expected windows, macos or linux");
+
+        var overridden = env("PLAYWRIGHT_BROWSERS_PATH");
+        if (!string.IsNullOrWhiteSpace(overridden))
+        {
+            return overridden.Trim() == "0"
+                ? (null, "`PLAYWRIGHT_BROWSERS_PATH=0` keeps browsers inside `node_modules`, where detection cannot look; declare them with `HATCH_HAS=playwright-browsers`")
+                : (overridden, null);
+        }
+
+        string? root;
+        string name;
+        string dir;
+        switch (os)
+        {
+            case "windows":
+                name = "LOCALAPPDATA";
+                root = env(name);
+                dir = Path.Combine(root ?? "", "ms-playwright");
+                break;
+            case "macos":
+                name = "HOME";
+                root = env(name);
+                dir = Path.Combine(root ?? "", "Library", "Caches", "ms-playwright");
+                break;
+            default:
+                var xdg = env("XDG_CACHE_HOME");
+                if (!string.IsNullOrWhiteSpace(xdg))
+                {
+                    name = "XDG_CACHE_HOME";
+                    root = xdg;
+                    dir = Path.Combine(xdg, "ms-playwright");
+                }
+                else
+                {
+                    name = "HOME";
+                    root = env(name);
+                    dir = Path.Combine(root ?? "", ".cache", "ms-playwright");
+                }
+                break;
+        }
+
+        return string.IsNullOrWhiteSpace(root)
+            ? (null, $"`{name}` is not set, so there is no Playwright cache to look in")
+            : (dir, null);
     }
 
     /// <summary>
