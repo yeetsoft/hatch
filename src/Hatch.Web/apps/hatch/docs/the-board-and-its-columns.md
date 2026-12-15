@@ -364,6 +364,17 @@ and nothing while a dialog, the peek or the console is open, or while a card
 is being dragged. The dialog opens on *epic*; a
 type you pick and file carries to the next filing on the same page.
 
+The dialog's **Starts in** field sits between **Parent** and **Ready**. It
+draws the columns a new issue may be born in, in board order, with the leftmost
+pressed: a new issue starts there unless you press another, and a dialog you
+leave alone files exactly as it always has. A Deferred or Done column is not
+offered. A Protected column is shown but disabled, with the reason as its
+tooltip, unless you are an owner or approver of the chosen project; change the
+project and the blocked columns are checked again, and your pick stays where it
+is still allowed and falls back to the leftmost where it is not. Filing into a
+column whose WIP section is full is refused, and the dialog stays open and
+shows the server's own sentence. The steps wrap onto further rows on a phone.
+
 Press Escape on the board and the flow view's banding goes off, and the band
 button reads unpressed. Escape goes to the smaller thing first: with a dialog
 open (a card's peek, the work queue, New issue) the first Escape closes the
@@ -592,7 +603,8 @@ There are nine, and a column carries whichever of them it needs.
   instead of the leftmost one. Backlog ships with it ticked. Only a person may
   tick it, one column at a time: ticking it unticks the old one. A Deferred or
   Done column is refused. With none ticked, agent-filed issues are born
-  leftmost.
+  leftmost. A person who picks **Starts in** on the New issue dialog, or a
+  program that names a `statusId`, overrides it for that one filing.
 - **Code written here** — the column where code gets written. A dependency
   holds the move into it, a story's open tasks hold the move out of it, and
   **Parent pulls** reads the parent's position against it. No stock column is
