@@ -307,7 +307,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         defaultProjectKey={scope.keys[0] ?? ''}
         directory={directory}
         onClose={() => setFiling(false)}
-        onCreated={(created) => navigate(scopedPath(`/issues/${created.key}`, scope.keys))}
+        onCreated={(created, andOpen) => {
+          if (andOpen) navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+        }}
       />
     </ConsoleContext.Provider>
   );
