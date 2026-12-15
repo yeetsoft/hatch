@@ -2903,6 +2903,82 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task APassedOverRunner_DrivesAgainTheMomentTheRunnerElectedInItsPlaceStopsBeating_WithNoBeatOfItsOwn()
+    {
+        // A loop on a laptop that sleeps: it beats for a few minutes, is elected in place of the runner the
+        // watch passed over, then goes quiet. The passed-over runner is deep in one long increment, so its
+        // next beat is an hour off and only its claim keeps it live - and its train's ask, the read below,
+        // must hear that it drives again, not that nobody does.
+        var h = await NewAsync(runnerGoneAfterSeconds: 90);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var head = await h.SeedMergingHeadAsync();
+
+        async Task BeatBothAsync()
+        {
+            await h.BeatAsync("here:/one", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+            await h.BeatAsync("here:/two", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        }
+
+        await BeatBothAsync();
+        for (var minute = 1; minute <= 10; minute++)
+        {
+            h.Time.Advance(TimeSpan.FromMinutes(1));
+            await BeatBothAsync();
+        }
+
+        Assert.Equal("here:/one", (await h.Db.Projects.AsNoTracking().SingleAsync()).TrainStalledDriver);
+        Assert.Empty((await h.GetAsync("here:/one"))!.Drives!);
+        Assert.Equal(["AER"], (await h.GetAsync("here:/two"))!.Drives);
+
+        // here:/two sleeps. here:/one beats no more either, but a claim it holds keeps its row live.
+        h.Time.Advance(TimeSpan.FromSeconds(91));
+        await h.TouchRunnerAsync("here:/one");
+
+        Assert.Equal(["AER"], (await h.GetAsync("here:/one"))!.Drives);
+
+        // The read lifts nothing: the mark and the roster stand until a beat or a new head clears them.
+        var project = await h.Db.Projects.AsNoTracking().SingleAsync();
+        Assert.Equal("here:/one", project.TrainStalledDriver);
+        Assert.Equal(["here:/one"], RunnerTagColumn.Read(project.TrainStalledDrivers));
+        Assert.DoesNotContain(
+            await h.EventsAsync(IssueKey.Format("AER", head.Number)),
+            e => e.Kind == EfHatchIssueEvent.DriverStalled && e.Payload!.Contains("\"passedOver\":\"here:/two\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task APassedOverRunnerLeftAlone_IsPassedOverAgainAWindowLater_AndTheEventNamesNobodyElected()
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 90);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var head = await h.SeedMergingHeadAsync();
+        var key = IssueKey.Format("AER", head.Number);
+
+        await h.BeatAsync("here:/one", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        await h.BeatAsync("here:/two", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        for (var minute = 1; minute <= 10; minute++)
+        {
+            h.Time.Advance(TimeSpan.FromMinutes(1));
+            await h.BeatAsync("here:/one", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+            await h.BeatAsync("here:/two", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        }
+
+        // here:/two sleeps; a different project's runner keeps beating, which is what runs the watch.
+        for (var minute = 1; minute <= 12; minute++)
+        {
+            h.Time.Advance(TimeSpan.FromMinutes(1));
+            await h.TouchRunnerAsync("here:/one");
+            await h.BeatAsync("here:/elsewhere", new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/other.git"]));
+        }
+
+        var stalls = (await h.EventsAsync(key)).Where(e => e.Kind == EfHatchIssueEvent.DriverStalled).ToList();
+        Assert.Equal(2, stalls.Count);
+        var latest = JsonDocument.Parse(stalls.OrderByDescending(e => e.At).First().Payload!).RootElement;
+        Assert.Equal("here:/one", latest.GetProperty("passedOver").GetString());
+        Assert.Equal(JsonValueKind.Null, latest.GetProperty("elected").ValueKind);
+        Assert.Equal(["AER"], (await h.GetAsync("here:/one"))!.Drives);
+    }
+
+    [Fact]
     public async Task APassedOverRunner_IsNotElectedAgainUntilTheOtherHasBeenPassedOverInTurn()
     {
         var h = await NewAsync(runnerGoneAfterSeconds: 3600);
@@ -8510,6 +8586,14 @@ public class RunnersControllerTests
 
         public async Task<RunnerInstructionDto> BeatAsync(string name, RunnerHeartbeatRequest request) =>
             Value(await Runners.Heartbeat(name, request, default));
+
+        /// <summary>What a claim's own heartbeat does to the runner holding it: its row reads live now, and no beat runs.</summary>
+        public async Task TouchRunnerAsync(string name)
+        {
+            var row = await Db.LegacyRunners.SingleAsync(r => r.Name == name);
+            row.LastSeenAt = Time.GetUtcNow();
+            await Db.SaveChangesAsync();
+        }
 
         public async Task<ActionResult<RunnerInstructionDto>> SessionBeatAsync(RunnerHeartbeatRequest request, string? ip = null)
         {
