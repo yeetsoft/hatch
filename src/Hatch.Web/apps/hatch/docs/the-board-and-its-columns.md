@@ -341,7 +341,11 @@ page.
 
 Press `c` on the board and the New issue dialog opens, with its title box
 empty and ready to type in. It is the same dialog the **+** button opens, and
-the button's tooltip says `c`. Like `/`, it is a letter while you are typing:
+the button's tooltip says `c`. The dialog opens with a band across the top in
+the chosen project's colour, which holds **Project** and **Type** and titles the
+dialog by both, as in *New epic in AER Aerie*; picking another project or type
+changes the band, the title and the key in the footer, and **File it** wears the
+project's colour too. Like `/`, it is a letter while you are typing:
 in a text box, a description editor or the board's search box, `c` types `c`.
 It opens nothing with Ctrl, Cmd or Alt held, so Ctrl+C and Cmd+C still copy,
 and nothing while a dialog, the peek or the console is open, or while a card

@@ -8,13 +8,16 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// The New issue dialog's field order and its paired row, rendered: Project,
-/// Type, One pull request (a story or a bug), Priority and Pre-approval on one
-/// <c>.hatch-field-pair</c> row, Title, Parent, Description, Ready, Due. At a
-/// desktop width the two levels share a row at half the form's width each; at
-/// <c>iPhone 14 Pro</c> they stack, one per row. The phone case is skipped where
-/// WebKit is frozen, the same as
-/// <see cref="TypesOnlyFitsPhoneTests"/>.
+/// The New issue dialog's header band, field order and paired row, rendered. The
+/// band across the top holds Project and Type and wears the project's colour;
+/// under it the form runs Title, Description, Parent, Ready, Due, then Priority
+/// and Pre-approval on one <c>.hatch-field-pair</c> row, and One pull request
+/// last (a story or a bug). Pressing another project's tile changes the band's
+/// colour, the dialog's title and the key preview together. At a desktop width
+/// the two levels share a row at half the form's width each; at
+/// <c>iPhone 14 Pro</c> they stack, one per row, and the band wraps with no
+/// sideways scroll. The phone case is skipped where WebKit is frozen, the same
+/// as <see cref="TypesOnlyFitsPhoneTests"/>.
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFieldOrderTests(ITestOutputHelper output)
@@ -52,6 +55,26 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             gap: parseFloat(getComputedStyle(pair).columnGap),
             fields: fields.map(box),
             fieldLabels: fields.map((f) => f.querySelector('.hatch-field__label').textContent),
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          };
+        }
+        """;
+
+    /// <summary>Runs in the page: the header band's box and ground against the panel's, with the dialog's title and the key preview as words.</summary>
+    private const string HeaderScript = """
+        () => {
+          const panel = document.querySelector('.hatch-modal__panel');
+          const band = panel.querySelector('.hatch-modal__band');
+          const box = band.getBoundingClientRect();
+          return {
+            bandWidth: box.width,
+            bandLeft: box.left,
+            panelLeft: panel.getBoundingClientRect().left + panel.clientLeft,
+            panelWidth: panel.clientWidth,
+            background: getComputedStyle(band).backgroundColor,
+            heading: band.querySelector('h3').textContent,
+            keyPreview: panel.querySelector('.hatch-key-preview').textContent,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
           };
@@ -130,11 +153,15 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var task = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a task", MeasureScript);
             output.WriteLine(task.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-task");
-            AssertOrder(task, "task", ["Type", "Priority", "Pre-approval", "Title", "Parent", "Description", "Ready", "Due"]);
+            AssertOrder(task, "task", ["Type", "Title", "Description", "Parent", "Ready", "Due", "Priority", "Pre-approval"]);
             Assert.DoesNotContain("One pull request", Labels(task));
             AssertPair(task, stacked);
 
-            // A story: One pull request sits right after Type, before the levels.
+            // The band wears the project: pressing another project's tile changes its colour, the title's words and the key preview together.
+            await SwitchProjectAsync(harness, deadline, name, "BLU", "New epic in BLU Blue Works", "BLU-1", BlueGround);
+            await SwitchProjectAsync(harness, deadline, name, "ORD", "New epic in ORD Order", "ORD-1", null);
+
+            // A story: One pull request sits last, after the levels.
             var page = harness.Page!;
             await harness.ClickAsync(deadline, TypePill);
             await harness.WaitForVisibleAsync(deadline, TypeBand);
@@ -146,7 +173,7 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
             output.WriteLine(story.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-story");
-            AssertOrder(story, "story", ["Type", "One pull request", "Priority", "Pre-approval", "Title", "Parent", "Description", "Ready", "Due"]);
+            AssertOrder(story, "story", ["Type", "Title", "Description", "Parent", "Ready", "Due", "Priority", "Pre-approval", "One pull request"]);
             AssertPair(story, stacked);
 
             // Back to a task: One pull request goes again.
@@ -183,7 +210,10 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>One project and one column, written to the host's own database: the dialog files nowhere without a project, and the board draws no column without a status.</summary>
+    /// <summary>The computed <c>background-color</c> of <c>#1f6feb</c>, the second project's colour.</summary>
+    private const string BlueGround = "rgb(31, 111, 235)";
+
+    /// <summary>Two projects and one column, written to the host's own database: the dialog files nowhere without a project, and the board draws no column without a status. One project has a colour and one has none.</summary>
     private static async Task SeedProjectAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
@@ -191,6 +221,7 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
 
         db.AddRange(
             new EfHatchProject { Key = "ORD", Name = "Order", CreatedAt = DateTimeOffset.UtcNow },
+            new EfHatchProject { Key = "BLU", Name = "Blue Works", Color = "#1f6feb", CreatedAt = DateTimeOffset.UtcNow },
             new EfHatchStatus { Name = "todo", SortOrder = 10 });
         await db.SaveChangesAsync();
     }
@@ -206,7 +237,34 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
         Assert.True(at.All(i => i >= 0), $"a {type}'s dialog lacks one of {string.Join(", ", expected)}: {string.Join(", ", labels)}");
         Assert.True(at.SequenceEqual(at.Order()), $"a {type}'s fields are out of order: {string.Join(", ", labels)}");
         if (expected.Contains("One pull request"))
-            Assert.Equal(labels.IndexOf("Type") + 1, labels.IndexOf("One pull request"));
+            Assert.Equal(labels.Count - 1, labels.IndexOf("One pull request"));
+    }
+
+    /// <summary>
+    /// Presses a project's tile and reads the band back: its ground (the colour, or
+    /// <c>null</c> for the muted ground of a project with none), the title's words and the key
+    /// preview, all changed by the one press, with the band as wide as the panel and no sideways scroll.
+    /// </summary>
+    private async Task SwitchProjectAsync(E2eHarness harness, Deadline deadline, string name, string key, string heading, string probableKey, string? ground)
+    {
+        var page = harness.Page!;
+        await deadline.BoundAsync($"pressing the {key} tile", () => page.Locator(".hatch-modal__band .hatch-project-chooser__tile", new() { HasText = key }).First.ClickAsync());
+        await harness.WaitForVisibleAsync(deadline, $".hatch-modal__panel .hatch-key-preview:text-is('{probableKey}')");
+
+        var header = await harness.EvaluateAsync<JsonElement>(deadline, $"measuring the band under {key}", HeaderScript);
+        output.WriteLine(header.ToString());
+        await harness.ScreenshotAsync(deadline, $"{name}-band-{key}");
+
+        Assert.Equal(heading, header.GetProperty("heading").GetString());
+        Assert.Equal(probableKey, header.GetProperty("keyPreview").GetString());
+        var background = header.GetProperty("background").GetString();
+        if (ground is null)
+            Assert.NotEqual(BlueGround, background);
+        else
+            Assert.Equal(ground, background);
+        Assert.InRange(header.GetProperty("bandWidth").GetDouble(), header.GetProperty("panelWidth").GetDouble() - Tolerance, header.GetProperty("panelWidth").GetDouble() + Tolerance);
+        Assert.InRange(header.GetProperty("bandLeft").GetDouble(), header.GetProperty("panelLeft").GetDouble() - Tolerance, header.GetProperty("panelLeft").GetDouble() + Tolerance);
+        Assert.True(header.GetProperty("scrollWidth").GetDouble() <= header.GetProperty("innerWidth").GetDouble() + Tolerance, $"the page scrolls sideways: {header}");
     }
 
     /// <summary>Side by side at half each on a wide dialog; one under the other, each the full width, on a narrow one.</summary>
