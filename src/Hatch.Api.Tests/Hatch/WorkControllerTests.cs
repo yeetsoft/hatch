@@ -1119,8 +1119,8 @@ public class WorkControllerTests
 
         var work = Value(await h.Work.GetWork(Key(draft), null, default));
 
-        var shaping = Assert.IsType<WorkShapingDto>(work.Shaping);
-        Assert.Equal([fromDescription, fromSpecification], shaping.Files.Select(f => f.Id));
+        Assert.IsType<WorkShapingDto>(work.Shaping);
+        Assert.Equal([fromDescription, fromSpecification], work.Files!.Select(f => f.Id));
     }
 
     [Fact]
@@ -1138,11 +1138,11 @@ public class WorkControllerTests
 
         var work = Value(await h.Work.GetWork(Key(draft), null, default));
 
-        Assert.Equal([only], Assert.IsType<WorkShapingDto>(work.Shaping).Files.Select(f => f.Id));
+        Assert.Equal([only], work.Files!.Select(f => f.Id));
     }
 
     [Fact]
-    public async Task Work_ADraftOnTheShapingRow_CarriesItsDreamsAndTheFilesItsDescriptionLinks()
+    public async Task Work_ADraftOnTheShapingRow_CarriesItsDreamsAndTheFilesItsDescriptionLinks_EachInItsOwnField()
     {
         var (h, draft, _) = await DraftAsync(x => x.Inbox);
 
@@ -1173,21 +1173,92 @@ public class WorkControllerTests
         Assert.Equal("older\nwords", shaping.Dreams[1].Body);
         Assert.Equal("a chat", shaping.Dreams[1].Source);
 
-        Assert.Equal(2, shaping.Files.Count);
-        Assert.Equal(new WorkFileDto(stored, "board.png", "image/png", 4), shaping.Files[0]);
-        Assert.Equal(new WorkFileDto(gone, null, null, null, Deleted: true), shaping.Files[1]);
+        Assert.Equal(2, work.Files!.Count);
+        Assert.Equal(new WorkFileDto(stored, "board.png", "image/png", 4), work.Files[0]);
+        Assert.Equal(new WorkFileDto(gone, null, null, null, Deleted: true), work.Files[1]);
     }
 
     [Fact]
-    public async Task Work_ADraftOnTheShapingRowWithNothingGiven_CarriesTwoEmptyLists()
+    public async Task Work_ADraftOnTheShapingRowWithNothingGiven_CarriesNoDreamsAndNullFiles()
     {
         var (h, draft, _) = await DraftAsync(x => x.Inbox);
 
         var work = Value(await h.Work.GetWork(Key(draft), null, default));
 
-        var shaping = Assert.IsType<WorkShapingDto>(work.Shaping);
-        Assert.Empty(shaping.Dreams);
-        Assert.Empty(shaping.Files);
+        Assert.Empty(Assert.IsType<WorkShapingDto>(work.Shaping).Dreams);
+        Assert.Null(work.Files);
+    }
+
+    // ---- The files a ticket links, whatever its row ----
+
+    /// <summary>A stored image, and the Specification text that links it.</summary>
+    private static async Task<(Guid Id, string Link)> StoreImageAsync(Harness h, string name)
+    {
+        var id = Guid.NewGuid();
+        h.Db.Attachments.Add(new EfHatchAttachment
+        {
+            Id = id, Bytes = [1, 2], ContentType = "image/png", FileName = name, Size = 2, CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+        return (id, $"See ![the design](/api/images/{id}).");
+    }
+
+    [Fact]
+    public async Task Work_AnImplementationStory_CarriesTheFilesItsSpecificationLinks()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        var (id, link) = await StoreImageAsync(h, "design.png");
+        story.Specification = link;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal([new WorkFileDto(id, "design.png", "image/png", 2)], work.Files);
+        Assert.Null(work.Shaping);
+    }
+
+    [Fact]
+    public async Task Work_AStoryInTheBreakdownColumn_CarriesTheFilesItsSpecificationLinks()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.Todo);
+        var (id, link) = await StoreImageAsync(h, "design.png");
+        story.Specification = link;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.False(work.Hop);
+        Assert.Equal([new WorkFileDto(id, "design.png", "image/png", 2)], work.Files);
+    }
+
+    [Fact]
+    public async Task Work_ATicketLinkingNothing_CarriesNullFiles()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        story.Description = "No pictures here, and a [link](https://example.test/a.png) that is not ours.";
+        await h.Db.SaveChangesAsync();
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).Files);
+    }
+
+    [Fact]
+    public async Task Work_AHop_CarriesNoFiles()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        var (_, link) = await StoreImageAsync(h, "design.png");
+        task.Specification = link;
+        await h.Db.SaveChangesAsync();
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.Files);
     }
 
     [Fact]

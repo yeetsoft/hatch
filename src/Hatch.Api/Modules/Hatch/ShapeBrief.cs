@@ -5,17 +5,15 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// What the person gave a draft that a shaping dispatch is for: the dreams
-/// recorded on it and the files its description links. Read when the work
-/// answer is built, and stored nowhere.
+/// What the person gave a ticket that a dispatch is for: the dreams recorded
+/// on a draft, for a shaping dispatch, and the files its description and
+/// Specification link, for any dispatch that spawns a session. Read when the
+/// work answer is built, and stored nowhere.
 /// </summary>
 public static partial class ShapeBrief
 {
     /// <summary>
-    /// The dreams <c>GET /api/issues/{key}/dreams</c> lists, newest first, and
-    /// each file the description links, once, in the order the links first
-    /// appear. A link to a file that is not stored is listed as deleted. The
-    /// bytes of a file are never loaded.
+    /// The dreams <c>GET /api/issues/{key}/dreams</c> lists, newest first.
     /// </summary>
     public static async Task<WorkShapingDto> ReadAsync(HatchContext db, EfHatchIssue issue, CancellationToken ct)
     {
@@ -26,18 +24,27 @@ public static partial class ShapeBrief
             .Select(d => new WorkDreamDto(d.Id, d.Body, d.Source))
             .ToListAsync(ct);
 
-        var linked = LinkedFiles(issue.Description, issue.Specification);
-        var stored = linked.Count == 0
-            ? []
-            : (await AttachmentsController.Metadata(db, linked).ToListAsync(ct)).ToDictionary(a => a.Id);
+        return new WorkShapingDto(dreams);
+    }
 
-        var files = linked
+    /// <summary>
+    /// Each file the ticket's description or Specification links, once, in the
+    /// order the links first appear. A link to a file that is not stored is listed
+    /// as deleted. The bytes of a file are never loaded. Null where the texts
+    /// link none, so a ticket linking nothing costs no query.
+    /// </summary>
+    public static async Task<IReadOnlyList<WorkFileDto>?> FilesAsync(HatchContext db, EfHatchIssue issue, CancellationToken ct)
+    {
+        var linked = LinkedFiles(issue.Description, issue.Specification);
+        if (linked.Count == 0) return null;
+
+        var stored = (await AttachmentsController.Metadata(db, linked).ToListAsync(ct)).ToDictionary(a => a.Id);
+
+        return linked
             .Select(id => stored.TryGetValue(id, out var a)
                 ? new WorkFileDto(a.Id, a.FileName, a.ContentType, a.Size)
                 : new WorkFileDto(id, null, null, null, Deleted: true))
             .ToList();
-
-        return new WorkShapingDto(dreams, files);
     }
 
     /// <summary>

@@ -3625,6 +3625,11 @@ public static class ClaudeTools
 /// A row a session runs on to shape a draft ambition: its title, its description and its capabilities. The ordinary
 /// match never returns it, and it is never also a check, a row that answers questions or a row that works out changes.
 /// </param>
+/// <param name="Designs">
+/// A row a session runs on to design a ticket before it is broken down: the flows, the pictures and the direction,
+/// written into its Specification. The ordinary match never returns it, and it is never also a check, a row that
+/// answers questions, a row that works out changes or a row that shapes an ambition.
+/// </param>
 /// <param name="Source">
 /// Which layer the row that matched came from: <c>"board"</c>, <c>"project"</c>
 /// (today's own-project-row case) or <c>"file"</c>, a row read off a repo-sourced
@@ -3657,7 +3662,8 @@ public record PlaybookDto(
     string? LocalModel = null,
     bool AnswersQuestions = false,
     bool WorksOutChanges = false,
-    bool ShapesAmbition = false);
+    bool ShapesAmbition = false,
+    bool Designs = false);
 
 /// <summary>
 /// The repo copy a dispatch was judged against - <see cref="Path"/> is always
@@ -3716,15 +3722,19 @@ public record LocalModelCreateRequest(
 /// <param name="IsCheck">Null means false (on create) or leaves it alone (on patch).</param>
 /// <param name="AnswersQuestions">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="WorksOutChanges">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="ShapesAmbition">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
+/// </param>
+/// <param name="Designs">
+/// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
@@ -3755,7 +3765,8 @@ public record PlaybookCreateRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null);
+    bool? ShapesAmbition = null,
+    bool? Designs = null);
 
 /// <summary>Null leaves a field alone, as everywhere else in Hatch.</summary>
 /// <param name="Prompt">
@@ -3784,16 +3795,20 @@ public record PlaybookCreateRequest(
 /// </param>
 /// <param name="IsCheck">Null leaves it alone.</param>
 /// <param name="AnswersQuestions">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs - never more
 /// than one.
 /// </param>
 /// <param name="WorksOutChanges">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs - never more
 /// than one.
 /// </param>
 /// <param name="ShapesAmbition">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
-/// than one.
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
+/// never more than one.
+/// </param>
+/// <param name="Designs">
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
+/// never more than one.
 /// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
@@ -3823,7 +3838,8 @@ public record PlaybookPatchRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null);
+    bool? ShapesAmbition = null,
+    bool? Designs = null);
 
 /// <summary>
 /// One change in a proposal submission: the playbook, then every field
@@ -3846,7 +3862,8 @@ public record PlaybookProposalChangeRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null)
+    bool? ShapesAmbition = null,
+    bool? Designs = null)
 {
     /// <summary>The fields alone, in <see cref="PlaybookPatchRequest"/>'s own shape.</summary>
     public PlaybookPatchRequest ToPatch() => new(
@@ -3865,15 +3882,16 @@ public record PlaybookProposalChangeRequest(
         LocalModel: LocalModel,
         AnswersQuestions: AnswersQuestions,
         WorksOutChanges: WorksOutChanges,
-        ShapesAmbition: ShapesAmbition);
+        ShapesAmbition: ShapesAmbition,
+        Designs: Designs);
 
-    /// <summary>Whether any of the sixteen patch fields is present - <c>""</c> and an empty list count.</summary>
+    /// <summary>Whether any of the seventeen patch fields is present - <c>""</c> and an empty list count.</summary>
     public bool NamesAField =>
         FromStatusId is not null || ToStatusId is not null || Types is not null || Prompt is not null ||
         Model is not null || Effort is not null || Budget is not null || BriefLimit is not null ||
         Shape is not null || DeniedTools is not null || ProjectId is not null || IsCheck is not null ||
         LocalModel is not null || AnswersQuestions is not null || WorksOutChanges is not null ||
-        ShapesAmbition is not null;
+        ShapesAmbition is not null || Designs is not null;
 }
 
 /// <summary>A session's proposal: why, the ticket it was working, and the changes.</summary>
@@ -3886,7 +3904,7 @@ public record PlaybookProposalRequest(
 /// <param name="ChangedFields">
 /// Which fields differ between <paramref name="Before"/> and <paramref name="After"/>, from a fixed vocabulary
 /// in this order: <c>fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit,
-/// deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, projectId</c>.
+/// deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs, projectId</c>.
 /// </param>
 /// <param name="OutOfDate">Whether the playbook has changed since the proposal was made.</param>
 public record PlaybookProposalChangeDto(
@@ -4959,9 +4977,9 @@ public record DreamRemandResultDto(
 /// </param>
 /// <param name="Shaping">
 /// What the person gave a draft ambition that a shaping dispatch is for: the dreams
-/// recorded on it and the files its description links. Null on every other
-/// dispatch, and on an older board's answer. Present with two empty lists where
-/// the dispatch is for shaping and nothing was given.
+/// recorded on it. Null on every other dispatch, and on an older board's answer.
+/// Present with an empty list where the dispatch is for shaping and no dream was
+/// recorded.
 /// </param>
 /// <param name="SinceBreakdown">
 /// The earlier text of the description, and of the Specification, where a person
@@ -4974,6 +4992,11 @@ public record DreamRemandResultDto(
 /// The issue's project's active known failures, newest confirmed first and at most
 /// 25: checks that fail on the trunk and are not the fault of a change. Null where
 /// the project has none, and on an older board's answer; never an empty list.
+/// </param>
+/// <param name="Files">
+/// The files the ticket's description and Specification link, each once, in the
+/// order the links first appear. Null where they link none, on a hop, and on an
+/// older board's answer; never an empty list.
 /// </param>
 public record WorkDto(
     IssueDto Issue,
@@ -5016,7 +5039,8 @@ public record WorkDto(
     WorkChangeDto? Changing = null,
     WorkShapingDto? Shaping = null,
     WorkSinceBreakdownDto? SinceBreakdown = null,
-    IReadOnlyList<KnownFailureDto>? KnownFailures = null);
+    IReadOnlyList<KnownFailureDto>? KnownFailures = null,
+    IReadOnlyList<WorkFileDto>? Files = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -5054,14 +5078,11 @@ public record WorkChangeDto(
 
 /// <summary>
 /// What a shaping dispatch was given: the dreams recorded on the draft, newest
-/// first, and the files its description links, in the order the links first
-/// appear. Read when the answer is built; nothing is stored for it.
+/// first. Read when the answer is built; nothing is stored for it. The files the
+/// draft links are on <see cref="WorkDto.Files"/>, as on every other dispatch.
 /// </summary>
 /// <param name="Dreams">The dreams <c>GET /api/issues/{key}/dreams</c> lists.</param>
-/// <param name="Files">Every <c>/api/attachments/{id}</c> and <c>/api/images/{id}</c> link in the description, once each.</param>
-public record WorkShapingDto(
-    IReadOnlyList<WorkDreamDto> Dreams,
-    IReadOnlyList<WorkFileDto> Files);
+public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
 
 /// <summary>
 /// What a person changed since the issue was last broken down: each text as it
@@ -5085,7 +5106,10 @@ public record WorkSinceBreakdownDto(string? DescriptionWas, string? Specificatio
 /// <param name="Source">Where it came from, or null.</param>
 public record WorkDreamDto(long Id, string Body, string? Source);
 
-/// <summary>One file a draft's description links.</summary>
+/// <summary>
+/// One file a ticket's description or Specification links, through
+/// <c>/api/attachments/{id}</c> or <c>/api/images/{id}</c>.
+/// </summary>
 /// <param name="Id">The file's id, which <c>hatch attachment get</c> takes.</param>
 /// <param name="FileName">The name it was stored under. Null where <paramref name="Deleted"/>.</param>
 /// <param name="ContentType">Its content type. Null where <paramref name="Deleted"/>.</param>

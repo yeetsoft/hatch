@@ -178,7 +178,8 @@ public static class Columns
     /// </summary>
     public static string? UnreachableReason(
         List<EfHatchStatus> statuses, int fromStatusId, int toStatusId, bool isCheck,
-        string types = "", bool answersQuestions = false, bool worksOutChanges = false, bool shapesAmbition = false)
+        string types = "", bool answersQuestions = false, bool worksOutChanges = false, bool shapesAmbition = false,
+        bool designs = false)
     {
         var from = statuses.FirstOrDefault(s => s.Id == fromStatusId);
         if (from is null) return null;
@@ -198,7 +199,7 @@ public static class Columns
             return $"a row that {does} runs only on an ambition, {edge} - this row can never run";
         }
 
-        if (ambitionRuns && !isCheck && !shapesAmbition) return null;
+        if (ambitionRuns && !isCheck && !shapesAmbition && !designs) return null;
 
         var target = Target(statuses, from);
         if (target?.Id == toStatusId) return null;

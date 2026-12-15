@@ -37,6 +37,7 @@ const BASE: Playbook = {
   answersQuestions: false,
   worksOutChanges: false,
   shapesAmbition: false,
+  designs: false,
   quietLimitSeconds: null,
   unreachableReason: null,
   maxRunSeconds: null,
@@ -135,6 +136,25 @@ function file(rows: PlaybookFileRowDto[]): PlaybookFileDto {
 }
 
 describe('PlaybooksTable', () => {
+  it('draws the designs badge on a row that designs, and on no other', () => {
+    const draw = (rows: Playbook[]) =>
+      renderToStaticMarkup(
+        <PlaybooksTable
+          playbooks={rows}
+          activeFile={null}
+          filteredProject={null}
+          projects={TWO_PROJECTS}
+          statuses={STATUSES}
+          showOverridden={false}
+          onToggleOverridden={noop}
+          onEdit={noop}
+          onDelete={noop}
+        />,
+      );
+    expect(draw([{ ...BASE, designs: true }])).toContain('>designs<');
+    expect(draw([BASE])).not.toContain('>designs<');
+  });
+
   it('draws no toggle with no project filter', () => {
     const html = renderToStaticMarkup(
       <PlaybooksTable
