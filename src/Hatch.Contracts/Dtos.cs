@@ -59,6 +59,7 @@ namespace Hatch.Contracts;
 /// <param name="LastIssueNumber">The highest issue number this project has handed out, or 0 for none. Never lowered when an issue is deleted - see <see cref="EfHatchProject.NextIssueNumber"/>.</param>
 /// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
 /// <param name="Kind">What the project is - see <see cref="ProjectKinds"/> and <see cref="EfHatchProject.Kind"/>. A board by default.</param>
+/// <param name="UpdateBeforeMerge">Whether the merge train brings a branch current with the trunk before merging it - see <see cref="EfHatchProject.UpdateBeforeMerge"/>. On by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -81,7 +82,8 @@ public record ProjectDto(
     bool AllowsUnsignedCommits = true, string? AllowsUnsignedCommitsBy = null, DateTimeOffset? AllowsUnsignedCommitsAt = null,
     int LastIssueNumber = 0,
     ProjectTrainActDto? TrainDriver = null,
-    string Kind = ProjectKinds.Board)
+    string Kind = ProjectKinds.Board,
+    bool UpdateBeforeMerge = true)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -359,11 +361,13 @@ public record MeChatConfirmRequest(string? Secret);
 /// <param name="AutoHealBugStatusId">Null leaves it alone; <c>""</c> clears it back to automatic; a column id sets it - see <see cref="EfHatchProject.AutoHealBugStatusId"/>.</param>
 /// <param name="AutoHealBugModel">A model a playbook accepts. Null leaves it alone; <c>""</c> puts the default back - see <see cref="EfHatchProject.AutoHealBugModel"/>.</param>
 /// <param name="AutoHealBugEffort">An effort a playbook accepts. Null leaves it alone; <c>""</c> puts the default back - see <see cref="EfHatchProject.AutoHealBugEffort"/>.</param>
+/// <param name="UpdateBeforeMerge">Whether the merge train brings a branch current with the trunk before merging it - see <see cref="EfHatchProject.UpdateBeforeMerge"/>. Null leaves it alone.</param>
 public record ProjectLandingWriteRequest(
     string? Landing, bool? ChecksRequired, bool? OnePullRequest = null,
     bool? AutoHealBugEnabled = null, string? AutoHealBugPriority = null,
     string? AutoHealBugPreApproval = null, string? AutoHealBugStatusId = null,
-    string? AutoHealBugModel = null, string? AutoHealBugEffort = null);
+    string? AutoHealBugModel = null, string? AutoHealBugEffort = null,
+    bool? UpdateBeforeMerge = null);
 
 /// <summary>A write to a project's reflection cadence - see <see cref="EfHatchProject.ReflectionCadenceDays"/>.</summary>
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>

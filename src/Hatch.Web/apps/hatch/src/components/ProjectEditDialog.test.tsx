@@ -359,6 +359,31 @@ describe('ProjectEditDialog', () => {
     expect(html).toContain('A passing check does not approve the merge');
   });
 
+  it('shows an owner of a pull-request project the bring-current-before-merging checkbox, on by default', () => {
+    const html = render(project({ canAdminister: true, landing: 'pull-request' }));
+
+    expect(html).toContain('Bring a branch current with the trunk before merging it');
+    expect(html).toMatch(/<input type="checkbox" checked=""\/>Bring a branch current/);
+  });
+
+  it('shows an owner of a trunk-landing project no bring-current checkbox, since nothing merges there', () => {
+    const html = render(project({ canAdminister: true, landing: 'trunk' }));
+
+    expect(html).not.toContain('Bring a branch current with the trunk before merging it');
+  });
+
+  it('tells anyone else when a project merges branches without bringing them current', () => {
+    const html = render(project({ canAdminister: false, landing: 'pull-request', updateBeforeMerge: false }));
+
+    expect(html).toContain('branches merged without being brought current');
+  });
+
+  it('tells anyone else a project with no updateBeforeMerge brings branches current', () => {
+    const html = render(project({ canAdminister: false, landing: 'pull-request' }));
+
+    expect(html).toContain('branches brought current before merging');
+  });
+
   it('shows an owner the no-code-closes checkbox and its hint', () => {
     const html = render(project({ canAdminister: true }));
 

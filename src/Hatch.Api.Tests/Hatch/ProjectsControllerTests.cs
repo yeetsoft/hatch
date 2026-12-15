@@ -945,6 +945,41 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task AProject_StartsBringingBranchesCurrentBeforeMerging()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.True(created.UpdateBeforeMerge);
+        Assert.True((await h.Db.Projects.FindAsync(created.Id))!.UpdateBeforeMerge);
+    }
+
+    [Fact]
+    public async Task AnOwnerTurningUpdateBeforeMergeOff_RoundTripsAndLeavesTheRestAlone()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var written = Value(await h.Projects.PutLanding(
+            created.Id, new ProjectLandingWriteRequest(null, null, UpdateBeforeMerge: false), default));
+        Assert.False(written.UpdateBeforeMerge);
+        Assert.Equal(Landings.PullRequest, written.Landing);
+        Assert.True(written.ChecksRequired);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.False(read.UpdateBeforeMerge);
+
+        // Null leaves it alone, as every other landing field.
+        var untouched = Value(await h.Projects.PutLanding(created.Id, new ProjectLandingWriteRequest(null, false), default));
+        Assert.False(untouched.UpdateBeforeMerge);
+        Assert.False(untouched.ChecksRequired);
+
+        var back = Value(await h.Projects.PutLanding(
+            created.Id, new ProjectLandingWriteRequest(null, null, UpdateBeforeMerge: true), default));
+        Assert.True(back.UpdateBeforeMerge);
+    }
+
+    [Fact]
     public async Task ANonOwnerApprover_Is403OnPutLandingNamingTheProjectKey()
     {
         var h = await NewAsync();

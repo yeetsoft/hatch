@@ -61,7 +61,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/members/{personId}` | **person** | Sets one member's role, adding them if new |
 | DELETE | `/projects/{id}/members/{personId}` | **person** | Removes a member |
 | POST | `/projects/{id}/claim` | **person** | Takes ownership of a project with none |
-| PUT | `/projects/{id}/landing` | **person** | Sets `landing`, `checksRequired`, `onePullRequest` default, and the six `autoHealBug*` fields |
+| PUT | `/projects/{id}/landing` | **person** | Sets `landing`, `checksRequired`, `updateBeforeMerge`, `onePullRequest` default, and the six `autoHealBug*` fields |
 | PUT | `/projects/{id}/playbooks-source` | **person** | Toggles `repoSourced` |
 | PUT | `/projects/{id}/reflection` | **person** | Sets `reflectionCadenceDays` |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
@@ -117,10 +117,11 @@ file. A members PUT body is
 body is `ProjectLandingWriteRequest`: `Landing?`, `ChecksRequired?`,
 `OnePullRequest?`, `AutoHealBugEnabled?`, `AutoHealBugPriority?`,
 `AutoHealBugPreApproval?`, `AutoHealBugStatusId?`, `AutoHealBugModel?`,
-`AutoHealBugEffort?` - `AutoHealBugStatusId` clears with `""`, and the model and
+`AutoHealBugEffort?`, `UpdateBeforeMerge?` - `AutoHealBugStatusId` clears with `""`, and the model and
 effort put their defaults (`fable` and `max`) back with `""`; a model or effort
 the playbooks would refuse is a `400` in the playbook's own words. `ProjectDto`
-returns `autoHealBugModel` and `autoHealBugEffort`. The playbooks-source PUT body is
+returns `autoHealBugModel` and `autoHealBugEffort`, and `updateBeforeMerge`
+(true unless an owner turned it off). The playbooks-source PUT body is
 `ProjectRepoSourcedWriteRequest(RepoSourced)`. The reflection PUT body is
 `ProjectReflectionWriteRequest(CadenceDays)` - a positive number of days, or
 null to turn reflection off; it never writes `reflectionLastPeriodStart`,

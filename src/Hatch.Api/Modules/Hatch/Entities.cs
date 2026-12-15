@@ -126,6 +126,19 @@ public class EfHatchProject
     public bool ChecksRequired { get; set; } = true;
 
     /// <summary>
+    /// Whether the merge train brings a pull request's branch current with the
+    /// trunk before merging it. On by default, which is the train as it has
+    /// always been: a branch that does not hold the trunk is updated, its build
+    /// runs again, and only then is it merged. Off, a branch that merges cleanly
+    /// with the trunk and whose build passes is merged as it stands, behind or
+    /// not - the trunk is built after the merge instead, and a break there is
+    /// fixed forward. A person's call, made per project, written by
+    /// <see cref="ProjectsController.PutLanding"/> and nowhere else; read by
+    /// <see cref="MergeWork.Judge"/>.
+    /// </summary>
+    public bool UpdateBeforeMerge { get; set; } = true;
+
+    /// <summary>
     /// Whether a story's or bug's tasks share its branch and one pull request
     /// - the project default, which a story's own
     /// <see cref="EfHatchIssue.OnePullRequest"/> overrides. Off unless a

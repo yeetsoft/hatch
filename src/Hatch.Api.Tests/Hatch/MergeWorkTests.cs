@@ -212,6 +212,116 @@ public class MergeWorkTests
     }
 
     [Fact]
+    public void UpdateBeforeMergeOff_CleanBehindTheTrunkBuildPassed_MergesAsItStands()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false) };
+        var builds = new[] { Build(Remote, BuildVerdicts.Passed) };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Merge, judgement.Kind);
+        Assert.Equal("its branch merges cleanly with main and its build passes", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_TwoRepositoriesOneBehind_MergesAsItStands()
+    {
+        const string remoteB = "https://example.com/o/s";
+        var bound = new[] { Repo(Remote, 0), Repo(remoteB, 1) };
+        var merges = new[]
+        {
+            Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true),
+            Merge(remoteB, MergeVerdicts.Clean, holdsTrunk: false),
+        };
+        var builds = new[] { Build(Remote, BuildVerdicts.Passed), Build(remoteB, BuildVerdicts.Passed) };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Merge, judgement.Kind);
+        Assert.StartsWith("its branch merges cleanly with main", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_HoldingTheTrunk_SaysItHoldsIt()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true) };
+        var builds = new[] { Build(Remote, BuildVerdicts.Passed) };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Merge, judgement.Kind);
+        Assert.Equal("its branch holds main and its build passes", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_CleanBehindBuildRunning_WaitsForItsOwnBuild()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false) };
+        var builds = new[] { Build(Remote, BuildVerdicts.Pending) };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Pending, judgement.Kind);
+        Assert.Contains("still running", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_CleanBehindBuildFailed_StillPushesBack()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false) };
+        var builds = new[] { Build(Remote, BuildVerdicts.Failed) };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+        Assert.Contains("failed", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_Conflicted_StillPushesBack()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Conflicted) };
+
+        var judgement = MergeWork.Judge(bound, merges, [], null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+        Assert.Contains("conflicts", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_CleanBehindPlaybookFlagged_StillHoldsForAPerson()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false, playbookFilePath: ".hatch/playbooks.yaml") };
+        var builds = new[] { Build(Remote, BuildVerdicts.Passed) };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Hold, judgement.Kind);
+        Assert.Contains(".hatch/playbooks.yaml", judgement.Sentence);
+    }
+
+    [Fact]
+    public void UpdateBeforeMergeOff_CleanBehindNoChecksAndNoneRequired_Merges()
+    {
+        var bound = new[] { Repo(Remote) };
+        var merges = new[] { Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false) };
+        var none = Build(Remote, BuildVerdicts.None);
+        none.ShaSince = Now - MergeWork.SettleWindow;
+        var builds = new[] { none };
+
+        var judgement = MergeWork.Judge(bound, merges, builds, null, false, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(WorkKinds.Merge, judgement.Kind);
+        Assert.Equal("its branch merges cleanly with main; this project requires no checks", judgement.Sentence);
+    }
+
+    [Fact]
     public void CleanHoldsTrunkBuildPending_Pending()
     {
         var bound = new[] { Repo(Remote) };

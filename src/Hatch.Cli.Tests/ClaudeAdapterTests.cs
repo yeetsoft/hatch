@@ -14,12 +14,23 @@ public sealed class ClaudeAdapterTests : IDisposable
 
     private readonly string? _exportedConnectors = Environment.GetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable);
 
-    public ClaudeAdapterTests() => Environment.SetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable, null);
+    private static readonly string[] CacheVariables =
+        [ClaudeAdapter.PromptCacheTtlVariable, .. ClaudeAdapter.OtherPromptCacheVariables];
+
+    private readonly Dictionary<string, string?> _exportedCache =
+        CacheVariables.ToDictionary(name => name, name => Environment.GetEnvironmentVariable(name));
+
+    public ClaudeAdapterTests()
+    {
+        Environment.SetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable, null);
+        foreach (var name in CacheVariables) Environment.SetEnvironmentVariable(name, null);
+    }
 
     public void Dispose()
     {
         File.Delete(_bin);
         Environment.SetEnvironmentVariable(ClaudeAdapter.ConnectorsVariable, _exportedConnectors);
+        foreach (var (name, value) in _exportedCache) Environment.SetEnvironmentVariable(name, value);
     }
 
     /// <summary>What a current CLI's <c>--help</c> lists, in the shape it lists it.</summary>
@@ -134,6 +145,52 @@ public sealed class ClaudeAdapterTests : IDisposable
         var start = Adapter().BuildAttached(request);
 
         Assert.False(start.Environment.ContainsKey(ClaudeAdapter.ConnectorsVariable));
+    }
+
+    [Fact]
+    public void BuildHeadless_asks_for_the_five_minute_prompt_cache()
+    {
+        var request = new SessionRequest("/root", "sonnet", "high", "prompt", Quiet: true);
+
+        var start = Adapter().BuildHeadless(request);
+
+        Assert.Equal("5m", start.Environment[ClaudeAdapter.PromptCacheTtlVariable]);
+    }
+
+    [Theory]
+    [InlineData("CLAUDE_CODE_PROMPT_CACHE_TTL", "1h")]
+    [InlineData("FORCE_PROMPT_CACHING_5M", "1")]
+    [InlineData("ENABLE_PROMPT_CACHING_1H", "1")]
+    public void A_cache_lifetime_the_operator_exported_is_left_as_it_is(string name, string value)
+    {
+        Environment.SetEnvironmentVariable(name, value);
+        var request = new SessionRequest("/root", "sonnet", "high", "prompt", Quiet: true);
+
+        var start = Adapter().BuildHeadless(request);
+
+        Assert.Equal(value, start.Environment[name]);
+        if (name != ClaudeAdapter.PromptCacheTtlVariable)
+            Assert.False(start.Environment.ContainsKey(ClaudeAdapter.PromptCacheTtlVariable));
+    }
+
+    [Fact]
+    public void The_full_tool_set_still_gets_the_five_minute_cache()
+    {
+        var request = new SessionRequest("/root", "sonnet", "high", "prompt", Quiet: true);
+
+        var start = Adapter("default").BuildHeadless(request);
+
+        Assert.Equal("5m", start.Environment[ClaudeAdapter.PromptCacheTtlVariable]);
+    }
+
+    [Fact]
+    public void BuildAttached_leaves_the_prompt_cache_lifetime_alone()
+    {
+        var request = new SessionRequest("/root", "sonnet", "high", "say hello", Quiet: false);
+
+        var start = Adapter().BuildAttached(request);
+
+        Assert.False(start.Environment.ContainsKey(ClaudeAdapter.PromptCacheTtlVariable));
     }
 
     [Fact]
