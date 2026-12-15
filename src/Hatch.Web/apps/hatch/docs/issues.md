@@ -298,7 +298,10 @@ a certificate in September, and the renewal appears on the board next August
 on its own. `due` is a deadline, drawn as a chip that warms starting three
 days out; a past due date is accepted without comment, since recording that
 something was owed last Tuesday is half of what a tracker is for. Both are
-optional, and both are written as either a bare date or an instant.
+optional, and both are written as either a bare date or an instant. Each
+field reads the chosen day back in words under its inputs, in the viewer's
+language, with the time when one was set; the time box is marked optional,
+and the New issue dialog calls the first field "Ready to start".
 
 ## Priority
 

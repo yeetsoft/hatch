@@ -87,7 +87,7 @@ public class NewIssueHumanWorkPageTests(ITestOutputHelper output)
             output.WriteLine(measured.ToString());
             var labels = measured.GetProperty("labels").EnumerateArray().Select(l => l.GetString()).ToList();
             Assert.True(labels.IndexOf("Who works it") >= 0, $"the dialog has no Who works it: {string.Join(", ", labels)}");
-            Assert.True(labels.IndexOf("Who works it") < labels.IndexOf("Ready"), $"Who works it does not come before Ready: {string.Join(", ", labels)}");
+            Assert.True(labels.IndexOf("Who works it") < labels.IndexOf("Ready to start"), $"Who works it does not come before Ready to start: {string.Join(", ", labels)}");
             Assert.True(
                 measured.GetProperty("steps").GetProperty("left").GetDouble() >= measured.GetProperty("panel").GetProperty("left").GetDouble() - 1
                 && measured.GetProperty("steps").GetProperty("right").GetDouble() <= measured.GetProperty("panel").GetProperty("right").GetDouble() + 1,
