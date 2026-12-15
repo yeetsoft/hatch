@@ -718,14 +718,24 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         List<(string Name, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, Guid? ForPersonId, RepositoryDeclaration Repos)> candidates,
         Dictionary<int, HashSet<Guid>> people,
         IReadOnlyDictionary<Guid, VisibleProjects> scopes,
-        EfHatchProject project) =>
-        CapableCandidates(candidates, people, scopes, project)
-            // A candidate this project's train has just passed over stays
-            // eligible for every other project - see TrainWatch.Observe -
-            // so being stuck driving one merge column never costs a
-            // candidate its place on the rest of the board.
-            .Where(c => c.Name != project.TrainStalledDriver)
+        EfHatchProject project)
+    {
+        var capable = CapableCandidates(candidates, people, scopes, project).ToList();
+
+        // A candidate this project's train has just passed over stays
+        // eligible for every other project - see TrainWatch.Observe -
+        // so being stuck driving one merge column never costs a
+        // candidate its place on the rest of the board. On this project it
+        // stands aside only while somebody else live could take the head: a
+        // runner elected in its place that stops beating - a laptop that
+        // sleeps - hands the train straight back, on this read, rather than
+        // leaving the project with no driver until the passed-over runner's
+        // own next beat at the top of a pass.
+        var others = capable.Where(c => c.Name != project.TrainStalledDriver).ToList();
+
+        return (others.Count > 0 ? others : capable)
             .OrderBy(c => c.FirstSeenAt).ThenBy(c => c.Name, StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// Every candidate able to drive <paramref name="project"/>, before the

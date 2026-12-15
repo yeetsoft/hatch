@@ -248,7 +248,7 @@ public partial class DescriptionDropTests
             // since the issue page's own zone left the DOM with the navigation.
             await harness.GoToAsync(deadline, "");
             await harness.WaitForFirstColumnAsync(deadline);
-            await harness.ClickAsync(deadline, ".hatch-board-new");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
             await harness.WaitForVisibleAsync(deadline, EditorHost);
 

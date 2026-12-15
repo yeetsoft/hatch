@@ -76,7 +76,8 @@ public static class Prompt
 
         if (work.Answering is { } answering) lines.AddRange(QuestionToAnswer(answering, work.IssueUrl, key));
         if (work.Changing is { } changing) lines.AddRange(ChangeToWorkOut(changing, work.IssueUrl, key));
-        if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping, key));
+        if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping));
+        if (work.Files is { Count: > 0 } files) lines.AddRange(TheFilesTheTicketLinks(files, key));
 
         if (work.NextBriefLimit is { } limit)
         {
@@ -424,46 +425,48 @@ public static class Prompt
 
     /// <summary>
     /// What the person gave the draft a shaping session is shaping: each dream
-    /// in full, each file with the command that fetches it, and how to read
-    /// each kind. With nothing given it is one line. A rule for reading a kind
-    /// of file prints only where a stored file of that kind is listed.
+    /// in full. With none recorded it is one line. The files the draft links are
+    /// <see cref="TheFilesTheTicketLinks"/>, which every dispatch carries alike.
     /// </summary>
-    private static IEnumerable<string> WhatYouWereGiven(WorkShapingDto shaping, string key)
+    private static IEnumerable<string> WhatYouWereGiven(WorkShapingDto shaping)
     {
         yield return "## What you were given";
         yield return "";
 
-        if (shaping.Dreams.Count == 0 && shaping.Files.Count == 0)
+        if (shaping.Dreams.Count == 0)
         {
-            yield return "The person gave no dreams and no files. Shape the draft from the person's words alone.";
+            yield return "The person recorded no dreams on this draft.";
             yield return "";
             yield break;
         }
 
-        if (shaping.Dreams.Count > 0)
-        {
-            yield return "The dreams recorded on this draft, newest first, each as it was written:";
-            yield return "";
-
-            foreach (var dream in shaping.Dreams)
-            {
-                yield return dream.Source is { Length: > 0 } source
-                    ? $"Dream {dream.Id} (source: {Folded(source)})"
-                    : $"Dream {dream.Id}";
-
-                foreach (var line in dream.Body.ReplaceLineEndings("\n").Split('\n'))
-                    yield return line.Length == 0 ? ">" : $"> {line}";
-
-                yield return "";
-            }
-        }
-
-        if (shaping.Files.Count == 0) yield break;
-
-        yield return "The files the ticket links:";
+        yield return "The dreams recorded on this draft, newest first, each as it was written:";
         yield return "";
 
-        foreach (var file in shaping.Files)
+        foreach (var dream in shaping.Dreams)
+        {
+            yield return dream.Source is { Length: > 0 } source
+                ? $"Dream {dream.Id} (source: {Folded(source)})"
+                : $"Dream {dream.Id}";
+
+            foreach (var line in dream.Body.ReplaceLineEndings("\n").Split('\n'))
+                yield return line.Length == 0 ? ">" : $"> {line}";
+
+            yield return "";
+        }
+    }
+
+    /// <summary>
+    /// The files the ticket's description and Specification link: each with the
+    /// command that fetches it, and how to read each kind. A rule for reading a
+    /// kind of file prints only where a stored file of that kind is listed.
+    /// </summary>
+    private static IEnumerable<string> TheFilesTheTicketLinks(IReadOnlyList<WorkFileDto> files, string key)
+    {
+        yield return "## The files the ticket links";
+        yield return "";
+
+        foreach (var file in files)
         {
             yield return file.Deleted
                 ? $"- {file.Id}  deleted: the file is no longer stored. Say so on the ticket; do not describe it."
@@ -472,7 +475,7 @@ public static class Prompt
 
         yield return "";
 
-        var stored = shaping.Files.Where(f => !f.Deleted).ToList();
+        var stored = files.Where(f => !f.Deleted).ToList();
         static bool Is(WorkFileDto f, string prefix) =>
             f.ContentType?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true;
 

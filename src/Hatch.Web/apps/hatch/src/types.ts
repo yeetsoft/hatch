@@ -2037,6 +2037,9 @@ export interface IssueCreateRequest {
   /** Left out for Tidy, the dialog's starting level - the server refuses the
       field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
   titleLevel?: TitleLevel | null;
+  /** Left out for Inherit, the dialog's starting step - the server refuses the
+      field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
+  humanWork?: HumanWork | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or

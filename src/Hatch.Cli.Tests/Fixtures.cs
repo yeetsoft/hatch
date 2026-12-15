@@ -109,7 +109,8 @@ public static class Fixtures
         bool allowsUnsignedCommits = true,
         WorkChangeDto? changing = null,
         WorkShapingDto? shaping = null,
-        WorkSinceBreakdownDto? sinceBreakdown = null) =>
+        WorkSinceBreakdownDto? sinceBreakdown = null,
+        IReadOnlyList<WorkFileDto>? files = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -145,7 +146,8 @@ public static class Fixtures
             AllowsUnsignedCommits: allowsUnsignedCommits,
             Changing: changing,
             Shaping: shaping,
-            SinceBreakdown: sinceBreakdown);
+            SinceBreakdown: sinceBreakdown,
+            Files: files);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(

@@ -285,6 +285,39 @@ run](the-runner#when-it-will-not-run).
   pressed. If a ticket is listed under **Waiting on a runner** as *no live runner
   can open a pull request*, every live runner has this failure.
 
+## The merge train stands on a branch it cannot bring current
+
+- **The forge would not make the merge with the runner's sign-in.** GitHub
+  refuses to bring a branch current when the trunk's side of the merge changes
+  a CI workflow file and the runner's `gh` token has no `workflow` scope, which
+  `gh auth login` leaves out unless asked. A repository whose projects each add
+  a job to one shared workflow hits it on nearly every branch.
+- **The runner makes the merge with git instead.** It merges the trunk into the
+  branch without touching its working tree and pushes it over the checkout's
+  own remote, the way its sessions push. The ticket gets a comment saying so and
+  quoting what the forge said, and the train goes on. If git cannot push either,
+  the comment gives both reasons.
+- **Give the token the scope.** Run `gh auth refresh -s workflow` on the
+  runner's machine. The forge's own update then goes through and git is not
+  needed.
+- **Any other refusal is on the ticket.** The head's newest comment says what
+  the forge answered, once per pull request head, and the attention panel's
+  stalled-train row shows it. The runner keeps asking every few seconds.
+
+## A train has no driver while a runner is live
+
+- **A runner was passed over and the one elected in its place went quiet.**
+  When a train's head can be acted on and nobody does for
+  `Hatch__TrainStallMinutes`, the board passes the driver over to another live
+  runner. A laptop whose loop sleeps and wakes can be that other runner.
+- **The passed-over runner drives again on its own.** As soon as no other
+  runner that could drive the project is live, the board names the passed-over
+  one again, within the time a runner may go unheard from. It does not wait for
+  that runner's next pass.
+- **Stop a loop on a machine that sleeps.** A loop that is live for a few
+  minutes in every twenty is elected and then gone. Run the loop on a machine
+  that stays awake, or stop it before the lid closes.
+
 ## A session asked whether it may commit unsigned
 
 - **The machine could not sign, and the session was not told what to do.** The

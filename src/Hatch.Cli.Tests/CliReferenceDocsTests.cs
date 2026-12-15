@@ -26,6 +26,7 @@ public sealed class CliReferenceDocsTests
         ["queue"] = BoardCommands.QueueUsage,
         ["changelog"] = ChangelogCommand.ChangelogUsage,
         ["readme"] = ReadmeCommand.ReadmeUsage,
+        ["render"] = RenderCommand.RenderUsage,
         ["activity"] = ActivityCommand.ActivityUsage,
         ["runners"] = RunnersCommand.RunnersUsage,
         ["show"] = IssueCommands.ShowUsage,

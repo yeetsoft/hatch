@@ -62,7 +62,7 @@ public class NewIssueAmbitionTests(ITestOutputHelper output)
             var page = harness.Page!;
 
             // An ambition: the dialog opens on an epic, so pick the type first.
-            await harness.ClickAsync(deadline, ".hatch-board-new");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, Panel);
             await PickTypeAsync(harness, deadline, "ambition");
             var labels = await harness.EvaluateAsync<string[]>(deadline, "reading the ambition's fields", LabelsScript);
@@ -77,7 +77,7 @@ public class NewIssueAmbitionTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for the ambition's card", () => page.Locator(E2eHarness.Column, new() { HasTextString = "Open the ordering to partners" }).First.WaitForAsync());
 
             // An epic: the Parent field is back, and the ambition is one of its candidates.
-            await harness.ClickAsync(deadline, ".hatch-board-new");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, Panel);
             await PickTypeAsync(harness, deadline, "epic");
             labels = await harness.EvaluateAsync<string[]>(deadline, "reading the epic's fields", LabelsScript);
