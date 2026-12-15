@@ -722,6 +722,7 @@ public class HatchContext : DbContext, IModuleContext
         {
             e.Property(p => p.Landing).HasDefaultValue(global::Hatch.Contracts.Landings.PullRequest);
             e.Property(p => p.ChecksRequired).HasDefaultValue(true);
+            e.Property(p => p.UpdateBeforeMerge).HasDefaultValue(true);
             e.Property(p => p.OnePullRequest).HasDefaultValue(false);
             e.Property(p => p.OnePullRequestPolicy).HasDefaultValue(global::Hatch.Contracts.OnePullRequestPolicies.Optional);
             e.Property(p => p.Priority).HasDefaultValue(global::Hatch.Contracts.ProjectPriorities.Normal);
