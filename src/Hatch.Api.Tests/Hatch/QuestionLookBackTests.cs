@@ -130,6 +130,92 @@ public class QuestionLookBackTests
         Assert.False(read.LookBack);
     }
 
+    [Theory]
+    [InlineData(QuestionLevels.HoldName)]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task AnUnansweredQuestionOnADeferredIssue_IsNotWaiting_AtAnyLevel(string level)
+    {
+        var h = await NewAsync();
+        var deferred = await h.FileAsync(h.Deferred);
+        var live = await h.FileAsync(h.Open);
+        var parked = await h.AskAsync(deferred, level);
+        var owed = await h.AskAsync(live, level);
+
+        var waiting = await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync();
+        Assert.DoesNotContain(parked.Id, waiting);
+        Assert.Contains(owed.Id, waiting);
+
+        var listed = (await h.Controller.GetQuestions(true, default)).Value!;
+        Assert.Equal(owed.Id, Assert.Single(listed).Id);
+        var ballot = (await h.Ballot.GetBallot(null, default)).Value!;
+        Assert.Equal(owed.Id, Assert.Single(Assert.Single(ballot.Roots).Questions).Id);
+
+        var all = (await h.Controller.GetQuestions(false, default)).Value!.ToDictionary(q => q.Id);
+        Assert.True(all[parked.Id].Obviated);
+        Assert.False(all[parked.Id].LookBack);
+        Assert.False(all[owed.Id].Obviated);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task AKeyOnlyAnswerOnADeferredIssue_IsNotWaiting(string level)
+    {
+        var h = await NewAsync();
+        var deferred = await h.FileAsync(h.Deferred);
+        var question = await h.AskAsync(deferred, level);
+        await h.AnswerAsync(question, Now.AddHours(1), ActorKind.Key);
+
+        Assert.DoesNotContain(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.Empty((await h.Controller.GetQuestions(true, default)).Value!);
+
+        // Still on the record, and still marked as a look back there.
+        var read = Assert.Single((await h.Controller.GetQuestions(false, default)).Value!);
+        Assert.True(read.Obviated);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.HoldName)]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task MovingAnIssueOutOfADeferredColumn_BringsItsQuestionsBack_AndHoldingNeverLeft(string level)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync(h.Deferred);
+        var question = await h.AskAsync(issue, level);
+
+        Assert.DoesNotContain(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.Contains(question.Id, await Questions.Holding(h.Db).Select(c => c.Id).ToListAsync());
+
+        issue.StatusId = h.Open;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Contains(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.Contains(question.Id, await Questions.Holding(h.Db).Select(c => c.Id).ToListAsync());
+        var read = Assert.Single((await h.Controller.GetQuestions(true, default)).Value!);
+        Assert.False(read.Obviated);
+    }
+
+    [Fact]
+    public async Task ADoneIssuesQuestions_BehaveAsTheyDid_HoldAndBuildSilent_LookBacksStay()
+    {
+        var h = await NewAsync();
+        var closed = await h.FileAsync(h.Done, closedAt: Now);
+        var hold = await h.AskAsync(closed, QuestionLevels.HoldName);
+        var build = await h.AskAsync(closed, QuestionLevels.BuildName);
+        var merge = await h.AskAsync(closed, QuestionLevels.MergeName);
+        var keyAnswered = await h.AskAsync(closed, QuestionLevels.BuildName);
+        await h.AnswerAsync(keyAnswered, Now.AddHours(1), ActorKind.Key);
+
+        var waiting = await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync();
+
+        Assert.DoesNotContain(hold.Id, waiting);
+        Assert.DoesNotContain(build.Id, waiting);
+        Assert.Contains(merge.Id, waiting);
+        Assert.Contains(keyAnswered.Id, waiting);
+    }
+
     [Fact]
     public async Task AKeyOnlyAnsweredQuestion_DoesNotHoldWorkThroughEffectiveQuestion()
     {
@@ -153,6 +239,7 @@ public class QuestionLookBackTests
         public required int ProjectId { get; init; }
         public required int Open { get; init; }
         public required int Done { get; init; }
+        public required int Deferred { get; init; }
 
         private int next = 1;
 
@@ -199,13 +286,14 @@ public class QuestionLookBackTests
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var open = new EfHatchStatus { Name = "in progress", SortOrder = 30 };
         var done = new EfHatchStatus { Name = "done", SortOrder = 40, IsTerminal = true };
-        db.AddRange(project, open, done);
+        var deferred = new EfHatchStatus { Name = "shelved", SortOrder = 50, IsDeferred = true };
+        db.AddRange(project, open, done, deferred);
         await db.SaveChangesAsync();
 
         return new Harness
         {
             Db = db, Controller = new QuestionsController(db), Ballot = new BallotController(db),
-            ProjectId = project.Id, Open = open.Id, Done = done.Id,
+            ProjectId = project.Id, Open = open.Id, Done = done.Id, Deferred = deferred.Id,
         };
     }
 }

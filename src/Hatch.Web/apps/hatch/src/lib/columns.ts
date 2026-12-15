@@ -64,13 +64,14 @@ export const isSettled = (status: Status | undefined): boolean =>
 /**
  * Whether a question on this issue has stopped being something a person
  * owes an answer to: true once the issue has shipped, in a terminal
- * column.
+ * column, or been deferred. An operator who parks a ticket is asked nothing
+ * more about it, and the board's reads agree (Questions.Waiting).
  *
- * Deliberately narrower than isSettled - a deferred issue is parked, not
- * done, and a question on it still asks.
+ * The same as isSettled, kept as its own name so a reader of a question card
+ * sees which question is being asked. A deferred card is told apart from a
+ * shipped one by the status's own flags, not by this.
  */
-export const isObviated = (status: Status | undefined): boolean =>
-  status ? status.isTerminal : false;
+export const isObviated = (status: Status | undefined): boolean => isSettled(status);
 
 /** The board's columns, and the shelf beside them - the two-part list every
     status bar and status picker draws: the lanes in board order, then the

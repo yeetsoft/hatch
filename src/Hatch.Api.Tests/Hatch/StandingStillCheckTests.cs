@@ -194,6 +194,25 @@ public class StandingStillCheckTests
         Assert.Contains("has stood in review", finding.Sentence);
     }
 
+    [Fact]
+    public async Task AFinding_ClosesOnTheSweepAfterTheIssueIsDeferred()
+    {
+        var h = new Harness();
+        var issue = await h.SeedAsync("task", h.InProgress);
+
+        await h.SweepAsync();
+        h.Time.Advance(Bound);
+        await h.SweepAsync();
+        Assert.Single(await h.OpenFindingsAsync());
+
+        await h.MoveAsync(issue, h.Parked);
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.SweepAsync();
+
+        Assert.Empty(await h.OpenFindingsAsync());
+        Assert.Equal(h.Time.GetUtcNow(), (await h.Db.GooseFindings.SingleAsync()).ClosedAt);
+    }
+
     public enum Line { Person, Approver, FiledBug, LiveClaim }
 
     [Theory]

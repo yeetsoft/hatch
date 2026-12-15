@@ -28,9 +28,9 @@ const option = (over: Partial<QuestionOption> = {}): QuestionOption => ({
 const noop = () => undefined;
 
 const two = [question({ id: 1 }), question({ id: 2 })];
-const waiting = (questions: AskedQuestion[], obviated = false) =>
+const waiting = (questions: AskedQuestion[], obviated = false, deferred = false) =>
   renderToStaticMarkup(
-    <Waiting issueKey="HA-1" questions={questions} obviated={obviated} onAnswered={noop} onLeveled={noop} onError={noop} />,
+    <Waiting issueKey="HA-1" questions={questions} obviated={obviated} deferred={deferred} onAnswered={noop} onLeveled={noop} onError={noop} />,
   );
 const count = (html: string, needle: string) => html.split(needle).length - 1;
 
@@ -48,6 +48,22 @@ describe('OpenQuestions', () => {
     expect(html).toContain('Asked (2)');
     expect(html).not.toContain('hatch-waiting');
     expect(html).not.toContain('Waiting on you');
+  });
+
+  it('says a deferred ticket was deferred, not that it shipped, and keeps the answer box', () => {
+    const html = waiting(two, true, true);
+
+    expect(html).toContain('Asked (2)');
+    expect(html).toContain('deferred');
+    expect(html).not.toContain('shipped');
+    expect(html).toContain('<input');
+  });
+
+  it('says a shipped ticket shipped', () => {
+    const html = waiting(two, true, false);
+
+    expect(html).toContain('shipped');
+    expect(html).not.toContain('deferred');
   });
 
   it('draws nothing when there are no questions', () => {
