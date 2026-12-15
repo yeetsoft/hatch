@@ -374,7 +374,9 @@ public static class IssueProjection
                 InboxAt: issue.InboxAt,
                 Given: given[issue.Id],
                 NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null,
-                LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null);
+                LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null,
+                Design: issue.Design,
+                DesignedAt: issue.DesignedAt);
         });
     }
 

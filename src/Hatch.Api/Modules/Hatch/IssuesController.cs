@@ -249,6 +249,8 @@ public class IssuesController(
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
+                i.Design,
+                i.DesignedAt,
                 i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
@@ -358,7 +360,9 @@ public class IssuesController(
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
                 State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
-                InboxAt: i.InboxAt));
+                InboxAt: i.InboxAt,
+                Design: i.Design,
+                DesignedAt: i.DesignedAt));
         }
 
         return cards;
@@ -412,7 +416,7 @@ public class IssuesController(
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -437,9 +441,12 @@ public class IssuesController(
     /// Specification and a shaped draft's description is the person's own words.
     /// <paramref name="filedFromTodoId"/> is the todo the issue is filed from, for the queue's file change: set, it stands in
     /// for the request's <c>FiledFromKey</c>, which can never name a todo.
+    /// <paramref name="design"/> is the mark a person filed the issue with; when it is
+    /// true the same save also writes one <c>design_changed</c> event, the one
+    /// level that gets a trail at birth.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool design = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -567,6 +574,8 @@ public class IssuesController(
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
                 TitleLevel = titleLevel,
+                Design = design,
+                DesignedAt = design ? now : null,
                 OnePullRequest = onePr,
                 Priority = priority,
                 PrioritySetBy = priority is null ? null : setBy,
@@ -585,6 +594,7 @@ public class IssuesController(
             project.NextIssueNumber++;
             object createdPayload = new { type = issue.Type, title = issue.Title };
             issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
+            if (design) issue.Events.Add(Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);
 
@@ -1965,13 +1975,13 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c> or <c>titleLevel</c>, even as
-    /// <c>normal</c>, <c>none</c> or <c>tidy</c>, before either is parsed or the project is looked up, so an
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or <c>design</c>, even as
+    /// <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>false</c>, before either is parsed or the project is looked up, so an
     /// agent learns nothing from the answer.
     /// </summary>
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct) =>
-        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null) && await caller.IsProgramAsync(ct)
-            ? new ObjectResult("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's")
+        (request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null || request.Design is not null) && await caller.IsProgramAsync(ct)
+            ? new ObjectResult("choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's")
             {
                 StatusCode = StatusCodes.Status403Forbidden,
             }

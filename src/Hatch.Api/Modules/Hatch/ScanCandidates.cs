@@ -72,6 +72,8 @@ internal static class ScanCandidates
         StartedBy = i.StartedBy,
         StartedAt = i.StartedAt,
         LocalModel = i.LocalModel,
+        Design = i.Design,
+        DesignedAt = i.DesignedAt,
         TitleLevel = i.TitleLevel,
         TitleStandIn = i.TitleStandIn,
         LeftWholeReason = i.LeftWholeReason,
