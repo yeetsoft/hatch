@@ -186,9 +186,9 @@ public sealed class ClaudeAdapter(
             // Without ToolSearch in the list Claude Code cannot defer connector
             // tools, so it loads every definition in full. The connectors finish
             // connecting after the first request, the tool list changes on turn
-            // 2, and the prompt cache is written again from near the start - and
-            // no session calls one. A value the operator exported is left alone.
-            // With the full set, ToolSearch defers them, so nothing is set.
+            // 2, and the prompt cache is written again from near the start. A
+            // value the operator exported is left alone. With the full set,
+            // ToolSearch defers them, so nothing is set.
             if (string.IsNullOrEmpty(start.Environment.TryGetValue(ConnectorsVariable, out var exported) ? exported : null))
                 start.Environment[ConnectorsVariable] = "false";
         }
