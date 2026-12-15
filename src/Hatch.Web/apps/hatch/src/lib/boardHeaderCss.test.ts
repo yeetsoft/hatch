@@ -1,4 +1,4 @@
-/* The phone-width board header: New issue sizes to its content, the search
+/* The phone-width board header: the search
    box grows to fill the row, and Filters/the queue control/the view toggle
    all report the same height. Read as text, the way barCss.test.ts and the
    other lib/*Css.test.ts files read App.css - there is no DOM in this runner
@@ -47,10 +47,6 @@ function declarationsWithin(mediaQuery: string, selector: string): Record<string
 }
 
 describe('the board header at phone width', () => {
-  it('lets New issue size to its content instead of filling the row', () => {
-    expect(declarationsWithin('max-width: 40rem', '.hatch-board-filing')).not.toHaveProperty('width');
-  });
-
   it('grows the search box to fill the row', () => {
     const search = declarationsWithin('max-width: 40rem', '.hatch-board-search');
     expect(search['flex']).toBe('1 1 auto');
@@ -105,11 +101,9 @@ describe('the board header at desktop width', () => {
     expect(declarationsWithin('min-width: 40.01rem', '.hatch-board-search--lit')['flex-basis']).toBe('16rem');
   });
 
-  it('makes Reset and New issue square at the row height', () => {
-    for (const selector of ['.hatch-filter-reset', '.hatch-board-new']) {
-      const rule = topLevel(selector);
-      expect(rule['height']).toBe('var(--facet-h)');
-      expect(rule['width']).toBe('var(--facet-h)');
-    }
+  it('makes Reset square at the row height', () => {
+    const rule = topLevel('.hatch-filter-reset');
+    expect(rule['height']).toBe('var(--facet-h)');
+    expect(rule['width']).toBe('var(--facet-h)');
   });
 });

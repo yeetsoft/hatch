@@ -9471,19 +9471,28 @@ completed merge changes the head and so restarts it. The bound is
 default (`Runners.cs:59-62`; the reason is at `HatchOptions.cs:96-100`).
 Past it, the beat sets `EfHatchProject.TrainStalledDriver` to the runner
 and gives the project a fresh window (`Entities.cs:211`, written at
-`RunnersController.cs:612-613`). `Runners.EligibleCandidates` then filters
-out `c.Name != project.TrainStalledDriver` (`Runners.cs:525`), so the next
-election skips that runner on this project only; it stays eligible on every
-other (comment at `:521-524`). A heartbeat is proof a
+`RunnersController.cs:612-613`). `Runners.EligibleCandidates` then leaves
+out `project.TrainStalledDriver` while any other capable candidate is live, so
+the election skips that runner on this project only; it stays eligible on every
+other. With nobody else live it is the one elected again, on that same read,
+with no beat of its own: a runner elected in its place that stops beating - a
+laptop's loop that sleeps and wakes - hands the train straight back within the
+runner-gone bound, rather than leaving the project with no driver until the
+passed-over runner's next beat at the top of a pass, which a loop deep in one
+long increment may not send for an hour. Its train's own ask (`GET
+/api/runners/{name}`) hears it drives again. A heartbeat is proof a
 runner is live, not that it is acting, so the runner's own next heartbeat does
 not clear the mark while another eligible runner is live: `ReinstateAsync`
 (`RunnersController.cs`, called from the beat) asks `Runners.EligibleNamesAsync`
-and reinstates, with a fresh window, only when no other name is on the project's
-list. A pass-over therefore lasts until the runner elected in its place has been
-passed over in turn - a full window later - or until no other runner is live, or
-until the head changes or clears (`TrainWatch.Observe` resets the mark with the
-roster). With two eligible runners and neither acting, the head alternates
-between them one full window at a time, and each pass-over writes one event. The
+and clears the mark, with a fresh window, only when no other name is on the
+project's list - so a runner that turns up later does not take the head on a
+pass-over that no longer stands. A pass-over therefore lasts until the runner
+elected in its place has been passed over in turn - a full window later - or
+for as long as no other runner is live, or until the head changes or clears
+(`TrainWatch.Observe` resets the mark with the roster). With two eligible
+runners and neither acting, the head alternates between them one full window
+at a time, and each pass-over writes one event; a runner left alone on a head
+it cannot move is passed over again each window, with `elected` null. The
 mark is only the latest pass-over, so the
 beat also adds the runner to `EfHatchProject.TrainStalledDrivers`, a roster of
 every runner passed over on the current head; a reinstatement leaves it, and a
@@ -11957,10 +11966,38 @@ follow: updated comments "Brought its branch current with {trunk}, as
 terminal - no sha in either, since bringing a branch current is reported by
 project and trunk, not by commit; conflicted comments "Its branch does not
 merge cleanly with {trunk} - nothing was pushed." with no file list, unlike the
-conflict `IWorkspace.Sync` reports elsewhere; anything else - the forge
-unreachable, the account refused - is one `complain` line on the terminal
-only, said again next interval the way a transient failure is, and nothing on
-the ticket.
+conflict `IWorkspace.Sync` reports elsewhere; a refusal to change a workflow
+file is the fourth, below; anything else - the forge unreachable, the account
+refused - is one `complain` line on the terminal, tried again next interval
+the way a transient failure is, and one comment on the ticket per pull request
+head: "The forge would not bring its branch current with {trunk} - {why}. This
+runner keeps asking." The ticket's newest comment is the reason the attention
+panel's stalled-train row carries, so a head that will not move says why on the
+board, not only on one runner's terminal.
+
+*A refusal to change a workflow file goes through git.* GitHub answers `403
+refusing to allow an OAuth App to create or update workflow ... without
+workflow scope` (or, for an app, `without workflows permission`) when the
+trunk's side of the merge changes a CI workflow file and the runner's `gh`
+token cannot write one - and `gh auth login` leaves that scope out unless asked
+for it. In a repository where most merges touch the workflow (a monorepo whose
+every project adds a CI job), every branch behind the trunk hits it, and asking
+the forge again changes nothing. `GhForge.UpdateAsync` reads it as
+`UpdateOutcomes.WorkflowRefused` (`UpdateOutcomes.RefusesWorkflow`), the sign-in
+watch does not take it for a lost sign-in, and the half makes the same merge
+with `IWorkspace.Sync` instead: a fetch, `merge-tree --write-tree`,
+`commit-tree` and a fast-forward push of the judged branch over the checkout's
+own remote, the credential a session's own pushes already use. It moves no tree,
+index or local branch, so it never overlaps a session in the same checkout. A
+push comments "Brought its branch current with {trunk} with git, as {runner}.
+The forge would not with this runner's sign-in - {why}.", writes the
+brought-current mark and a clean merge check holding the trunk at the pushed
+sha - both at the trunk sha git merged, with no second read of the forge - and
+prints the update line with "with git" after it. A conflict comments as the
+forge's own does. Anything else comments once with both reasons, and like a
+conflict is tried once per judged sha, leaving the head to the stall watch. `gh
+auth refresh -s workflow` on the runner's machine gives the token the scope, and
+the forge's own update then goes through.
 
 **The landing half, on the train's clock.** `MergeTrain.CarryLandedAsync` is
 the fifth half, and the shortest: for every row the review poll returns whose

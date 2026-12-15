@@ -32,7 +32,7 @@ returns to exactly where you were.
 
 At phone width the board draws **stacked**: each column is a collapsible
 section, one under another, with the shipped and shelved columns starting
-collapsed, and a **New** button leads the filter bar. A toggle at the right of
+collapsed. A toggle at the right of
 the bar reads **Full board** while the board is stacked, and **Stacked view**
 while it is the full board; it brings back the usual side-by-side columns. The
 choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
@@ -43,11 +43,11 @@ New issue, the projects in scope and what is waiting on you are always one
 press away. The one exception is the board in the installed app, whose page
 does not scroll: its columns do, under the bar.
 
-On a phone the board opens on what is waiting on you and a **New issue**
-button, with the columns stacked one under another instead of side by side. A
-**Full board** toggle, remembered per browser, brings the columns back side by
-side. The New issue dialog opens with no field focused on a touch screen, so
-the keyboard stays down until you tap a field.
+On a phone the board opens on what is waiting on you, with the columns stacked
+one under another instead of side by side. A **Full board** toggle, remembered
+per browser, brings the columns back side by side. The plus in the top bar
+opens New issue, on every page; the dialog opens with no field focused on a
+touch screen, so the keyboard stays down until you tap a field.
 
 The health strip above the board is one row of five numbers on a phone: moved,
 in flight, oldest, waiting and runners, each with a short line under it and no
