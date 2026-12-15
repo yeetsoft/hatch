@@ -692,7 +692,7 @@ public class WorkController(
                 verdicts.TryGetValue(i.Id, out var mv) ? mv : [],
                 builds.TryGetValue(i.Id, out var bv) ? bv : [],
                 i.PullRequestClosedAt, i.Project!.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, time.GetUtcNow(),
-                pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id)));
+                pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge));
             var marked = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
             var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, marked, ct);
             trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges);
@@ -715,7 +715,7 @@ public class WorkController(
                 ? MergeWork.Judge(
                     i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                     merged, built, i.PullRequestClosedAt, i.Project!.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, time.GetUtcNow(), review.Name,
-                    pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id))
+                    pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge)
                 : (MergeWork.Judgement?)null;
             var landed = landing.Contains(i) ? landings.GetValueOrDefault(i.Id, []) : null;
             var landingWork = landed is null
@@ -1025,7 +1025,7 @@ public class WorkController(
             var sentence = MergeWork.Judge(
                 issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
-                pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch).Sentence;
+                pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Sentence;
             db.Comments.Add(new EfHatchComment
             {
                 IssueId = issue.Id,
@@ -1513,7 +1513,7 @@ public class WorkController(
         var judgement = MergeWork.Judge(
             issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
             merges, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now, review.Name,
-            pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch);
+            pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge);
 
         if (judgement.Kind != WorkKinds.Pushback) return Conflict(judgement.Sentence);
 
@@ -2079,7 +2079,7 @@ public class WorkController(
                 sentBack.Value.Length, sentBack.Value.Limit, EfHatchIssue.LegalParentTypes["task"].Contains(issue.Type)),
             statuses.Select(StatusesController.ToDto).ToList(),
             blocked is null && hopKind == HopKinds.Approve
-                ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch).Sentence
+                ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Sentence
                 : null,
             issue.Project!.Landing,
             issue.Project!.ChecksRequired,

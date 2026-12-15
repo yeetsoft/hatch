@@ -2747,6 +2747,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("TrainWatchedSince")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("UpdateBeforeMerge")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.HasKey("Id");
 
                     b.HasIndex("AutoHealBugStatusId");

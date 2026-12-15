@@ -66,7 +66,7 @@ public static class IssueProjection
         var projectIds = issues.Select(i => i.ProjectId).Distinct().ToList();
         var projects = await db.Projects.AsNoTracking()
             .Where(p => projectIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy), ct);
+            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge), ct);
 
         // What the merges column is, so the judgement below is only asked of a
         // row actually sitting there - the same column AttentionController
@@ -268,7 +268,7 @@ public static class IssueProjection
                     issue.PullRequestClosedAt, issue.Project?.ChecksRequired ?? projects[issue.ProjectId].ChecksRequired,
                     issue.PullRequestMergeState, issue.PullRequestHeadSha, now, reviewName,
                     pullRequestHeadSince: issue.PullRequestHeadSince,
-                    recordedBranch: RecordedBranchOf(contributions.GetValueOrDefault(issue.Id), issue));
+                    recordedBranch: RecordedBranchOf(contributions.GetValueOrDefault(issue.Id), issue), updateBeforeMerge: issue.Project?.UpdateBeforeMerge ?? projects[issue.ProjectId].UpdateBeforeMerge);
                 mergeWork = new MergeWorkDto(j.Kind, j.Sentence);
             }
 

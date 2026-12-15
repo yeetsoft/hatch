@@ -608,7 +608,7 @@ public sealed class Dispatch(
                         sentence is null ? hopKind : null,
                         sentence is null ? hopUnder : null,
                         sentence is null && hopKind == HopKinds.Approve
-                            ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch).Sentence
+                            ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Sentence
                             : sentence is null && issue.StalledAt is not null
                             ? ResumedClearNote(issue.StalledAt.Value, claimed.Now, claimed.Claims!.StallResumeSeconds)
                             : sentence is null && effective[issue.Id].Level == PriorityLevels.Economy ? pace?.Economy.ClearNote
@@ -1735,7 +1735,7 @@ public sealed class Dispatch(
             verdicts.TryGetValue(i.Id, out var v) ? v : [],
             builds.TryGetValue(i.Id, out var b) ? b : [],
             i.PullRequestClosedAt, i.Project!.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, now,
-            pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: i.RecordedBranch));
+            pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: i.RecordedBranch, updateBeforeMerge: i.Project!.UpdateBeforeMerge));
         var brought = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
         var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, brought, ct);
 
@@ -2695,7 +2695,7 @@ public sealed class Dispatch(
             ? MergeWork.Judge(
                 issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 merges, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
-                pullRequestHeadSince: issue.PullRequestHeadSince).Kind
+                pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Kind
             : to is not null && to.Id == from.Id && !pass
                 ? landing?.Kind ?? ReviewWork.Judge(issue, merges, builds).Kind
                 : WorkKinds.Advance;
@@ -3136,7 +3136,7 @@ public sealed class Dispatch(
                 issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now,
                 Columns.AwaitingReview(statuses)?.Name, pullRequestHeadSince: issue.PullRequestHeadSince,
-                recordedBranch: issue.RecordedBranch);
+                recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge);
 
             // A held or pushed-back row already explains itself, and so does
             // the head's own row - its kind word (merge/update/pending) says
@@ -3673,7 +3673,7 @@ public sealed class Dispatch(
             && MergeWork.Judge(
                    issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                    verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
-                   pullRequestHeadSince: issue.PullRequestHeadSince).Kind is WorkKinds.Merge or WorkKinds.Update)
+                   pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Kind is WorkKinds.Merge or WorkKinds.Update)
             return HopKinds.Approve;
 
         if (Columns.AwaitingReview(statuses)?.Id == from.Id
