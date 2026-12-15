@@ -573,15 +573,23 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Title, Description, Parent, Starts in, Ready, Due, Priority, Pre-approval', () => {
+  it('runs Type, Title, Description, Parent, Starts in, Ready to start, Due, Priority, Pre-approval', () => {
     const html = opened();
 
-    const at = ['Type', 'Title', 'Description', 'Parent', 'Starts in', 'Ready', 'Due', 'Priority', 'Pre-approval'].map((text) =>
+    const at = ['Type', 'Title', 'Description', 'Parent', 'Starts in', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
       html.indexOf(label(text)),
     );
 
     expect(at.every((i) => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('labels the two dates by what they do', () => {
+    const html = opened();
+
+    expect(html).toContain(label('Ready to start'));
+    expect(html).toContain(label('Due'));
+    expect(html).toContain('The card is folded off the board until this day.');
   });
 
   it('puts Priority and Pre-approval in one paired row, after Due and before the end', () => {

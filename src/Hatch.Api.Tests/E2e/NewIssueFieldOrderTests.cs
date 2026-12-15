@@ -10,7 +10,7 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// The New issue dialog's header band, field order and paired row, rendered. The
 /// band across the top holds Project and Type and wears the project's colour;
-/// under it the form runs Title, Description, Parent, Starts in, Ready, Due, then Priority
+/// under it the form runs Title, Description, Parent, Starts in, Ready to start, Due, then Priority
 /// and Pre-approval on one <c>.hatch-field-pair</c> row, and One pull request
 /// last (a story or a bug). Pressing another project's tile changes the band's
 /// colour, the dialog's title and the key preview together. At a desktop width
@@ -153,7 +153,7 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var task = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a task", MeasureScript);
             output.WriteLine(task.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-task");
-            AssertOrder(task, "task", ["Type", "Title", "Description", "Parent", "Starts in", "Ready", "Due", "Priority", "Pre-approval"]);
+            AssertOrder(task, "task", ["Type", "Title", "Description", "Parent", "Starts in", "Ready to start", "Due", "Priority", "Pre-approval"]);
             Assert.DoesNotContain("One pull request", Labels(task));
             AssertPair(task, stacked);
 
@@ -173,7 +173,7 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
             output.WriteLine(story.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-story");
-            AssertOrder(story, "story", ["Type", "Title", "Description", "Parent", "Starts in", "Ready", "Due", "Priority", "Pre-approval", "One pull request"]);
+            AssertOrder(story, "story", ["Type", "Title", "Description", "Parent", "Starts in", "Ready to start", "Due", "Priority", "Pre-approval", "One pull request"]);
             AssertPair(story, stacked);
 
             // Back to a task: One pull request goes again.
