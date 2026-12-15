@@ -370,6 +370,8 @@ export interface IssueCard {
   /** The record that this card came from outside, or null. Optional as
       `filedFromKey` is, so a response without it still reads as no record. */
   contribution?: ContributionRecord | null;
+  /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
+  trunkFix?: TrunkFix[] | null;
   /** The lease a running dispatcher holds on this issue, or null. */
   claim: IssueClaim | null;
   /** *This one first.* The server serves an expedited card above every
@@ -582,6 +584,19 @@ export interface BuildCheck {
   checkedBy: string;
 }
 
+/** One trunk an issue is fixing, as an issue's read carries it. Mirrors TrunkFixDto. */
+export interface TrunkFix {
+  /** The repository, in its canonical form. */
+  canonical: string;
+  trunk: string;
+  /** The trunk's tip the verdict is about. */
+  sha: string;
+  /** When the trunk began failing, or null where that was not kept. */
+  since: string | null;
+  /** Every check name that has failed since then. */
+  checks: string[];
+}
+
 /** One stored trunk verdict: the build on the tip of one repository's trunk. Mirrors TrunkBuildDto. */
 export interface TrunkBuild {
   id: number;
@@ -602,10 +617,14 @@ export interface TrunkBuild {
   checkedAt: string;
   runner: string;
   checkedBy: string;
-  /** The bug filed while this trunk was failing, or null when none is attached yet - see HA-95. */
+  /** The same key as `fixIssueKey`, for a runner built before it was renamed. */
   bugIssueKey: string | null;
   /** The project that binds this repository, or null when none does - what the File a bug? dialog reads its approve permission from. */
   projectKey: string | null;
+  /** The issue fixing this trunk, or null when none is named - the bug filed from it, see HA-95. Absent from a server older than the field. */
+  fixIssueKey?: string | null;
+  /** Every check name that has failed since the trunk began failing; null while it is not in an outage. Absent from a server older than the field. */
+  outageChecks?: string[] | null;
 }
 
 /** The fields HA-406's modal can set before filing - see
@@ -1033,6 +1052,8 @@ export interface Issue {
   filedFromKey?: string | null;
   /** The record that this issue came from outside, or null. See IssueDto.Contribution. */
   contribution?: ContributionRecord | null;
+  /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
+  trunkFix?: TrunkFix[] | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
   filedKeys?: string[];
   /** The todos tied to this issue in the lists the caller is in. Only the single issue read carries them. See IssueDto.Todos. */
@@ -1613,6 +1634,7 @@ export type IssueEventKind =
   | 'merge_check_changed'
   | 'pull_request_state_changed'
   | 'build_check_changed'
+  | 'trunk_fix_changed'
   | 'contribution_filed'
   | 'wip_overridden'
   | 'stalled'

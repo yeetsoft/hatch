@@ -29,7 +29,7 @@ public class TrunkBuildController(
     public async Task<ActionResult<IReadOnlyList<TrunkBuildDto>>> GetTrunkBuilds(CancellationToken ct)
     {
         var rows = await db.TrunkBuilds.AsNoTracking()
-            .Include(t => t.BugIssue).ThenInclude(i => i!.Project)
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
             .ToListAsync(ct);
 
@@ -47,11 +47,15 @@ public class TrunkBuildController(
     /// and a link stored only when it is absolute <c>http(s)</c>.
     /// </summary>
     /// <remarks>
-    /// No event: there is no issue to write one on. And no question - a failing
-    /// trunk is a person's row in the attention panel (HA-95), not a stall a
-    /// session can be asked about. The one rule that is this route's own:
-    /// <c>passed</c> lets the attached bug go, so the next failure offers the
-    /// button again.
+    /// A verdict writes no event of its own - there is no issue to write one on -
+    /// and no question: a failing trunk is a person's row in the attention panel
+    /// (HA-95), not a stall a session can be asked about. What it does write is
+    /// <see cref="EfHatchIssueEvent.TrunkFixChanged"/>, as actor <c>Hatch</c>, on
+    /// the issue it lets go: on <c>passed</c>, so the next failure offers the
+    /// button again, and on <c>failed</c> for a sha first heard after the named
+    /// issue reached a terminal column. A merged fix stays named while the sha
+    /// that follows it is still building. Every failing verdict adds its check
+    /// names to <see cref="EfHatchTrunkBuild.OutageChecks"/>; a pass clears them.
     /// </remarks>
     [HttpPut]
     public async Task<ActionResult<TrunkBuildDto>> PutTrunkBuild(TrunkBuildRequest request, CancellationToken ct)
@@ -105,7 +109,9 @@ public class TrunkBuildController(
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
 
-        var row = await db.TrunkBuilds.Include(t => t.BugIssue).ThenInclude(i => i!.Project)
+        var row = await db.TrunkBuilds
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Status)
             .FirstOrDefaultAsync(t => t.Canonical == canonical && t.Trunk == trunk, ct);
 
         // A row only a project outside the caller's scope binds reads as missing
@@ -152,12 +158,26 @@ public class TrunkBuildController(
         row.Runner = runner;
         row.CheckedBy = actor;
 
-        // The outage is over: the next failure offers the button again.
+        // Every check that fails while the outage lasts, across shas. A pending
+        // verdict with no failed check says nothing, so the outage stands as it was.
+        if (TrunkBuildFailing.Is(verdict, row.Failing))
+            row.OutageChecks = EfHatchTrunkBuild.WriteOutageChecks(
+                EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks).Concat(failing.Select(f => f.Name)));
+
         if (verdict == BuildVerdicts.Passed)
         {
-            row.BugIssueId = null;
-            row.BugIssue = null;
+            // The outage is over: the next failure offers the button again.
+            row.OutageChecks = null;
+            TrunkFixes.LetGo(db, row, TrunkFixReasons.Passed, TrunkFixes.HatchActor, now);
             row.RerunCount = 0;
+        }
+        else if (verdict == BuildVerdicts.Failed
+                 && row.FixIssue is { Status.IsTerminal: true, ClosedAt: { } closedAt }
+                 && row.ShaSince > closedAt)
+        {
+            // The fix shipped before this sha was first heard, and the sha fails
+            // all the same: that fix was not the one for this failure.
+            TrunkFixes.LetGo(db, row, TrunkFixReasons.ClosedBeforeSha, TrunkFixes.HatchActor, now);
         }
 
         if (request.Reran) row.RerunCount++;
@@ -216,12 +236,18 @@ public static class TrunkBuildFailing
         verdict == BuildVerdicts.Failed || (verdict == BuildVerdicts.Pending && failing != null);
 }
 
-/// <summary>The stored trunk verdict, as a client reads it.</summary>
+/// <summary>
+/// The stored trunk verdict, as a client reads it. The fix issue and its project
+/// must be loaded; <c>bugIssueKey</c> answers the same key as <c>fixIssueKey</c>,
+/// for a runner built before the rename.
+/// </summary>
 public static class TrunkBuildProjection
 {
     public static TrunkBuildDto Project(EfHatchTrunkBuild t, string? projectKey) => new(
         t.Id, t.Remote, t.Canonical, t.Trunk, t.Sha, t.ShaSince, t.Verdict,
         EfHatchBuildCheck.ReadFailing(t.Failing), t.CheckedAt, t.Runner, t.CheckedBy,
-        t.BugIssue is null ? null : IssueKey.Format(t.BugIssue.Project!.Key, t.BugIssue.Number),
-        projectKey, t.RerunCount);
+        TrunkOutages.FixKey(t),
+        projectKey, t.RerunCount,
+        TrunkOutages.FixKey(t),
+        t.OutageChecks is null ? null : EfHatchTrunkBuild.ReadOutageChecks(t.OutageChecks));
 }

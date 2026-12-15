@@ -289,7 +289,7 @@ public class TrunkBuildControllerTests
         await h.PutAsync(Failed("a"));
         var bug = await h.FileBugAsync();
         var row = await h.Db.TrunkBuilds.SingleAsync();
-        row.BugIssueId = bug.Id;
+        row.FixIssueId = bug.Id;
         await h.Db.SaveChangesAsync();
 
         var kept = Value(await h.PutAsync(Failed("a") with { Sha = NextSha }));
@@ -297,7 +297,7 @@ public class TrunkBuildControllerTests
 
         var passed = Value(await h.PutAsync(Passed() with { Sha = NextSha }));
         Assert.Null(passed.BugIssueKey);
-        Assert.Null((await h.Db.TrunkBuilds.SingleAsync()).BugIssueId);
+        Assert.Null((await h.Db.TrunkBuilds.SingleAsync()).FixIssueId);
     }
 
     [Fact]
@@ -307,13 +307,166 @@ public class TrunkBuildControllerTests
         await h.PutAsync(Failed("a"));
         var bug = await h.FileBugAsync();
         var row = await h.Db.TrunkBuilds.SingleAsync();
-        row.BugIssueId = bug.Id;
+        row.FixIssueId = bug.Id;
         await h.Db.SaveChangesAsync();
 
         // A fix that fails again is the same outage.
         var kept = Value(await h.PutAsync(Failed("b") with { Sha = NextSha }));
 
         Assert.Equal(bug.Key, kept.BugIssueKey);
+    }
+
+    // ---- Letting go: a pass, a fix that closed before the sha, and the checks an outage has failed ----
+
+    private static async Task AttachAsync(Harness h, string key)
+    {
+        IssueKey.TryParse(key, out var projectKey, out var number);
+        var id = await h.Db.Issues.WithKey(projectKey, number).Select(i => i.Id).SingleAsync();
+        (await h.Db.TrunkBuilds.SingleAsync()).FixIssueId = id;
+        await h.Db.SaveChangesAsync();
+    }
+
+    private static async Task CloseAsync(Harness h, string key)
+    {
+        IssueKey.TryParse(key, out var projectKey, out var number);
+        var issue = await h.Db.Issues.WithKey(projectKey, number).SingleAsync();
+        issue.StatusId = (await h.Db.Statuses.SingleAsync(s => s.IsTerminal)).Id;
+        issue.ClosedAt = h.Time.GetUtcNow();
+        await h.Db.SaveChangesAsync();
+    }
+
+    private static async Task<List<EfHatchIssueEvent>> FixEventsAsync(Harness h) =>
+        await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).OrderBy(e => e.Id).ToListAsync();
+
+    [Fact]
+    public async Task APassedVerdict_EndsTheOutage_AndTheIssueLetGoReadsItByHatch()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a", "b"));
+        var bug = await h.FileBugAsync();
+        await AttachAsync(h, bug.Key);
+
+        var passed = Value(await h.PutAsync(Passed()));
+
+        Assert.Null(passed.FixIssueKey);
+        Assert.Null(passed.BugIssueKey);
+        Assert.Null(passed.OutageChecks);
+        Assert.Null((await h.Db.TrunkBuilds.SingleAsync()).OutageChecks);
+
+        var written = Assert.Single(await FixEventsAsync(h));
+        Assert.Equal(bug.Id, written.IssueId);
+        Assert.Equal("Hatch", written.Actor);
+        var payload = IssueEventPayload.Parse(written.Payload)!.Value;
+        Assert.Equal("passed", payload.GetProperty("why").GetString());
+        Assert.Equal(bug.Key, payload.GetProperty("from").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, payload.GetProperty("to").ValueKind);
+        Assert.Equal("forge.example/owner/repo", payload.GetProperty("repository").GetString());
+        Assert.Equal("main", payload.GetProperty("trunk").GetString());
+        Assert.Equal(Sha, payload.GetProperty("sha").GetString());
+    }
+
+    [Fact]
+    public async Task APassedVerdict_WithNobodyNamed_WritesNoEvent()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+
+        await h.PutAsync(Passed());
+
+        Assert.Empty(await FixEventsAsync(h));
+    }
+
+    [Fact]
+    public async Task AFailedVerdict_OnAShaFirstHeardAfterTheIssueClosed_LetsItGo()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        var bug = await h.FileBugAsync();
+        await AttachAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await CloseAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var kept = Value(await h.PutAsync(Failed("a") with { Sha = NextSha }));
+
+        Assert.Null(kept.FixIssueKey);
+        var written = Assert.Single(await FixEventsAsync(h));
+        Assert.Equal("Hatch", written.Actor);
+        Assert.Equal("closed-before-sha", IssueEventPayload.Parse(written.Payload)!.Value.GetProperty("why").GetString());
+        Assert.Equal(NextSha, IssueEventPayload.Parse(written.Payload)!.Value.GetProperty("sha").GetString());
+    }
+
+    [Fact]
+    public async Task APendingVerdict_OnAShaFirstHeardAfterTheIssueClosed_KeepsIt()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        var bug = await h.FileBugAsync();
+        await AttachAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await CloseAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        // A merged fix stays named while the sha that follows it is still building.
+        var kept = Value(await h.PutAsync(Pending() with { Sha = NextSha }));
+
+        Assert.Equal(bug.Key, kept.FixIssueKey);
+        Assert.Empty(await FixEventsAsync(h));
+    }
+
+    [Fact]
+    public async Task AFailedVerdict_OnAShaFirstHeardBeforeTheIssueClosed_KeepsIt()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        var bug = await h.FileBugAsync();
+        await AttachAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.PutAsync(Failed("a") with { Sha = NextSha });
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await CloseAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var kept = Value(await h.PutAsync(Failed("b") with { Sha = NextSha }));
+
+        Assert.Equal(bug.Key, kept.FixIssueKey);
+        Assert.Empty(await FixEventsAsync(h));
+    }
+
+    [Fact]
+    public async Task AFailedVerdict_WhileTheIssueIsNotClosed_KeepsIt_WhateverTheShaIs()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        var bug = await h.FileBugAsync();
+        await AttachAsync(h, bug.Key);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var kept = Value(await h.PutAsync(Failed("a") with { Sha = NextSha }));
+
+        Assert.Equal(bug.Key, kept.FixIssueKey);
+    }
+
+    [Fact]
+    public async Task OutageChecks_HoldsTheUnionOfTheNamesFailedAcrossShas_UntilAPass()
+    {
+        var h = await NewAsync();
+
+        var first = Value(await h.PutAsync(Failed("b", "a")));
+        Assert.Equal(["a", "b"], first.OutageChecks);
+
+        var second = Value(await h.PutAsync(Failed("c", "a") with { Sha = NextSha }));
+        Assert.Equal(["a", "b", "c"], second.OutageChecks);
+
+        // Still building, nothing failed yet: the outage stands as it was.
+        var building = Value(await h.PutAsync(Pending() with { Sha = "4444444444444444444444444444444444444444" }));
+        Assert.Equal(["a", "b", "c"], building.OutageChecks);
+
+        var passed = Value(await h.PutAsync(Passed()));
+        Assert.Null(passed.OutageChecks);
+
+        var again = Value(await h.PutAsync(Failed("z") with { Sha = NextSha }));
+        Assert.Equal(["z"], again.OutageChecks);
     }
 
     // ---- Reading ----
@@ -340,12 +493,14 @@ public class TrunkBuildControllerTests
         await h.PutAsync(Failed("a"));
         var bug = await h.FileBugAsync();
         var row = await h.Db.TrunkBuilds.SingleAsync();
-        row.BugIssueId = bug.Id;
+        row.FixIssueId = bug.Id;
         await h.Db.SaveChangesAsync();
 
         var rows = Value(await h.Build.GetTrunkBuilds(default));
 
-        Assert.Equal(bug.Key, Assert.Single(rows).BugIssueKey);
+        var only = Assert.Single(rows);
+        Assert.Equal(bug.Key, only.BugIssueKey);
+        Assert.Equal(bug.Key, only.FixIssueKey);
     }
 
     // ---- The project key ----
