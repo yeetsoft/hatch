@@ -100,6 +100,7 @@ function ProjectsContent() {
                 <th>Name</th>
                 <th>Issues</th>
                 <th>Repositories</th>
+                <th>Decisions</th>
                 <th>Known failures</th>
                 <th />
               </tr>

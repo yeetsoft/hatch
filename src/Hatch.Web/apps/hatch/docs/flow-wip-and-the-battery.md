@@ -68,6 +68,10 @@ sentence names the keys to deal with first, up to five:
 
 It is judged after the other two, so where the section or an epic is full too,
 theirs is the sentence said. A person may press *Move anyway*; an agent may not.
+An owner sets the limit under Manage, Projects, Edit, and clears it with a blank
+box. The project's row there shows `Decisions: 4 of 6 owed`, or `No limit`. The
+*Move anyway* dialog for a held move says nothing more is started until the
+named questions are answered.
 
 Where both are full, the section's sentence is the one said. Either way,
 nothing more is pulled in until something leaves.

@@ -752,4 +752,38 @@ describe('ProjectEditDialog', () => {
       expect(html).not.toContain('Expedited.');
     });
   });
+
+  it('shows an owner the decisions limit box with the held value, and who set it', () => {
+    const html = render(
+      project({
+        canAdminister: true,
+        decisionsLimit: 6,
+        decisionsLimitBy: 'Dana',
+        decisionsLimitAt: '2026-03-09T00:00:00Z',
+      }),
+    );
+
+    expect(html).toMatch(/Decisions limit <input[^>]*inputMode="numeric"[^>]*value="6"/);
+    expect(html).toContain('Blank means no limit.');
+    expect(html).toContain(`set by Dana on ${new Date('2026-03-09T00:00:00Z').toLocaleDateString()}`);
+  });
+
+  it('shows an owner an empty decisions limit box and no set-by line when it was never written', () => {
+    const html = render(project({ canAdminister: true, decisionsLimit: null, decisionsLimitBy: null, decisionsLimitAt: null }));
+
+    expect(html).toMatch(/Decisions limit <input[^>]*value=""/);
+    expect(html).not.toContain('set by');
+  });
+
+  it('shows anyone else the decisions limit as a sentence, and no box', () => {
+    const limited = render(
+      project({ canAdminister: false, decisionsLimit: 6, decisionsLimitBy: 'Dana', decisionsLimitAt: '2026-03-09T00:00:00Z' }),
+    );
+    expect(limited).toContain(`Decisions limit of 6, set by Dana on ${new Date('2026-03-09T00:00:00Z').toLocaleDateString()}.`);
+    expect(limited).not.toContain('Blank means no limit');
+
+    const none = render(project({ canAdminister: false }));
+    expect(none).toContain('No decisions limit.');
+    expect(none).not.toMatch(/Decisions limit <input/);
+  });
 });

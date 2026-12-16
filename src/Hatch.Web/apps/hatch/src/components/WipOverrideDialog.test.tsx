@@ -75,4 +75,28 @@ describe('WipOverrideDialog', () => {
     expect(moveAnyway).toContain('aria-busy="true"');
     expect(moveAnyway).toContain('disabled=""');
   });
+
+  it('quotes a decisions-limit refusal, and says the project waits on answers, not room', () => {
+    const refusal: WipRefusal = {
+      error: 'HA owes 6 of 6 decisions - answer the questions on HA-12 and HA-30, or approve the pull requests on HA-40, first',
+      load: 6,
+      limit: 6,
+      keys: ['HA-12', 'HA-30', 'HA-40'],
+    };
+    const html = renderToStaticMarkup(
+      <WipOverrideDialog asking={{ key: 'HA-50', refusal }} busy={false} error={null} onConfirm={noop} onClose={noop} />,
+    );
+
+    expect(html).toContain('HA owes 6 of 6 decisions - answer the questions on HA-12 and HA-30, or approve the pull requests on HA-40, first.');
+    expect(html).toContain('nothing more is started until these are answered.');
+    expect(html).not.toContain('until there is room');
+  });
+
+  it('keeps the old second line for a refusal with no keys', () => {
+    const html = renderToStaticMarkup(
+      <WipOverrideDialog asking={{ key: 'HA-12', refusal: REFUSAL }} busy={false} error={null} onConfirm={noop} onClose={noop} />,
+    );
+
+    expect(html).toContain('nothing more is pulled in until there is room.');
+  });
 });
