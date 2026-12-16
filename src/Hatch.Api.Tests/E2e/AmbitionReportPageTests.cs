@@ -3501,7 +3501,7 @@ public class AmbitionReportPageTests(ITestOutputHelper output)
         await harness.WaitForVisibleAsync(deadline, ".hatch-ambition-report-share .hatch-menu__item");
         var open = await ToolbarAsync(harness, deadline, $"{label} menu open");
         var items = open.GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(["Copy link", "Download PDF", "Post to Slack on a schedule."], items.Select(i => i.GetProperty("word").GetString()));
+        Assert.Equal(["Copy link", "Download PDF", "Post to Slack on a schedule…"], items.Select(i => i.GetProperty("word").GetString()));
         if (phone) Assert.All(items, i => Assert.True(i.GetProperty("height").GetDouble() >= 44 - Tolerance, $"{i.GetProperty("word")} is under 44px: {open}"));
         output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"ambition-toolbar-{(phone ? "phone" : "desktop")}-menu-open")}");
 
