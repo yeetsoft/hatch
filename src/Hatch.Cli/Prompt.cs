@@ -104,6 +104,7 @@ public static class Prompt
         // which says what state the tree is in and does not repeat this.
         if (isConflict) lines.AddRange(Conflict(Conflicts.Facts(work, conflict), trunk));
         if (isBuild) lines.AddRange(FailingBuilds(Builds.Facts(work, build)));
+        if (work.TrunkOutages?.Where(o => o.IsThisIssue).ToList() is { Count: > 0 } fixes) lines.AddRange(TrunkFix(fixes));
         if (work.LastCheckFindings is { Length: > 0 } findings) lines.AddRange(LastCheck(findings));
 
         var sharedStory = Branches.IsShared(work) ? work.BranchKey : null;
@@ -418,6 +419,33 @@ public static class Prompt
             yield return $"  evidence: {Folded(failure.Evidence)}";
         }
 
+        yield return "";
+    }
+
+    /// <summary>
+    /// The failing trunks this ticket is named as the fix for: where, at which sha, since
+    /// when, which checks, and what the fix is asked to deliver. Every free-text value is
+    /// folded to one line, so a check name cannot open a heading or a code fence.
+    /// </summary>
+    internal static IEnumerable<string> TrunkFix(IReadOnlyList<WorkTrunkOutageDto> outages)
+    {
+        yield return "## This ticket fixes the trunk";
+        yield return "";
+        yield return "The build on the trunk is failing, and this ticket is the one that fixes it.";
+        yield return "Fix that first, before anything else the ticket asks for.";
+        yield return "";
+
+        foreach (var outage in outages)
+        {
+            yield return $"- {Folded(outage.Trunk)} on {Folded(outage.Canonical)}, at {Folded(outage.Sha)}";
+            if (outage.Since is { } since)
+                yield return $"  failing since {since.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC";
+            foreach (var check in outage.Failing)
+                yield return check.Url is { Length: > 0 } url ? $"  - {Folded(check.Name)}: {Folded(url)}" : $"  - {Folded(check.Name)}";
+        }
+
+        yield return "";
+        foreach (var line in TrunkBugBrief.Ask.Split('\n')) yield return line;
         yield return "";
     }
 
