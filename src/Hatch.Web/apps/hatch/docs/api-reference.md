@@ -2679,7 +2679,7 @@ not narrow the route, the action body does.
 | PUT | `/issues/{key}/brought-current` | Marks the issue as the one the train last brought current, and at which trunk sha; also records the project's [merge train act](#projects) |
 | GET | `/trunk-builds` | Every repository trunk's stored build verdict |
 | PUT | `/trunk-builds` | Replaces the verdict for one repository's trunk |
-| POST | `/trunk-builds/{id}/bug` | Files the bug the attention panel's *File a bug* button asks for, from a failing trunk |
+| POST | `/trunk-builds/{id}/bug` | Files the bug the attention panel's *File a bug* button asks for, from a failing trunk - or, for a key, names a pre-approved issue already in flight that can carry the fix, and files nothing |
 
 All seven are a key's. None of this group has a `GET` beside the issue
 routes - a verdict, a merge check and a build check all ride an `IssueDto`/
@@ -2711,6 +2711,8 @@ gets the same 403 `POST /issues` gives, with nothing filed; a level that is
 not one of the three is a 400. A key filing one gets none of the fields - they
 come off the project's own auto-heal settings, and only where a project has
 turned auto-filing on.
+
+**A key's call elects first.** Where a pre-approved issue in the same project can carry the fix - in review with a conflict or a failed build, or in a code column, with no open question, no person assigned and no hold - the route files no bug. It names that issue on the trunk build (`fixIssueKey`), comments on it once, writes a `trunk_fix_changed` event with `why` `elected`, and answers the issue with `trunkFixWhy` set to `elected`. Otherwise it files as above and answers the bug with `trunkFixWhy` `filed`. `trunkFixWhy` is last on `IssueDto`, is set by this route alone, and is null on every other read; a runner built before it ignores the field, and one reading a board older than it takes null as `filed`. A person's call never elects, and neither does a project that lands on the trunk. A key against a project with auto-filing off is refused first, as above.
 
 The bug's text, which names the repository, the sha and the failing checks, is the board's own: it is stored as the bug's Specification, names no writer, and leaves the description empty.
 

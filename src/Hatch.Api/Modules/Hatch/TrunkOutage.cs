@@ -28,7 +28,10 @@ public static class TrunkFixReasons
     /// <summary>A person ticked another issue, which took the name from this one.</summary>
     public const string Replaced = "replaced";
 
-    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Ticked, Unticked, Replaced];
+    /// <summary>A pre-approved issue already in flight was elected to carry the fix, and no bug was filed.</summary>
+    public const string Elected = "elected";
+
+    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Elected, Ticked, Unticked, Replaced];
 }
 
 /// <summary>
@@ -40,8 +43,9 @@ public static class TrunkFixReasons
 /// <param name="Sha">The trunk's tip the verdict is about.</param>
 /// <param name="Since">When the trunk began failing, or null where it is not failing or that was not kept.</param>
 /// <param name="FixIssueKey">The issue fixing it, or null when none is named.</param>
+/// <param name="FixIssueId">The id of the same issue, which a judge compares against the issue it is asked about; null when none is named.</param>
 public sealed record TrunkOutage(
-    bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey);
+    bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey, long? FixIssueId = null);
 
 /// <summary>
 /// The one reader of a trunk's outage. A row's fix issue is read through
@@ -55,7 +59,8 @@ public static class TrunkOutages
         EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks),
         row.Sha,
         row.FailingSince,
-        FixKey(row));
+        FixKey(row),
+        row.FixIssueId);
 
     /// <summary>The key of the issue a row names, or null. Needs the issue and its project loaded.</summary>
     public static string? FixKey(EfHatchTrunkBuild row) =>
@@ -68,6 +73,25 @@ public static class TrunkOutages
             .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .FirstOrDefaultAsync(t => t.Canonical == canonical && t.Trunk == trunk, ct);
         return row is null ? null : Of(row);
+    }
+
+    /// <summary>
+    /// The outage on every trunk of <paramref name="canonicals"/>, in one query,
+    /// keyed on the repository and the trunk. A trunk the board holds no verdict
+    /// for has no entry.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> ForAsync(
+        HatchContext db, IEnumerable<string> canonicals, CancellationToken ct)
+    {
+        var wanted = canonicals.Distinct(StringComparer.Ordinal).ToList();
+        if (wanted.Count == 0) return new Dictionary<(string Canonical, string Trunk), TrunkOutage>();
+
+        var rows = await db.TrunkBuilds.AsNoTracking()
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Where(t => wanted.Contains(t.Canonical))
+            .ToListAsync(ct);
+
+        return rows.ToDictionary(r => (r.Canonical, r.Trunk), Of);
     }
 
     /// <summary>

@@ -72,40 +72,29 @@
   outline-offset: 2px;
 }
 
-/* ---- A header band ----
+/* ---- A band under the title bar ----
 
-   Given `band`, the head and the band sit in one wrapper that bleeds to the
-   panel's edges by the .hatch-card padding, read from --card-pad-y and
-   --card-pad-x (the card declares them) so the two cannot drift, and is
-   painted from --mark-color and --mark-ink, which the caller sets on it. The panel's own
-   radius and overflow clip the corners. Unset, the muted ground and the
-   on-accent ink apply. */
+   Given `band`, a strip follows the head. The head stays on the panel's own
+   ground and ink; the strip bleeds to the panel's edges by the .hatch-card
+   padding, read from --card-pad-y and --card-pad-x (the card declares them)
+   so the two cannot drift, and is painted from --mark-color and --mark-ink,
+   which the caller sets on it. The panel's own radius and overflow clip the
+   corners. Unset, the muted ground and the on-accent ink apply. --band-ink is
+   the ink a control drawn on the strip may borrow, such as a focus ring. */
 .hatch-modal__band {
-  margin: calc(-1 * var(--card-pad-y, var(--sp-2))) calc(-1 * var(--card-pad-x, var(--sp-2-5))) var(--sp-4);
+  --band-ink: var(--mark-ink, var(--on-accent));
+  margin: 0 calc(-1 * var(--card-pad-x, var(--sp-2-5))) var(--sp-5);
   padding: var(--sp-4);
   background: var(--mark-color, var(--muted));
-  color: var(--mark-ink, var(--on-accent));
+  color: var(--band-ink);
 }
 
-.hatch-modal__band .hatch-modal__head {
-  margin-bottom: 0;
+.hatch-modal__panel--framed > .hatch-modal__band {
+  flex: none;
 }
 
-.hatch-modal__band-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--sp-3) var(--sp-5);
-  margin-top: var(--sp-3);
-}
-
-.hatch-modal__band .hatch-modal__close,
-.hatch-modal__band .hatch-modal__close:hover {
-  color: inherit;
-}
-
-.hatch-modal__band .hatch-modal__close:focus-visible {
-  outline-color: currentColor;
+.hatch-modal__head:has(+ .hatch-modal__band) {
+  margin-bottom: var(--sp-3);
 }
 
 /* ---- A dialog that pins its actions ----
