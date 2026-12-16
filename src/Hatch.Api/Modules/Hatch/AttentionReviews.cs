@@ -41,7 +41,12 @@ internal static class AttentionReviews
         public string? PullRequestMergeState { get; init; }
         public string? PullRequestHeadSha { get; init; }
         public DateTimeOffset? PullRequestHeadSince { get; init; }
-        public string? RecordedBranch { get; init; }
+        public string? ContributionHeadBranch { get; init; }
+        public string? PullRequestHeadBranch { get; init; }
+
+        /// <summary>The branch the recorded pull request is on; see <see cref="RecordedBranches.Of"/>.</summary>
+        public string? RecordedBranch =>
+            RecordedBranches.Of(PullRequestUrl, ContributionPullRequestUrl, ContributionHeadBranch, PullRequestHeadBranch);
     }
 
     /// <summary>Everything one read of the review column finds.</summary>
@@ -90,9 +95,8 @@ internal static class AttentionReviews
                 PullRequestMergeState = i.PullRequestMergeState,
                 PullRequestHeadSha = i.PullRequestHeadSha,
                 PullRequestHeadSince = i.PullRequestHeadSince,
-                RecordedBranch = i.Contribution != null && i.Contribution.HeadBranch != null && i.Contribution.HeadBranch != ""
-                    ? i.Contribution.HeadBranch
-                    : i.PullRequestHeadBranch,
+                ContributionHeadBranch = i.Contribution != null ? i.Contribution.HeadBranch : null,
+                PullRequestHeadBranch = i.PullRequestHeadBranch,
             })
             .ToListAsync(ct);
 
