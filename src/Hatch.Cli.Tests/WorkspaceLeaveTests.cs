@@ -238,6 +238,43 @@ public sealed class WorkspaceLeaveTests : RepoFixture
         Assert.Equal("main", Current(_work));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("feature/replacement")]
+    public void Leaving_a_replaced_pull_request_brings_the_replacement_up_and_leaves_the_contributors_branch_alone(string? readBranch)
+    {
+        var replacement = readBranch ?? "ha-31-replacement";
+        Publish("feature/theirs", "a.txt", "one\nBRANCH\nthree\n");
+        Publish(replacement, "x.txt", "x");
+        MoveMain("a.txt", "one\nTRUNK\nthree\n");
+        var theirs = Tip(_origin, "feature/theirs");
+        var plain = Fixtures.Work("HA-31");
+        var work = plain with
+        {
+            Issue = plain.Issue with
+            {
+                Contribution = new ContributionDto(
+                    "https://forge.example/o/r/pull/7", "feature/theirs", "octocat", "NONE",
+                    DateTimeOffset.UnixEpoch, "runner-1"),
+                PullRequestUrl = "https://forge.example/o/r/pull/9",
+                PullRequestHeadBranch = readBranch,
+            },
+        };
+        var ws = Ws();
+        ws.Prepare();
+
+        var left = ws.Leave("HA-31", syncPullRequest: true, recordedBranch: Branches.RecordedFor(work));
+
+        Assert.Contains(left.Notes, n => n.Contains($"was merged into {replacement} on origin"));
+        Assert.Equal("", G(_origin, "rev-list", "main", $"^{replacement}").Trim());
+        Assert.Equal(theirs, Tip(_origin, "feature/theirs"));
+        Assert.NotNull(left.Found);
+        Assert.Equal(MergeVerdicts.Clean, left.Found!.Kind);
+        Assert.Equal(replacement, left.Found.Branch);
+        Assert.DoesNotContain(left.Notes, n => n.Contains("a.txt"));
+        Assert.DoesNotContain(left.Found.Files, f => f.Contains("a.txt"));
+    }
+
     [Fact]
     public void Leaving_does_nothing_to_a_branch_that_already_has_the_trunk()
     {

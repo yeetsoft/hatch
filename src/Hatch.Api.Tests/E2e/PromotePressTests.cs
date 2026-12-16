@@ -60,6 +60,7 @@ public class PromotePressTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
             var seeded = await deadline.BoundAsync("filing the ambition and its story", () => SeedAsync(baseUrl));
+            await deadline.BoundAsync("marking the board's close", () => BoardClose.MarkAsync(harness.Services, seeded.Story));
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
             async Task Shot(string step, string page)
@@ -146,6 +147,7 @@ public class PromotePressTests(ITestOutputHelper output)
     /// <summary>
     /// An ambition with one principle, an epic under it and a story under that. The story holds
     /// one question answered, and one at merge left open before the story closes: a look-back.
+    /// The test marks that close as the board's, since a person's close owes none.
     /// </summary>
     private static async Task<Seeded> SeedAsync(string baseUrl)
     {

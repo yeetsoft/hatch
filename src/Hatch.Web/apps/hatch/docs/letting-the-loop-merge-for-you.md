@@ -101,7 +101,7 @@ A third flag beside those two, **Runners work contributions**, decides whether
 a runner may push to a contribution's branch - resolving its conflicts, fixing
 its failing build - or leaves a contribution in review for a person. It is off
 by default, so no runner pushes to somebody else's branch unless an owner opted
-in; while it is off, such a contribution is listed under **Contributions
+in; while it is off, such a contribution (one whose ticket records its own pull request, not a runner's replacement) is listed under **Contributions
 runners will not work** in the attention panel.
 
 A fourth flag, **Files contributions**, sits beside it on **Manage →

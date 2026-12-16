@@ -451,7 +451,8 @@ issue closes it outright), with `NoCodeClosesBy` and `NoCodeClosesAt` beside
 it - who changed it last and when, a name and an instant, null until the
 first change, and
 `RunnersWorkContributions` (`bool`, default `false` - whether a runner works
-a contribution's branch when it conflicts or its build fails), with
+a contribution's branch when it conflicts or its build fails, for as long as the
+ticket records the contribution's own pull request), with
 `RunnersWorkContributionsBy` and `RunnersWorkContributionsAt` beside it - who
 changed it last and when, a name and an instant, null until the first change,
 and
@@ -2717,7 +2718,10 @@ with a record naming the origin and no pull request, the pull request's own
 ticket under the nearest — which is what makes [an epic-level
 approval](#the-approval-column) possible. `RunnersWorkContributions` on the
 project decides whether a runner works a contribution's branch when it
-conflicts or its build fails; by default it does not. `FilesContributions` on
+conflicts or its build fails; by default it does not. That holds only while the
+ticket records the contribution's own pull request (or none): once it records a
+replacement, a runner's own, the row is worked like any other.
+`FilesContributions` on
 the project decides whether the filer creates one at all for an outside pull
 request on that project's repositories, and `hatch queue` says so in one line
 rather than listing what it passed over; off by default.
@@ -5517,7 +5521,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
-| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver and its approved tickets in merge order, each with its place, state, the board's own sentence and who moves it next, and the bounds the answer used. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
+| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver, its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, how a ticket boards it, and the bounds the answer used. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
@@ -5545,8 +5549,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/reports/activity` | GET | One actor's events in a range, as counts by kind, a per-issue rundown and the newest 500 rows. `actor` (required, matched exactly), `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `offsetMinutes`, `gap`, `lead`, `window`, `includeKeys` — also the rate of work as a `series`, the bracketed `sessions` and their `estimate`. Open to a key. `400` for a blank `actor`, an unparseable or inverted bound, an out-of-range `offsetMinutes`, `gap`, `lead` or `window`, or an unknown `projectId` — see [the activity report](#the-activity-report) |
 | `/reports/consumption` | GET | What each issue matching the filter — and everything beneath it — consumed in a window: tokens, notional USD and runner time, plus a time series for a graph. `from`, `to` (default: the 90 days ending now), `type` (one of the issue types, or `all`; default `epic`), `sort` (`activity`, `tokens`, `cost` or `time`; default `activity`), `limit` (1-500, default 100, caps the rows only), `offsetMinutes`, `statusId` (repeatable), `projectId` (repeatable). Open to a key. `400`s in order: bound, offset, type, sort, limit, an unknown `statusId` or `projectId` — see [the consumption report](#the-consumption-report) |
 | `/reports/consumption.csv` | GET | The same filter, with no `limit` at all — every matching row as a CSV a spreadsheet opens. Same `from`, `to`, `type`, `sort`, `offsetMinutes`, `statusId`, `projectId`; the same `400`s, in the same order, minus the limit step. Open to a key — see [the consumption report](#the-consumption-report) |
-| `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board) |
-| `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409` |
+| `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board); each runner and each of its `sessions` answers `mergeIntervalSeconds`, the seconds its loop waits between looks at the merge trains |
+| `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409`; a loop beat's `mergeIntervalSeconds` is stored when sent and left alone when absent, and a `once` beat never writes it |
 | `/runners/{name}` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ state?, under?, maxRuns?, maxSpend?, maxTokens?, maxTokensPerHour?, untilAt? }`, all strings, the bulk rule throughout. An agent that could raise its own `--max-spend` could raise its own budget |
 
 Two of the filters are worth knowing: `ancestorKey` returns everything below an
@@ -9693,7 +9697,7 @@ completed merge changes the head and so restarts it. The bound is
 default (`Runners.cs:59-62`; the reason is at `HatchOptions.cs:96-100`).
 Past it, the beat sets `EfHatchProject.TrainStalledDriver` to the runner
 and gives the project a fresh window (`Entities.cs:211`, written at
-`RunnersController.cs:612-613`). `Runners.EligibleCandidates` then leaves
+`RunnersController.cs:612-613`). The driver walk's last test (`passed-over`, `DriverWalk.cs`) then leaves
 out `project.TrainStalledDriver` while any other capable candidate is live, so
 the election skips that runner on this project only; it stays eligible on every
 other. With nobody else live it is the one elected again, on that same read,
@@ -9744,7 +9748,7 @@ is tested first (`:1842-1845`). The driver comes from
 `Runners.ProjectDriversAsync` (`Runners.cs:421-433`, read at
 `Dispatch.cs:270`), the same election the heartbeat uses, so the queue and
 `Drives` agree; a runner just passed over stops being named the moment it
-is passed over, through `EligibleCandidates`. It is a pure read: a driver
+is passed over, through the driver walk's `passed-over` test. It is a pure read: a driver
 past `Hatch:RunnerGoneAfterSeconds` turns the head's sentence into the
 no-driver one on the next scan, with no beat needed. The sentence reaches
 `hatch queue` and `GET /api/work/queue` as the row's ordinary blocked
@@ -12681,6 +12685,13 @@ and **Rebuild**. The version rises only when the launcher learns something, so a
 deploy alone never lights it; a child that finds its launcher older than its own
 build says so once on its first start of the night.
 
+A loop also says how long it waits between looks at the merge trains: its
+`--merge-interval`, as `mergeIntervalSeconds` on every loop beat. The board keeps
+it on the row the beat reached and answers it on `GET /api/runners`, on the
+runner and on each of its `sessions`. Unlike the launcher's version, a beat that
+omits it (an older CLI) leaves the stored number alone, and a `once` beat never
+writes it.
+
 A launcher also replaces its own file, so the `hatch` on a `PATH` is downloaded
 once ([`LauncherSelf.cs`](../src/Hatch.Cli/LauncherSelf.cs)). At every start,
 before the state directory is made, it sweeps what an earlier start left aside and
@@ -13573,7 +13584,7 @@ board's line after a dash, and `hatch runners` prints `paused by the board` and
 problem, which outranks the account having no usage left. Unlike exhaustion, a
 runner down this way is left out of `Dispatch`'s own peer set
 (`Dispatch.IsLiveBeat`/`IsLiveSession`) and out of the election
-`Runners.LiveCandidatesAsync` runs for `DriversAsync` and
+the driver walk (`DriverWalk.cs`) runs for `DriversAsync` and
 `ProjectDriversAsync`: a paused agent cannot answer a claim or a merge train's
 own heartbeat, so it is never offered either. `go-to-work` writes the tri-state
 on every beat except a `once` one, which sends none of it so a single

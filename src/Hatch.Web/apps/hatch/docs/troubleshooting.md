@@ -758,6 +758,9 @@ and a meter for anything that reads numbers.
     yield to emergency work. It scans only while an open emergency issue
     exists, so on a board with none this counter stays at zero.
   - `goose`: the goose's sweep.
+  - `trains`: the trains read, `GET /api/trains`. It starts one scan of the
+    whole board for the sentences of the tickets in review, whatever number of
+    them there are, and the answer is shared between callers for a few seconds.
 
   A queue asked for with takers, on a board with two live runners, starts
   four scans - its own, the takers' scan of the whole board, and one scan for

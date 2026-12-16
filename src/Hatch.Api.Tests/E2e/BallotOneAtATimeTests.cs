@@ -56,6 +56,7 @@ public class BallotOneAtATimeTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
             var seeded = await deadline.BoundAsync("filing the four questions", () => SeedAsync(baseUrl));
+            await deadline.BoundAsync("marking the board's close", () => BoardClose.MarkAsync(harness.Services, seeded.Closed));
             await harness.OpenAsync(deadline, baseUrl, "/ballot");
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForVisibleAsync(deadline, ".hatch-ballot-card");
@@ -144,6 +145,7 @@ public class BallotOneAtATimeTests(ITestOutputHelper output)
     /// <summary>
     /// An epic over three tasks with a question at hold, a story with one at build, a task
     /// with one at merge, and a closed story with an unanswered one at merge: a look-back.
+    /// The test marks that close as the board's, since a person's close owes none.
     /// The epic holds four open issues, so it is asked first, and the look-back last.
     /// </summary>
     private static async Task<Seeded> SeedAsync(string baseUrl)
