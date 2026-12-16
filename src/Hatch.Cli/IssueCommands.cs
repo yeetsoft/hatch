@@ -128,6 +128,19 @@ public sealed class IssueCommands(Cli cli)
         "  anything is sent.",
     ];
 
+    public static readonly string[] DesignedUsage =
+    [
+        "usage: hatch designed AER-12",
+        "",
+        "  Says AER-12's design is done: the design is on the ticket and no question",
+        "  about it is open. Run it once, at the end of a design session. The ticket",
+        "  stays in its column; the next pass reads it as designed and takes its",
+        "  ordinary row. A second call prints the same line and changes nothing.",
+        "",
+        "  An issue that is not marked for design is refused with the board's own",
+        "  sentence, and the exit code is 1.",
+    ];
+
     /// <summary>The ticket, rendered plainly rather than cleverly.</summary>
     public async Task<int> ShowAsync(string[] args, CancellationToken ct)
     {
@@ -998,6 +1011,31 @@ public sealed class IssueCommands(Cli cli)
 
         await cli.Board.LandedAsync(key, new LandingWriteRequest(remote, full, trunk, ContainedBy: null, Runner: null), ct);
         cli.Say.Line($"{key}: landed on {trunk} at {full[..7]}");
+        return 0;
+    }
+
+    /// <summary>
+    /// Says a marked issue's design is done. The board answers the same on a
+    /// second call and writes nothing; a refusal prints the board's sentence.
+    /// </summary>
+    public async Task<int> DesignedAsync(string[] args, CancellationToken ct)
+    {
+        if (Usage.Wanted(args)) return Usage.Print(cli.Say, DesignedUsage);
+        if (args.Length != 1 || args[0].StartsWith('-'))
+            return Usage.Refuse(cli.Say, "designed takes one issue key", DesignedUsage);
+
+        var key = args[0];
+        try
+        {
+            await cli.Board.DesignedAsync(key, ct);
+        }
+        catch (HatchException e)
+        {
+            cli.Say.Complain(e.Message);
+            return 1;
+        }
+
+        cli.Say.Line($"{key}: designed");
         return 0;
     }
 }
