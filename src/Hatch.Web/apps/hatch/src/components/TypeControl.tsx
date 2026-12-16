@@ -82,6 +82,7 @@ export function TypeControl({
   type,
   types = ISSUE_TYPES,
   busy = false,
+  size = 'md',
   label: named,
   onChange,
 }: {
@@ -91,6 +92,9 @@ export function TypeControl({
   types?: readonly IssueType[];
   /** A save is already out: the pill stays where it is and stops answering. */
   busy?: boolean;
+  /** `lg` is the New issue dialog's, drawn the size of the issue page's status
+      pills; `md` is the Details card's and the child composer's. */
+  size?: 'md' | 'lg';
   /** What follows "Type: <word>." in the pill's accessible name, for a pill that
       is not setting `issueKey`'s own type. Defaults to "Set <key>'s type". */
   label?: string;
@@ -136,7 +140,7 @@ export function TypeControl({
       <button
         ref={buttonRef}
         type="button"
-        className={`hatch-type-pill hatch-type-pill-press ${row.class}`}
+        className={`hatch-type-pill hatch-type-pill-press${size === 'lg' ? ' hatch-type-pill-lg' : ''} ${row.class}`}
         aria-expanded={open}
         aria-controls={bandId}
         aria-busy={busy}

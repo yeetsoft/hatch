@@ -111,6 +111,24 @@ export function place(
   return { key: activeId, statusId, afterKey, beforeKey, issues: reorder(all, card, statusId, afterKey, beforeKey) };
 }
 
+/** A project's band, as `Dispatch.ProjectBand` reads it: expedited and low are
+    their own, and anything else - normal, or a level this browser does not
+    know - is normal, so no card can fall out of every tier. */
+const band = (level: string | null | undefined): string =>
+  level === 'expedited' || level === 'low' ? level : 'normal';
+
+/** The fourteen tiers, in `Dispatch.ProjectTiers()`'s order. */
+const TIERS: Array<(i: IssueCard) => boolean> = [
+  (i) => i.priority === 'emergency' && i.projectPriority !== 'paused',
+  ...(['expedited', 'normal', 'low'] as const).flatMap((projectBand) =>
+    (['expedited', 'normal', 'low', 'economy'] as const).map(
+      (level) => (i: IssueCard) =>
+        i.priority === level && i.projectPriority !== 'paused' && band(i.projectPriority) === projectBand,
+    ),
+  ),
+  (i) => i.priority === 'paused' || i.projectPriority === 'paused',
+];
+
 /**
  * The board as it will look, applied optimistically so the card does not spring
  * back under the cursor for a round trip.
@@ -129,10 +147,10 @@ export function place(
  * answer the moment a column holds a card above normal - and a card that has
  * to jump once the refetch arrives is a board the operator stops trusting.
  *
- * The float itself is ten tiers, `Dispatch.ProjectTiers()`/`BoardController.Sort`'s
- * own order: emergency in an unpaused project; then, for an expedited project
- * and then a normal one, expedited, normal, low and economy; then paused -
- * an issue's own level or its project's, either one.
+ * The float itself is fourteen tiers, `Dispatch.ProjectTiers()`/`BoardController.Sort`'s
+ * own order: emergency in an unpaused project; then, for an expedited project,
+ * a normal one and then a low one, expedited, normal, low and economy; then
+ * paused - an issue's own level or its project's, either one.
  *
  * Inside each tier the card a failing trunk names goes first (`fixFirst`), the
  * server's own "fix issue first" between the tier and the rank. The priority
@@ -164,22 +182,11 @@ function reorder(
   ranked.splice(insertionIndex(ranked, afterKey, beforeKey), 0, moved);
 
   // And then the float, exactly as the board read applies it: emergency in an
-  // unpaused project first, then each issue level crossed with its project's -
-  // expedited project before normal - then paused, issue or project, last -
+  // unpaused project first, then each issue level crossed with its project's
+  // band - expedited, normal, then low - then paused, issue or project, last -
   // (rank, id) within each tier, mirroring the server's
   // (Dispatch.TierRank, Rank, Id).
-  const ordered = [
-    ...fixFirst(ranked.filter((i) => i.priority === 'emergency' && i.projectPriority !== 'paused')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'expedited' && i.projectPriority === 'expedited')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'normal' && i.projectPriority === 'expedited')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'low' && i.projectPriority === 'expedited')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'economy' && i.projectPriority === 'expedited')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'expedited' && i.projectPriority === 'normal')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'normal' && i.projectPriority === 'normal')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'low' && i.projectPriority === 'normal')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'economy' && i.projectPriority === 'normal')),
-    ...fixFirst(ranked.filter((i) => i.priority === 'paused' || i.projectPriority === 'paused')),
-  ];
+  const ordered = TIERS.flatMap((holds) => fixFirst(ranked.filter(holds)));
 
   /* Written back into the slots the column already occupies, so the array stays
      grouped by column the way the server hands it over. A column with nothing

@@ -249,5 +249,6 @@ public static class TrunkBuildProjection
         TrunkOutages.FixKey(t),
         projectKey, t.RerunCount,
         TrunkOutages.FixKey(t),
-        t.OutageChecks is null ? null : EfHatchTrunkBuild.ReadOutageChecks(t.OutageChecks));
+        t.OutageChecks is null ? null : EfHatchTrunkBuild.ReadOutageChecks(t.OutageChecks),
+        t.FailingSince);
 }

@@ -18,6 +18,9 @@ export interface ProjectChooserProps {
       state to offer. */
   keepLabel?: string;
   onKeep?: () => void;
+  /** The mark drawn in each tile. `md` in the New issue dialog's band, where the
+      tiles are drawn larger; `sm` everywhere else. */
+  markSize?: 'sm' | 'md';
 }
 
 /**
@@ -33,7 +36,7 @@ export interface ProjectChooserProps {
  * same custom properties `ProjectMark` itself paints from - set on every tile
  * so the CSS can read them only on the `:checked` one.
  */
-export function ProjectChooser({ projects, value, onChange, legend, disabledId, keepLabel, onKeep }: ProjectChooserProps) {
+export function ProjectChooser({ projects, value, onChange, legend, disabledId, keepLabel, onKeep, markSize = 'sm' }: ProjectChooserProps) {
   const name = useId();
 
   return (
@@ -63,7 +66,7 @@ export function ProjectChooser({ projects, value, onChange, legend, disabledId, 
                 onChange={() => onChange(project.id)}
                 disabled={disabled}
               />
-              <ProjectMark size="sm" letters={project.key} color={project.color} icon={project.icon} title={project.name} />
+              <ProjectMark size={markSize} letters={project.key} color={project.color} icon={project.icon} title={project.name} />
               <span>
                 {project.key} {project.name}
               </span>
