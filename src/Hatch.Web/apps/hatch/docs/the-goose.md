@@ -209,14 +209,16 @@ AER-12's own limit is full (2 of 2)"*. The evidence gives:
 - how many tickets it folds, and the first five keys;
 - each idle runner, and when it last held a claim, or that it has none on record;
 - each ticket counted against the limit that no runner can move, with the
-  dispatcher's own sentence for it - held for a person, stalled, human work, an
-  open question, an unmet dependency - or, for a ticket that is clear, that no
+  dispatcher's own sentence for it - stalled and waiting to resume, an unmet
+  dependency, a question that lets the work build - or, for a ticket that is clear, that no
   live runner's queue offers it and why. At most twenty are listed, then a
   count of the rest;
 - how many counted tickets a runner could move, and how many are being worked.
 
 A ticket whose priority is paused never appears: a paused ticket frees its
-slot, so it is not counted against the limit at all.
+slot, so it is not counted against the limit at all. Nor does parked work - human
+work, a ticket held for a person, one with a question that holds it, or one no live
+runner could take - since it frees its slot the same way.
 
 ### `claim-repeating`
 

@@ -128,7 +128,9 @@ public class WipHoldingCheckTests
     [Fact]
     public async Task EachHolderNoRunnerCanMove_IsNamedWithTheDispatchersOwnReason()
     {
-        var h = await Harness.NewAsync(limit: 5);
+        // Held and human work are parked (HA-3445): they leave the load, so they
+        // neither fill the limit nor appear among its holders.
+        var h = await Harness.NewAsync(limit: 3);
         var held = h.Story(h.Doing, e => e.Held = true);
         var stalled = h.Story(h.Doing);
         var human = h.Story(h.Doing, e => e.HumanWork = true);
@@ -152,29 +154,30 @@ public class WipHoldingCheckTests
         var evidence = GooseFindingEvidence.Read((await h.Db.GooseFindings.SingleAsync(f => f.Check == "wip-holding")).Evidence);
 
         // The reason is the row's own sentence, never reworded.
-        foreach (var issue in new[] { held, stalled, human })
-        {
-            var row = board.Rows.Single(r => r.Issue.Id == issue.Id);
-            Assert.False(string.IsNullOrEmpty(row.Blocked));
-            Assert.Equal(row.Blocked, Value(evidence, h.KeyOf(issue)));
-        }
-
-        Assert.Contains("held", Value(evidence, h.KeyOf(held)));
+        var stalledRow = board.Rows.Single(r => r.Issue.Id == stalled.Id);
+        Assert.False(string.IsNullOrEmpty(stalledRow.Blocked));
+        Assert.Equal(stalledRow.Blocked, Value(evidence, h.KeyOf(stalled)));
         Assert.Contains("stall", Value(evidence, h.KeyOf(stalled)), StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("human", Value(evidence, h.KeyOf(human)), StringComparison.OrdinalIgnoreCase);
+
+        // Parked work holds no slot, so it is not named.
+        Assert.DoesNotContain(evidence, e => e.Label == h.KeyOf(held));
+        Assert.DoesNotContain(evidence, e => e.Label == h.KeyOf(human));
         Assert.DoesNotContain(evidence, e => e.Label == h.KeyOf(movable));
         Assert.Equal("1", Value(evidence, "movable by a runner"));
         Assert.Equal("1", Value(evidence, "being worked"));
     }
 
     [Fact]
-    public async Task AHolderWithAnOpenQuestion_OrAnUnmetDependency_IsNamedWithItsReason()
+    public async Task AHolderWithAnUnmetDependency_IsNamedWithItsReason_AndOneWithAHoldingQuestion_IsNotNamed()
     {
         // The section is To Do and In Progress here, so a holder stands in To Do
-        // and its move into implementation is where a question or a dependency folds.
+        // and its move into implementation is where a dependency folds. A question
+        // that holds parks its ticket (HA-3445), so the asked ticket fills no slot
+        // and is not named; `other` fills the slot it gave back.
         var h = await Harness.NewAsync(limit: 2, section: ["todo", "doing"]);
         var asked = h.Story(h.Todo);
         var waiting = h.Story(h.Todo);
+        h.Story(h.Todo);
         var folded = h.Story(h.Backlog);
         h.Db.Comments.Add(new EfHatchComment
         {
@@ -192,7 +195,7 @@ public class WipHoldingCheckTests
         await h.SweepAsync();
 
         var evidence = GooseFindingEvidence.Read((await h.Db.GooseFindings.SingleAsync(f => f.Check == "wip-holding")).Evidence);
-        Assert.Contains("unanswered question", Value(evidence, h.KeyOf(asked)));
+        Assert.DoesNotContain(evidence, e => e.Label == h.KeyOf(asked));
         Assert.Contains($"{h.KeyOf(folded)} is not done", Value(evidence, h.KeyOf(waiting)));
         Assert.Equal($"1: {h.KeyOf(folded)}", Value(evidence, "folded"));
     }
@@ -243,12 +246,22 @@ public class WipHoldingCheckTests
     {
         var h = await Harness.NewAsync(limit: 22);
         var held = new List<EfHatchIssue>();
-        for (var i = 0; i < 22; i++) held.Add(h.Story(h.Doing, e => e.Held = true));
+        for (var i = 0; i < 22; i++) held.Add(h.Story(h.Doing));
         h.Story(h.Todo);
         await h.AddRunnersAsync("alder", "birch", "cedar");
 
         await h.SweepAsync();
         h.Time.Advance(TimeSpan.FromMinutes(15));
+
+        // Stalled just now, inside the resume window: a held ticket would be parked and hold no slot.
+        var ids = held.Select(i => i.Id).ToList();
+        foreach (var row in await h.Db.Issues.Where(i => ids.Contains(i.Id)).ToListAsync())
+        {
+            row.StalledAt = h.Time.GetUtcNow() - TimeSpan.FromMinutes(1);
+            row.StalledWhy = "went quiet";
+        }
+
+        await h.Db.SaveChangesAsync();
         await h.SweepAsync();
 
         var evidence = GooseFindingEvidence.Read((await h.Db.GooseFindings.SingleAsync(f => f.Check == "wip-holding")).Evidence);

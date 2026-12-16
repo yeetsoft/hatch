@@ -6978,7 +6978,10 @@ queue has no row for it`); `BlockedKind` `working` is being worked; a clear row,
 one parked only behind other work, is stuck only where it is a ready step no live
 peer takes (`no live runner's queue offers it - ` and the reasons), and movable
 otherwise; any other fold is stuck, with `Blocked` verbatim. A paused ticket cannot
-appear, because `Wip.LoadAsync` frees its slot.
+appear, because `Wip.LoadAsync` frees its slot, and neither can a parked one (see
+"WIP"): held, human work and a holding question never name themselves here, since
+they fill no slot. What is named is work still counted: a stall inside its resume
+time, an unmet dependency, a question at `build`, a clear row no live peer takes.
 
 #### `claim-repeating`
 
