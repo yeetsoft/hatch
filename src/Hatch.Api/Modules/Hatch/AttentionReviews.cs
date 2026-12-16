@@ -268,7 +268,7 @@ internal static class AttentionReviews
         }
 
         IReadOnlyList<RunnerDeclaration>? fleet = null;
-        var outages = await TrunkOutages.OpenFixesAsync(db, ct);
+        var outages = reviewCandidates.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
 
         var reviews = new List<(long IssueId, string ProjectKey, ReviewDto Dto)>();
         foreach (var i in reviewCandidates)

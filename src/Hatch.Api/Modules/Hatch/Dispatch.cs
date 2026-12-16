@@ -760,7 +760,7 @@ public sealed class Dispatch(
             .Select(i => i.Id).ToList();
         var verdicts = checkedIds.Count > 0 ? await MergeChecksAsync(checkedIds, ct) : [];
         var builds = checkedIds.Count > 0 ? await BuildChecksAsync(checkedIds, ct) : [];
-        var outages = await TrunkOutages.OpenFixesAsync(db, ct);
+        var outages = checkedIds.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
         var landed = review is not null && byColumn.TryGetValue(review.Id, out var inReviewRows)
             ? await LandedAsync(inReviewRows, now, ct)
             : [];

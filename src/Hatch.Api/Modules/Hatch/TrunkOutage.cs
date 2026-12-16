@@ -81,15 +81,31 @@ public static class TrunkOutages
         return row is null ? null : Of(row);
     }
 
-    /// <summary>Every trunk that names an issue as its fix, in one query.</summary>
+    /// <summary>
+    /// Every trunk that names an issue as its fix, in one query. It reads the
+    /// columns of the outage and the fix's key, never the fix issue's own row:
+    /// a scan that loads no description must not load one here.
+    /// </summary>
     public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct)
     {
         var rows = await db.TrunkBuilds.AsNoTracking()
             .Where(t => t.FixIssueId != null)
-            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Select(t => new
+            {
+                t.Canonical, t.Trunk, t.Verdict, t.Failing, t.OutageChecks, t.Sha, t.FailingSince,
+                ProjectKey = t.FixIssue!.Project!.Key,
+                t.FixIssue.Number,
+            })
             .ToListAsync(ct);
 
-        return new TrunkOutageMap(rows.ToDictionary(r => (r.Canonical, r.Trunk), Of));
+        return new TrunkOutageMap(rows.ToDictionary(
+            r => (r.Canonical, r.Trunk),
+            r => new TrunkOutage(
+                TrunkBuildFailing.Is(r.Verdict, r.Failing),
+                EfHatchTrunkBuild.ReadOutageChecks(r.OutageChecks),
+                r.Sha,
+                r.FailingSince,
+                IssueKey.Format(r.ProjectKey, r.Number))));
     }
 
     /// <summary>

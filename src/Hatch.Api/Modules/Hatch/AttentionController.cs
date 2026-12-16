@@ -238,7 +238,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                 .ToListAsync(ct);
             var buildsByIssueForMerges = buildChecksForMerges.GroupBy(b => b.IssueId)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchBuildCheck>)g.ToList());
-            var outagesForMerges = await TrunkOutages.OpenFixesAsync(db, ct);
+            var outagesForMerges = inMerges.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
 
             foreach (var issue in inMerges)
             {

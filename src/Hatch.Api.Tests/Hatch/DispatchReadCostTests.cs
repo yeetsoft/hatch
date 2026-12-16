@@ -101,10 +101,12 @@ public class DispatchReadCostTests
         // more of them costs nothing further. One statement more since HA-3274:
         // the project's active known failures, which the work item carries. One statement more
         // since HA-3321: the trunks each returned issue is fixing, read once for the batch.
-        [(Next, 100, 1)] = 70,
-        [(Next, 100, 4)] = 70,
-        [(Next, 1000, 1)] = 70,
-        [(Next, 1000, 4)] = 70,
+        // Two statements more since HA-3327: the open trunk fixes, read once by the scan and once
+        // by the route when a row stands in review or the merge column.
+        [(Next, 100, 1)] = 72,
+        [(Next, 100, 4)] = 72,
+        [(Next, 1000, 1)] = 72,
+        [(Next, 1000, 4)] = 72,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
@@ -115,17 +117,18 @@ public class DispatchReadCostTests
         // made, so a name any fold asks about - the queue's own deadlock
         // marking included - answers from memory rather than a query. One statement more
         // since HA-3321: the trunks each row is fixing, read once for the batch.
-        [(Queue, 100, 1)] = 40,
-        [(Queue, 100, 4)] = 40,
-        [(Queue, 1000, 1)] = 40,
-        [(Queue, 1000, 4)] = 40,
+        // One statement more since HA-3327: the open trunk fixes, read once by the scan.
+        [(Queue, 100, 1)] = 41,
+        [(Queue, 100, 4)] = 41,
+        [(Queue, 1000, 1)] = 41,
+        [(Queue, 1000, 4)] = 41,
 
-        // queue?takers=true: the queue (40), and every live runner's own fold
+        // queue?takers=true: the queue (41), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet.
-        [(Takers, 100, 1)] = 42,
-        [(Takers, 100, 4)] = 42,
-        [(Takers, 1000, 1)] = 42,
-        [(Takers, 1000, 4)] = 42,
+        [(Takers, 100, 1)] = 43,
+        [(Takers, 100, 4)] = 43,
+        [(Takers, 1000, 1)] = 43,
+        [(Takers, 1000, 4)] = 43,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
@@ -136,10 +139,11 @@ public class DispatchReadCostTests
         // the elected-driver and ticket-key reads, which this board has none of.
         // Eleven statements fewer on the large board since HA-3265: a question on a
         // deferred ticket is no longer waiting, so the ambition walk skips its issue.
-        [(Attention, 100, 1)] = 51,
-        [(Attention, 100, 4)] = 51,
-        [(Attention, 1000, 1)] = 155,
-        [(Attention, 1000, 4)] = 155,
+        // One statement more since HA-3327: the open trunk fixes the merge column is judged against.
+        [(Attention, 100, 1)] = 52,
+        [(Attention, 100, 4)] = 52,
+        [(Attention, 1000, 1)] = 156,
+        [(Attention, 1000, 4)] = 156,
     };
 
     // ---- The shape ----
