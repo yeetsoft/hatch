@@ -641,7 +641,10 @@ approver (`WaitsOnApprover`, not a dead end). A pre-approved row adds nothing, a
 neither does a task riding its story's pull request or waiting on its driver to open
 one. The count is the house's, never the reader's. It is read where it is shown -
 `GET /api/board`'s `wip.projects` and `GET /api/projects`' `decisionsOwed` - and not
-in `Wip.LoadAsync`, which every scan calls.
+in `Wip.LoadAsync`, which every scan calls. The move gate and the dispatcher's
+fold read it beside the load, with `Wip.ReadDecisionsAsync`, and hold new work
+at the limit - see [a project's limit on decisions
+owed](#a-projects-limit-on-decisions-owed).
 
 `OnePullRequestPolicy` is written through its own route too, `PUT
 /projects/{id}/one-pr-policy` (`ProjectsController.PutOnePrPolicy`), guarded
@@ -3422,6 +3425,41 @@ because the refusal that raised it was. A story an epic refuses spends no
 section slot at all: within one bulk batch, the section's free slot a
 refused story would have taken is still there for the next one.
 
+#### A project's limit on decisions owed
+
+**A third limit, judged last.** A project with a [decisions
+limit](#project) that owes as many decisions as it allows (`owed >= limit`,
+as `DecisionsOwed` counts them) holds back its own stories and bugs: one moving
+from outside the section to inside it is refused with `409`, by
+`POST /issues/{key}/move`, `PATCH /issues/{key}`, `POST /issues/bulk` and a
+create into the section alike. A task, an epic, a move within the section or out
+of it, an issue the section already counts, and any project with no limit are
+never held. It is judged after the section's limit and the epic's own, and
+where either is full their sentence is the one sent, with no `keys`.
+
+**The refusal.** The body is `WipRefusalDto`: `error` is *`HA owes 6 of 6
+decisions - answer the questions on HA-12 and HA-30, or approve the pull
+requests on HA-40, first`*, `load` is what the project owes, `limit` its limit,
+and `keys` the issue keys the sentence names - at most five across both lists,
+each once, then *and N more* - written by `Wip.DecisionsSentence`, the one place
+the words are. A list with nothing in it is left out of the sentence. The
+count is read beside the load, by `Wip.ReadDecisionsAsync`, only for a story or
+a bug and only where neither of the other limits is full; the limits are lifted
+from the join the dispatcher's tree already makes, so the read adds no `Projects`
+statement. In a bulk batch a held story spends no section slot.
+
+**The override.** A person's `wipOverride: true` admits it and writes
+`wip_overridden` as `{ limit, owed, to, project }` - see [Issue
+event](#issue-event). A key sending it is `403`; bulk and create take no
+override, so they refuse. Where the section or the epic is full too, the
+override writes theirs and no third event.
+
+**The fold.** The dispatcher folds the same move with the same sentence and the
+tail *- nothing more is started until they are answered*, and `blockedKind`
+`person`: it waits on an answer, not on work leaving, so it has no holders and
+the loop leaves it alone. It is said after the section's and the epic's folds, so
+theirs wins, and `wip-holding` never reads it.
+
 ### Claim
 
 Seven nullable columns on the issue row — `ClaimToken`, `ClaimedBy`,
@@ -4907,7 +4945,9 @@ anyway* - payload `{ limit, load, to, epic? }`, `load` counting the card
 itself and `epic` present only when it was the epic's own limit that was
 stepped over, naming it; written beside `status_changed` only when the move
 would otherwise have been refused, and twice - the section's first, with no
-`epic`, then the epic's - where both limits were over at once),
+`epic`, then the epic's - where both limits were over at once; a project's
+[decisions limit](#a-projects-limit-on-decisions-owed) writes `{ limit, owed, to,
+project }`, `owed` the decisions it owes and `project` its key),
 `commented`, `messaged`, `message_delivered` (the payload
 names the comment and the runner), `asked`, `answered` (payload `{ questionId,
 via, lapsed }` - `via` only on an answer that came from outside the page and

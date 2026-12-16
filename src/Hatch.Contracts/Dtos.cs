@@ -2542,8 +2542,12 @@ public record IssueBulkRekeyedDto(string From, string To);
 /// browser can ask without parsing prose. <see cref="Load"/> is the load
 /// <em>before</em> the move - what a dialog quotes as "5 of 5" - not the load
 /// an accepted override would leave.
+/// <see cref="Keys"/> is set only where a project's decisions limit holds the
+/// move: <see cref="Load"/> and <see cref="Limit"/> are then the decisions the
+/// project owes and its limit, and <see cref="Keys"/> the issues whose
+/// questions or pull requests are waiting, as many as the sentence names.
 /// </summary>
-public record WipRefusalDto(string Error, int Load, int Limit);
+public record WipRefusalDto(string Error, int Load, int Limit, IReadOnlyList<string>? Keys = null);
 
 /// <summary>
 /// The <c>409</c> body a fresh <c>loop</c> session beat is refused with when

@@ -1825,11 +1825,14 @@ export interface WipSlice {
 
 /** The `409` body a move or a patch is refused with when the WIP section is
     full. Mirrors WipRefusalDto. `load` is the load *before* the move - what a
-    dialog quotes as "5 of 5" - not the load an accepted override would leave. */
+    dialog quotes as "5 of 5" - not the load an accepted override would leave.
+    `keys` is set only where a project's decisions limit held the move: the
+    issues whose questions or pull requests the sentence names. */
 export interface WipRefusal {
   error: string;
   load: number;
   limit: number;
+  keys?: string[];
 }
 
 export interface Board {

@@ -794,6 +794,259 @@ public class WipMoveTests
         Assert.Equal(h.InProgress, Value(result).StatusId);
     }
 
+    // ---- A project's limit on decisions owed (HA-3459) ----
+
+    [Fact]
+    public async Task AStoryMovedIntoTheSectionWhileTheProjectOwesItsLimit_Is409NamingTheDecisions()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        var first = await h.OweQuestionAsync();
+        var second = await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(2);
+        var moving = await h.StoryAsync(h.ToDo);
+        var eventsBefore = (await h.EventsAsync(moving)).Count;
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
+        var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
+        Assert.Equal($"AER owes 2 of 2 decisions - answer the questions on {first} and {second}, first", dto.Error);
+        Assert.Equal(2, dto.Load);
+        Assert.Equal(2, dto.Limit);
+        Assert.Equal([first, second], dto.Keys);
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
+        Assert.Equal(eventsBefore, (await h.EventsAsync(moving)).Count);
+    }
+
+    [Fact]
+    public async Task AQuestionAndAPullRequest_AreNamedInTheirOwnHalves()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        var question = await h.OweQuestionAsync();
+        var pullRequest = await h.OwePullRequestAsync();
+        await h.LimitDecisionsAsync(2);
+        var moving = await h.StoryAsync(h.ToDo);
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.Equal(
+            $"AER owes 2 of 2 decisions - answer the questions on {question}, or approve the pull requests on {pullRequest}, first",
+            dto.Error);
+        Assert.Equal([question, pullRequest], dto.Keys);
+    }
+
+    [Fact]
+    public async Task ABugIsHeldTheSameWay()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var bug = await h.BugAsync(h.ToDo);
+
+        var result = await h.Issues.MoveIssue(bug, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        Assert.IsType<ConflictObjectResult>(result.Result);
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(bug, default)).StatusId);
+    }
+
+    [Fact]
+    public async Task APatchIntoTheSectionWhileTheProjectOwesItsLimit_IsTheSame409()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var moving = await h.StoryAsync(h.ToDo);
+
+        var result = await h.Issues.PatchIssue(moving, Patch(statusId: h.InProgress), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.StartsWith("AER owes 1 of 1 decisions - ", dto.Error);
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
+    }
+
+    [Fact]
+    public async Task AStoryFiledIntoTheSectionWhileTheProjectOwesItsLimit_Is409AndMintsNothing()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var before = await h.Db.Issues.CountAsync();
+
+        var result = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "story", "one too many", null, null, null, null, StatusId: h.InProgress), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.StartsWith("AER owes 1 of 1 decisions - ", dto.Error);
+        Assert.Equal(before, await h.Db.Issues.CountAsync());
+    }
+
+    [Fact]
+    public async Task ABulkMoveHoldsTheProjectsStories_AndTheyTakeNoSlotFromAFreeOne()
+    {
+        var h = await NewAsync(storyLimit: 1);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var heldOne = await h.StoryAsync(h.ToDo);
+        var heldTwo = await h.StoryAsync(h.ToDo);
+        var free = await h.StoryInOtherProjectAsync(h.ToDo);
+
+        var result = Value(await h.Issues.BulkEdit(Bulk([heldOne, heldTwo, free], statusId: h.InProgress), default));
+
+        // The section's one slot is still free for the story that is not held.
+        Assert.Equal([free], result.Changed);
+        Assert.Equal(2, result.Failures.Count);
+        foreach (var failure in result.Failures)
+            Assert.StartsWith("AER owes 1 of 1 decisions - ", failure.Reason);
+    }
+
+    [Fact]
+    public async Task WhatTheGateDoesNotHold_Lands()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+
+        // A task and an epic are never held.
+        var task = await h.IssueAsync("task", h.ToDo);
+        var epic = await h.EpicAsync(h.ToDo);
+        Assert.Equal(h.InProgress, Value(await h.Issues.MoveIssue(task, new IssueMoveRequest(h.InProgress, null, null), default)).StatusId);
+        Assert.Equal(h.InProgress, Value(await h.Issues.MoveIssue(epic, new IssueMoveRequest(h.InProgress, null, null), default)).StatusId);
+
+        // A story already in the section moves within it and out of it.
+        var inside = await h.StoryAsync(h.InProgress);
+        Assert.Equal(h.InReview, Value(await h.Issues.MoveIssue(inside, new IssueMoveRequest(h.InReview, null, null), default)).StatusId);
+        Assert.Equal(h.ToDo, Value(await h.Issues.MoveIssue(inside, new IssueMoveRequest(h.ToDo, null, null), default)).StatusId);
+
+        // A story of a project with no decisions limit, and a project below it.
+        var other = await h.StoryInOtherProjectAsync(h.ToDo);
+        Assert.Equal(h.InProgress, Value(await h.Issues.MoveIssue(other, new IssueMoveRequest(h.InProgress, null, null), default)).StatusId);
+
+        await h.LimitDecisionsAsync(2);
+        var below = await h.StoryAsync(h.ToDo);
+        Assert.Equal(h.InProgress, Value(await h.Issues.MoveIssue(below, new IssueMoveRequest(h.InProgress, null, null), default)).StatusId);
+    }
+
+    [Fact]
+    public async Task AFullSection_IsSaidFirst_WhereTheProjectOwesItsLimitToo()
+    {
+        var h = await NewAsync(storyLimit: 1);
+        await h.StoryAsync(h.InProgress);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var moving = await h.StoryAsync(h.ToDo);
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.Equal("the WIP section is full - 1 of 1 stories and bugs are in it", dto.Error);
+        Assert.Null(dto.Keys);
+    }
+
+    [Fact]
+    public async Task AnEpicAtItsLimit_IsSaidFirst_WhereTheProjectOwesItsLimitToo()
+    {
+        var h = await NewAsync(withLimit: false);
+        var epic = await h.EpicAsync(h.InProgress, wipLimit: 1);
+        await h.StoryAsync(h.InProgress, epic);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var moving = await h.StoryAsync(h.ToDo, epic);
+
+        var result = await h.Issues.MoveIssue(moving, new IssueMoveRequest(h.InProgress, null, null), default);
+
+        var dto = Assert.IsType<WipRefusalDto>(Assert.IsType<ConflictObjectResult>(result.Result).Value);
+        Assert.StartsWith($"{epic} is at its limit", dto.Error);
+        Assert.Null(dto.Keys);
+    }
+
+    [Fact]
+    public async Task APersonsOverrideOfTheDecisionsLimit_LandsAndWritesOneEventNamingTheProject()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(2);
+        var moving = await h.StoryAsync(h.ToDo);
+
+        var result = await h.Issues.MoveIssue(
+            moving, new IssueMoveRequest(h.InProgress, null, null, WipOverride: true), default);
+
+        Assert.Equal(h.InProgress, Value(result).StatusId);
+        var overridden = Assert.Single(await h.EventsAsync(moving), e => e.Kind == EfHatchIssueEvent.WipOverridden);
+        Assert.Equal("Nathan", overridden.Actor);
+        var payload = overridden.Payload!.Value;
+        Assert.Equal(2, payload.GetProperty("limit").GetInt32());
+        Assert.Equal(2, payload.GetProperty("owed").GetInt32());
+        Assert.Equal("In Progress", payload.GetProperty("to").GetString());
+        Assert.Equal("AER", payload.GetProperty("project").GetString());
+        Assert.False(payload.TryGetProperty("epic", out _));
+        Assert.False(payload.TryGetProperty("load", out _));
+    }
+
+    [Fact]
+    public async Task AKeysOverrideOfTheDecisionsLimit_Is403()
+    {
+        var h = await NewAsync(storyLimit: 10);
+        await h.OweQuestionAsync();
+        await h.LimitDecisionsAsync(1);
+        var moving = await h.StoryAsync(h.ToDo);
+        h.Caller.Key = AKey();
+
+        var result = await h.Issues.MoveIssue(
+            moving, new IssueMoveRequest(h.InProgress, null, null, WipOverride: true), default);
+
+        Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        Assert.Equal(h.ToDo, Value(await h.Issues.GetIssue(moving, default)).StatusId);
+    }
+
+    [Fact]
+    public void TheSentenceNamesAtMostFiveKeys_ThenAndNMore()
+    {
+        var owed = new DecisionsOwed.ProjectDecisions(
+            "HA", 7, ["HA-1", "HA-2", "HA-3", "HA-4", "HA-5", "HA-6"], ["HA-7"]);
+
+        var (sentence, keys) = Wip.DecisionsSentence(owed);
+
+        Assert.Equal("HA owes 7 of 7 decisions - answer the questions on HA-1, HA-2, HA-3, HA-4, HA-5 and 2 more, first", sentence);
+        Assert.Equal(["HA-1", "HA-2", "HA-3", "HA-4", "HA-5"], keys);
+    }
+
+    [Fact]
+    public void TheSentenceSpendsItsFiveKeysAcrossBothLists()
+    {
+        var owed = new DecisionsOwed.ProjectDecisions(
+            "HA", 6, ["HA-12", "HA-30"], ["HA-40", "HA-41", "HA-42", "HA-43"]);
+
+        var (sentence, keys) = Wip.DecisionsSentence(owed);
+
+        Assert.Equal(
+            "HA owes 6 of 6 decisions - answer the questions on HA-12 and HA-30, or approve the pull requests on HA-40, HA-41, HA-42 and 1 more, first",
+            sentence);
+        Assert.Equal(["HA-12", "HA-30", "HA-40", "HA-41", "HA-42"], keys);
+    }
+
+    [Fact]
+    public void AKeyThatWaitsTwice_IsNamedOnce()
+    {
+        var owed = new DecisionsOwed.ProjectDecisions("HA", 3, ["HA-12", "HA-12"], ["HA-40"]);
+
+        var (sentence, keys) = Wip.DecisionsSentence(owed);
+
+        Assert.Equal("HA owes 3 of 3 decisions - answer the questions on HA-12, or approve the pull requests on HA-40, first", sentence);
+        Assert.Equal(["HA-12", "HA-40"], keys);
+    }
+
+    [Fact]
+    public void AListWithNone_IsLeftOut()
+    {
+        var owed = new DecisionsOwed.ProjectDecisions("HA", 1, [], ["HA-40"]);
+
+        Assert.Equal(
+            "HA owes 1 of 1 decisions - approve the pull requests on HA-40, first",
+            Wip.DecisionsSentence(owed).Sentence);
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -855,6 +1108,73 @@ public class WipMoveTests
             Db.Issues.Add(issue);
             await Db.SaveChangesAsync();
             return $"AER-{number}";
+        }
+
+        /// <summary>Sets the decisions limit of the project the harness files into.</summary>
+        public async Task LimitDecisionsAsync(int limit)
+        {
+            (await Db.Projects.SingleAsync(p => p.Id == ProjectId)).DecisionsLimit = limit;
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>A task in the section with a question waiting on it - one decision owed, on a type the section does not count.</summary>
+        public async Task<string> OweQuestionAsync()
+        {
+            var key = await IssueAsync("task", InProgress);
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var issue = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            Db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id, Author = "hatch", AuthorKind = ActorKind.Key, Body = "which way?",
+                Kind = EfHatchComment.Question, CreatedAt = Time.GetUtcNow(),
+            });
+            await Db.SaveChangesAsync();
+            return key;
+        }
+
+        /// <summary>A task in review with a clean, green pull request - one decision owed.</summary>
+        public async Task<string> OwePullRequestAsync()
+        {
+            var key = await IssueAsync("task", InReview);
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            var issue = await Db.Issues.WithKey(projectKey, number).FirstAsync();
+            issue.PullRequestUrl = "https://example.test/acme/aerie/pull/1";
+            const string canonical = "example.test/acme/aerie";
+            var at = Time.GetUtcNow();
+            Db.MergeChecks.Add(new EfHatchMergeCheck
+            {
+                IssueId = issue.Id, Remote = canonical, Canonical = canonical, Trunk = "main", TrunkSha = "t1",
+                Branch = "ha-1", BranchSha = "b1", Verdict = MergeVerdicts.Clean,
+                CheckedAt = at, Runner = "somewhere", CheckedBy = "hatch",
+            });
+            Db.BuildChecks.Add(new EfHatchBuildCheck
+            {
+                IssueId = issue.Id, Remote = canonical, Canonical = canonical, Branch = "ha-1", Sha = "b1",
+                ShaSince = at, Verdict = BuildVerdicts.Passed, CheckedAt = at, Runner = "somewhere", CheckedBy = "hatch",
+            });
+            await Db.SaveChangesAsync();
+            return key;
+        }
+
+        /// <summary>A story of a second project, which has no decisions limit.</summary>
+        public async Task<string> StoryInOtherProjectAsync(int statusId)
+        {
+            var project = await Db.Projects.SingleOrDefaultAsync(p => p.Key == "OTH");
+            if (project is null)
+            {
+                project = new EfHatchProject { Key = "OTH", Name = "Other", CreatedAt = Time.GetUtcNow() };
+                Db.Add(project);
+                await Db.SaveChangesAsync();
+            }
+
+            var number = project.NextIssueNumber++;
+            Db.Issues.Add(new EfHatchIssue
+            {
+                ProjectId = project.Id, Number = number, Type = "story", Title = "story", StatusId = statusId,
+                Rank = 100, CreatedBy = "hatch", CreatedAt = Time.GetUtcNow(), UpdatedAt = Time.GetUtcNow(),
+            });
+            await Db.SaveChangesAsync();
+            return $"OTH-{number}";
         }
 
         public async Task ClaimAsync(string key)
