@@ -152,6 +152,7 @@ import type {
   StatusPatchRequest,
   StatusRunnerTagsWriteRequest,
   Timeline,
+  GooseAction,
   GooseFinding,
   GooseFindingBugRequest,
   GooseRun,
@@ -1032,6 +1033,10 @@ export const getGooseRun = (id: number) => fetchJson<GooseRunDetail>(`/api/goose
 
 /** Every finding the caller's projects have: open ones first, then closed ones, newest first. */
 export const getGooseFindings = () => fetchJson<GooseFinding[]>('/api/goose/findings');
+
+/** What the board did by itself - pauses it set on runners, questions it asked
+    about tickets - newest first, scoped to the caller by the server. */
+export const getGooseActions = () => fetchJson<GooseAction[]>('/api/goose/actions');
 
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as

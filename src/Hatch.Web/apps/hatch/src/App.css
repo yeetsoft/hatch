@@ -14479,6 +14479,15 @@ button.hatch-option.chosen {
   overflow-wrap: anywhere;
 }
 
+.hatch-goose-action {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
 .hatch-goose-actions {
   flex: none;
   display: flex;

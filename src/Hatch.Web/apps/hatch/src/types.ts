@@ -3405,6 +3405,27 @@ export interface GooseFinding {
   bugIssueKey: string | null;
 }
 
+/** One thing the board did by itself: a pause it set on a runner, or a question
+    it asked about a ticket. Fields foreign to the kind are null. Mirrors GooseActionDto. */
+export interface GooseAction {
+  /** `pause` or `question`. */
+  kind: string;
+  /** When the pause began, or the question was asked. */
+  at: string;
+  /** `standing` or `ended` for a pause; `open` or `answered` for a question. */
+  state: string;
+  /** The pause's reason, or the question's first line. */
+  line: string;
+  runner: string | null;
+  where: string | null;
+  endedAt: string | null;
+  issueKey: string | null;
+  issueTitle: string | null;
+  runners: string[] | null;
+  answer: string | null;
+  answeredBy: string | null;
+}
+
 /** The goose's own state. Mirrors AttentionGooseDto. */
 export interface AttentionGoose {
   /** When the newest run's last sweep ran, or null when no run is stored. */
