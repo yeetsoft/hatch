@@ -295,7 +295,7 @@ public sealed partial class GhForge(
         var runs = await _run(path, Env(), [
             "api", "--paginate", .. hostArgs,
             $"repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100",
-            "--jq", ".check_runs[] | {id,name,status,conclusion,url:.html_url}",
+            "--jq", ".check_runs[] | {id,name,status,conclusion,url:.html_url,suite:.check_suite.id,app:.app.id,started:.started_at}",
         ], ct);
         if (runs.Code != 0) return new ForgeAnswer(null, Why(runs));
 
@@ -306,9 +306,18 @@ public sealed partial class GhForge(
         ], ct);
         if (statuses.Code != 0) return new ForgeAnswer(null, Why(statuses));
 
+        // Which workflow each check suite belongs to. Only a refinement: a forge
+        // that refuses it still gives a verdict, counting every failed run.
+        var flows = await _run(path, Env(), [
+            "api", "--paginate", .. hostArgs,
+            $"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100",
+            "--jq", ".workflow_runs[] | {suite:.check_suite_id,workflow:.workflow_id}",
+        ], ct);
+        var workflows = flows.Code == 0 ? flows.Out : "";
+
         try
         {
-            return new ForgeAnswer(Classify(runs.Out, statuses.Out), null);
+            return new ForgeAnswer(Classify(runs.Out, statuses.Out, workflows), null);
         }
         catch (JsonException)
         {
@@ -753,9 +762,10 @@ public sealed partial class GhForge(
     }
 
     /// <summary>
-    /// The verdict over what the two calls printed: one JSON object a line, each
-    /// check run <c>{id,name,status,conclusion,url}</c> and each status
-    /// <c>{context,state,url}</c>.
+    /// The verdict over what the three calls printed: one JSON object a line, each
+    /// check run <c>{id,name,status,conclusion,url,suite,app,started}</c>, each
+    /// status <c>{context,state,url}</c> and each workflow run
+    /// <c>{suite,workflow}</c>.
     /// </summary>
     /// <remarks>
     /// Only the <c>statuses</c> list counts, and never the endpoint's own
@@ -765,27 +775,56 @@ public sealed partial class GhForge(
     /// every failure - but a pending verdict still carries whatever has already
     /// failed, so a check that fails while others still run is visible before
     /// the last one concludes. No check of either kind is <c>none</c>. A check
-    /// counts once, at its latest run: the check-runs endpoint's default and the
-    /// status endpoint's latest per context.
+    /// counts once per workflow, at the newest run of that workflow, found by the
+    /// run's check suite, so a job that failed and passed when its workflow was
+    /// started again reads passed. A run no workflow claims counts at its app's
+    /// newest run of that name. With no workflow runs given - not asked for,
+    /// refused, or none on the sha - every failed run counts. A status counts at
+    /// the endpoint's latest per context.
     /// </remarks>
-    public static BuildRead Classify(string checkRuns, string statuses)
+    public static BuildRead Classify(string checkRuns, string statuses, string workflowRuns = "")
     {
         var any = false;
         var pending = false;
         var failing = new List<FailingCheck>();
 
+        var runs = new List<CheckRun>();
         foreach (var line in Lines(checkRuns))
         {
             using var doc = JsonDocument.Parse(line);
             var o = doc.RootElement;
             any = true;
+            runs.Add(new CheckRun(
+                Text(o, "name") ?? "unnamed check", Text(o, "status"), Text(o, "conclusion"), Text(o, "url"),
+                Int(o, "id"), Int(o, "suite"), Int(o, "app"), Started(o)));
+        }
 
-            var status = Text(o, "status");
-            var conclusion = Text(o, "conclusion");
+        var suites = new Dictionary<long, long>();
+        foreach (var line in Lines(workflowRuns))
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (Int(doc.RootElement, "suite") is { } suite && Int(doc.RootElement, "workflow") is { } workflow)
+                suites[suite] = workflow;
+        }
 
-            if (status != "completed") pending = true;
-            else if (conclusion is "failure" or "timed_out" or "startup_failure")
-                failing.Add(new FailingCheck(Text(o, "name") ?? "unnamed check", Text(o, "url"), o.TryGetProperty("id", out var id) && id.TryGetInt64(out var n) ? n : null));
+        // The newest run of each check in each workflow is the one that judges.
+        // Newest first, so the failing entry a name keeps below carries its id.
+        IEnumerable<CheckRun> judged = runs;
+        if (suites.Count > 0)
+        {
+            judged = runs
+                .GroupBy(r => r.Suite is { } s && suites.TryGetValue(s, out var w)
+                    ? ("w", w, r.Name)
+                    : ("a", r.App ?? -1, r.Name))
+                .Select(g => g.OrderByDescending(r => r.Started).ThenByDescending(r => r.Id ?? long.MinValue).First())
+                .OrderByDescending(r => r.Started).ThenByDescending(r => r.Id ?? long.MinValue);
+        }
+
+        foreach (var r in judged)
+        {
+            if (r.Status != "completed") pending = true;
+            else if (r.Conclusion is "failure" or "timed_out" or "startup_failure")
+                failing.Add(new FailingCheck(r.Name, r.Url, r.Id));
         }
 
         foreach (var line in Lines(statuses))
@@ -810,6 +849,18 @@ public sealed partial class GhForge(
         if (sorted.Count == 0) return new BuildRead(BuildVerdicts.Passed, []);
         return new BuildRead(BuildVerdicts.Failed, sorted);
     }
+
+    private sealed record CheckRun(string Name, string? Status, string? Conclusion, string? Url, long? Id, long? Suite, long? App, DateTimeOffset Started);
+
+    private static long? Int(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
+
+    /// <summary>When a check run started; a missing or unreadable time sorts oldest.</summary>
+    private static DateTimeOffset Started(JsonElement o) =>
+        Text(o, "started") is { } t
+        && DateTimeOffset.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at)
+            ? at
+            : DateTimeOffset.MinValue;
 
     private static IEnumerable<string> Lines(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).Where(l => l.Length > 0);
