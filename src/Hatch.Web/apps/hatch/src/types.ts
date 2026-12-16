@@ -1072,6 +1072,8 @@ export interface Issue {
   contribution?: ContributionRecord | null;
   /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
   trunkFix?: TrunkFix[] | null;
+  /** Every failing trunk of this issue's project, whether or not the issue fixes it; null where none fails. Only the single issue read carries it. */
+  failingTrunks?: TrunkFix[] | null;
   /** Only the trunk-build bug route sets it: `filed` for a bug it filed, `elected` for an issue in flight that carries the fix. */
   trunkFixWhy?: 'filed' | 'elected' | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
