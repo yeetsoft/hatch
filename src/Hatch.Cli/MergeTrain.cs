@@ -6,7 +6,8 @@ namespace Hatch.Cli;
 /// The loop's own acting on what is in review: a pull request that merged or
 /// closed advances or comments its issue, one judged <see cref="WorkKinds.Merge"/>
 /// is merged, one judged <see cref="WorkKinds.Update"/> is brought current with
-/// the trunk, and one judged <see cref="WorkKinds.Pushback"/> is carried back to
+/// the trunk (so is a review row the board marked <c>BringCurrent</c>, after the
+/// trunk's outage ended), and one judged <see cref="WorkKinds.Pushback"/> is carried back to
 /// review, and a trunk-landing row the board judged <see cref="WorkKinds.Land"/>
 /// is landed - all five told to the board - and the builds on the head's
 /// branch and on the pull requests in review are read on the same clock.
@@ -868,10 +869,11 @@ public sealed class MergeTrain : IAsyncDisposable
     /// <summary>
     /// The update half: for every issue in the merges column the judge marked
     /// <see cref="WorkKinds.Update"/>, bring its branch current with the trunk
-    /// by asking the forge to update it - <see cref="WorkKinds.Merge"/> and
-    /// <see cref="WorkKinds.Hold"/> rows, and every row in the review column
-    /// (<c>MergeWork</c> null), are left for whatever else acts on them and
-    /// not asked about here at all.
+    /// by asking the forge to update it, and for every review row
+    /// (<c>MergeWork</c> null) the board marked <c>BringCurrent</c> - the ended
+    /// trunk outage's failed build - do the same. <see cref="WorkKinds.Merge"/>
+    /// and <see cref="WorkKinds.Hold"/> rows, and every other review row, are
+    /// left for whatever else acts on them and not asked about here at all.
     /// </summary>
     /// <remarks>
     /// The same shape as <see cref="MergeApprovedAsync"/> right above it, and
@@ -898,8 +900,12 @@ public sealed class MergeTrain : IAsyncDisposable
         {
             foreach (var issue in review)
             {
-                if (issue.MergeWork?.Kind != WorkKinds.Update || issue.MergeWork?.IsHead != true
-                    || !runtime.Readout.Drives(issue.ProjectKey)) continue;
+                // A merge-column row the judge marked update and the train's own head, or a review
+                // row the board marked BringCurrent (the ended trunk outage's failed build).
+                var qualifies = issue.MergeWork is null
+                    ? issue.BringCurrent
+                    : issue.MergeWork.Kind == WorkKinds.Update && issue.MergeWork.IsHead;
+                if (!qualifies || !runtime.Readout.Drives(issue.ProjectKey)) continue;
                 if (issue.PullRequestUrl is not { Length: > 0 } url) continue;
                 ct.ThrowIfCancellationRequested();
 
@@ -975,22 +981,27 @@ public sealed class MergeTrain : IAsyncDisposable
                             issue.Key, $"Brought its branch current with {judged.Trunk}, as {runtime.RunnerName}.", ct);
                         runtime.Say.Line($"hatch: {UpdateWords(issue.Key, judged.Trunk)}");
 
-                        try
+                        // A review row has no mark to write: the board refuses one outside a merging
+                        // column, and the clean check written next is what ends the BringCurrent mark.
+                        if (issue.MergeWork is not null)
                         {
-                            await runtime.QuietBoard.BroughtCurrentAsync(
-                                issue.Key, new BroughtCurrentRequest(judged.Trunk, judged.TrunkSha, runtime.RunnerName), ct);
-                        }
-                        catch (HatchException e) when (e.Status == HttpStatusCode.NotFound)
-                        {
-                            complain($"hatch: {issue.Key} - the board does not know it was brought current yet - it will be asked again next tick");
-                        }
-                        catch (HatchException e) when (e.Status == HttpStatusCode.Conflict)
-                        {
-                            // The row changed between the read and the write.
-                        }
-                        catch (HatchException e)
-                        {
-                            complain($"hatch: {issue.Key} - the board would not take the brought-current mark - {e.Message}");
+                            try
+                            {
+                                await runtime.QuietBoard.BroughtCurrentAsync(
+                                    issue.Key, new BroughtCurrentRequest(judged.Trunk, judged.TrunkSha, runtime.RunnerName), ct);
+                            }
+                            catch (HatchException e) when (e.Status == HttpStatusCode.NotFound)
+                            {
+                                complain($"hatch: {issue.Key} - the board does not know it was brought current yet - it will be asked again next tick");
+                            }
+                            catch (HatchException e) when (e.Status == HttpStatusCode.Conflict)
+                            {
+                                // The row changed between the read and the write.
+                            }
+                            catch (HatchException e)
+                            {
+                                complain($"hatch: {issue.Key} - the board would not take the brought-current mark - {e.Message}");
+                            }
                         }
 
                         // The fast path: read the pull request again, right
@@ -1061,18 +1072,22 @@ public sealed class MergeTrain : IAsyncDisposable
                 runtime.Say.Line($"hatch: {UpdateWords(issue.Key, judged.Trunk)} with git - the forge would not change a workflow file with this sign-in");
 
                 var trunkSha = synced.TrunkSha ?? judged.TrunkSha;
-                try
+                // As above: a review row has no brought-current mark to write.
+                if (issue.MergeWork is not null)
                 {
-                    await runtime.QuietBoard.BroughtCurrentAsync(
-                        issue.Key, new BroughtCurrentRequest(judged.Trunk, trunkSha, runtime.RunnerName), ct);
-                }
-                catch (HatchException e) when (e.Status == HttpStatusCode.Conflict)
-                {
-                    // The row changed between the read and the write.
-                }
-                catch (HatchException e)
-                {
-                    complain($"hatch: {issue.Key} - the board would not take the brought-current mark - {e.Message}");
+                    try
+                    {
+                        await runtime.QuietBoard.BroughtCurrentAsync(
+                            issue.Key, new BroughtCurrentRequest(judged.Trunk, trunkSha, runtime.RunnerName), ct);
+                    }
+                    catch (HatchException e) when (e.Status == HttpStatusCode.Conflict)
+                    {
+                        // The row changed between the read and the write.
+                    }
+                    catch (HatchException e)
+                    {
+                        complain($"hatch: {issue.Key} - the board would not take the brought-current mark - {e.Message}");
+                    }
                 }
 
                 if (where.Remote is { } remote && trunkSha is not null)

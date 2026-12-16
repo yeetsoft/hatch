@@ -9148,7 +9148,8 @@ order of what a person would do about each, and **conflicts come first**:
    Then the row is folded, *its build on `<sha>` failed as `<trunk>` did - its
    branch is brought current now that `<trunk>` passes*, and **marked**
    (`ReviewCheckDto.BringCurrent`, `ReviewWork.Judgement.BringCurrent`) for the
-   project's driver, which acts on the mark; no session is sent, `hatch next` hands
+   project's driver, which acts on the mark - it asks the forge to bring the branch
+   current once, in the branch-update half; no session is sent, `hatch next` hands
    it to nobody, and `hatch queue` appends the driver's name, or says no live runner
    is eligible to drive the project's merges. It waits on no issue and no passing
    check carries it into the merge column. A contribution's branch the project does
@@ -12172,7 +12173,9 @@ own report of a merge taking, comments "Merged its pull request at {sha}, as
 line the half above prints for its own advance.
 
 **The branch-update half.** The same shape, for every row the merge column
-holds marked **update** and the train's own head: re-read the pull request,
+holds marked **update** and the train's own head, and for every review row
+marked `BringCurrent` (the ended outage's failed build, above), whose driver
+takes it by the same call and the same comment: re-read the pull request,
 leave a closed one for the half above, and report a stale head once per sha
 the same way - "Its pull request's head is now {headSha}, not the {judgedSha}
 this runner approved to bring current - skipping until a fresh verdict says it
@@ -12186,7 +12189,9 @@ with `expected_head_sha` set to the sha the judge called clean. Three outcomes
 follow: updated comments "Brought its branch current with {trunk}, as
 {runner}." and prints `hatch: HA-12 branch brought current with main` to the
 terminal - no sha in either, since bringing a branch current is reported by
-project and trunk, not by commit; conflicted comments "Its branch does not
+project and trunk, not by commit (and for a review row no brought-current mark
+is written: the board refuses one outside a merging column, and the clean merge
+check the half writes next is what ends the `BringCurrent` mark); conflicted comments "Its branch does not
 merge cleanly with {trunk} - nothing was pushed." with no file list, unlike the
 conflict `IWorkspace.Sync` reports elsewhere; a refusal to change a workflow
 file is the fourth, below; anything else - the forge unreachable, the account
