@@ -422,7 +422,11 @@ work reaches the trunk, by pull request or pushed straight to it), and
 `ChecksRequired` (`bool`, default `true` - whether a trunk tip, or a
 merge-column branch, with no checks run on it counts as green; see
 [the merge column's judge list](#the-approval-column) and [the trunk-landing
-list](#landing-on-the-trunk)), and `OnePullRequest` (`bool`, default `false` -
+list](#landing-on-the-trunk)), and `UpdateBeforeMerge` (`bool`, default
+`true` - whether the merge train brings a branch current with the trunk before
+merging it; off, a clean branch whose build passes is merged as it stands,
+behind or not - see item 9 of [the merge column's judge
+list](#the-approval-column)), and `OnePullRequest` (`bool`, default `false` -
 the project's default for whether a story's tasks share the story's branch and
 one pull request, which a story can override either way - see
 [One pull request](#one-pull-request)), and `RepoSourced` (`bool`, default
@@ -491,17 +495,20 @@ act lands. All six are read back as `ProjectDto.TrainDriver`, a
 them, and a scoped caller's filtered project list already hides what it may
 not see.
 
-An owner alone sets how a project's work lands. `Landing`, `ChecksRequired` and
-`OnePullRequest` are written through `PUT /projects/{id}/landing`
-(`ProjectsController.PutLanding`) and nowhere else; `PATCH /projects/{id}`
-carries the name, key, colour and icon and never reads those three. The route
+An owner alone sets how a project's work lands. `Landing`, `ChecksRequired`,
+`UpdateBeforeMerge` and `OnePullRequest` are written through `PUT
+/projects/{id}/landing` (`ProjectsController.PutLanding`) and nowhere else;
+`PATCH /projects/{id}` carries the name, key, colour and icon and never reads
+those four. The route
 is plain `[RequireRole(User)]`, so a key cannot call it, and it answers `403`
 naming the project's key to any person who is not one of its owners - the
 `PATCH` row in [the API table](#api-surface) says nothing of why, and this is why. The
 project dialog follows the same guard: where the project's `canAdminister` is
 false it shows a person who is not an owner the choice read out as a sentence
-(*"On the trunk|By pull request, checks required|not required, one pull
-request per story|task."*) in place of the controls
+(*"On the trunk|By pull request, checks required|not required, branches
+brought current before merging|merged without being brought current, one pull
+request per story|task."* - the middle clause only by pull request) in place
+of the controls
 (`ProjectEditDialog.tsx`).
 
 `RepoSourced` is a fourth field that sentence does not reach: it is written
@@ -5349,7 +5356,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}` | PATCH, DELETE | PATCH name and key, and carries `color`/`icon`; DELETE 409s unless the project is empty, and takes its [repositories](#repository) with it |
 | `/projects/{id}/repositories` | GET | The ordered list of remotes, in `SortOrder` — see [Repository](#repository) |
 | `/projects/{id}/repositories` | PUT | **Person only** — plain `[RequireRole(User)]`. The whole ordered list, `[{ remote, baseBranch? }]`; refused as a whole, naming the entry, on an empty, over-limit, unparseable or duplicate remote. Re-sending the same list writes nothing |
-| `/projects/{id}/landing` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ landing?, checksRequired?, onePullRequest? }` — `onePullRequest` is the project's default for [one pull request](#one-pull-request); `landing` is `"pull-request"` or `"trunk"`; `403` naming the project's key from anybody but an owner, `400` naming the bad value on an unknown `landing`, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/landing` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ landing?, checksRequired?, updateBeforeMerge?, onePullRequest? }` — `onePullRequest` is the project's default for [one pull request](#one-pull-request); `updateBeforeMerge` off has the merge train merge a clean, green branch without bringing it current first; `landing` is `"pull-request"` or `"trunk"`; `403` naming the project's key from anybody but an owner, `400` naming the bad value on an unknown `landing`, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/runner-tags` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ tags }` — the whole list, replaced; trimmed, lower-cased and deduplicated, at most 8 tags of at most 32 characters, none with a space or comma. `403` naming the project's key from anybody but an owner, `400` naming the tag that breaks the rule (or the limit, on a list over 8), `404` on an unknown project. Re-sending the list it already holds writes nothing, and an empty list clears it |
 | `/projects/{id}/binds-tracker` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ bindsTracker }` — turning it on clears the flag from whichever other project held it, in the same save, and the response names that project's key as `clearedKey` (`null` where none held it); turning it off clears nothing else. `403` naming the project's key from anybody but an owner, `400` where turning it on and the project binds no repository, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/stories-on-epics` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ storiesOnEpics }` — whether the project's stories show on their epics' cards instead of as cards of their own; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
@@ -9181,7 +9188,17 @@ the order the judge checks them:
    never handed to `MergeTrain.UpdateApprovedAsync`, which would otherwise
    comment "skipping until a fresh verdict" and never try that sha again.
 9. Clean but not holding the trunk: **update**, *"bringing its branch
-   current from `<trunk>`"*.
+   current from `<trunk>`"* - where the project's `UpdateBeforeMerge` is on,
+   the default. Off, there is no update: the row goes on down the list as it
+   stands, judged on its own build, and every sentence below that says *"its
+   branch holds `<trunk>`"* says *"its branch merges cleanly with `<trunk>`"*
+   instead for a branch that does not hold it. The clean verdict is git's own
+   merge of the branch with the trunk, so a conflict still pushes back at item
+   4; what nobody checks is the merged result, which the trunk's own build
+   reads after the merge. A merge `gh` refuses is remembered at the branch's
+   sha and the trunk's the verdict read, so it is asked again once the poll has
+   judged it clean against a newer trunk - the branch's own sha alone never
+   moves when nothing updates it.
 10. A build about that sha still `pending`: **pending**, *"its build on
     `<sha>` is still running"*.
 11. A build read, but about a different sha than the merge check's own:
@@ -11942,7 +11959,11 @@ last called clean is reported once per sha - "Its pull request's head is now
 a fresh verdict says it is clean again." - and skipped until a fresh verdict
 agrees it is still clean. Otherwise it runs `gh pr merge <url> --merge --admin
 --match-head-commit <sha>`; a refusal is reported the same way, once per sha -
-"gh would not merge its pull request - {why}". A merge that goes through calls
+"gh would not merge its pull request - {why}". "Per sha" is the branch's sha
+together with the trunk sha its clean verdict was read against, so a branch a
+project merges without updating (`UpdateBeforeMerge` off), whose own sha never
+moves, is asked again once the poll has judged it clean at a newer trunk. A
+merge that goes through calls
 `/work/{key}/merged`, the same route [the five paths past the terminal
 guard](#the-five-paths-past-the-terminal-guard) already documents an operator's
 own report of a merge taking, comments "Merged its pull request at {sha}, as

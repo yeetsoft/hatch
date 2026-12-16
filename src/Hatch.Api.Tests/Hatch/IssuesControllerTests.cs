@@ -1846,7 +1846,7 @@ public class IssuesControllerTests
 
         var obj = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
-        Assert.Equal("choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's", obj.Value);
+        Assert.Equal("choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's", obj.Value);
         Assert.Empty(h.Db.Issues);
         Assert.Equal(before, await NextNumberAsync(h));
     }
@@ -3002,6 +3002,112 @@ public class IssuesControllerTests
         var result = await h.Issues.BulkEdit(Bulk(["AER-1"], statusId: h.Approved), default);
 
         Assert.Equal(["AER-1"], Value(result).Changed);
+    }
+
+    // ---- Filing into a chosen column ----
+
+    private static Task<ActionResult<IssueDto>> FileInto(Harness h, int? statusId) =>
+        h.Issues.CreateIssue(new IssueCreateRequest(h.ProjectId, "story", "a thing", null, null, null, null, StatusId: statusId), default);
+
+    [Fact]
+    public async Task FilingWithNoColumn_LandsLeftmost()
+    {
+        var h = await NewAsync();
+
+        var issue = Created(await FileInto(h, null));
+
+        Assert.Equal(h.Inbox, issue.StatusId);
+    }
+
+    [Fact]
+    public async Task FilingIntoAColumn_LandsThere()
+    {
+        var h = await NewAsync();
+
+        var issue = Created(await FileInto(h, h.Todo));
+
+        Assert.Equal(h.Todo, issue.StatusId);
+    }
+
+    [Fact]
+    public async Task FilingIntoAnUnknownColumn_Is400()
+    {
+        var h = await NewAsync();
+
+        var result = await FileInto(h, 9999);
+
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsType<BadRequestObjectResult>(result.Result).StatusCode);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task FilingIntoADeferredColumn_Is400AndMintsNothing()
+    {
+        var h = await NewAsync();
+        var row = await h.Db.Statuses.SingleAsync(s => s.Id == h.Todo);
+        row.IsDeferred = true;
+        await h.Db.SaveChangesAsync();
+
+        var result = await FileInto(h, h.Todo);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal("\"todo\" is deferred - an issue is not born there", bad.Value);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task FilingIntoATerminalColumn_Is400AndMintsNothing()
+    {
+        var h = await NewAsync();
+
+        var result = await FileInto(h, h.Done);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal("\"done\" is a done column - an issue is not born there", bad.Value);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task AKeyFilingIntoAProtectedColumn_Is403WithTheProgramSentenceAndMintsNothing()
+    {
+        var h = await NewAsync();
+        h.Caller.Key = AProgram();
+
+        var result = await FileInto(h, h.Approved);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal("moving work into a protected column is an owner's or approver's call, not an agent's", obj.Value);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Theory]
+    [InlineData(ProjectMemberRole.Owner)]
+    [InlineData(ProjectMemberRole.Approver)]
+    public async Task AnOwnerOrApprover_MayFileIntoAProtectedColumn(string role)
+    {
+        var h = await NewAsync();
+        var person = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(person.Id, role);
+        h.Actors.Me = person;
+
+        var issue = Created(await FileInto(h, h.Approved));
+
+        Assert.Equal(h.Approved, issue.StatusId);
+    }
+
+    [Fact]
+    public async Task ANonMemberFilingIntoAProtectedColumn_Is403NamingTheProjectAndMintsNothing()
+    {
+        var h = await NewAsync();
+        h.Actors.Me = h.Actors.AddPerson("Ada");
+
+        var result = await FileInto(h, h.Approved);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal("only an owner or approver of AER may move work into \"approved\"", obj.Value);
+        Assert.Empty(h.Db.Issues);
     }
 
     // ---- Bulk: priority, pre-approval and human work ----

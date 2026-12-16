@@ -1328,6 +1328,26 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_ListsAnApprovedIssueBehindTheTrunkAsReadyToMerge_WhereItsProjectMergesWithoutUpdating()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).UpdateBeforeMerge = false;
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "behind", merges.Id, pullRequestUrl: "https://forge.example/pulls/1");
+        await h.CheckAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        var row = Assert.Single(attention.ApprovedWaiting!);
+        Assert.Equal(Key(issue), row.Key);
+        Assert.Equal("merge", row.Kind);
+        Assert.Equal("its branch merges cleanly with main and its build passes", row.Sentence);
+    }
+
+    [Fact]
     public async Task Attention_AnswersEmptyApprovedListsOnABoardWithNoMergesColumn()
     {
         var h = await NewAsync();

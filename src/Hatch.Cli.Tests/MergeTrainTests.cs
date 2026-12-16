@@ -715,6 +715,37 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_merge_refused_at_one_trunk_is_asked_again_once_the_branch_is_judged_clean_at_the_next()
+    {
+        // A project that merges without updating keeps the branch's sha while the trunk moves under
+        // it, so a refusal remembered by the branch's sha alone would stand for good.
+        var row = MergeRow("AER-1", "aer-1-thing", PrUrl);
+        using var rig = new Rig().Board(row);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip);
+        rig.H.Forge.MergeAnswer = new(false, "Pull request is not mergeable");
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+        rig.H.Wire.Json("POST", Merged("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 4 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(4, "Done") });
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Forge.MergeCalls);
+
+        var movedTrunk = row with
+        {
+            MergeChecks = [row.MergeChecks[0] with { TrunkSha = new string('d', 40), HoldsTrunk = false }],
+        };
+        rig.H.Wire.Replace("GET", Review, HttpStatusCode.OK, JsonSerializer.Serialize(new[] { movedTrunk }, Fixtures.Json));
+        rig.H.Forge.MergeAnswer = new(true, null);
+
+        await rig.Later().RunAsync();
+
+        Assert.Equal([(rig.H.Root, PrUrl, Tip), (rig.H.Root, PrUrl, Tip)], rig.H.Forge.MergeCalls);
+        Assert.Single(rig.H.Wire.To("POST", Merged("AER-1")));
+    }
+
+    [Fact]
     public async Task A_409_from_the_merged_route_on_a_merge_row_is_not_a_fault_and_the_poll_reaches_the_next_merge_row()
     {
         using var rig = new Rig().Board(

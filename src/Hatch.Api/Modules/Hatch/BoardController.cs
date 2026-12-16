@@ -50,6 +50,8 @@ public class BoardController(
         int? Priority,
         int? PreApproval,
         int LocalModel,
+        bool Design,
+        DateTimeOffset? DesignedAt,
         bool? HumanWork,
         string? Dangerous,
         DateTimeOffset? StalledAt,
@@ -87,6 +89,8 @@ public class BoardController(
         i.Priority,
         i.PreApproval,
         i.LocalModel,
+        i.Design,
+        i.DesignedAt,
         i.HumanWork,
         i.Dangerous,
         i.StalledAt,
@@ -290,7 +294,9 @@ public class BoardController(
                 FromBeyondScope: disclosed.FromBeyondScope,
                 ProjectPriority: priorities.ProjectLevel(i.Id),
                 EnteredColumnAt: EnteredAt(i),
-                Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses));
+                Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses),
+                Design: i.Design,
+                DesignedAt: i.DesignedAt);
         }
 
         var cards = issues.Select(Card).ToList();

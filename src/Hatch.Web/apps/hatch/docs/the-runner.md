@@ -147,6 +147,13 @@ curl -fsSL https://x.ai/cli/install.sh | bash           # grok
 irm https://x.ai/cli/install.ps1 | iex                  # grok, Windows
 ```
 
+An unattended `claude` session writes its prompt cache at the five-minute rate,
+which costs less than the hour's unless a session waits over five minutes
+between turns. Export `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` on the runner to ask for
+the hour instead; Hatch sets nothing when that variable,
+`FORCE_PROMPT_CACHING_5M` or `ENABLE_PROMPT_CACHING_1H` is already exported. See
+[the environment variables](environment-variables#not-hatchs-own).
+
 ## Pointing it at a board
 
 Bare `hatch config` asks, in order, for the origin, the key (read without
@@ -1770,6 +1777,12 @@ which a crash leaves readable.
 keeps running. `hatch standby show` (or bare `hatch standby`) names whether
 the item is installed, the command and log it uses, and the pid of the loop
 holding this checkout's lock right now, if any.
+
+A login item sees no export from your shell profile, so the prompt cache
+variable above never reaches a loop started at login that way. Put it in `env`
+in `~/.claude/settings.json` instead, which Claude Code reads for every session
+it starts: `{ "env": { "CLAUDE_CODE_PROMPT_CACHE_TTL": "1h" } }`. That route
+has not been checked against a session that returned an hour-long cache write.
 
 In Hatch's own checkout - where `scripts/hatch.sh` and `src/Hatch.Cli` both
 exist - the registered command runs the supervisor (`hatch.ps1` on Windows,

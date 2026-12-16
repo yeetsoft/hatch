@@ -5,7 +5,7 @@ import { REMEMBERED_PROJECT_STORAGE_KEY } from '../lib/defaultProject';
 import { PROBABLE_KEY_HINT } from '../lib/newIssueHeader';
 import { parentHint } from '../lib/parents';
 import { IssueConfirmationsContext, type IssueConfirmations } from '../lib/useIssueConfirmations';
-import type { AssigneeDirectory, Project } from '../types';
+import type { AssigneeDirectory, Project, Status } from '../types';
 
 const directory = (kind: 'person' | 'key' = 'person'): AssigneeDirectory => ({
   me: { kind, id: 'ada', name: 'Ada' },
@@ -48,6 +48,33 @@ const CONFIRMATIONS: IssueConfirmations = {
   undoNewest: () => false,
   onUndone: () => () => undefined,
 };
+
+const status = (id: number, sortOrder: number, opts: Partial<Status> = {}): Status => ({
+  id,
+  name: `column-${id}`,
+  sortOrder,
+  isTerminal: false,
+  isDeferred: false,
+  isWip: false,
+  expressSkips: false,
+  parentPulls: false,
+  agentFiles: false,
+  isImplementation: false,
+  isProtected: false,
+  mergesPullRequest: false,
+  runnerTags: [],
+  color: '#6b7280',
+  ...opts,
+});
+
+// Out of board order on purpose: the leftmost is the lowest sortOrder, not the first listed.
+const STATUSES: Status[] = [
+  status(3, 2, { isProtected: true }),
+  status(1, 0),
+  status(2, 1),
+  status(4, 3, { isTerminal: true }),
+  status(5, 4, { isDeferred: true }),
+];
 
 function dialog(props: Parameters<typeof NewIssueDialog>[0]) {
   return (
@@ -200,6 +227,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -235,6 +263,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'AER',
         directory: null,
         onClose: noop,
@@ -255,6 +284,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -273,6 +303,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -294,6 +325,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [OTHER, third],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'HATCH',
         directory: null,
         onClose: noop,
@@ -315,6 +347,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [third],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -333,6 +366,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -352,6 +386,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -367,7 +402,7 @@ describe('NewIssueDialog', () => {
     stubStorage();
 
     const html = renderToStaticMarkup(
-      dialog({ open: true, projects: [], candidates: [], defaultProjectKey: '', directory: null, onClose: noop, onCreated: noop }),
+      dialog({ open: true, projects: [], candidates: [], statuses: STATUSES, defaultProjectKey: '', directory: null, onClose: noop, onCreated: noop }),
     );
 
     expect(html).toContain('No projects yet. Make one on the Projects page first.');
@@ -384,6 +419,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -405,6 +441,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -425,6 +462,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory('key'),
         onClose: noop,
@@ -446,6 +484,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -467,6 +506,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory('key'),
         onClose: noop,
@@ -486,6 +526,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'HATCH',
         directory: null,
         onClose: noop,
@@ -501,6 +542,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'AER',
         directory: null,
         onClose: noop,
@@ -521,6 +563,7 @@ describe('NewIssueDialog field order', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -531,10 +574,10 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Title, Description, Parent, Who works it, Ready to start, Due, Priority, Pre-approval', () => {
+  it('runs Type, Title, Description, Parent, Who works it, Starts in, Ready to start, Due, Priority, Pre-approval', () => {
     const html = opened();
 
-    const at = ['Type', 'Title', 'Description', 'Parent', 'Who works it', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
+    const at = ['Type', 'Title', 'Description', 'Parent', 'Who works it', 'Starts in', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
       html.indexOf(label(text)),
     );
 
@@ -563,10 +606,10 @@ describe('NewIssueDialog field order', () => {
     expect(after.indexOf(label('Priority'))).toBeLessThan(after.indexOf(label('Pre-approval')));
   });
 
-  it('gains no new labelled row for the title-level pill - nine rows, Who works it the only addition', () => {
+  it('gains no new labelled row for the title-level pill - ten rows, Who works it and Starts in the only additions', () => {
     const html = opened();
 
-    expect(html.match(/hatch-field__label/g)).toHaveLength(9);
+    expect(html.match(/hatch-field__label/g)).toHaveLength(10);
   });
 
   it('puts the title-level pill beside the Title field, in one row', () => {
@@ -593,6 +636,7 @@ describe('NewIssueDialog header band', () => {
         open: true,
         projects,
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey,
         directory: directory(),
         onClose: noop,
@@ -733,6 +777,78 @@ describe('the title level a fresh dialog files', () => {
     expect(omitDefault('tidy', 'tidy')).toBeUndefined();
     expect(omitDefault('rewrite', 'tidy')).toBe('rewrite');
     expect(omitDefault('locked', 'tidy')).toBe('locked');
+  });
+});
+
+describe('NewIssueDialog: Starts in', () => {
+  const opened = (project: Project) => {
+    stubStorage();
+    return renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [project],
+        candidates: [],
+        statuses: STATUSES,
+        defaultProjectKey: '',
+        directory: null,
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+  };
+
+  // The one button the steps draw for a column, by the name it is given.
+  const step = (html: string, name: string) => html.match(new RegExp(`<button[^>]*>${name}</button>`))?.[0];
+
+  it('names the group for what it chooses', () => {
+    expect(opened(PROJECT)).toContain('aria-label="Choose the column the new issue starts in"');
+  });
+
+  it('presses the leftmost column, whatever order the columns arrive in', () => {
+    const html = opened(PROJECT);
+
+    expect(step(html, 'column-1')).toContain('aria-pressed="true"');
+    expect(step(html, 'column-2')).toContain('aria-pressed="false"');
+  });
+
+  it('draws no deferred and no terminal column, and no shelf', () => {
+    const html = opened(PROJECT);
+
+    expect(step(html, 'column-4')).toBeUndefined();
+    expect(step(html, 'column-5')).toBeUndefined();
+    expect(html).not.toContain('or park it');
+  });
+
+  it('blocks a protected column, with a reason, where the project may not approve', () => {
+    const blocked = step(opened({ ...PROJECT, canApprove: false }), 'column-3');
+
+    expect(blocked).toContain('disabled');
+    expect(blocked).toContain('title="Only an owner or approver may move work in here"');
+  });
+
+  it('offers a protected column to an owner or approver', () => {
+    const open = step(opened({ ...PROJECT, canApprove: true }), 'column-3');
+
+    expect(open).not.toContain('disabled');
+    expect(open).not.toContain('title=');
+  });
+
+  it('draws no field where there is no column to start in', () => {
+    stubStorage();
+    const html = renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        statuses: [],
+        defaultProjectKey: '',
+        directory: null,
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+
+    expect(html).not.toContain('Starts in');
   });
 });
 

@@ -86,6 +86,9 @@ export interface Project {
   canAdminister: boolean;
   landing: 'pull-request' | 'trunk';
   checksRequired: boolean;
+  /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
+      server that predates it, which reads as on. See ProjectDto.UpdateBeforeMerge. */
+  updateBeforeMerge?: boolean;
   /** The project's default for whether a story's tasks share the story's branch
       and one pull request. See ProjectDto.OnePullRequest. */
   onePullRequest: boolean;
@@ -1898,6 +1901,7 @@ export interface ProjectPatchRequest {
 export interface ProjectLandingWriteRequest {
   landing?: 'pull-request' | 'trunk' | null;
   checksRequired?: boolean | null;
+  updateBeforeMerge?: boolean | null;
   onePullRequest?: boolean | null;
   autoHealBugEnabled?: boolean | null;
   autoHealBugPriority?: string | null;
@@ -2059,6 +2063,9 @@ export interface IssueCreateRequest {
   /** Left out for Tidy, the dialog's starting level - the server refuses the
       field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
   titleLevel?: TitleLevel | null;
+  /** The column the issue starts in. Left out for the leftmost, the dialog's
+      starting step, which is where the server files an issue that names none. */
+  statusId?: number | null;
   /** Left out for Inherit, the dialog's starting step - the server refuses the
       field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
   humanWork?: HumanWork | null;

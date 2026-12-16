@@ -308,7 +308,7 @@ public class IssueHumanWorkControllerTests
 
     // ---- Filing with it ----
 
-    private const string CombinedCreateRefusal = "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's";
+    private const string CombinedCreateRefusal = "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's";
 
     private static IssueCreateRequest Filing(int projectId, string? humanWork, string? priority = null) =>
         new(projectId, "task", "a thing", null, null, null, null, Priority: priority, HumanWork: humanWork);
@@ -372,9 +372,10 @@ public class IssueHumanWorkControllerTests
     }
 
     [Theory]
-    [InlineData(HumanWorkValues.Human)]
+    [InlineData(HumanWorkValues.Agent)]
     [InlineData(HumanWorkValues.Inherit)]
     [InlineData("sometimes")]
+    [InlineData("Human")]
     public async Task AKeyNamingHumanWorkAtFiling_Gets403WithTheRoutesSentence_AndNothingIsFiled(string name)
     {
         var h = await NewAsync();
@@ -389,6 +390,20 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(IssueHumanWorkController.NotAPersonSentence, obj.Value);
         Assert.Empty(h.Db.Issues);
         Assert.Equal(before, await NextNumberAsync(h));
+    }
+
+    [Fact]
+    public async Task AKeyFilingHumanWork_Gets201_StoresItOwn_WithCreatedAlone()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, HumanWorkValues.Human), default));
+
+        Assert.Equal(HumanWorkValues.Human, filed.HumanWorkOwn);
+        Assert.True((await h.RowAsync(filed.Key)).HumanWork);
+        Assert.Equal([EfHatchIssueEvent.Created], await AllEventKindsAsync(h));
     }
 
     [Fact]

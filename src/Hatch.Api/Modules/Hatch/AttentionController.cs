@@ -247,7 +247,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                 var j = MergeWork.Judge(
                     issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                     merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, time.GetUtcNow(), review.Name,
-                    pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch);
+                    pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge);
 
                 var key = IssueKey.Format(issue.Project!.Key, issue.Number);
                 if (j.Kind is WorkKinds.Hold or WorkKinds.Pushback)

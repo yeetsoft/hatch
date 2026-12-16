@@ -1005,6 +1005,7 @@ function BoardContent() {
         open={filing}
         projects={offered}
         candidates={board.issues}
+        statuses={board.statuses}
         defaultProjectKey={filter.project}
         directory={directory}
         onClose={() => setFiling(false)}

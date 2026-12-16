@@ -642,14 +642,36 @@ It may also be set when filing: the New issue dialog's **Who works it** field,
 between Parent and Ready, offers Inherit, Human and Agent and starts at Inherit,
 which sends nothing. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
-issue, so the history holds `created` and no `human_work_changed` event. It is a
-person's call here too: a key that sends `humanWork`, even as `inherit`, is
-refused with the route's sentence and nothing is filed, and an unknown name is
-a 400. The issue page shows the live
+issue, so the history holds `created` and no `human_work_changed` event. A key may
+send `human` and nothing else, which lets a breakdown file a story only a person
+can do; any other name from a key is refused with the route's sentence and
+nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
 model; a board card marked human carries the same source.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
+
+## Design
+
+A mark a person puts on a ticket to say: this idea wants designing before it is
+broken down. It is a plain on-or-off toggle, off by default. It does not
+inherit: a story under a designed epic is not designed, and there is no live
+value to read up a tree. It sits beside Local model and Human work in what a
+person decides about a ticket, and nothing in dispatch reads it yet.
+
+Set with `PUT /issues/{key}/design`, `{ "on": true|false }` - a person's call,
+never a key's. Turning it on records when (`designedAt`); turning it off clears
+that in the same write. Setting the value a ticket already holds writes nothing
+and leaves its updated time alone. Each change writes one `design_changed`
+event, `{ from, to }`, both sides booleans.
+
+A ticket can also be filed marked, with `design: true` on `POST /issues`. That
+is the one flag with a trail at birth: the same save writes `design_changed`
+beside `created`, where a local-model or title level named at filing is born
+with no second event.
+
+The ticket and its board card carry `design` and `designedAt`, and nothing else.
+There is no bulk edit for it.
 
 ## A pull request waiting to be opened
 

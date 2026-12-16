@@ -86,6 +86,8 @@ describe('openProjectDraft', () => {
     expect(draft.checkApprovesMerge).toBe(true);
     expect(draft.noCodeCloses).toBe(true);
     expect(draft.onePullRequestPolicy).toBe('enforced');
+    // The Project carries no updateBeforeMerge, as from a server that predates it: it opens as on.
+    expect(draft.updateBeforeMerge).toBe(true);
     expect(draft.known).toEqual({
       name: 'Aerial',
       key: 'AER',
@@ -94,6 +96,7 @@ describe('openProjectDraft', () => {
       repositories: [{ remote: 'a', baseBranch: 'main', changelog: false }],
       landing: 'pull-request',
       checksRequired: true,
+      updateBeforeMerge: true,
       onePullRequest: false,
       autoHealBugEnabled: false,
       autoHealBugPriority: 'emergency',
@@ -458,6 +461,22 @@ describe('projectLandingDiff', () => {
 
   it('is null when only the one-pull-request policy changed, which has its own route', () => {
     const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, onePullRequestPolicy: 'enforced', runnerTags: '', reflectionCadenceDays: '' };
+    expect(projectLandingDiff(draft)).toBeNull();
+  });
+
+  it('carries only updateBeforeMerge when only it was turned off', () => {
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, updateBeforeMerge: false, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '' };
+    expect(projectLandingDiff(draft)).toEqual({ updateBeforeMerge: false });
+  });
+
+  it('carries updateBeforeMerge back on against a project that had it off', () => {
+    const off = { ...known, updateBeforeMerge: false };
+    const draft: ProjectDraft = { known: off, name: off.name, key: off.key, color: off.color, icon: off.icon, repositories: off.repositories, landing: off.landing, checksRequired: off.checksRequired, updateBeforeMerge: true, onePullRequest: off.onePullRequest, autoHealBugEnabled: off.autoHealBugEnabled, autoHealBugPriority: off.autoHealBugPriority, autoHealBugPreApproval: off.autoHealBugPreApproval, autoHealBugStatusId: off.autoHealBugStatusId, autoHealBugModel: off.autoHealBugModel, autoHealBugEffort: off.autoHealBugEffort, repoSourced: off.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '' };
+    expect(projectLandingDiff(draft)).toEqual({ updateBeforeMerge: true });
+  });
+
+  it('reads a draft with no updateBeforeMerge, from a server that predates it, as on and unchanged', () => {
+    const draft: ProjectDraft = { known, name: known.name, key: known.key, color: known.color, icon: known.icon, repositories: known.repositories, landing: known.landing, checksRequired: known.checksRequired, updateBeforeMerge: true, onePullRequest: known.onePullRequest, autoHealBugEnabled: known.autoHealBugEnabled, autoHealBugPriority: known.autoHealBugPriority, autoHealBugPreApproval: known.autoHealBugPreApproval, autoHealBugStatusId: known.autoHealBugStatusId, autoHealBugModel: known.autoHealBugModel, autoHealBugEffort: known.autoHealBugEffort, repoSourced: known.repoSourced, bindsTracker: false, storiesOnEpics: false, checkApprovesMerge: false, noCodeCloses: false, runnersWorkContributions: false, filesContributions: false, allowsUnsignedCommits: true, onePullRequestPolicy: 'optional', runnerTags: '', reflectionCadenceDays: '' };
     expect(projectLandingDiff(draft)).toBeNull();
   });
 });

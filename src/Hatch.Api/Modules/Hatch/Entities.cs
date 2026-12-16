@@ -126,6 +126,19 @@ public class EfHatchProject
     public bool ChecksRequired { get; set; } = true;
 
     /// <summary>
+    /// Whether the merge train brings a pull request's branch current with the
+    /// trunk before merging it. On by default, which is the train as it has
+    /// always been: a branch that does not hold the trunk is updated, its build
+    /// runs again, and only then is it merged. Off, a branch that merges cleanly
+    /// with the trunk and whose build passes is merged as it stands, behind or
+    /// not - the trunk is built after the merge instead, and a break there is
+    /// fixed forward. A person's call, made per project, written by
+    /// <see cref="ProjectsController.PutLanding"/> and nowhere else; read by
+    /// <see cref="MergeWork.Judge"/>.
+    /// </summary>
+    public bool UpdateBeforeMerge { get; set; } = true;
+
+    /// <summary>
     /// Whether a story's or bug's tasks share its branch and one pull request
     /// - the project default, which a story's own
     /// <see cref="EfHatchIssue.OnePullRequest"/> overrides. Off unless a
@@ -1996,6 +2009,25 @@ public class EfHatchIssue
     /// and no runner is chosen by it.</para>
     /// </remarks>
     public int LocalModel { get; set; }
+
+    /// <summary>
+    /// Whether a person has marked this issue for design - an idea they want
+    /// designed before it is broken down. False until they do.
+    /// </summary>
+    /// <remarks>
+    /// The issue's own and never inherited: a child under a designed parent
+    /// reads false, so there is no effective value and no ancestor to name.
+    /// Only a person sets it, through <see cref="IssueDesignController"/> or by
+    /// naming it at filing. Nothing in dispatch reads it yet: it is stored and
+    /// served.
+    /// </remarks>
+    public bool Design { get; set; }
+
+    /// <summary>
+    /// When <see cref="Design"/> was last turned on; null exactly when it is
+    /// off.
+    /// </summary>
+    public DateTimeOffset? DesignedAt { get; set; }
 
     /// <summary>
     /// How far a session may change this issue's title - a
@@ -3870,6 +3902,14 @@ public class EfHatchIssueEvent
     /// by name, the same as <see cref="PreApprovalChanged"/>.
     /// </summary>
     public const string LocalModelChanged = "local_model_changed";
+
+    /// <summary>
+    /// The issue was marked for design, or the mark was taken off - see
+    /// <see cref="EfHatchIssue.Design"/>. The payload carries both sides as
+    /// booleans, <c>from</c> and <c>to</c>. Written once at filing as well,
+    /// when the issue is born marked.
+    /// </summary>
+    public const string DesignChanged = "design_changed";
 
     /// <summary>
     /// The issue's title level changed - see <see cref="EfHatchIssue.TitleLevel"/>.

@@ -249,6 +249,8 @@ public class IssuesController(
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
+                i.Design,
+                i.DesignedAt,
                 i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
@@ -360,7 +362,9 @@ public class IssuesController(
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
                 State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
-                InboxAt: i.InboxAt));
+                InboxAt: i.InboxAt,
+                Design: i.Design,
+                DesignedAt: i.DesignedAt));
         }
 
         return cards;
@@ -369,10 +373,11 @@ public class IssuesController(
     // ---- Creating ----
 
     /// <summary>
-    /// Files an issue. It lands in the leftmost column and at the bottom of it,
-    /// both decided here - so no client has to know what the inbox is called
-    /// this week, and a script that files a bug is the same three fields as the
-    /// dialog.
+    /// Files an issue. With no <c>statusId</c> it lands in the leftmost column
+    /// (a program's agent-files column, where one is ticked) and at the bottom
+    /// of it, both decided here - so no client has to know what the inbox is
+    /// called this week. A named <c>statusId</c> lands it in that column
+    /// instead, through the gates a move there meets.
     /// </summary>
     [HttpPost]
     public async Task<ActionResult<IssueDto>> CreateIssue(IssueCreateRequest request, CancellationToken ct)
@@ -418,7 +423,7 @@ public class IssuesController(
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -445,9 +450,12 @@ public class IssuesController(
     /// for the request's <c>FiledFromKey</c>, which can never name a todo.
     /// <paramref name="humanWork"/> is who works the issue, born with it beside the title level, in the same save and with no
     /// <c>human_work_changed</c> event; null is inherit, and the callers that choose no level leave it so.
+    /// <paramref name="design"/> is the mark a person filed the issue with; when it is
+    /// true the same save also writes one <c>design_changed</c> event, the one
+    /// level that gets a trail at birth.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool design = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -488,7 +496,7 @@ public class IssuesController(
             return Conflict(IssueOnePrController.EnforcedRefusal(enforced.Key, $"this {request.Type}"));
 
         EfHatchStatus? status;
-        if (statusId is { } chosen)
+        if ((statusId ?? request.StatusId) is { } chosen)
         {
             // The person chose this column, so a refusal here is meaningful
             // and actionable (choose another) - unlike the fallback below,
@@ -496,8 +504,8 @@ public class IssuesController(
             // column and there is nowhere else to send the issue instead.
             status = await db.Statuses.FirstOrDefaultAsync(s => s.Id == chosen, ct);
             if (status is null) return BadRequest($"there is no column {chosen}");
-            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - a bug is not born there");
-            if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - a bug is not born there");
+            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - an issue is not born there");
+            if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - an issue is not born there");
 
             var statusProject = await db.Projects.FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
             if (statusProject is null) return NotFound();
@@ -575,6 +583,8 @@ public class IssuesController(
                 PreApprovalSetBy = preApproval is null ? null : setBy,
                 LocalModel = localModel,
                 TitleLevel = titleLevel,
+                Design = design,
+                DesignedAt = design ? now : null,
                 HumanWork = humanWork,
                 OnePullRequest = onePr,
                 Priority = priority,
@@ -594,6 +604,7 @@ public class IssuesController(
             project.NextIssueNumber++;
             object createdPayload = new { type = issue.Type, title = issue.Title };
             issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
+            if (design) issue.Events.Add(Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);
 
@@ -1974,21 +1985,25 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or
-    /// <c>humanWork</c>, even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>inherit</c>,
-    /// before either is parsed or the project is looked up, so an
-    /// agent learns nothing from the answer. When <c>humanWork</c> is the only
-    /// one named, the body is the human-work route's own sentence; with any other, the
-    /// combined one.
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or <c>design</c>,
+    /// even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>false</c>, and on <c>humanWork</c>
+    /// unless it is exactly <c>human</c>: a key may narrow what the loop picks up
+    /// and never widen it, so it may mark a story it files as a person's.
+    /// Fires before anything is parsed or the project is looked up, so an
+    /// agent learns nothing from the answer (an unknown name or a different
+    /// case is a 403, never a 400). When <c>humanWork</c> is the only one
+    /// refused, the body is the human-work route's own sentence; with any other
+    /// level named, the combined one.
     /// </summary>
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct)
     {
-        var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null;
-        if (!otherLevel && request.HumanWork is null) return null;
+        var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null || request.Design is not null;
+        var humanWorkRefused = request.HumanWork is not null && request.HumanWork != HumanWorkValues.Human;
+        if (!otherLevel && !humanWorkRefused) return null;
         if (!await caller.IsProgramAsync(ct)) return null;
 
         return new ObjectResult(otherLevel
-            ? "choosing an issue's priority, pre-approval, local-model or title level is a person's call, not an agent's"
+            ? "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's"
             : IssueHumanWorkController.NotAPersonSentence)
         {
             StatusCode = StatusCodes.Status403Forbidden,

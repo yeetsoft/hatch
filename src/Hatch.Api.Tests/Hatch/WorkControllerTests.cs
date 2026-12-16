@@ -14567,6 +14567,29 @@ public class WorkControllerTests
         Assert.Equal(WorkKinds.Merge, row.MergeWork?.Kind);
     }
 
+    [Fact]
+    public async Task ReviewRead_HandsTheTrainABranchBehindTheTrunkToMerge_WhereItsProjectMergesWithoutUpdating()
+    {
+        // What the runner's merge half acts on: with UpdateBeforeMerge off, a
+        // clean, green branch that does not hold the trunk is a merge, not an update.
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).UpdateBeforeMerge = false;
+        await h.Db.SaveChangesAsync();
+
+        var behind = await h.FileAsync("task", "behind but green", approved.Id);
+        await h.SetPullRequestAsync(behind, "https://example.com/o/r/pull/1");
+        await h.VerdictAsync(behind, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(behind, BuildVerdicts.Passed);
+
+        var row = Assert.Single(Value(await h.Work.GetReview(["git@example.com:o/r.git"], null, default)));
+
+        Assert.Equal(WorkKinds.Merge, row.MergeWork?.Kind);
+        Assert.Equal("its branch merges cleanly with main and its build passes", row.MergeWork?.Sentence);
+    }
+
     // ---- The playbook file flag (HA-824) ----
 
     [Fact]
