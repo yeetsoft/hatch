@@ -60,7 +60,7 @@ public class NewIssueOneDialogTests(ITestOutputHelper output)
             await deadline.BoundAsync("typing a second draft", () => page.Locator(Title).FillAsync("A draft from the plan page"));
             await deadline.BoundAsync("closing the dialog", () => page.Keyboard.PressAsync("Escape"));
             await harness.WaitForHiddenAsync(deadline, Panel);
-            await GoAsync(harness, deadline, ">go board", "**/");
+            await GoAsync(harness, deadline, ">go board", "**/board**");
             await harness.WaitForFirstColumnAsync(deadline);
             await deadline.BoundAsync("pressing c on the board", () => page.Keyboard.PressAsync("c"));
             await harness.WaitForVisibleAsync(deadline, Panel);
