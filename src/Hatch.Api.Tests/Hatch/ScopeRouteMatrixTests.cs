@@ -582,6 +582,11 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutOnePrPolicy", Lookup(t => Put($"/api/projects/{t.ProjectId}/one-pr-policy", new { policy = "optional" }))),
         ("ProjectsController.PutPriority", Lookup(t => Put($"/api/projects/{t.ProjectId}/priority", new { priority = "normal" }))),
 
+        // A project named by key in the path; a hidden one reads as absent, like a key nothing has. The visible twin
+        // answers 400 for a runner nobody has, which is all the matrix asks of it: that it is not a 404.
+        ("TrainsController.SetAside", Lookup(t => Put($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
+        ("TrainsController.PutBack", Lookup(t => Delete($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
+
         // ---- Chat: a project named in the body, against the seed's fixed
         // workspace and room (both bound to A and B). Missing and hidden
         // answer the same 400 "unknown project"; the visible twin succeeds,

@@ -805,6 +805,17 @@ public class TrainsTests
     }
 
     [Fact]
+    public void WordsOf_SetAside_NamesWhoAndWhen_WithTheDate()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.SetAside, cause: DriverWalk.SetAside);
+        var aside = new Runners.RunnerAside("r", "Ada", new DateTimeOffset(2026, 12, 2, 9, 5, 0, TimeSpan.Zero));
+
+        Assert.Equal(
+            "Set aside by Ada at 2026-12-02 09:05 UTC. It cannot drive this project until somebody puts it back.",
+            TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null, aside));
+    }
+
+    [Fact]
     public void WordsOf_Drives_Alone_SaysTheOnlyRunner()
     {
         var runner = Elected("r", drives: true);
@@ -1496,6 +1507,20 @@ public class TrainsTests
 
         Assert.Equal(DriverWalk.Describe.Select(d => d.Id), tests.Select(t => t.Id));
         Assert.Equal(DriverWalk.Describe.Select(d => d.Name), tests.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task TheTestsList_HasSetAsideAfterMayMerge_AndBeforeNotPassedOver()
+    {
+        var rig = await NewAsync();
+        await rig.ProjectAsync("AAA");
+
+        var names = (await rig.ReadAsync()).Tests.Select(t => t.Name).ToList();
+        var merge = names.IndexOf("May merge");
+
+        Assert.True(merge >= 0);
+        Assert.Equal("Not set aside", names[merge + 1]);
+        Assert.Equal("Not passed over", names[merge + 2]);
     }
 
     [Fact]

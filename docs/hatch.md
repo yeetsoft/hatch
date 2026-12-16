@@ -9810,13 +9810,19 @@ live ones `EligibleNamesAsync` counts, so a key that never beat is listed too,
 failing the first test. `TrainsRead.ElectionOf` (`TrainsRead.cs`) narrows that
 list to the runners the caller may see - everyone with the wall off or signed
 in as a person, else only the runners whose owner, read off `Runner.JoinAsync`,
-is the caller's own key's owner - and turns each one's seven results into one
+is the caller's own key's owner - and turns each one's eight results into one
 sentence, `TrainsRead.WordsOf`: `Drives. It has run longest of the 3 that can
 drive.` for the one nothing outranks, naming the pass-over's own time instead
 where `TrainStalledDriver` names it and nobody else could drive, so the board
 handed the train back to it; and `Cannot drive. ...` for every cause a test can
 fail with, `Not heard from in 90 seconds.` carrying the board's own
-`Hatch:RunnerGoneAfterSeconds` in words rather than the literal number.
+`Hatch:RunnerGoneAfterSeconds` in words rather than the literal number. A
+runner a person has set aside reads `Set aside by {person} at {yyyy-MM-dd HH:mm}
+UTC. It cannot drive this project until somebody puts it back.`, with the date
+because a set-aside outlives the day; one that also fails an earlier test keeps
+that test's sentence. `election.setAside` lists each with who and when, and each
+runner's `leavesNone` says whether setting it aside would leave nobody able to
+drive.
 `election.watch` is `TrainWatch`'s own clock, answered rather than re-derived:
 `readySince` is `EfHatchProject.TrainReadySince`, set once with a new head and
 never reset by a pass-over the way `TrainWatchedSince` is, so it alone says how
@@ -9829,6 +9835,30 @@ wall on; the local person with it off; never a key, whatever its owner's role
 - asked once per request and filled in after the shared answer is built, so
 one caller's own permission is never the one another caller's cached answer
 carries.
+
+**Set aside** (`PUT` and `DELETE /api/trains/{projectKey}/aside/{runner}`,
+`TrainsController.SetAside` and `PutBack`) is a person's own way to take one
+runner off one project's train. The table `ProjectRunnerAsides` holds one row
+for each project and runner - `Runner`, `SetBy` (the person) and `SetAt` - and
+`DriverWalk`'s seventh test, `set-aside` ("Not set aside"), reads it: after
+`merge` and before `passed-over`, so a runner set aside is not eligible, and
+`Runners.EligibleNamesAsync`, the roster, the drivers and the attention panel's
+stalled-train row follow from the one walk without a line of their own. It
+differs from a pass-over in two ways. A person undoes it, where the board forgets
+a pass-over when the head changes; and it holds when nobody else can drive,
+where the board hands the train straight back - the project then has no driver
+and its lamp reads Standing while it has a ticket that is not held. The runner
+still drives its other projects and still takes work; the loop hears of it on
+its next beat, through `DrivesTold`. Only a person may press, by the rule of
+`DriverPress`: a signed-in owner of the project, an admin, or the local person
+with the wall off; a key is refused with a `403`, an unknown or out-of-scope
+project is a `404`, and a name no runner has (`Runner.JoinAsync`) is a `400`.
+Asking for what the board already holds writes nothing. A press writes one
+`runner_set_aside` or `runner_put_back` event, payload `{ runner }`, on the
+project's `TrainWatchedIssueId` with the person as its actor, in the one save
+that writes the row; with no head it writes no event, and the read still says
+who and when. `EfHatchProjectRunnerAside` is on `BoardVersion.Inputs`, so a
+press ends the shared `/api/trains` answer at once.
 
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of
@@ -9848,7 +9878,7 @@ is tested first (`:1842-1845`). The driver comes from
 `Runners.ProjectDriversAsync` (`Runners.cs:421-433`, read at
 `Dispatch.cs:270`), the same election the heartbeat uses, so the queue and
 `Drives` agree; a runner just passed over stops being named the moment it
-is passed over, through the driver walk's `passed-over` test. It is a pure read: a driver
+is passed over, through the driver walk's `passed-over` test, and one set aside stops being named through its `set-aside` test. It is a pure read: a driver
 past `Hatch:RunnerGoneAfterSeconds` turns the head's sentence into the
 no-driver one on the next scan, with no beat needed. The sentence reaches
 `hatch queue` and `GET /api/work/queue` as the row's ordinary blocked

@@ -456,7 +456,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// once, never a duplicate or a throw.
     /// </summary>
     /// <remarks>
-    /// The election is <see cref="DriverWalk"/>: seven named tests asked in a
+    /// The election is <see cref="DriverWalk"/>: eight named tests asked in a
     /// fixed order, each runner stopping at the first it fails. This answers
     /// the driver of each project from that walk, and so do
     /// <see cref="ProjectRosterAsync"/>, <see cref="EligibleNamesAsync"/> and
@@ -616,7 +616,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// The names of every live runner eligible to drive each project, keyed by
     /// the project's id, whether or not the project's train has passed it over
     /// - the roster the attention page compares a train's pass-overs against.
-    /// Those that passed the walk's first six tests, in election order, one
+    /// Those that passed the walk's first seven tests, in election order, one
     /// entry for each name. A project nobody is eligible for has no entry.
     /// </summary>
     public async Task<IReadOnlyDictionary<int, IReadOnlyList<string>>> EligibleNamesAsync(
@@ -745,22 +745,47 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
 
         var projects = await db.Projects.AsNoTracking().Include(p => p.Repositories).ToListAsync(ct);
 
+        // The runners a person has set aside, per project: one more test of the walk.
+        var asides = (await db.ProjectRunnerAsides.AsNoTracking().Select(a => new { a.ProjectId, a.Runner }).ToListAsync(ct))
+            .GroupBy(a => a.ProjectId)
+            .ToDictionary(g => g.Key, g => g.Select(a => a.Runner).ToHashSet(StringComparer.Ordinal));
+
         // What each row's owner may see: a runner whose owner is scoped out of a
         // project is never its driver, or nobody would drive it - its own
         // heartbeat never sees the project to be told so.
         var scopes = await OwnerScopesAsync(
             db, rows.Where(r => r.ForPersonId is not null).Select(r => r.ForPersonId!.Value).Distinct(), ct);
 
-        var walks = projects.Select(p => DriverWalk.Walk(p, rows, names, people, scopes)).ToList();
+        var walks = projects.Select(p => DriverWalk.Walk(p, rows, names, people, scopes, asides.GetValueOrDefault(p.Id) ?? [])).ToList();
 
         // The tests before a project's own do not depend on the project, so any
         // walk says which names pass them - and a board with no project, which
         // has nothing to walk, is asked with a project that binds nothing.
         var probe = walks.Count > 0
             ? walks[0].Runners
-            : DriverWalk.Walk(new EfHatchProject { Key = "", Name = "", CreatedAt = now }, rows, names, people, scopes).Runners;
+            : DriverWalk.Walk(new EfHatchProject { Key = "", Name = "", CreatedAt = now }, rows, names, people, scopes, new HashSet<string>()).Runners;
 
         return new ElectionRead(walks, heard, probe);
+    }
+
+    /// <summary>One runner a person set aside from a project, and when.</summary>
+    public sealed record RunnerAside(string Name, string By, DateTimeOffset At);
+
+    /// <summary>
+    /// The runners a person has set aside, keyed by the project's id, each with
+    /// who set it aside and when, oldest first. A project with none has no entry.
+    /// The election already leaves these runners out - this is only who and when.
+    /// </summary>
+    public async Task<Dictionary<int, List<RunnerAside>>> AsidesAsync(HatchContext db, CancellationToken ct)
+    {
+        var rows = await db.ProjectRunnerAsides.AsNoTracking()
+            .OrderBy(a => a.SetAt).ThenBy(a => a.Id)
+            .Select(a => new { a.ProjectId, a.Runner, a.SetBy, a.SetAt })
+            .ToListAsync(ct);
+
+        return rows
+            .GroupBy(a => a.ProjectId)
+            .ToDictionary(g => g.Key, g => g.Select(a => new RunnerAside(a.Runner, a.SetBy, a.SetAt)).ToList());
     }
 
     /// <summary>What <see cref="WalkAsync"/> read: every project's walk, when each runner was last heard, and a walk of no project.</summary>

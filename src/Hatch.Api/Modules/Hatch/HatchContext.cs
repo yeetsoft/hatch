@@ -166,6 +166,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
+    public DbSet<EfHatchProjectRunnerAside> ProjectRunnerAsides => Set<EfHatchProjectRunnerAside>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
     public DbSet<EfHatchStatus> Statuses => Set<EfHatchStatus>();
     public DbSet<EfHatchIssue> Issues => Set<EfHatchIssue>();
@@ -802,6 +803,17 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex(f => new { f.ProjectId, f.RetiredAt });
         });
 
+        // A runner set aside goes with its project. One row per project and
+        // runner, so a repeated press is a no-op the controller can see.
+        modelBuilder.Entity<EfHatchProjectRunnerAside>(e =>
+        {
+            e.HasOne(r => r.Project)
+                .WithMany()
+                .HasForeignKey(r => r.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(r => new { r.ProjectId, r.Runner }).IsUnique();
+        });
+
         // Cascade off the project, same reasoning as its repository bindings:
         // a project's memberships are not a reason to keep it around. No
         // inverse navigation - the read path is a plain query against
@@ -1282,6 +1294,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectKnownFailure>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectRunnerAside>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchChatWorkspaceProject>().HasQueryFilter(e =>

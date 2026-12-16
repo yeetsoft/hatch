@@ -1185,6 +1185,34 @@ public class EfHatchProjectKnownFailure
 }
 
 /// <summary>
+/// A person set a runner aside from one project's train: it may not drive that
+/// project until a person puts it back, which deletes the row. Unlike a
+/// pass-over, which the board forgets when the head changes, this lasts, and
+/// it holds when no other runner can drive. One row per project and runner.
+/// </summary>
+[Table("ProjectRunnerAsides")]
+public class EfHatchProjectRunnerAside
+{
+    [Key]
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The runner's name, as its key names it - the name the election uses.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Runner { get; set; }
+
+    /// <summary>Who set it aside, kept as text so it still reads after the person is gone.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string SetBy { get; set; }
+
+    /// <summary>When it was set aside.</summary>
+    public required DateTimeOffset SetAt { get; set; }
+}
+
+/// <summary>
 /// One file pasted or uploaded into a description or a comment, stored as
 /// bytes in Postgres for the same reason <see cref="EfHatchProjectLogo"/> is:
 /// bytes in the row ride the existing backup and the disaster-recovery path
@@ -4375,6 +4403,16 @@ public class EfHatchIssueEvent
     /// clock already clear.
     /// </summary>
     public const string DriverStalled = "driver_stalled";
+
+    /// <summary>
+    /// A person set a runner aside from this project's train - see
+    /// <see cref="EfHatchProjectRunnerAside"/>. Written on the head ticket, the
+    /// actor the person; the payload carries <c>{ runner }</c>.
+    /// </summary>
+    public const string RunnerSetAside = "runner_set_aside";
+
+    /// <summary>A person put a runner set aside back. The payload carries <c>{ runner }</c>.</summary>
+    public const string RunnerPutBack = "runner_put_back";
 
     public const string Commented = "commented";
 
