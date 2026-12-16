@@ -350,7 +350,9 @@ On a board card the level reads off the type's tile and the card's left edge.
 Emergency is a flame behind the tile and an amber stripe; expedited is a
 smaller ember and a blue stripe; economy is a faded tile and a grey stripe;
 low is a `↓` in the row beneath and a grey stripe; paused is a `⏸` there and
-a faded card. Red on a card means a bug and nothing else, so emergency is
+a faded card. A card at normal in a low project wears the same `↓`, and its hover
+text says the project is low; one at normal in a paused project wears the `⏸`
+the same way. Red on a card means a bug and nothing else, so emergency is
 amber, not red. Hovering the tile gives the type, then what its priority and
 pre-approval say, in words.
 
