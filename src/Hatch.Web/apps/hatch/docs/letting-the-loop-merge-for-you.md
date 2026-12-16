@@ -179,13 +179,22 @@ is named for the key, and a branch that is not on origin is said by name, as
 pull request that changes a playbook file or `.hatch/dependencies.json` —
 a person merges either on the forge after reading it, whatever the
 ticket's pre-approval — or — rarer — a branch that holds the trunk but
-never got a check run before a ten-minute settle window closed. A
-dependency-file row that asks for something no live runner has says so on
+never got a check run before a ten-minute settle window closed — or, while
+the trunk is failing and a ticket is fixing it, a branch waiting for that fix.
+A dependency-file row that asks for something no live runner has says so on
 the end of its sentence. The issue page draws the same sentence as a chip
 beside the pull request link, for that ticket alone.
 
-A branch that starts conflicting with the trunk, or whose build fails, is
-not one of these — the loop already pushes it straight back to review on
+While the trunk is failing and a ticket is named as its fix, the loop stops
+bringing branches onto the broken trunk, and stops sending approved work back
+to review for a build that fails only the checks the trunk fails. The row
+says so — "main is failing and AER-12 is fixing it", or "its build fails as
+main does" — and stays in the merge column. Nobody has to approve it again:
+once the trunk passes, the loop carries on with it. The fixing ticket itself
+is judged as ever.
+
+A branch that starts conflicting with the trunk, or whose build fails a check
+the trunk has not failed, is not one of these — the loop already pushes it straight back to review on
 its own, and it never reaches this panel at all. For everything that does
 land here, the fix happens on the ticket or the branch, never by anything
 typed into GitHub's own UI.

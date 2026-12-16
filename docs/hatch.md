@@ -9292,7 +9292,13 @@ the order the judge checks them:
    origin"*.
 7. A clean branch whose build, read about that same merge check's own sha,
    is `failed`: **pushback**, *"its build on `<sha>` failed - back to
-   `<review>` to fix it"*.
+   `<review>` to fix it"*. While the trunk is failing and an issue other than
+   this one is named as its fix ([the failing trunk's
+   fix](#the-failing-trunks-fix)), a build that fails only checks the trunk
+   has failed is **hold** instead, *"its build on `<sha>` fails as `<trunk>`
+   does (`<checks>`) - waiting for `<fix>` to fix the trunk"*, with the check
+   names joined by `, ` in ordinal order. A build that fails any other check,
+   or names none, is pushed back as above.
 8. The forge has not caught up with the branch: `mergeStateSha` not null, and
    no counted clean verdict's branch sha equals it: **pending**, *"waiting
    for the forge to catch up with its branch - its pull request names
@@ -9317,7 +9323,10 @@ the order the judge checks them:
    reads after the merge. A merge `gh` refuses is remembered at the branch's
    sha and the trunk's the verdict read, so it is asked again once the poll has
    judged it clean against a newer trunk - the branch's own sha alone never
-   moves when nothing updates it.
+   moves when nothing updates it. While the trunk is failing and an issue
+   other than this one is named as its fix, the update is withheld: **hold**,
+   *"`<trunk>` is failing and `<fix>` is fixing it - its branch is brought
+   current once `<trunk>` passes"*. The fix issue itself is judged as above.
 10. A build about that sha still `pending`: **pending**, *"its build on
     `<sha>` is still running"*.
 11. A build read, but about a different sha than the merge check's own:
@@ -9453,7 +9462,10 @@ still keeps the head over it.
 **The head, and why a held row is stepped over.** The head is the first row
 in that order whose `MergeWork.Judge` kind is not `Hold` or `Pushback`
 (`Dispatch.cs:403`). What it steps over, by the judge's own list already
-above in this same section: a closed pull request and a draft, both **hold**;
+above in this same section: a row waiting on a failing trunk's fix, **hold**,
+so the fix issue, judged as it always was, becomes the head - and a project
+whose only rows are held has no head, so no stall is counted and no
+train-ready finding opens; a closed pull request and a draft, both **hold**;
 a conflicted branch and a failed build, both **pushback**; an ambiguous or
 missing branch, **hold**; and a tip with no checks past the settle window, on
 a project that requires checks, where the forge does not call the pull
@@ -9465,6 +9477,19 @@ actionable row shows instead of acting on: `"{judgement} - waiting its turn
 behind {headKey}, position {n} in the train"`. That sentence is also what
 `hatch queue` prints for that row, in plain text, with no separate "train"
 field anywhere in `QueueEntryDto`.
+
+<a id="the-failing-trunks-fix"></a>
+**The failing trunk's fix.** `TrunkOutages.OpenFixesAsync` reads every trunk
+that names a fix issue once per pass (the scan reads it once, and the order of the board shares the same read), and `MergeWork.Judge` takes that map
+with the row's own key. Nothing changes where the trunk passes, where no issue
+is named, or for the named issue itself, which is brought current, built,
+merged or pushed back as ever. A conflicted branch is pushed back whatever the
+trunk is doing, and a branch that holds the trunk and passes still merges. The
+named issue keeps the trunk's hold until the build on its merged sha is read,
+since the board keeps the name until then. Nobody approves a held row again:
+it is `update` again at the next read after the trunk passes. A pre-approved
+row still in review stays there while it is held, since the approve hop asks
+the same judge.
 
 **The driver, and how the heartbeat elects one.** `Runners.DriversAsync`
 (`Runners.cs:391-411`) elects, per project, the longest-live loop that holds
