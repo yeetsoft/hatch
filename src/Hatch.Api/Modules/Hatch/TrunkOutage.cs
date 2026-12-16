@@ -168,9 +168,11 @@ public static class TrunkOutages
 
     /// <summary>
     /// Every failing trunk of the repositories <paramref name="projectId"/> binds,
-    /// whoever fixes it, ordered by repository then trunk. The fix issue and its
-    /// project are loaded, so <see cref="FixKey"/> reads. Rows are tracked where
-    /// <paramref name="tracked"/> is set, for a caller that changes them.
+    /// whoever fixes it, ordered by repository then trunk. Rows are tracked where
+    /// <paramref name="tracked"/> is set, for a caller that changes them, and then
+    /// the fix issue and its project are loaded, so <see cref="FixKey"/> reads. An
+    /// untracked read loads neither: the issue's read that takes it never names
+    /// the fix, and a join to the fix's row would carry its description along.
     /// </summary>
     public static async Task<List<EfHatchTrunkBuild>> FailingAsync(
         HatchContext db, int projectId, bool tracked, CancellationToken ct)
@@ -178,10 +180,11 @@ public static class TrunkOutages
         var canonicals = db.ProjectRepositories.Where(r => r.ProjectId == projectId).Select(r => r.Canonical);
 
         var query = db.TrunkBuilds.AsQueryable();
-        if (!tracked) query = query.AsNoTracking();
+        query = tracked
+            ? query.Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            : query.AsNoTracking();
 
         return await query
-            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .Where(t => canonicals.Contains(t.Canonical))
             .Where(TrunkBuildFailing.Where)
             .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
