@@ -44,7 +44,10 @@ A card's place within a column is its rank, floated first by its own
 priority tier (see [Rank and ordering](issues#rank-and-ordering) and
 [Priority](issues#priority)) — and, before that, by the level of the project
 it sits in: an expedited project's cards float above every other project's in
-each column, and a paused project's sink below them.
+each column, and a paused project's sink below them. Inside its own priority
+the card of the issue that fixes a failing trunk goes first, ahead of rank;
+an expedited card still goes before it, and its priority is not changed or
+shown differently. Once the trunk passes, rank decides again.
 
 A card's priority and pre-approval marks say where the level came from and
 whether it is honoured, on hover: "expedited on AER-12", or "pre-approved on
@@ -135,7 +138,8 @@ cards holding a question nobody has answered. **Blocked** shows only the cards
 the work queue says no pass and no live runner will move: a
 deadlock, a step with no playbook, a stall, or a ready step no live runner can
 take. It does not show a card waiting on a dependency, a full WIP section, a
-family or its turn, a running session, or a person, nor one the queue does not
+family or its turn, a running session, a merge train's head that a live runner
+drives (it reads **Building**), a review waiting on a person to close or approve it, nor one the queue does not
 read. Pressing it reads the queue, so the board draws nothing until the queue
 lands, and a failed read shows its sentence beside the board; it works with the
 flow view on or off, and is not remembered between visits. **Contributions** has three
@@ -154,8 +158,13 @@ they filed, sorted A-Z. **Only**, **All** and **None** read as they do in
 A name nobody has a card for any more drops out of the choice. Neither is
 remembered between visits. **×** returns every filter to its default and is
 drawn only when one is set. On a phone the row folds everything past the search
-box behind **Filters**, where **Assignee** and **Filed by** stay inline beside
-the others.
+box behind **Filters**, a button at the right end of the search box's line. The
+section it opens holds the filters (**Assignee** and **Filed by** stay inline
+beside the others, and **×** is there), then Go to Work or Pause with its status,
+then the work queue, the flow view, the health strip's button and the view
+switch. While a filter is set the button is tinted and the count (*N of M*) is
+drawn beside it. See [Hatch on your phone](hatch-on-your-phone) for the whole
+section.
 
 The **Project** picker is drawn only when Hatch has more than one project,
 and **All projects** is a choice like any other. It and the type filter are
@@ -248,6 +257,11 @@ look at one of them:
 5. Duplicate once more and, in that copy, untick `FIL` and tick `GEO`. Its
    address becomes `?scope=GEO` and its title `GEO - Hatch`. Three tabs,
    three scopes, three titles, side by side.
+
+An issue's page is the exception: its tab reads `Hatch - ` and the issue's
+key and title, such as `Hatch - AER-12 Order form`, whatever the scope. Leave
+the page and the scope's title comes back. See
+[Keys and numbering](issues.md#keys-and-numbering).
 
 **A link you click keeps the scope; a link you paste means what it says.**
 
@@ -545,7 +559,9 @@ console stays open. A set that works puts the console away.
 
 ## Go to Work and Pause
 
-The green **Go to Work** / **Pause** button sits leftmost in the header. It
+The green **Go to Work** / **Pause** button sits leftmost in the header; on a
+phone it is in the **Filters** section instead, and not drawn until that is
+open. It
 drives only your own loop runners — a loop started by hand or on standby
 (see [Starting it at login](the-runner#starting-it-at-login)) — never
 another person's, whatever your role. **Go to Work** sets each of yours to
@@ -559,8 +575,8 @@ A one-word **status** sits right after the button — **Working**, **Pausing**,
 **No runner** — coloured by its tone, so a fault shows. On a desktop window,
 hover it for the whole line or press it to open the line with the ticket's
 link and column, the project an idle loop is bound to, and, with none of yours
-on, the **Start one at login** link. On a phone the whole line is a row under
-the bar instead. It says what your loops are doing: working on a ticket;
+on, the **Start one at login** link. On a phone the whole line is drawn under the
+button, inside **Filters**. It says what your loops are doing: working on a ticket;
 pausing after or stopping after the ticket in hand; out of usage; idle;
 paused; stopping; stopped unexpectedly; off; or no runner. When several of your loops are on it names
 the one most worth saying and adds "and N more". It is blank while the runners

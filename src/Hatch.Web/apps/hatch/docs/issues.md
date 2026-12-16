@@ -181,6 +181,12 @@ never a different ticket. Moving an issue to another project mints it a new
 number there, and its old key goes dead the same way. Its parent and, by
 default, its children keep their links to it across the move.
 
+An issue's page puts its key and title on the browser tab, as `Hatch - AER-12
+Order form`, so you can find the issue among your tabs. A rename or a move to
+another project changes the tab at once. While the issue loads, or when it
+cannot be found, the tab reads `Hatch - ` and the key from the address. The
+board's peek keeps the board's title.
+
 ## Parent and children
 
 Parentage is optional, and checked on every write: the parent has to exist,
@@ -287,7 +293,9 @@ renumbers the column first, without the client ever seeing a rank.
 Within a column, the dispatcher reads cards in rank order, so dragging a card
 up in its column is what gets it worked sooner. The float that reads a card's
 own level ahead of rank — see [Priority](#priority) — carries its project's
-level too, in the order that section already names.
+level too, in the order that section already names. Inside one level, the
+issue that fixes a failing trunk goes first, ahead of rank; the level itself is
+untouched, and once the trunk passes rank decides again.
 
 ## Ready and due dates
 
@@ -687,6 +695,19 @@ the old one. A session's write to the Specification leaves it alone.
 
 The ticket and its board card carry `design`, `designedAt` and `designDoneAt`,
 and nothing else. There is no bulk edit for it.
+
+On the issue page the status bar has a **Design** pill, between Human work and
+Title level. It reads `Design` when the mark is on and `No design` when it is
+off. Pressing it opens a band with `No` and `Yes`, the current one marked and
+not pressable; pressing the other one changes the pill with no reload. A key
+holder sees the same words with no button, since the route is a person's.
+
+A marked card wears a small green pencil mark on the board, and no other card
+wears one. Hovering it reads the sentence for its state: while `designedAt` is
+empty, `Design - a design session runs before this is broken down, and asks
+before it chooses`; once it is set, `Designed` and how long ago. The peek of a
+marked card and the page's facts list carry the same sentence on a `Design`
+line.
 
 ## A pull request waiting to be opened
 

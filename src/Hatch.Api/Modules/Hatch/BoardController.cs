@@ -183,9 +183,15 @@ public class BoardController(
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
+        // The trunks each card is fixing, read once for the whole board and
+        // before the sort: the issue a failing trunk names goes first among
+        // its own priority in its column. The priority itself is untouched.
+        var trunkFixes = await TrunkOutages.FixesAsync(db, issues.Concat(pastRows).Select(i => i.Id).ToList(), ct);
+
         List<CardRow> Sort(List<CardRow> rows) => rows
             .OrderBy(r => r.StatusId)
             .ThenBy(r => Dispatch.TierRank(priorities.Effective(r.Id).Level, priorities.ProjectLevel(r.Id)))
+            .ThenBy(r => trunkFixes.ContainsKey(r.Id) ? 0 : 1)
             .ThenBy(r => r.Rank)
             .ThenBy(r => r.Id)
             .ToList();
@@ -206,7 +212,6 @@ public class BoardController(
 
         var contributions = await IssueContributions.ForIssuesAsync(
             db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
-        var trunkFixes = await TrunkOutages.FixesAsync(db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
 
         // When each card last changed column: its newest status change. A rank
         // move writes no such event, so it changes nothing. One grouped read for

@@ -51,6 +51,7 @@ import { PeckProvider, usePeck } from './lib/usePeck';
 import { ClockedInProvider } from './lib/useClockedIn';
 import { ClockedInRow } from './components/ClockedInMark';
 import { scopedPath, scopeTitle } from './lib/scope';
+import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
 import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
@@ -77,7 +78,9 @@ export function App() {
         <ClockedInProvider>
           <AttentionProvider>
             <ScopeProvider>
-              <AppShell />
+              <PageTitleProvider>
+                <AppShell />
+              </PageTitleProvider>
             </ScopeProvider>
           </AttentionProvider>
         </ClockedInProvider>
@@ -96,11 +99,14 @@ function AppShell() {
   // here would be a second fetch.
   const { keys, allProjects, setScope, applyProject } = useScope();
 
-  // The only document.title write in the app. `keys` keeps its identity until
-  // the scope changes, so this runs on a change of scope and not on a render.
+  const { title: pageTitle } = usePageTitle();
+
+  // The only document.title write in the app: the title a page has given
+  // (an issue's), else the scope's. `keys` keeps its identity until the scope
+  // changes, so this runs on a change of scope or page title, not on a render.
   useEffect(() => {
-    document.title = scopeTitle(keys);
-  }, [keys]);
+    document.title = pageTitle ?? scopeTitle(keys);
+  }, [keys, pageTitle]);
 
   return (
     /* Above <Routes> and inside the router: a confirmation chicklet is raised
