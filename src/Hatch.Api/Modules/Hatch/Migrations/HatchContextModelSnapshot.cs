@@ -3050,6 +3050,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long?>("MaxTokensPerHour")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("MergeIntervalSeconds")
+                        .HasColumnType("integer");
+
                     b.Property<bool?>("Mine")
                         .HasColumnType("boolean");
 
@@ -3411,6 +3414,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long?>("MaxTokensPerHour")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("MergeIntervalSeconds")
+                        .HasColumnType("integer");
 
                     b.Property<bool?>("Mine")
                         .HasColumnType("boolean");

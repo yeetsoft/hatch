@@ -199,7 +199,7 @@ public sealed record RunnerDeclaration(
     /// answers, see <see cref="RunnerForge.Worst"/>. Null when none said. Read by the
     /// runners page, by dispatch through <see cref="ForgeDeclarationOf"/>, and by the merge
     /// train's driver election, which leaves out a runner that says
-    /// <see cref="RunnerForge.Fails"/> (<c>Runners.LiveCandidatesAsync</c>).
+    /// <see cref="RunnerForge.Fails"/> (the <c>forge</c> test of <see cref="DriverWalk"/>).
     /// </summary>
     internal static (string State, string? Why)? ForgeOf(IEnumerable<EfHatchRunnerSession> live) =>
         RunnerForge.Worst(live.Where(s => s.Kind == EfHatchRunner.LoopKind).Select(s => (s.Forge, s.ForgeWhy)));

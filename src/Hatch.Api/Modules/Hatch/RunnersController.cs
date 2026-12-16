@@ -444,6 +444,8 @@ public class RunnersController(
         // at all, so the newest live loop session's own carries it - the same
         // fallback PutRefusedModels makes for the agent alone.
         var newestLoop = loop.OrderByDescending(s => s.LastSeenAt).ThenByDescending(s => s.Id).FirstOrDefault();
+        if (dto.MergeIntervalSeconds is null)
+            dto = dto with { MergeIntervalSeconds = newestLoop?.MergeIntervalSeconds };
         dto = dto with
         {
             Hold = LocalModelFit.Hold(
@@ -1019,7 +1021,7 @@ public class RunnersController(
     /// <remarks>
     /// The election does not wait for this beat: with nobody else live, the
     /// passed-over runner already drives again on every read
-    /// (<see cref="Runners"/>' <c>EligibleCandidates</c>), so a loop deep in one
+    /// (<see cref="DriverWalk"/>'s last test), so a loop deep in one
     /// long increment keeps the train through its own ask. What the beat adds
     /// is clearing the mark, so a runner that turns up later does not take the
     /// head on a pass-over that no longer stands, and the fresh window.
@@ -1107,7 +1109,7 @@ public class RunnersController(
         foreach (var (project, issueId, passedOver) in stalled)
         {
             // With nobody else live, the passed-over runner is still the one
-            // elected (Runners.EligibleCandidates): the event says nobody else was.
+            // elected (the last test of DriverWalk): the event says nobody else was.
             var elected = driverByProjectAfter.GetValueOrDefault(project.Key) is { } next && next != passedOver ? next : null;
             if (await db.Issues.FirstOrDefaultAsync(i => i.Id == issueId, ct) is not { } issue) continue;
 
@@ -2025,6 +2027,7 @@ public class RunnersController(
             AgentDownKind = request.AgentDown == true ? NormaliseAgentDownKind(request.AgentDownKind) : null,
             AgentDownLine = request.AgentDown == true ? Fits(request.AgentDownLine, EfHatchRunner.MaxAgentDownLineLength) : null,
             ThrottledUntil = request.ThrottledUntil,
+            MergeIntervalSeconds = kind == EfHatchRunner.LoopKind ? request.MergeIntervalSeconds : null,
             Pulling = kind == EfHatchRunner.LoopKind && request.Pulling == true,
             ForPersonId = forPersonId,
             Usage = Utilization.Serialise(request.Usage),
@@ -2148,6 +2151,11 @@ public class RunnersController(
         // clear the loop's own wait.
         if (kind == EfHatchRunner.LoopKind) row.ThrottledUntil = request.ThrottledUntil;
 
+        // Unlike ThrottledUntil, written only when sent: an older CLI's beat
+        // omits it and must not clear what a newer one reported.
+        if (kind == EfHatchRunner.LoopKind && request.MergeIntervalSeconds is { } mergeInterval)
+            row.MergeIntervalSeconds = mergeInterval;
+
         // Written on every loop beat, the same as ThrottledUntil: a beat that
         // does not say it is pulling clears it. Not a `once` beat, for the
         // same reason.
@@ -2264,6 +2272,7 @@ public class RunnersController(
             AgentDownKind = request.AgentDown == true ? NormaliseAgentDownKind(request.AgentDownKind) : null,
             AgentDownLine = request.AgentDown == true ? Fits(request.AgentDownLine, EfHatchRunner.MaxAgentDownLineLength) : null,
             ThrottledUntil = request.ThrottledUntil,
+            MergeIntervalSeconds = kind == EfHatchRunner.LoopKind ? request.MergeIntervalSeconds : null,
             Pulling = kind == EfHatchRunner.LoopKind && request.Pulling == true,
             Usage = Utilization.Serialise(request.Usage),
             UsageReadAt = request.UsageReadAt,
@@ -2407,6 +2416,10 @@ public class RunnersController(
         // Loop-only, the same as Touch: a `once` beat shares the loop
         // session's (key, where) and must not clear its own wait.
         if (kind == EfHatchRunner.LoopKind) session.ThrottledUntil = request.ThrottledUntil;
+
+        // Written only when sent, as Touch does: an older CLI's beat omits it.
+        if (kind == EfHatchRunner.LoopKind && request.MergeIntervalSeconds is { } mergeInterval)
+            session.MergeIntervalSeconds = mergeInterval;
 
         // Loop-only, the same as ThrottledUntil above.
         if (kind == EfHatchRunner.LoopKind) session.Pulling = request.Pulling == true;

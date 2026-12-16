@@ -1124,6 +1124,46 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task MergeInterval_IsWrittenByALoopBeat_AndLeftAloneByABeatWithoutItOrAOnceBeat()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(Kind: "loop", MergeIntervalSeconds: 20));
+        Assert.Equal(20, (await h.RowAsync()).MergeIntervalSeconds);
+        Assert.Equal(20, Assert.Single(await h.ListAsync()).MergeIntervalSeconds);
+
+        // An older CLI's loop beat omits it and must not clear what was reported.
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(Kind: "loop"));
+        Assert.Equal(20, (await h.RowAsync()).MergeIntervalSeconds);
+
+        // A `once` beat shares the loop's row name and never writes it.
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(Kind: "once", MergeIntervalSeconds: 7));
+        Assert.Equal(20, (await h.RowAsync()).MergeIntervalSeconds);
+
+        // A later loop beat that sends a new number replaces it.
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(Kind: "loop", MergeIntervalSeconds: 5));
+        Assert.Equal(5, (await h.RowAsync()).MergeIntervalSeconds);
+    }
+
+    [SkippableFact]
+    public async Task MergeInterval_OnTheSessionRoute_IsKeptOnTheSession_AndAnsweredOnTheRunnerAndItsSessions()
+    {
+        var (h, _) = await KeyedAsync();
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: PausedWhere, MergeIntervalSeconds: 20));
+        Assert.Equal(20, (await OnlySessionAsync(h)).MergeIntervalSeconds);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Where: PausedWhere));
+        Assert.Equal(20, (await OnlySessionAsync(h)).MergeIntervalSeconds);
+
+        await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "once", Where: PausedWhere, MergeIntervalSeconds: 7));
+        Assert.Equal(20, (await OnlySessionAsync(h)).MergeIntervalSeconds);
+
+        // The keyed runner has no legacy row, so its own row answers from its newest live loop session.
+        var runner = Assert.Single(await h.ListAsync());
+        Assert.Equal(20, runner.MergeIntervalSeconds);
+        Assert.Equal(20, Assert.Single(runner.Sessions).MergeIntervalSeconds);
+    }
+
+    [Fact]
     public async Task Pulling_IsWrittenAndClearedByALoopBeat_AndLeftAloneByAOnceBeat()
     {
         var h = await NewAsync();
