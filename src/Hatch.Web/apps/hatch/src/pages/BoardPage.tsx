@@ -1032,7 +1032,8 @@ function BoardContent() {
         defaultProjectKey={filter.project}
         directory={directory}
         onClose={() => setFiling(false)}
-        onCreated={async (created, andOpen) => {
+        scopeKeys={scope.keys}
+        onCreated={async (created, press) => {
           // A card filed under a type the board is hiding would vanish from the
           // board it was filed on. `filter` is current: the dialog is modal.
           changeFilter(revealType(filter, created.type));
@@ -1040,7 +1041,7 @@ function BoardContent() {
           try {
             await reload();
           } finally {
-            if (andOpen) navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+            if (press === 'open') navigate(scopedPath(`/issues/${created.key}`, scope.keys));
           }
         }}
       />
