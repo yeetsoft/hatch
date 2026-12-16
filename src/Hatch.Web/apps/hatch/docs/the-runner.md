@@ -877,8 +877,10 @@ adopt it from.
 
 A runner can also refuse one ticket rather than every dangerous one: a session
 that decides the work is not one this runner can do runs `hatch recuse AER-12
-"reason"` and stops there. The board stops handing that runner this ticket,
-and the increment ends with `hatch: AER-12 - <runner> recused itself
+"reason"` and stops there. The board stops handing that runner this ticket for
+as long as it stays in its column - the recusal ends when the ticket changes
+column, so the runner is offered it again in the next one, review included - and
+the increment ends with `hatch: AER-12 - <runner> recused itself
 (<reason>), going on to the next` - no stall comment, no mark, no question.
 `hatch omit AER-12 --lift <runner>` undoes it.
 
@@ -888,8 +890,10 @@ omission, naming the model, and the stall comment says the attempt ran locally
 and that the runner has stepped off. The next attempt finds no free local runner
 and runs on the ordinary model. A second runner that holds the same model may
 try it locally once more, and steps off after its own stall. Under `require` the
-runner stays on the ticket, since nothing else may run it. The omission has no
-expiry: `hatch omit AER-12 --lift <runner>` undoes it.
+runner stays on the ticket, since nothing else may run it. The omission ends the
+way a recusal does, when the ticket changes column, so that runner may try the
+local model once more in the next one; `hatch omit AER-12 --lift <runner>` ends it
+sooner.
 
 ### Refused models
 

@@ -1130,6 +1130,8 @@ public class WorkController(
         var closedNow = ChangelogTasks.JustClosed(from, target, issue);
         if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
+        foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))
+            issue.Events.Add(ended);
         issue.UpdatedAt = now;
         await TodoReturns.StageAsync(db, [(issue.Id, from, target)], actor, now, ct);
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);
@@ -1254,6 +1256,8 @@ public class WorkController(
                 issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
                 if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                     issue.Events.Add(cleared);
+                foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))
+                    issue.Events.Add(ended);
                 await TodoReturns.StageAsync(db, [(issue.Id, from, target)], actor, now, ct);
             }
         }
@@ -1272,6 +1276,8 @@ public class WorkController(
             issue.ClosedAt = Columns.ClosedAt(from, target, now, issue.ClosedAt);
             if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);
+            foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))
+                issue.Events.Add(ended);
         }
         else
         {
@@ -1421,6 +1427,8 @@ public class WorkController(
         var closedNow = ChangelogTasks.JustClosed(from, to, issue);
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
+        foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, to, actor, now, ct))
+            issue.Events.Add(ended);
         issue.UpdatedAt = now;
 
         // The story and every task it carries in with it land in this one save, so the todos waiting on any of them
@@ -1468,6 +1476,8 @@ public class WorkController(
                     task.ClosedAt = Columns.ClosedAt(taskFrom, to, now, task.ClosedAt);
                     if (NoCode.ClearOnMove(task, to, statuses, actor, now) is { } taskCleared)
                         task.Events.Add(taskCleared);
+                    foreach (var ended in await Recusals.EndOnMoveAsync(db, task, taskFrom, to, actor, now, ct))
+                        task.Events.Add(ended);
                     task.UpdatedAt = now;
                     landedHere.Add((task.Id, taskFrom, to));
                 }
@@ -1586,6 +1596,8 @@ public class WorkController(
         issue.ClosedAt = Columns.ClosedAt(from, review, now, issue.ClosedAt);
         if (NoCode.ClearOnMove(issue, review, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
+        foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, review, actor, now, ct))
+            issue.Events.Add(ended);
         issue.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
@@ -1672,6 +1684,8 @@ public class WorkController(
         var closedNow = ChangelogTasks.JustClosed(from, to, issue);
         if (NoCode.ClearOnMove(issue, to, statuses, actor, now) is { } cleared)
             issue.Events.Add(cleared);
+        foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, to, actor, now, ct))
+            issue.Events.Add(ended);
         issue.UpdatedAt = now;
         await TodoReturns.StageAsync(db, [(issue.Id, from, to)], actor, now, ct);
         if (closedNow && chat is not null) await chat.QueueClosedAsync([issue], ct);

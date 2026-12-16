@@ -266,6 +266,30 @@ export function describe(event: IssueEvent): string {
     return [name !== '' ? `by ${name}` : '', meeting !== '' ? `in ${meeting}` : ''].filter((part) => part !== '').join(' ');
   }
 
+  /* A runner omitted from the ticket, or the reason for it rewritten:
+     { runner, reason, from }, where `from` is the reason it replaced and not a
+     column, so it must not reach the arrow below. A runner omitting itself is a
+     recusal. The reason is said whole: once a move has ended the recusal, this
+     row is the only place on the page that still holds it, so it never goes
+     through `short`. */
+  if (event.kind === 'runner_omitted') {
+    const runner = typeof event.payload?.runner === 'string' ? event.payload.runner : 'a runner';
+    const reason = typeof event.payload?.reason === 'string' ? event.payload.reason.trim() : '';
+    const own = event.actor === runner;
+    const said = own ? `${runner} recused itself` : `${runner} omitted`;
+    return reason !== '' ? `${said}: ${reason}` : said;
+  }
+
+  /* An omission lifted: { runner, moved? }. `moved` is the column the ticket
+     moved into, present only where the move ended the runner's own recusal. */
+  if (event.kind === 'runner_omission_lifted') {
+    const runner = typeof event.payload?.runner === 'string' ? event.payload.runner : 'a runner';
+    const moved = event.payload?.moved;
+    return typeof moved === 'string' && moved !== ''
+      ? `${runner}'s recusal ended when the ticket moved to ${moved}`
+      : `${runner}'s omission lifted`;
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }
