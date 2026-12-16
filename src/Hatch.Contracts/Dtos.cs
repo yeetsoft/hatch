@@ -6632,7 +6632,11 @@ public static class MergeVerdicts
     /// <summary>The branch conflicts with the trunk, in the files the verdict names.</summary>
     public const string Conflicted = "conflicted";
 
-    /// <summary>No unmerged branch on origin is named for the issue.</summary>
+    /// <summary>
+/// No unmerged branch on origin is named for the issue. It may still carry a
+/// branch and its sha: one on origin that adds nothing to the trunk, which the
+/// board says is already in it rather than that it is not on origin.
+/// </summary>
     public const string None = "none";
 
     /// <summary>Two or more unmerged branches on origin are named for it, and nothing here guesses which is its own.</summary>
@@ -6705,7 +6709,7 @@ public static class Landings
 /// <param name="Remote">The repository as the runner spells it. The board keys the verdict on its canonical form.</param>
 /// <param name="Trunk">The trunk's name, and <paramref name="TrunkSha"/> where it stood when the merge was tried.</param>
 /// <param name="Verdict">One of <see cref="MergeVerdicts"/>.</param>
-/// <param name="Branch">The issue's branch, and <paramref name="BranchSha"/> where it stood. Absent for <c>none</c> and <c>ambiguous</c>, which carry neither.</param>
+/// <param name="Branch">The issue's branch, and <paramref name="BranchSha"/> where it stood. Absent for <c>ambiguous</c>, and for a <c>none</c> where origin has no branch for the issue. A <c>none</c> whose branch is on origin but already in the trunk carries both.</param>
 /// <param name="Files">The conflicted paths. Required for <c>conflicted</c> and ignored otherwise.</param>
 /// <param name="Runner">The checkout that took it - <c>host:/path/to/checkout</c>, as <see cref="ClaimRequest.Runner"/> is.</param>
 /// <param name="HoldsTrunk">
