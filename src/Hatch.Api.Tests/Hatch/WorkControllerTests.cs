@@ -1358,6 +1358,21 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task Work_AnOutage_CarriesEveryCheckThatHasFailedSinceItBegan_AndNullWhereNoneWasKept()
+    {
+        var h = await NewAsync();
+        var fixer = await h.FileAsync("task", "fixes main", h.Todo);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.TrunkBuildAsync("main", "abc123", BuildVerdicts.Failed, failing: TrunkChecks, fix: fixer, outageChecks: ["build", "lint", "unit tests"]);
+        await h.TrunkBuildAsync("release", "def456", BuildVerdicts.Failed, failing: TrunkChecks);
+
+        var outages = Value(await h.Work.GetWork(Key(fixer), null, default)).TrunkOutages!;
+
+        Assert.Equal(["build", "lint", "unit tests"], outages.Single(o => o.Trunk == "main").OutageChecks);
+        Assert.Null(outages.Single(o => o.Trunk == "release").OutageChecks);
+    }
+
+    [Fact]
     public async Task Work_AnotherIssue_SeesTheOutageAsNotItsOwn_AndRunsOnItsPlaybook()
     {
         var h = await NewAsync();
@@ -20081,11 +20096,13 @@ public class WorkControllerTests
         /// <summary>A runner's read of the trunk's build, written straight to the table.</summary>
         public async Task TrunkBuildAsync(
             string trunk, string sha, string verdict, string remote = "https://example.com/o/r",
-            IReadOnlyList<FailingCheckDto>? failing = null, EfHatchIssue? fix = null)
+            IReadOnlyList<FailingCheckDto>? failing = null, EfHatchIssue? fix = null,
+            IReadOnlyList<string>? outageChecks = null)
         {
             var (canonical, _) = RemoteIdentity.Canonical(remote);
             Db.TrunkBuilds.Add(new EfHatchTrunkBuild
             {
+                OutageChecks = outageChecks is null ? null : EfHatchTrunkBuild.WriteOutageChecks(outageChecks),
                 Failing = failing is null ? null : EfHatchBuildCheck.WriteFailing(failing),
                 FailingSince = failing is null ? null : Now.AddHours(-3),
                 FixIssueId = fix?.Id,

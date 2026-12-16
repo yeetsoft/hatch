@@ -106,9 +106,8 @@ export function TitleLevelControl({
   directory: AssigneeDirectory | null;
   /** A press is already out: the pill stays where it is and stops answering. */
   busy?: boolean;
-  /** `lg` is the issue page's status bar, drawn the size of its status pill.
-      `sm` is the New issue dialog's, smaller than the base pill. */
-  size?: 'md' | 'lg' | 'sm';
+  /** `lg` is the issue page's status bar, drawn the size of its status pill. */
+  size?: 'md' | 'lg';
   /** What follows "Title level: <word>." in the pill's accessible name, for a
       pill that is not setting `issueKey`'s own title level. Defaults to "Set
       <key>'s title level". */
@@ -164,7 +163,7 @@ export function TitleLevelControl({
       <button
         ref={buttonRef}
         type="button"
-        className={`hatch-titlelevel-pill hatch-titlelevel-pill-press${size === 'lg' ? ' hatch-titlelevel-pill-lg' : ''}${size === 'sm' ? ' hatch-titlelevel-pill-sm' : ''} ${effective.class}`}
+        className={`hatch-titlelevel-pill hatch-titlelevel-pill-press${size === 'lg' ? ' hatch-titlelevel-pill-lg' : ''} ${effective.class}`}
         aria-expanded={open}
         aria-controls={bandId}
         aria-busy={busy}

@@ -591,6 +591,7 @@ try
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
         "dream" => await new DreamCommand(cli).RunAsync(rest, cancelling.Token),
         "known-failure" => await new KnownFailureCommand(cli).RunAsync(rest, cancelling.Token),
+        "trunk" => await new TrunkCommand(cli).RunAsync(rest, cancelling.Token),
         "ask" => await new QuestionCommands(cli).AskAsync(rest, cancelling.Token),
         "questions" => await new QuestionCommands(cli).QuestionsAsync(rest, cancelling.Token),
         "answer" => await new QuestionCommands(cli).AnswerAsync(rest, cancelling.Token),
@@ -731,7 +732,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -844,6 +845,7 @@ internal partial class Program
         "  hatch known-failure          the project's known failures: checks already failing before any change",
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",
+        "  hatch trunk                  the project's trunk builds, and who is fixing a failing one",
         "  hatch ask AER-12 \"how should retries be scoped?\" \\",
         "      --recommend \"Per-node: one budget per node, so a slow node cannot starve\" \\",
         "      --option \"Global: one budget for the drain, simpler to reason about\"",
