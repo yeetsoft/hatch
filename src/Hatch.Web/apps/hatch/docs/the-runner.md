@@ -884,6 +884,12 @@ the increment ends with `hatch: AER-12 - <runner> recused itself
 (<reason>), going on to the next` - no stall comment, no mark, no question.
 `hatch omit AER-12 --lift <runner>` undoes it.
 
+A recusal keeps only that one runner off, so a ticket that needs a person can cost
+every runner a session in turn. When three runners have recused from one ticket
+in one column, the board asks a person whether it should become human work, and
+no runner is sent to it until they answer. See [the board's own
+question](questions-and-decisions#the-boards-own-question).
+
 A runner also steps off a ticket by itself in one case. When a session that ran
 on the ticket's local model under `prefer` stalls, the runner writes its own
 omission, naming the model, and the stall comment says the attempt ran locally

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Chat;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +25,7 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/issues")]
 public class IssueRunnerOmissionsController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, ICallerIdentity caller,
-    TimeProvider time) : ControllerBase
+    TimeProvider time, ChatOutbox? chatOutbox = null, ChatLinks? links = null) : ControllerBase
 {
     /// <summary>
     /// Omit a runner from the issue, or rewrite the reason it is omitted. The
@@ -60,16 +61,21 @@ public class IssueRunnerOmissionsController(
             var actor = await caller.ActorNameAsync(ct);
             var was = existing?.Reason;
 
+            // One transaction: the question's chat message needs its comment's id, so the save runs twice.
+            await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+            EfHatchIssueRunnerOmission? added = null;
             if (existing is null)
             {
-                db.RunnerOmissions.Add(new EfHatchIssueRunnerOmission
+                added = new EfHatchIssueRunnerOmission
                 {
                     IssueId = issue.Id,
                     RunnerName = runnerName,
                     Reason = reason,
                     By = actor,
                     At = now,
-                });
+                };
+                db.RunnerOmissions.Add(added);
             }
             else
             {
@@ -86,8 +92,16 @@ public class IssueRunnerOmissionsController(
                 At = now,
             });
 
+            // A runner's own recusal may be the one that makes the board ask - see HumanWorkAsks.
+            var question = string.Equals(actor, runnerName, StringComparison.Ordinal)
+                ? await HumanWorkAsks.StageAsync(db, actors, claims, issue, added, now, ct)
+                : null;
+
             issue.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
+
+            if (question is not null) await HumanWorkAsks.QueueChatAsync(db, chatOutbox, links, issue, question, ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
         }
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);

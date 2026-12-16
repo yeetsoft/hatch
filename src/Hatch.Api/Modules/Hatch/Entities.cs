@@ -2717,6 +2717,24 @@ public class EfHatchComment
     /// </remarks>
     public string? Options { get; set; }
 
+    /// <summary>The <see cref="OnAnswer"/> that sets the issue's own human work.</summary>
+    public const string OnAnswerHumanWork = "human-work";
+
+    public const int MaxOnAnswerLength = 16;
+
+    /// <summary>
+    /// What answering this question does besides saying so: <see cref="OnAnswerHumanWork"/>, or null. Written only by the board when it
+    /// asks - nothing in a request sets it - and read by <see cref="QuestionAnswers"/>.
+    /// </summary>
+    [MaxLength(MaxOnAnswerLength)]
+    public string? OnAnswer { get; set; }
+
+    /// <summary>
+    /// Which of <see cref="Options"/>, by place, is the answer that does <see cref="OnAnswer"/>. Stored rather than read from the
+    /// option's words, so rewording an option cannot make another answer act. Null where <see cref="OnAnswer"/> is.
+    /// </summary>
+    public int? OnAnswerOption { get; set; }
+
     public const int MaxLevelLength = 16;
 
     /// <summary>

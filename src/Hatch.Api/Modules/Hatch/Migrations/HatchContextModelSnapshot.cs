@@ -978,6 +978,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("OnAnswer")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("OnAnswerOption")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Options")
                         .HasColumnType("jsonb");
 

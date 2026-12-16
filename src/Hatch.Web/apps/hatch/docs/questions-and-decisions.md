@@ -43,6 +43,48 @@ to a Slack room and keep it current - see [Hatch in Slack](hatch-in-slack#questi
 A question can be answered from that room too, with a button for each option,
 by a person whose Slack account is linked to theirs in Hatch.
 
+## The board's own question
+
+One question is not a session's. When three runners have recused from the same
+ticket, the board asks a person whether it should become human work. A recusal
+keeps only that one runner off, so without this every new runner spends a
+session finding out what the last one found.
+
+The board asks and does not decide, because a recusal is sometimes the runner's
+own gap and not the ticket's. It asks when a runner's own recusal brings the
+ticket's standing recusals to three. Recusals end when a ticket changes column,
+so every one counted stands in the column the ticket is in now. Every recusal
+counts, whatever its reason: a reason is free text, and nothing reads it
+reliably. The question quotes each runner and its reason, one line each, so the
+person can tell a runner's gap from the ticket's.
+
+It is written by the board, not by the runner whose recusal set it off, and it
+names no person. It is asked at `hold`, so no runner is sent to the ticket until
+somebody answers. It offers **Make it human work**, recommended, and **Leave it
+to runners**, and it reaches every room that takes questions for the project, with
+a button for each answer.
+
+The board asks once for each column the ticket stands in. It does not ask again
+when a fourth runner recuses, or when a person lifts one recusal and another
+runner adds its own. It does not ask at all where the ticket is already human
+work, its own or through an ancestor.
+
+**What the answer does.** **Make it human work** sets the ticket's own human work
+to `human`, as the person who answered, and writes the same `human_work_changed`
+event as the ticket's own control does. That holds however the answer arrives: on
+the ticket, through the API or by a button in Slack. A key's answer sets nothing,
+and neither does an answer from a person who may not set human work; the answer
+is still written, and a press in Slack is told what happened. **Leave it to
+runners** releases the hold and changes nothing else.
+
+Which answer acts is stored on the question, not read from its words, and
+nothing in a request can set it. A question asked by a session is only ever a
+question.
+
+`Hatch__HumanWorkAskAfterRecusals` is the number of recusals that makes the board
+ask. It is `3` by default. `0` turns the question off. See
+[Deployment overview](deployment-overview).
+
 ## What an open question blocks
 
 A question is open when no comment answers it. That is worked out on each read
