@@ -82,6 +82,11 @@ public class ConsoleSlashInEditorTests(ITestOutputHelper output)
             // Save is offered on a dirty draft alone, so it appearing is the slash having been typed.
             await harness.WaitForVisibleAsync(deadline, $"{scope} .hatch-section-actions button:text-is(\"Save\")");
 
+            // Save appears on the content-change event; Monaco paints the line a frame later.
+            await harness.WaitForFunctionAsync(deadline, "waiting for the / to be painted", """
+                (sel) => (document.querySelector(sel)?.innerText ?? '').includes('/')
+                """, $"{scope} {EditorText}");
+
             var text = await deadline.BoundAsync("reading the editor", () => harness.Page!.Locator($"{scope} {EditorText}").InnerTextAsync());
             Assert.Contains("/", text);
             Assert.False(

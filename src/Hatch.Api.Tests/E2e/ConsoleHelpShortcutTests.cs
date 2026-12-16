@@ -119,6 +119,11 @@ public class ConsoleHelpShortcutTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorText}");
             await Press(harness, deadline, "?");
             await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Save\")");
+            // Save appears on the content-change event; Monaco paints the line a frame later.
+            await harness.WaitForFunctionAsync(deadline, "waiting for the ? to be painted", """
+                (sel) => (document.querySelector(sel)?.innerText ?? '').includes('?')
+                """, $"{E2eHarness.DescriptionSection} {EditorText}");
+
             var text = await deadline.BoundAsync("reading the editor", () => harness.Page!.Locator($"{E2eHarness.DescriptionSection} {EditorText}").InnerTextAsync());
             Assert.Contains("?", text);
             Assert.False(await harness.IsVisibleAsync(deadline, Prompt), "The console opened over the editor.");
