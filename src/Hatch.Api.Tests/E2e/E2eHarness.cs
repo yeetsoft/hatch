@@ -688,13 +688,29 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         }
     }
 
+    /// <summary>A little past <see cref="CleanupBudget"/>, so disposal that behaves never trips it - only a native call stuck underneath one of its own bounded phases does.</summary>
+    private static readonly TimeSpan HardDisposeBudget = TimeSpan.FromSeconds(45);
+
+    /// <summary>
+    /// Races the whole of <see cref="DisposeCoreAsync"/> against a budget of its own: each of its
+    /// phases is already raced against <see cref="CleanupBudget"/>, but that only bounds the phase's
+    /// own call to <c>Deadline.BoundAsync</c>, not the native Playwright call underneath it - a dead
+    /// browser context can leave that call's <c>Task</c> permanently incomplete with nothing else
+    /// racing disposal as a whole.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        var hard = new Deadline(HardDisposeBudget, LogsSoFar);
+        await hard.BoundAsync("disposing the harness", () => DisposeCoreAsync().AsTask());
+    }
+
     /// <summary>
     /// Evidence first, when the case failed, then everything closed in order:
     /// context, host. The browser and the driver are the process's (<see cref="SharedBrowsers"/>) and are not closed here. The drop sits in its own
     /// <c>finally</c> so a close that fails is not a reason to leave the pair
     /// on the server beside it.
     /// </summary>
-    public async ValueTask DisposeAsync()
+    private async ValueTask DisposeCoreAsync()
     {
         var deadline = new Deadline(CleanupBudget, LogsSoFar);
 
