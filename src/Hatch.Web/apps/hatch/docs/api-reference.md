@@ -1139,6 +1139,7 @@ not mint an issue number - try again".
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
 | design | PUT | `/issues/{key}/design` | **person** | A bool, `{ "on": true }` - marks the issue for design |
+| designed | POST | `/issues/{key}/designed` | key or person | No body - says the design for a marked issue is done. `400` `<key> is not marked for design` for an unmarked one |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
 | human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
@@ -1271,12 +1272,23 @@ name 400s, naming the levels. Nothing in dispatch reads the level yet.
 call, no approver needed, and a key is 403'd with `marking an issue for design is a person's call, not
 an agent's`. A change writes one `design_changed` event, `{ from, to }` with each side a boolean;
 setting the value the issue already holds writes nothing and leaves `UpdatedAt` alone. Turning it on
-sets `designedAt`, and turning it off clears it in the same write. `IssueDto` and `IssueCardDto`
-carry `design` and `designedAt`, the issue's own and never inherited - there is no effective or
+sets `designedAt`, and turning it off clears it - and `designDoneAt` with it - in the same write, so an
+issue marked again is designed again. `IssueDto` and `IssueCardDto`
+carry `design`, `designedAt` and `designDoneAt`, the issue's own and never inherited - there is no effective or
 `designFrom` value. Unlike `local-model` and `title-level`, `design` also fires once at filing: a
 `POST /issues` naming `design: true` writes `design_changed` `{ from: false, to: true }` in the same
-save as `created`. Plan import and the bulk endpoint have no field for it. Nothing in dispatch reads
-it yet.
+save as `created`. Plan import and the bulk endpoint have no field for it.
+`designed` takes no body and answers the issue read. A key or a person may call it - the session on the
+design row is the one that knows the design is done. It stamps `designDoneAt` and writes one `designed`
+event, which has no payload. An issue that is not marked gets `400` and `<key> is not marked for design`;
+one already designed gets `200` and nothing is written, the first stamp standing. A person's change to the
+description clears `designDoneAt`, since the design answered the old words; a key's write to the
+Specification does not. In the design column - the `from` column of the row marked *designs* - a marked issue
+with no `designDoneAt` is aimed at that row instead of the ordinary one, and no hop carries it; once it is
+designed it takes the ordinary row. With no row that designs on the board, a marked, undesigned issue left of
+the column where code gets written folds: `<key> is marked for design, and no row designs here - add one on the
+Playbooks page, or untick Design`. Each row of `GET /work/queue` carries `design`, `designing` on a clear row
+that is being designed, `designed` on a marked issue whose design is done, and null on every other row.
 `title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
 answers the issue read. Any person who may edit the issue may set it. A change writes
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
@@ -3786,6 +3798,7 @@ PUT    /issues/{key}/pre-approval
 PUT    /issues/{key}/express
 PUT    /issues/{key}/local-model
 PUT    /issues/{key}/design
+POST   /issues/{key}/designed
 PUT    /issues/{key}/title-level
 PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold
