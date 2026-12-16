@@ -2451,6 +2451,29 @@ public class IssueClaimTests
             (await h.Claims.Heartbeat(normal, new ClaimHeartbeatRequest(normalToken, null), default)).Result);
     }
 
+    [SkippableFact]
+    public async Task AClaimInALowProject_IsPreemptedBeforeOneInANormalProject()
+    {
+        await using var h = await NewAsync();
+        var lowProject = await h.AddProjectAsync("LOW");
+        await h.SetProjectLevelAsync(lowProject, ProjectPriorities.Low);
+        var emergency = await h.FileAsync(priority: PriorityLevels.Emergency);
+
+        // The low project's card is filed first, so it sits earlier on the
+        // board; it is told all the same, because the walk puts a low
+        // project's work after every normal project's.
+        var low = await h.FileAsync(projectId: lowProject, projectKey: "LOW");
+        var normal = await h.FileAsync();
+        var lowToken = await h.TakeAsync(low, "somewhere:/checkouts/one");
+        var normalToken = await h.TakeAsync(normal, "elsewhere:/checkouts/two");
+
+        var told = Value(await h.Claims.Heartbeat(low, new ClaimHeartbeatRequest(lowToken, null), default));
+        Assert.Equal(emergency, told.Key);
+
+        Assert.IsType<NoContentResult>(
+            (await h.Claims.Heartbeat(normal, new ClaimHeartbeatRequest(normalToken, null), default)).Result);
+    }
+
     // ---- Express protects nothing, and marks nothing (HA-241) ----
     //
     // Rule 2 reads effective level alone - Express is not read anywhere in
@@ -4499,7 +4522,8 @@ public class IssueClaimTests
         /// <summary>An issue, placed directly - the create path is not under test here.</summary>
         public async Task<string> FileAsync(
             string? parent = null, int? priority = null, string title = "a thing to do",
-            bool express = false, string type = "story", bool? onePr = null)
+            bool express = false, string type = "story", bool? onePr = null,
+            int? projectId = null, string projectKey = "AER")
         {
             var number = next++;
             var db = Connect();
@@ -4513,7 +4537,7 @@ public class IssueClaimTests
 
             db.Issues.Add(new EfHatchIssue
             {
-                ProjectId = ProjectId,
+                ProjectId = projectId ?? ProjectId,
                 Number = number,
                 Type = type,
                 OnePullRequest = onePr,
@@ -4529,7 +4553,14 @@ public class IssueClaimTests
             });
 
             await db.SaveChangesAsync();
-            return IssueKey.Format("AER", number);
+            return IssueKey.Format(projectKey, number);
+        }
+
+        /// <summary>The project's level, written straight onto the row - see <see cref="ProjectPriorities"/>.</summary>
+        public async Task SetProjectLevelAsync(int projectId, string level)
+        {
+            var db = Connect();
+            await db.Projects.Where(p => p.Id == projectId).ExecuteUpdateAsync(s => s.SetProperty(p => p.Priority, level));
         }
 
         /// <summary>

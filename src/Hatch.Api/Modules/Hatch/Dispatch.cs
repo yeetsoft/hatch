@@ -593,9 +593,12 @@ public sealed class Dispatch(
                         // Across projects the sentence names the project; within
                         // one, or under an emergency, it names the level.
                         var rowProjectLevel = gate.ProjectLevel(issue.Id);
-                        sentence = !parkedByEmergency && parkedByProjectLevel != rowProjectLevel
-                            ? $"{parkedByKey} is in {parkedByProjectLevel} project {parkedByProjectKey} and is clear - " +
-                              $"nothing in a project at {rowProjectLevel} is picked up while an {parkedByProjectLevel} project has work available"
+                        sentence = !parkedByEmergency && ProjectBand(parkedByProjectLevel!) != ProjectBand(rowProjectLevel)
+                            ? parkedByProjectLevel == ProjectPriorities.Expedited
+                                ? $"{parkedByKey} is in {parkedByProjectLevel} project {parkedByProjectKey} and is clear - " +
+                                  $"nothing in a project at {rowProjectLevel} is picked up while an {parkedByProjectLevel} project has work available"
+                                : $"{parkedByKey} is in project {parkedByProjectKey} and is clear - " +
+                                  $"nothing in a project at {rowProjectLevel} is picked up while another project has work available"
                             : $"{parkedByKey} ranks {parkedByLevel} and is clear - " +
                               $"nothing at {PriorityLevels.Name(effective[issue.Id].Level)} is picked up while higher-ranking work is available";
                         kind = BlockedKinds.Turn;
@@ -2685,14 +2688,15 @@ public sealed class Dispatch(
     }
 
     /// <summary>
-    /// The ten-entry walk order the scan parks lower tiers behind: emergency
-    /// first, then each issue level crossed with its project's, expedited
-    /// project before normal, and paused - issue or project - last. Each tier
-    /// is a test over an issue's own level and its project's. The project
-    /// tier for "normal" takes any level that is neither of the others, so an
-    /// unknown value could never drop a row from the scan. The one list both
-    /// <see cref="ScanAsync"/> and <see cref="TierRank"/> read, so the walk
-    /// and the board can never disagree on the order.
+    /// The fourteen-entry walk order the scan parks lower tiers behind: emergency
+    /// first, then each issue level crossed with its project's band - an
+    /// expedited project, then a normal one, then a low one - and paused, issue
+    /// or project, last. Each tier is a test over an issue's own level and its
+    /// project's. The band for "normal" takes any level that is neither of the
+    /// others (see <see cref="ProjectBand"/>), so an unknown value could never
+    /// drop a row from the scan. The one list both <see cref="ScanAsync"/> and
+    /// <see cref="TierRank"/> read, so the walk and the board can never disagree
+    /// on the order.
     /// </summary>
     public static List<(Func<int, string, bool> Holds, bool Emergency)> ProjectTiers()
     {
@@ -2700,14 +2704,22 @@ public sealed class Dispatch(
         {
             ((l, p) => l == PriorityLevels.Emergency && p != ProjectPriorities.Paused, true),
         };
-        foreach (var expeditedProject in new[] { true, false })
+        foreach (var band in new[] { ProjectPriorities.Expedited, ProjectPriorities.Normal, ProjectPriorities.Low })
             foreach (var issueLevel in new[] { PriorityLevels.Expedited, PriorityLevels.Normal, PriorityLevels.Low, PriorityLevels.Economy })
                 tiers.Add((
-                    (l, p) => l == issueLevel && p != ProjectPriorities.Paused && (p == ProjectPriorities.Expedited) == expeditedProject,
+                    (l, p) => l == issueLevel && p != ProjectPriorities.Paused && ProjectBand(p) == band,
                     false));
         tiers.Add(((l, p) => l == PriorityLevels.Paused || p == ProjectPriorities.Paused, false));
         return tiers;
     }
+
+    /// <summary>
+    /// The band of the walk a project at <paramref name="level"/> is in:
+    /// expedited and low are their own, and anything else - normal, or a value
+    /// the walk does not know - is normal.
+    /// </summary>
+    public static string ProjectBand(string level) =>
+        level is ProjectPriorities.Expedited or ProjectPriorities.Low ? level : ProjectPriorities.Normal;
 
     /// <summary>
     /// The index into <see cref="ProjectTiers"/> of the first tier an issue at
