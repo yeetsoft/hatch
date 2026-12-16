@@ -10,8 +10,8 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-1047's acceptance, measured: the top bar in its widest state - a battery
 /// drawing a three-figure percentage beside all four attention pills with
-/// two-digit counts, and the scope control naming three projects, one of them
-/// paused (HA-3305) - fits an iPhone 14 Pro viewport on the board, the plan
+/// two-digit counts, and the scope control naming three projects, one expedited, one
+/// low and one paused (HA-3305, HA-3354) - fits an iPhone 14 Pro viewport on the board, the plan
 /// page and an issue page, and so does the bar at rest.
 ///
 /// <para>A scratch database draws the narrowest bar, so the widest state is
@@ -277,19 +277,22 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
 
     /// <summary>
     /// A project and an issue under it, filed the way any caller files them with the wall off: the local person may file everything this test files.
-    /// Three more projects ride beside it, so the scope control is drawn, and one of them is paused, so
-    /// its glyph rides inside the trigger.
+    /// Three more projects ride beside it, so the scope control is drawn, one at each level - ALP expedited, BET
+    /// paused, GAM low - so all three glyphs ride inside the trigger: the widest bar.
     /// </summary>
     private static async Task<string> FileAnIssueAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
         var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("E2E", "E2E"));
-        await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "ALP"));
+        var expedited = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "ALP"));
         var paused = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("BET", "BET"));
-        await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("GAM", "GAM"));
-        using var put = await http.PutAsJsonAsync($"/api/projects/{paused.Id}/priority", new ProjectPriorityWriteRequest("paused"), Web);
-        Assert.True(put.IsSuccessStatusCode, $"PUT priority answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+        var low = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("GAM", "GAM"));
+        foreach (var (target, level) in new[] { (expedited, "expedited"), (paused, "paused"), (low, "low") })
+        {
+            using var put = await http.PutAsJsonAsync($"/api/projects/{target.Id}/priority", new ProjectPriorityWriteRequest(level), Web);
+            Assert.True(put.IsSuccessStatusCode, $"PUT priority answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
+        }
         var issue = await PostAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "task", "A task", null, null, null, null));
         return issue.Key;

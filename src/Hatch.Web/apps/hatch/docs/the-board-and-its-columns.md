@@ -201,30 +201,35 @@ immediately, and unticking the last one means every project again, same
 as never scoping at all.
 
 Each row also carries that project's level, next to its name. An owner of
-the project sees two buttons: a green up arrow that expedites it, and a
-pause mark that pauses it. A glyph is outlined when the project is not at
+the project sees three buttons, in this order: a green up arrow that
+expedites it, a muted down arrow that makes it low priority, and a pause mark
+that pauses it. The down arrow's label reads *Deprioritize* and, on a low
+project, *Stop deprioritizing*. A glyph is outlined when the project is not at
 its level and filled solid when it is; it half-fills while the pointer or
 the keyboard focus sits on it, before anything has changed. Pressing the
-arrow on a normal or paused project expedites it; pressing it again on an
-expedited one sets it back to normal. Pressing pause on a normal or
-expedited project pauses it; pressing it again on a paused one sets it
-back to normal. Only one level holds at a time, so expediting a paused
-project or pausing an expedited one moves it straight to the new level,
-with no stop at normal in between. The row redraws at once on a press, and
-if the write is refused the row goes back and the panel shows the
-refusal's own sentence. Anyone who is not an owner sees a plain mark
-instead — one filled glyph, for a project already expedited or
-paused — and nothing for a project at its normal level.
+arrow on a normal, low or paused project expedites it; pressing it again on an
+expedited one sets it back to normal. Pressing the down arrow on a normal,
+expedited or paused project makes it low; pressing it again on a low one sets
+it back to normal. Pressing pause on a normal, expedited or low project pauses
+it; pressing it again on a paused one sets it back to normal. Only one level
+holds at a time, so pressing a different glyph moves the project straight to
+that glyph's level, with no stop at normal in between. The row redraws at once
+on a press, and if the write is refused the row goes back and the panel shows
+the refusal's own sentence. Anyone who is not an owner sees a plain mark
+instead — one filled glyph, titled *Expedited*, *Low priority* or
+*Paused* — and nothing for a project at its normal level.
 
 Beside the trigger, never inside it, a small cluster says which projects are
-expedited or paused without opening the panel. A green up arrow leads a run
-of pills, one for each expedited project; a pause mark leads a second run for
-the paused ones. Each pill is in its project's own colour and carries its key,
-and the pills overlap slightly, the first on top. Hovering a run names it, as
-*Expedited projects: …* or *Paused projects: …*. Nothing is drawn when no
-project is expedited or paused. The same glyphs also sit inside the trigger,
-before its caret, so pressing one opens the panel like the rest of the
-trigger. An owner sees an **×** on a pill when the pointer or focus is on it
+expedited, low or paused without opening the panel. A green up arrow leads a
+run of pills, one for each expedited project; a muted down arrow leads a
+second run for the low ones; a pause mark leads a third for the paused ones.
+Each pill is in its project's own colour and carries its key, and the pills
+overlap slightly, the first on top. Hovering a run names it, as
+*Expedited projects: …*, *Low priority projects: …* or *Paused projects: …*.
+Nothing is drawn when no project is expedited, low or paused. The same glyphs
+also sit inside the trigger, before its caret — the down arrow between the
+other two, when any project is low — so pressing one opens the panel like the
+rest of the trigger. An owner sees an **×** on a pill when the pointer or focus is on it
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
