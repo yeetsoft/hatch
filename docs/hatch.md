@@ -3962,6 +3962,12 @@ ones: whether a check is required is a branch-protection setting a runner may
 not be allowed to read, and an optional check that fails is still red on the
 pull request somebody reads.
 
+A check counts once per workflow, at the newest run of that workflow, so a job
+that failed and then passed when its workflow was started again reads passed.
+Two workflows that both fail a `build` job still show one `build` row. A run no
+workflow claims counts at its app's newest run of that name. Where the workflow
+runs cannot be read, every failed run counts, as before.
+
 **One verdict per issue per repository**, unique on `(IssueId, Canonical)`, for
 the reason the [merge check](#merge-check) is: a passing repository must not
 overwrite a failing one. An issue's build failed if any of its rows says so.
