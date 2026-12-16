@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the board's sensor path. It does not prove Safari's own gestures, which only
 /// an iPhone can; the operator's look is the last word.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardTouchDragTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

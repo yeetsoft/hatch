@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// The component tests prove what is drawn; a click is only provable here, since
 /// the web app has no DOM test environment.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersRefusedModelsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

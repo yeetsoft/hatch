@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// A missing bundle is a failure rather than a skip, because it is the one
 /// thing here a developer running the case has no excuse for.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardRendersTests
 {
     /// <summary>

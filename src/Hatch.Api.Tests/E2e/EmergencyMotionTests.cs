@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the express task's trail carry none. Then the page is asked for reduced motion, and nothing on any
 /// tile animates. A screenshot of each state is left in the case's artifact directory.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class EmergencyMotionTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

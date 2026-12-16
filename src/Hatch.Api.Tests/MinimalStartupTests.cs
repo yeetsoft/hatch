@@ -4,7 +4,6 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Quartz;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests;
 
@@ -28,7 +27,6 @@ namespace Hatch.Api.Tests;
 /// skipped out loud on a laptop with no Postgres rather than reported as
 /// passed.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class MinimalStartupTests
 {
     /// <summary>The only triggers an install carries - see <see cref="FirstFirings.JobGroup"/>.</summary>
@@ -106,9 +104,6 @@ public class MinimalStartupTests
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
         await deadline.BoundAsync("migrating", () => MinimalDatabases.MigrateAsync(hatch));
 
-        // Cleared on the way in and out, as AssertStartsAndServesAsync does.
-        QuartzLogProvider.SetCurrentLogProvider(null);
-
         var factory = new MinimalFactory(hatch, quartz, logs);
         try
         {
@@ -122,7 +117,6 @@ public class MinimalStartupTests
         finally
         {
             await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
-            QuartzLogProvider.SetCurrentLogProvider(null);
             await deadline.BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(hatch, quartz));
         }
     }
@@ -142,20 +136,6 @@ public class MinimalStartupTests
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
 
         if (migrated) await deadline.BoundAsync("migrating", () => MinimalDatabases.MigrateAsync(hatch));
-
-        // Quartz keeps its logging provider in a static, bound to whichever
-        // host built a scheduler first. Production has one host per process and
-        // never notices; a test file with two of them gets the *first* host's
-        // LoggerFactory, disposed with it, and the second host dies resolving
-        // IScheduler. Clearing it lets this host's AddQuartz rebind to its own.
-        //
-        // Cleared on the way out as well, and that half is not symmetry for its
-        // own sake: the binding outlives the host it points at, so a host left
-        // in the static is a disposed LoggerFactory every later scheduler in
-        // this process resolves through. JobsInitTests is the one that pays -
-        // ObjectDisposedException out of StdSchedulerFactory.GetScheduler,
-        // which is why leaving here matters as much as arriving.
-        QuartzLogProvider.SetCurrentLogProvider(null);
 
         var factory = new MinimalFactory(hatch, quartz, logs);
         try
@@ -207,7 +187,6 @@ public class MinimalStartupTests
         finally
         {
             await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
-            QuartzLogProvider.SetCurrentLogProvider(null);
         }
 
         // The drop is in its own finally, separate from the host's above: an

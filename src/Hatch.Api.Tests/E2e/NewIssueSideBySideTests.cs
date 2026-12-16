@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// button for another, what the focus rule gives Escape and the chords, the scrim click, filing one with
 /// the others left alone, and the row at the widths a desk and a phone have. Desktop Chromium only.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueSideBySideTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

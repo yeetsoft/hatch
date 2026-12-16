@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the real record as <see cref="AttentionWaitingOnARunnerTests"/> does. Every
 /// other route, and the bundle, is real.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersWaitingOnARunnerTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 ///
 /// <para>Seeded through the API on an unwalled host, as <see cref="PeckTimeTests"/> does.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTimeCalendarTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 100;

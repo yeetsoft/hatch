@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// and with a bar marked. The Runners dialog, which draws a row for every lane rather than a chart, has its own
 /// case, <see cref="TheRunnersTile_OpensADialogOfEveryLane"/> (HA-2768).</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardHealthDialogTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 240;

@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// its row and its closed child's, dropping the open sibling. Desktop in
 /// Chromium, and the phone profile in WebKit.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class LeaderboardClosedIssueTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// dark, as <see cref="PeckMeetingTests"/> is. The local person is the only member,
 /// so Give offers them.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckMeetingReviewTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

@@ -26,7 +26,6 @@ namespace Hatch.Api.Tests.E2e;
 /// rule (AC4) is asserted here because <c>(pointer: coarse)</c> matches under
 /// the descriptor; a run where it does not says so rather than passing.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BarFitsPhoneTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

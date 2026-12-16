@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// The sessions are written straight to the database rather than posted: the
 /// work-log route takes a key and nothing else, and this host has none.
 /// </remarks>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ConsumptionSpendGraphTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

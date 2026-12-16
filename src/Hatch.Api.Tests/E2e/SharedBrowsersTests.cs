@@ -3,10 +3,11 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// <see cref="SharedBrowsers"/>: one browser per engine for the process, and a new
 /// one when the shared one has gone. Skips where Chromium is not installed.
-/// In the Quartz collection like every browser case, so that closing the shared
-/// browser here cannot land under a case that is using it.
+/// In a collection that does not run beside any other, because one case here closes the
+/// shared browser, and that cannot land under a case that is using it. Only this class
+/// waits for the rest; where no browser is installed its cases skip at once.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
+[Collection(SharedBrowserClosedCollection.Name)]
 public class SharedBrowsersTests
 {
     [SkippableFact(Timeout = 120_000)]
@@ -144,4 +145,14 @@ public class SharedBrowsersTests
     [InlineData("chromium", 40, true, false)]
     public void WebKitIsRelaunchedOnMacOsOnly_AfterEnoughCases(string engine, int served, bool macOs, bool due) =>
         Assert.Equal(due, SharedBrowsers.RelaunchDue(engine, served, macOs));
+}
+
+/// <summary>
+/// The collection <see cref="SharedBrowsersTests"/> is in. xunit runs a collection that disables
+/// parallelization after the parallel ones have finished, one case at a time.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class SharedBrowserClosedCollection
+{
+    public const string Name = "Shared browser closed";
 }

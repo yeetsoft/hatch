@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// same <see cref="DeviceProfile.IPhone14ProChromium"/> profile for the same reasons. The clock card's own
 /// formats are held by <c>focusClock.test.ts</c> and <c>FocusScreen.test.tsx</c>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckClockTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

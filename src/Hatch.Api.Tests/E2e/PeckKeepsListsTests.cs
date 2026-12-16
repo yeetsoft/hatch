@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// list to read. The wall is off, so the person is the one at the machine.
 /// Chromium at the desktop viewport.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckKeepsListsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

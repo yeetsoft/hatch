@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// WebKit, where the ambitions page may not scroll sideways. One project, one
 /// ambition and one capability, filed over plain HTTP, already draw a row.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RootHomeScreenTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

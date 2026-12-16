@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Jobs;
 /// Quartz's own first check-in and nothing short of that writes it. Skippable
 /// on the same variable as <see cref="HatchDatabase"/>, for the same reason.</para>
 /// </summary>
-[Collection(QuartzSchedulerCollection.Name)]
 public class SchedulerCheckoutTests
 {
     [SkippableFact]

@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// each under its own time budget, so the summary of the second says so.
 /// </para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTodoEditTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

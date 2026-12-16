@@ -6,7 +6,6 @@ namespace Hatch.Api.Tests.E2e;
 /// Playwright's own wait does. Needs a browser and nothing else; skips where
 /// Chromium is not installed.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class E2eHarnessWaitTests
 {
     private const string Phase = "waiting for a thing that never comes";

@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// colour. The read-only words are held by drawing one inside the bar, since the
 /// wall-off caller this host runs as is a person and is never shown them.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class IssuePillSizesTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

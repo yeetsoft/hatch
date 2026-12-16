@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// would bounce this case to the sign-in shell before Create ever becomes
 /// pressable.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersAdminCreateFlowTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

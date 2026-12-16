@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// tap on a card opens the issue page - so the phone profile, emulated in Chromium so it
 /// runs where WebKit does not open a page, draws the page alone.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PreApprovalInheritStepTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

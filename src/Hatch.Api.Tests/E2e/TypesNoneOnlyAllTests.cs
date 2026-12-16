@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// second <see cref="E2eHarness.OpenBoardAsync"/>: that opens a fresh context
 /// with empty <c>localStorage</c>, which is where the choice is kept.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TypesNoneOnlyAllTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

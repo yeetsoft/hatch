@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// screenshot is taken before the assertions, so a failing case still leaves
 /// its picture.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SettingsSecretsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

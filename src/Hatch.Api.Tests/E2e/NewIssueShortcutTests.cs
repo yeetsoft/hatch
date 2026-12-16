@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the board's: the same key opens the same dialog on the plan page, and types
 /// the letter in the search page's box. Desktop Chromium only.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueShortcutTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

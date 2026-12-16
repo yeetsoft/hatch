@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// check needs Chromium's own switch. The wall is off, so the person is the
 /// one at the machine.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSwitchesListsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 100;

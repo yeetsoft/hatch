@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// look is saved as a PNG beside the case's other artifacts, because a green
 /// assert is not a look.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionCapabilitiesPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

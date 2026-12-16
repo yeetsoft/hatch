@@ -54,7 +54,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>Needs Postgres, and is skipped out loud without it. Run it with
 /// <c>make test-api-db</c>.</para>
 /// </remarks>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ScopeRouteMatrixTests
 {
     /// <summary>

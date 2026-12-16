@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// screenshot with the band open is left in the case's artifact directory, at the
 /// desktop and the iPhone 14 Pro profile.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class WeaveModePillTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

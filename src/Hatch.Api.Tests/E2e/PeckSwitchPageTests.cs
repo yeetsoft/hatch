@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Each screenshot is taken before the assertions it illustrates, so a
 /// failing case still leaves its picture.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSwitchPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

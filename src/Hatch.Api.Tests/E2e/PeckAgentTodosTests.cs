@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="DeviceProfile.IPhone14ProChromium"/> as <see cref="PeckSortTests"/> explains. Mary and Sam
 /// are two people on a walled host, as <see cref="PeckHandOffTests"/> has them.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckAgentTodosTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;
