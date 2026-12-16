@@ -46,6 +46,13 @@
   max-width: 520px;
 }
 
+/* A dialog that lays several things side by side. The same kind of literal as the two above: a measure chosen
+   for the content, not a rung on the ladder. The panel is width: 100%, so a screen narrower than this gets the
+   whole width, and a phone gets all of it. */
+.hatch-modal__panel--wide {
+  max-width: 1120px;
+}
+
 .hatch-modal__head {
   display: flex;
   align-items: center;
