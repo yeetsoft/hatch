@@ -360,6 +360,25 @@ public class EfHatchProject
     public string TrainRestartHeard { get; set; } = "[]";
 
     /// <summary>
+    /// The runner an owner or admin chose to drive this project's train, by name,
+    /// ahead of the one running longest. Null when nobody is chosen. It stays
+    /// stored while the runner cannot drive: the usual rule fills in until it
+    /// passes every test again. Written only by <see cref="TrainsController"/>.
+    /// </summary>
+    [MaxLength(240)]
+    public string? TrainChosenDriver { get; set; }
+
+    /// <summary>
+    /// Who chose <see cref="TrainChosenDriver"/>, as a name rather than a
+    /// foreign key. Null exactly when the choice is.
+    /// </summary>
+    [MaxLength(240)]
+    public string? TrainChosenBy { get; set; }
+
+    /// <summary>When <see cref="TrainChosenDriver"/> was chosen. Null exactly when the choice is.</summary>
+    public DateTimeOffset? TrainChosenAt { get; set; }
+
+    /// <summary>
     /// Whether a passing check on this project's pull request counts as the
     /// approval that lets it merge. Off by default. The close arm of
     /// <see cref="Dispatch.HopKind"/> reads it.
@@ -4443,6 +4462,15 @@ public class EfHatchIssueEvent
 
     /// <summary>A person put a runner set aside back. The payload carries <c>{ runner }</c>.</summary>
     public const string RunnerPutBack = "runner_put_back";
+
+    /// <summary>
+    /// A person chose the runner that drives this project's train. Written on the
+    /// head ticket, the actor the person; the payload carries <c>{ runner }</c>.
+    /// </summary>
+    public const string DriverChosen = "driver_chosen";
+
+    /// <summary>A person cleared the chosen driver. The payload carries <c>{ runner }</c>, the one cleared.</summary>
+    public const string DriverCleared = "driver_cleared";
 
     /// <summary>
     /// An owner or admin restarted this project's merge train while this issue

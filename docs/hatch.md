@@ -10022,6 +10022,32 @@ that writes the row; with no head it writes no event, and the read still says
 who and when. `EfHatchProjectRunnerAside` is on `BoardVersion.Inputs`, so a
 press ends the shared `/api/trains` answer at once.
 
+**Chosen driver** (`PUT` and `DELETE /api/trains/{projectKey}/driver`,
+`TrainsController.PutDriver` and `ClearDriver`) is a person's way to name the
+runner that drives one project, ahead of the one running longest. Three nullable
+columns on `Projects` hold it - `TrainChosenDriver`, `TrainChosenBy` and
+`TrainChosenAt` - since a project has at most one choice. `DriverWalk.Walk` takes
+it as a last argument and, after it has judged every eligible runner, moves the
+chosen one to the front only if it passes every test; the set-aside and the
+pass-over are tests, so both win over a choice with no line of their own, and
+`DriversAsync`, `ProjectRosterAsync`, `ProjectDriversAsync` and `ElectionAsync`
+follow from the one walk. While it fails a test the usual rule fills in and the
+choice stays stored, so it drives again the moment it passes every test, with no
+press. A runner that fails any test when the press arrives - the set-aside and the
+pass-over included - is refused with a `409` whose body names the test in the
+row's own words, "Annie cannot drive OPS. It holds no checkout of OPS's
+repository.", and nothing is written. Who may press, the `404` and the `400` are
+as for set aside; a key is a `403`. Sending the choice the board already holds,
+or clearing none, writes nothing. A press writes one `driver_chosen` or
+`driver_cleared` event, payload `{ runner }` (the runner cleared, for the
+latter), on the project's `TrainWatchedIssueId` with the person as its actor, in
+the one save that writes the columns; with no head it writes no event, and the
+read still says who and when. `election.chosen` carries `runner`, `by`, `at`,
+`drives`, `failedTest` (an id from the top-level `tests`, null while it passes
+every test), `result` and `instead` (the runner that drives while it does not),
+and the chosen runner's row carries `chosen`. `EfHatchProject` is already on
+`BoardVersion.Inputs`, so a press ends the shared `/api/trains` answer at once.
+
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of
 whether this one has passed anybody over.
