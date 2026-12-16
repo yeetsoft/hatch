@@ -30,7 +30,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// have let it through, so a story an epic refuses spends no section slot at
 /// all.
 /// </remarks>
-public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now)
+public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, Dispatch? dispatch = null)
 {
     private WipSection? _section;
     private PriorityTree? _tree;
@@ -165,7 +165,10 @@ public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims
         // the second read builds none. Not built where there is no section.
         if (statuses.Any(s => s.IsWip && !s.IsDeferred && !s.IsTerminal))
             _tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
-        _section = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, _tree);
+        // The load less parked work, judged against the live fleet as the board
+        // reads it. No dispatcher, no fleet: nothing is parked for want of a runner.
+        var fleet = dispatch is null ? [] : await dispatch.LiveFleetAsync(ct);
+        _section = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, _tree);
         _loaded = true;
         return _section;
     }

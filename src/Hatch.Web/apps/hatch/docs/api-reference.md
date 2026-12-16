@@ -955,7 +955,7 @@ The per-issue PATCH 400s if the issue is not an `epic`.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/board` | key | Every column and every card in the house, in one request - the WIP meter alongside it, read from the same instant, and in `wip.projects` what each project with a decisions limit owes |
+| GET | `/board` | key | Every column and every card in the house, in one request - the WIP meter alongside it, read from the same instant, and in `wip.projects` what each project with a decisions limit owes. Each slice of the meter's `wip` block carries `parked`, how many parked issues (waiting on a person or a runner nobody has) left its load, across every project, and `parkedIssues`, `{ key, title, why }` for those the reader may see, in queue order: `why` is one of five fixed sentences, so the list may be shorter than the count |
 | GET | `/board/health` | key | The board's health over a window in one read: twenty-four bars of moves right (by the board, a runner or a person), what waited, flew and finished, and what waited on a person. `window` is one of `2h`, `4h`, `8h` (default), `12h`, `24h`; `project` repeats. `400` for any other window or an unknown project |
 
 The answer is a `BoardDto`: `Statuses`, `Issues` (each an `IssueCardDto`), an
