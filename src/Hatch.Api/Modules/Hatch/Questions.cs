@@ -13,9 +13,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// the same time because two writes disagreed. Waiting narrows that to a
 /// question whose issue stands outside a terminal or deferred column, or one
 /// asked at <c>merge</c> on a terminal issue, which the work did not wait for
-/// and which stays owed a look back after the issue closes: open is the whole
-/// record, waiting is what is actually owed. A deferred column is read first
-/// and leaves a question out at every level.
+/// and which stays owed a look back after the board closes the issue: open is
+/// the whole record, waiting is what is actually owed. A deferred column is
+/// read first and leaves a question out at every level, and a terminal issue a
+/// person moved there leaves its look backs out too (<see cref="PersonClosed"/>).
 /// <see cref="BoardController"/>, <see cref="Rollup"/>,
 /// <see cref="AttentionController"/> and <see cref="QuestionsController"/>
 /// all read Waiting now; <see cref="BuildCheckController"/> still reads
@@ -31,11 +32,28 @@ public static class Questions
             .Where(c => c.Kind == EfHatchComment.Question)
             .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id));
 
+    /// <summary>
     /// Every unanswered question outside a terminal or deferred column, every unanswered <c>merge</c> question on a terminal (not deferred) issue, and every <c>build</c> or <c>merge</c> question a key alone has answered on an issue outside a deferred column - the one a person is actually still owed. An operator who defers a ticket is asked nothing more about it; moving it back out brings its questions back.
-    public static IQueryable<EfHatchComment> Waiting(HatchContext db) =>
-        Open(db).Where(c => !c.Issue!.Status!.IsDeferred)
+    /// </summary>
+    /// <remarks>
+    /// A look back on a terminal issue a person moved there is dropped too: the operator who moves a ticket to Done has said they are finished with it. When the board carried it there - a merged pull request, a close hop - the look back stays until a person answers it. See <see cref="PersonClosed"/>. Moving the issue back out of the terminal column brings the question back, and the issue's own page lists it throughout, since <see cref="ForIssueAsync"/> never reads this. Async because who closed an issue is read from its events, not from the question's row.
+    /// </remarks>
+    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(HatchContext db, CancellationToken ct)
+    {
+        var waiting = Open(db).Where(c => !c.Issue!.Status!.IsDeferred)
             .Where(c => !c.Issue!.Status!.IsTerminal || c.Level == QuestionLevels.MergeName)
             .Union(ProgramAnswered(db).Where(c => !c.Issue!.Status!.IsDeferred));
+
+        // Only a terminal issue can be person-closed, and few of them hold a look back.
+        var terminal = await waiting
+            .Where(c => c.Issue!.Status!.IsTerminal)
+            .Select(c => c.IssueId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        var personClosed = await PersonClosed.IdsAsync(db, terminal, ct);
+        return personClosed.Count == 0 ? waiting : waiting.Where(c => !personClosed.Contains(c.IssueId));
+    }
 
     /// Every unanswered question outside a terminal column - what can still hold work, so a merge question awaiting its look back on a closed issue is not here.
     public static IQueryable<EfHatchComment> Holding(HatchContext db) =>
@@ -131,7 +149,7 @@ public static class Questions
 
     /// <summary>How many questions each issue is waiting on. Issues waiting on none are absent rather than zero.</summary>
     public static async Task<Dictionary<long, int>> WaitingCountsAsync(HatchContext db, CancellationToken ct) =>
-        await Waiting(db)
+        await (await WaitingAsync(db, ct))
             .GroupBy(c => c.IssueId)
             .Select(g => new { IssueId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.IssueId, x => x.Count, ct);

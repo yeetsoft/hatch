@@ -10,7 +10,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// epic and story the decision belongs to without walking parents one request
 /// at a time.
 ///
-/// What is waiting is <see cref="Questions.Waiting"/>'s answer, read and never
+/// What is waiting is <see cref="Questions.WaitingAsync"/>'s answer, read and never
 /// restated here. The tree is only the issues on the way up from a question,
 /// so a read scoped to a handful of questions loads a handful of issues, not
 /// the tracker the way <see cref="Rollup"/> does.
@@ -29,7 +29,7 @@ public static class Ballot
     /// <param name="projectIds">Narrows to the questions asked in these projects; empty is every project.</param>
     public static async Task<BallotDto> BuildAsync(HatchContext db, List<int> projectIds, CancellationToken ct)
     {
-        var source = Questions.Waiting(db);
+        var source = await Questions.WaitingAsync(db, ct);
         if (projectIds.Count > 0) source = source.Where(c => projectIds.Contains(c.Issue!.ProjectId));
 
         var questions = await Questions.ProjectAsync(db, source, ct);

@@ -15,7 +15,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 /// <remarks>
 /// The last bar's waiting-on-you is the attention panel's own count - this reads
-/// <see cref="AttentionReviews"/> and <see cref="Questions.Waiting"/> exactly as
+/// <see cref="AttentionReviews"/> and <see cref="Questions.WaitingAsync"/> exactly as
 /// <see cref="AttentionController"/> does - and the bands are the cumulative
 /// flow's, so the three reads agree. The answer names the issues in flight now, and only those: the
 /// route is open to a caller who may see them, `db.Issues` carries the caller's project filter, and
@@ -258,7 +258,7 @@ public class BoardHealthController(
             }
         }
 
-        var waiting = (await Questions.Waiting(db)
+        var waiting = (await (await Questions.WaitingAsync(db, ct))
                 .Select(c => new { c.IssueId, c.CreatedAt, ProjectKey = c.Issue!.Project!.Key })
                 .ToListAsync(ct))
             .Where(c => scope is null || scope.Contains(c.ProjectKey))

@@ -234,7 +234,7 @@ public class ReportReadCostTests
         // kind (HA-3084). Neither comes from the trail's reads. Measured alone at the large size, the priority tree's read of the waiting
         // questions (Questions.WaitingLevelsAsync) has Postgres read 720 rows of Comments against 220,
         // and 400 of Issues against 201, because it joins Issues and Statuses with no index that
-        // answers it. The attention panel's Questions.Waiting also joins Issues through the query
+        // answers it. The attention panel's Questions.WaitingAsync also joins Issues through the query
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (

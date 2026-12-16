@@ -25,7 +25,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// Neither half restates a rule that already lives somewhere. Which column is
 /// the review column is <see cref="Columns.AwaitingReview"/>'s answer, measured
 /// off the board's shape and not off a name, and what makes a question wait on
-/// somebody is <see cref="Questions.Waiting"/>'s - the same call the board
+/// somebody is <see cref="Questions.WaitingAsync"/>'s - the same call the board
 /// badges a card with. A browser that derived either for itself would be the
 /// same rule written twice, in two languages, and the two would drift.
 /// </remarks>
@@ -39,7 +39,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
     {
         // Every open question still waiting on somebody - not one on an issue
         // that has already shipped or been deferred, which nobody is going to answer.
-        var questions = await Questions.ProjectAsync(db, Questions.Waiting(db), ct);
+        var questions = await Questions.ProjectAsync(db, await Questions.WaitingAsync(db, ct), ct);
 
         var exhausted = await ExhaustedRunnersAsync(ct);
 
