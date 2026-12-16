@@ -10565,6 +10565,92 @@ public class WorkControllerTests
         await AssertChangelogTaskFiledAsync(h, issue, "example.com/o/r");
     }
 
+    // ---- A merge moves the trunk under every other clean check ----
+
+    private const string MergedPr = "https://example.com/o/r/pull/1";
+
+    private static Task<List<EfHatchMergeCheck>> ChecksOfAsync(Harness h, EfHatchIssue issue) =>
+        h.Db.MergeChecks.AsNoTracking().IgnoreQueryFilters().Where(m => m.IssueId == issue.Id).ToListAsync();
+
+    private static async Task MergeAsync(Harness h, EfHatchIssue issue)
+    {
+        await h.SetPullRequestAsync(issue, MergedPr);
+        await h.Work.MergedWork(Key(issue), new PullRequestMergedRequest(MergedPr, "somewhere:/checkouts/one"), default);
+    }
+
+    [Fact]
+    public async Task MergedWork_MarksASiblingsCleanCheckAsNoLongerHoldingTheTrunk()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var merged = await h.FileAsync("task", "merging", h.Review);
+        var sibling = await h.FileAsync("task", "next in the train", h.Review);
+        await h.VerdictAsync(merged, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.VerdictAsync(sibling, MergeVerdicts.Clean, holdsTrunk: true);
+        var before = (await ChecksOfAsync(h, sibling)).Single();
+        var eventsBefore = await h.Db.IssueEvents.CountAsync(e => e.IssueId == sibling.Id);
+
+        await MergeAsync(h, merged);
+
+        var after = (await ChecksOfAsync(h, sibling)).Single();
+        Assert.False(after.HoldsTrunk);
+        Assert.Equal(before.TrunkSha, after.TrunkSha);
+        Assert.Equal(before.BranchSha, after.BranchSha);
+        Assert.Equal(before.CheckedAt, after.CheckedAt);
+        Assert.Equal(before.Verdict, after.Verdict);
+        Assert.Equal(eventsBefore, await h.Db.IssueEvents.CountAsync(e => e.IssueId == sibling.Id));
+    }
+
+    [Fact]
+    public async Task MergedWork_LeavesChecksThatItDidNotMoveUnderAlone()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var merged = await h.FileAsync("task", "merging", h.Review);
+        var otherTrunk = await h.FileAsync("task", "on another trunk", h.Review);
+        var otherRepo = await h.FileAsync("task", "on another repository", h.Review);
+        var conflicted = await h.FileAsync("task", "conflicted", h.Review);
+        var unknown = await h.FileAsync("task", "never judged", h.Review);
+        await h.VerdictAsync(merged, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.VerdictAsync(otherTrunk, MergeVerdicts.Clean, trunk: "release", holdsTrunk: true);
+        await h.VerdictAsync(otherRepo, MergeVerdicts.Clean, remote: "https://example.com/o/elsewhere", holdsTrunk: true);
+        await h.VerdictAsync(conflicted, MergeVerdicts.Conflicted, holdsTrunk: true);
+        await h.VerdictAsync(unknown, MergeVerdicts.Clean, holdsTrunk: null);
+
+        await MergeAsync(h, merged);
+
+        Assert.True((await ChecksOfAsync(h, merged)).Single().HoldsTrunk);
+        Assert.True((await ChecksOfAsync(h, otherTrunk)).Single().HoldsTrunk);
+        Assert.True((await ChecksOfAsync(h, otherRepo)).Single().HoldsTrunk);
+        Assert.True((await ChecksOfAsync(h, conflicted)).Single().HoldsTrunk);
+        Assert.Null((await ChecksOfAsync(h, unknown)).Single().HoldsTrunk);
+    }
+
+    [Fact]
+    public async Task MergedWork_MarksASiblingInAnotherProjectThatBindsTheSameRepository()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var otherProject = await h.AddProjectAsync("OTH");
+        var (canonical, _) = RemoteIdentity.Canonical("https://example.com/o/r");
+        h.Db.ProjectRepositories.Add(new EfHatchProjectRepository
+        {
+            ProjectId = otherProject, Remote = "https://example.com/o/r", Canonical = canonical!, SortOrder = 0, CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+        var merged = await h.FileAsync("task", "merging", h.Review);
+        var here = await h.FileAsync("task", "same project", h.Review);
+        var there = await h.FileAsync("task", "other project", h.Review, projectId: otherProject);
+        await h.VerdictAsync(merged, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.VerdictAsync(here, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.VerdictAsync(there, MergeVerdicts.Clean, holdsTrunk: true);
+
+        await MergeAsync(h, merged);
+
+        Assert.False((await ChecksOfAsync(h, here)).Single().HoldsTrunk);
+        Assert.False((await ChecksOfAsync(h, there)).Single().HoldsTrunk);
+    }
+
     // ---- The changelog message, queued as an issue closes ----
 
     [Fact]

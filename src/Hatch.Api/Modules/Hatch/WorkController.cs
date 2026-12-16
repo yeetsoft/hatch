@@ -1427,6 +1427,10 @@ public class WorkController(
         if (request.MadeMerge == true && _trainActs is not null)
             await _trainActs.RecordAsync(issue.Project!, actor, TrainActKinds.Merged, issue.Id, now, ct);
 
+        // The trunk just moved under every other branch that was checked against it, and the
+        // next ticket in a train must not merge from a check older than that.
+        await MergedTrunk.MarkBehindAsync(db, issue, request.Url, ct);
+
         issue.Rank = await ranks.BottomAsync(to.Id, ct);
         issue.StatusId = to.Id;
         issue.ClosedAt = Columns.ClosedAt(from, to, now, issue.ClosedAt);
