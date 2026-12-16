@@ -427,6 +427,30 @@ public sealed class PollTests
         Assert.Empty(rig.H.Say.Said);
     }
 
+    /// <summary>
+    /// A stored <c>none</c> with no branch is not what a <c>none</c> naming an
+    /// in-trunk branch says, so the new one is reported and announced.
+    /// </summary>
+    [Fact]
+    public async Task A_none_that_now_names_a_branch_in_the_trunk_is_reported_though_the_board_holds_a_none()
+    {
+        var stored = Fixtures.MergeCheck(MergeVerdicts.None, "main", "example.test/repo") with
+        {
+            Remote = "https://example.test/repo.git", TrunkSha = Trunk,
+        };
+        using var rig = new Rig().Board(Fixtures.Review("AER-1", null, checks: [stored]));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Workspace.Verdicts[(rig.H.Root, "AER-1")] = new Verdict(MergeVerdicts.None, "main", Trunk, "aer-1-thing", Tip, []);
+
+        await rig.RunAsync();
+
+        var put = Assert.Single(rig.H.Wire.To("PUT", Put("AER-1"))).Read<MergeCheckRequest>();
+        Assert.Equal(MergeVerdicts.None, put.Verdict);
+        Assert.Equal("aer-1-thing", put.Branch);
+        Assert.Equal(Tip, put.BranchSha);
+        Assert.Equal(["hatch: AER-1's branch `aer-1-thing` is already in main"], rig.H.Say.Said);
+    }
+
     [Fact]
     public async Task A_verdict_that_says_what_the_board_says_is_reported_and_not_announced()
     {

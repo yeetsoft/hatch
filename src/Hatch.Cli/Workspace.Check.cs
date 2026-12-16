@@ -72,7 +72,11 @@ public sealed record RemoteHeads(string Trunk, IReadOnlyDictionary<string, strin
 /// </summary>
 /// <param name="Kind">One of <see cref="MergeVerdicts"/>.</param>
 /// <param name="TrunkSha">Full, so that two runners looking at the same two shas agree.</param>
-/// <param name="BranchSha">Full. Null for the two verdicts that are not about one branch.</param>
+/// <param name="BranchSha">
+/// Full. Null for the two verdicts that are not about one branch, and for a
+/// <c>none</c> where origin has no branch for the key at all; a <c>none</c> whose
+/// branch is on origin but already in the trunk carries it.
+/// </param>
 /// <param name="HoldsTrunk">See <see cref="MergeCheckRequest.HoldsTrunk"/>.</param>
 /// <param name="PlaybookFilePath">See <see cref="MergeCheckRequest.PlaybookFilePath"/>.</param>
 /// <param name="DependencyFilePath">See <see cref="MergeCheckRequest.DependencyFilePath"/>.</param>
@@ -97,12 +101,18 @@ public sealed record Verdict(
             $"{key} conflicts with {Trunk} ({Files.Count} file{(Files.Count == 1 ? "" : "s")})",
         MergeVerdicts.Clean => $"{key} merges cleanly with {Trunk}",
         MergeVerdicts.Ambiguous => $"{key} has more than one branch on origin",
+        MergeVerdicts.None when Branch is { Length: > 0 } branch => $"{key}'s branch `{branch}` is already in {Trunk}",
         _ => $"{key} has no branch on origin",
     };
 
-    /// <summary>Whether the board's stored verdict already says this - the kind, and for a conflict the files.</summary>
+    /// <summary>
+    /// Whether the board's stored verdict already says this - the kind, for a
+    /// <c>none</c> the in-trunk branch it names, and for a conflict the files.
+    /// </summary>
     public bool Says(MergeCheckDto stored) =>
-        stored.Verdict == Kind && stored.Files.Order(StringComparer.Ordinal).SequenceEqual(Files.Order(StringComparer.Ordinal));
+        stored.Verdict == Kind
+        && (Kind != MergeVerdicts.None || string.Equals(stored.Branch, Branch, StringComparison.Ordinal))
+        && stored.Files.Order(StringComparer.Ordinal).SequenceEqual(Files.Order(StringComparer.Ordinal));
 }
 
 /// <summary>What <see cref="IWorkspace.Sync"/> came to.</summary>
@@ -226,9 +236,17 @@ public sealed partial class Workspace
         var trunkRef = $"refs/remotes/origin/{trunk}";
         if (FullSha(trunkRef) is not { } trunkSha) return null;
 
-        var (open, _) = Branched(key, trunk, recordedBranch);
+        var (open, merged) = Branched(key, trunk, recordedBranch);
 
-        if (open.Count == 0) return new Verdict(MergeVerdicts.None, trunk, trunkSha, null, null, []);
+        // Nothing open, but a branch on origin that adds nothing to the trunk:
+        // still `none`, carrying the branch so the board can say it is there.
+        if (open.Count == 0)
+        {
+            if (merged.Count > 0 && FullSha($"refs/remotes/origin/{merged[0]}") is { } mergedSha)
+                return new Verdict(MergeVerdicts.None, trunk, trunkSha, merged[0], mergedSha, []);
+
+            return new Verdict(MergeVerdicts.None, trunk, trunkSha, null, null, []);
+        }
         if (open.Count > 1) return new Verdict(MergeVerdicts.Ambiguous, trunk, trunkSha, null, null, []);
 
         var branch = open[0];

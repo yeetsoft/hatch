@@ -92,23 +92,51 @@ public class MergeCheckControllerTests
         Assert.Equal(["a.cs", "b.cs"], kept.Files);
     }
 
-    [Theory]
-    [InlineData(MergeVerdicts.None)]
-    [InlineData(MergeVerdicts.Ambiguous)]
-    public async Task NoneAndAmbiguous_CarryNoBranchAndNoSha(string verdict)
+    [Fact]
+    public async Task Ambiguous_CarriesNoBranchAndNoSha()
     {
         var h = await NewAsync();
         var issue = await h.FileAsync();
 
         // Even when the runner sends them: HA-41's poll keeps what it saw for
-        // these two in memory and does not ask the board for a fingerprint.
-        var kept = Value(await h.PutAsync(issue, Clean() with { Verdict = verdict, Files = ["x.cs"], HoldsTrunk = true }));
+        // this one in memory and does not ask the board for a fingerprint.
+        var kept = Value(await h.PutAsync(issue, Clean() with { Verdict = MergeVerdicts.Ambiguous, Files = ["x.cs"], HoldsTrunk = true }));
 
-        Assert.Equal(verdict, kept.Verdict);
+        Assert.Equal(MergeVerdicts.Ambiguous, kept.Verdict);
         Assert.Null(kept.Branch);
         Assert.Null(kept.BranchSha);
         Assert.Empty(kept.Files);
         Assert.Null(kept.HoldsTrunk);
+    }
+
+    [Fact]
+    public async Task ANoneThatNamesABranchAlreadyInTheTrunk_IsKeptWithItAndWithNothingElse()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var kept = Value(await h.PutAsync(issue, Clean() with { Verdict = MergeVerdicts.None, Files = ["x.cs"], HoldsTrunk = true }));
+        var read = Value(await h.PutAsync(issue, Clean() with { Verdict = MergeVerdicts.None, HoldsTrunk = true }));
+
+        Assert.Equal(MergeVerdicts.None, kept.Verdict);
+        Assert.Equal("ha-1-thing", kept.Branch);
+        Assert.Equal(BranchSha, kept.BranchSha);
+        Assert.Empty(kept.Files);
+        Assert.Null(kept.HoldsTrunk);
+        Assert.Equal("ha-1-thing", read.Branch);
+    }
+
+    [Fact]
+    public async Task ANoneWithNoBranch_StillCarriesNone()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var kept = Value(await h.PutAsync(issue, Clean() with { Verdict = MergeVerdicts.None, Branch = null, BranchSha = null }));
+
+        Assert.Equal(MergeVerdicts.None, kept.Verdict);
+        Assert.Null(kept.Branch);
+        Assert.Null(kept.BranchSha);
     }
 
     [Theory]

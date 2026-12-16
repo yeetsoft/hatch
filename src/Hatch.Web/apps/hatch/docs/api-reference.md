@@ -2743,6 +2743,8 @@ merge check that repeats what is already stored refreshes the shas, the
 runner and the time, and writes no event - a poll that looks every interval
 leaves one entry, not a hundred.
 
+A `none` merge check may carry `branch` and `branchSha`: the branch a runner found on origin that is already in the trunk. Without them it means origin has no branch for the issue. `ambiguous` carries neither. A board that predates this drops both on a `none`.
+
 ### Playbooks
 
 | Method | Path | Who | What it does |
