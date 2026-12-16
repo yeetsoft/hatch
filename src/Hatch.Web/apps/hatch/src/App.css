@@ -15393,6 +15393,122 @@ button.hatch-option.chosen {
   color: var(--danger);
 }
 
+.hatch-trains-how--alone {
+  margin-left: auto;
+}
+
+/* The page of rules: six rules in three columns, then the key in two. A rule's chips are the row's own. */
+.hatch-trains-how-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+
+.hatch-trains-how-head {
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-trains-rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-trains-rule-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-trains-rule-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.hatch-trains-rule-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-trains-rule-chips:empty {
+  display: none;
+}
+
+.hatch-trains-rule-chips .hatch-trains-driver-glyph {
+  width: 24px;
+  height: 24px;
+}
+
+.hatch-trains-rule-text {
+  margin: 0;
+  color: var(--muted);
+}
+
+.hatch-trains-key {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-label);
+}
+
+.hatch-trains-key-item {
+  display: grid;
+  grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-key-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 700;
+}
+
+.hatch-trains-key-says {
+  color: var(--muted);
+}
+
+.hatch-trains-how-more {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
 /* A phone: the line is already a column, so the head and the top only fold. */
 @media (max-width: 720px) {
   .hatch-trains-line-head {
@@ -15425,6 +15541,11 @@ button.hatch-option.chosen {
     flex-direction: row;
     flex-wrap: wrap;
     gap: var(--sp-1) var(--sp-3);
+  }
+
+  .hatch-trains-rules,
+  .hatch-trains-key {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

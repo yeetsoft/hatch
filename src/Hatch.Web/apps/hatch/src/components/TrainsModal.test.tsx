@@ -297,10 +297,108 @@ describe('TrainsModal', () => {
     expect(html).not.toContain('role="alert"');
   });
 
-  it('draws no ticket rows and none of the buttons a later ticket adds', () => {
+  it('draws the button that opens the rules, closed, and none of the buttons a later ticket adds', () => {
     const html = draw({ read: read([train('OPS')]) });
     expect(html).not.toContain('Restart the train');
-    expect(html).not.toContain('How a train runs');
+    expect(html).toContain('How a train runs');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-controls="hatch-trains-rules"');
+    expect(html).not.toContain('hatch-trains-how-page');
+    expect(html).not.toContain('hatch-trains-rule"');
+  });
+
+  describe('the page of rules', () => {
+    const decode = (html: string) =>
+      html
+        .replace(/<[^>]*>/g, '')
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;/g, "'")
+        .replace(/&amp;/g, '&');
+    const count = (html: string, needle: string) => html.split(needle).length - 1;
+    const with5 = (seconds: number | null, over: Partial<TrainDriver> = {}) =>
+      train('OPS', { driver: driver({ mergeIntervalSeconds: seconds, ...over }) });
+
+    it('has the button before any read has landed, and the page opens above no lines', () => {
+      const closed = draw({ read: null, readAt: null });
+      expect(closed).toContain('How a train runs');
+      expect(closed).toContain('aria-expanded="false"');
+      const open = draw({ read: null, readAt: null, rulesOpen: true });
+      expect(open).toContain('aria-expanded="true"');
+      expect(open).toContain('hatch-trains-how-page');
+      expect(open).not.toContain('hatch-trains-rule"');
+    });
+
+    it('opens as six numbered rules above the lines, and tells a screen reader it is open', () => {
+      const html = draw({ read: read([with5(5)]), rulesOpen: true });
+      expect(html).toContain('aria-expanded="true"');
+      expect(html).toContain('id="hatch-trains-rules"');
+      expect(count(html, 'class="hatch-trains-rule"')).toBe(6);
+      expect(html).toContain('<ol class="hatch-trains-rules">');
+      for (const title of ['Each project has its own train', 'Only the head moves', 'One runner drives each train']) {
+        expect(html).toContain(title);
+      }
+      expect(at(html, 'hatch-trains-how-page')).toBeLessThan(at(html, 'class="hatch-trains-lines"'));
+    });
+
+    it('draws the chips of a rule with the components the rows use', () => {
+      const html = draw({ read: read([with5(5)]), rulesOpen: true });
+      const page = html.slice(at(html, 'hatch-trains-how-page'), at(html, 'class="hatch-trains-lines"'));
+      for (const words of ['Ready to merge', 'Bringing current', 'Waiting on checks', 'Held, needs you', 'Held for the trunk', 'Needs approval', 'Boarding']) {
+        expect(page).toContain(`>${words}</span>`);
+      }
+      expect(page).toContain('hatch-trains-chip hatch-flow-person');
+      expect(page).toContain('Going back');
+      expect(page).toContain('hatch-queue-marker hatch-trains-mark emergency');
+      expect(page).toContain('hatch-queue-marker hatch-trains-mark expedited');
+      expect(page).toContain('<span class="hatch-trains-tag">fixes-trunk</span>');
+      expect(page).toContain('Jeff drives');
+      expect(page).toContain('next in line: Annie');
+    });
+
+    it('draws no driver sample where no train has a driver', () => {
+      const html = draw({ read: read([train('OPS', { driver: driver({ name: null, nextInLine: null }) })]), rulesOpen: true });
+      const page = html.slice(at(html, 'hatch-trains-how-page'), at(html, 'class="hatch-trains-lines"'));
+      expect(page).not.toContain(' drives</strong>');
+    });
+
+    it('holds the key to who moves a ticket next, all seven, and draws only nobody in red', () => {
+      const html = draw({ read: read([with5(5)]), rulesOpen: true });
+      const key = html.slice(at(html, '<ul class="hatch-trains-key"'), at(html, 'hatch-trains-how-more'));
+      expect(count(key, 'hatch-trains-key-item')).toBe(7);
+      expect(count(key, 'hatch-trains-mover--nobody')).toBe(1);
+      for (const letter of ['D', 'F', 'R', '#', 'T', 'P', '!']) {
+        expect(key).toContain(`aria-hidden="true">${letter}</span>`);
+      }
+      expect(key).toContain('Nothing on the board will move it');
+    });
+
+    it('says every number from the read, and none that it typed', () => {
+      const html = draw({ read: { trains: [with5(30)], bounds: { runnerGoneSeconds: 77, watchSeconds: 240, shareSeconds: 5 } }, rulesOpen: true });
+      const text = decode(html);
+      expect(text).toContain('has not heard from in 77 seconds');
+      expect(text).toContain('stays ready for 4 minutes');
+      expect(text).toContain('Every 30 seconds the driver merges it');
+      expect(text).toContain('Acts on the head alone, every 30 seconds.');
+      expect(text).not.toContain('90 seconds');
+      expect(text).not.toContain('10 minutes');
+    });
+
+    it('does without the interval where no driver says one', () => {
+      const text = decode(draw({ read: read([with5(null)]), rulesOpen: true }));
+      expect(text).toContain('The driver merges it, brings it current, or waits for its build.');
+      expect(text).toContain('Acts on the head alone.');
+    });
+
+    it('links to the docs page on review, pull requests and the merge train', () => {
+      const html = draw({ read: read([with5(5)]), rulesOpen: true });
+      expect(html).toContain('href="/docs/review-pull-requests-and-the-merge-train#the-merge-train"');
+    });
+
+    it('leaves the lines as they were, open or closed', () => {
+      const trains = [train('OPS', { approved: [row('OPS-1', { place: 1, tags: ['head'] })] }), train('AER')];
+      const lines = (html: string) => html.slice(at(html, 'class="hatch-trains-lines"'));
+      expect(lines(draw({ read: read(trains), rulesOpen: true }))).toBe(lines(draw({ read: read(trains) })));
+    });
   });
 
   describe('tickets on a line', () => {

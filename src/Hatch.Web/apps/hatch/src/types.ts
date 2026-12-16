@@ -4853,6 +4853,8 @@ export interface TrainDriver {
   lastAct: ProjectTrainAct | null;
   nextInLine: string | null;
   lastWords: TrainWords | null;
+  /** The seconds the driver's loop waits between looks at the trains, where it said. */
+  mergeIntervalSeconds?: number | null;
 }
 
 /** One project's merge train. Mirrors TrainDto. `lamp` is one of `standing`, `waiting`, `moving`, `empty`. */

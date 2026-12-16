@@ -131,6 +131,17 @@ read's own `shareSeconds`, where it gives one), and stops when it closes. Its to
 says how long ago it was read, and counts the lines by lamp: *standing*, *waiting*,
 *moving* and *empty*. Escape closes it and puts focus back on the button.
 
+The **How a train runs** button at the top, which is there even before the first read
+has landed, opens a page of rules above the lines and closes it again. Six numbered
+rules say how a train runs, each in two sentences with the chips it speaks of, and
+under them a key to who moves a ticket next: all seven, with nobody in red. Every
+number in them comes from the read: how often the driver looks, how long a runner may
+go unheard from and how long a ready head is watched. Where the read gives none, the
+sentence does without. A link goes to
+[the same rules in the docs](review-pull-requests-and-the-merge-train#the-merge-train).
+The page stays open while the dialog reads again, and the lines below it do not move.
+On a phone the rules stack one under another and the key is one column.
+
 Each project with something approved or in review is a line, in the order the read
 gives. A line's heading is the project's mark and name, its lamp as a word, and the
 **Next** sentence, which is the board's own. Under it:
@@ -169,7 +180,7 @@ and any project no runner can drive.
 A read that fails keeps the last picture and says it failed and how old the picture
 is; a first read that fails says so and offers to try again. The dialog works out
 nothing itself: every state, order and sentence in it is the board's, from
-[`GET /api/trains`](api-reference). The tickets on each line are not drawn yet.
+[`GET /api/trains`](api-reference).
 
 ## Narrowing the board
 

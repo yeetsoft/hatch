@@ -21,6 +21,7 @@ export const routes: Route[] = [
         lastAct: null,
         nextInLine: null,
         lastWords: null,
+        mergeIntervalSeconds: driver ? 5 : null,
       },
       approved: [],
       review: [],
