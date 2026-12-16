@@ -519,6 +519,9 @@ internal static class TrainsWhy
 
             case EfHatchIssueEvent.BroughtCurrent:
                 return "brought its branch current";
+
+            case EfHatchIssueEvent.TrainRestarted:
+                return "restarted the train";
         }
 
         return kind.Replace('_', ' ');

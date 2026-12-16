@@ -290,4 +290,34 @@ public class TrainWatchTests
 
         Assert.Null(TrainWatch.NextPassOverAt(project, Head(issueId: 1), hasDriver: true, Bound));
     }
+
+    [Fact]
+    public void Forget_ClearsTheHead_BothClocks_AndTheWholeRoster()
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-20), roster: ["a", "b"], passedOver: "b");
+        project.TrainReadySince = Now.AddMinutes(-40);
+
+        TrainWatch.Forget(project);
+
+        Assert.Null(project.TrainWatchedIssueId);
+        Assert.Null(project.TrainWatchedSince);
+        Assert.Null(project.TrainReadySince);
+        Assert.Null(project.TrainStalledDriver);
+        Assert.Equal("[]", project.TrainStalledDrivers);
+    }
+
+    [Fact]
+    public void AfterForget_TheSameHeadIsLookedAtAsForTheFirstTime()
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-20), roster: ["a"], passedOver: "a");
+        project.TrainReadySince = Now.AddMinutes(-40);
+
+        TrainWatch.Forget(project);
+        var stalled = TrainWatch.Observe(project, Head(issueId: 1), hasDriver: true, Now, Bound);
+
+        Assert.False(stalled);
+        Assert.Equal(Now, project.TrainWatchedSince);
+        Assert.Equal(Now, project.TrainReadySince);
+        Assert.Equal("[]", project.TrainStalledDrivers);
+    }
 }

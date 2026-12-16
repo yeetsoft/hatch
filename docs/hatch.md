@@ -503,6 +503,15 @@ act lands. All six are read back as `ProjectDto.TrainDriver`, a
 them, and a scoped caller's filtered project list already hides what it may
 not see.
 
+Four more hold a restart of its merge train - see [Restarting a train](#the-merge-train).
+`TrainRestartSeq` moves up by one on every press and is zero before the first, so a
+second press replaces the first and a loop can say which one it heard.
+`TrainRestartBy` (the person's name, never a body field) and `TrainRestartAt` are null
+together until the first press. `TrainRestartHeard` is a json array of
+`{ runner, at }`, each runner once, emptied by every press. `EfHatchProject` is
+already on `BoardVersion.Inputs`, so each of these writes ends the shared
+`GET /api/trains` answer.
+
 An owner alone sets how a project's work lands. `Landing`, `ChecksRequired`,
 `UpdateBeforeMerge` and `OnePullRequest` are written through `PUT
 /projects/{id}/landing` (`ProjectsController.PutLanding`) and nowhere else;
@@ -5557,6 +5566,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
 | `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, its election, and the bounds and tests the answer used. `election` names every runner the caller may see on the project, how each stood on the walk's seven tests in one sentence apiece, how long the board has watched the head, and whether this caller may change who drives. A moving train's next sentence and a driver mover's words use the driver's interval. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written, `election.press` always asked fresh — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
+| `/trains/{projectKey}/restart` | POST | **Person only** — plain `[RequireRole(User)]`, so a key gets `403`. Restarts one project's merge train: forgets the watch, leaves one restart outstanding for the loops and, where the train has a head, writes one `train_restarted` event on it. An owner of the project or an admin, else `403` ("Only an owner of AER, or an admin, may restart its train."); an unknown or out-of-scope key is `404`. Answers `200` with the new `TrainRestartDto` (`sequence`, `by`, `at`) even with no head — see [Restarting a train](#the-merge-train) |
+| `/trains/{projectKey}/restart/heard` | POST | A loop saying it heard the restart: `{ sequence }`. Open to a key and refused to a person (`403`) - the runner written is the key's own name, never the body's. A `sequence` other than the project's current one writes nothing and answers `204`, as does a runner already heard. `404` for an unknown project |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
@@ -9830,6 +9841,38 @@ wall on; the local person with it off; never a key, whatever its owner's role
 one caller's own permission is never the one another caller's cached answer
 carries.
 
+**Restarting a train.** `POST /api/trains/{projectKey}/restart` (`TrainsController.Restart`) is the way an owner
+or an admin asks a train to look at its head as for the first time. The checks run in
+this order: the project by key from the scope-filtered `db.Projects` (`404`), then
+`DriverPress.MayAsync` (`403`, worded by `Reach.Refusal(key, "restart its train")`); a
+key never reaches the second, since the route carries its own plain `RequireRole(User)`.
+
+One `SaveChangesAsync` does all of it: `TrainWatch.Forget` (the one forgetting -
+the watched head, both clocks, `TrainStalledDriver` and the `TrainStalledDrivers`
+roster, so the next beat's `Observe` starts a fresh window and sets `TrainReadySince`
+to then), `TrainRestartSeq` up by one, `TrainRestartBy` (the person's own name from the
+actor directory) and `TrainRestartAt`, and `TrainRestartHeard` emptied. Where the
+project has a head (`Dispatch.TrainHeadsAsync`, filtered to it) one `train_restarted`
+event is added to the head issue - payload `{ project, sequence }`, actor the person,
+`TrainsWhy.EventSentence` "restarted the train". With no head there is no event and the
+answer is still `200`.
+
+It merges nothing, approves nothing, moves no ticket and skips no check. What it does
+is make the board forget and tell the loops: every loop that holds a checkout of the
+project is told the restart (`restarts` on its beat) until it says it heard, by
+`POST /api/trains/{projectKey}/restart/heard` with the sequence it was told.
+
+`GET /api/trains` reads it back on `election.restart`, null before the first press: the
+`sequence`, `by` and `at`; `heard`, each `{ runner, at }`; `driverSilent`; and `next`,
+what the driver did after `at` - `kind` `act` for the project's stored act
+(`TrainActAt`) or `comment` for the driver's newest comment on the head
+(`driver.lastWords`), the later of the two, null where neither came after. A heard write
+ends the shared answer through `BoardVersion`; a comment does not, so `next` may be up to
+`Hatch:ReviewShareSeconds` old, as `lastWords` is. `driverSilent` is true when the driver
+is not in `heard` and `at` is twice `Hatch:RunnerGoneAfterSeconds` ago. `election.hearSeconds`
+is a third of `Hatch:RunnerGoneAfterSeconds` - how long a loop is given to hear it - and
+is never typed.
+
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of
 whether this one has passed anybody over.
@@ -13231,6 +13274,15 @@ Runners page draws them beside the repositories line, drawing nothing for a
 runner that has none. `hatch work`'s own one-off heartbeat carries none of
 this, and an older CLI never sends it at all, so either leaves a
 previously-reported row's tags in place rather than blanking them.
+
+**The reply carries the restarts it has not heard.** `restarts` on the beat's reply
+(`RunnerInstructionDto`, all three returns of the legacy heartbeat and the session one) and
+on `GET /runners/{name}` is a list of `{ project, sequence }`, built by
+`Runners.RestartsAsync`: each project whose `TrainRestartSeq` is above zero, whose
+`TrainRestartHeard` does not name this runner, and where the runner holds a checkout
+(the walk's `checkout` test, the rule the election uses). A runner with no live row is
+told nothing, and nothing at all is `null`. It reads no table of its own and moves no
+last-seen time. See [Restarting a train](#the-merge-train).
 
 **The reply names the board's build.** A runner on a different build than
 its board is told so on the beat itself: the reply carries a `boardBuild`

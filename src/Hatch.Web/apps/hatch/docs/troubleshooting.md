@@ -322,6 +322,22 @@ run](the-runner#when-it-will-not-run).
   minutes in every twenty is elected and then gone. Run the loop on a machine
   that stays awake, or stop it before the lid closes.
 
+## A train stands and nothing seems to move it
+
+- **Start it over.** An owner of the project, or an admin, signed in as a person,
+  can restart the train with `POST /api/trains/{key}/restart`. The board forgets
+  what it was watching on the head and which runners it had passed over, and tells
+  every loop that holds a checkout to forget what it was refusing. Nothing is
+  merged, approved or moved by it, and no check is skipped: the train looks at
+  the head again by the same rules.
+- **See who heard it.** `GET /api/trains` shows the restart under
+  `election.restart`: the loops that heard it, and `next`, the first thing the
+  driver did afterward. `driverSilent` turns true when the driver has not heard
+  it in twice the time a runner may go unheard from - the loop is not running
+  or is on a build older than the restart.
+- **A key cannot restart a train.** A `403` there is the rule working, not a
+  fault; ask an owner or an admin.
+
 ## A session asked whether it may commit unsigned
 
 - **The machine could not sign, and the session was not told what to do.** The
