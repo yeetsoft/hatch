@@ -23,6 +23,33 @@ describe('describe', () => {
     expect(describeEvent(event({ kind: 'claim_released', payload: { from: 'a', to: 'b' } }))).toBe('a → b');
   });
 
+  it('says a runner recused itself, with the reason whole', () => {
+    const reason = 'x'.repeat(150);
+    expect(
+      describeEvent(event({ actor: 'zim', kind: 'runner_omitted', payload: { runner: 'zim', reason, from: null } })),
+    ).toBe(`zim recused itself: ${reason}`);
+  });
+
+  it('says a recusal with no reason, and not as none to none', () => {
+    expect(describeEvent(event({ actor: 'zim', kind: 'runner_omitted', payload: { runner: 'zim', reason: null, from: null } }))).toBe(
+      'zim recused itself',
+    );
+  });
+
+  it('says an omission another key made, with and without a reason', () => {
+    expect(
+      describeEvent(event({ actor: 'Nathan', kind: 'runner_omitted', payload: { runner: 'zim', reason: 'no gpu', from: null } })),
+    ).toBe('zim omitted: no gpu');
+    expect(describeEvent(event({ actor: 'Nathan', kind: 'runner_omitted', payload: { runner: 'zim' } }))).toBe('zim omitted');
+  });
+
+  it('says a move ended a recusal, and a lift by hand as a lift', () => {
+    expect(describeEvent(event({ kind: 'runner_omission_lifted', payload: { runner: 'zim', moved: 'In Review' } }))).toBe(
+      "zim's recusal ended when the ticket moved to In Review",
+    );
+    expect(describeEvent(event({ kind: 'runner_omission_lifted', payload: { runner: 'zim' } }))).toBe("zim's omission lifted");
+  });
+
   it('marks a hop with express, after the ordinary from/to', () => {
     expect(
       describeEvent(
