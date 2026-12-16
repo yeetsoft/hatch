@@ -27,7 +27,6 @@ import { FlowVizControl } from '../components/FlowVizControl';
 import { GoToWorkControl, GoToWorkNote } from '../components/GoToWorkControl';
 import { GoToWorkStatus } from '../components/GoToWorkStatus';
 import { IssuePeek } from '../components/IssuePeek';
-import { NewIssueDialog } from '../components/NewIssueDialog';
 import { QueueButton, QueueControl } from '../components/QueueControl';
 import type { QueueHandle } from '../components/QueueControl';
 import { ContributionMoveDialog } from '../components/ContributionMoveDialog';
@@ -56,7 +55,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
-import { OPEN_QUEUE, cardsInScope, scopedPath, withoutOpenQueue } from '../lib/scope';
+import { OPEN_QUEUE, cardsInScope, withoutOpenQueue } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
 import type { FlowBoard } from '../lib/flowViz';
@@ -216,7 +215,6 @@ function BoardContent() {
      again every time somebody clicked a card. Null where it could not be read,
      which leaves the press unoffered and the state still drawn. */
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
-  const [filing, setFiling] = useState(false);
 
   /* Wraps the plain setter so a change to the project also writes (or drops)
      `?project=` - replaced rather than pushed, exactly as PlanPage's picker
@@ -740,7 +738,14 @@ function BoardContent() {
           visibleKeys,
           paused: dragUnderway,
           onTake,
-          onNewIssue: () => setFiling(true),
+          onFiled: async (created) => {
+            // A card filed under a type the board is hiding would vanish from the
+            // board it was filed on. `filter` is current: the dialog is modal.
+            changeFilter(revealType(filter, created.type));
+            // Reloaded before the dialog navigates, so Back returns to a board
+            // with the card drawn.
+            await reload();
+          },
           openQueue: () => queue.current?.open(),
           filters: { filter: shown, projects: offered, onChange: changeFilter },
         }
@@ -1023,28 +1028,6 @@ function BoardContent() {
           </DragOverlay>
         </DndContext>
       )}
-
-      <NewIssueDialog
-        open={filing}
-        projects={offered}
-        candidates={board.issues}
-        statuses={board.statuses}
-        defaultProjectKey={filter.project}
-        directory={directory}
-        onClose={() => setFiling(false)}
-        scopeKeys={scope.keys}
-        onCreated={async (created, press) => {
-          // A card filed under a type the board is hiding would vanish from the
-          // board it was filed on. `filter` is current: the dialog is modal.
-          changeFilter(revealType(filter, created.type));
-          // Reloaded before navigating, so Back returns to a board with the card drawn.
-          try {
-            await reload();
-          } finally {
-            if (press === 'open') navigate(scopedPath(`/issues/${created.key}`, scope.keys));
-          }
-        }}
-      />
 
       <IssuePeek
         card={peeked}

@@ -265,6 +265,7 @@ describe('BoardCard CardFace', () => {
     expect(between(face({ priority: 'low' }), '<div class="hatch-card-marks">')).toContain('↓');
     expect(between(face({ priority: 'paused' }), '<div class="hatch-card-marks">')).toContain('⏸');
     expect(between(face({ projectPriority: 'paused' }), '<div class="hatch-card-marks">')).toContain('⏸');
+    expect(between(face({ projectPriority: 'low' }), '<div class="hatch-card-marks">')).toContain('↓');
   });
 
   it('keeps the other marks beside a tile that draws its level', () => {
@@ -477,6 +478,58 @@ describe('BoardCard CardFace', () => {
     const inAPausedProject = card({ priority: 'normal', projectPriority: 'paused' });
     const html = renderToStaticMarkup(
       <CardPreview card={inAPausedProject} waiting={false} terminal={false} project={null} />,
+    );
+
+    expect(html).toContain('hatch-card-marks');
+  });
+
+  it('wears the low mark for its low project, with the project title, at normal priority', () => {
+    const inALowProject = card({ priority: 'normal', projectPriority: 'low' });
+    const html = renderToStaticMarkup(
+      <CardPreview card={inALowProject} waiting={false} terminal={false} project={project()} />,
+    );
+
+    const marks = between(html, '<div class="hatch-card-marks">');
+    expect(marks).toContain('hatch-card-expedited low');
+    expect(marks).toContain('↓');
+    expect(marks).toContain(
+      'title="Low - its project is low priority; its tickets wait while another project has work"',
+    );
+  });
+
+  it('keeps its own title for a low card in a low project', () => {
+    const html = renderToStaticMarkup(
+      <CardPreview
+        card={card({ priority: 'low', projectPriority: 'low' })}
+        waiting={false}
+        terminal={false}
+        project={project()}
+      />,
+    );
+
+    const marks = between(html, '<div class="hatch-card-marks">');
+    expect(marks).toContain('title="Low - reached after everything normal, and only while the session window is on pace"');
+    expect(marks).not.toContain('its project is low priority');
+  });
+
+  it('draws neither the low mark nor the project title for an expedited card in a low project', () => {
+    const html = renderToStaticMarkup(
+      <CardPreview
+        card={card({ priority: 'expedited', projectPriority: 'low' })}
+        waiting={false}
+        terminal={false}
+        project={project()}
+      />,
+    );
+
+    expect(html).not.toContain('↓');
+    expect(html).not.toContain('its project is low priority');
+  });
+
+  it('draws the marks row for a card with nothing set but a low project', () => {
+    const inALowProject = card({ priority: 'normal', projectPriority: 'low' });
+    const html = renderToStaticMarkup(
+      <CardPreview card={inALowProject} waiting={false} terminal={false} project={null} />,
     );
 
     expect(html).toContain('hatch-card-marks');
