@@ -82,18 +82,18 @@ public class TrainsTests
     }
 
     [Theory]
-    [InlineData(WorkKinds.Merge, MergeReasons.Ready, "driver:runner-1")]
-    [InlineData(WorkKinds.Update, MergeReasons.BehindTrunk, "driver:runner-1,forge:the forge")]
+    [InlineData(WorkKinds.Merge, MergeReasons.Ready, "driver:the next time runner-1 looks")]
+    [InlineData(WorkKinds.Update, MergeReasons.BehindTrunk, "driver:the next time runner-1 looks,forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.BuildRunning, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.ForgeCatchingUp, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.NoChecksYet, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.NoChecksRan, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.Unchecked, "runner:a runner")]
     [InlineData(WorkKinds.Pending, MergeReasons.BuildUnread, "runner:a runner")]
-    [InlineData(WorkKinds.Pushback, MergeReasons.Conflict, "driver:runner-1")]
+    [InlineData(WorkKinds.Pushback, MergeReasons.Conflict, "driver:the next time runner-1 looks")]
     public void MoversOf_TheHead_NamesWhoActsOnIt(string kind, string reason, string expected)
     {
-        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Head, "runner-1", false, null)));
+        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Head, "runner-1", false, null, null)));
     }
 
     [Theory]
@@ -105,31 +105,48 @@ public class TrainsTests
     [InlineData(WorkKinds.Hold, MergeReasons.PlaybookFile, "person:a person")]
     [InlineData(WorkKinds.Hold, MergeReasons.TrunkBuild, "ticket:AAA-9,forge:the forge")]
     [InlineData(WorkKinds.Hold, MergeReasons.TrunkFailing, "ticket:AAA-9,forge:the forge")]
-    [InlineData(WorkKinds.Pushback, MergeReasons.BuildFailed, "driver:runner-1")]
+    [InlineData(WorkKinds.Pushback, MergeReasons.BuildFailed, "driver:the next time runner-1 looks")]
     public void MoversOf_ARowBehindTheHead_NamesItsTurnThenWhatItWaitsOn(string kind, string reason, string expected)
     {
-        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Behind(), "runner-1", false, "AAA-9")));
+        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Behind(), "runner-1", false, "AAA-9", null)));
     }
 
     [Fact]
     public void MoversOf_WithNoDriver_TheHeadAndAPushbackSayNobody()
     {
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, null, false, null)));
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pending, MergeReasons.BuildRunning, Head, null, false, null)));
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pushback, MergeReasons.Conflict, Behind(), null, false, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, null, false, null, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pending, MergeReasons.BuildRunning, Head, null, false, null, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pushback, MergeReasons.Conflict, Behind(), null, false, null, null)));
     }
 
     [Fact]
     public void MoversOf_TheHeadOfAStandingTrain_SaysNobodyEvenWithADriver()
     {
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, "runner-1", true, null)));
-        Assert.Equal("turn:its turn behind AAA-1", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Behind(), "runner-1", true, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, "runner-1", true, null, null)));
+        Assert.Equal("turn:its turn behind AAA-1", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Behind(), "runner-1", true, null, null)));
     }
 
     [Fact]
     public void MoversOf_ATrunkHoldWithNoNamedFix_NamesOnlyTheForge()
     {
-        Assert.Equal("forge:the forge", Words(TrainsRead.MoversOf(WorkKinds.Hold, MergeReasons.TrunkBuild, Behind(), "runner-1", false, null)));
+        Assert.Equal("forge:the forge", Words(TrainsRead.MoversOf(WorkKinds.Hold, MergeReasons.TrunkBuild, Behind(), "runner-1", false, null, null)));
+    }
+
+    [Fact]
+    public void MoversOf_WithAKnownInterval_SaysHowOftenTheDriverLooks()
+    {
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds",
+            Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, "runner-1", false, null, 20)));
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds,forge:the forge",
+            Words(TrainsRead.MoversOf(WorkKinds.Update, MergeReasons.BehindTrunk, Head, "runner-1", false, null, 20)));
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds",
+            Words(TrainsRead.MoversOf(WorkKinds.Pushback, MergeReasons.Conflict, Behind(), "runner-1", false, null, 20)));
+        Assert.Equal(
+            "forge:the forge",
+            Words(TrainsRead.MoversOf(WorkKinds.Pending, MergeReasons.BuildRunning, Head, "runner-1", false, null, 20)));
     }
 
     [Fact]
@@ -444,7 +461,7 @@ public class TrainsTests
     {
         var movers = TrainsRead.ReviewMoversOf(
             new TrainsRead.ReviewFacts(null, false, null, new ReviewWork.Judgement(WorkKinds.Conflicts, "x", WaitsOnApprover: true, Reason: ReviewReasons.Clean)),
-            TrainStates.NeedsApproval, "runner-1", null);
+            TrainStates.NeedsApproval, "runner-1", null, null);
 
         var steps = TrainsWhy.ReviewStepsOf(TrainStates.NeedsApproval, movers, "runner-1", "AAA-1", null);
 
@@ -598,24 +615,33 @@ public class TrainsTests
         var allHeld = Train(plain, Row(plain, 1, WorkKinds.Hold, MergeReasons.Draft, new Dispatch.TrainSlot(1, false, null)));
         var passedOver = Train(project, Row(project, 1, WorkKinds.Merge, MergeReasons.Ready, Head));
 
-        Assert.Equal("runner-1 merges AAA-1, the head of AAA's train.", TrainsRead.NextOf(merge, TrainLamps.Moving, "runner-1", null));
-        Assert.Equal("runner-1 brings AAA-1, the head of AAA's train, current with its trunk.", TrainsRead.NextOf(update, TrainLamps.Moving, "runner-1", null));
+        Assert.Equal("runner-1 merges AAA-1, the head of AAA's train.", TrainsRead.NextOf(merge, TrainLamps.Moving, "runner-1", null, null));
+        Assert.Equal("runner-1 brings AAA-1, the head of AAA's train, current with its trunk.", TrainsRead.NextOf(update, TrainLamps.Moving, "runner-1", null, null));
         Assert.Equal(
             "AAA-1 heads AAA's train and waits - its build on abc is still running (driver runner-1, runner-2 next in line).",
-            TrainsRead.NextOf(waiting, TrainLamps.Waiting, "runner-1", "runner-2"));
+            TrainsRead.NextOf(waiting, TrainLamps.Waiting, "runner-1", "runner-2", null));
         Assert.Equal(
             "AAA-1 heads AAA's train and waits - its build on abc is still running (no driver).",
-            TrainsRead.NextOf(waiting, TrainLamps.Waiting, null, null));
+            TrainsRead.NextOf(waiting, TrainLamps.Waiting, null, null, null));
         Assert.Equal(
             "None of AAA's 1 approved ticket can merge yet: each is held, going back or riding a story.",
-            TrainsRead.NextOf(allHeld, TrainLamps.Waiting, "runner-1", null));
+            TrainsRead.NextOf(allHeld, TrainLamps.Waiting, "runner-1", null, null));
         Assert.Equal(
             "No live runner can drive AAA, so AAA-1 stands ready and waits for one.",
-            TrainsRead.NextOf(merge, TrainLamps.Standing, null, null));
+            TrainsRead.NextOf(merge, TrainLamps.Standing, null, null, null));
         Assert.Equal(
             "AAA-1 has stood ready on AAA's train; the board passed runner-1 over and waits on runner-2.",
-            TrainsRead.NextOf(passedOver, TrainLamps.Standing, "runner-2", null));
-        Assert.Equal("Nothing is approved on AAA, so there is nothing to merge.", TrainsRead.NextOf(Train(plain), TrainLamps.Empty, null, null));
+            TrainsRead.NextOf(passedOver, TrainLamps.Standing, "runner-2", null, null));
+        Assert.Equal(
+            "runner-1 merges AAA-1, the head of AAA's train, within 20 seconds.",
+            TrainsRead.NextOf(merge, TrainLamps.Moving, "runner-1", null, 20));
+        Assert.Equal(
+            "runner-1 brings AAA-1, the head of AAA's train, current with its trunk, within 20 seconds.",
+            TrainsRead.NextOf(update, TrainLamps.Moving, "runner-1", null, 20));
+        Assert.Equal(
+            "AAA-1 heads AAA's train and waits - its build on abc is still running (driver runner-1, runner-2 next in line).",
+            TrainsRead.NextOf(waiting, TrainLamps.Waiting, "runner-1", "runner-2", 20));
+        Assert.Equal("Nothing is approved on AAA, so there is nothing to merge.", TrainsRead.NextOf(Train(plain), TrainLamps.Empty, null, null, null));
     }
 
     [Fact]
@@ -623,7 +649,7 @@ public class TrainsTests
     {
         var project = Project(p => p.Landing = Landings.Trunk);
 
-        Assert.Equal("AAA lands on its trunk, so it has no merge train to wait in.", TrainsRead.NextOf(Train(project), TrainLamps.Empty, null, null));
+        Assert.Equal("AAA lands on its trunk, so it has no merge train to wait in.", TrainsRead.NextOf(Train(project), TrainLamps.Empty, null, null, null));
     }
 
     [Fact]
@@ -826,14 +852,14 @@ public class TrainsTests
             await Task.CompletedTask;
         });
 
-        public async Task LoopRunnerAsync(string name, DateTimeOffset? lastSeen = null)
+        public async Task LoopRunnerAsync(string name, DateTimeOffset? lastSeen = null, int? mergeInterval = null)
         {
             await WriteAsync(async db =>
             {
                 db.LegacyRunners.Add(new EfHatchRunner
                 {
                     Name = name, Kind = EfHatchRunner.LoopKind, FirstSeenAt = Now.AddDays(-1), LastSeenAt = lastSeen ?? Now,
-                    State = EfHatchRunner.Running, Standing = true,
+                    State = EfHatchRunner.Running, Standing = true, MergeIntervalSeconds = mergeInterval,
                 });
                 await Task.CompletedTask;
             });
@@ -1011,6 +1037,78 @@ public class TrainsTests
         Assert.NotNull(words);
         Assert.Equal(new string('x', 300) + ".", words.Text);
         Assert.Equal(Now.AddHours(-2), words.At);
+    }
+
+    [Fact]
+    public async Task TheDriversMergeInterval_ReadsInTheDriverTheNextSentenceAndTheMovers()
+    {
+        var rig = await NewAsync();
+        var runner = RunnerName();
+        await rig.LoopRunnerAsync(runner, mergeInterval: 20);
+        await rig.ProjectAsync("AAA");
+        var head = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        Assert.Equal(runner, train.Driver.Name);
+        Assert.Equal(20, train.Driver.MergeIntervalSeconds);
+        Assert.Equal(TrainLamps.Moving, train.Lamp);
+        Assert.EndsWith(", within 20 seconds.", train.Next);
+        Assert.Equal($"{runner} looks again every 20 seconds", train.Approved[0].Next[0].Words);
+    }
+
+    [Fact]
+    public async Task ADriverThatNeverSaidItsInterval_AnswersNullAndTheSentencesStayUnguessed()
+    {
+        var rig = await NewAsync();
+        var runner = RunnerName();
+        await rig.LoopRunnerAsync(runner);
+        await rig.ProjectAsync("AAA");
+        var head = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        Assert.Null(train.Driver.MergeIntervalSeconds);
+        Assert.Equal($"{runner} brings AAA-1, the head of AAA's train, current with its trunk.", train.Next);
+        Assert.Equal($"the next time {runner} looks", train.Approved[0].Next[0].Words);
+    }
+
+    [Fact]
+    public async Task AnIntervalOnlyALoopSessionSaid_IsReadFromTheNewestLiveOne_AndALegacyRowWins()
+    {
+        var rig = await NewAsync();
+        var sessionOnly = RunnerName();
+        var both = RunnerName();
+        var neither = RunnerName();
+        var ended = RunnerName();
+
+        foreach (var name in new[] { sessionOnly, both, neither, ended })
+        {
+            var key = (await rig.Keys.CreateApiKeyAsync(name, null, default))!.Key;
+            await rig.WriteAsync(async db =>
+            {
+                db.RunnerSessions.Add(new EfHatchRunnerSession
+                {
+                    ApiKeyId = key.Id, Kind = EfHatchRunner.LoopKind, State = EfHatchRunner.Running, StartedAt = Now.AddHours(-1),
+                    LastSeenAt = Now.AddMinutes(-1), EndedAt = name == ended ? Now : null,
+                    MergeIntervalSeconds = name == neither ? null : 20,
+                });
+                await Task.CompletedTask;
+            });
+        }
+
+        await rig.LoopRunnerAsync(both, mergeInterval: 5);
+
+        await using var db = rig.Open();
+        var read = await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [sessionOnly, both, neither, ended], default);
+
+        Assert.Equal(20, read[sessionOnly]);
+        Assert.Equal(5, read[both]);
+        Assert.False(read.ContainsKey(neither));
+        Assert.False(read.ContainsKey(ended));
+        Assert.Empty(await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [], default));
     }
 
     [Fact]
@@ -1245,10 +1343,10 @@ public class TrainsTests
         new(WorkKinds.Conflicts, "a sentence", Reason: reason, WaitsOnApprover: approver, DeadEnd: deadEnd);
 
     private static (string State, string Movers) Review(
-        TrainsRead.ReviewFacts facts, string? driver = "runner-1", string? fixKey = null)
+        TrainsRead.ReviewFacts facts, string? driver = "runner-1", string? fixKey = null, int? interval = null)
     {
         var state = TrainsRead.ReviewStateOf(facts);
-        return (state, Words(TrainsRead.ReviewMoversOf(facts, state, driver, fixKey)));
+        return (state, Words(TrainsRead.ReviewMoversOf(facts, state, driver, fixKey, interval)));
     }
 
     [Fact]
@@ -1260,7 +1358,7 @@ public class TrainsTests
     [Fact]
     public void AWrittenPullRequestNobodyOpened_IsWaiting_AndTheDriverOpensIt()
     {
-        Assert.Equal((TrainStates.PullRequestWaiting, "driver:runner-1"), Review(Facts(Folded(ReviewReasons.Unchecked), waitingPr: true)));
+        Assert.Equal((TrainStates.PullRequestWaiting, "driver:the next time runner-1 looks"), Review(Facts(Folded(ReviewReasons.Unchecked), waitingPr: true)));
         Assert.Equal((TrainStates.PullRequestWaiting, "nobody:nobody"), Review(Facts(Folded(), waitingPr: true), driver: null));
     }
 
@@ -1287,7 +1385,12 @@ public class TrainsTests
         var current = new ReviewWork.Judgement(WorkKinds.Conflicts, "bring it current", BringCurrent: true);
 
         Assert.Equal((TrainStates.BeingFixed, "runner:a runner"), Review(Facts(work)));
-        Assert.Equal((TrainStates.BeingFixed, "driver:runner-1"), Review(Facts(current)));
+        Assert.Equal((TrainStates.BeingFixed, "driver:the next time runner-1 looks"), Review(Facts(current)));
+        Assert.Equal(
+            (TrainStates.BeingFixed, "driver:runner-1 looks again every 20 seconds"), Review(Facts(current), interval: 20));
+        Assert.Equal(
+            (TrainStates.PullRequestWaiting, "driver:runner-1 looks again every 20 seconds"),
+            Review(Facts(Folded(ReviewReasons.Unchecked), waitingPr: true), interval: 20));
         Assert.Equal((TrainStates.BeingFixed, "nobody:nobody"), Review(Facts(current), driver: null));
     }
 
@@ -1328,17 +1431,25 @@ public class TrainsTests
     [Theory]
     [InlineData(WorkKinds.Pending, TrainStates.WaitingOnChecks, "forge:the forge")]
     [InlineData(WorkKinds.Hold, TrainStates.HeldTrunk, "ticket:AAA-9,forge:the forge")]
-    [InlineData(WorkKinds.Land, TrainStates.Boarding, "driver:runner-1")]
+    [InlineData(WorkKinds.Land, TrainStates.Boarding, "driver:the next time runner-1 looks")]
     public void ALandingRow_ReadsTheLandingJudge(string kind, string state, string movers)
     {
         Assert.Equal(state, TrainsRead.LandingStateOf(kind));
-        Assert.Equal(movers, Words(TrainsRead.LandingMoversOf(state, "runner-1", "AAA-9")));
+        Assert.Equal(movers, Words(TrainsRead.LandingMoversOf(state, "runner-1", "AAA-9", null)));
     }
 
     [Fact]
     public void ALandingRowWithNoDriver_IsMovedByNobody()
     {
-        Assert.Equal("nobody:nobody", Words(TrainsRead.LandingMoversOf(TrainStates.Boarding, null, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.LandingMoversOf(TrainStates.Boarding, null, null, null)));
+    }
+
+    [Fact]
+    public void ALandingRowWithAKnownInterval_SaysHowOftenTheDriverLooks()
+    {
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds",
+            Words(TrainsRead.LandingMoversOf(TrainStates.Boarding, "runner-1", null, 20)));
     }
 
     [Fact]
