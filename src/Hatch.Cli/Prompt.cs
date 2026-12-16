@@ -104,8 +104,11 @@ public static class Prompt
         // which says what state the tree is in and does not repeat this.
         if (isConflict) lines.AddRange(Conflict(Conflicts.Facts(work, conflict), trunk));
         if (isBuild) lines.AddRange(FailingBuilds(Builds.Facts(work, build)));
+        // A marked issue on the design row is designed on the ticket: the design
+        // is a Specification or an attachment, never a commit.
+        var designs = work.Playbook?.Designs == true;
         var deniesGitWrites = DeniesGitWrites(work.Playbook?.DeniedTools) || work.Kind == WorkKinds.Answer
-            || work.Changing is not null;
+            || work.Changing is not null || designs;
         var writesCode = WritesCode(work, deniesGitWrites);
         if (work.TrunkOutages?.Where(o => o.IsThisIssue).ToList() is { Count: > 0 } fixes) lines.AddRange(TrunkFix(fixes));
         // After the section for the ticket that fixes the trunk, which it does not
@@ -293,6 +296,7 @@ public static class Prompt
             staysPut: issue.Type == "ambition" && work.FromStatus.Id == work.ToStatus?.Id && work.Answering is null
                 && work.Changing is null,
             answering: work.Answering, changing: work.Changing, shaping: work.Shaping is not null,
+            designs: designs,
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
             briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
             titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true,
@@ -1257,7 +1261,7 @@ public static class Prompt
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
         bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
-        string? projectKey = null, bool writesCode = false) =>
+        string? projectKey = null, bool writesCode = false, bool designs = false) =>
     [
         "## Reaching Hatch",
         "",
@@ -1283,6 +1287,11 @@ public static class Prompt
         $"hatch ask {key} \"...\"         ask for a decision, and stop",
         $"hatch recuse {key} \"...\"      this runner cannot do this work - say why, and stop",
         "hatch install <id>[@version]   put a missing tool on this machine",
+        ..(designs ? new[]
+        {
+            $"hatch designed {key}          the design is on the ticket and no question is open - end with this",
+            $"hatch attachment add <file> --issue {key}   put a diagram or a longer document on the ticket",
+        } : Array.Empty<string>()),
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             $"hatch depends {key} <waited-on>   {key} cannot start until <waited-on> lands",
@@ -1314,7 +1323,7 @@ public static class Prompt
             "(200 characters at most).",
             "",
         }),
-        ..(isCheck || startsHere || answering is not null || changing is not null ? Array.Empty<string>() : new[]
+        ..(isCheck || startsHere || answering is not null || changing is not null || designs ? Array.Empty<string>() : new[]
         {
             "Claiming is the marker that you have started. The ticket moves once, at the end,",
             "to the column under \"Where this increment ends\".",
@@ -1339,7 +1348,7 @@ public static class Prompt
             "",
         }),
         ..HowItShouldRead,
-        ..(deniesGitWrites ? NoPullRequest(key)
+        ..(deniesGitWrites ? NoPullRequest(key, designs)
             : trunkLanding ? Landing(key, readmeAt)
             : sharedStory is null ? PullRequest(key, issueUrl, sharesPullRequest ? issueType ?? "story" : null, offersNoCode)
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
@@ -1380,6 +1389,7 @@ public static class Prompt
         "",
         ..(answering is not null ? AnsweringEnd(answering)
         : changing is not null ? ChangingEnd(key, changing)
+        : designs ? DesignEnd(key, to)
         : shaping ? ShapingEnd(key, to)
         : staysPut ? new[]
         {
@@ -1454,6 +1464,28 @@ public static class Prompt
         "",
         "Move nothing, cut no branch, and open no pull request. Only the operator moves work",
         "into a terminal column.",
+    ];
+
+    /// <summary>
+    /// How a design increment ends. The ticket stays in its column: the design
+    /// goes on the ticket, <c>hatch designed</c> says it is done, and the next
+    /// pass takes the issue's ordinary row. No move and no pull request.
+    /// </summary>
+    private static string[] DesignEnd(string key, string to) =>
+    [
+        $"{key} stays in \"{to}\" when you stop: this increment designs it, and does not move it.",
+        "",
+        "Put the design on the ticket - in the Specification, or as an attachment for",
+        "anything longer. Once it is there and no question about it is open, end with:",
+        "",
+        "```",
+        $"hatch designed {key}",
+        "```",
+        "",
+        $"If a decision is not yours to make, ask it with `hatch ask {key}` and stop without",
+        "running `hatch designed`: the board sends the ticket back to a design session",
+        "once the question is answered.",
+        "Only the operator moves work into a terminal column.",
     ];
 
     /// <summary>
@@ -1821,15 +1853,27 @@ public static class Prompt
     /// pull request section: there is nothing to push, so nothing to open one
     /// on, and the playbook above already says not to try.
     /// </summary>
-    private static string[] NoPullRequest(string key) =>
-    [
-        "## No pull request from this row",
-        "",
-        $"This row's playbook denies git writes, so there is nothing for {key} to push and nothing",
-        "to open a pull request on. Judge and file, the way the playbook above says: do not cut a",
-        $"branch, do not push, and do not run `hatch pr {key}`.",
-        "",
-    ];
+    private static string[] NoPullRequest(string key, bool designing = false) =>
+        designing
+            ?
+            [
+                "## No pull request from this row",
+                "",
+                $"This row designs {key}, so there is nothing for it to push and nothing to open a pull",
+                "request on. The design goes on the ticket, not in a commit: write it into the",
+                $"Specification, or put a longer document there with `hatch attachment add <file> --issue {key}`.",
+                $"Do not cut a branch, do not push, and do not run `hatch pr {key}`.",
+                "",
+            ]
+            :
+            [
+                "## No pull request from this row",
+                "",
+                $"This row's playbook denies git writes, so there is nothing for {key} to push and nothing",
+                "to open a pull request on. Judge and file, the way the playbook above says: do not cut a",
+                $"branch, do not push, and do not run `hatch pr {key}`.",
+                "",
+            ];
 
     /// <summary>
     /// What to write into a pull request, if this increment opens one. The link

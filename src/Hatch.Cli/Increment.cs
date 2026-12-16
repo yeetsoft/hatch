@@ -64,6 +64,13 @@ public sealed class IncrementReport
     /// <summary>Every epic the dispatch named has an outcome recorded for the change.</summary>
     public bool ChangeWorkedOut { get; set; }
 
+    /// <summary>
+    /// A design session recorded <c>hatch designed</c>: the board holds a design
+    /// time the issue did not have when the session began. It moves nothing, so
+    /// the column cannot say it worked - this does.
+    /// </summary>
+    public bool Designed { get; set; }
+
     /// <summary>The epics the dispatch named that still have no outcome for the change, once the session was over.</summary>
     public IReadOnlyList<string> ChangeMissing { get; set; } = [];
 
@@ -496,6 +503,7 @@ public sealed class IncrementReport
         : (NoWorkLog || ResultErrored) && Done.Length > 0 ? $"the session {Cause}, and it {Done}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : Judged.Count > 0 ? $"judged {Judged.Count} {(Judged.Count == 1 ? "capability" : "capabilities")}, "
             + (Filed.Count > 0 ? $"filed {Filed.Count} under it" : "carved nothing")
+        : Designed ? "designed it, and left it in its column"
         : ChangeWorkedOut ? $"change {ChangeId} worked out, outcomes recorded on {ChangeEpics} {(ChangeEpics == 1 ? "epic" : "epics")}"
         : Stalled && ChangeMissing.Count > 0
             ? $"change {ChangeId} still has no outcome for {string.Join(", ", ChangeMissing)}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
@@ -1005,6 +1013,7 @@ public sealed class Increment(
                     report.Ended = later?.FromStatus.Name ?? report.From;
                     report.EndedInReview = later?.InReview ?? false;
                     report.Filed = later?.Children.Select(c => c.Key).Except(work.Children.Select(c => c.Key)).ToList() ?? [];
+                    report.Designed = work.Issue.DesignDoneAt is null && later?.Issue.DesignDoneAt is not null;
 
                     if (verdictsBefore is not null && await ReadVerdictsAsync(board, report.Key, ct) is { } verdictsAfter)
                     {
@@ -1018,7 +1027,7 @@ public sealed class Increment(
                     // review, so "did not move" is what success looks like. The
                     // column is still read and still reported.
                     if (report.Ended != report.From) report.Moved = true;
-                    else if (conflict is null && build is null && work.Answering is null && work.Changing is null && report.Filed.Count == 0 && report.Judged.Count == 0) report.Stalled = true;
+                    else if (conflict is null && build is null && work.Answering is null && work.Changing is null && report.Filed.Count == 0 && report.Judged.Count == 0 && !report.Designed) report.Stalled = true;
                 }
                 catch (HatchException e)
                 {
@@ -1257,7 +1266,7 @@ public sealed class Increment(
                 bool cutShort = report.LostLease || report.UsageLimited || report.Unstarted || report.AuthFailed
                     || report.HardLimited || report.QuietStopped || report.RunTimeStopped;
                 if (report.Preempted) report.ReleaseOutcome = ClaimOutcomes.Preempted;
-                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut)) report.ReleaseOutcome = ClaimOutcomes.Worked;
+                else if (!report.Unservable && (report.Moved || report.Resolved || report.FixPushed || report.Filed.Count > 0 || (report.Judged.Count > 0 && !cutShort) || report.ChangeWorkedOut || report.Designed)) report.ReleaseOutcome = ClaimOutcomes.Worked;
                 // An answering session moves nothing and files nothing whether
                 // it answered or declined, and the board skips a question only
                 // once a worked row names it - so a normal end is worked, and
