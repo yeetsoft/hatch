@@ -3676,7 +3676,7 @@ public class IssueClaimTests
     /// <summary>One claim, a work-log row of the given kind (none for null tokens), and a release.</summary>
     private static async Task DropAsync(
         Harness h, string issue, string where = PauseWhere, long? tokens = 0, bool isError = true,
-        string outcome = ClaimOutcomes.Dropped)
+        string? outcome = ClaimOutcomes.Dropped)
     {
         var token = await h.TakeAsync(issue, where);
         if (tokens is { } spent) await WorkLogRowAsync(h, issue, spent, isError);
@@ -3782,31 +3782,92 @@ public class IssueClaimTests
         Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
     }
 
+    /// <summary>The pause trusts the work log over the runner's word (HA-3439): an outcome of any kind, or none, counts.</summary>
+    [SkippableTheory]
+    [InlineData(null)]
+    [InlineData(ClaimOutcomes.Worked)]
+    [InlineData(ClaimOutcomes.UsageLimited)]
+    [InlineData(ClaimOutcomes.Unstarted)]
+    [InlineData(ClaimOutcomes.Abandoned)]
+    [InlineData(ClaimOutcomes.Unservable)]
+    [InlineData(ClaimOutcomes.Recused)]
+    public async Task ThreeReleasesThatSpentNothing_PauseTheSession_WhateverOutcomeTheyCarry(string? outcome)
+    {
+        var (h, id) = await PausableAsync();
+        await using var _ = h;
+
+        for (var i = 0; i < 2; i++)
+        {
+            await DropAsync(h, await h.FileAsync(), outcome: outcome);
+            Assert.Equal(i + 1, (await h.SessionAsync(id)).PauseStreak);
+        }
+
+        var last = await h.FileAsync();
+        await DropAsync(h, last, outcome: outcome);
+
+        var session = await h.SessionAsync(id);
+        Assert.Equal(RunnerAgentDownKinds.BoardPaused, session.AgentDownKind);
+        Assert.Contains(last, session.AgentDownLine);
+        Assert.Equal(0, session.PauseStreak);
+
+        var next = await h.FileAsync();
+        var refusal = Conflict(await h.Claims.TakeClaim(next, new ClaimRequest(PauseWhere), default));
+        Assert.Contains("the board paused this runner", refusal);
+        Assert.Null((await h.RowAsync(next)).ClaimToken);
+    }
+
     [SkippableFact]
-    public async Task AWorkedRelease_LeavesTheCountAlone()
+    public async Task APreemptedRelease_LeavesTheCountAlone()
     {
         var (h, id) = await PausableAsync();
         await using var _ = h;
         await DropAsync(h, await h.FileAsync());
-        await DropAsync(h, await h.FileAsync(), tokens: 500, outcome: ClaimOutcomes.Worked);
-        await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.Worked);
+        for (var i = 0; i < 3; i++)
+            await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.Preempted);
+
+        var session = await h.SessionAsync(id);
+        Assert.Equal(1, session.PauseStreak);
+        Assert.Null(session.AgentDownUntil);
+    }
+
+    [SkippableTheory]
+    [InlineData(null)]
+    [InlineData(ClaimOutcomes.Worked)]
+    [InlineData(ClaimOutcomes.UsageLimited)]
+    public async Task AReleaseWhoseRowsSpentTokens_SetsTheCountToZero_WhateverOutcomeItCarries(string? outcome)
+    {
+        var (h, id) = await PausableAsync();
+        await using var _ = h;
+        await DropAsync(h, await h.FileAsync());
+        await DropAsync(h, await h.FileAsync(), outcome: outcome);
+        Assert.Equal(2, (await h.SessionAsync(id)).PauseStreak);
+
+        await DropAsync(h, await h.FileAsync(), tokens: 500, outcome: outcome);
+        Assert.Equal(0, (await h.SessionAsync(id)).PauseStreak);
+    }
+
+    [SkippableFact]
+    public async Task ANoOutcomeReleaseWithNoWorkLogRow_LeavesTheCountAlone()
+    {
+        var (h, id) = await PausableAsync();
+        await using var _ = h;
+        await DropAsync(h, await h.FileAsync(), outcome: null);
+        await DropAsync(h, await h.FileAsync(), tokens: null, outcome: null);
         Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
     }
 
     [SkippableFact]
-    public async Task AUsageLimitedRelease_LeavesTheCountAlone()
+    public async Task ANoOutcomeReleaseThatSpentNothing_CountsForThePauseButNotForTheLetGoCount()
     {
         var (h, id) = await PausableAsync();
-        await using var _ = h;
-        await DropAsync(h, await h.FileAsync());
-        await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.UsageLimited);
-        Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
+        await using var _h = h;
+        var issue = await h.FileAsync();
+        await DropAsync(h, issue, outcome: null);
 
-        await DropAsync(h, await h.FileAsync());
-        await DropAsync(h, await h.FileAsync(), tokens: 0, outcome: ClaimOutcomes.UsageLimited);
-        var session = await h.SessionAsync(id);
-        Assert.Equal(2, session.PauseStreak);
-        Assert.Null(session.AgentDownUntil);
+        Assert.Equal(1, (await h.SessionAsync(id)).PauseStreak);
+        Assert.False(
+            (await ReleasePayloadAsync(h, issue)).TryGetProperty("spentNothing", out _));
+        Assert.Equal(0, await LetGoCountAsync(h, issue));
     }
 
     [SkippableFact]
