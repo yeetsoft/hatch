@@ -389,6 +389,7 @@ public class RepeatClaimsCheckTests
         var streak = RepeatClaimsCheck.Streak.Read(oldestFirst.Reverse())!;
 
         Assert.Equal("here:/one", streak.Runner);
+        Assert.Equal("k at here:/one", streak.Holder);
         Assert.Equal(2, streak.Claims);
         Assert.Equal(Now.AddMinutes(3), streak.OldestAt);
         Assert.Equal(Now.AddMinutes(5), streak.NewestAt);

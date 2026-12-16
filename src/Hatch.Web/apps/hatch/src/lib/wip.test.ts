@@ -63,6 +63,8 @@ const wipSlice = (over: Partial<WipSlice> = {}): WipSlice => ({
   limit: 5,
   load: 3,
   claimedInbound: 0,
+  parked: 0,
+  parkedIssues: [],
   ...over,
 });
 
