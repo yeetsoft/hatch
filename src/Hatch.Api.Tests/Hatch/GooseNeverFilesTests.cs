@@ -41,7 +41,7 @@ public class GooseNeverFilesTests
         Assert.Equal(before.Issues, after.Issues);
 
         // Every finding the sweeps opened or held, of every check, still has no bug.
-        Assert.Equal(8, after.Checks.Count);
+        Assert.Equal(9, after.Checks.Count);
         Assert.All(after.Bugs.Values, bug => Assert.Null(bug));
 
         // The sweeps really did read and refresh them: no check threw, and the
