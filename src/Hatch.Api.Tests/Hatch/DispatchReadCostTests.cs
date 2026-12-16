@@ -99,11 +99,12 @@ public class DispatchReadCostTests
         // keeping it, and the row picked here is one no peer can take - every peer
         // is asked, from the one load the asker's own scan already read, so asking
         // more of them costs nothing further. One statement more since HA-3274:
-        // the project's active known failures, which the work item carries.
-        [(Next, 100, 1)] = 69,
-        [(Next, 100, 4)] = 69,
-        [(Next, 1000, 1)] = 69,
-        [(Next, 1000, 4)] = 69,
+        // the project's active known failures, which the work item carries. One statement more
+        // since HA-3321: the trunks each returned issue is fixing, read once for the batch.
+        [(Next, 100, 1)] = 70,
+        [(Next, 100, 4)] = 70,
+        [(Next, 1000, 1)] = 70,
+        [(Next, 1000, 4)] = 70,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
@@ -112,18 +113,19 @@ public class DispatchReadCostTests
         // more than before HA-2797: the load now carries every runner's own
         // config too, the same one RunnerConfigs read Runner.JoinAsync always
         // made, so a name any fold asks about - the queue's own deadlock
-        // marking included - answers from memory rather than a query.
-        [(Queue, 100, 1)] = 39,
-        [(Queue, 100, 4)] = 39,
-        [(Queue, 1000, 1)] = 39,
-        [(Queue, 1000, 4)] = 39,
+        // marking included - answers from memory rather than a query. One statement more
+        // since HA-3321: the trunks each row is fixing, read once for the batch.
+        [(Queue, 100, 1)] = 40,
+        [(Queue, 100, 4)] = 40,
+        [(Queue, 1000, 1)] = 40,
+        [(Queue, 1000, 4)] = 40,
 
-        // queue?takers=true: the queue (39), and every live runner's own fold
+        // queue?takers=true: the queue (40), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet.
-        [(Takers, 100, 1)] = 41,
-        [(Takers, 100, 4)] = 41,
-        [(Takers, 1000, 1)] = 41,
-        [(Takers, 1000, 4)] = 41,
+        [(Takers, 100, 1)] = 42,
+        [(Takers, 100, 4)] = 42,
+        [(Takers, 1000, 1)] = 42,
+        [(Takers, 1000, 4)] = 42,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting

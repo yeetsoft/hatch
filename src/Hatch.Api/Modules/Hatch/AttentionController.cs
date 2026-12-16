@@ -64,7 +64,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // use: a check that has failed counts while the rest are still running.
         var failingTrunks = await db.TrunkBuilds.AsNoTracking()
             .Where(TrunkBuildFailing.Where)
-            .Include(t => t.BugIssue).ThenInclude(i => i!.Project)
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
             .ToListAsync(ct);
 
