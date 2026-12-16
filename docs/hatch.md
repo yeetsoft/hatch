@@ -13864,7 +13864,7 @@ the plan reads — and is read on demand.
 
 `hatch` is the calls a working session actually makes — `board`, `next`,
 `queue`, `show`, `start`, `move`, `comment`, `pr`, `landed`, `depends`,
-`one-pr`, `ask`, `questions`, `answer`, `config`, `work`, `go-to-work`,
+`one-pr`, `trunk`, `ask`, `questions`, `answer`, `config`, `work`, `go-to-work`,
 `do-my-work`, and `api` for everything else. It finds a column by name rather than by id — on the
 letters and digits alone, so `todo` at a terminal reaches the column the board
 calls `To Do` — and folds off cards whose ready date has not arrived, exactly

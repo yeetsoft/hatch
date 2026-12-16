@@ -225,6 +225,32 @@ the session also runs on the project's trunk-bug model and effort, unless the
 ticket has its own; once the trunk passes the section goes and the playbook's
 values come back.
 
+### The trunk is failing
+
+On a dispatch that writes code, where a trunk of the project's repositories
+fails and the ticket is not the one fixing it. One bullet for each such trunk:
+the trunk and its repository, the sha it fails at, the checks, and `fixed by
+<KEY>` or `nobody is fixing it`. The checks are those failing at the sha joined
+with every one that has failed since the outage began, sorted and without
+repeats - the same set review compares a branch's failing checks against. Every
+name is folded to one line.
+
+Where a trunk names a fixing issue, the section says, for that trunk's checks
+alone: do not fix that failure on this branch; a check that fails for the trunk's
+reason is a check that cannot run here, so do your own work, push, open the pull
+request and move the ticket as the playbook says; say in the ticket comment which
+check was left red and which issue is fixing it; the board holds the ticket in
+review until the trunk passes; a failure of any other check is the session's own.
+It overrides *green before pushed* for those checks alone. Where nobody is fixing
+a trunk, the section says so, and the playbook's rule stands. A review item sent
+to fix a check the trunk passes gets the same section.
+
+A check's prompt, one denied git writes, and a shaping session get neither this
+section nor the standing line under *Reaching Hatch*. A ticket that fixes a trunk
+has *This ticket fixes the trunk* for that trunk instead. It is built from
+`trunkOutages`, comes after *This ticket fixes the trunk* and before *Reaching
+Hatch*, and is absent where no trunk is failing.
+
 ### The conflict
 
 On a conflict dispatch, where the ticket's pull request no longer merges with
@@ -414,7 +440,7 @@ section. It follows *Said to you since the last session* and comes before
 ### Reaching Hatch
 
 Always. The `hatch` commands a session makes, to be run from the repository
-root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `install`, `depends`, `dangerous`, `known-failure`, and `api` for
+root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `install`, `depends`, `dangerous`, `known-failure`, `trunk`, and `api` for
 everything else. The key is already in the environment, and the brief above is already
 current, so there is no `show`: the prompt says `hatch show` would only print it
 again. Where the brief is the Specification that sentence is left off, because
@@ -430,6 +456,12 @@ again. Where the brief is the Specification that sentence is left off, because
 - Beside the paragraph on filing through `api`, a sentence says that work which
   cannot start until another issue lands is declared with `hatch depends`, one
   call per edge, because filing issues in order does not order them.
+- On an increment that writes code, a `hatch trunk` line follows the `known-failure` one: the
+  trunk's builds, and who is fixing a failure. A paragraph after the block says to run it
+  before fixing a failure the session's change did not cause; where it names an issue, to
+  leave the failure to that issue; and where the trunk's build is still running, to ask
+  again in a few minutes before starting a fix. A check's prompt, one denied git writes and
+  a shaping session carry neither. The line names the project key where it is known.
 - On a check's prompt, the `hatch dangerous`, `hatch known-failure` and `hatch depends` lines and the
   sentences on them are absent: a check records a verdict and does not flag or
   file work.

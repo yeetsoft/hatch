@@ -7123,6 +7123,7 @@ public record TrunkBuildRequest(
 /// Every check name that has failed since the trunk began failing, sorted. Null
 /// while the trunk is not in an outage.
 /// </param>
+/// <param name="FailingSince">When the trunk began failing, or null while it is not in an outage or where that was not kept.</param>
 public record TrunkBuildDto(
     long Id,
     string Remote,
@@ -7139,7 +7140,8 @@ public record TrunkBuildDto(
     string? ProjectKey = null,
     int RerunCount = 0,
     string? FixIssueKey = null,
-    IReadOnlyList<string>? OutageChecks = null);
+    IReadOnlyList<string>? OutageChecks = null,
+    DateTimeOffset? FailingSince = null);
 
 /// <summary>One trunk an issue is fixing, as an issue's read carries it.</summary>
 /// <param name="Canonical">The repository, in its canonical form.</param>
@@ -7163,6 +7165,11 @@ public record TrunkFixDto(
 /// <param name="Since">When the trunk began failing, or null where that was not kept.</param>
 /// <param name="FixIssueKey">The issue fixing it, or null when none is named.</param>
 /// <param name="IsThisIssue">Whether the issue the work item is for is the one fixing it.</param>
+/// <param name="OutageChecks">
+/// Every check name that has failed since the trunk began failing, sorted - a
+/// longer list than <paramref name="Failing"/> where checks have passed and
+/// failed again at later shas. Null from a board that does not send it.
+/// </param>
 public record WorkTrunkOutageDto(
     string Remote,
     string Canonical,
@@ -7171,7 +7178,8 @@ public record WorkTrunkOutageDto(
     IReadOnlyList<FailingCheckDto> Failing,
     DateTimeOffset? Since,
     string? FixIssueKey,
-    bool IsThisIssue);
+    bool IsThisIssue,
+    IReadOnlyList<string>? OutageChecks = null);
 
 /// <summary>
 /// The optional body of <c>POST .../trunk-builds/{id}/bug</c>. All four

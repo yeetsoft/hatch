@@ -503,6 +503,22 @@ public class TrunkBuildControllerTests
         Assert.Equal(bug.Key, only.FixIssueKey);
     }
 
+    [Fact]
+    public async Task GetTrunkBuilds_CarriesWhenTheTrunkBeganFailing_AndNullWhereNoneWasKept()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        await h.PutAsync(Passed() with { Trunk = "release" });
+        var failing = await h.Db.TrunkBuilds.SingleAsync(t => t.Trunk == "main");
+        failing.FailingSince = Now.AddHours(-2);
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Build.GetTrunkBuilds(default));
+
+        Assert.Equal(Now.AddHours(-2), rows.Single(r => r.Trunk == "main").FailingSince);
+        Assert.Null(rows.Single(r => r.Trunk == "release").FailingSince);
+    }
+
     // ---- The project key ----
 
     [Fact]
