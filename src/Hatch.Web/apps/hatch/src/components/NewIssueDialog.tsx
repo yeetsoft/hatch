@@ -318,6 +318,7 @@ export function NewIssueDialog({
   const band = project ? (
     <ProjectChooser
       legend="Project"
+      markSize="md"
       projects={projects}
       value={chosen}
       onChange={(id) => {
@@ -341,7 +342,7 @@ export function NewIssueDialog({
         disabled={projects.length === 0}
         projectId={chosen}
       >
-        <div className="hatch-form" ref={panelRef}>
+        <div className="hatch-form hatch-newissue-form" ref={panelRef}>
           {projects.length === 0 ? (
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
@@ -351,6 +352,7 @@ export function NewIssueDialog({
                   issueKey=""
                   type={type}
                   busy={saving}
+                  size="lg"
                   onChange={(next) => {
                     setType(next);
                     setOnePr('inherit');
@@ -367,7 +369,6 @@ export function NewIssueDialog({
                   titleLevel={titleLevel}
                   directory={directory}
                   busy={saving}
-                  size="sm"
                   label="Set the new issue's title level"
                   onChange={setTitleLevel}
                 />
@@ -384,6 +385,7 @@ export function NewIssueDialog({
                     priorityFrom={null}
                     directory={directory}
                     busy={saving}
+                    size="lg"
                     onChange={setPriority}
                   />
                 </Field>
@@ -397,6 +399,7 @@ export function NewIssueDialog({
                     directory={directory}
                     canApprove={canApprove}
                     busy={saving}
+                    size="lg"
                     onChange={setPreApproval}
                   />
                 </Field>

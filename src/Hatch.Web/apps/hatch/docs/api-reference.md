@@ -2533,8 +2533,10 @@ The `WorkDto` also carries `knownFailures`: the issue's project's active
 it is read on a hop too. `GET /work/queue` does not carry it.
 The `WorkDto` also carries `trunkOutages`: every failing trunk among the issue's
 project's repositories, as `WorkTrunkOutageDto` - `remote`, `canonical`, `trunk`,
-`sha`, `failing` (each check's `name` and `url`), `since`, `fixIssueKey` and
-`isThisIssue`, true where this issue is the one named as the fix. It is null, not
+`sha`, `failing` (each check's `name` and `url`), `since`, `fixIssueKey`,
+`isThisIssue`, true where this issue is the one named as the fix, and
+`outageChecks`: every check name failed since the trunk began failing, sorted,
+and null from a trunk with none kept. It is null, not
 an empty list, where no trunk is failing, and it is read on a hop too. Where
 `isThisIssue` is true the playbook's `model` and `effort` are the issue's own
 overrides, else the project's trunk-bug settings. `GET /work/queue` does not carry
@@ -2727,7 +2729,7 @@ turned auto-filing on.
 
 The bug's text, which names the repository, the sha and the failing checks, is the board's own: it is stored as the bug's Specification, names no writer, and leaves the description empty.
 
-**The issue fixing a trunk.** A trunk build names the issue fixing it - the bug this route files - and `GET /trunk-builds` reads it as `fixIssueKey`; `bugIssueKey` answers the same key, for a runner built before the rename. It also reads `outageChecks`: every check name failed since the trunk began failing, sorted, and null while it is not failing. A `passed` verdict lets the issue go and clears the checks, keeping them with the sha that passed and when as the outage that ended - what a branch that failed only as the trunk did is judged against, until the next outage's pass replaces it; so does the issue moving to a deferred column, and so does a `failed` verdict for a sha first heard after the issue reached a terminal column. A `pending` verdict never does, so a merged fix stays named while the sha after it is still building. Each change writes a `trunk_fix_changed` event on the issue named and on the issue let go, as `Hatch` where a verdict let it go. The issue itself reads `trunkFix` (null where no trunk build names it, else `[{ canonical, trunk, sha, since, checks }]`) on `GET /issues/{key}` and on its card.
+**The issue fixing a trunk.** A trunk build names the issue fixing it - the bug this route files - and `GET /trunk-builds` reads it as `fixIssueKey`; `bugIssueKey` answers the same key, for a runner built before the rename. It also reads `outageChecks`: every check name failed since the trunk began failing, sorted, and null while it is not failing, and `failingSince`: when the trunk began failing, null while it is not. A `passed` verdict lets the issue go and clears the checks, keeping them with the sha that passed and when as the outage that ended - what a branch that failed only as the trunk did is judged against, until the next outage's pass replaces it; so does the issue moving to a deferred column, and so does a `failed` verdict for a sha first heard after the issue reached a terminal column. A `pending` verdict never does, so a merged fix stays named while the sha after it is still building. Each change writes a `trunk_fix_changed` event on the issue named and on the issue let go, as `Hatch` where a verdict let it go. The issue itself reads `trunkFix` (null where no trunk build names it, else `[{ canonical, trunk, sha, since, checks }]`) on `GET /issues/{key}` and on its card.
 
 **Refusals worth naming.** `verdicts` 400s a verdict that is not `pass`/
 `fail`, and refuses where the issue holds no live check-playbook claim.

@@ -2231,7 +2231,8 @@ public class WorkController(
             return new WorkTrunkOutageDto(
                 row.Remote, row.Canonical, row.Trunk, row.Sha,
                 EfHatchBuildCheck.ReadFailing(row.Failing),
-                row.FailingSince, fixKey, fixKey == issueKey);
+                row.FailingSince, fixKey, fixKey == issueKey,
+                row.OutageChecks is null ? null : EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks));
         }).ToList();
     }
 

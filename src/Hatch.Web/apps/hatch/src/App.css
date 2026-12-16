@@ -5589,7 +5589,8 @@ button.hatch-chip {
   background: var(--card);
   color: var(--ink);
   border: 2px solid var(--line);
-  padding: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2-5) var(--sp-4);
+  font-size: var(--t-body);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile:has(input:checked) {
@@ -11400,6 +11401,23 @@ input.hatch-inline-title-input {
   height: 100%;
 }
 
+/* The New issue dialog's, drawn the size of `.hatch-priority-pill-lg` beside the
+   issue page's status pill. */
+.hatch-type-pill-lg {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--t-section);
+}
+
+.hatch-type-pill-lg .hatch-type-pill-glyph {
+  width: 16px;
+  height: 16px;
+}
+
+.hatch-type-pill-lg .hatch-type-pill-caret {
+  width: 16px;
+  height: 16px;
+}
+
 /* The band under the pill: the priority band's wash and leading edge, in the
    current type's colour. */
 .hatch-type-pill-band {
@@ -12459,18 +12477,6 @@ input.hatch-inline-title-input {
 .hatch-titlelevel-pill-lg .hatch-titlelevel-pill-caret {
   width: 16px;
   height: 16px;
-}
-
-/* The New issue dialog's, beside the title box - smaller than the base pill,
-   the same way .hatch-status-pill-sm shrinks the status pill. */
-.hatch-titlelevel-pill-sm {
-  padding: 2px var(--sp-2);
-  font-size: var(--t-label);
-}
-
-.hatch-titlelevel-pill-sm .hatch-titlelevel-pill-caret {
-  width: 10px;
-  height: 10px;
 }
 
 /* What a reader who may not press it sees instead: the level as a word. */
@@ -15972,6 +15978,57 @@ button.hatch-option.chosen {
 .hatch-one-pr-said.on {
   color: var(--success-ink);
   font-weight: 600;
+}
+
+/* The New issue dialog draws its controls one step larger than the places they
+   share with (the issue page, the peek, the board, the bulk page). Every rule is
+   written under `.hatch-newissue-form`: two classes beat each control's own
+   rule and the coarse-pointer rule on `.hatch-status-step`, and reach nothing
+   outside the dialog. The Parent popup is not portalled, so it is inside. */
+.hatch-newissue-form .hatch-status-step,
+.hatch-newissue-form .hatch-humanwork-step,
+.hatch-newissue-form .hatch-one-pr-step,
+.hatch-newissue-form .hatch-priority-step,
+.hatch-newissue-form .hatch-preapproval-step,
+.hatch-newissue-form .hatch-type-pill-step {
+  font-size: var(--t-section);
+  padding: var(--sp-2) var(--sp-4);
+}
+
+/* A card of a word and what it allows: the text size only, as it keeps its own
+   shape and its own width. */
+.hatch-newissue-form .hatch-titlelevel-step {
+  font-size: var(--t-section);
+}
+
+/* Inline-flex and no wrap elsewhere; here the larger steps wrap. */
+.hatch-newissue-form .hatch-one-pr-steps {
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.hatch-newissue-form .hatch-issue-picker-button {
+  padding: var(--sp-2-5) var(--sp-4);
+  font-size: var(--t-section);
+}
+
+.hatch-newissue-form .hatch-issue-picker-row {
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--t-section);
+}
+
+/* Layout follows width, touch follows pointer: every step stays at the 44px
+   floor the status bar's own steps already reach. */
+@media (pointer: coarse) {
+  .hatch-newissue-form .hatch-status-step,
+  .hatch-newissue-form .hatch-humanwork-step,
+  .hatch-newissue-form .hatch-one-pr-step,
+  .hatch-newissue-form .hatch-priority-step,
+  .hatch-newissue-form .hatch-preapproval-step,
+  .hatch-newissue-form .hatch-type-pill-step,
+  .hatch-newissue-form .hatch-titlelevel-step {
+    min-height: 44px;
+  }
 }
 
 /* ---- Design gallery ---- */
