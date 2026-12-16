@@ -6663,7 +6663,10 @@ public static class ProjectPriorities
     /// <summary>The project's work comes first.</summary>
     public const string Expedited = "expedited";
 
-    public static readonly IReadOnlyList<string> All = [Paused, Normal, Expedited];
+    /// <summary>The project's work is picked up only when no other project has work a runner can take.</summary>
+    public const string Low = "low";
+
+    public static readonly IReadOnlyList<string> All = [Paused, Low, Normal, Expedited];
 }
 
 /// <summary>What a project is (<see cref="EfHatchProject.Kind"/>).</summary>

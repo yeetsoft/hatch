@@ -354,10 +354,12 @@ a faded card. Red on a card means a bug and nothing else, so emergency is
 amber, not red. Hovering the tile gives the type, then what its priority and
 pre-approval say, in words.
 
-A project has a level too: paused, normal or expedited. An expedited project's
+A project has a level too: paused, low, normal or expedited. An expedited project's
 clear work is picked up before any other project's, whatever level its tickets
 sit at, though an emergency ticket in any project still goes first; the other
-projects' clear tickets read as parked, naming it. A paused project is set
+projects' clear tickets read as parked, naming it. A low project's work goes
+last: it is picked up only when no other project has clear work, and its
+tickets read as parked until then. A paused project is set
 aside whole: nothing in it is picked up, an emergency ticket included, and its
 tickets read "project AER is paused". A runner that cannot work the expedited
 project is handed the next project's work instead.
