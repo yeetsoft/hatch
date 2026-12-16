@@ -5540,29 +5540,44 @@ button.hatch-chip {
   outline-offset: 2px;
 }
 
-/* Inside a dialog's header band (Modal's `band`). The band's own ground is the
-   project's colour - the same --mark-color the checked tile fills with - so the
-   checked tile would vanish into it. Here the tiles are drawn on the band
-   instead: outlined in the band's ink, the checked one lifted onto the card. */
-.hatch-modal__band .hatch-project-chooser__legend,
-.hatch-modal__band .hatch-field__label {
+/* Inside the strip under a dialog's title bar (Modal's `band`). The strip's own
+   ground is the project's colour, so a tile cannot borrow it: each tile is drawn
+   on the card's ground in the card's ink, with a thicker border, whichever
+   project is chosen. Each tile's own colour is the mark inside it, painted from
+   the --mark-color the tile carries. The chosen tile differs by more than
+   colour: a heavier border and ring in the ink, a bold name, and a tick. */
+.hatch-modal__band .hatch-project-chooser__legend {
   color: inherit;
+  margin-bottom: var(--sp-2);
+}
+
+.hatch-modal__band .hatch-project-chooser__tiles {
+  gap: var(--sp-3);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile {
-  background: transparent;
-  color: inherit;
-  border-color: currentColor;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile:has(input:checked) {
   background: var(--card);
   color: var(--ink);
-  border-color: var(--card);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+  font-weight: 700;
+}
+
+.hatch-modal__band .hatch-project-chooser__tile:has(input:checked)::after {
+  content: '\2713';
+  margin-left: var(--sp-1);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile:has(input:focus-visible) {
-  outline-color: currentColor;
+  outline: 2px solid var(--band-ink);
+  outline-offset: 4px;
 }
 
 /* File it in the project's own colour. A project with no colour sets neither

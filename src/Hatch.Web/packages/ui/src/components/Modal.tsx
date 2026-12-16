@@ -27,9 +27,9 @@ export interface ModalProps {
   /** `console` paints the panel on `--console` with `--on-console` ink, for a dialog whose content is drawn for
       that ground. Left off, the card it has always been. */
   tone?: ModalTone;
-  /** A header band drawn under the title inside the head's own ground, bleeding to the panel's edges. Given one,
-      the head and the band are wrapped together and `bandStyle` paints the wrapper (a caller sets `--mark-color`
-      and `--mark-ink` on it). Left off, the head is the plain one it has always been. */
+  /** A coloured strip drawn under the title bar, bleeding to the panel's edges. The title bar stays plain on the
+      panel's own ground; `bandStyle` paints the strip (a caller sets `--mark-color` and `--mark-ink` on it).
+      Left off, the head is the only thing above the body, as it has always been. */
   band?: ReactNode;
   bandStyle?: CSSProperties;
 }
@@ -205,14 +205,12 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
         tabIndex={-1}
         className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}`}
       >
+        {head}
         {band ? (
           <div className="hatch-modal__band" style={bandStyle}>
-            {head}
-            <div className="hatch-modal__band-body">{band}</div>
+            {band}
           </div>
-        ) : (
-          head
-        )}
+        ) : null}
         {framed ? (
           <>
             <div className="hatch-modal__body">{children}</div>
