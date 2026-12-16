@@ -35,8 +35,11 @@ public sealed record ScanCaller
     /// <summary>The goose's sweep, on its own timer.</summary>
     public static readonly ScanCaller Goose = new("goose");
 
+    /// <summary><c>GET /api/trains</c>: one board-wide scan for the sentences of the tickets in review.</summary>
+    public static readonly ScanCaller Trains = new("trains");
+
     /// <summary>Every caller a scan may name outside tests, for the docs check to read.</summary>
-    public static IReadOnlyList<ScanCaller> All { get; } = [Next, Queue, Attention, ClaimHeartbeat, Goose];
+    public static IReadOnlyList<ScanCaller> All { get; } = [Next, Queue, Attention, ClaimHeartbeat, Goose, Trains];
 
     public override string ToString() => Name;
 }

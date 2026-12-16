@@ -45,7 +45,7 @@ public class SearchHqlTests(ITestOutputHelper output)
           const reading = document.querySelector('.hatch-search-reading');
           const error = document.querySelector('.hatch-page .text-danger');
           return {
-            titles: [...document.querySelectorAll('tbody tr td:nth-child(3)')].map((e) => e.textContent).sort(),
+            titles: [...document.querySelectorAll('tbody tr td:nth-child(4)')].map((e) => e.textContent).sort(),
             reading: reading ? reading.textContent : null,
             pressed,
             error: error ? error.textContent : null,
