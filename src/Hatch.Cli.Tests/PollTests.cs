@@ -1241,14 +1241,12 @@ public sealed class PollTests
         Assert.Equal(1, rig.Count("heads"));
     }
 
-    [Theory]
-    [InlineData(BuildVerdicts.Passed)]
-    [InlineData(BuildVerdicts.Failed)]
-    public async Task A_concluded_trunk_build_is_asked_about_once_however_many_intervals_pass(string verdict)
+    [Fact]
+    public async Task A_passed_trunk_build_is_asked_about_once_however_many_intervals_pass()
     {
         using var rig = NoStoredTrunk();
-        rig.H.Forge.Answer = verdict == BuildVerdicts.Failed ? Failed() : Read(verdict);
-        rig.KeepsTrunk(Fixtures.TrunkBuild(verdict, failing: verdict == BuildVerdicts.Failed ? ["api"] : []));
+        rig.H.Forge.Answer = Read(BuildVerdicts.Passed);
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Passed));
 
         await rig.RunAsync();
         await rig.Later().RunAsync();
@@ -1256,6 +1254,89 @@ public sealed class PollTests
 
         Assert.Single(rig.H.Forge.Reads);
         Assert.Single(rig.H.Wire.To("PUT", TrunkBuilds));
+    }
+
+    [Fact]
+    public async Task A_failed_trunk_build_is_asked_about_again_five_minutes_later_and_not_before()
+    {
+        using var rig = NoStoredTrunk();
+        rig.H.Forge.Answer = Failed("api");
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Failed, failing: ["api"]));
+
+        await rig.RunAsync();
+        await rig.Later((int)Poll.FailedTrunkInterval.TotalSeconds - Interval).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        await rig.Later(Interval).RunAsync();
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+
+        // The interval counts from the last read, not from the first.
+        await rig.Later(Interval).RunAsync();
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_trunk_that_reads_passed_when_read_again_is_put_to_the_board_as_passed()
+    {
+        using var rig = new Rig().Board();
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.StoresTrunks(Fixtures.TrunkBuild(BuildVerdicts.Failed, projectKey: "AER", failing: ["CI"]));
+        rig.H.Forge.Answer = Read(BuildVerdicts.Passed);
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Passed, projectKey: "AER"));
+
+        await rig.RunAsync();
+
+        var put = Assert.Single(rig.H.Wire.To("PUT", TrunkBuilds)).Read<TrunkBuildRequest>();
+        Assert.Equal(BuildVerdicts.Passed, put.Verdict);
+        Assert.Contains(rig.H.Say.Said, l => l.EndsWith($"main build on {Trunk[..7]} passed", StringComparison.Ordinal));
+
+        // A passed verdict is read once per sha.
+        await rig.Later((int)Poll.FailedTrunkInterval.TotalSeconds).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+    }
+
+    [Fact]
+    public async Task A_failed_trunk_that_still_fails_when_read_again_fetches_no_log_re_runs_nothing_and_files_nothing()
+    {
+        using var rig = new Rig().Board();
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.StoresTrunks(Fixtures.TrunkBuild(BuildVerdicts.Failed, projectKey: "AER", failing: ["CI"]));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.Answer = Failed("CI");
+        rig.H.Forge.Excerpts["CI"] = "ECONNRESET";
+        rig.H.Forge.RerunAnswer = new RerunAnswer(RerunOutcomes.Reran, null);
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Failed, projectKey: "AER", failing: ["CI"]));
+        rig.H.Wire.Json("POST", PostBug(1), Fixtures.Issue("AER-50"));
+
+        // The restarted runner reads once, then waits the interval, and the next read is the same.
+        await rig.RunAsync();
+        await rig.Later((int)Poll.FailedTrunkInterval.TotalSeconds).RunAsync();
+
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
+        Assert.Empty(rig.H.Forge.Logs);
+        Assert.Empty(rig.H.Forge.RerunCalls);
+        Assert.Empty(rig.H.Wire.To("POST", PostBug(1)));
+        Assert.Equal(2, rig.H.Wire.To("PUT", TrunkBuilds).Count);
+        Assert.Empty(rig.H.Say.Said);
+    }
+
+    [Fact]
+    public async Task A_runner_that_restarts_with_a_failed_trunk_stored_reads_it_once_and_then_waits_the_interval()
+    {
+        using var rig = new Rig().Board();
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.StoresTrunks(Fixtures.TrunkBuild(BuildVerdicts.Failed, failing: ["api"]));
+        rig.H.Forge.Answer = Failed("api");
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Failed, failing: ["api"]));
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        await rig.Later((int)Poll.FailedTrunkInterval.TotalSeconds - Interval).RunAsync();
+        Assert.Single(rig.H.Forge.Reads);
+
+        await rig.Later(Interval).RunAsync();
+        Assert.Equal(2, rig.H.Forge.Reads.Count);
     }
 
     [Fact]
@@ -1818,10 +1899,12 @@ public sealed class PollTests
     // ---- Re-running a transient trunk failure (HA-794) ----
 
     // A stored row at the trunk's *current* sha vouches for itself once it is
-    // `passed` or `failed` (see VouchesTrunk/ConcludedTrunk above) and the poll
-    // never asks the forge again - so every case below that wants to reach the
-    // new rerun logic on a fresh `failed` read stores its row at the trunk's
-    // *previous* tip (`Moved`), the way a trunk that just advanced actually
+    // `passed` (see VouchesTrunk/ConcludedTrunk above) and the poll never asks
+    // the forge again. A stored `failed` one is read again every five minutes,
+    // but a read of a sha already stored `failed` is not a fresh failure: it
+    // weighs no re-run and asks for no bug (HA-3484). So every case below that
+    // wants to reach the rerun logic on a fresh `failed` read stores its row at
+    // the trunk's *previous* tip (`Moved`), the way a trunk that just advanced actually
     // looks: a project binding and (where relevant) a rerun count carried over
     // from a row about a sha other than the one just read, exactly the "starts
     // fresh" case `ReadTrunksAsync`'s own comment describes. The one case about

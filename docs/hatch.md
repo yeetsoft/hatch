@@ -12083,7 +12083,9 @@ API budget:
   minutes after the board first heard about the sha (`ShaSince`), because a
   push's checks take a few seconds to appear and a `none` straight after one is
   usually premature; past that a repository with no CI costs nothing more. A
-  moved tip is a new sha and is asked afresh.
+  moved tip is a new sha and is asked afresh. A trunk is the one exception for
+  `failed`: it is asked again every five minutes while its tip stays put (see
+  below), because a check started again by hand can pass with no new commit.
 - **A runner that cannot read builds says so once and reads nothing.** A `gh`
   that is not installed, is not signed in, or cannot reach the host is one line
   — `hatch: could not read builds in <checkout> - <why>`, naming the checkout
@@ -12123,9 +12125,14 @@ without its trunk read at all. A repository's trunk is nobody's issue, so once
 per checkout that has an origin, the poll reads the build on its tip the same
 way — reusing the `ls-remote` heads a checkout's review issues already took,
 where there were any, so a checkout with something in review costs no second
-one. It follows the same rules asking `gh` again: `passed` and `failed` are
-asked once, `pending` every interval, `none` until ten minutes after
-`ShaSince`, and a forge or a board that cannot answer is one line per checkout.
+one. It follows the same rules asking `gh` again: `passed` is asked once,
+`failed` again every five minutes while the tip stays put (`FailedTrunkInterval`,
+remembered in memory per checkout, so a restarted runner reads a stored `failed`
+once at start and then waits the interval), `pending` every interval, `none`
+until ten minutes after `ShaSince`, and a forge or a board that cannot answer is
+one line per checkout. A trunk that failed and then reads `passed` is put to the
+board as `passed` with no new commit, which is how a check started again by
+hand clears it.
 
 **The playbook file, read the same way.** For the same reason and on the same
 schedule — once per checkout that has an origin, whether or not anything of
@@ -12149,7 +12156,11 @@ and puts it to the board with the trunk's sha, the bytes it found — or none,
 where the trunk has none — this runner's name, and the forge link `gh browse
 --no-browser` gives for the path on that trunk, where it has one.
 
-**A fresh `failed` read branches before it is ever put to the board.** Where
+**A fresh `failed` read branches before it is ever put to the board.** A read of
+a sha the board already holds as `failed` is not fresh: it fetches no log,
+re-runs nothing and files nothing, so the five-minute read costs no CI minutes
+and `RerunCap` still means what it says. After Hatch's own re-run the row is
+stored `pending`, so the read that follows is fresh. Where
 the stored row's `ProjectKey` is one `runtime.Readout.Drives` says this runner
 drives, and that sha's `RerunCount` is under the cap — three, enough for a
 double transient blip (a flaky registry, a lost runner) to clear on its own,
