@@ -3151,8 +3151,13 @@ public sealed class Dispatch(
             // conflicted, a closed pull request, a catch-up timeout - the
             // same reason the waiting clause above is not repeated here. Only
             // a row that reads as actionable names who is acting on it.
+            // With a live runner driving the train, the head is being worked: the
+            // board reads it as Building. With none, nothing carries it, so it
+            // stays blocked.
             if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
-                return new Blocking(MergesDriverSentence(judgement.Sentence, driver, issue.Project!, claimed.Now), BlockedKinds.Other);
+                return new Blocking(
+                    MergesDriverSentence(judgement.Sentence, driver, issue.Project!, claimed.Now),
+                    driver is null ? BlockedKinds.Other : BlockedKinds.Working);
 
             return new Blocking(judgement.Sentence, BlockedKinds.Other);
         }
@@ -3428,6 +3433,14 @@ public sealed class Dispatch(
         // every other move; this says it for the one this project's setting
         // adds, before the move is ever asked about generically.
         if (judged is { Fold: { } reviewBlock })
+        {
+            // A review row that only a person can move on - finished with no
+            // code, or clean and waiting on an owner or approver - is theirs,
+            // not blocked. A dead end, and a row waiting on the driver to open
+            // its pull request, are nobody's yet, so they stay blocked.
+            var waitsOnDriver = WaitingPullRequest.Has(issue) && string.IsNullOrWhiteSpace(issue.PullRequestUrl);
+            var waitsOnPerson = !waitsOnDriver && judged is { DeadEnd: false }
+                && (judged is { WaitsOnApprover: true } || NoCode.Declared(issue.NoCode));
             return CheckColumn(issue, from, statuses, verdicts, builds) is { } merge
                 ? new Blocking(
                     $"a passing check would carry it into \"{merge.Name}\", but no check playbook covers \"{from.Name}\" to \"{merge.Name}\" for {An(issue.Type)} - " +
@@ -3437,7 +3450,9 @@ public sealed class Dispatch(
                     BlockedKinds.Other)
                 : new Blocking(
                     WaitingToBeOpened(issue, reviewBlock, driver, claimed.Now),
-                    BlockedKinds.Other, DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
+                    waitsOnPerson ? BlockedKinds.Person : BlockedKinds.Other,
+                    DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
+        }
 
         // A contribution's branch the project has not asked a runner to work:
         // conflict or build work the judge would dispatch, held for a person.

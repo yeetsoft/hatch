@@ -13885,6 +13885,24 @@ public class WorkControllerTests
         var entry = Only(await h.Work.GetQueue(0, null, default));
 
         Assert.Equal("its branch holds main and its build passes - for the driver, last heard from 1 minute ago", entry.Blocked);
+        Assert.Equal(BlockedKinds.Working, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task MergeColumn_WithNoLiveDriver_KeepsTheHeadsRowBlocked()
+    {
+        var h = await NewAsync();
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "ready to merge", approved.Id);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        Assert.Equal("no live runner is eligible to drive this project's merges", entry.Blocked);
+        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
     }
 
     // ---- The queue's sentence beside the train's last act (HA-2949) ----
@@ -13921,7 +13939,7 @@ public class WorkControllerTests
         Assert.Equal(
             $"its branch holds main and its build passes - elected driver {driver}, last heard from 1 minute ago, but the-other-loop last acted on this train 1 minute ago",
             entry.Blocked);
-        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
+        Assert.Equal(BlockedKinds.Working, entry.BlockedKind);
     }
 
     [Fact]
@@ -14065,7 +14083,7 @@ public class WorkControllerTests
         Assert.Equal(
             "its branch holds main and its build passes - for the driver, last heard from 0 minutes ago",
             entries.Single(e => e.Issue.Key == Key(expedited)).Blocked);
-        Assert.Equal(BlockedKinds.Other, entries.Single(e => e.Issue.Key == Key(expedited)).BlockedKind);
+        Assert.Equal(BlockedKinds.Working, entries.Single(e => e.Issue.Key == Key(expedited)).BlockedKind);
         Assert.Equal(
             $"its branch holds main and its build passes - waiting its turn behind {Key(expedited)}, position 2 in the train",
             entries.Single(e => e.Issue.Key == Key(normal)).Blocked);

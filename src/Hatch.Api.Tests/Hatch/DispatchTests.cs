@@ -799,7 +799,7 @@ public class DispatchTests
         var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), issue);
 
         Assert.Equal("its branch merges cleanly with main and its build passes - nothing for an agent to do; it waits for an owner or approver to approve it", row.Blocked);
-        Assert.Equal(BlockedKinds.Other, row.BlockedKind);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
     }
 
     [Fact]
@@ -816,6 +816,20 @@ public class DispatchTests
         Assert.Equal(
             "its branch merges cleanly with main and its build passes - nothing for an agent to do; express does not carry it past review, so it waits for an owner or approver to approve it",
             row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ANoCodeIssueInReview_WaitsOnAPerson()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "nothing to ship", h.Review);
+        issue.NoCode = "nothing to change";
+        await h.Db.SaveChangesAsync();
+
+        var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), issue);
+
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
     }
 
     [Fact]
@@ -992,7 +1006,7 @@ public class DispatchTests
         Assert.True(row.WaitsOnApprover);
         Assert.Equal(
             PlainSentence + "; it waits for an owner or approver to approve it", row.Blocked);
-        Assert.Equal(BlockedKinds.Other, row.BlockedKind);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
         Assert.False(row.DeadEnd);
     }
 
