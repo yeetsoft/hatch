@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using Npgsql;
+using Quartz;
 
 namespace Hatch.Api.Ef;
 
@@ -48,6 +49,20 @@ public static class DatabaseStartupWait
 
         return false;
     }
+
+    /// <summary>
+    /// True for a failure that means "the database is not usable": what the wait
+    /// gives up with (<see cref="TimeoutException"/>, or the
+    /// <see cref="NpgsqlException"/> of a failure that does not pass), and what
+    /// Quartz throws when its store will not open or validate
+    /// (<see cref="SchedulerException"/>). Startup exits the process only for
+    /// these. Anything else - an options check that stops the host, say - is not
+    /// a database problem and is left to propagate as it always did, so a host
+    /// started inside a test fails that test and does not end the test process.
+    /// </summary>
+    public static bool IsDatabaseFailure(Exception exception) =>
+        exception is TimeoutException or NpgsqlException or SchedulerException
+        && exception.GetBaseException() is not Microsoft.Extensions.Options.OptionsValidationException;
 
     /// <summary>
     /// Opens each non-blank string in turn, retrying transient failures at one

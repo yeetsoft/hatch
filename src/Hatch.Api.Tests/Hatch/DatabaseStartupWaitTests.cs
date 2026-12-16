@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using Hatch.Api.Ef;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 
@@ -40,6 +41,26 @@ public class DatabaseStartupWaitTests
     [MemberData(nameof(Decisions))]
     public void RetriesOnlyWhatPassesOnItsOwn(Exception error, bool transient) =>
         Assert.Equal(transient, DatabaseStartupWait.IsTransient(error));
+
+    public static TheoryData<Exception, bool> Exits => new()
+    {
+        { new TimeoutException("The hatch database did not accept connections within 120 seconds"), true },
+        { Postgres("28P01", "password authentication failed"), true },
+        { Postgres("3D000", "database does not exist"), true },
+        { new Quartz.SchedulerException("Database schema validation failed", Postgres("42P01", "relation does not exist")), true },
+        { new Quartz.SchedulerException("Database schema validation failed", Postgres("57P03", "starting up")), true },
+        // Not a database problem: left to propagate, so a host started in a test fails
+        // that test and the process is not ended under the test runner.
+        { new OptionsValidationException("HatchOptions", typeof(string), ["HATCH_SECRET_KEY is not a usable key"]), false },
+        { new Quartz.SchedulerException("wrapped", new OptionsValidationException("HatchOptions", typeof(string), ["x"])), false },
+        { new InvalidOperationException("not a database error"), false },
+        { new OperationCanceledException(), false },
+    };
+
+    [Theory]
+    [MemberData(nameof(Exits))]
+    public void ExitsTheProcessOnlyForADatabaseFailure(Exception error, bool exits) =>
+        Assert.Equal(exits, DatabaseStartupWait.IsDatabaseFailure(error));
 
     [Fact]
     public async Task WaitsOutAStartingDatabaseAndLogsTheWaitOnce()

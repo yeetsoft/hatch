@@ -321,8 +321,11 @@ try
     // IScheduler from inside the scheduler's own construction would be a cycle.
     scheduler = app.Services.GetRequiredService<IScheduler>();
 }
-catch (Exception ex)
+catch (Exception ex) when (DatabaseStartupWait.IsDatabaseFailure(ex))
 {
+    // Only a database failure ends the process here. Any other startup failure
+    // propagates as it always did, so a host started in a test fails that test
+    // and does not take the test process with it.
     // Quartz reports a refused connection as "schema validation failed"; the
     // base exception is the Postgres message that says what actually happened.
     var cause = ex.GetBaseException();
