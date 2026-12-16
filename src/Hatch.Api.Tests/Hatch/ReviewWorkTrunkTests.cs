@@ -221,4 +221,110 @@ public class ReviewWorkTrunkTests
         Assert.Equal("its build on 1111111 is still running", judged.Fold);
         Assert.Null(judged.WaitsOn);
     }
+
+    // ---- An ended outage keeps what it failed (HA-3362) ----
+
+    private const string BringSentence =
+        "its build on 1111111 failed as `main` did - its branch is brought current now that `main` passes";
+
+    private static TrunkOutage Ended(string[]? checks = null, DateTimeOffset? at = null, bool open = false) =>
+        new(open, open ? ["api"] : [], new string('a', 40), null, null, null,
+            new EndedOutage(checks ?? ["api"], new string('2', 40), at ?? Now.AddMinutes(1)));
+
+    private static ReviewWork.Judgement JudgeEnded(
+        EfHatchMergeCheck merge, EfHatchBuildCheck build, TrunkOutage outage, bool mayBringCurrent = true) =>
+        ReviewWork.Judge(null, [], [merge], [build], trunks: Trunks(outage), issueId: Waiting, mayBringCurrent: mayBringCurrent);
+
+    private static EfHatchMergeCheck Behind()
+    {
+        var merge = Merge();
+        merge.HoldsTrunk = false;
+        return merge;
+    }
+
+    [Fact]
+    public void AnEndedOutage_FoldsAndIsMarkedToBringCurrent()
+    {
+        var judged = JudgeEnded(Behind(), Build(BuildVerdicts.Failed, ["api"]), Ended());
+
+        Assert.Equal(BringSentence, judged.Fold);
+        Assert.True(judged.BringCurrent);
+        Assert.Null(judged.WaitsOn);
+        Assert.Null(judged.Work);
+        Assert.False(judged.DeadEnd);
+        Assert.Equal(WorkKinds.Conflicts, judged.Kind);
+    }
+
+    [Fact]
+    public void AnEndedOutage_ACheckOutsideIt_IsBuildWork()
+    {
+        var judged = JudgeEnded(Behind(), Build(BuildVerdicts.Failed, ["api", "web"]), Ended());
+
+        Assert.Equal(WorkKinds.Build, judged.Kind);
+        Assert.False(judged.BringCurrent);
+    }
+
+    [Fact]
+    public void AnEndedOutage_AShaFirstHeardAfterThePass_IsBuildWork()
+    {
+        var judged = JudgeEnded(Behind(), Build(BuildVerdicts.Failed, ["api"]), Ended(at: Now.AddMinutes(-1)));
+
+        Assert.Equal(WorkKinds.Build, judged.Kind);
+        Assert.False(judged.BringCurrent);
+    }
+
+    [Fact]
+    public void AnEndedOutage_ABranchThatHoldsTheTrunk_IsBuildWork()
+    {
+        var merge = Merge();
+        merge.HoldsTrunk = true;
+
+        var judged = JudgeEnded(merge, Build(BuildVerdicts.Failed, ["api"]), Ended());
+
+        Assert.Equal(WorkKinds.Build, judged.Kind);
+        Assert.False(judged.BringCurrent);
+    }
+
+    [Fact]
+    public void AnEndedOutage_WhileTheTrunkFailsAgain_IsBuildWork()
+    {
+        var judged = JudgeEnded(Behind(), Build(BuildVerdicts.Failed, ["api"]), Ended(open: true));
+
+        Assert.Equal(WorkKinds.Build, judged.Kind);
+        Assert.False(judged.BringCurrent);
+    }
+
+    [Fact]
+    public void AnEndedOutage_NotForABranchARunnerMayNotWork_StaysBuildWork()
+    {
+        var judged = JudgeEnded(Behind(), Build(BuildVerdicts.Failed, ["api"]), Ended(), mayBringCurrent: false);
+
+        Assert.Equal(WorkKinds.Build, judged.Kind);
+        Assert.Null(judged.Fold);
+        Assert.False(judged.BringCurrent);
+    }
+
+    [Fact]
+    public void AnEndedOutage_ARebuiltShaThatFails_IsBuildWork()
+    {
+        // The branch was brought current: its new sha was first heard after the pass.
+        var build = Build(BuildVerdicts.Failed, ["api"]);
+        build.ShaSince = Now.AddMinutes(5);
+
+        var judged = JudgeEnded(Behind(), build, Ended());
+
+        Assert.Equal(WorkKinds.Build, judged.Kind);
+    }
+
+    [Fact]
+    public void AnOpenOutageWithAFix_StillWinsOverAnEndedOne()
+    {
+        var outage = new TrunkOutage(true, ["api"], new string('a', 40), Now, "AER-12", Fixing,
+            new EndedOutage(["api"], new string('2', 40), Now.AddMinutes(1)));
+
+        var judged = Judge([Behind()], [Build(BuildVerdicts.Failed, ["api"])], Trunks(outage));
+
+        Assert.Equal(Sentence, judged.Fold);
+        Assert.False(judged.BringCurrent);
+    }
 }

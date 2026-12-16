@@ -141,6 +141,26 @@ under it. It ends with the level in one sentence: at `build`, the work built
 past the question is built but not merged until the question is answered; at
 `merge`, it is merged, and a person looks over the answer after.
 
+### The design to leave
+
+Only when the dispatch is a design one: a ticket marked for design, in the
+column where the row that designs stands, before its design is done
+([designing a ticket](issues#design)). There is no section of its
+own ahead of the repositories; what it adds is in three places further down. In
+*Reaching Hatch* it lists `hatch designed <key>` and `hatch attachment add <file>
+--issue <key>`. *No pull request from this row* says the design goes on the
+ticket, in its Specification or as an attachment, and not in a commit, and that
+no branch is cut and `hatch pr` is not run. *Where this increment ends* says the
+ticket stays in its column, that the session ends with `hatch designed <key>`
+once the design is on the ticket and no question about it is open, and that
+otherwise it asks and stops. It names no move and no pull request.
+
+The sentence in *Reaching Hatch* about claiming being the marker, and the ticket
+moving once at the end, is left out, since a design session moves nothing.
+
+A session that records `designed` and leaves the ticket where it stands is not a
+stall, and its claim is released as worked.
+
 ### The change to work out
 
 Only when the dispatch carries a change: an ambition whose capabilities were
@@ -613,6 +633,14 @@ moves nothing, files nothing, cuts no branch and opens no pull request, so
 claiming are left out as they are for an answering dispatch. How the runner
 tells that such a session finished is in [a change
 increment](one-increment-and-the-loop#a-change-increment).
+
+A design dispatch ends differently too, because it moves nothing. It says the
+ticket stays in its column, and to put the design on the ticket and then run
+`hatch designed <key>` once no question about it is open. Where a decision is
+not the session's, it asks with `hatch ask` and stops without running it. It
+names no `hatch move` and no pull request. How the runner tells that such a
+session finished is in [a design
+increment](one-increment-and-the-loop#a-design-increment).
 
 A shaping dispatch ends with the calls it makes, in this order: `hatch capability
 add <key> "<statement>" --how "<how to tell>" --name "<short name>"` for each

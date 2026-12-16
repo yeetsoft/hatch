@@ -877,4 +877,75 @@ public class MergeWorkTests
 
         Assert.Equal(WorkKinds.Pushback, judgement.Kind);
     }
+
+    // ---- An ended outage keeps what it failed (HA-3362) ----
+
+    /// <summary>A trunk that passes again, having failed <paramref name="checks"/> until <paramref name="endedAt"/> (a minute past the builds' first sight by default).</summary>
+    static TrunkOutageMap Ended(DateTimeOffset? endedAt = null, bool open = false, params string[] checks) =>
+        new(new Dictionary<(string Canonical, string Trunk), TrunkOutage>
+        {
+            [(RemoteIdentity.Canonical(Remote).Item1!, "main")] =
+                new(open, open ? checks : [], new string('1', 40), null, null, null,
+                    new EndedOutage(checks, new string('2', 40), endedAt ?? Now.AddMinutes(1))),
+        });
+
+    [Fact]
+    public void EndedOutage_FailedAsTheTrunkDid_IsUpdatedNotPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [FailedBuild("api")], Ended(checks: ["api", "web"]));
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+        Assert.Equal("bringing its branch current from main - its build on bbbbbbb failed as main did", judgement.Sentence);
+    }
+
+    [Fact]
+    public void EndedOutage_UpdateBeforeMergeOff_IsStillUpdated()
+    {
+        var judgement = MergeWork.Judge(
+            [Repo(Remote)], [Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false)], [FailedBuild("api")], null, true, null, null, Now,
+            updateBeforeMerge: false, outages: Ended(checks: ["api"]), issueKey: "AER-21");
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+    }
+
+    [Fact]
+    public void EndedOutage_ACheckOutsideIt_StaysPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [FailedBuild("api", "lint")], Ended(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void EndedOutage_AShaFirstHeardAfterThePass_StaysPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [FailedBuild("api")], Ended(Now.AddMinutes(-1), checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void EndedOutage_ABranchThatHoldsTheTrunk_StaysPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("api")], Ended(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void EndedOutage_ATrunkFailingAgain_IsNotEnded()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [FailedBuild("api")], Ended(open: true, checks: ["api"]));
+
+        // Failing again with no fix named: the open outage is not covered either.
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void EndedOutage_AFailedBuildWithNoCheckNamed_StaysPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [FailedBuild()], Ended(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
 }

@@ -16,7 +16,7 @@ namespace Hatch.Api.Tests.E2e;
 /// step is marked and cannot be pressed, and the pill's own hint sits under it at all
 /// times. Escape folds the band with no change; picking a step folds it, swaps the
 /// pill and the hint, and shows or hides the Seed box. Pressing Weave afterwards files
-/// the epic with the picked mode, which the server's own description echoes back. A
+/// the epic with the picked mode, which the server's own Specification echoes back. A
 /// screenshot with the band open is left in the case's artifact directory, at the
 /// desktop and the iPhone 14 Pro profile.
 /// </summary>
@@ -157,7 +157,8 @@ public class WeaveModePillTests(ITestOutputHelper output)
             var key = new Uri(page.Url).AbsolutePath.Split('/').Last();
             var issue = await http.GetFromJsonAsync<IssueDto>($"/api/issues/{key}", Web);
             Assert.Equal("epic", issue!.Type);
-            Assert.Contains("Mode: **next**.", issue.Description);
+            Assert.Equal("", issue.Description);
+            Assert.Contains("Mode: **next**.", issue.Specification);
 
             harness.AssertNoPageErrors();
         }
