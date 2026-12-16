@@ -743,7 +743,14 @@ public sealed class Dispatch(
             return list.Where(p => p.BriefLimit is not null).Select(p => p.BriefLimit).Min();
         }, ct);
 
-        var byColumn = candidates.GroupBy(i => i.StatusId).ToDictionary(g => g.Key, g => g.ToList());
+        // The walk takes each tier in this order, so the issue a failing trunk
+        // names goes first among its own priority. OrderBy is stable: rank and
+        // id still decide within each group, and a tier filters by level, so
+        // fixes first across levels never crosses a tier. The priority is not
+        // touched. `candidates` stays in rank order for everything else.
+        var fixes = load.FixIssueIds;
+        var walked = fixes.Count == 0 ? candidates : candidates.OrderBy(i => fixes.Contains(i.Id) ? 0 : 1).ToList();
+        var byColumn = walked.GroupBy(i => i.StatusId).ToDictionary(g => g.Key, g => g.ToList());
 
         // Every epic a candidate's own parent might be, read once for the
         // whole pass - HA-112's own limit, beside the section-wide one.
@@ -809,7 +816,7 @@ public sealed class Dispatch(
             // merge, so it has no place in the train - and left in, a row with no
             // checks at all would be elected head over a real pull request.
             var merging = inTrain.Where(i => !family.IsWaiting(i.Id)).ToList();
-            (_, trainSlots) = await ReadTrainAsync(merging, effective, verdicts, builds, now, ct);
+            (_, trainSlots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixes, now, ct);
 
             if (keys is not null && runners is not null)
                 drivers = await runners.ProjectDriversAsync(db, keys, now, ct);
@@ -1194,6 +1201,7 @@ public sealed class Dispatch(
                      .Where(rows.ContainsKey)
                      .Select(id => rows[id])
                      .OrderByDescending(r => r.EffectivePriority)
+                     .ThenBy(r => scanLoad.FixIssueIds.Contains(r.Issue.Id) ? 0 : 1)
                      .ThenBy(r => r.Issue.Rank)
                      .ThenBy(r => r.Issue.Id))
         {
@@ -1212,15 +1220,17 @@ public sealed class Dispatch(
     /// a project line - and which line. Only a row held for nothing but that is
     /// listed: one folded earlier (a claim, a dependency, a full column) or
     /// parked behind a higher tier is not. Ordered as
-    /// <see cref="WaitingOnARunnerAsync"/> orders: priority, rank, id.
+    /// <see cref="WaitingOnARunnerAsync"/> orders: priority, the issue fixing a failing trunk, rank, id.
     /// </summary>
     public async Task<IReadOnlyList<AcrossHold>> HeldAtProjectLineAsync(ScanCaller caller, CancellationToken ct, ScanLoad? load = null)
     {
-        var board = await ScanAsync(caller, 0, null, null, RepositoryDeclaration.Undeclared, false, ct, load: load);
+        var scanLoad = load ?? await ReadLoadAsync(caller, time.GetUtcNow(), ct);
+        var board = await ScanAsync(caller, 0, null, null, RepositoryDeclaration.Undeclared, false, ct, load: scanLoad);
 
         return board.Rows
             .Where(r => !r.Hop && r.Across is not null && r.BlockedKind == BlockedKinds.Person)
             .OrderByDescending(r => r.EffectivePriority)
+            .ThenBy(r => scanLoad.FixIssueIds.Contains(r.Issue.Id) ? 0 : 1)
             .ThenBy(r => r.Issue.Rank)
             .ThenBy(r => r.Issue.Id)
             .Select(r => new AcrossHold(r, r.Across!))
@@ -1753,7 +1763,7 @@ public sealed class Dispatch(
         IReadOnlyDictionary<long, (int Level, string? FromKey)> effective,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchBuildCheck>> builds,
-        DateTimeOffset now, CancellationToken ct)
+        IReadOnlySet<long> fixes, DateTimeOffset now, CancellationToken ct)
     {
         var judged = merging.ToDictionary(i => i.Id, i => MergeWork.Judge(
             i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
@@ -1764,7 +1774,7 @@ public sealed class Dispatch(
         var brought = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
         var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, brought, ct);
 
-        return (judged, Train(merging, judged, effective, verdicts, statusChanges));
+        return (judged, Train(merging, judged, effective, verdicts, statusChanges, fixes));
     }
 
     /// <summary>
@@ -1778,7 +1788,8 @@ public sealed class Dispatch(
     /// <remarks>
     /// Ordered within each project the same way every tier in <see cref="ScanAsync"/>
     /// already is: <paramref name="effective"/>'s own level, descending, then
-    /// <c>Rank</c>, then <c>Id</c>. The head is the first row in that order
+    /// the issue a failing trunk names as its fix (<paramref name="fixes"/>, ahead of
+    /// the rest of its own level and nowhere else), then <c>Rank</c>, then <c>Id</c>. The head is the first row in that order
     /// whose <see cref="MergeWork.Judgement.Kind"/> is not
     /// <see cref="WorkKinds.Hold"/> or <see cref="WorkKinds.Pushback"/>; every
     /// other slot in its project carries that head's key, and a project with
@@ -1804,7 +1815,8 @@ public sealed class Dispatch(
         IReadOnlyDictionary<long, MergeWork.Judgement> judged,
         IReadOnlyDictionary<long, (int Level, string? FromKey)> effective,
         IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> verdicts,
-        IReadOnlyDictionary<long, DateTimeOffset> statusChanges)
+        IReadOnlyDictionary<long, DateTimeOffset> statusChanges,
+        IReadOnlySet<long> fixes)
     {
         var slots = new Dictionary<long, TrainSlot>();
 
@@ -1812,6 +1824,7 @@ public sealed class Dispatch(
         {
             var ordered = project
                 .OrderByDescending(i => effective[i.Id].Level)
+                .ThenBy(i => fixes.Contains(i.Id) ? 0 : 1)
                 .ThenBy(i => i.Rank)
                 .ThenBy(i => i.Id)
                 .ToList();
@@ -1918,7 +1931,8 @@ public sealed class Dispatch(
         var verdicts = await MergeChecksAsync(ids, ct);
         var builds = await BuildChecksAsync(ids, ct);
 
-        var (judged, slots) = await ReadTrainAsync(merging, effective, verdicts, builds, now, ct);
+        var fixes = await TrunkOutages.FixIssueIdsAsync(db, ct);
+        var (judged, slots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixes, now, ct);
 
         var byId = merging.ToDictionary(i => i.Id);
         return slots
@@ -3182,8 +3196,13 @@ public sealed class Dispatch(
             // conflicted, a closed pull request, a catch-up timeout - the
             // same reason the waiting clause above is not repeated here. Only
             // a row that reads as actionable names who is acting on it.
+            // With a live runner driving the train, the head is being worked: the
+            // board reads it as Building. With none, nothing carries it, so it
+            // stays blocked.
             if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
-                return new Blocking(MergesDriverSentence(judgement.Sentence, driver, issue.Project!, claimed.Now), BlockedKinds.Other);
+                return new Blocking(
+                    MergesDriverSentence(judgement.Sentence, driver, issue.Project!, claimed.Now),
+                    driver is null ? BlockedKinds.Other : BlockedKinds.Working);
 
             return new Blocking(judgement.Sentence, BlockedKinds.Other);
         }
@@ -3466,6 +3485,14 @@ public sealed class Dispatch(
             return Blocking.Waiting(trunkBlock, BlockedKinds.Dependency, trunkFixes);
 
         if (judged is { Fold: { } reviewBlock })
+        {
+            // A review row that only a person can move on - finished with no
+            // code, or clean and waiting on an owner or approver - is theirs,
+            // not blocked. A dead end, and a row waiting on the driver to open
+            // its pull request, are nobody's yet, so they stay blocked.
+            var waitsOnDriver = WaitingPullRequest.Has(issue) && string.IsNullOrWhiteSpace(issue.PullRequestUrl);
+            var waitsOnPerson = !waitsOnDriver && judged is { DeadEnd: false }
+                && (judged is { WaitsOnApprover: true } || NoCode.Declared(issue.NoCode));
             return CheckColumn(issue, from, statuses, verdicts, builds, trunks) is { } merge
                 ? new Blocking(
                     $"a passing check would carry it into \"{merge.Name}\", but no check playbook covers \"{from.Name}\" to \"{merge.Name}\" for {An(issue.Type)} - " +
@@ -3475,7 +3502,9 @@ public sealed class Dispatch(
                     BlockedKinds.Other)
                 : new Blocking(
                     WaitingToBeOpened(issue, reviewBlock, driver, claimed.Now),
-                    BlockedKinds.Other, DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
+                    waitsOnPerson ? BlockedKinds.Person : BlockedKinds.Other,
+                    DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
+        }
 
         // A contribution's branch the project has not asked a runner to work:
         // conflict or build work the judge would dispatch, held for a person.
@@ -4863,7 +4892,8 @@ public sealed record ScanLoad(
     FamilyGate Family,
     WipSection? Wip,
     List<EfHatchPlaybook> Playbooks,
-    IReadOnlyDictionary<Guid, EfHatchRunnerConfig> RunnerConfigsByKeyId)
+    IReadOnlyDictionary<Guid, EfHatchRunnerConfig> RunnerConfigsByKeyId,
+    IReadOnlySet<long> FixIssueIds)
 {
     /// <summary>
     /// Reads every table above, each once, from the one tree. <paramref name="now"/>
@@ -4905,7 +4935,12 @@ public sealed record ScanLoad(
         // any name from here rather than a query apiece.
         var runnerConfigs = await db.RunnerConfigs.AsNoTracking().ToDictionaryAsync(c => c.ApiKeyId, ct);
 
-        return new ScanLoad(now, statuses, tree, lineage, gate, family, wip, playbooks, runnerConfigs);
+        // The issues a failing trunk names as its fix, in the one statement
+        // the whole request shares: the walk, both listings and the train all
+        // put these first among their own priority, so they read one answer.
+        var fixes = await TrunkOutages.FixIssueIdsAsync(db, ct);
+
+        return new ScanLoad(now, statuses, tree, lineage, gate, family, wip, playbooks, runnerConfigs, fixes);
     }
 }
 

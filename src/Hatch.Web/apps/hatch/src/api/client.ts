@@ -649,6 +649,14 @@ export const setHumanWork = (key: string, value: HumanWork) =>
     ...asJson({ value }),
   });
 
+/** Marks an issue for a design session, or clears the mark. Person-only like
+    `setHumanWork` - see IssueDesignController. */
+export const setDesign = (key: string, on: boolean) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/design`, {
+    method: 'PUT',
+    ...asJson({ on }),
+  });
+
 export const setIssueRunnerTags = (key: string, request: IssueRunnerTagsWriteRequest) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/runner-tags`, { method: 'PUT', ...asJson(request) });
 

@@ -32,7 +32,7 @@ public class BoardFiledByTests(ITestOutputHelper output)
 
     private const string MoreFilters = "button[aria-label=\"More filters\"]";
 
-    private const string FiltersSummary = "details.hatch-board-filters-more > summary";
+    private const string FiltersSummary = "button.hatch-board-filters-toggle";
 
     private const string PhoneTrigger = "button.hatch-facet:has(.hatch-facet__label:text-is(\"Filed by\"))";
 

@@ -1640,6 +1640,37 @@ public static class TrunkBugDefaults
 }
 
 /// <summary>
+/// What the bug filed from a failing trunk build asks of whoever works it:
+/// find the cause, show the evidence, fix that cause - and say so out loud
+/// where all that is out of reach and only a stopgap is.
+/// </summary>
+/// <remarks>
+/// One string, so the filing route, the prompt that tells the fixing session
+/// and their tests read the same words. It holds nothing about any one
+/// installation: the ticket key to run <c>hatch stopgap</c> against is the
+/// bug's own, left for the reader.
+/// </remarks>
+public static class TrunkBugBrief
+{
+    /// <summary>The ask. The bug has no key until it is filed, so the stopgap command says <c>&lt;this key&gt;</c>.</summary>
+    public static readonly string Ask = string.Join("\n\n",
+    [
+        "## What this asks for",
+        "Find out why the build fails, not just how to make it pass. The work is done when it delivers all three:",
+        "- **The cause.** Name what actually broke, in a sentence a reviewer can check.\n" +
+        "- **The evidence.** Show it: a log line, a before-and-after timing, or a profile. A guess is not evidence.\n" +
+        "- **A fix for that cause.** The change removes the cause, and the build then passes for the reason named.",
+        "## Stopgaps",
+        "A stopgap is a fix that only raises a limit or timeout, adds a retry or rerun, or skips or quarantines a test. " +
+        "It hides the failure and leaves the cause where it was. A plan may use one only alongside a filed issue for the cause, " +
+        "at the same priority as this one.",
+        "A plan that uses a stopgap then runs " +
+        "`hatch stopgap <this key> \"why\" --cause <cause key>`, " +
+        "after which a person approves it.",
+    ]);
+}
+
+/// <summary>
 /// The three levels an issue's pre-approval can sit at - see
 /// <see cref="EfHatchIssue.PreApproval"/>.
 /// </summary>
@@ -5014,6 +5045,11 @@ public record DreamRemandResultDto(
 /// order the links first appear. Null where they link none, on a hop, and on an
 /// older board's answer; never an empty list.
 /// </param>
+/// <param name="TrunkOutages">
+/// Every failing trunk among the issue's project's repositories, whoever is fixing it;
+/// <c>IsThisIssue</c> marks the ones this issue fixes. Null where no trunk is failing,
+/// and on an older board's answer; never an empty list. Read on a hop too.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5056,7 +5092,8 @@ public record WorkDto(
     WorkShapingDto? Shaping = null,
     WorkSinceBreakdownDto? SinceBreakdown = null,
     IReadOnlyList<KnownFailureDto>? KnownFailures = null,
-    IReadOnlyList<WorkFileDto>? Files = null);
+    IReadOnlyList<WorkFileDto>? Files = null,
+    IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -5264,7 +5301,7 @@ public static class StalledKinds
 /// <summary>Which of the seven kinds folded a row - see QueueEntryDto.BlockedKind.</summary>
 public static class BlockedKinds
 {
-    /// <summary>The issue's own live claim.</summary>
+    /// <summary>The issue's own live claim, or the head of a merge train that a live runner drives (the board reads it as Building).</summary>
     public const string Working = "working";
 
     /// <summary>A full WIP section, or an epic at its own limit.</summary>
@@ -5279,7 +5316,7 @@ public static class BlockedKinds
     /// <summary>Waiting on a parent, a child, a sibling in flight, or a relative's claim.</summary>
     public const string Family = "family";
 
-    /// <summary>An unanswered question, a person's assignment, a hold, a pause, or a next column only a person moves work into.</summary>
+    /// <summary>An unanswered question, a person's assignment, a hold, a pause, a next column only a person moves work into, a review that is finished with no code and waits for a person to close it, or a clean review that waits for an owner or approver to approve it.</summary>
     public const string Person = "person";
 
     /// <summary>Every other fold.</summary>
@@ -7081,6 +7118,25 @@ public record TrunkFixDto(
     string Sha,
     DateTimeOffset? Since,
     IReadOnlyList<string> Checks);
+
+/// <summary>One failing trunk in the project's repositories, as a work item carries it.</summary>
+/// <param name="Remote">The repository's remote, as the board holds it.</param>
+/// <param name="Canonical">The repository, in its canonical form.</param>
+/// <param name="Trunk">The trunk's name.</param>
+/// <param name="Sha">The trunk's tip that the verdict is about.</param>
+/// <param name="Failing">The checks failing at that sha, each with its link where it has one.</param>
+/// <param name="Since">When the trunk began failing, or null where that was not kept.</param>
+/// <param name="FixIssueKey">The issue fixing it, or null when none is named.</param>
+/// <param name="IsThisIssue">Whether the issue the work item is for is the one fixing it.</param>
+public record WorkTrunkOutageDto(
+    string Remote,
+    string Canonical,
+    string Trunk,
+    string Sha,
+    IReadOnlyList<FailingCheckDto> Failing,
+    DateTimeOffset? Since,
+    string? FixIssueKey,
+    bool IsThisIssue);
 
 /// <summary>
 /// The optional body of <c>POST .../trunk-builds/{id}/bug</c>. All four

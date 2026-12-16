@@ -515,6 +515,12 @@ export interface IssueCard {
   /** Why the issue finished with no code, or absent; null on an issue with
       children, whatever it declared. See IssueCardDto.NoCode. */
   noCode?: string | null;
+  /** Whether a person marked this issue for a design session before it is
+      broken down. Absent reads as false. See IssueCardDto.Design. */
+  design?: boolean;
+  /** When the design was done, or null while it still waits. Not when the
+      mark was ticked. See IssueCardDto.DesignedAt. */
+  designedAt?: string | null;
   /** Who filed this issue - a person's or an API key's name, never a person
       id. See IssueCardDto.CreatedBy. */
   createdBy: string;
@@ -1041,6 +1047,10 @@ export interface Issue {
   noCode?: string | null;
   /** When noCode was declared. See IssueDto.NoCodeAt. */
   noCodeAt?: string | null;
+  /** See IssueCard.design. See IssueDto.Design. */
+  design?: boolean;
+  /** See IssueCard.designedAt. See IssueDto.DesignedAt. */
+  designedAt?: string | null;
   /** A pull request written and waiting to be opened, or absent. See IssueDto.WaitingPullRequest. */
   waitingPullRequest?: WaitingPullRequest | null;
   /** See IssueCard.onePr and IssueDto.OnePr. */

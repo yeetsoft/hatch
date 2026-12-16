@@ -140,6 +140,13 @@ export function scopeTitle(keys: string[]): string {
   return keys.length > 0 ? `${keys.join(', ')} - Hatch` : 'Hatch';
 }
 
+/** An issue page's document title: `Hatch - ` and the key, then the title once
+    the issue is loaded. The key alone stands for an issue still loading or not
+    found, where only the address's key is known. */
+export function issueTitle(key: string, title?: string | null): string {
+  return title ? `Hatch - ${key} ${title}` : `Hatch - ${key}`;
+}
+
 export interface KeepScopeInput {
   location: { pathname: string; search: string; hash: string; state: unknown };
   /** react-router's enum, or the strings it holds. */

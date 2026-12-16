@@ -23,4 +23,13 @@ describe('BoardHealthToggle', () => {
 
     expect(name(true)).toBe(name(false));
   });
+
+  it('writes its name beside the glyph only when named, keeping the label', () => {
+    const plain = renderToStaticMarkup(<BoardHealthToggle on={false} onToggle={() => {}} />);
+    const named = renderToStaticMarkup(<BoardHealthToggle on={false} onToggle={() => {}} named />);
+
+    expect(plain).not.toContain('Health strip<');
+    expect(named).toContain('<span class="hatch-control-name">Health strip</span>');
+    expect(named).toContain('aria-label="Show the health strip above the board"');
+  });
 });

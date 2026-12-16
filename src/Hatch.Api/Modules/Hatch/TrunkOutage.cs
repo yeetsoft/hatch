@@ -83,6 +83,15 @@ public static class TrunkOutages
     }
 
     /// <summary>
+    /// Every issue a failing trunk names as its fix, in one query. The order may not
+    /// depend on which repositories the caller can see, so the query filter is off:
+    /// only ids are read, and only issues the caller can already see are ordered by them.
+    /// </summary>
+    public static async Task<HashSet<long>> FixIssueIdsAsync(HatchContext db, CancellationToken ct) =>
+        (await db.TrunkBuilds.AsNoTracking().IgnoreQueryFilters()
+            .Where(t => t.FixIssueId != null).Select(t => t.FixIssueId!.Value).ToListAsync(ct)).ToHashSet();
+
+    /// <summary>
     /// The trunks each of <paramref name="issueIds"/> is fixing, in one query.
     /// An issue that fixes none has no entry.
     /// </summary>

@@ -339,6 +339,7 @@ describe('what stays refused', () => {
     const asks: [string, string][] = [
       ['PUT', '/api/issues/CAFE-6/assignee'],
       ['PUT', '/api/issues/CAFE-6/priority'],
+      ['PUT', '/api/issues/CAFE-6/design'],
       ['PUT', '/api/issues/CAFE-6/express'],
       ['POST', '/api/issues/CAFE-6/hold'],
       ['POST', '/api/issues/CAFE-6/stall'],

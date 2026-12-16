@@ -231,6 +231,16 @@ describe('IssueFacts', () => {
     expect(render(issue())).not.toContain('Human work');
   });
 
+  it('draws a Design field for a marked issue, and not for an unmarked one', () => {
+    const waiting = render(issue({ design: true, designedAt: null }));
+    expect(waiting).toContain('Design');
+    expect(waiting).toContain('a design session runs before this is broken down');
+
+    expect(render(issue({ design: true, designedAt: '2026-12-01T00:00:00Z' }))).toContain('Designed ');
+    expect(render(issue({ design: false }))).not.toContain('a design session');
+    expect(render(issue())).not.toContain('a design session');
+  });
+
   it('draws a Runner tags field with the union sentence when runnerTags is non-empty', () => {
     const html = render(issue({ runnerTags: ['linux'] }));
 
