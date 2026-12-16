@@ -7099,7 +7099,16 @@ public record TrainRowDto(
 /// <param name="PriorityFrom">The ticket that priority comes from, or null where it is the ticket's own.</param>
 /// <param name="FixesTrunk">Whether a failing trunk names it as the fix.</param>
 /// <param name="Sentence">What put it behind the row ahead of it, or that nothing is ahead of it.</param>
-public record TrainWhyDto(int Position, string Priority, string? PriorityFrom, bool FixesTrunk, string Sentence);
+/// <param name="Facts">The three facts the board sorts by, already worded, in the board's order: priority, fixing a failing trunk, rank. Null where a caller did not work them out.</param>
+public record TrainWhyDto(
+    int Position, string Priority, string? PriorityFrom, bool FixesTrunk, string Sentence,
+    IReadOnlyList<TrainWhyFactDto>? Facts = null);
+
+/// <summary>One fact the board sorts a row by, and what it came to.</summary>
+/// <param name="Name">What the fact is: "Priority", "Fixes a failing trunk", or the rank in its column.</param>
+/// <param name="Says">What is true of this row, worded by the board.</param>
+/// <param name="Effect">What that did to the row's place beside the row ahead of it, worded by the board.</param>
+public record TrainWhyFactDto(string Name, string Says, string Effect);
 
 /// <summary>One thing that happens to a row on its way to merging.</summary>
 /// <param name="Actor">Who does it.</param>
