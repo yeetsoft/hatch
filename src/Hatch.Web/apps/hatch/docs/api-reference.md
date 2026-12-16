@@ -2519,6 +2519,14 @@ The `WorkDto` also carries `knownFailures`: the issue's project's active
 [known failures](#projects), newest confirmed first and at most 25, as
 `KnownFailureDto`. It is null, not an empty list, where the project has none, and
 it is read on a hop too. `GET /work/queue` does not carry it.
+The `WorkDto` also carries `trunkOutages`: every failing trunk among the issue's
+project's repositories, as `WorkTrunkOutageDto` - `remote`, `canonical`, `trunk`,
+`sha`, `failing` (each check's `name` and `url`), `since`, `fixIssueKey` and
+`isThisIssue`, true where this issue is the one named as the fix. It is null, not
+an empty list, where no trunk is failing, and it is read on a hop too. Where
+`isThisIssue` is true the playbook's `model` and `effort` are the issue's own
+overrides, else the project's trunk-bug settings. `GET /work/queue` does not carry
+it.
 The `WorkDto` also carries `sinceBreakdown`, which says what a person changed
 since the issue was last broken down. It holds `descriptionWas`, the description
 the Specification was written from, where the description the issue holds differs

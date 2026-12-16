@@ -1967,6 +1967,10 @@ public class WorkController(
             .Select((r, i) => new WorkRepositoryDto(r.Remote, r.Canonical, r.BaseBranch, i == 0, repos.Match(r.Canonical)))
             .ToList();
 
+        // Every failing trunk the project's repositories hold, read on a hop too like the known
+        // failures, and before the model below: which one this issue fixes decides what it runs on.
+        var outages = await OutagesAsync(issue, issueDto.Key, ct);
+
         var hopParent = family.ParentOf(issue.Id);
         var implementationStatus = Columns.Implementation(statuses);
         var sendBackStreak = implementationStatus is { } implementation
@@ -2048,10 +2052,24 @@ public class WorkController(
             var baseDto = PlaybooksController.ToDto(playbook);
             (sessionModel, sessionModelIsLocal) = Dispatch.ResolveModel(issue, playbook, localModelLevel, models);
             sessionModelFellBack = Dispatch.FellBack(issue, playbook, localModelLevel, sessionModelIsLocal);
+
+            // The issue that fixes a failing trunk runs on what the project chose for a trunk bug,
+            // whether it was filed as one or only elected to the fix. Worked out fresh on every
+            // dispatch and written nowhere: once the trunk passes the outage stops naming it, and
+            // the playbook speaks again. A trunk bug's model is flat, so there is no local-model
+            // question to fall back from.
+            var fixesTrunk = outages?.Any(o => o.IsThisIssue) == true;
+            if (fixesTrunk)
+            {
+                sessionModel = !string.IsNullOrWhiteSpace(issue.ModelOverride) ? issue.ModelOverride : issue.Project!.AutoHealBugModel;
+                sessionModelIsLocal = false;
+                sessionModelFellBack = false;
+            }
+
             playbookDto = baseDto with
             {
                 Model = sessionModel ?? playbook.Model,
-                Effort = issue.EffortOverride ?? playbook.Effort,
+                Effort = issue.EffortOverride ?? (fixesTrunk ? issue.Project!.AutoHealBugEffort : playbook.Effort),
                 Source = match!.Source!,
                 ProjectKey = match.Source == "file" ? issue.Project!.Key : baseDto.ProjectKey,
                 ProjectName = match.Source == "file" ? issue.Project!.Name : baseDto.ProjectName,
@@ -2113,7 +2131,8 @@ public class WorkController(
             // The files either text links, for every dispatch that spawns a session.
             // Read from the entity's own texts: issueDto may hold the Specification
             // under description. Not on a hop: no session is spawned for one.
-            !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null);
+            !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
+            outages);
     }
 
     /// <summary>
@@ -2130,6 +2149,36 @@ public class WorkController(
             .ToListAsync(ct);
 
         return rows.Count == 0 ? null : rows.Select(ProjectKnownFailuresController.ToDto).ToList();
+    }
+
+    /// <summary>
+    /// Every trunk of the issue's project's repositories that is failing, whoever
+    /// is fixing it, with <see cref="WorkTrunkOutageDto.IsThisIssue"/> marking the
+    /// ones <paramref name="issueKey"/> fixes - null where none is failing, not an
+    /// empty list. Read on a hop too, so the field is the same on every item.
+    /// </summary>
+    private async Task<IReadOnlyList<WorkTrunkOutageDto>?> OutagesAsync(EfHatchIssue issue, string issueKey, CancellationToken ct)
+    {
+        var canonicals = issue.Project!.Repositories.Select(r => r.Canonical).ToList();
+        if (canonicals.Count == 0) return null;
+
+        var rows = await db.TrunkBuilds.AsNoTracking()
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Where(t => canonicals.Contains(t.Canonical))
+            .Where(TrunkBuildFailing.Where)
+            .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
+            .ToListAsync(ct);
+
+        if (rows.Count == 0) return null;
+
+        return rows.Select(row =>
+        {
+            var fixKey = TrunkOutages.FixKey(row);
+            return new WorkTrunkOutageDto(
+                row.Remote, row.Canonical, row.Trunk, row.Sha,
+                EfHatchBuildCheck.ReadFailing(row.Failing),
+                row.FailingSince, fixKey, fixKey == issueKey);
+        }).ToList();
     }
 
     /// <summary>The most known failures a work item carries.</summary>
