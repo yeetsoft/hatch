@@ -59,9 +59,20 @@ public static class Wip
     /// that same value here, so a card drawn as claimed and the load's
     /// claimed-inbound part agree.
     /// </param>
+    /// <param name="fleet">
+    /// What every live runner declares, as <see cref="Dispatch.LiveFleetAsync"/> reads it, or
+    /// what a <see cref="ScanLoad"/> already holds. Parked work is judged against these
+    /// declarations alone - never by running a runner's scan, which folds on a full
+    /// WIP slice and so would depend on the load it is part of. Empty parks nothing
+    /// for want of a runner.
+    /// </param>
+    /// <param name="family">
+    /// The tree's own structure, if the caller has read one. Read here, from
+    /// <paramref name="tree"/>, with no statement of its own, where none is given.
+    /// </param>
     public static async Task<WipSection?> LoadAsync(
         HatchContext db, IActorDirectory actors, IssueClaims claims, List<EfHatchStatus> statuses, DateTimeOffset now,
-        CancellationToken ct, PriorityTree? tree = null)
+        CancellationToken ct, IReadOnlyList<RunnerDeclaration> fleet, PriorityTree? tree = null, FamilyGate? family = null)
     {
         var section = statuses
             .Where(s => s.IsWip && !s.IsDeferred && !s.IsTerminal)
@@ -88,6 +99,7 @@ public static class Wip
         // count that left out a hidden project's cards would let a scoped
         // caller push past it. Only counts leave this method.
         tree ??= await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        family ??= await FamilyGate.ForAsync(db, actors, statuses, ct, tree, structureOnly: true);
 
         var rows = new List<(long Id, int StatusId, string Type, ClaimSnapshot? Claim)>();
         var parents = new Dictionary<long, long?>();
@@ -100,6 +112,8 @@ public static class Wip
                 rows.Add((id, row.StatusId, row.Type, tree.Claim(id)));
         }
 
+        var parked = await ParkedAsync(db, claims, statuses, now, ct, fleet, tree, family, parents);
+
         var slices = new List<WipSlice>();
         foreach (var types in sliceTypes)
         {
@@ -110,12 +124,18 @@ public static class Wip
             // row in a paused project frees the slot it would otherwise hold:
             // a pause is a person setting work aside, not the section's
             // business to keep room for.
-            var counted = ofType
+            var unparked = ofType
                 .Where(r => (sectionIds.Contains(r.StatusId) || claims.IsLive(r.Claim, now))
                     && tree.Effective(r.Id).Level != PriorityLevels.Paused
                     && tree.ProjectLevel(r.Id) != ProjectPriorities.Paused)
                 .Select(r => r.Id)
                 .ToHashSet();
+
+            // Parked work frees its slot too, the way a pause does: it waits on
+            // a person or on a runner nobody has, and nothing here can move it.
+            // Dropped before the line-of-the-tree rule below, so a parked
+            // parent's counted child becomes its line's root.
+            var counted = unparked.Where(id => parked(id) is null).ToHashSet();
 
             // A line of the tree costs the section one slot: where an ancestor
             // and a descendant are both counted, only the family's root - the
@@ -123,14 +143,165 @@ public static class Wip
             // limit.
             var familyRoots = counted.Where(id => !HasAncestorIn(id, counted, parents)).ToHashSet();
 
+            // The slots this slice gave back: the parked issues the load would
+            // have charged - the roots of its old line of the tree, parked or
+            // not - so load + parked is the old load, bar a parked root whose
+            // own counted descendant keeps the line.
+            var parkedRoots = unparked
+                .Where(id => parked(id) is not null && !HasAncestorIn(id, unparked, parents))
+                .Select(id => (Id: id, Why: parked(id)!))
+                .OrderBy(p => Dispatch.TierRank(tree.Effective(p.Id).Level, tree.ProjectLevel(p.Id)))
+                .ThenBy(p => tree.Health(p.Id)?.Rank ?? 0)
+                .ThenBy(p => p.Id)
+                .ToList();
+
             var claimedInbound = ofType.Count(r =>
                 !sectionIds.Contains(r.StatusId) && familyRoots.Contains(r.Id));
 
             var limit = limits.GetValueOrDefault(string.Join(",", types));
-            slices.Add(new WipSlice(types, limit, counted, familyRoots.Count, claimedInbound, parents));
+            slices.Add(new WipSlice(types, limit, counted, familyRoots.Count, claimedInbound, parents, parkedRoots));
         }
 
         return new WipSection(section, slices);
+    }
+
+    /// <summary>Why a parked issue is parked, when a person's own hand is on it: it is human work, its own or inherited.</summary>
+    public const string WhyHumanWork = "it is human work";
+
+    /// <summary>Why a parked issue is parked: a person's hold, a stall the board never resumes, or as many let-gos in a row as its resume limit.</summary>
+    public const string WhyHeld = "held for a person";
+
+    /// <summary>Why a parked issue is parked: an open question holds it at <c>hold</c>, or it is flagged dangerous and has any open question.</summary>
+    public const string WhyQuestion = "an open question holds it";
+
+    /// <summary>Why a parked issue is parked: no live runner could take it, even an idle one.</summary>
+    public const string WhyNoRunner = "no live runner can take it";
+
+    /// <summary>Why a parked issue is parked: it has open children, and every one of them is parked.</summary>
+    public const string WhyChildren = "every open child is parked";
+
+    /// <summary>
+    /// Which issues are parked, read once for the load: the first reason that
+    /// applies to each, in the order <see cref="WhyHumanWork"/>, <see cref="WhyHeld"/>,
+    /// <see cref="WhyQuestion"/>, <see cref="WhyNoRunner"/>, <see cref="WhyChildren"/>;
+    /// null for an issue that is not. Every rule is the dispatcher's own, called
+    /// rather than copied - <see cref="Dispatch.StalledFold"/>, <see cref="Dispatch.QuestionParks"/>,
+    /// <see cref="Dispatch.RequiredTags"/> with <see cref="Dispatch.LacksTags"/>, and
+    /// <see cref="Dispatch.LacksNeeds"/> - judged off the tree and the fleet's
+    /// declarations, never by running a scan.
+    /// </summary>
+    /// <remarks>
+    /// An issue that holds a live claim, or has one anywhere under it, is never
+    /// parked: a runner is on it. The statements it may add are fixed: the let-go
+    /// trail of the issues stalled past the resume window, and, only where a
+    /// live runner judges its <c>has</c>, the repositories and dependency files.
+    /// </remarks>
+    private static async Task<Func<long, string?>> ParkedAsync(
+        HatchContext db, IssueClaims claims, List<EfHatchStatus> statuses, DateTimeOffset now, CancellationToken ct,
+        IReadOnlyList<RunnerDeclaration> fleet, PriorityTree tree, FamilyGate family, IReadOnlyDictionary<long, long?> parents)
+    {
+        // Every id with a live claim, and every ancestor of one: a runner is
+        // on the issue or on something under it.
+        var claimedLine = new HashSet<long>();
+        foreach (var id in tree.OrderedIds)
+        {
+            if (!claims.IsLive(tree.Claim(id), now)) continue;
+
+            var at = (long?)id;
+            while (at is { } a && claimedLine.Add(a))
+                at = parents.GetValueOrDefault(a);
+        }
+
+        // Held for a person: a hold, or a stall that never resumes, or has
+        // stalled as many times as the board lets it. The let-go trail is read
+        // only for the issues stalled past their resume window, where it matters.
+        var resumeSeconds = claims.StallResumeSeconds;
+        var pastWindow = new List<long>();
+        foreach (var id in tree.OrderedIds)
+        {
+            var (held, stalledAt, _) = tree.Stall(id);
+            if (!held && resumeSeconds > 0 && stalledAt is { } at && now - at >= TimeSpan.FromSeconds(resumeSeconds))
+                pastWindow.Add(id);
+        }
+
+        var letGo = pastWindow.Count == 0
+            ? new Dictionary<long, int>()
+            : await LetGo.CountsAsync(db, pastWindow, ct, ignoreFilters: true);
+
+        var heldForPerson = new HashSet<long>();
+        foreach (var id in tree.OrderedIds)
+        {
+            var (held, stalledAt, stalledWhy) = tree.Stall(id);
+            if (!held && stalledAt is null) continue;
+
+            if (Dispatch.StalledFold(held, stalledAt, stalledWhy, letGo.GetValueOrDefault(id), resumeSeconds, claims.StallResumeLimit, now)?.Kind == BlockedKinds.Person)
+                heldForPerson.Add(id);
+        }
+
+        // The runner test: only a fleet that refuses nothing is asked.
+        var live = fleet.Where(d => d.Refusal is null).ToList();
+        var requirements = new Dictionary<int, DependencyRequirement>();
+        if (live.Any(d => d.Has.Judged))
+        {
+            var repositories = await db.ProjectRepositories.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                .OrderBy(r => r.SortOrder).ThenBy(r => r.Id)
+                .Select(r => new { r.ProjectId, r.Canonical, r.BaseBranch })
+                .ToListAsync(ct);
+            var files = await db.DependencyFiles.AsNoTracking().ToListAsync(ct);
+
+            foreach (var project in repositories.GroupBy(r => r.ProjectId))
+                requirements[project.Key] = DependencyRequirement.From(project.Select(r => (r.Canonical, r.BaseBranch)).ToList(), files);
+        }
+
+        var emptyRequirement = new DependencyRequirement(null, []);
+        var statusById = statuses.ToDictionary(s => s.Id);
+
+        bool NoRunnerCanTake(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
+        {
+            if (live.Count == 0) return false;
+
+            var omitted = tree.EffectiveOmittedRunners(id).Select(o => o.Runner).ToHashSet(StringComparer.Ordinal);
+            var tags = tree.EffectiveRunnerTags(id).All;
+            var required = statusById.TryGetValue(row.StatusId, out var column) ? Dispatch.RequiredTags(tags, column) : tags;
+            var requirement = requirements.GetValueOrDefault(row.ProjectId) ?? emptyRequirement;
+
+            return live.All(d => omitted.Contains(d.Name) || Dispatch.LacksTags(required, d.Tags) || Dispatch.LacksNeeds(d.Has, requirement));
+        }
+
+        string? OwnReason(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
+        {
+            if (tree.EffectiveHumanWork(id).Human) return WhyHumanWork;
+            if (heldForPerson.Contains(id)) return WhyHeld;
+            if (Dispatch.QuestionParks(tree.EffectiveQuestion(id), tree.EffectiveDangerous(id).Reason is not null)) return WhyQuestion;
+            if (NoRunnerCanTake(id, row)) return WhyNoRunner;
+            return null;
+        }
+
+        var judged = new Dictionary<long, string?>();
+        var visiting = new HashSet<long>();
+
+        string? Judge(long id)
+        {
+            if (judged.TryGetValue(id, out var known)) return known;
+            if (!tree.TryGetFamily(id, out var row)) return null;
+            if (!visiting.Add(id)) return null;
+
+            string? why = null;
+            if (!claimedLine.Contains(id))
+            {
+                why = OwnReason(id, row);
+                if (why is null)
+                {
+                    var open = IssueTypeKinds.RunsChildren(row.Type) ? family.EpicOpenChildren(id, statuses) : family.OpenWorkChildren(id);
+                    if (open.Count > 0 && open.All(child => Judge(child) is not null)) why = WhyChildren;
+                }
+            }
+
+            visiting.Remove(id);
+            return judged[id] = why;
+        }
+
+        return Judge;
     }
 
     private static async Task<Dictionary<string, int?>> RowsAsync(HatchContext db, CancellationToken ct) =>
@@ -259,7 +430,9 @@ public sealed class WipSection
     public IReadOnlyList<long> CountedUnder(long epicId, long exceptId) =>
         Slices.First(s => s.Counts("story")).CountedUnder(epicId, exceptId);
 
-    public WipDto ToDto() => new(StatusIds, Slices.Select(s => s.ToDto()).ToList());
+    /// <summary>The section as the board's <c>wip</c> block says it - see <see cref="WipSlice.ToDto"/> for <paramref name="visible"/>.</summary>
+    public WipDto ToDto(IReadOnlyDictionary<long, (string Key, string Title)>? visible = null) =>
+        new(StatusIds, Slices.Select(s => s.ToDto(visible)).ToList());
 }
 
 /// <summary>
@@ -274,8 +447,10 @@ public sealed class WipSlice
 
     internal WipSlice(
         IReadOnlyList<string> types, int? limit, IReadOnlySet<long> counted,
-        int load, int claimedInbound, IReadOnlyDictionary<long, long?> parents)
+        int load, int claimedInbound, IReadOnlyDictionary<long, long?> parents,
+        IReadOnlyList<(long Id, string Why)>? parked = null)
     {
+        ParkedIssues = parked ?? [];
         Types = types;
         Limit = limit;
         Load = load;
@@ -289,6 +464,16 @@ public sealed class WipSlice
     public int? Limit { get; }
     public int Load { get; }
     public int ClaimedInbound { get; }
+
+    /// <summary>
+    /// The parked issues this slice gave their slots back for, in queue order -
+    /// tier, rank, id - each with the first reason that applies. One per line of
+    /// the tree: a parked issue under a counted ancestor held no slot of its own and is not listed.
+    /// </summary>
+    public IReadOnlyList<(long Id, string Why)> ParkedIssues { get; }
+
+    /// <summary>How many issues <see cref="ParkedIssues"/> holds.</summary>
+    public int Parked => ParkedIssues.Count;
 
     /// <summary>Whether an issue type counts towards this slice - <see cref="Types"/>, as a set.</summary>
     public bool Counts(string type) => _types.Contains(type);
@@ -346,5 +531,14 @@ public sealed class WipSlice
             .Order().ToList();
     }
 
-    public WipSliceLoadDto ToDto() => new(Types, Limit, Load, ClaimedInbound);
+    /// <summary>
+    /// The slice as the board's <c>wip</c> block says it. <paramref name="visible"/> maps an id to the key and
+    /// title of each card the reader may see: the count is the whole house's, the list leaves out the rest.
+    /// </summary>
+    public WipSliceLoadDto ToDto(IReadOnlyDictionary<long, (string Key, string Title)>? visible = null) => new(
+        Types, Limit, Load, ClaimedInbound, Parked,
+        ParkedIssues
+            .Where(p => visible is not null && visible.ContainsKey(p.Id))
+            .Select(p => new ParkedIssueDto(visible![p.Id].Key, visible[p.Id].Title, p.Why))
+            .ToList());
 }

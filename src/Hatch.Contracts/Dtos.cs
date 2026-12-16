@@ -3598,7 +3598,24 @@ public record WipProjectDto(string ProjectKey, int Owed, int Limit, IReadOnlyLis
 /// <param name="Limit">How many issues of <paramref name="Types"/> may sit across the counted columns at once, or null for no limit.</param>
 /// <param name="Load">How many counted issues are on the board right now - inside the section, plus <paramref name="ClaimedInbound"/>.</param>
 /// <param name="ClaimedInbound">Of <paramref name="Load"/>, how many are outside the section but claimed and on their way in.</param>
-public record WipSliceLoadDto(IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound);
+/// <param name="Parked">
+/// How many issues the load would have counted are parked - waiting on a person or on a runner nobody has - one per
+/// line of the tree, across every project, the reader's own or not. Their slots are given back, so
+/// <c>Load + Parked</c> is the old load, except where a parked issue's own counted descendant keeps the line.
+/// </param>
+/// <param name="ParkedIssues">
+/// The parked issues the reader may see, ordered as the queue is: tier, rank, id. Shorter than
+/// <paramref name="Parked"/> where a project is out of the reader's sight. Null where none was read.
+/// </param>
+public record WipSliceLoadDto(
+    IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound,
+    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null);
+
+/// <summary>One parked issue, as the board's <c>wip</c> block lists it.</summary>
+/// <param name="Key">The issue's key.</param>
+/// <param name="Title">The issue's title.</param>
+/// <param name="Why">One of five fixed sentences: the first reason that applies to the issue.</param>
+public record ParkedIssueDto(string Key, string Title, string Why);
 
 // ---- The importer ----
 
