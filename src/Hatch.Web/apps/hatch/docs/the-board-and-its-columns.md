@@ -159,6 +159,24 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
   next in line. On a *standing* line the box is red and carries the driver's last
   words on the head ticket. Where no runner can drive the project, the box says so.
 - How many tickets are approved and how many are in review.
+- **Approved**, headed "3 tickets, in the order they merge": each approved ticket
+  in the order the read gives, never sorted by the dialog. A priority that is not the
+  one above it gets a label. A rail runs down the left: the head of the train is a
+  filled stop, a held ticket hangs off it on a short spur, and a ticket going back
+  carries a return mark.
+- **The gate**, one line between Approved and In review, saying how a ticket boards
+  here: an owner or approver moves it, the board carries it where it is pre-approved,
+  or the project's passing check approves it. Where none is set it says so.
+- **In review**, every ticket in review the read gives, counted, on a dashed rail.
+- A row shows its place, its key (a link to the ticket), a mark for a priority that
+  is not normal, its title, its tags, one state chip, the board's sentence exactly as
+  the read gives it, and who moves it next on the right. The chips are the flow view's
+  colours. Who moves it next is a letter in a ring with words beside it: D the driver,
+  F the forge, R a runner, # its turn, T another ticket, P a person, and ! nobody,
+  in red. A row may have two. On a phone a row stacks, and nothing scrolls sideways.
+- A project that lands on its trunk has no Approved section and no gate. The heading
+  over its tickets says why: this project lands on its trunk, so it has no pull
+  request, no approved column and no train.
 
 Projects with neither fold into one foot row, which names any no runner can drive.
 Where no project has either, one line says so and still names each project's driver
