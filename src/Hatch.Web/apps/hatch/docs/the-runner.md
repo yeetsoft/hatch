@@ -130,6 +130,11 @@ the board cannot say. A runner with no live loop keeps the build its last row
 held. `hatch runners --json` carries the same as `revision`, `sequence`,
 `builtAt`, `boardDrift` and `sourceDrift`.
 
+**How often a loop looks at the merge trains.** Every loop's heartbeat also
+carries its `--merge-interval`, the seconds it waits between looks, so the board
+knows the real number rather than guessing one. A runner older than the field
+sends none, and the board keeps what it last heard.
+
 That page carries a command reference beneath the download, so a person who
 has just downloaded `hatch` has it in front of them. The whole reference is
 the [CLI reference](cli-reference).

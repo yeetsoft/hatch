@@ -5643,6 +5643,13 @@ public class EfHatchRunner
     public DateTimeOffset? ThrottledUntil { get; set; }
 
     /// <summary>
+    /// The seconds this runner's loop waits between looks at the merge trains,
+    /// as its last loop beat said. Unlike <see cref="ThrottledUntil"/>, a beat
+    /// that omits it leaves it alone, and a <c>once</c> beat never writes it.
+    /// </summary>
+    public int? MergeIntervalSeconds { get; set; }
+
+    /// <summary>
     /// The account's usage windows, as this runner's own session last read
     /// them off its <c>rate_limit_event</c> stream - JSON, an array of
     /// <see cref="RunnerUsageWindowDto"/>. Written by a heartbeat that carries
@@ -5938,6 +5945,9 @@ public class EfHatchRunnerSession
 
     /// <summary>When this session's token throttle was due to lift, as <see cref="EfHatchRunner.ThrottledUntil"/>.</summary>
     public DateTimeOffset? ThrottledUntil { get; set; }
+
+    /// <summary>The seconds this session's loop waits between looks at the merge trains, as <see cref="EfHatchRunner.MergeIntervalSeconds"/>.</summary>
+    public int? MergeIntervalSeconds { get; set; }
 
     /// <summary>The account's usage windows this session last read, as <see cref="EfHatchRunner.Usage"/>.</summary>
     public string? Usage { get; set; }
