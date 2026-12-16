@@ -367,9 +367,9 @@ The column names below are the stock ones.
 
 | Transition | Types / shape | What it does | Edits or judges |
 |---|---|---|---|
-| Breakdown → Backlog | epics | Keeps to the title's level and asks for a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them | Judges |
-| Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks; a story that needs more becomes an epic | Judges |
-| Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion | Judges |
+| Breakdown → Backlog | epics | Keeps to the title's level and asks for a summary, then turns a captured idea into an epic: writes the Specification, files stories under it and sequences them; keeps a `## Design` word for word and gives each story its part and its pictures | Judges |
+| Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks, each with its part of any `## Design` and its pictures, which it keeps word for word; a story that needs more becomes an epic | Judges |
+| Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion; keeps a `## Design` word for word | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
