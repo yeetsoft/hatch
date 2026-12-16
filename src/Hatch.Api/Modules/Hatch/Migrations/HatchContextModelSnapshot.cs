@@ -978,6 +978,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("OnAnswer")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int?>("OnAnswerOption")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Options")
                         .HasColumnType("jsonb");
 
@@ -2599,6 +2606,16 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("DecisionsLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DecisionsLimitAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecisionsLimitBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<bool>("FilesContributions")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -2743,6 +2760,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("text");
 
                     b.Property<DateTimeOffset?>("TrainOffElectionSince")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("TrainReadySince")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("TrainStalledDriver")

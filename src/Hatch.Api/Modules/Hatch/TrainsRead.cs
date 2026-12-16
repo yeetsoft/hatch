@@ -2,6 +2,7 @@ using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -297,6 +298,98 @@ internal static class TrainsRead
         return row.Verdict == BuildVerdicts.Pending ? TrainBuilds.Runs : TrainBuilds.Passes;
     }
 
+    /// <summary>One of <see cref="TrainChecks"/>, for the result of one test of the walk.</summary>
+    internal static string CheckOf(WalkResult result) => result switch
+    {
+        WalkResult.Passed => TrainChecks.Passed,
+        WalkResult.Failed => TrainChecks.Failed,
+        _ => TrainChecks.NotReached,
+    };
+
+    /// <summary>
+    /// What one runner's standing on one project's election comes to, in words: whether it drives and why, or why not.
+    /// </summary>
+    /// <param name="stalledDriver">The project's own <see cref="EfHatchProject.TrainStalledDriver"/>.</param>
+    /// <param name="driverCount">How many runners passed the walk's first six tests, driving or not.</param>
+    /// <param name="goneAfterSeconds"><see cref="Runners.GoneAfterSeconds"/>, the bound the <c>not-heard</c> sentence names.</param>
+    /// <param name="passedOverAt">When <paramref name="stalledDriver"/> was passed over on the watched head, for the one row that names it.</param>
+    /// <param name="driverName">The name of the runner that drives the project today, if any.</param>
+    internal static string WordsOf(
+        ElectedRunner runner, string projectKey, string? stalledDriver, int driverCount, int goneAfterSeconds,
+        DateTimeOffset? passedOverAt, string? driverName)
+    {
+        if (runner.Drives)
+        {
+            if (runner.Name == stalledDriver)
+                return $"{PassedOver(passedOverAt)} Nobody else can drive, so the board handed the train back.";
+
+            return driverCount <= 1
+                ? $"Drives. It is the only runner that can drive {projectKey}."
+                : $"Drives. It has run longest of the {driverCount} that can drive.";
+        }
+
+        return runner.Cause switch
+        {
+            DriverWalk.NotHeard => $"Cannot drive. Not heard from in {Minutes(goneAfterSeconds)}.",
+            DriverWalk.NeverHeard => "Cannot drive. It has never been heard from.",
+            DriverWalk.NotLoop => "Cannot drive. It does not run as a loop.",
+            DriverWalk.Retired => "Cannot drive. It is retired.",
+            DriverWalk.AgentDown => "Cannot drive. Its agent is down.",
+            DriverWalk.ForgeFails => "Cannot drive. Its forge sign-in fails.",
+            DriverWalk.NoCheckout =>
+                $"Cannot drive. It holds no checkout of {projectKey}'s {(runner.Bound > 1 ? "repositories" : "repository")}.",
+            DriverWalk.Sees => $"Cannot drive. Its key's owner cannot see {projectKey}.",
+            DriverWalk.Owns => $"Cannot drive. Its key belongs to nobody who owns or approves {projectKey}.",
+            DriverWalk.TrainStalled => $"{PassedOver(passedOverAt)} {driverName} drives instead.",
+            _ => $"Can drive. {driverName} has run longer.",
+        };
+    }
+
+    /// <summary>
+    /// How long the board has watched a project's head, as one sentence, and when it passes the driver over -
+    /// <see cref="TrainWatch.NextPassOverAt"/> - were nothing to move the head first.
+    /// </summary>
+    internal static TrainWatchDto WatchOf(
+        EfHatchProject project, Dispatch.TrainRow? head, bool hasDriver, int trainStallSeconds, IReadOnlyList<StallEvent> headStalls)
+    {
+        if (project.TrainWatchedIssueId is null)
+            return new TrainWatchDto(
+                false, $"The board is not watching a head on {project.Key}.", null, null, null, null, null, 0, trainStallSeconds);
+
+        var headKey = head is null ? null : IssueKey.Format(project.Key, head.Issue.Number);
+        var readySince = project.TrainReadySince ?? project.TrainWatchedSince;
+        var last = headStalls.FirstOrDefault();
+        var lastPassedOver = last is null ? null : TrainWatch.StalledPayload(last.Payload).PassedOver;
+
+        Dispatch.TrainHead? trainHead = head is null
+            ? null
+            : new Dispatch.TrainHead(project.Id, head.Issue.Id, headKey!, head.Judgement.Kind, head.Issue.BroughtCurrentAt);
+        var nextPassOverAt = TrainWatch.NextPassOverAt(project, trainHead, hasDriver, TimeSpan.FromSeconds(trainStallSeconds));
+
+        var sentence = readySince is null
+            ? $"{project.Key}'s train is watching {headKey ?? "its head"}."
+            : lastPassedOver is null
+                ? $"{project.Key}'s train has watched {headKey ?? "its head"} since {TimeOf(readySince.Value)}."
+                : $"{project.Key}'s train has watched {headKey ?? "its head"} since {TimeOf(readySince.Value)}, " +
+                  $"after passing {lastPassedOver} over at {TimeOf(last!.At)}.";
+
+        return new TrainWatchDto(true, sentence, headKey, readySince, lastPassedOver, last?.At, nextPassOverAt, headStalls.Count, trainStallSeconds);
+    }
+
+    /// <summary>
+    /// "Passed over at 14:05 UTC." - or, where the board holds no stall event for the watched head (the watch was cleared
+    /// after the pass-over), just "Passed over.". The attention panel reads this build too, and must not fail on it.
+    /// </summary>
+    private static string PassedOver(DateTimeOffset? at) => at is { } when ? $"Passed over at {TimeOf(when)}." : "Passed over.";
+
+    /// <summary>A time of day, as every sentence here says one: whole minutes, UTC.</summary>
+    private static string TimeOf(DateTimeOffset at) => $"{at.UtcDateTime:HH:mm} UTC";
+
+    /// <summary>A window in the unit a person says it in: whole minutes where it is one, seconds otherwise.</summary>
+    private static string Minutes(int seconds) => seconds % 60 == 0
+        ? seconds == 60 ? "1 minute" : $"{seconds / 60} minutes"
+        : $"{seconds} seconds";
+
     // ---- The read ----
 
     /// <summary>
@@ -306,13 +399,18 @@ internal static class TrainsRead
     /// <see cref="ScanLoad"/> hands it over, so the build folds it rather than reading a second one (HA-2797).
     /// </summary>
     internal static async Task<TrainsDto> AnswerAsync(
-        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, TrainShare? share, CancellationToken ct,
-        ScanLoad? load = null)
+        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, IActorDirectory actors, ICallerIdentity caller,
+        IOptions<AuthOptions> auth, TimeProvider time, TrainShare? share, CancellationToken ct, ScanLoad? load = null)
     {
-        if (share is null) return (await BuildAsync(db, dispatch, runners, keys, time, 0, ct, load)).Answer;
+        if (share is null) return (await BuildAsync(db, dispatch, runners, keys, actors, caller, auth, time, 0, ct, load)).Answer;
+
+        // Who may see which runner is part of the shared answer, so the share key carries RunnerReach's own answer.
+        var reach = await RunnerReach.OfAsync(auth.Value.Enabled, caller, actors, ct);
+        var reachKey = reach.All ? "*" : reach.PersonId?.ToString() ?? "";
 
         return await share.GetAsync(
-            db.ScopeKey, token => BuildAsync(db, dispatch, runners, keys, time, (int)share.Life.TotalSeconds, token, load), ct);
+            $"{db.ScopeKey}|{reachKey}",
+            token => BuildAsync(db, dispatch, runners, keys, actors, caller, auth, time, (int)share.Life.TotalSeconds, token, load), ct);
     }
 
     /// <summary>
@@ -320,19 +418,31 @@ internal static class TrainsRead
     /// <see cref="MergeWork.NextFlip"/> over every row's builds and the moment the driver would be heard from no longer.
     /// </summary>
     internal static async Task<TrainShare.Built> BuildAsync(
-        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, int shareSeconds, CancellationToken ct,
-        ScanLoad? load = null)
+        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, IActorDirectory actors, ICallerIdentity caller,
+        IOptions<AuthOptions> auth, TimeProvider time, int shareSeconds, CancellationToken ct, ScanLoad? load = null)
     {
         var now = time.GetUtcNow();
         var walk = await dispatch.ReadTrainsAsync(now, ct);
         var flips = new List<DateTimeOffset?>();
         var roster = await runners.ProjectRosterAsync(db, keys, now, ct);
+        var election = await runners.ElectionAsync(db, keys, now, ct);
+        var reach = await RunnerReach.OfAsync(auth.Value.Enabled, caller, actors, ct);
+        var ownerByName = (await Runner.JoinAsync(db, keys, ct)).ToDictionary(r => r.Name, r => r.OwnerPersonId, StringComparer.Ordinal);
 
         var projects = walk.Trains.Select(t => t.Project).ToList();
         var canonicals = projects.SelectMany(p => p.Repositories.Select(r => r.Canonical)).Distinct(StringComparer.Ordinal).ToList();
         var trunkRows = canonicals.Count == 0
             ? []
             : await db.TrunkBuilds.AsNoTracking().Where(t => canonicals.Contains(t.Canonical)).ToListAsync(ct);
+
+        var watchedIds = projects.Where(p => p.TrainWatchedIssueId is not null).Select(p => p.TrainWatchedIssueId!.Value).Distinct().ToList();
+        var stalls = watchedIds.Count == 0
+            ? []
+            : await db.IssueEvents.AsNoTracking()
+                .Where(e => watchedIds.Contains(e.IssueId) && e.Kind == EfHatchIssueEvent.DriverStalled)
+                .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
+                .Select(e => new StallEvent(e.IssueId, e.Payload, e.At))
+                .ToListAsync(ct);
 
         var arrivals = await ArrivalsAsync(db, projects, ct);
         var actKeys = await ActIssueKeysAsync(db, projects, ct);
@@ -437,10 +547,12 @@ internal static class TrainsRead
                 project.Key, lamp, lampNext, landing,
                 shown.Rows.Count + shown.Rides.Count, trunks,
                 new TrainDriverDto(driver?.Name, driver?.LastSeenAt, act, live.Count > 1 ? live[1].Name : null, head is null ? null : last, every),
-                rows, reviewRows, reviewRows.Count, BoardsOf(project));
+                rows, reviewRows, reviewRows.Count, BoardsOf(project), ElectionOf(project, election, reach, ownerByName, runners, head, driver, stalls));
             entries.Add((lamp, dto));
 
             if (driver is { } d) flips.Add(d.LastSeenAt.AddSeconds(runners.GoneAfterSeconds));
+            foreach (var r in election.GetValueOrDefault(project.Id, []))
+                if (r.LastHeardAt is { } heardAt) flips.Add(heardAt.AddSeconds(runners.GoneAfterSeconds));
         }
 
         var order = TrainLamps.All.ToList();
@@ -453,9 +565,44 @@ internal static class TrainsRead
         var coming = flips.Where(f => f is { } at && at > now).Select(f => f!.Value).ToList();
         DateTimeOffset? next = coming.Count > 0 ? coming.Min() : null;
         var answer = new TrainsDto(
-            ordered, new TrainBoundsDto(runners.GoneAfterSeconds, runners.TrainStallSeconds, Math.Max(0, shareSeconds)));
+            ordered, new TrainBoundsDto(runners.GoneAfterSeconds, runners.TrainStallSeconds, Math.Max(0, shareSeconds)),
+            [.. DriverWalk.Describe.Select(d => new TrainTestDto(d.Id, d.Name))]);
 
         return new TrainShare.Built(answer, next);
+    }
+
+    /// <summary>
+    /// One project's election: every runner the caller may see, with its standing in words, and how long the
+    /// board has watched the head. <see cref="TrainElectionDto.Press"/> is filled in afterward, by
+    /// <see cref="TrainsController"/> - never here, since whether the caller may press is the caller's own and
+    /// must not be shared across callers the way the rest of this answer is.
+    /// </summary>
+    private static TrainElectionDto ElectionOf(
+        EfHatchProject project, IReadOnlyDictionary<int, IReadOnlyList<ElectedRunner>> election, (bool All, Guid? PersonId) reach,
+        IReadOnlyDictionary<string, Guid?> ownerByName, Runners runners, Dispatch.TrainRow? head,
+        (string Name, DateTimeOffset LastSeenAt)? driver, IReadOnlyList<StallEvent> stalls)
+    {
+        var elected = election.GetValueOrDefault(project.Id, []);
+        var eligibleCount = elected.Count(r => r.Tests.Take(DriverWalk.Tests.Count).All(s => s.Result == WalkResult.Passed));
+
+        var headStalls = project.TrainWatchedIssueId is { } watched
+            ? stalls.Where(s => s.IssueId == watched).ToList()
+            : [];
+
+        var stalledAt = project.TrainStalledDriver is { } stalledName
+            ? headStalls.FirstOrDefault(s => TrainWatch.StalledPayload(s.Payload).PassedOver == stalledName)?.At
+            : null;
+
+        var runnerRows = elected
+            .Where(r => reach.All || ownerByName.GetValueOrDefault(r.Name) == reach.PersonId)
+            .Select(r => new TrainRunnerDto(
+                r.Name, r.RunningSince, r.LastHeardAt, [.. r.Tests.Select(t => CheckOf(t.Result))], r.Drives,
+                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name)))
+            .ToList();
+
+        var watch = WatchOf(project, head, driver is not null, runners.TrainStallSeconds, headStalls);
+
+        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null));
     }
 
     /// <summary>One ticket in review, as the one scan and the bulk judge read it, before a project's driver is known.</summary>
@@ -471,6 +618,9 @@ internal static class TrainsRead
 
     /// <summary>Every project's tickets in review, and the earliest instant any of their judges changes with nothing written.</summary>
     private sealed record ReviewRead(Dictionary<int, List<ReviewCandidate>> ByProject, List<DateTimeOffset?> Flips);
+
+    /// <summary>One <c>driver_stalled</c> event on a watched head, newest first.</summary>
+    internal sealed record StallEvent(long IssueId, string? Payload, DateTimeOffset At);
 
     /// <summary>
     /// Every ticket in review the caller may see. The sentence is the one <c>GET /api/work/queue</c> gives the same row,

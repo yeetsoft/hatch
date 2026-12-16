@@ -128,9 +128,12 @@ public class IssueThreadController(
             if (request.AnswersId is not { } answersId)
                 return BadRequest("an answer needs the id of the question it answers");
 
+            var isProgram = await caller.IsProgramAsync(ct);
             var answerer = new AnsweringActor(
                 await caller.ActorNameAsync(ct),
-                await caller.IsProgramAsync(ct) ? ActorKind.Key : ActorKind.Person);
+                isProgram ? ActorKind.Key : ActorKind.Person,
+                // The route's role gate has already refused a pending person, so every person who gets here may.
+                MaySetHumanWork: !isProgram);
 
             var answer = await new QuestionAnswers(db, time, chatOutbox, links)
                 .WriteAsync(issueId, answersId, body, answerer, via: null, ct);

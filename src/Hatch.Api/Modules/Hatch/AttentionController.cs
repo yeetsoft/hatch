@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -114,7 +113,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
 
         // Which trains stand is the dialog's own answer - its lamp function and its scope - so the
         // train button's pip and the dialog cannot disagree. It adds to no count.
-        var standingTrains = (await TrainsRead.AnswerAsync(db, dispatch, runners, keys, time, trainShare, ct, load))
+        var standingTrains = (await TrainsRead.AnswerAsync(db, dispatch, runners, keys, actors, caller, auth, time, trainShare, ct, load))
             .Trains.Where(t => t.Lamp == TrainLamps.Standing).Select(t => t.Project).ToList();
 
         // So is a runner acting on a train it was not elected to drive.
@@ -414,7 +413,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         {
             foreach (var e in newestFirst.Where(e => e.ProjectId == project.Id))
             {
-                var (passedOver, elected) = StalledPayload(e.Payload);
+                var (passedOver, elected) = TrainWatch.StalledPayload(e.Payload);
                 if (passedOver is null || !roster.Contains(passedOver, StringComparer.Ordinal)) continue;
 
                 rows.Add((project.Key, project.Name, passedOver, elected, e.IssueId, IssueKey.Format(project.Key, e.Number), e.At));
@@ -491,24 +490,5 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                 p.TrainActIssueId is { } issueId && numbersById.TryGetValue(issueId, out var number) ? IssueKey.Format(p.Key, number) : null,
                 p.TrainActAt!.Value, p.TrainOffElectionSince!.Value))
             .ToList();
-    }
-
-    /// <summary>The runner a <c>driver_stalled</c> event passed over and the one it elected, each null where the payload did not say.</summary>
-    private static (string? PassedOver, string? Elected) StalledPayload(string? payload)
-    {
-        if (string.IsNullOrWhiteSpace(payload)) return (null, null);
-
-        try
-        {
-            using var doc = JsonDocument.Parse(payload);
-            return (Read(doc.RootElement, "passedOver"), Read(doc.RootElement, "elected"));
-        }
-        catch (JsonException)
-        {
-            return (null, null);
-        }
-
-        static string? Read(JsonElement root, string name) =>
-            root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 }
