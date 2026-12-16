@@ -59,7 +59,7 @@ public class QuestionLookBackTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
             var seeded = await deadline.BoundAsync("filing the shipped stories", () => SeedAsync(baseUrl));
-            await deadline.BoundAsync("marking the board's close", () => BoardClosedAsync(harness.Services, seeded.Merge));
+            await deadline.BoundAsync("marking the board's close", () => BoardClose.MarkAsync(harness.Services, seeded.Merge));
 
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{seeded.Merge}");
             var page = harness.Page!;
@@ -103,31 +103,6 @@ public class QuestionLookBackTests(ITestOutputHelper output)
     }
 
     private sealed record Seeded(string Merge, string Hold, string Person);
-
-    /// <summary>
-    /// What the board writes when it closes a ticket after its pull request merges: a newer
-    /// <c>status_changed</c> into the same column, with the extra key a person's move never carries.
-    /// </summary>
-    private static async Task BoardClosedAsync(IServiceProvider services, string key)
-    {
-        using var scope = services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
-        Assert.True(IssueKey.TryParse(key, out var projectKey, out var number));
-        var issue = await db.Issues.WithKey(projectKey, number).SingleAsync();
-        var last = await db.IssueEvents
-            .Where(e => e.IssueId == issue.Id && e.Kind == EfHatchIssueEvent.StatusChanged)
-            .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
-            .FirstAsync();
-
-        var payload = JsonSerializer.Deserialize<Dictionary<string, object?>>(last.Payload!)!;
-        payload["merged"] = true;
-        db.IssueEvents.Add(new EfHatchIssueEvent
-        {
-            IssueId = issue.Id, Actor = "the-loop", Kind = EfHatchIssueEvent.StatusChanged,
-            At = last.At.AddSeconds(1), Payload = JsonSerializer.Serialize(payload),
-        });
-        await db.SaveChangesAsync();
-    }
 
     /// <summary>
     /// Three stories, each with one question, then all moved into a terminal column by the person

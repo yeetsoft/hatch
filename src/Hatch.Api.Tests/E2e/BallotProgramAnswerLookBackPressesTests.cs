@@ -60,7 +60,8 @@ public class BallotProgramAnswerLookBackPressesTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            await deadline.BoundAsync("seeding the two program-answered questions", () => SeedAsync(baseUrl));
+            var closedKey = await deadline.BoundAsync("seeding the two program-answered questions", () => SeedAsync(baseUrl));
+            await deadline.BoundAsync("marking the board's close", () => BoardClose.MarkAsync(harness.Services, closedKey));
 
             await harness.OpenAsync(deadline, baseUrl, "/ballot");
             var page = harness.Page!;
@@ -115,9 +116,9 @@ public class BallotProgramAnswerLookBackPressesTests(ITestOutputHelper output)
     /// Two stories, each with a question only a session has answered, in prose
     /// rather than either option's label: one at <c>build</c> on an open issue,
     /// the other at <c>merge</c> on a closed one - both left waiting for a
-    /// person's look back.
+    /// person's look back. The test marks the closed one's close as the board's.
     /// </summary>
-    private static async Task SeedAsync(string baseUrl)
+    private static async Task<string> SeedAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -155,6 +156,8 @@ public class BallotProgramAnswerLookBackPressesTests(ITestOutputHelper output)
         var board = (await http.GetFromJsonAsync<BoardDto>("/api/board", Web))!;
         var done = board.Statuses.First(s => s.IsTerminal && !s.IsDeferred);
         await PostAsync<IssueMoveRequest, IssueDto>(http, $"/api/issues/{closed.Key}/move", new(done.Id, null, null));
+
+        return closed.Key;
     }
 
     private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)
