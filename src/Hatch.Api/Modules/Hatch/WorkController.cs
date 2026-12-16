@@ -724,10 +724,29 @@ public class WorkController(
         var reviewOutages = reviewHeld.Count > 0
             ? await _dispatch.OutagesAsync(builds.Where(b => reviewHeld.Any(i => i.Id == b.Key)).Select(b => b.Value), ct)
             : Dispatch.NoOutages;
+        // A review row the board would carry into the merges column on its own - a
+        // clear approve hop - is marked, so the project's driver makes the hop on
+        // its tick rather than waiting for a runner between two sessions. The tree,
+        // the gate and the outages are read only where some row could be one.
+        var approvable = merges is not null && Columns.Advance(statuses, review) is { MergesPullRequest: true }
+            ? reviewHeld.Where(i => i.PullRequestUrl is { Length: > 0 }).ToList()
+            : [];
+        DependencyGate? approvalGate = null;
+        var approvalOutages = TrunkOutageMap.Empty;
+        if (approvable.Count > 0)
+        {
+            var approvalTree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+            approvalGate = await DependencyGate.ForAsync(db, actors, statuses, ct, approvalTree);
+            approvalOutages = await TrunkOutages.OpenFixesAsync(db, ct);
+        }
         var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
             var built = builds.TryGetValue(i.Id, out var bv) ? bv : [];
+            // No check playbook is handed over, so a row one would carry may be marked;
+            // the hop route then refuses it and the driver walks on - cost, never a wrong move.
+            var approveHop = approvalGate is not null && approvable.Contains(i)
+                && Dispatch.ApprovesMerge(i, review, merges, null, statuses, approvalGate.EffectivePreApproval(i.Id).Level, merged, built, time.GetUtcNow(), approvalOutages);
             var bringCurrent = reviewHeld.Contains(i)
                 && ReviewWork.Judge(
                     i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
@@ -770,7 +789,8 @@ public class WorkController(
                 i.PullRequestHeadSince,
                 recordedBranches.GetValueOrDefault(i.Id),
                 WaitingPullRequest.ToDto(i),
-                bringCurrent);
+                bringCurrent,
+                approveHop);
         }).ToList();
 
         return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);

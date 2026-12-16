@@ -3886,6 +3886,32 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// Whether moving <paramref name="issue"/> out of the review column into the
+    /// merges column is a clear approve hop: pre-approved, a pull request
+    /// recorded, no check playbook claiming the move, and the judge saying the
+    /// pull request is ready to merge or to be brought current. This is
+    /// <see cref="HopKinds.Approve"/>'s whole condition, so
+    /// <see cref="HopKind"/> and the review read that tells a project's driver
+    /// which rows to approve (<c>ReviewCheckDto.ApproveHop</c>) share one
+    /// definition.
+    /// </summary>
+    public static bool ApprovesMerge(
+        EfHatchIssue issue, EfHatchStatus from, EfHatchStatus? to, EfHatchPlaybook? playbook,
+        List<EfHatchStatus> statuses, int effectivePreApproval,
+        IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds, DateTimeOffset now,
+        TrunkOutageMap? fixOutages = null) =>
+        Columns.AwaitingReview(statuses)?.Id == from.Id
+        && Columns.Advance(statuses, from) is { MergesPullRequest: true }
+        && effectivePreApproval == PreApprovalLevels.PreApproved
+        && issue.PullRequestUrl is { Length: > 0 }
+        && !(to is not null && ChecksInto(issue, from, to, playbook, statuses))
+        && MergeWork.Judge(
+               issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
+               verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
+               pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
+               outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Kind is WorkKinds.Merge or WorkKinds.Update;
+
+    /// <summary>
     /// Whether this issue crosses the column it stands in with no session, and
     /// which of <see cref="HopKinds"/> carried it. Asked by the scan, a named
     /// dispatch and the write itself, so the three cannot disagree about what a
@@ -3989,16 +4015,7 @@ public sealed class Dispatch(
         if (SendBackEligible(issue, from, family, statuses, playbook) && sendBackStreak < sendBackStreakLimit)
             return HopKinds.SendBack;
 
-        if (Columns.AwaitingReview(statuses)?.Id == from.Id
-            && Columns.Advance(statuses, from) is { MergesPullRequest: true }
-            && effectivePreApproval == PreApprovalLevels.PreApproved
-            && issue.PullRequestUrl is { Length: > 0 }
-            && !(to is not null && ChecksInto(issue, from, to, playbook, statuses))
-            && MergeWork.Judge(
-                   issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
-                   verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
-                   pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
-                   outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Kind is WorkKinds.Merge or WorkKinds.Update)
+        if (ApprovesMerge(issue, from, to, playbook, statuses, effectivePreApproval, verdicts, builds, now, fixOutages))
             return HopKinds.Approve;
 
         if (Columns.AwaitingReview(statuses)?.Id == from.Id

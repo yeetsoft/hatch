@@ -8606,6 +8606,18 @@ runners, the epic's story limit and the local-model level still cross.
    scan already matched - this kind does not fire either: the check's own
    plain advance already carries it, and pre-approval adds nothing past what
    a passing check already would (HA-1592).
+   **Who makes it, and when (HA-3471).** Two callers make this hop, so it does
+   not wait on one. The project's merge-train driver makes it on its own tick
+   ([the merge train](#the-merge-train)), for every review row the board marks
+   `approveHop` on `GET /api/work/review`; a runner's pick between sessions
+   makes it too, and makes it before it claims any row, wherever the queue
+   ranks the hop - a low-priority project's hop sits under every claimable row
+   above it, and a pick stops at the first row it claims. The close kind is
+   made ahead of a claim the same way. The express, epic, under, parent and
+   send-back kinds keep the queue's order, since making them early starts
+   work rather than finishing it. Both callers use the same route, which
+   judges the row again as it writes, so whichever is second gets a `409` and
+   walks on.
 7. **close** — standing in the review column with *no* pull request
    recorded, and every child done by its own type's rule — an epic's own
    fold ignores a deferred child the way [running an epic](#running-an-epic)
@@ -9709,6 +9721,21 @@ same holds for every other move that takes no claim - the hops, `verdict`,
 loser gets a `409` ("changed column while this request ran, so nothing was
 written") from `ConcurrentMoveFilter`, not a `500`. `brought-current` never
 moves the issue, so a repeat of it is still deliberate.
+
+**The approve half.** After pushback, and before landing, a tick makes the
+approve hop for every review row the board marked `approveHop` in a project this
+loop drives: one `POST /api/work/{key}/hop` per row, walking on from a `409`. The
+marking is the board's - `Dispatch.ApprovesMerge`, the same condition
+[the approve hop](#the-hop) uses, so the two cannot disagree - and the train
+judges nothing itself. The hop writes only the board, whose route judges the row
+again as it writes, so a row marked a moment before it stopped being clear costs
+one refusal and no wrong move. It is what lets a pre-approved row whose build
+has passed and whose branch merges cleanly reach the merges column within one
+tick of going clear, while every runner is in a session. The board reads the
+tree, the pre-approval gate and the trunk outages for this only where a review
+row has a pull request recorded and a merges column follows review. A check
+playbook is not handed to the marking, so a row one would carry may be marked;
+the route answers `409` and the tick walks on.
 
 **Its own interval, beside the poll's.** `MergeTrain.Start(runtime,
 TimeSpan.FromSeconds(mergeInterval))` (`GoToWork.cs:812`) runs `TickAsync`

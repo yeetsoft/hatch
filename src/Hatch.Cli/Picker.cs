@@ -201,6 +201,14 @@ public sealed class Picker(
         if (remaining.Count == 0)
             return new Picked(Pick.Skipped, null, null, queue, [], Checkouts: checkouts, Skipped: skipped);
 
+        // An approve or close hop finishes work that is already done, so it is made
+        // before any row is claimed, wherever the queue ranks it: a low project's hop
+        // sits under every claimable row above it, and the pass stops at the first
+        // row it claims. Express, epic, under, parent and send-back hops start work
+        // rather than finish it, so they keep the queue's order. The sort is stable.
+        static bool Finishes(QueueEntryDto e) => e.Hop && e.HopKind is HopKinds.Approve or HopKinds.Close;
+        remaining = [.. remaining.Where(Finishes), .. remaining.Where(e => !Finishes(e))];
+
         var busy = new List<string>();
         var cloneFailures = new List<IncrementReport>();
 

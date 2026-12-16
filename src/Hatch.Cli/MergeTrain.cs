@@ -282,6 +282,12 @@ public sealed class MergeTrain : IAsyncDisposable
         // never a wrong move either way.
         await PushbackApprovedAsync(runtime, complain, review, ct);
 
+        // The approve half: a pre-approved row the board marked as a clear approve hop
+        // goes into the merges column now, rather than when a runner between two
+        // sessions comes by. It writes to nothing but the board, whose hop route
+        // judges the row again, so a row that stopped being clear costs one 409.
+        await ApproveClearAsync(runtime, complain, review, ct);
+
         // Last, and for the same reason: it writes to nothing but the board,
         // whose route re-judges the row itself.
         await CarryLandedAsync(runtime, complain, review, ct);
@@ -1239,6 +1245,54 @@ public sealed class MergeTrain : IAsyncDisposable
         catch (Exception e) when (e is not OperationCanceledException)
         {
             complain($"hatch: could not push back approved pull requests - {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The approve half: for every review row the board marked
+    /// <see cref="ReviewCheckDto.ApproveHop"/> in a project this loop drives,
+    /// call the hop route that carries it into the merges column. The board
+    /// decides which rows those are - the train judges nothing here.
+    /// </summary>
+    /// <remarks>
+    /// Without this, only a runner between two sessions makes the approve hop,
+    /// and a pre-approved row whose build had passed waited while every runner
+    /// was in one. The hop route judges the row again as it is written, so a
+    /// row that stopped being clear since the read answers <c>409</c> and is
+    /// walked past; a refusal is a line <c>complain</c> keeps from repeating.
+    /// A row is asked about on every tick until it moves, so that a hop is
+    /// never later than one tick behind the row going clear.
+    /// </remarks>
+    private async Task ApproveClearAsync(
+        Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review, CancellationToken ct)
+    {
+        try
+        {
+            foreach (var issue in review)
+            {
+                if (!issue.ApproveHop || !runtime.Readout.Drives(issue.ProjectKey)) continue;
+                ct.ThrowIfCancellationRequested();
+
+                (IssueDto? Issue, string? WalkOn) result;
+                try
+                {
+                    result = await runtime.QuietBoard.HopAsync(runtime.Checkouts, issue.Key, ct);
+                }
+                catch (HatchException e)
+                {
+                    complain($"hatch: {issue.Key} - the board would not take the approval - {e.Message}");
+                    continue;
+                }
+
+                if (result.WalkOn is not null || result.Issue is null) continue;
+
+                var to = await ResolvedColumnNameAsync(runtime, result.Issue.StatusId, ct);
+                runtime.Say.Line($"hatch: {issue.Key} approved -> {to}");
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            complain($"hatch: could not approve clear pull requests - {e.Message}");
         }
     }
 

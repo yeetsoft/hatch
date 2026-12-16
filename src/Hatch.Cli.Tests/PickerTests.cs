@@ -1007,6 +1007,61 @@ public sealed class PickerTests
     }
 
     [Fact]
+    public async Task An_approve_hop_in_a_low_tier_is_made_ahead_of_a_claimable_row_in_a_higher_one()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", Queue, new[]
+        {
+            Fixtures.Row("AER-1"),
+            Fixtures.Row("AER-2", hop: true, hopKind: HopKinds.Approve, projectPriority: "low"),
+        });
+        h.Wire.Json("POST", "/api/work/AER-2/hop", Fixtures.Issue("AER-2"));
+
+        var picked = await MakePicker(h).PickAsync(null, 0, default, Harness.Beat);
+
+        Assert.Equal(Pick.Hopped, picked.Outcome);
+        Assert.Equal("AER-2", picked.Hopped!.Key);
+        Assert.Empty(h.Wire.Calls.Where(c => c.Path.EndsWith("/claim", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_close_hop_is_made_ahead_of_a_claimable_row_too()
+    {
+        using var h = new Harness();
+        h.Wire.Json("GET", Queue, new[]
+        {
+            Fixtures.Row("AER-1"),
+            Fixtures.Row("AER-2", hop: true, hopKind: HopKinds.Close, projectPriority: "low"),
+        });
+        h.Wire.Json("POST", "/api/work/AER-2/hop", Fixtures.Issue("AER-2"));
+
+        var picked = await MakePicker(h).PickAsync(null, 0, default, Harness.Beat);
+
+        Assert.Equal(Pick.Hopped, picked.Outcome);
+        Assert.Equal("AER-2", picked.Hopped!.Key);
+    }
+
+    [Fact]
+    public async Task An_express_hop_below_a_claimable_row_stays_below_it()
+    {
+        using var h = new Harness();
+        var token = Guid.NewGuid();
+        h.Wire.Json("GET", Queue, new[]
+        {
+            Fixtures.Row("AER-1"),
+            Fixtures.Row("AER-2", hop: true, hopKind: HopKinds.Express, projectPriority: "low"),
+        });
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim", HttpStatusCode.OK, Fixtures.Taken(token));
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1"));
+        h.Wire.Reply("DELETE", "/api/issues/AER-1/claim", HttpStatusCode.NoContent);
+
+        var picked = await MakePicker(h).PickAsync(null, 0, default, Harness.Beat);
+
+        Assert.Equal(Pick.Claimed, picked.Outcome);
+        Assert.Empty(h.Wire.Calls.Where(c => c.Path.EndsWith("/hop", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task A_hop_row_carrying_HopKind_Parent_reasons_as_parent_pulled()
     {
         using var h = new Harness();
