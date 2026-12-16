@@ -126,6 +126,22 @@ public static class GooseSettings
         options.GooseNoRunnerMinutes >= 0 ? options.GooseNoRunnerMinutes : new HatchOptions().GooseNoRunnerMinutes);
 
     /// <summary>
+    /// How many idle live runners <see cref="WipHoldingCheck"/> waits for. Zero
+    /// turns the check off, as <see cref="TrainReadyBound"/>'s does; a negative
+    /// falls back to the default.
+    /// </summary>
+    public static int WipIdleRunners(HatchOptions options) =>
+        options.GooseWipIdleRunners >= 0 ? options.GooseWipIdleRunners : new HatchOptions().GooseWipIdleRunners;
+
+    /// <summary>
+    /// How long <see cref="WipHoldingCheck"/>'s bound is. Zero turns the check
+    /// off, as <see cref="TrainReadyBound"/>'s does; a negative falls back to
+    /// the default.
+    /// </summary>
+    public static TimeSpan WipIdleBound(HatchOptions options) => TimeSpan.FromMinutes(
+        options.GooseWipIdleMinutes >= 0 ? options.GooseWipIdleMinutes : new HatchOptions().GooseWipIdleMinutes);
+
+    /// <summary>
     /// How many repeated claims <see cref="RepeatClaimsCheck"/> waits for. Zero
     /// turns the check off, and only a negative falls back to the default.
     /// </summary>
