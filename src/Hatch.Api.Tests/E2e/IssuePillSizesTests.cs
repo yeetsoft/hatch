@@ -114,7 +114,8 @@ public class IssuePillSizesTests(ITestOutputHelper output)
                 AssertPills(key, measured);
             }
 
-            harness.AssertNoPageErrors();
+            // Moving between issues aborts a fetch in flight: WebKit reports that as an access-control failure, which the app already catches.
+            harness.AssertNoPageErrors("due to access control checks");
         }
         catch (Exception e) when (e is not Xunit.SkipException)
         {
