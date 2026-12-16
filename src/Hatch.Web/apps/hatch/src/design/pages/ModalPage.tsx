@@ -7,7 +7,7 @@ import { GalleryPage, GallerySection, PhoneFrame } from '../components/Gallery';
    inline in the page could show the paint and none of that, and the behaviour
    is the part worth checking. */
 
-type Which = 'short' | 'form' | 'long' | 'pinned' | 'title' | 'narrow' | 'console' | null;
+type Which = 'short' | 'form' | 'long' | 'pinned' | 'title' | 'narrow' | 'wide' | 'console' | null;
 
 /** How many dialogs the row specimen has open: none, two or three. */
 type RowCount = 0 | 2 | 3;
@@ -48,6 +48,7 @@ export function ModalPage() {
           <Button onClick={() => setOpen('long')}>Long content</Button>
           <Button onClick={() => setOpen('title')}>A long title</Button>
           <Button onClick={() => setOpen('narrow')}>Narrow width</Button>
+          <Button onClick={() => setOpen('wide')}>Wide width</Button>
         </div>
       </GallerySection>
 
@@ -229,6 +230,16 @@ export function ModalPage() {
         <Text tone="muted">
           520px rather than the house 720px — a reading measure for the usage panel's own rows, not a general
           dialog width.
+        </Text>
+        <div className="design-row design-row--top">
+          <Button onClick={close}>Close</Button>
+        </div>
+      </Modal>
+
+      <Modal open={open === 'wide'} onClose={close} title="Merge trains" width="wide">
+        <Text tone="muted">
+          1120px at most, and the whole width of a screen narrower than that — for a dialog that lays several
+          things side by side, like the merge trains. A phone gets it full width, as every dialog does.
         </Text>
         <div className="design-row design-row--top">
           <Button onClick={close}>Close</Button>
