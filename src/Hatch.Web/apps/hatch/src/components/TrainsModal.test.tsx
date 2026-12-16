@@ -41,6 +41,11 @@ const train = (project: string, over: Partial<Train> = {}): Train => ({
   review: [],
   reviewCount: 1,
   boards: [],
+  election: {
+    runners: [],
+    watch: { watching: false, sentence: '', headKey: null, readySince: null, lastPassedOver: null, lastPassedOverAt: null, nextPassOverAt: null, passOvers: 0, boundSeconds: 600 },
+    press: { may: true, refusal: null },
+  },
   ...over,
 });
 
@@ -62,6 +67,7 @@ const row = (key: string, over: Partial<TrainRow> = {}): TrainRow => ({
 const read = (trains: Train[], shareSeconds = 5): TrainsRead => ({
   trains,
   bounds: { runnerGoneSeconds: 90, watchSeconds: 600, shareSeconds },
+  tests: [],
 });
 
 const project = (key: string, name: string, color: string | null = '#0a97a8'): Project =>
@@ -102,6 +108,13 @@ const at = (html: string, needle: string) => {
 };
 
 describe('TrainsModal', () => {
+  it('gives each line a Driver button that says it is closed, and draws no panel until it is pressed', () => {
+    const html = draw({ read: read([train('OPS'), train('AER')]) });
+    expect(html.match(/<button[^>]*aria-expanded="false"[^>]*>Driver<\/button>/g)).toHaveLength(2);
+    expect(html).not.toContain('hatch-trains-panel');
+    expect(html).not.toContain('Who may drive');
+  });
+
   it('is titled Merge trains, wide, and draws nothing while closed', () => {
     const html = draw({ read: read([train('OPS')]) });
     expect(html).toContain('Merge trains');
