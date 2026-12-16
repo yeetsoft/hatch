@@ -2210,6 +2210,11 @@ public class TrainsTests
         Assert.Equal(204, StatusOf(await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default)));
         Assert.Equal(404, StatusOf(await rig.Trains().RestartHeard("NOPE", new TrainRestartHeardRequest(1), default)));
 
+        // A person is told 404 for a project that is not there, as a key is, and 403 only for one that is.
+        await SignInAsync(rig, "Ada", PersonRole.Admin);
+        Assert.Equal(404, StatusOf(await rig.Trains().RestartHeard("NOPE", new TrainRestartHeardRequest(1), default)));
+        SignInAsKey(rig, runner);
+
         var heard = TrainRestarts.HeardOf(await ProjectRowAsync(rig, "MVA"));
         Assert.Equal(runner, Assert.Single(heard).Runner);
     }

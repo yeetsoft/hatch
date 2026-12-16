@@ -112,11 +112,13 @@ public class TrainsController(
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<IActionResult> RestartHeard(string projectKey, TrainRestartHeardRequest request, CancellationToken ct)
     {
-        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Key } me)
-            return StatusCode(StatusCodes.Status403Forbidden, "only a runner's own key says it heard a restart");
-
+        // The project first, so an unknown, hidden or list key reads as absent to a person as to a key; only then is a
+        // person told that hearing is a runner's.
         var project = await db.Projects.FirstOrDefaultAsync(p => p.Key == projectKey, ct);
         if (project is null) return NotFound();
+
+        if (await actors.MeAsync(ct) is not { Kind: ActorKind.Key } me)
+            return StatusCode(StatusCodes.Status403Forbidden, "only a runner's own key says it heard a restart");
 
         if (request.Sequence != project.TrainRestartSeq || project.TrainRestartSeq <= 0) return NoContent();
 
