@@ -5521,7 +5521,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
-| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver, its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, how a ticket boards it, and the bounds the answer used. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
+| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, and the bounds the answer used. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. A moving train's next sentence and a driver mover's words use that interval. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
@@ -6680,7 +6680,7 @@ The file-a-bug button is `FindingBugDialog`, shared with the attention panel.
 
 A finding is a stored row a person can read and act on, with the evidence
 beside it - `train-ready` below is the first check that opens one, `ready-unclaimed`,
-`ready-no-runner`, `claim-repeating`, `questions-waiting`, `standing-still`,
+`ready-no-runner`, `wip-holding`, `claim-repeating`, `questions-waiting`, `standing-still`,
 `chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
 reconciler every such check shares, so none of them can disagree about when a
 clock starts, when a row opens, or when it closes: a subclass says only what it
@@ -6854,6 +6854,44 @@ the attention panel's **Runner capacity** and **Waiting on a runner**
 ([watching the loop](../src/Hatch.Web/apps/hatch/docs/watching-the-loop.md)),
 which only ever say what is true right now, these say a project has stood
 that way for a while.
+
+#### `wip-holding`
+
+Tells a person when runners stand idle because the WIP section is full of work
+no runner can move (HA-3443). It moves nothing and changes no limit. It is
+`WipHoldingCheck.cs`, a `FindingCheck`, registered after `ReadyNoRunnerCheck`.
+
+**The fold it reads.** `Dispatch.WipFoldOf` is the body of `WipFold` with the
+limits that are over kept apart: `Slice` and `SliceHolders` where the section's
+slice is full, `Epic` and `EpicHolders` where the issue's epic is. `WipFold`
+calls it and says what it always did. The check calls it for each row of the
+board scan whose `BlockedKind` is `wip`, so it never works out a second time
+what is full or who holds it.
+
+**Idle runners.** `ReadyWork` adds `IdleRunners` to its snapshot: one live peer
+per runner name, leaving out any name that holds a live claim (`Runners.HeldAsync`).
+Liveness is the board's own - `LivePeers` already leaves out a paused, agent-down,
+exhausted, retired or quiet runner.
+
+**The condition.** Subject is `slice:` and the slice's types, or `epic:` and the
+epic's key; a row over both limits is in both groups. A group is a candidate when
+at least `Hatch__GooseWipIdleRunners` runners are idle (default 3). The token is
+`idle:` and the newest `claim_taken` or `claim_released` event id among that many
+idle runners who have been idle longest, or `idle:none`, so a claim taken and
+released between two sweeps restarts the clock. The bound is
+`Hatch__GooseWipIdleMinutes` (default 15). Either setting at zero turns the check
+off, and a negative falls back to the default.
+
+**The evidence.** The limit and its load; the folded count and first five keys;
+each idle runner and when it last held a claim; then each holder no runner can
+move, labelled with its key and carrying the reason, at most twenty and then
+`and N more`; then how many holders a runner could move and how many are being
+worked. A holder is read from its own row in the scan: no row is stuck (`the
+queue has no row for it`); `BlockedKind` `working` is being worked; a clear row, or
+one parked only behind other work, is stuck only where it is a ready step no live
+peer takes (`no live runner's queue offers it - ` and the reasons), and movable
+otherwise; any other fold is stuck, with `Blocked` verbatim. A paused ticket cannot
+appear, because `Wip.LoadAsync` frees its slot.
 
 #### `claim-repeating`
 
@@ -9856,6 +9894,16 @@ is read back as `ProjectDto.TrainDriver` on `GET /projects`, null for a
 project nobody has acted on - nothing else reads it, and HA-2949 and HA-2950
 are built to read it rather than work any of this out for themselves.
 
+**What explains a row.** Each row of `GET /api/trains` but a ride carries four more
+fields, built by `TrainsWhy` from what the walk already read. `why` is its 1-based
+position in its own list and one sentence naming the first of priority, the ticket
+that fixes the failing trunk, and the column's own order that puts the row ahead of
+it behind another. `steps` is who does what until it merges. `questions` is the
+judge's own walk laid out, each question `answered`, `decided` or `not-reached`,
+read from the judgement's `Question` and `Asked` marks and never from a sentence;
+where a question rests on a stored check, `facts` names its commit, branch, runner
+and time, and says whether the trunk has moved since it read it. The thirteen questions of an approved row, in the order the board asks them, are `pr-open`, `checked`, `conflict`, `one-branch`, `build-failed`, `forge-caught-up`, `holds-trunk` (left out where the project does not update before merging), `build-finished`, `build-passed`, `protected-file`, then `head`, `driver-live` and `driver-merges`; the first ten are the merge judge's own, and for a ready row the one that decides is the first of the last three that fails. A review row lays out the review judge's `no-code`, `checked`, `conflict`, `one-branch`, `build-failed`, `build-finished` and `build-passed`, and a clean row adds a last question, `approval`, decided as needing an owner or approver or as boarding by itself; a ticket that rides a story has the one question `rides`, and one whose pull request is written and not opened has the one `pull-request-opened`. A row that lands on its trunk lays out `landing-recorded`, `seen-on-trunk`, `build-read`, `build-failed`, `build-finished` and `build-passed`. The two windows the sentences name are read from `MergeWork.ForgeCatchUpWindow` and `MergeWork.SettleWindow`. `events` is the row's five newest, read in one query for every row of every project together; `EfHatchIssueEvent` is not a `BoardVersion` input, so a row's events may be as old as `Hatch:ReviewShareSeconds`, as its comments are.
+
 #### Landing on the trunk
 
 A project whose `Landing` is `trunk` (see [Project](#project)) has no pull
@@ -12690,7 +12738,8 @@ A loop also says how long it waits between looks at the merge trains: its
 it on the row the beat reached and answers it on `GET /api/runners`, on the
 runner and on each of its `sessions`. Unlike the launcher's version, a beat that
 omits it (an older CLI) leaves the stored number alone, and a `once` beat never
-writes it.
+writes it. `GET /api/trains` answers the driver's number as `driver.mergeIntervalSeconds`
+and uses it in the moving train's sentence and the driver's mover words.
 
 A launcher also replaces its own file, so the `hatch` on a `PATH` is downloaded
 once ([`LauncherSelf.cs`](../src/Hatch.Cli/LauncherSelf.cs)). At every start,

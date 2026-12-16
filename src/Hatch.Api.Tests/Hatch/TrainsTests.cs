@@ -82,18 +82,18 @@ public class TrainsTests
     }
 
     [Theory]
-    [InlineData(WorkKinds.Merge, MergeReasons.Ready, "driver:runner-1")]
-    [InlineData(WorkKinds.Update, MergeReasons.BehindTrunk, "driver:runner-1,forge:the forge")]
+    [InlineData(WorkKinds.Merge, MergeReasons.Ready, "driver:the next time runner-1 looks")]
+    [InlineData(WorkKinds.Update, MergeReasons.BehindTrunk, "driver:the next time runner-1 looks,forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.BuildRunning, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.ForgeCatchingUp, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.NoChecksYet, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.NoChecksRan, "forge:the forge")]
     [InlineData(WorkKinds.Pending, MergeReasons.Unchecked, "runner:a runner")]
     [InlineData(WorkKinds.Pending, MergeReasons.BuildUnread, "runner:a runner")]
-    [InlineData(WorkKinds.Pushback, MergeReasons.Conflict, "driver:runner-1")]
+    [InlineData(WorkKinds.Pushback, MergeReasons.Conflict, "driver:the next time runner-1 looks")]
     public void MoversOf_TheHead_NamesWhoActsOnIt(string kind, string reason, string expected)
     {
-        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Head, "runner-1", false, null)));
+        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Head, "runner-1", false, null, null)));
     }
 
     [Theory]
@@ -105,31 +105,48 @@ public class TrainsTests
     [InlineData(WorkKinds.Hold, MergeReasons.PlaybookFile, "person:a person")]
     [InlineData(WorkKinds.Hold, MergeReasons.TrunkBuild, "ticket:AAA-9,forge:the forge")]
     [InlineData(WorkKinds.Hold, MergeReasons.TrunkFailing, "ticket:AAA-9,forge:the forge")]
-    [InlineData(WorkKinds.Pushback, MergeReasons.BuildFailed, "driver:runner-1")]
+    [InlineData(WorkKinds.Pushback, MergeReasons.BuildFailed, "driver:the next time runner-1 looks")]
     public void MoversOf_ARowBehindTheHead_NamesItsTurnThenWhatItWaitsOn(string kind, string reason, string expected)
     {
-        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Behind(), "runner-1", false, "AAA-9")));
+        Assert.Equal(expected, Words(TrainsRead.MoversOf(kind, reason, Behind(), "runner-1", false, "AAA-9", null)));
     }
 
     [Fact]
     public void MoversOf_WithNoDriver_TheHeadAndAPushbackSayNobody()
     {
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, null, false, null)));
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pending, MergeReasons.BuildRunning, Head, null, false, null)));
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pushback, MergeReasons.Conflict, Behind(), null, false, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, null, false, null, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pending, MergeReasons.BuildRunning, Head, null, false, null, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Pushback, MergeReasons.Conflict, Behind(), null, false, null, null)));
     }
 
     [Fact]
     public void MoversOf_TheHeadOfAStandingTrain_SaysNobodyEvenWithADriver()
     {
-        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, "runner-1", true, null)));
-        Assert.Equal("turn:its turn behind AAA-1", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Behind(), "runner-1", true, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, "runner-1", true, null, null)));
+        Assert.Equal("turn:its turn behind AAA-1", Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Behind(), "runner-1", true, null, null)));
     }
 
     [Fact]
     public void MoversOf_ATrunkHoldWithNoNamedFix_NamesOnlyTheForge()
     {
-        Assert.Equal("forge:the forge", Words(TrainsRead.MoversOf(WorkKinds.Hold, MergeReasons.TrunkBuild, Behind(), "runner-1", false, null)));
+        Assert.Equal("forge:the forge", Words(TrainsRead.MoversOf(WorkKinds.Hold, MergeReasons.TrunkBuild, Behind(), "runner-1", false, null, null)));
+    }
+
+    [Fact]
+    public void MoversOf_WithAKnownInterval_SaysHowOftenTheDriverLooks()
+    {
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds",
+            Words(TrainsRead.MoversOf(WorkKinds.Merge, MergeReasons.Ready, Head, "runner-1", false, null, 20)));
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds,forge:the forge",
+            Words(TrainsRead.MoversOf(WorkKinds.Update, MergeReasons.BehindTrunk, Head, "runner-1", false, null, 20)));
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds",
+            Words(TrainsRead.MoversOf(WorkKinds.Pushback, MergeReasons.Conflict, Behind(), "runner-1", false, null, 20)));
+        Assert.Equal(
+            "forge:the forge",
+            Words(TrainsRead.MoversOf(WorkKinds.Pending, MergeReasons.BuildRunning, Head, "runner-1", false, null, 20)));
     }
 
     [Fact]
@@ -139,6 +156,342 @@ public class TrainsTests
     }
 
     private static string Words(IReadOnlyList<TrainMoverDto> movers) => string.Join(",", movers.Select(m => $"{m.Kind}:{m.Words}"));
+
+    // ---- Why a row explains itself: questions, facts, why, steps and events ----
+
+    private static readonly IReadOnlyList<TrainTrunkDto> NoTrunks = [];
+
+    private static TrainsWhy.Checks NoChecks(TrainsWhy.Walk walk = TrainsWhy.Walk.Merge) => TrainsWhy.Checks.None(walk);
+
+    private static string Marks(IReadOnlyList<TrainQuestionDto> questions) =>
+        string.Join(",", questions.Select(q => $"{q.Id}:{q.Status}"));
+
+    private static IReadOnlyList<string> Decided(IReadOnlyList<TrainQuestionDto> questions) =>
+        questions.Where(q => q.Status == TrainQuestionStatuses.Decided).Select(q => q.Id).ToList();
+
+    private static MergeWork.Judgement Passed(string kind, string reason, string question, params string[] before) =>
+        new(kind, "the judge's sentence", reason, question, before);
+
+    [Fact]
+    public void ApprovedQuestionsOf_ARowTheJudgeDecides_PassesTheOnesBeforeAndNeverReachesTheRest()
+    {
+        var judged = Passed(WorkKinds.Hold, MergeReasons.Draft, MergeQuestions.PrOpen);
+
+        var questions = TrainsWhy.ApprovedQuestionsOf(judged, Head, "runner-1", true, NoChecks());
+
+        Assert.Equal(13, questions.Count);
+        Assert.Equal([MergeQuestions.PrOpen], Decided(questions));
+        Assert.Equal(TrainQuestionStatuses.NotReached, questions[1].Status);
+        Assert.All(questions.Skip(1), q => Assert.Equal(TrainQuestionStatuses.NotReached, q.Status));
+        Assert.Equal("The judge's sentence.", questions[0].Answer);
+    }
+
+    [Fact]
+    public void ApprovedQuestionsOf_TheHeadAndADriver_IsDecidedWhereTheDriverMerges()
+    {
+        var judged = Passed(WorkKinds.Merge, MergeReasons.Ready, "", MergeQuestions.Order);
+
+        var questions = TrainsWhy.ApprovedQuestionsOf(judged, Head, "runner-1", true, NoChecks());
+
+        Assert.Equal([TrainsWhy.DriverMerges], Decided(questions));
+        Assert.All(questions.Take(12), q => Assert.Equal(TrainQuestionStatuses.Answered, q.Status));
+        Assert.Equal("Yes, runner-1 is.", questions.Single(q => q.Id == TrainsWhy.DriverLive).Answer);
+    }
+
+    [Fact]
+    public void ApprovedQuestionsOf_TheHeadAndNoDriver_IsDecidedWhereNoDriverIsLive()
+    {
+        var judged = Passed(WorkKinds.Merge, MergeReasons.Ready, "", MergeQuestions.Order);
+
+        var questions = TrainsWhy.ApprovedQuestionsOf(judged, Head, null, true, NoChecks());
+
+        Assert.Equal([TrainsWhy.DriverLive], Decided(questions));
+        Assert.Equal(TrainQuestionStatuses.Answered, questions.Single(q => q.Id == TrainsWhy.Head).Status);
+        Assert.Equal(TrainQuestionStatuses.NotReached, questions.Single(q => q.Id == TrainsWhy.DriverMerges).Status);
+    }
+
+    [Fact]
+    public void ApprovedQuestionsOf_ARowBehindTheHead_IsDecidedWhereItIsNotTheHead_AndNamesTheHead()
+    {
+        var judged = Passed(WorkKinds.Merge, MergeReasons.Ready, "", MergeQuestions.Order);
+
+        var questions = TrainsWhy.ApprovedQuestionsOf(judged, Behind(), "runner-1", true, NoChecks());
+
+        Assert.Equal([TrainsWhy.Head], Decided(questions));
+        Assert.Contains("AAA-1", questions.Single(q => q.Id == TrainsWhy.Head).Answer);
+        Assert.Equal(TrainQuestionStatuses.NotReached, questions.Single(q => q.Id == TrainsWhy.DriverLive).Status);
+    }
+
+    [Fact]
+    public void ApprovedQuestionsOf_WhereTheProjectDoesNotUpdateBeforeMerging_LeavesOutHoldsTrunk()
+    {
+        var judged = Passed(WorkKinds.Merge, MergeReasons.Ready, "", MergeQuestions.Order.Where(q => q != MergeQuestions.HoldsTrunk).ToArray());
+
+        var off = TrainsWhy.ApprovedQuestionsOf(judged, Head, "runner-1", false, NoChecks());
+        var on = TrainsWhy.ApprovedQuestionsOf(judged, Head, "runner-1", true, NoChecks());
+
+        Assert.Equal(12, off.Count);
+        Assert.DoesNotContain(off, q => q.Id == MergeQuestions.HoldsTrunk);
+        Assert.Equal(13, on.Count);
+    }
+
+    [Fact]
+    public void ApprovedQuestionsOf_AnUpdate_IsDecidedWhereTheBranchIsBehind()
+    {
+        var judged = Passed(WorkKinds.Update, MergeReasons.BehindTrunk, MergeQuestions.HoldsTrunk,
+            MergeQuestions.PrOpen, MergeQuestions.Checked, MergeQuestions.Conflict, MergeQuestions.OneBranch, MergeQuestions.BuildFailed, MergeQuestions.ForgeCaughtUp);
+
+        var questions = TrainsWhy.ApprovedQuestionsOf(judged, Head, "runner-1", true, NoChecks());
+
+        Assert.Equal([MergeQuestions.HoldsTrunk], Decided(questions));
+        Assert.Equal(TrainQuestionStatuses.NotReached, questions.Single(q => q.Id == MergeQuestions.BuildFinished).Status);
+    }
+
+    [Fact]
+    public void ReviewQuestionsOf_ARidesRow_HasOneDecidedQuestion()
+    {
+        var facts = new TrainsRead.ReviewFacts("AAA-4", false, null, default);
+
+        var questions = TrainsWhy.ReviewQuestionsOf(facts, TrainStates.Rides, "waits on AAA-4", false, NoChecks(TrainsWhy.Walk.Review));
+
+        Assert.Equal("rides:decided", Marks(questions));
+    }
+
+    [Fact]
+    public void ReviewQuestionsOf_AWaitingPullRequest_HasOneDecidedQuestion()
+    {
+        var facts = new TrainsRead.ReviewFacts(null, true, null, default);
+
+        var questions = TrainsWhy.ReviewQuestionsOf(facts, TrainStates.PullRequestWaiting, "its pull request waits", false, NoChecks(TrainsWhy.Walk.Review));
+
+        Assert.Equal("pull-request-opened:decided", Marks(questions));
+    }
+
+    [Fact]
+    public void ReviewQuestionsOf_AConflict_IsDecidedWhereItConflicts()
+    {
+        var judge = new ReviewWork.Judgement(WorkKinds.Conflicts, null, "its branch conflicts with main",
+            Question: ReviewQuestions.Conflict, Asked: [ReviewQuestions.NoCode, ReviewQuestions.Checked]);
+
+        var questions = TrainsWhy.ReviewQuestionsOf(
+            new TrainsRead.ReviewFacts(null, false, null, judge), TrainStates.BeingFixed, "", false, NoChecks(TrainsWhy.Walk.Review));
+
+        Assert.Equal(
+            "no-code:answered,checked:answered,conflict:decided,one-branch:not-reached,build-failed:not-reached,build-finished:not-reached,build-passed:not-reached",
+            Marks(questions));
+        Assert.Equal("Its branch conflicts with main.", questions[2].Answer);
+    }
+
+    [Theory]
+    [InlineData(true, "needs an owner or approver")]
+    [InlineData(false, "boards it by itself")]
+    public void ReviewQuestionsOf_ACleanRow_PassesBuildPassedAndDecidesApproval(bool waitsOnApprover, string expected)
+    {
+        var judge = new ReviewWork.Judgement(WorkKinds.Conflicts, "merges cleanly", WaitsOnApprover: waitsOnApprover, Reason: ReviewReasons.Clean,
+            Question: ReviewQuestions.BuildPassed, Asked: ReviewQuestions.Order.Take(6).ToArray());
+
+        var questions = TrainsWhy.ReviewQuestionsOf(
+            new TrainsRead.ReviewFacts(null, false, null, judge), TrainStates.NeedsApproval, "the row's sentence", false, NoChecks(TrainsWhy.Walk.Review));
+
+        Assert.Equal(8, questions.Count);
+        Assert.Equal(TrainQuestionStatuses.Answered, questions.Single(q => q.Id == ReviewQuestions.BuildPassed).Status);
+        Assert.Equal([TrainsWhy.Approval], Decided(questions));
+        Assert.Contains(expected, questions[^1].Answer, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ReviewQuestionsOf_ACleanRowTheScanBlocks_AnswersApprovalWithTheRowsOwnSentence()
+    {
+        var judge = new ReviewWork.Judgement(WorkKinds.Conflicts, "merges cleanly", WaitsOnApprover: true, Reason: ReviewReasons.Clean,
+            Question: ReviewQuestions.BuildPassed, Asked: ReviewQuestions.Order.Take(6).ToArray());
+
+        var questions = TrainsWhy.ReviewQuestionsOf(
+            new TrainsRead.ReviewFacts(null, false, null, judge), TrainStates.Blocked, "waits on AAA-9", true, NoChecks(TrainsWhy.Walk.Review));
+
+        Assert.Equal("waits on AAA-9", questions[^1].Answer);
+    }
+
+    [Fact]
+    public void LandingQuestionsOf_LaysOutTheLandingJudgesList()
+    {
+        var judged = new MergeWork.Judgement(WorkKinds.Pending, "waiting on the trunk's build", "", LandingQuestions.BuildFinished,
+            [LandingQuestions.LandingRecorded, LandingQuestions.SeenOnTrunk, LandingQuestions.BuildRead, LandingQuestions.BuildFailed]);
+
+        var questions = TrainsWhy.LandingQuestionsOf(judged, NoChecks(TrainsWhy.Walk.Landing));
+
+        Assert.Equal(
+            "landing-recorded:answered,seen-on-trunk:answered,build-read:answered,build-failed:answered,build-finished:decided,build-passed:not-reached",
+            Marks(questions));
+    }
+
+    private static EfHatchMergeCheck MergeCheck(string trunkSha) => new()
+    {
+        IssueId = 1, Remote = "r", Canonical = "example.com/o/r", Trunk = "main", TrunkSha = trunkSha, Branch = "a-branch",
+        BranchSha = new string('b', 40), Verdict = MergeVerdicts.Clean, CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
+    };
+
+    private static TrainTrunkDto TrunkAt(string? sha) => new("example.com/o/r", "main", TrainBuilds.Passes, sha, [], null, null);
+
+    [Fact]
+    public void Facts_AMergeCheckReadAgainstAnOlderTrunk_SaysTheTrunkMoved()
+    {
+        var checks = new TrainsWhy.Checks(TrainsWhy.Walk.Merge, [MergeCheck(new string('3', 40))], [], [], [], [TrunkAt(new string('9', 40))]);
+
+        var question = TrainsWhy.Question(MergeQuestions.Checked, TrainQuestionStatuses.Answered, null, checks);
+
+        Assert.Equal(true, question.Facts!.TrunkMoved);
+        Assert.Contains("read against main at 3333333; main is now at 9999999", question.Answer);
+        Assert.Equal(new string('b', 40), question.Facts.Commit);
+        Assert.Equal("a-branch", question.Facts.Branch);
+        Assert.Equal("host:/checkout", question.Facts.Runner);
+        Assert.Equal(Now, question.Facts.At);
+        Assert.Equal("main", question.Facts.Trunk);
+        Assert.Equal(new string('3', 40), question.Facts.TrunkCommit);
+    }
+
+    [Fact]
+    public void Facts_AMergeCheckReadAgainstTheTrunkAsItIs_SaysItDidNotMove()
+    {
+        var sha = new string('3', 40);
+        var checks = new TrainsWhy.Checks(TrainsWhy.Walk.Merge, [MergeCheck(sha)], [], [], [], [TrunkAt(sha)]);
+
+        var question = TrainsWhy.Question(MergeQuestions.Checked, TrainQuestionStatuses.Answered, null, checks);
+
+        Assert.Equal(false, question.Facts!.TrunkMoved);
+        Assert.DoesNotContain("is now at", question.Answer);
+    }
+
+    [Fact]
+    public void Facts_WhereTheBoardHasNotReadTheTrunk_LeavesTrunkMovedNull()
+    {
+        var checks = new TrainsWhy.Checks(TrainsWhy.Walk.Merge, [MergeCheck(new string('3', 40))], [], [], [], [TrunkAt(null)]);
+
+        Assert.Null(TrainsWhy.Question(MergeQuestions.Checked, TrainQuestionStatuses.Answered, null, checks).Facts!.TrunkMoved);
+    }
+
+    [Fact]
+    public void Facts_AQuestionWithNoCheck_HasNullFacts()
+    {
+        var checks = new TrainsWhy.Checks(TrainsWhy.Walk.Merge, [MergeCheck(new string('3', 40))], [], [], [], [TrunkAt(null)]);
+
+        Assert.Null(TrainsWhy.Question(MergeQuestions.PrOpen, TrainQuestionStatuses.Answered, null, checks).Facts);
+        Assert.Null(TrainsWhy.Question(TrainsWhy.Head, TrainQuestionStatuses.Answered, null, checks).Facts);
+        Assert.Null(TrainsWhy.Question(MergeQuestions.BuildPassed, TrainQuestionStatuses.Answered, null, checks).Facts);
+    }
+
+    [Fact]
+    public void Facts_TheWindowsInTheSentences_AreTheTwoConstants()
+    {
+        var forge = TrainsWhy.Facts(MergeQuestions.ForgeCaughtUp, NoChecks()).Ask;
+        var settle = TrainsWhy.Facts(MergeQuestions.BuildFinished, NoChecks()).Ask;
+        var trunk = TrainsWhy.Facts(LandingQuestions.BuildFinished, NoChecks(TrainsWhy.Walk.Landing)).Ask;
+
+        Assert.Contains($"{MergeWork.ForgeCatchUpWindow.TotalMinutes:N0} minutes", forge);
+        Assert.Contains($"{MergeWork.SettleWindow.TotalMinutes:N0} minutes", settle);
+        Assert.Contains($"{MergeWork.SettleWindow.TotalMinutes:N0} minutes", trunk);
+    }
+
+    [Fact]
+    public void WhyOf_NamesTheFirstOfPriorityFixAndRankThatPutsAnotherRowAhead()
+    {
+        var first = TrainsWhy.WhyOf(1, PriorityLevels.Normal, null, false, null);
+        var byPriority = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Expedited, false));
+        var byFix = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Normal, true));
+        var byRank = TrainsWhy.WhyOf(2, PriorityLevels.Normal, "AER-1", false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Normal, false));
+
+        Assert.Equal("Nothing is ahead of it.", first.Sentence);
+        Assert.Equal("AER-12 is ahead of it because AER-12 is expedited. Nothing else is.", byPriority.Sentence);
+        Assert.Equal("AER-12 is ahead of it because AER-12 fixes the failing trunk. Nothing else is.", byFix.Sentence);
+        Assert.Equal("AER-12 is ahead of it because it comes first in the column.", byRank.Sentence);
+        Assert.Equal((2, "normal", "AER-1", false), (byRank.Position, byRank.Priority, byRank.PriorityFrom, byRank.FixesTrunk));
+    }
+
+    [Fact]
+    public void WhyOf_WherePriorityAndTheFixBothDiffer_DoesNotSayNothingElseIs()
+    {
+        var why = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Expedited, true));
+
+        Assert.Equal("AER-12 is ahead of it because AER-12 is expedited.", why.Sentence);
+    }
+
+    private static string Steps(IReadOnlyList<TrainStepDto> steps) => string.Join(" | ", steps.Select(s => $"{s.Actor.Kind}:{s.Words}"));
+
+    [Fact]
+    public void StepsOf_ForEachState_NamesWhoDoesWhat()
+    {
+        Assert.Equal("driver:runner-1 merges it",
+            Steps(TrainsWhy.StepsOf(TrainStates.Ready, MergeReasons.Ready, Head, "runner-1", null, null)));
+
+        Assert.Equal(
+            "forge:AAA-1's build finishes; the forge decides when | driver:runner-1 merges AAA-1 | runner:a runner checks it against the new trunk | driver:runner-1 merges it",
+            Steps(TrainsWhy.StepsOf(TrainStates.InLine, MergeReasons.Ready, Behind(), "runner-1", "AAA-1", null)));
+
+        Assert.Equal("forge:its build finishes; the forge decides when | driver:runner-1 merges it",
+            Steps(TrainsWhy.StepsOf(TrainStates.WaitingOnChecks, MergeReasons.BuildRunning, Head, "runner-1", null, null)));
+
+        Assert.Equal("person:a person merges it on the forge",
+            Steps(TrainsWhy.StepsOf(TrainStates.HeldPerson, MergeReasons.Draft, Behind(), "runner-1", "AAA-1", null)));
+
+        Assert.Equal("ticket:AAA-9 fixes the trunk | forge:the trunk's build passes again",
+            Steps(TrainsWhy.StepsOf(TrainStates.HeldTrunk, MergeReasons.TrunkFailing, Behind(), "runner-1", "AAA-1", "AAA-9")));
+
+        Assert.Equal("runner:a runner fixes it in review | runner:the board's next pass carries it back to the train",
+            Steps(TrainsWhy.StepsOf(TrainStates.GoingBack, MergeReasons.Conflict, Head, "runner-1", null, null)));
+    }
+
+    [Fact]
+    public void StepsOf_EveryStepOfEveryState_HasAnActor()
+    {
+        foreach (var state in new[]
+                 {
+                     TrainStates.Ready, TrainStates.BringingCurrent, TrainStates.WaitingOnChecks, TrainStates.InLine,
+                     TrainStates.HeldPerson, TrainStates.HeldTrunk, TrainStates.GoingBack,
+                 })
+        foreach (var driver in new string?[] { "runner-1", null })
+        {
+            var steps = TrainsWhy.StepsOf(state, MergeReasons.Unchecked, Behind(), driver, "AAA-1", "AAA-9");
+            Assert.NotEmpty(steps);
+            Assert.All(steps, s => Assert.False(string.IsNullOrWhiteSpace(s.Actor.Words)));
+            Assert.All(steps, s => Assert.Contains(s.Actor.Kind, TrainMovers.All));
+        }
+    }
+
+    [Fact]
+    public void ReviewStepsOf_StartsWithItsMover_ThenBoardsTheTrain_ThenTheTrainsSteps()
+    {
+        var movers = TrainsRead.ReviewMoversOf(
+            new TrainsRead.ReviewFacts(null, false, null, new ReviewWork.Judgement(WorkKinds.Conflicts, "x", WaitsOnApprover: true, Reason: ReviewReasons.Clean)),
+            TrainStates.NeedsApproval, "runner-1", null, null);
+
+        var steps = TrainsWhy.ReviewStepsOf(TrainStates.NeedsApproval, movers, "runner-1", "AAA-1", null);
+
+        Assert.Equal(
+            "person:approves it | runner:boards the train | forge:AAA-1's build finishes; the forge decides when | driver:runner-1 merges AAA-1 | runner:a runner checks it against the new trunk | driver:runner-1 merges it",
+            Steps(steps));
+        Assert.Equal("an owner or approver", steps[0].Actor.Words);
+    }
+
+    [Fact]
+    public void ReviewStepsOf_WhereTheTrainHasNoHead_EndsWithTheDriverMergingIt()
+    {
+        var steps = TrainsWhy.ReviewStepsOf(
+            TrainStates.Boarding, [new TrainMoverDto(TrainMovers.Runner, "the next runner's pass")], "runner-1", null, null);
+
+        Assert.Equal("runner:boards the train | driver:runner-1 merges it", Steps(steps));
+    }
+
+    [Theory]
+    [InlineData("status_changed", """{"from":"In Review","to":"Merges","fromId":1,"toId":2}""", "In Review → Merges")]
+    [InlineData("status_changed", """{"from":"In Review","to":"Merges","express":true}""", "In Review → Merges, express")]
+    [InlineData("status_changed", """{"from":"In Review","to":"Merges","preapproved":true}""", "In Review → Merges, approved in advance")]
+    [InlineData("status_changed", """{"from":null,"to":"To Do"}""", "→ To Do")]
+    [InlineData("status_changed", "not json", "status changed")]
+    [InlineData("brought_current", null, "brought its branch current")]
+    [InlineData("merge_check_changed", """{"to":{"verdict":"clean"}}""", "merge check changed")]
+    public void EventSentence_ReadsTheKindAndThePayload(string kind, string? payload, string expected)
+    {
+        Assert.Equal(expected, TrainsWhy.EventSentence(kind, payload));
+    }
 
     // ---- The lamp, and its sentence ----
 
@@ -262,24 +615,33 @@ public class TrainsTests
         var allHeld = Train(plain, Row(plain, 1, WorkKinds.Hold, MergeReasons.Draft, new Dispatch.TrainSlot(1, false, null)));
         var passedOver = Train(project, Row(project, 1, WorkKinds.Merge, MergeReasons.Ready, Head));
 
-        Assert.Equal("runner-1 merges AAA-1, the head of AAA's train.", TrainsRead.NextOf(merge, TrainLamps.Moving, "runner-1", null));
-        Assert.Equal("runner-1 brings AAA-1, the head of AAA's train, current with its trunk.", TrainsRead.NextOf(update, TrainLamps.Moving, "runner-1", null));
+        Assert.Equal("runner-1 merges AAA-1, the head of AAA's train.", TrainsRead.NextOf(merge, TrainLamps.Moving, "runner-1", null, null));
+        Assert.Equal("runner-1 brings AAA-1, the head of AAA's train, current with its trunk.", TrainsRead.NextOf(update, TrainLamps.Moving, "runner-1", null, null));
         Assert.Equal(
             "AAA-1 heads AAA's train and waits - its build on abc is still running (driver runner-1, runner-2 next in line).",
-            TrainsRead.NextOf(waiting, TrainLamps.Waiting, "runner-1", "runner-2"));
+            TrainsRead.NextOf(waiting, TrainLamps.Waiting, "runner-1", "runner-2", null));
         Assert.Equal(
             "AAA-1 heads AAA's train and waits - its build on abc is still running (no driver).",
-            TrainsRead.NextOf(waiting, TrainLamps.Waiting, null, null));
+            TrainsRead.NextOf(waiting, TrainLamps.Waiting, null, null, null));
         Assert.Equal(
             "None of AAA's 1 approved ticket can merge yet: each is held, going back or riding a story.",
-            TrainsRead.NextOf(allHeld, TrainLamps.Waiting, "runner-1", null));
+            TrainsRead.NextOf(allHeld, TrainLamps.Waiting, "runner-1", null, null));
         Assert.Equal(
             "No live runner can drive AAA, so AAA-1 stands ready and waits for one.",
-            TrainsRead.NextOf(merge, TrainLamps.Standing, null, null));
+            TrainsRead.NextOf(merge, TrainLamps.Standing, null, null, null));
         Assert.Equal(
             "AAA-1 has stood ready on AAA's train; the board passed runner-1 over and waits on runner-2.",
-            TrainsRead.NextOf(passedOver, TrainLamps.Standing, "runner-2", null));
-        Assert.Equal("Nothing is approved on AAA, so there is nothing to merge.", TrainsRead.NextOf(Train(plain), TrainLamps.Empty, null, null));
+            TrainsRead.NextOf(passedOver, TrainLamps.Standing, "runner-2", null, null));
+        Assert.Equal(
+            "runner-1 merges AAA-1, the head of AAA's train, within 20 seconds.",
+            TrainsRead.NextOf(merge, TrainLamps.Moving, "runner-1", null, 20));
+        Assert.Equal(
+            "runner-1 brings AAA-1, the head of AAA's train, current with its trunk, within 20 seconds.",
+            TrainsRead.NextOf(update, TrainLamps.Moving, "runner-1", null, 20));
+        Assert.Equal(
+            "AAA-1 heads AAA's train and waits - its build on abc is still running (driver runner-1, runner-2 next in line).",
+            TrainsRead.NextOf(waiting, TrainLamps.Waiting, "runner-1", "runner-2", 20));
+        Assert.Equal("Nothing is approved on AAA, so there is nothing to merge.", TrainsRead.NextOf(Train(plain), TrainLamps.Empty, null, null, null));
     }
 
     [Fact]
@@ -287,7 +649,7 @@ public class TrainsTests
     {
         var project = Project(p => p.Landing = Landings.Trunk);
 
-        Assert.Equal("AAA lands on its trunk, so it has no merge train to wait in.", TrainsRead.NextOf(Train(project), TrainLamps.Empty, null, null));
+        Assert.Equal("AAA lands on its trunk, so it has no merge train to wait in.", TrainsRead.NextOf(Train(project), TrainLamps.Empty, null, null, null));
     }
 
     [Fact]
@@ -490,14 +852,14 @@ public class TrainsTests
             await Task.CompletedTask;
         });
 
-        public async Task LoopRunnerAsync(string name, DateTimeOffset? lastSeen = null)
+        public async Task LoopRunnerAsync(string name, DateTimeOffset? lastSeen = null, int? mergeInterval = null)
         {
             await WriteAsync(async db =>
             {
                 db.LegacyRunners.Add(new EfHatchRunner
                 {
                     Name = name, Kind = EfHatchRunner.LoopKind, FirstSeenAt = Now.AddDays(-1), LastSeenAt = lastSeen ?? Now,
-                    State = EfHatchRunner.Running, Standing = true,
+                    State = EfHatchRunner.Running, Standing = true, MergeIntervalSeconds = mergeInterval,
                 });
                 await Task.CompletedTask;
             });
@@ -675,6 +1037,78 @@ public class TrainsTests
         Assert.NotNull(words);
         Assert.Equal(new string('x', 300) + ".", words.Text);
         Assert.Equal(Now.AddHours(-2), words.At);
+    }
+
+    [Fact]
+    public async Task TheDriversMergeInterval_ReadsInTheDriverTheNextSentenceAndTheMovers()
+    {
+        var rig = await NewAsync();
+        var runner = RunnerName();
+        await rig.LoopRunnerAsync(runner, mergeInterval: 20);
+        await rig.ProjectAsync("AAA");
+        var head = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        Assert.Equal(runner, train.Driver.Name);
+        Assert.Equal(20, train.Driver.MergeIntervalSeconds);
+        Assert.Equal(TrainLamps.Moving, train.Lamp);
+        Assert.EndsWith(", within 20 seconds.", train.Next);
+        Assert.Equal($"{runner} looks again every 20 seconds", train.Approved[0].Next[0].Words);
+    }
+
+    [Fact]
+    public async Task ADriverThatNeverSaidItsInterval_AnswersNullAndTheSentencesStayUnguessed()
+    {
+        var rig = await NewAsync();
+        var runner = RunnerName();
+        await rig.LoopRunnerAsync(runner);
+        await rig.ProjectAsync("AAA");
+        var head = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+
+        Assert.Null(train.Driver.MergeIntervalSeconds);
+        Assert.Equal($"{runner} brings AAA-1, the head of AAA's train, current with its trunk.", train.Next);
+        Assert.Equal($"the next time {runner} looks", train.Approved[0].Next[0].Words);
+    }
+
+    [Fact]
+    public async Task AnIntervalOnlyALoopSessionSaid_IsReadFromTheNewestLiveOne_AndALegacyRowWins()
+    {
+        var rig = await NewAsync();
+        var sessionOnly = RunnerName();
+        var both = RunnerName();
+        var neither = RunnerName();
+        var ended = RunnerName();
+
+        foreach (var name in new[] { sessionOnly, both, neither, ended })
+        {
+            var key = (await rig.Keys.CreateApiKeyAsync(name, null, default))!.Key;
+            await rig.WriteAsync(async db =>
+            {
+                db.RunnerSessions.Add(new EfHatchRunnerSession
+                {
+                    ApiKeyId = key.Id, Kind = EfHatchRunner.LoopKind, State = EfHatchRunner.Running, StartedAt = Now.AddHours(-1),
+                    LastSeenAt = Now.AddMinutes(-1), EndedAt = name == ended ? Now : null,
+                    MergeIntervalSeconds = name == neither ? null : 20,
+                });
+                await Task.CompletedTask;
+            });
+        }
+
+        await rig.LoopRunnerAsync(both, mergeInterval: 5);
+
+        await using var db = rig.Open();
+        var read = await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [sessionOnly, both, neither, ended], default);
+
+        Assert.Equal(20, read[sessionOnly]);
+        Assert.Equal(5, read[both]);
+        Assert.False(read.ContainsKey(neither));
+        Assert.False(read.ContainsKey(ended));
+        Assert.Empty(await rig.Runners().MergeIntervalsOfAsync(db, rig.Keys, [], default));
     }
 
     [Fact]
@@ -909,10 +1343,10 @@ public class TrainsTests
         new(WorkKinds.Conflicts, "a sentence", Reason: reason, WaitsOnApprover: approver, DeadEnd: deadEnd);
 
     private static (string State, string Movers) Review(
-        TrainsRead.ReviewFacts facts, string? driver = "runner-1", string? fixKey = null)
+        TrainsRead.ReviewFacts facts, string? driver = "runner-1", string? fixKey = null, int? interval = null)
     {
         var state = TrainsRead.ReviewStateOf(facts);
-        return (state, Words(TrainsRead.ReviewMoversOf(facts, state, driver, fixKey)));
+        return (state, Words(TrainsRead.ReviewMoversOf(facts, state, driver, fixKey, interval)));
     }
 
     [Fact]
@@ -924,7 +1358,7 @@ public class TrainsTests
     [Fact]
     public void AWrittenPullRequestNobodyOpened_IsWaiting_AndTheDriverOpensIt()
     {
-        Assert.Equal((TrainStates.PullRequestWaiting, "driver:runner-1"), Review(Facts(Folded(ReviewReasons.Unchecked), waitingPr: true)));
+        Assert.Equal((TrainStates.PullRequestWaiting, "driver:the next time runner-1 looks"), Review(Facts(Folded(ReviewReasons.Unchecked), waitingPr: true)));
         Assert.Equal((TrainStates.PullRequestWaiting, "nobody:nobody"), Review(Facts(Folded(), waitingPr: true), driver: null));
     }
 
@@ -951,7 +1385,12 @@ public class TrainsTests
         var current = new ReviewWork.Judgement(WorkKinds.Conflicts, "bring it current", BringCurrent: true);
 
         Assert.Equal((TrainStates.BeingFixed, "runner:a runner"), Review(Facts(work)));
-        Assert.Equal((TrainStates.BeingFixed, "driver:runner-1"), Review(Facts(current)));
+        Assert.Equal((TrainStates.BeingFixed, "driver:the next time runner-1 looks"), Review(Facts(current)));
+        Assert.Equal(
+            (TrainStates.BeingFixed, "driver:runner-1 looks again every 20 seconds"), Review(Facts(current), interval: 20));
+        Assert.Equal(
+            (TrainStates.PullRequestWaiting, "driver:runner-1 looks again every 20 seconds"),
+            Review(Facts(Folded(ReviewReasons.Unchecked), waitingPr: true), interval: 20));
         Assert.Equal((TrainStates.BeingFixed, "nobody:nobody"), Review(Facts(current), driver: null));
     }
 
@@ -992,17 +1431,25 @@ public class TrainsTests
     [Theory]
     [InlineData(WorkKinds.Pending, TrainStates.WaitingOnChecks, "forge:the forge")]
     [InlineData(WorkKinds.Hold, TrainStates.HeldTrunk, "ticket:AAA-9,forge:the forge")]
-    [InlineData(WorkKinds.Land, TrainStates.Boarding, "driver:runner-1")]
+    [InlineData(WorkKinds.Land, TrainStates.Boarding, "driver:the next time runner-1 looks")]
     public void ALandingRow_ReadsTheLandingJudge(string kind, string state, string movers)
     {
         Assert.Equal(state, TrainsRead.LandingStateOf(kind));
-        Assert.Equal(movers, Words(TrainsRead.LandingMoversOf(state, "runner-1", "AAA-9")));
+        Assert.Equal(movers, Words(TrainsRead.LandingMoversOf(state, "runner-1", "AAA-9", null)));
     }
 
     [Fact]
     public void ALandingRowWithNoDriver_IsMovedByNobody()
     {
-        Assert.Equal("nobody:nobody", Words(TrainsRead.LandingMoversOf(TrainStates.Boarding, null, null)));
+        Assert.Equal("nobody:nobody", Words(TrainsRead.LandingMoversOf(TrainStates.Boarding, null, null, null)));
+    }
+
+    [Fact]
+    public void ALandingRowWithAKnownInterval_SaysHowOftenTheDriverLooks()
+    {
+        Assert.Equal(
+            "driver:runner-1 looks again every 20 seconds",
+            Words(TrainsRead.LandingMoversOf(TrainStates.Boarding, "runner-1", null, 20)));
     }
 
     [Fact]
@@ -1229,5 +1676,87 @@ public class TrainsTests
         Assert.Equal(6, six.Rows);
         Assert.Equal(1, two.Trains);
         Assert.Equal((two.Scans, two.Loads, two.Trains), (six.Scans, six.Loads, six.Trains));
+    }
+
+    [Fact]
+    public async Task EventsAsync_TwoTicketsWithSevenEventsEach_ReturnFiveEach_NewestFirst_OneCallForBoth_ByConstructionNotByCount()
+    {
+        // The in-memory provider issues no commands, so "one query for every row" holds by construction here:
+        // the function takes every id at once. It cannot be shown by counting commands.
+        var rig = await NewAsync();
+        await rig.ProjectAsync("AAA", edit: null, (RemoteUrl, "main"));
+        var one = await rig.IssueAsync("AAA", 1, rig.ReviewId);
+        var two = await rig.IssueAsync("AAA", 2, rig.ReviewId, rank: 2);
+        await rig.WriteAsync(async db =>
+        {
+            foreach (var issue in new[] { one, two })
+                for (var day = 1; day <= 7; day++)
+                    db.IssueEvents.Add(new EfHatchIssueEvent
+                    {
+                        IssueId = issue.Id, Actor = "someone", Kind = EfHatchIssueEvent.BroughtCurrent, At = Now.AddDays(day - 10),
+                    });
+            await Task.CompletedTask;
+        });
+
+        await using var db = new HatchContext(rig.Options);
+        var events = await TrainsWhy.EventsAsync(db, [one.Id, two.Id], default);
+
+        Assert.Equal(2, events.Count);
+        foreach (var id in new[] { one.Id, two.Id })
+        {
+            var mine = events[id];
+            Assert.Equal(5, mine.Count);
+            Assert.Equal(mine.OrderByDescending(e => e.At).ToList(), mine);
+            Assert.Equal(Now.AddDays(-3), mine[0].At);
+            Assert.Equal(Now.AddDays(-7), mine[^1].At);
+            Assert.All(mine, e => Assert.Equal("brought its branch current", e.Sentence));
+        }
+    }
+
+    [Fact]
+    public async Task AnApprovedRowAndAReviewRow_BothExplainThemselves_AsARowOfTheTrain()
+    {
+        var rig = await NewAsync();
+        await rig.ProjectAsync("AAA", edit: null, (RemoteUrl, "main"));
+        await rig.LoopRunnerAsync("runner-1");
+        var head = await rig.IssueAsync("AAA", 1, rig.MergesId, rank: 1);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+        await rig.BuildCheckAsync(head, BuildVerdicts.Passed);
+        var behind = await rig.IssueAsync("AAA", 2, rig.MergesId, rank: 2);
+        await rig.MergeCheckAsync(behind, MergeVerdicts.Clean);
+        await rig.BuildCheckAsync(behind, BuildVerdicts.Passed);
+        var reviewing = await rig.IssueAsync("AAA", 3, rig.ReviewId, rank: 3);
+        await rig.MergeCheckAsync(reviewing, MergeVerdicts.Clean);
+        await rig.WriteAsync(async db =>
+        {
+            db.IssueEvents.Add(new EfHatchIssueEvent { IssueId = head.Id, Actor = "someone", Kind = EfHatchIssueEvent.BroughtCurrent, At = Now });
+            await Task.CompletedTask;
+        });
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+        var first = train.Approved[0];
+        var second = train.Approved[1];
+        var review = Assert.Single(train.Review);
+
+        Assert.Equal("AAA-1", first.Key);
+        Assert.Equal(1, first.Why!.Position);
+        Assert.Equal("Nothing is ahead of it.", first.Why.Sentence);
+        Assert.Equal(13, first.Questions!.Count);
+        Assert.NotEmpty(first.Steps!);
+        Assert.Equal("brought its branch current", Assert.Single(first.Events!).Sentence);
+
+        Assert.Equal(2, second.Why!.Position);
+        Assert.Contains("AAA-1 is ahead of it", second.Why.Sentence);
+        // Neither row's branch holds the trunk's newest commit, so the judge decides both before the head is asked.
+        Assert.Equal(TrainStates.BringingCurrent, first.State);
+        Assert.Equal(TrainStates.InLine, second.State);
+        Assert.Equal([MergeQuestions.HoldsTrunk], Decided(second.Questions!));
+        Assert.Equal(TrainQuestionStatuses.NotReached, second.Questions!.Single(q => q.Id == TrainsWhy.Head).Status);
+        Assert.Empty(second.Events!);
+
+        Assert.Equal(1, review.Why!.Position);
+        Assert.NotEmpty(review.Questions!);
+        Assert.NotEmpty(review.Steps!);
+        Assert.NotNull(review.Events);
     }
 }

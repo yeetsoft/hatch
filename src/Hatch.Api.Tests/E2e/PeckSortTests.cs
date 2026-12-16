@@ -356,6 +356,74 @@ public class PeckSortTests(ITestOutputHelper output)
         }
     }
 
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task AChoiceStillInsideItsUndoWindow_IsSentWhenThePageIsReloaded()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        // HA-3371: Sort holds a choice five seconds for Undo, and a hard load runs no React cleanup, so the held choice used to be dropped.
+        var reloadTitles = new[] { "Mend the fence", "Paint the shed" };
+
+        var harness = new E2eHarness("PeckSortReload");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+            Assert.True(
+                File.Exists(E2eHarness.PeckBundleIndex()),
+                $"{E2eHarness.PeckBundleIndex()} is missing: build Peck first (`make test-e2e`, or `npm run build -w apps/peck` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedScript, new object[] { ListKey, reloadTitles });
+            Assert.All(seeded.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201, seeded.ToString()));
+            var keys = seeded.GetProperty("keys").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+
+            await harness.EvaluateAsync<object?>(deadline, "waiting for the worker", "() => navigator.serviceWorker.ready.then(() => null)");
+            await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, Today);
+
+            await harness.ClickAsync(deadline, ".peck-inbox-banner-button");
+            await harness.WaitForVisibleAsync(deadline, ".peck-sort-title");
+            var page = harness.Page!;
+            await deadline.BoundAsync("reading the first card", () => Assertions.Expect(page.Locator(".peck-sort-title")).ToHaveTextAsync(reloadTitles[0]));
+
+            // Press Today, see the undo bar (the choice is held), and load the page again at once, inside the five seconds.
+            await deadline.BoundAsync("pressing Today", () => page.GetByRole(AriaRole.Button, new() { Name = "Today", Exact = true }).ClickAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-undo-text");
+            await deadline.BoundAsync("reloading inside the undo window", () => page.ReloadAsync());
+            await harness.WaitForVisibleAsync(deadline, ".peck-sort-masthead");
+
+            Hatch? full = null;
+            for (var attempt = 0; attempt < 40; attempt++)
+            {
+                full = new(await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadHatchScript, ListKey));
+                if (full.InInboxOf(keys[reloadTitles[0]]) == false) break;
+                await Task.Delay(250);
+            }
+
+            output.WriteLine($"hatch, after a reload inside the window: {full!.Raw}");
+            Assert.False(full.InInboxOf(keys[reloadTitles[0]]), "the choice held for Undo was dropped by the reload and the todo is still in the inbox");
+            Assert.Equal([reloadTitles[0]], full.PlacedTitles(reloadTitles));
+            Assert.True(full.InInboxOf(keys[reloadTitles[1]]));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
     /// <summary>A second person's own HttpClient, holding the cookie of a grant of its own, as a second browser would.</summary>
     private static async Task<HttpClient> ConnectPersonAsync(E2eHarness harness, Deadline deadline, EfPerson person, string baseUrl)
     {

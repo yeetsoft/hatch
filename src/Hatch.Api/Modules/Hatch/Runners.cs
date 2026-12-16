@@ -579,6 +579,40 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     }
 
     /// <summary>
+    /// The seconds each named runner's loop waits between looks at the trains, as <c>GET /api/runners</c> answers it:
+    /// the name's own legacy row where that row has one, and otherwise its newest loop session that has one. A name
+    /// with neither has no entry.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, int?>> MergeIntervalsOfAsync(
+        HatchContext db, IAuthService keys, IReadOnlyCollection<string> names, CancellationToken ct)
+    {
+        var found = new Dictionary<string, int?>(StringComparer.Ordinal);
+        if (names.Count == 0) return found;
+
+        var rows = await db.LegacyRunners.AsNoTracking()
+            .Where(r => names.Contains(r.Name) && r.MergeIntervalSeconds != null)
+            .Select(r => new { r.Name, r.MergeIntervalSeconds })
+            .ToListAsync(ct);
+        foreach (var row in rows) found[row.Name] = row.MergeIntervalSeconds;
+
+        var missing = names.Where(n => !found.ContainsKey(n)).ToHashSet(StringComparer.Ordinal);
+        if (missing.Count == 0) return found;
+
+        var byId = (await keys.ListApiKeysAsync(ct)).Where(k => missing.Contains(k.Name)).ToDictionary(k => k.Id, k => k.Name);
+        if (byId.Count == 0) return found;
+
+        var sessions = await db.RunnerSessions.AsNoTracking()
+            .Where(s => byId.Keys.Contains(s.ApiKeyId) && s.EndedAt == null && s.Kind == EfHatchRunner.LoopKind && s.MergeIntervalSeconds != null)
+            .OrderByDescending(s => s.LastSeenAt)
+            .ThenByDescending(s => s.Id)
+            .Select(s => new { s.ApiKeyId, s.MergeIntervalSeconds })
+            .ToListAsync(ct);
+        foreach (var session in sessions) found.TryAdd(byId[session.ApiKeyId], session.MergeIntervalSeconds);
+
+        return found;
+    }
+
+    /// <summary>
     /// The names of every live runner eligible to drive each project, keyed by
     /// the project's id, whether or not the project's train has passed it over
     /// - the roster the attention page compares a train's pass-overs against.

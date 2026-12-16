@@ -2685,6 +2685,18 @@ public sealed class Dispatch(
     /// </param>
     private static (string Sentence, IReadOnlyList<long> Holders)? WipFold(
         WipSection? wip, EfHatchIssue issue, EfHatchStatus from, EfHatchStatus to,
+        IReadOnlyDictionary<long, EpicLimit> epics) =>
+        WipFoldOf(wip, issue, from, to, epics) is { } fold ? (fold.Sentence, fold.Holders) : null;
+
+    /// <summary>
+    /// <see cref="WipFold"/>'s reading, with the limits it found over kept
+    /// apart: <see cref="WipFoldReading.Slice"/> and its holders where the
+    /// section's slice is over, <see cref="WipFoldReading.Epic"/> and its
+    /// holders where the issue's epic is. The goose's <c>wip-holding</c> check
+    /// reads it, so it never works out a second time what the dispatcher folded.
+    /// </summary>
+    internal static WipFoldReading? WipFoldOf(
+        WipSection? wip, EfHatchIssue issue, EfHatchStatus from, EfHatchStatus to,
         IReadOnlyDictionary<long, EpicLimit> epics)
     {
         if (wip is null) return null;
@@ -2696,6 +2708,10 @@ public sealed class Dispatch(
         // fold; where both limits are over, both sets.
         string? sentence = null;
         var holders = new HashSet<long>();
+        WipSlice? overSlice = null;
+        IReadOnlyList<long> sliceHolders = [];
+        EpicLimit? overEpic = null;
+        IReadOnlyList<long> epicHolders = [];
 
         if (slice.Limit is { } limit)
         {
@@ -2703,7 +2719,9 @@ public sealed class Dispatch(
             if (room >= limit)
             {
                 sentence = $"{Wip.Sentence(room, limit, slice.Types)} - nothing more is pulled in until something leaves";
-                holders.UnionWith(slice.Holders(issue));
+                sliceHolders = slice.Holders(issue);
+                holders.UnionWith(sliceHolders);
+                overSlice = slice;
             }
         }
 
@@ -2713,11 +2731,15 @@ public sealed class Dispatch(
             if (epicRoom >= epic.Limit)
             {
                 sentence ??= $"{Wip.EpicSentence(epic.Key, epicRoom, epic.Limit, slice.Types)} - nothing more of it is pulled in until one leaves";
-                holders.UnionWith(wip.CountedUnder(epic.Id, issue.Id));
+                epicHolders = wip.CountedUnder(epic.Id, issue.Id);
+                holders.UnionWith(epicHolders);
+                overEpic = epic;
             }
         }
 
-        return sentence is null ? null : (sentence, holders.Order().ToList());
+        return sentence is null
+            ? null
+            : new WipFoldReading(sentence, holders.Order().ToList(), overSlice, sliceHolders, overEpic, epicHolders);
     }
 
     /// <summary>
@@ -4804,6 +4826,18 @@ public sealed record ScanRow(
     string? ProjectLevel = null, bool ModelIsLocal = false, AcrossLine? Across = null,
     AnswerQuestions.Candidate? Answering = null, bool DeadEnd = false, bool WaitsOnApprover = false,
     WorkOutChanges.Candidate? Changing = null, string? Design = null);
+
+/// <summary>
+/// What <see cref="Dispatch.WipFoldOf"/> found: the fold's sentence and the issues
+/// any one of which leaving would clear it, and each limit that is over on its
+/// own - the section's <see cref="Slice"/> with <see cref="SliceHolders"/>, an
+/// epic's own <see cref="Epic"/> with <see cref="EpicHolders"/>. A limit that is
+/// not over is null, with no holders.
+/// </summary>
+internal sealed record WipFoldReading(
+    string Sentence, IReadOnlyList<long> Holders,
+    WipSlice? Slice, IReadOnlyList<long> SliceHolders,
+    EpicLimit? Epic, IReadOnlyList<long> EpicHolders);
 
 /// <summary>A row <see cref="Dispatch.HeldAtProjectLineAsync"/> lists, and the line it stands at.</summary>
 public sealed record AcrossHold(ScanRow Row, AcrossLine Line);

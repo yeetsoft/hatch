@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { keep, type ChangeInput, type ShownTodo } from '../keep';
 import type { ListMember } from '../keep/types';
 import { UNDO_MS } from '../keep/pickTimer';
+import { clearHeld, heldStore, stashHeld } from '../lib/heldChoice';
 import { ageWords } from '../lib/ageWords';
 import { givenWords } from '../lib/givenWords';
 import { landedOf, landedWords } from '../lib/landed';
@@ -171,7 +172,11 @@ export function SortScreen({ listKey }: { listKey: string }) {
   const send = (change: ChangeInput) => keep.change(change);
 
   // Already being sent - by the timer below, or by this same call a moment ago - is never sent twice.
-  const flush = (held: Pending): Promise<void> => (making.current.has(held.key) ? Promise.resolve() : makeInOrder(making.current, held.key, held.changes, send));
+  const flush = (held: Pending): Promise<void> => {
+    if (making.current.has(held.key)) return Promise.resolve();
+    clearHeld(heldStore());
+    return makeInOrder(making.current, held.key, held.changes, send);
+  };
 
   // A choice nobody took back sends itself once its window is up, so a walk left on this screen still reaches the queue.
   useEffect(() => {
@@ -186,7 +191,8 @@ export function SortScreen({ listKey }: { listKey: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending?.key]);
 
-  // Leaving the screen - a route change or a reload - sends whatever is still waiting out its window.
+  // Leaving the screen by a route change sends whatever is still waiting out its window.
+  // A reload, a closed tab or a hard load runs no cleanup, so a choice is also kept in the browser's own store while it waits (HA-3371): Peck sends what it finds there when it next starts.
   useEffect(
     () => () => {
       if (pendingRef.current) void flush(pendingRef.current);
@@ -218,6 +224,7 @@ export function SortScreen({ listKey }: { listKey: string }) {
     const what = choice === 'give' ? `Given to ${member?.name ?? 'somebody'}` : LABEL[choice];
 
     setSkipped((rows) => rows.filter((key) => key !== todo.key));
+    stashHeld(heldStore(), changes);
     setPending({ key: todo.key, title: todo.title, what, changes, previousLaterAnchor: laterAnchor });
     setProcessed((count) => count + 1);
     if (choice === 'later') setLaterAnchor(todo.key);
@@ -227,6 +234,7 @@ export function SortScreen({ listKey }: { listKey: string }) {
     if (!pending || making.current.has(pending.key)) return;
     setProcessed((count) => count - 1);
     setLaterAnchor(pending.previousLaterAnchor);
+    clearHeld(heldStore());
     setPending(null);
   }
 
