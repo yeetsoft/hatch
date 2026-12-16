@@ -203,7 +203,7 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
         if (keys is null) return false;
 
         // A session whose key no longer exists is skipped rather than thrown
-        // on, as Runners.LiveCandidatesAsync does.
+        // on, as the election's read does (DriverWalk).
         var liveSessions = await db.RunnerSessions.AsNoTracking()
             .Where(s => s.EndedAt == null && s.LastSeenAt >= cutoff && s.Kind == EfHatchRunner.LoopKind)
             .Select(s => new { s.ApiKeyId, s.Where })

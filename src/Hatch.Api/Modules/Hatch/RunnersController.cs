@@ -1021,7 +1021,7 @@ public class RunnersController(
     /// <remarks>
     /// The election does not wait for this beat: with nobody else live, the
     /// passed-over runner already drives again on every read
-    /// (<see cref="Runners"/>' <c>EligibleCandidates</c>), so a loop deep in one
+    /// (<see cref="DriverWalk"/>'s last test), so a loop deep in one
     /// long increment keeps the train through its own ask. What the beat adds
     /// is clearing the mark, so a runner that turns up later does not take the
     /// head on a pass-over that no longer stands, and the fresh window.
@@ -1109,7 +1109,7 @@ public class RunnersController(
         foreach (var (project, issueId, passedOver) in stalled)
         {
             // With nobody else live, the passed-over runner is still the one
-            // elected (Runners.EligibleCandidates): the event says nobody else was.
+            // elected (the last test of DriverWalk): the event says nobody else was.
             var elected = driverByProjectAfter.GetValueOrDefault(project.Key) is { } next && next != passedOver ? next : null;
             if (await db.Issues.FirstOrDefaultAsync(i => i.Id == issueId, ct) is not { } issue) continue;
 

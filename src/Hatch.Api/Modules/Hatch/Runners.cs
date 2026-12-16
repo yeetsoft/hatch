@@ -456,6 +456,12 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// once, never a duplicate or a throw.
     /// </summary>
     /// <remarks>
+    /// The election is <see cref="DriverWalk"/>: seven named tests asked in a
+    /// fixed order, each runner stopping at the first it fails. This answers
+    /// the driver of each project from that walk, and so do
+    /// <see cref="ProjectRosterAsync"/>, <see cref="EligibleNamesAsync"/> and
+    /// <see cref="ElectionAsync"/>, which can therefore never disagree.
+    ///
     /// With the wall up, a project that has an owner is driven only by a
     /// runner working for one of its owners or approvers - the people a merge
     /// belongs to, and whose forge credentials can make it. A runner for
@@ -478,7 +484,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// The tie-break - oldest <c>FirstSeenAt</c> first, then <c>Name</c>
     /// ordinally - is what makes the election stable: the longest-running
     /// eligible runner keeps a project for as long as it keeps heartbeating,
-    /// and only moves when it drops out of <c>live</c>, the same lazy
+    /// and only moves when it drops out of the live rows, the same lazy
     /// arithmetic <see cref="IsHere"/> already draws everywhere else. No
     /// sweep, no new table, no migration - every input already lives on
     /// <see cref="EfHatchRunner"/>, <see cref="EfHatchRunnerSession"/> and
@@ -487,20 +493,19 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> DriversAsync(
         HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
     {
-        var (candidates, people, projects, scopes) = await LiveCandidatesAsync(db, keys, now, ct);
+        var read = await WalkAsync(db, keys, now, everyone: false, ct);
 
-        // From the candidates' own distinct names, not live.ToDictionary: two
-        // sessions under one key are two candidates of the same name, and a
-        // dictionary keyed straight off live's rows would throw on the second.
-        var byRunner = candidates
-            .Select(c => c.Name)
-            .Distinct(StringComparer.Ordinal)
-            .ToDictionary(name => name, _ => new List<string>(), StringComparer.Ordinal);
+        // One key for each name that passed the tests before the project's own
+        // (live, a loop, agent up, forge works), so a name on no project maps
+        // to an empty list.
+        var byRunner = read.Probe
+            .Where(r => r.At(DriverWalk.Forge) == WalkResult.Passed)
+            .ToDictionary(r => r.Name, _ => new List<string>(), StringComparer.Ordinal);
 
-        foreach (var project in projects)
+        foreach (var walk in read.Walks)
         {
-            var driver = EligibleCandidates(candidates, people, scopes, project).Select(c => c.Name).FirstOrDefault();
-            if (driver is not null) byRunner[driver].Add(project.Key);
+            var driver = walk.Roster.FirstOrDefault();
+            if (driver is not null) byRunner[driver.Name].Add(walk.Project.Key);
         }
 
         return byRunner.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value, StringComparer.Ordinal);
@@ -554,26 +559,20 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// each project, in election order - the first entry is the driver. The
     /// project's own pass-over applies as it does in the election (a runner its
     /// train has passed over is left out while another live one could take the
-    /// head), so this is the eligible roster and not
-    /// <see cref="EligibleNamesAsync"/>'s capable one. Distinct by name, keeping
-    /// the first, because one key with two sessions is two candidates of one
-    /// name. A project with nobody eligible has no entry.
+    /// head), so this is the walk's roster and not
+    /// <see cref="EligibleNamesAsync"/>'s capable one. One entry for each name,
+    /// keeping its oldest surviving row's <c>LastSeenAt</c>, because one key
+    /// with two sessions is two rows of one name. A project with nobody
+    /// eligible has no entry.
     /// </summary>
     public async Task<IReadOnlyDictionary<int, IReadOnlyList<(string Name, DateTimeOffset LastSeenAt)>>> ProjectRosterAsync(
         HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
     {
-        var (candidates, people, projects, scopes) = await LiveCandidatesAsync(db, keys, now, ct);
-
         var byProject = new Dictionary<int, IReadOnlyList<(string Name, DateTimeOffset LastSeenAt)>>();
-        foreach (var project in projects)
+        foreach (var walk in (await WalkAsync(db, keys, now, everyone: false, ct)).Walks)
         {
-            var roster = EligibleCandidates(candidates, people, scopes, project)
-                .GroupBy(c => c.Name, StringComparer.Ordinal)
-                .Select(g => g.First())
-                .Select(c => (c.Name, c.LastSeenAt))
-                .ToList();
-
-            if (roster.Count > 0) byProject[project.Id] = roster;
+            var roster = walk.Roster.Select(r => (r.Name, r.Lead!.LastSeenAt)).ToList();
+            if (roster.Count > 0) byProject[walk.Project.Id] = roster;
         }
 
         return byProject;
@@ -583,101 +582,115 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// The names of every live runner eligible to drive each project, keyed by
     /// the project's id, whether or not the project's train has passed it over
     /// - the roster the attention page compares a train's pass-overs against.
-    /// Distinct, because one key with two sessions is two candidates of one
-    /// name. A project nobody is eligible for has no entry.
+    /// Those that passed the walk's first six tests, in election order, one
+    /// entry for each name. A project nobody is eligible for has no entry.
     /// </summary>
     public async Task<IReadOnlyDictionary<int, IReadOnlyList<string>>> EligibleNamesAsync(
         HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
     {
-        var (candidates, people, projects, scopes) = await LiveCandidatesAsync(db, keys, now, ct);
-
         var byProject = new Dictionary<int, IReadOnlyList<string>>();
-        foreach (var project in projects)
+        foreach (var walk in (await WalkAsync(db, keys, now, everyone: false, ct)).Walks)
         {
-            var names = CapableCandidates(candidates, people, scopes, project)
-                .Select(c => c.Name)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            if (names.Count > 0) byProject[project.Id] = names;
+            var names = walk.Eligible.Select(r => r.Name).ToList();
+            if (names.Count > 0) byProject[walk.Project.Id] = names;
         }
 
         return byProject;
     }
 
     /// <summary>
-    /// Every live candidate for a driver, board-wide, plus who a merge
-    /// belongs to per project and the projects themselves - the shared read
-    /// <see cref="DriversAsync"/> and <see cref="ProjectDriversAsync"/> both
-    /// elect from, so the two can never disagree about who is live.
+    /// The whole election, keyed by the project's id: for each project, every
+    /// runner the board knows - a key that never beat included, as a runner
+    /// that fails the first test - with the result of each test of the walk,
+    /// the first it failed and why, and whether it drives. Those that passed
+    /// every test come first, in election order, so the driver leads; a runner
+    /// its train passed over follows, then the rest by name. What <see cref="DriversAsync"/> and the others
+    /// answer is this, narrowed.
     /// </summary>
-    private async Task<(
-        List<(string Name, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, Guid? ForPersonId, RepositoryDeclaration Repos)> Candidates,
-        Dictionary<int, HashSet<Guid>> People,
-        List<EfHatchProject> Projects,
-        IReadOnlyDictionary<Guid, VisibleProjects> OwnerScopes)> LiveCandidatesAsync(HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<int, IReadOnlyList<ElectedRunner>>> ElectionAsync(
+        HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
+    {
+        var read = await WalkAsync(db, keys, now, everyone: true, ct);
+
+        return read.Walks.ToDictionary(
+            w => w.Project.Id,
+            w => (IReadOnlyList<ElectedRunner>)w.Runners.Select(r =>
+            {
+                var lastHeard = read.Heard.GetValueOrDefault(r.Name);
+                return new ElectedRunner(
+                    r.Name,
+                    r.RunningSince,
+                    lastHeard,
+                    [.. DriverWalk.TestIds.Select((id, i) => new WalkStep(id, r.Results[i]))],
+                    r.FailedTest,
+                    r.FailedTest == DriverWalk.Heard ? (lastHeard is null ? DriverWalk.NeverHeard : DriverWalk.NotHeard) : r.Cause,
+                    r.Bound,
+                    r.Drives);
+            }).ToList());
+    }
+
+    /// <summary>
+    /// The walk of every project, board-wide, over one read of the rows, plus
+    /// when each runner last said it was there. The shared read every election
+    /// method answers from, so the four can never disagree about who is live.
+    /// </summary>
+    /// <param name="everyone">
+    /// False, for the four election methods that run on every heartbeat, reads
+    /// only what was heard from within the horizon - never the whole sessions
+    /// table. True reads every key, beat and session through
+    /// <see cref="Runner.JoinAsync"/>, so a runner that never beat, or went
+    /// quiet long ago, is still a runner and fails the first test.
+    /// </param>
+    private async Task<ElectionRead> WalkAsync(
+        HatchContext db, IAuthService keys, DateTimeOffset now, bool everyone, CancellationToken ct)
     {
         var cutoff = Cutoff(now);
+        var rows = new List<DriverRow>();
+        var names = new List<string>();
+        var heard = new Dictionary<string, DateTimeOffset?>(StringComparer.Ordinal);
 
-        // Only a loop ever starts a MergeTrain; a `once` runner's own BeatAsync
-        // throws its instruction away (GoToWork.cs), so electing one would
-        // strand a project with a driver that can never answer.
-        // A paused agent is not a peer: the epic's own decision is that a
-        // runner whose agent is down is not counted as a peer or elected
-        // driver, unlike exhaustion, which stays electable.
-        var live = await db.LegacyRunners.AsNoTracking()
-            .Where(r => r.LastSeenAt >= cutoff && r.Kind == EfHatchRunner.LoopKind && r.RetiredAt == null
-                && (r.AgentDownUntil == null || r.AgentDownUntil <= now))
-            .Select(r => new { r.Name, r.FirstSeenAt, r.LastSeenAt, r.Remotes, r.Standing, r.ForPersonId })
-            .ToListAsync(ct);
-
-        var candidates = live
-            .Select(r => (r.Name, r.FirstSeenAt, r.LastSeenAt, r.ForPersonId, Repos: RepositoryDeclaration.From(
-                r.Remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), r.Standing, null)))
-            .ToList();
-
-        // A session is exactly as electable as a beat - additive, the same
-        // rule Runner.IsLive draws - so a project whose only live claimant is
-        // a session still gets a driver. A session whose key no longer exists
-        // is skipped rather than thrown on.
-        var liveSessions = await db.RunnerSessions.AsNoTracking()
-            .Where(s => s.EndedAt == null && s.LastSeenAt >= cutoff && s.Kind == EfHatchRunner.LoopKind
-                && (s.AgentDownUntil == null || s.AgentDownUntil <= now))
-            .ToListAsync(ct);
-
-        // A runner whose forge fails is left out, whatever else it is: it can
-        // merge nothing, and electing it holds the project up until the stall
-        // watch passes it over. The runner is the unit, as on the runners page
-        // (RunnerForge.Worst): one failing live session leaves the whole name
-        // out, since every session of a key is told the same answer. This read
-        // does not apply the agent-down filter - a paused agent that says the
-        // forge fails still fails. A beat row has no forge column, so it is
-        // left out only through a session under the same key name. No word at
-        // all is no objection.
-        var failingKeyIds = await db.RunnerSessions.AsNoTracking()
-            .Where(s => s.EndedAt == null && s.LastSeenAt >= cutoff && s.Kind == EfHatchRunner.LoopKind
-                && s.Forge == RunnerForge.Fails)
-            .Select(s => s.ApiKeyId)
-            .Distinct()
-            .ToListAsync(ct);
-
-        if (liveSessions.Count > 0 || failingKeyIds.Count > 0)
+        if (everyone)
         {
-            var keysById = (await keys.ListApiKeysAsync(ct)).ToDictionary(k => k.Id);
+            foreach (var runner in await Runner.JoinAsync(db, keys, ct))
+            {
+                names.Add(runner.Name);
+                heard[runner.Name] = runner.LastSeenAt;
 
-            candidates.AddRange(liveSessions
-                .Where(s => keysById.ContainsKey(s.ApiKeyId))
-                .Select(s =>
+                if (runner.Beat is { } b)
+                    rows.Add(BeatRow(
+                        b.Name, b.Kind, b.FirstSeenAt, b.LastSeenAt, b.Remotes, b.Standing, b.ForPersonId, b.RetiredAt, b.AgentDownUntil, cutoff, now));
+                foreach (var session in runner.Sessions ?? [])
+                    rows.Add(SessionRow(session, runner.Key!, cutoff, now));
+            }
+        }
+        else
+        {
+            var beats = await db.LegacyRunners.AsNoTracking()
+                .Where(r => r.LastSeenAt >= cutoff)
+                .Select(r => new
                 {
-                    var key = keysById[s.ApiKeyId];
-                    return (key.Name, s.StartedAt, s.LastSeenAt, key.OwnerPersonId, Repos: RepositoryDeclaration.From(
-                        s.Remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), s.Standing, null));
-                }));
+                    r.Name, r.Kind, r.FirstSeenAt, r.LastSeenAt, r.Remotes, r.Standing, r.ForPersonId, r.RetiredAt, r.AgentDownUntil,
+                })
+                .ToListAsync(ct);
+            rows.AddRange(beats.Select(b => BeatRow(
+                b.Name, b.Kind, b.FirstSeenAt, b.LastSeenAt, b.Remotes, b.Standing, b.ForPersonId, b.RetiredAt, b.AgentDownUntil, cutoff, now)));
 
-            var failing = failingKeyIds
-                .Where(keysById.ContainsKey)
-                .Select(id => keysById[id].Name)
-                .ToHashSet(StringComparer.Ordinal);
-            if (failing.Count > 0) candidates.RemoveAll(c => failing.Contains(c.Name));
+            // A session is exactly as electable as a beat - additive, the same
+            // rule Runner.IsLive draws - so a project whose only live claimant is
+            // a session still gets a driver. A session whose key no longer exists
+            // is skipped rather than thrown on. An ended one is never heard, and
+            // none of the four reads asks about it.
+            var sessions = await db.RunnerSessions.AsNoTracking()
+                .Where(s => s.EndedAt == null && s.LastSeenAt >= cutoff)
+                .ToListAsync(ct);
+
+            if (sessions.Count > 0)
+            {
+                var keysById = (await keys.ListApiKeysAsync(ct)).ToDictionary(k => k.Id);
+                rows.AddRange(sessions
+                    .Where(s => keysById.ContainsKey(s.ApiKeyId))
+                    .Select(s => SessionRow(s, keysById[s.ApiKeyId], cutoff, now)));
+            }
         }
 
         // Who a merge belongs to, per project, for the projects that have an
@@ -698,13 +711,57 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
 
         var projects = await db.Projects.AsNoTracking().Include(p => p.Repositories).ToListAsync(ct);
 
-        // What each candidate's owner may see: a candidate whose owner is
-        // scoped out of a project is never its driver, or nobody would drive
-        // it - its own heartbeat never sees the project to be told so.
+        // What each row's owner may see: a runner whose owner is scoped out of a
+        // project is never its driver, or nobody would drive it - its own
+        // heartbeat never sees the project to be told so.
         var scopes = await OwnerScopesAsync(
-            db, candidates.Where(c => c.ForPersonId is not null).Select(c => c.ForPersonId!.Value).Distinct(), ct);
+            db, rows.Where(r => r.ForPersonId is not null).Select(r => r.ForPersonId!.Value).Distinct(), ct);
 
-        return (candidates, people, projects, scopes);
+        var walks = projects.Select(p => DriverWalk.Walk(p, rows, names, people, scopes)).ToList();
+
+        // The tests before a project's own do not depend on the project, so any
+        // walk says which names pass them - and a board with no project, which
+        // has nothing to walk, is asked with a project that binds nothing.
+        var probe = walks.Count > 0
+            ? walks[0].Runners
+            : DriverWalk.Walk(new EfHatchProject { Key = "", Name = "", CreatedAt = now }, rows, names, people, scopes).Runners;
+
+        return new ElectionRead(walks, heard, probe);
+    }
+
+    /// <summary>What <see cref="WalkAsync"/> read: every project's walk, when each runner was last heard, and a walk of no project.</summary>
+    private sealed record ElectionRead(List<ProjectWalk> Walks, Dictionary<string, DateTimeOffset?> Heard, IReadOnlyList<RunnerWalk> Probe);
+
+    private static DriverRow BeatRow(
+        string name, string kind, DateTimeOffset firstSeenAt, DateTimeOffset lastSeenAt, string? remotes, bool? standing,
+        Guid? forPersonId, DateTimeOffset? retiredAt, DateTimeOffset? agentDownUntil, DateTimeOffset cutoff, DateTimeOffset now) => new(
+        name, firstSeenAt, lastSeenAt,
+        Heard: lastSeenAt >= cutoff,
+        Loop: kind == EfHatchRunner.LoopKind,
+        Retired: retiredAt is not null,
+        AgentUp: agentDownUntil is null || agentDownUntil <= now,
+        ForgeFails: false,
+        ForPersonId: forPersonId,
+        Repos: RepositoryDeclaration.From(remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), standing, null),
+        FromSession: false);
+
+    private static DriverRow SessionRow(EfHatchRunnerSession session, EfApiKey key, DateTimeOffset cutoff, DateTimeOffset now)
+    {
+        var heard = session.EndedAt is null && session.LastSeenAt >= cutoff;
+        var loop = session.Kind == EfHatchRunner.LoopKind;
+
+        return new DriverRow(
+            key.Name, session.StartedAt, session.LastSeenAt,
+            Heard: heard,
+            Loop: loop,
+            Retired: false,
+            AgentUp: session.AgentDownUntil is null || session.AgentDownUntil <= now,
+            // Read whatever the agent's state: a paused agent that says the
+            // forge fails still fails.
+            ForgeFails: heard && loop && session.Forge == RunnerForge.Fails,
+            ForPersonId: key.OwnerPersonId,
+            Repos: RepositoryDeclaration.From(session.Remotes?.Split('\n', StringSplitOptions.RemoveEmptyEntries), session.Standing, null),
+            FromSession: true);
     }
 
     /// <summary>
@@ -742,58 +799,6 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             _ => new VisibleProjects(false, chosen.GetValueOrDefault(id) ?? []),
         });
     }
-
-    /// <summary>
-    /// One project's own candidates, in election order - oldest
-    /// <c>FirstSeenAt</c> first, then <c>Name</c> ordinally, the tie-break
-    /// that makes the election stable (see <see cref="DriversAsync"/>'s own
-    /// remarks). Shared by <see cref="DriversAsync"/> and
-    /// <see cref="ProjectDriversAsync"/> so the two filter chains cannot
-    /// drift apart.
-    /// </summary>
-    private static IEnumerable<(string Name, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, Guid? ForPersonId, RepositoryDeclaration Repos)> EligibleCandidates(
-        List<(string Name, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, Guid? ForPersonId, RepositoryDeclaration Repos)> candidates,
-        Dictionary<int, HashSet<Guid>> people,
-        IReadOnlyDictionary<Guid, VisibleProjects> scopes,
-        EfHatchProject project)
-    {
-        var capable = CapableCandidates(candidates, people, scopes, project).ToList();
-
-        // A candidate this project's train has just passed over stays
-        // eligible for every other project - see TrainWatch.Observe -
-        // so being stuck driving one merge column never costs a
-        // candidate its place on the rest of the board. On this project it
-        // stands aside only while somebody else live could take the head: a
-        // runner elected in its place that stops beating - a laptop that
-        // sleeps - hands the train straight back, on this read, rather than
-        // leaving the project with no driver until the passed-over runner's
-        // own next beat at the top of a pass.
-        var others = capable.Where(c => c.Name != project.TrainStalledDriver).ToList();
-
-        return (others.Count > 0 ? others : capable)
-            .OrderBy(c => c.FirstSeenAt).ThenBy(c => c.Name, StringComparer.Ordinal);
-    }
-
-    /// <summary>
-    /// Every candidate able to drive <paramref name="project"/>, before the
-    /// train's own pass-over is applied - <see cref="EligibleCandidates"/>
-    /// without its last filter, so <see cref="EligibleNamesAsync"/> can ask
-    /// who could drive a project that has passed its driver over.
-    /// </summary>
-    private static IEnumerable<(string Name, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, Guid? ForPersonId, RepositoryDeclaration Repos)> CapableCandidates(
-        List<(string Name, DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, Guid? ForPersonId, RepositoryDeclaration Repos)> candidates,
-        Dictionary<int, HashSet<Guid>> people,
-        IReadOnlyDictionary<Guid, VisibleProjects> scopes,
-        EfHatchProject project) =>
-        candidates
-            .Where(c => Dispatch.HoldsCheckout(project.Repositories, c.Repos))
-            // A candidate whose owner cannot see this project cannot drive it.
-            // No owner, no scope row and a wall that is down are unbounded.
-            .Where(c => c.ForPersonId is not { } owner
-                || !scopes.TryGetValue(owner, out var scope)
-                || scope.Sees(project.Id))
-            .Where(c => !people.TryGetValue(project.Id, out var qualifying)
-                || (c.ForPersonId is { } person && qualifying.Contains(person)));
 
     /// <summary>
     /// One line at most, trimmed and capped - <see cref="IssueClaimController"/>'s
