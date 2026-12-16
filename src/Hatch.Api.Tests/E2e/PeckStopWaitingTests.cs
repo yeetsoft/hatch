@@ -329,7 +329,8 @@ public class PeckStopWaitingTests(ITestOutputHelper output)
 
             await body(harness, deadline, new Seeded(todoKeys, ticketKeys));
 
-            harness.AssertNoPageErrors();
+            // The page is reloaded and then opened by address, and each navigation aborts the refresh the page before it started: WebKit reports that as an access-control failure, which the app already catches.
+            harness.AssertNoPageErrors("due to access control checks");
         }
         catch (Exception e) when (e is not Xunit.SkipException)
         {
