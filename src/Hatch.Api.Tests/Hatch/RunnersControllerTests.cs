@@ -1555,6 +1555,80 @@ public class RunnersControllerTests
         Assert.Null(current.BoardBuild);
     }
 
+    // ---- The row reads the build of its live loops (HA-3368) ----
+
+    private static EfHatchRunnerSession BuiltOn(Guid apiKeyId, string where, string? revision, int? sequence, DateTimeOffset? endedAt = null)
+    {
+        var session = NewSession(apiKeyId, Now, where);
+        session.Revision = revision;
+        session.Sequence = sequence;
+        session.BuiltAt = Now.AddDays(-1);
+        session.EndedAt = endedAt;
+        return session;
+    }
+
+    [Fact]
+    public async Task AKeyedRunner_WithOneLiveLoopOnAnOlderBuild_ReadsBehindTheBoard()
+    {
+        var h = await NewAsync(revision: new StubRevision(BoardSha, 10));
+        var key = await h.AddKeyAsync(Runner);
+        h.Db.RunnerSessions.Add(BuiltOn(key.Id, "here:/a", "old-sha", 5));
+        await h.Db.SaveChangesAsync();
+
+        var runner = await h.OneAsync();
+
+        Assert.Equal("old-sha", runner.Revision);
+        Assert.Equal(5, runner.Sequence);
+        Assert.Equal(Now.AddDays(-1), runner.BuiltAt);
+        Assert.Equal(RunnerBoardDrift.Behind, runner.BoardDrift);
+    }
+
+    [Fact]
+    public async Task AKeyedRunner_WithACurrentLoopBesideAnOldOne_StillReadsBehind()
+    {
+        var h = await NewAsync(revision: new StubRevision(BoardSha, 10));
+        var key = await h.AddKeyAsync(Runner);
+        h.Db.RunnerSessions.Add(BuiltOn(key.Id, "here:/a", "old-sha", 5));
+        h.Db.RunnerSessions.Add(BuiltOn(key.Id, "here:/b", BoardSha, 10));
+        await h.Db.SaveChangesAsync();
+
+        var runner = await h.OneAsync();
+
+        Assert.Equal("old-sha", runner.Revision);
+        Assert.Equal(RunnerBoardDrift.Behind, runner.BoardDrift);
+    }
+
+    [Fact]
+    public async Task AKeyedRunner_IgnoresAnEndedLoopOnAnOlderBuild()
+    {
+        var h = await NewAsync(revision: new StubRevision(BoardSha, 10));
+        var key = await h.AddKeyAsync(Runner);
+        h.Db.RunnerSessions.Add(BuiltOn(key.Id, "here:/a", "old-sha", 5, endedAt: Now));
+        h.Db.RunnerSessions.Add(BuiltOn(key.Id, "here:/b", BoardSha, 10));
+        await h.Db.SaveChangesAsync();
+
+        var runner = await h.OneAsync();
+
+        Assert.Equal(BoardSha, runner.Revision);
+        Assert.Equal(10, runner.Sequence);
+        Assert.Equal(RunnerBoardDrift.Current, runner.BoardDrift);
+    }
+
+    [Fact]
+    public async Task AKeyedRunner_WithNoLiveLoop_KeepsWhatItsRowSaid()
+    {
+        var h = await NewAsync(revision: new StubRevision(BoardSha, 10));
+        var key = await h.AddKeyAsync(Runner);
+        h.Db.RunnerSessions.Add(BuiltOn(key.Id, "here:/a", "old-sha", 5, endedAt: Now));
+        await h.Db.SaveChangesAsync();
+
+        var runner = Assert.Single(await h.ListAllAsync());
+
+        Assert.Null(runner.Revision);
+        Assert.Null(runner.Sequence);
+        Assert.Equal(RunnerBoardDrift.Unknown, runner.BoardDrift);
+    }
+
     // ---- What it is working ----
 
     [Fact]

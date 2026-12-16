@@ -110,10 +110,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     {
         var maxTokens = Effective(runner.MaxTokens, defaultMaxTokens);
         var maxTokensPerHour = Effective(runner.MaxTokensPerHour, defaultMaxTokensPerHour);
-        var drift = RevisionComparison.Compare(revision.Revision, revision.Sequence, runner.Revision ?? "", runner.Sequence ?? 0);
-        // Reference and client swapped on purpose: the reference here is the
-        // runner's own checkout, not the board.
-        var sourceDrift = RevisionComparison.Compare(runner.SourceRevision ?? "", runner.SourceSequence ?? 0, runner.Revision ?? "", runner.Sequence ?? 0);
+        var (boardDrift, sourceDrift) = DriftOf(runner.Revision, runner.Sequence, runner.SourceRevision, runner.SourceSequence);
 
         return new(
             runner.Name,
@@ -144,8 +141,8 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             runner.Revision,
             runner.Sequence,
             runner.BuiltAt,
-            ToBoardDrift(drift),
-            ToBoardDrift(sourceDrift),
+            boardDrift,
+            sourceDrift,
             // Not sorted, unlike Tags: the order given is the order kept.
             runner.Projects?.Split('\n', StringSplitOptions.RemoveEmptyEntries) ?? [],
             yours,
@@ -299,6 +296,25 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         RetiredAt = beat.RetiredAt,
         RetiredBy = beat.RetiredBy,
     };
+
+    /// <summary>
+    /// Where a build sits against the board's, and against its own checkout's
+    /// source - the pair <see cref="RunnerDto.BoardDrift"/> and
+    /// <see cref="RunnerDto.SourceDrift"/> carry. Shared by the legacy row,
+    /// <see cref="Project"/>, and by a live session folded into a keyed runner's
+    /// row, so the two cannot read one build two ways.
+    /// </summary>
+    public (RunnerBoardDrift Board, RunnerBoardDrift Source) DriftOf(EfHatchRunnerSession session) =>
+        DriftOf(session.Revision, session.Sequence, session.SourceRevision, session.SourceSequence);
+
+    private (RunnerBoardDrift Board, RunnerBoardDrift Source) DriftOf(string? built, int? sequence, string? sourceRevision, int? sourceSequence)
+    {
+        var drift = RevisionComparison.Compare(revision.Revision, revision.Sequence, built ?? "", sequence ?? 0);
+        // Reference and client swapped on purpose: the reference here is the
+        // runner's own checkout, not the board.
+        var sourceDrift = RevisionComparison.Compare(sourceRevision ?? "", sourceSequence ?? 0, built ?? "", sequence ?? 0);
+        return (ToBoardDrift(drift), ToBoardDrift(sourceDrift));
+    }
 
     private static RunnerBoardDrift ToBoardDrift(RevisionDrift drift) => drift switch
     {

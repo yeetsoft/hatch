@@ -251,6 +251,9 @@ public sealed record NightState
     /// <summary>"session" or "weekly" - which window the limit behind <see cref="ExhaustedUntil"/> belongs to.</summary>
     public string? ExhaustedWindow { get; init; }
 
+    /// <summary>Whether <see cref="ExhaustedUntil"/> is the reset a session or a refused check reported - carried, so a restart mid-wait does not let a probe end it early.</summary>
+    public bool ExhaustedReported { get; init; }
+
     /// <summary>Runs in a row whose agent never started - carried, so a restart does not forgive them.</summary>
     public int UnstartedStreak { get; init; }
 

@@ -120,6 +120,16 @@ named by `HATCH_RUNNER_BIN` and the container image's build never replace
 themselves. A launcher older than version 3 cannot do any of this; the board
 shows it as behind, and it needs one last download.
 
+**Which build a runner is on.** Every loop's heartbeat carries the revision and
+commit count it was built from. A runner's row reads them from its live loops
+and shows the one furthest behind, so a runner with one loop on an old build
+reads as behind however current its other loops are. `hatch runners` closes the
+runner's own information with `  build 6d2f2f0 #8264 behind the board`, and says
+`current` or `ahead of the board` where that is so, and only the revision where
+the board cannot say. A runner with no live loop keeps the build its last row
+held. `hatch runners --json` carries the same as `revision`, `sequence`,
+`builtAt`, `boardDrift` and `sourceDrift`.
+
 That page carries a command reference beneath the download, so a person who
 has just downloaded `hatch` has it in front of them. The whole reference is
 the [CLI reference](cli-reference).
@@ -1893,6 +1903,15 @@ each, pause it the same as one ticket three times.
 - **`hatch: another run holds the default workspace <dir> - ...; this run will
   not clone`.** Nothing is wrong: another loop holds the default workspace, so
   this run serves its own checkouts and the other loop does the cloning.
+- **It claims nothing after running out of usage.** That is the wait working.
+  A session that ended on a usage limit sets the wait to the reset it
+  reported, and a probe reading room in the session window does not end it
+  early - the limit may bind only a model the check does not run on. A reset
+  given as a clock time, such as `resets 2:00am`, is read as its next
+  occurrence in the runner's own zone, never an instant already past. The
+  wait ends when that time passes, or at the window's own length, five hours
+  for a session and seven days for a weekly limit, whichever comes first. One
+  cheap check session then runs before the first claim.
 - **It picked up nothing.** `hatch queue` says why, per card: no playbook
   leads out of that column for that type, an open question, a person's name
   on it, a ready date not yet arrived, another runner's claim, or a project

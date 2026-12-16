@@ -131,6 +131,11 @@ public static partial class UsageLimit
         }
 
         var wall = new DateTime(date.Year, date.Month, date.Day, hour24, minute, 0, DateTimeKind.Unspecified);
+
+        // A wall time the clocks skip, 2:00am on a spring-forward day, names no
+        // instant and would throw: it means the hour the clocks jumped to.
+        if (zone.IsInvalidTime(wall)) wall = wall.AddHours(1);
+
         var utc = TimeZoneInfo.ConvertTimeToUtc(wall, zone);
         reset = new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(zone.GetUtcOffset(utc));
         return true;

@@ -312,4 +312,69 @@ public sealed class UsageLimitTests
     {
         Assert.Null(UsageLimit.RecogniseGrok(said, EndedAt));
     }
+
+    // ---- HA-3368: a clock time is the next occurrence in the runner's zone ----
+
+    [Fact]
+    public void A_clock_time_with_no_zone_is_its_next_occurrence_in_the_runners_zone()
+    {
+        var endedAt = DateTimeOffset.Parse("2026-12-14T20:16:00+00:00");
+
+        var hit = UsageLimit.Recognise("You've hit your session limit · resets 2:00am", endedAt, TimeZoneInfo.Utc);
+
+        Assert.NotNull(hit);
+        Assert.True(hit!.Value.ResetKnown);
+        Assert.False(hit.Value.Passed);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-15T02:00:00+00:00"), hit.Value.ResetAt);
+    }
+
+    [Fact]
+    public void Whatever_hour_a_session_ends_in_the_reset_it_names_is_after_it_ended()
+    {
+        for (var hour = 1; hour <= 12; hour++)
+        {
+            foreach (var meridiem in new[] { "am", "pm" })
+            {
+                foreach (var minute in new[] { 0, 45 })
+                {
+                    var said = $"You've hit your session limit · resets {hour}:{minute:00}{meridiem}";
+                    for (var endedHour = 0; endedHour < 24; endedHour++)
+                    {
+                        var endedAt = new DateTimeOffset(2026, 12, 14, endedHour, 16, 0, TimeSpan.Zero);
+                        var hit = UsageLimit.Recognise(said, endedAt, TimeZoneInfo.Utc);
+
+                        Assert.NotNull(hit);
+                        Assert.True(hit!.Value.ResetAt > endedAt, $"{said} read at {endedAt:O} gave {hit.Value.ResetAt:O}");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void A_time_already_past_today_in_a_named_zone_is_tomorrow()
+    {
+        // 9:16pm in New York on the 14th; 1:00am of the 14th has gone, so it is the 15th's.
+        var endedAt = DateTimeOffset.Parse("2026-12-15T02:16:00+00:00");
+
+        var hit = UsageLimit.Recognise("You've hit your session limit · resets 1:00am (America/New_York)", endedAt);
+
+        Assert.NotNull(hit);
+        Assert.False(hit!.Value.Passed);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-15T06:00:00+00:00"), hit.Value.ResetAt);
+    }
+
+    [Fact]
+    public void A_time_the_clocks_skip_on_a_spring_forward_day_gives_a_valid_instant()
+    {
+        // 2:00am does not exist in New York on 2027-03-14: the clocks go from 2:00 to 3:00.
+        var endedAt = DateTimeOffset.Parse("2027-03-14T03:30:00+00:00");
+
+        var hit = UsageLimit.Recognise("You've hit your session limit · resets 2:00am (America/New_York)", endedAt);
+
+        Assert.NotNull(hit);
+        Assert.True(hit!.Value.ResetKnown);
+        Assert.True(hit.Value.ResetAt > endedAt);
+        Assert.Equal(DateTimeOffset.Parse("2027-03-14T07:00:00+00:00"), hit.Value.ResetAt);
+    }
 }

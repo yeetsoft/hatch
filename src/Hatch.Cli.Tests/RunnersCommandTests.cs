@@ -22,7 +22,8 @@ public sealed class RunnersCommandTests
         int? acceleratorDeviceCount = null, string? acceleratorBackend = null,
         string statusMode = RunnerStatusMode.All, IReadOnlyList<int>? statusIds = null,
         string? signing = null, string? signingWhy = null, bool preferred = false,
-        string? forge = null, string? forgeWhy = null, IReadOnlyList<RunnerFailureDto>? failures = null) =>
+        string? forge = null, string? forgeWhy = null, IReadOnlyList<RunnerFailureDto>? failures = null,
+        string? revision = null, int? sequence = null, RunnerBoardDrift boardDrift = RunnerBoardDrift.Unknown) =>
         new(
             Name: name, Kind: "loop", FirstSeenAt: DateTimeOffset.UnixEpoch,
             LastSeenAt: lastSeenAt ?? Now - TimeSpan.FromSeconds(10),
@@ -35,7 +36,8 @@ public sealed class RunnersCommandTests
             RefusedModels: refusedModels ?? [], AcceleratorMemoryBytes: acceleratorMemoryBytes,
             AcceleratorDeviceCount: acceleratorDeviceCount, AcceleratorBackend: acceleratorBackend,
             StatusMode: statusMode, StatusIds: statusIds ?? [], Signing: signing, SigningWhy: signingWhy, Preferred: preferred,
-            Forge: forge, ForgeWhy: forgeWhy, Failures: failures);
+            Forge: forge, ForgeWhy: forgeWhy, Failures: failures,
+            Revision: revision, Sequence: sequence, BoardDrift: boardDrift);
 
     private static RunnerSessionDto ASession(
         string where = "Fry:/code/hatch", string? agent = "claude", string? os = "Darwin 23.6.0",
@@ -248,6 +250,30 @@ public sealed class RunnersCommandTests
         Assert.EndsWith("  on Fry 3 runs $1.25 2.4M tokens (180k last hour)", lines.Single(l => l.StartsWith("both", StringComparison.Ordinal)));
         Assert.EndsWith("  950k tokens", lines.Single(l => l.StartsWith("total", StringComparison.Ordinal)));
         Assert.DoesNotContain("tokens", lines.Single(l => l.StartsWith("older", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_row_reporting_its_build_prints_the_revision_the_count_and_where_it_sits_against_the_board()
+    {
+        using var h = new CliHarness(clock: new FrozenClock(Now));
+        h.Wire.Json("GET", "/api/runners", new List<RunnerDto>
+        {
+            ARunner(name: "behind", revision: "6d2f2f0aa11bb22cc33dd44ee55ff66778899aab", sequence: 8264, boardDrift: RunnerBoardDrift.Behind),
+            ARunner(name: "current", revision: "6d2f2f0aa11bb22cc33dd44ee55ff66778899aab", sequence: 8286, boardDrift: RunnerBoardDrift.Current),
+            ARunner(name: "ahead", revision: "6d2f2f0aa11bb22cc33dd44ee55ff66778899aab", sequence: 8300, boardDrift: RunnerBoardDrift.Ahead),
+            ARunner(name: "unknown", revision: "6d2f2f0aa11bb22cc33dd44ee55ff66778899aab"),
+            ARunner(name: "unbuilt"),
+        });
+        h.Wire.Json("GET", "/api/statuses", Array.Empty<StatusDto>());
+
+        await new RunnersCommand(h.Cli).RunAsync([], default);
+
+        var lines = h.Said.Split('\n');
+        Assert.EndsWith("  build 6d2f2f0 #8264 behind the board", lines.Single(l => l.StartsWith("behind", StringComparison.Ordinal)));
+        Assert.EndsWith("  build 6d2f2f0 #8286 current", lines.Single(l => l.StartsWith("current", StringComparison.Ordinal)));
+        Assert.EndsWith("  build 6d2f2f0 #8300 ahead of the board", lines.Single(l => l.StartsWith("ahead", StringComparison.Ordinal)));
+        Assert.EndsWith("  build 6d2f2f0", lines.Single(l => l.StartsWith("unknown", StringComparison.Ordinal)));
+        Assert.DoesNotContain("build", lines.Single(l => l.StartsWith("unbuilt", StringComparison.Ordinal)));
     }
 
     [Fact]
