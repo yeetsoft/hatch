@@ -128,6 +128,10 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             var untinted = await ToggleBackgroundAsync(harness, deadline);
             await harness.SearchBoardAsync(deadline, "Alpha");
             await harness.WaitForVisibleAsync(deadline, ".hatch-filter-count");
+            // The tint is a transition, so the first frame after the count appears is still the old colour.
+            await harness.WaitForFunctionAsync(deadline, "waiting for Filters' tint to settle",
+                "(was) => getComputedStyle(document.querySelector('button.hatch-board-filters-toggle')).backgroundColor !== was",
+                untinted);
             var filtered = await harness.EvaluateAsync<JsonElement>(deadline, "reading the filter's count beside Filters",
                 """
                 () => {
