@@ -6680,7 +6680,7 @@ The file-a-bug button is `FindingBugDialog`, shared with the attention panel.
 
 A finding is a stored row a person can read and act on, with the evidence
 beside it - `train-ready` below is the first check that opens one, `ready-unclaimed`,
-`ready-no-runner`, `claim-repeating`, `questions-waiting`, `standing-still`,
+`ready-no-runner`, `wip-holding`, `claim-repeating`, `questions-waiting`, `standing-still`,
 `chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
 reconciler every such check shares, so none of them can disagree about when a
 clock starts, when a row opens, or when it closes: a subclass says only what it
@@ -6854,6 +6854,44 @@ the attention panel's **Runner capacity** and **Waiting on a runner**
 ([watching the loop](../src/Hatch.Web/apps/hatch/docs/watching-the-loop.md)),
 which only ever say what is true right now, these say a project has stood
 that way for a while.
+
+#### `wip-holding`
+
+Tells a person when runners stand idle because the WIP section is full of work
+no runner can move (HA-3443). It moves nothing and changes no limit. It is
+`WipHoldingCheck.cs`, a `FindingCheck`, registered after `ReadyNoRunnerCheck`.
+
+**The fold it reads.** `Dispatch.WipFoldOf` is the body of `WipFold` with the
+limits that are over kept apart: `Slice` and `SliceHolders` where the section's
+slice is full, `Epic` and `EpicHolders` where the issue's epic is. `WipFold`
+calls it and says what it always did. The check calls it for each row of the
+board scan whose `BlockedKind` is `wip`, so it never works out a second time
+what is full or who holds it.
+
+**Idle runners.** `ReadyWork` adds `IdleRunners` to its snapshot: one live peer
+per runner name, leaving out any name that holds a live claim (`Runners.HeldAsync`).
+Liveness is the board's own - `LivePeers` already leaves out a paused, agent-down,
+exhausted, retired or quiet runner.
+
+**The condition.** Subject is `slice:` and the slice's types, or `epic:` and the
+epic's key; a row over both limits is in both groups. A group is a candidate when
+at least `Hatch__GooseWipIdleRunners` runners are idle (default 3). The token is
+`idle:` and the newest `claim_taken` or `claim_released` event id among that many
+idle runners who have been idle longest, or `idle:none`, so a claim taken and
+released between two sweeps restarts the clock. The bound is
+`Hatch__GooseWipIdleMinutes` (default 15). Either setting at zero turns the check
+off, and a negative falls back to the default.
+
+**The evidence.** The limit and its load; the folded count and first five keys;
+each idle runner and when it last held a claim; then each holder no runner can
+move, labelled with its key and carrying the reason, at most twenty and then
+`and N more`; then how many holders a runner could move and how many are being
+worked. A holder is read from its own row in the scan: no row is stuck (`the
+queue has no row for it`); `BlockedKind` `working` is being worked; a clear row, or
+one parked only behind other work, is stuck only where it is a ready step no live
+peer takes (`no live runner's queue offers it - ` and the reasons), and movable
+otherwise; any other fold is stuck, with `Blocked` verbatim. A paused ticket cannot
+appear, because `Wip.LoadAsync` frees its slot.
 
 #### `claim-repeating`
 
