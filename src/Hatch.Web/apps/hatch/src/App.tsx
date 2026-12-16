@@ -30,6 +30,7 @@ import { CumulativeFlowPage } from './pages/CumulativeFlowPage';
 import { ActivityReportPage } from './pages/ActivityReportPage';
 import { ChangelogReportPage } from './pages/ChangelogReportPage';
 import { ConsumptionReportPage } from './pages/ConsumptionReportPage';
+import { ReworkReportPage } from './pages/ReworkReportPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { IssueRoute } from './pages/IssueRoute';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -229,6 +230,7 @@ function AppShell() {
               <Route path="/reports/changelog" element={<ChangelogReportPage />} />
               <Route path="/reports/consumption" element={<ConsumptionReportPage />} />
               <Route path="/reports/activity" element={<ActivityReportPage />} />
+              <Route path="/reports/rework" element={<ReworkReportPage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/leaderboard" element={<LeaderboardPage />} />
               <Route path="/bulk" element={<BulkRedirect />} />

@@ -29,6 +29,11 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
     title: 'Activity',
     answers: 'What one person or key did, issue by issue, over a range.',
   },
+  {
+    to: '/reports/rework',
+    title: 'Rework',
+    answers: 'How much work came back, per project, beside the window before.',
+  },
 ];
 
 /** The front door to the Reports area: a card per report, each a link in. */

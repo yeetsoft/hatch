@@ -3962,6 +3962,12 @@ ones: whether a check is required is a branch-protection setting a runner may
 not be allowed to read, and an optional check that fails is still red on the
 pull request somebody reads.
 
+A check counts once per workflow, at the newest run of that workflow, so a job
+that failed and then passed when its workflow was started again reads passed.
+Two workflows that both fail a `build` job still show one `build` row. A run no
+workflow claims counts at its app's newest run of that name. Where the workflow
+runs cannot be read, every failed run counts, as before.
+
 **One verdict per issue per repository**, unique on `(IssueId, Canonical)`, for
 the reason the [merge check](#merge-check) is: a passing repository must not
 overwrite a failing one. An issue's build failed if any of its rows says so.
@@ -6819,7 +6825,7 @@ The file-a-bug button is `FindingBugDialog`, shared with the attention panel.
 A finding is a stored row a person can read and act on, with the evidence
 beside it - `train-ready` below is the first check that opens one, `ready-unclaimed`,
 `ready-no-runner`, `wip-holding`, `claim-repeating`, `questions-waiting`, `standing-still`,
-`train-no-driver`, `chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
+`train-no-driver`, `hop-waiting`, `chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
 reconciler every such check shares, so none of them can disagree about when a
 clock starts, when a row opens, or when it closes: a subclass says only what it
 is watching (`ReadAsync`: a sentence for the run, the check's own bound, and
@@ -7171,6 +7177,52 @@ the first `claim_released` or `claim_cleared` after it, or `not released`; or
 `none`) and `pull request` (the recorded url, or `none recorded`). The check
 moves, claims and files nothing. `FindingBugs` titles a bug from it `Ticket
 standing still: <key>`.
+
+#### `hop-waiting`
+
+The goose's finding for a pre-approved ticket whose next move is a hop and which
+nothing has moved (`HopWaitingCheck`, HA-3472). On 16 December 2026 a
+pre-approved ticket in review sat ready for over an hour: its build passed and
+its branch merged cleanly, but every runner was in a session and its project
+ranked low. `ready-unclaimed` and `ready-no-runner` read `ReadyWork`'s steps,
+which leave hops out on purpose, since a hop takes no claim; `train-ready`
+watches the merge column, which the ticket had not reached. A move that needs no
+session can stand still, and no other check sees it. Its bound is
+`Hatch__GooseHopWaitingMinutes` (default 10; `0` turns the check off and closes
+what it holds, a negative falls back to 10; the guard is
+`GooseSettings.HopWaitingBound`).
+
+**What it reads.** `ReadySnapshot.Board`, the scan `ReadyWork` already makes,
+and keeps the rows with `Hop` set and a `HopKind` of `approve` or `close`.
+`ScanRow.Hop` is set only for a row the queue calls clear, so a live claim, a
+row folded for a person and a review row still waiting for an owner or approver
+never appear. An issue filed as the bug for a finding is left out
+(`GooseFindings.FiledFromAFindingAsync`).
+
+**The row's clock** is the newest of the issue's `status_changed`,
+`pre_approval_changed`, `merge_check_changed`, `build_check_changed` and
+`pull_request_state_changed` events, read in one query grouped by issue id. A
+close hop also takes the newest `status_changed` on its direct children, since
+it waits for the last of them; `Issue.UpdatedAt` stands in where there is no
+event. It does **not** read `MergeCheck.CheckedAt` or `BuildCheck.CheckedAt`:
+`MergeCheckController` and `BuildCheckController` rewrite them on every report,
+so a polling runner would restart the clock for ever, where the change events
+fire only on a change. Known gap, accepted: a pre-approval inherited from an
+ancestor writes its event on the ancestor, so the row's own events bound its
+clock. A row not yet `now - clock >= bound` is not a candidate.
+
+**The finding.** One candidate per project: subject the project's key, a
+constant token (`waiting`), and `Began` the oldest row clock, so the finding
+stays open while any such row stands, its count refreshes each sweep, and it
+closes on the first sweep that finds none. The sentence is `<key> has <n>
+ticket[s] ready for the board to move and nothing has moved it|them`. The
+evidence is one entry per row (the issue's key; `approve hop` or `close hop`,
+how many minutes it has been clear, and since when), at most 10 and then a
+count; then one entry per live runner, in ordinal order - `holding <key>
+(<column>)` for each checkout it holds, or `idle` - or `live runners: no runner
+is live`. `ReadySnapshot.LivePeers` and `Held` carry the runner side.
+`FindingBugs` titles a bug from it `Ready work waiting to be moved in <key>`.
+It moves nothing.
 
 #### `chat-sends-failing`
 

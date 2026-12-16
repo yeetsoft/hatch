@@ -49,6 +49,9 @@ public static class FindingBugs
             f => $"Ticket standing still: {f.Subject}",
             o => Hours(GooseSettings.StandingBound(o)),
             "it opens a finding once a ticket has stood in one column that long with nothing set to move it"),
+        [HopWaitingCheck.CheckName] = new(
+            f => $"Ready work waiting to be moved in {f.Subject}",
+            o => Minutes(GooseSettings.HopWaitingBound(o)), StoodThatLong),
         [ChatSendsFailingCheck.CheckName] = new(
             _ => "Messages to a chat room are not getting through",
             o => Minutes(GooseSettings.ChatSendBound(o)), StoodThatLong),
