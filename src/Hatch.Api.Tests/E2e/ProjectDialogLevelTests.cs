@@ -28,16 +28,16 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
 
     /// <summary>
     /// Runs against the dialog: <c>heading</c> whether a Level heading is drawn,
-    /// <c>sentences</c> the Paused. / Expedited. paragraphs, <c>buttons</c> each
+    /// <c>sentences</c> the Paused. / Expedited. / Low priority. paragraphs, <c>buttons</c> each
     /// level button as <c>glyph:pressed</c>.
     /// </summary>
     private const string LevelScript =
         """
         (dialog) => ({
           heading: Array.from(dialog.querySelectorAll('h2')).some(h => h.textContent.trim() === 'Level'),
-          sentences: Array.from(dialog.querySelectorAll('p')).map(p => p.textContent.trim()).filter(t => t === 'Paused.' || t === 'Expedited.'),
+          sentences: Array.from(dialog.querySelectorAll('p')).map(p => p.textContent.trim()).filter(t => t === 'Paused.' || t === 'Expedited.' || t === 'Low priority.'),
           buttons: Array.from(dialog.querySelectorAll('.hatch-scope-control__level'))
-            .map(b => (b.classList.contains('hatch-scope-control__level--expedite') ? 'expedite' : 'pause') + ':' + b.getAttribute('aria-pressed'))
+            .map(b => (b.classList.contains('hatch-scope-control__level--expedite') ? 'expedite' : b.classList.contains('hatch-scope-control__level--deprioritize') ? 'deprioritize' : 'pause') + ':' + b.getAttribute('aria-pressed'))
         })
         """;
 
@@ -82,12 +82,12 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
 
             var dialog = await OpenDialogAsync(harness, deadline, "OWN");
             var before = await ReadAsync(harness, deadline, dialog, "owner-before");
-            if (!before.Heading || !before.Buttons.SequenceEqual(["expedite:false", "pause:false"]))
-                violations.Add($"before: expected a Level heading and both buttons unpressed, found {Describe(before)}");
+            if (!before.Heading || !before.Buttons.SequenceEqual(["expedite:false", "deprioritize:false", "pause:false"]))
+                violations.Add($"before: expected a Level heading and all three buttons unpressed, found {Describe(before)}");
 
             await harness.ClickAsync(deadline, $"{dialog} .hatch-scope-control__level--pause");
             var pressed = await ReadAsync(harness, deadline, dialog, "owner-pressed");
-            if (!pressed.Buttons.SequenceEqual(["expedite:false", "pause:true"]))
+            if (!pressed.Buttons.SequenceEqual(["expedite:false", "deprioritize:false", "pause:true"]))
                 violations.Add($"pressed: expected pause pressed alone, found {Describe(pressed)}");
             if (await PriorityAsync(baseUrl, "OWN") != ProjectPriorities.Normal)
                 violations.Add("pressed: the press wrote the level before Save");
@@ -97,7 +97,7 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
             await harness.WaitForHiddenAsync(deadline, dialog);
             dialog = await OpenDialogAsync(harness, deadline, "OWN");
             var cancelled = await ReadAsync(harness, deadline, dialog, "owner-cancelled");
-            if (!cancelled.Buttons.SequenceEqual(["expedite:false", "pause:false"]))
+            if (!cancelled.Buttons.SequenceEqual(["expedite:false", "deprioritize:false", "pause:false"]))
                 violations.Add($"cancelled: expected the press discarded, found {Describe(cancelled)}");
 
             await harness.ClickAsync(deadline, $"{dialog} .hatch-scope-control__level--pause");
@@ -106,7 +106,7 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
 
             dialog = await OpenDialogAsync(harness, deadline, "OWN");
             var paused = await ReadAsync(harness, deadline, dialog, "owner-paused");
-            if (!paused.Buttons.SequenceEqual(["expedite:false", "pause:true"]))
+            if (!paused.Buttons.SequenceEqual(["expedite:false", "deprioritize:false", "pause:true"]))
                 violations.Add($"paused: expected pause pressed after Save, found {Describe(paused)}");
             var savedPaused = await PriorityAsync(baseUrl, "OWN");
             if (savedPaused != ProjectPriorities.Paused)
@@ -118,11 +118,49 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
 
             dialog = await OpenDialogAsync(harness, deadline, "OWN");
             var resumed = await ReadAsync(harness, deadline, dialog, "owner-resumed");
-            if (!resumed.Buttons.SequenceEqual(["expedite:false", "pause:false"]))
+            if (!resumed.Buttons.SequenceEqual(["expedite:false", "deprioritize:false", "pause:false"]))
                 violations.Add($"resumed: expected neither pressed after Save, found {Describe(resumed)}");
             var savedNormal = await PriorityAsync(baseUrl, "OWN");
             if (savedNormal != ProjectPriorities.Normal)
                 violations.Add($"resumed: GET /api/projects says \"{savedNormal}\", not \"normal\"");
+
+            // The down arrow: pressing writes nothing, Cancel drops it, Save sets low, and the same press again returns to normal.
+            await harness.ClickAsync(deadline, $"{dialog} .hatch-scope-control__level--deprioritize");
+            var lowPressed = await ReadAsync(harness, deadline, dialog, "owner-low-pressed");
+            if (!lowPressed.Buttons.SequenceEqual(["expedite:false", "deprioritize:true", "pause:false"]))
+                violations.Add($"low pressed: expected the down arrow pressed alone, found {Describe(lowPressed)}");
+            if (await PriorityAsync(baseUrl, "OWN") != ProjectPriorities.Normal)
+                violations.Add("low pressed: the press wrote the level before Save");
+
+            await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Cancel\")");
+            await harness.WaitForHiddenAsync(deadline, dialog);
+            if (await PriorityAsync(baseUrl, "OWN") != ProjectPriorities.Normal)
+                violations.Add("low cancelled: Cancel wrote the level");
+
+            dialog = await OpenDialogAsync(harness, deadline, "OWN");
+            await harness.ClickAsync(deadline, $"{dialog} .hatch-scope-control__level--deprioritize");
+            await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
+            await harness.WaitForHiddenAsync(deadline, dialog);
+
+            dialog = await OpenDialogAsync(harness, deadline, "OWN");
+            var low = await ReadAsync(harness, deadline, dialog, "owner-low");
+            if (!low.Buttons.SequenceEqual(["expedite:false", "deprioritize:true", "pause:false"]))
+                violations.Add($"low: expected the down arrow pressed after Save, found {Describe(low)}");
+            var savedLow = await PriorityAsync(baseUrl, "OWN");
+            if (savedLow != ProjectPriorities.Low)
+                violations.Add($"low: GET /api/projects says \"{savedLow}\", not \"low\"");
+
+            await harness.ClickAsync(deadline, $"{dialog} .hatch-scope-control__level--deprioritize");
+            await harness.ClickAsync(deadline, $"{dialog} button:text-is(\"Save\")");
+            await harness.WaitForHiddenAsync(deadline, dialog);
+
+            dialog = await OpenDialogAsync(harness, deadline, "OWN");
+            var lowResumed = await ReadAsync(harness, deadline, dialog, "owner-low-resumed");
+            if (!lowResumed.Buttons.SequenceEqual(["expedite:false", "deprioritize:false", "pause:false"]))
+                violations.Add($"low resumed: expected none pressed after Save, found {Describe(lowResumed)}");
+            var backToNormal = await PriorityAsync(baseUrl, "OWN");
+            if (backToNormal != ProjectPriorities.Normal)
+                violations.Add($"low resumed: GET /api/projects says \"{backToNormal}\", not \"normal\"");
 
             // Change only the name: the level is untouched, so Save must write the
             // project and must not write the level.
@@ -176,12 +214,12 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            await deadline.BoundAsync("seeding three projects nobody owns", () => SeedUnownedProjectsAsync(harness.Services));
+            await deadline.BoundAsync("seeding four projects nobody owns", () => SeedUnownedProjectsAsync(harness.Services));
 
             await harness.OpenAsync(deadline, baseUrl, ProjectsPath);
 
             var violations = new List<string>();
-            foreach (var (key, sentence) in new (string, string?)[] { ("PSD", "Paused."), ("EXP", "Expedited."), ("NRM", null) })
+            foreach (var (key, sentence) in new (string, string?)[] { ("PSD", "Paused."), ("EXP", "Expedited."), ("LOW", "Low priority."), ("NRM", null) })
             {
                 var dialog = await OpenDialogAsync(harness, deadline, key);
                 var read = await ReadAsync(harness, deadline, dialog, $"non-owner-{key}");
@@ -256,7 +294,7 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
         Assert.True(response.IsSuccessStatusCode, $"POST /api/projects answered {(int)response.StatusCode}: {text}");
     }
 
-    /// <summary>Three projects with no <c>ProjectMembers</c> row, so the caller owns none: one paused, one expedited, one at the default.</summary>
+    /// <summary>Four projects with no <c>ProjectMembers</c> row, so the caller owns none: one paused, one expedited, one low, one at the default.</summary>
     private static async Task SeedUnownedProjectsAsync(IServiceProvider services)
     {
         using var scope = services.CreateScope();
@@ -266,6 +304,7 @@ public class ProjectDialogLevelTests(ITestOutputHelper output)
         db.Projects.AddRange(
             new EfHatchProject { Key = "PSD", Name = "Set aside", CreatedAt = now, Priority = ProjectPriorities.Paused },
             new EfHatchProject { Key = "EXP", Name = "Comes first", CreatedAt = now, Priority = ProjectPriorities.Expedited },
+            new EfHatchProject { Key = "LOW", Name = "Last in line", CreatedAt = now, Priority = ProjectPriorities.Low },
             new EfHatchProject { Key = "NRM", Name = "Untouched", CreatedAt = now });
         await db.SaveChangesAsync();
     }
