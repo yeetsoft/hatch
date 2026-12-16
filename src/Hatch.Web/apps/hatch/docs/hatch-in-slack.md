@@ -595,7 +595,8 @@ page use:
 - **Its agent is signed out**: the agent needs a person to sign it back in.
 - **Its agent will not start.**
 - **Paused by the board**: the board stood the runner down after several
-  increments in a row ended in error without spending a token.
+  releases in a row, each after work that ended in error without spending a
+  token, whatever outcome the runner sent.
 - **Cannot install a dependency**: the runner's page names which one.
 
 Running out of usage and the hourly token cap are not failures, and post nothing.
