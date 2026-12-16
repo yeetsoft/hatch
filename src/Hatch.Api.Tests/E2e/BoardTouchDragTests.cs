@@ -32,6 +32,9 @@ public class BoardTouchDragTests(ITestOutputHelper output)
     /// <summary>How far the lifted card may drift from where the finger has taken it.</summary>
     private const double FollowTolerancePx = 30;
 
+    /// <summary>How long a single read of the page (a box, a style, a scroll position) may take before the case fails, saying where it is.</summary>
+    private const int StepTimeoutMs = 10_000;
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -53,27 +56,27 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
             var anchorCard = page.Locator(".hatch-card", new() { HasText = "Anchor card" }).First;
             await deadline.BoundAsync("waiting for the anchor card", () => anchorCard.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
-            var from = Centre((await card.BoundingBoxAsync())!);
-            var destination = Centre((await anchorCard.BoundingBoxAsync())!);
-            var viewport = await page.EvaluateAsync<double>("() => window.innerHeight");
+            var from = Centre((await BoundedAsync(page, "reading the held card's box", () => card.BoundingBoxAsync()))!);
+            var destination = Centre((await BoundedAsync(page, "reading the anchor card's box", () => anchorCard.BoundingBoxAsync()))!);
+            var viewport = await BoundedAsync(page, "reading the viewport height", () => page.EvaluateAsync<double>("() => window.innerHeight"));
             Assert.True(destination.Y < viewport, $"the anchor card's centre ({destination.Y}) is below the {viewport}px screen: the case needs it in view.");
-            var scrollBefore = await ScrollAsync(page);
+            var scrollBefore = await ScrollAsync(page, "reading the scroll position before the lift");
 
             await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             await Task.Delay(HoldMs);
 
             var preview = page.Locator(".hatch-card-preview");
             await deadline.BoundAsync("waiting for the card to lift", () => preview.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
-            var lifted = Centre((await preview.BoundingBoxAsync())!);
+            var lifted = Centre((await BoundedAsync(page, "reading the lifted preview's box", () => preview.BoundingBoxAsync()))!);
             await harness.ScreenshotAsync(deadline, "1-lifted");
 
             // Held still a while longer: no menu, no selection, no scroll, and the card has not gone.
             await Task.Delay(HoldMs);
-            Assert.Equal(await ScrollAsync(page), scrollBefore);
-            Assert.Equal("none", await card.EvaluateAsync<string>("el => getComputedStyle(el).userSelect"));
+            Assert.Equal(await ScrollAsync(page, "reading the scroll position while held still"), scrollBefore);
+            Assert.Equal("none", await BoundedAsync(page, "reading the card's user-select", () => card.EvaluateAsync<string>("el => getComputedStyle(el).userSelect")));
             Assert.Equal("false", await card.GetAttributeAsync("draggable"));
-            Assert.Equal("", await page.EvaluateAsync<string>("() => String(getSelection())"));
-            Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.classList.contains('hatch-lifting')"));
+            Assert.Equal("", await BoundedAsync(page, "reading the selection", () => page.EvaluateAsync<string>("() => String(getSelection())")));
+            Assert.True(await BoundedAsync(page, "reading whether lifting is active", () => page.EvaluateAsync<bool>("() => document.documentElement.classList.contains('hatch-lifting')")));
 
             const int steps = 8;
             for (var i = 1; i <= steps; i++)
@@ -81,7 +84,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
                 var finger = (X: from.X + (destination.X - from.X) * i / steps, Y: from.Y + (destination.Y - from.Y) * i / steps);
                 await E2eHarness.TouchAsync(deadline, cdp, "touchMove", finger);
                 await Task.Delay(40);
-                var now = Centre((await preview.BoundingBoxAsync())!);
+                var now = Centre((await BoundedAsync(page, "reading the lifted preview's box while following the finger", () => preview.BoundingBoxAsync()))!);
                 Assert.InRange(Math.Abs(now.X - lifted.X - (finger.X - from.X)), 0, FollowTolerancePx);
                 Assert.InRange(Math.Abs(now.Y - lifted.Y - (finger.Y - from.Y)), 0, FollowTolerancePx);
             }
@@ -102,7 +105,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
 
             Assert.Equal(target.Id, (await BoardAsync(http)).Issues.Single(i => i.Key == source.Key).StatusId);
             Assert.Equal(0, await preview.CountAsync());
-            Assert.False(await page.EvaluateAsync<bool>("() => document.documentElement.classList.contains('hatch-lifting')"));
+            Assert.False(await BoundedAsync(page, "reading whether lifting ended", () => page.EvaluateAsync<bool>("() => document.documentElement.classList.contains('hatch-lifting')")));
             var toast = page.Locator(".hatch-confirmation", new() { HasText = source.Key });
             await deadline.BoundAsync("waiting for the undo toast", () => toast.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
         });
@@ -114,9 +117,9 @@ public class BoardTouchDragTests(ITestOutputHelper output)
         await RunAsync("BoardTouchDragEdge", 8, async (harness, deadline, http, cdp, page, projectId) =>
         {
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
-            var from = Centre((await card.BoundingBoxAsync())!);
-            var scrollBefore = await ScrollAsync(page);
-            var height = await page.EvaluateAsync<double>("() => window.innerHeight");
+            var from = Centre((await BoundedAsync(page, "reading the held card's box", () => card.BoundingBoxAsync()))!);
+            var scrollBefore = await ScrollAsync(page, "reading the scroll position before the hold");
+            var height = await BoundedAsync(page, "reading the viewport height", () => page.EvaluateAsync<double>("() => window.innerHeight"));
 
             await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             await Task.Delay(HoldMs);
@@ -130,7 +133,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             }
 
             await Task.Delay(1500);
-            var scrolled = await ScrollAsync(page);
+            var scrolled = await ScrollAsync(page, "reading the scroll position after the hold at the edge");
             await harness.ScreenshotAsync(deadline, "4-at-the-edge");
             await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", edge);
 
@@ -145,7 +148,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
         {
             // A swipe across the cards: the browser takes it, and nothing lifts.
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
-            var from = Centre((await card.BoundingBoxAsync())!);
+            var from = Centre((await BoundedAsync(page, "reading the held card's box", () => card.BoundingBoxAsync()))!);
             await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             // The very first move is already past the 8px tolerance: on a slow runner each driver call takes
             // a good part of the 300ms lift delay, and a move that only reaches the tolerance cancels nothing.
@@ -162,7 +165,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             Assert.DoesNotContain("/issues/", page.Url);
 
             // A quick tap opens the issue.
-            from = Centre((await card.BoundingBoxAsync())!);
+            from = Centre((await BoundedAsync(page, "reading the held card's box before the tap", () => card.BoundingBoxAsync()))!);
             await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
             await Task.Delay(50);
             await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", from);
@@ -217,9 +220,42 @@ public class BoardTouchDragTests(ITestOutputHelper output)
 
     private static (double X, double Y) Centre(LocatorBoundingBoxResult box) => (box.X + box.Width / 2, box.Y + box.Height / 2);
 
-    private static Task<double> ScrollAsync(IPage page) =>
-        page.EvaluateAsync<double>(
-            "() => window.scrollY + [...document.querySelectorAll('*')].reduce((n, el) => n + (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY) ? el.scrollTop : 0), 0)");
+    private static Task<double> ScrollAsync(IPage page, string phase) =>
+        BoundedAsync(page, phase, () => page.EvaluateAsync<double>(
+            "() => window.scrollY + [...document.querySelectorAll('*')].reduce((n, el) => n + (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY) ? el.scrollTop : 0), 0)"));
+
+    /// <summary>
+    /// Bounds a single read of the page - a box, a style, a scroll position - to <see cref="StepTimeoutMs"/> of its
+    /// own, independent of the case's shared <see cref="Deadline"/>: none of these can time out on their own, and the
+    /// browser's own response is exactly what a hang (HA-3378) never sends back. A failure names the phase and reads
+    /// back whatever page state it still can, with its own short fallback timeout, following
+    /// <c>PeckSwitchesListsTests.WaitForListAsync</c>'s shape.
+    /// </summary>
+    private static async Task<T> BoundedAsync<T>(IPage page, string phase, Func<Task<T>> work)
+    {
+        try
+        {
+            return await work().WaitAsync(TimeSpan.FromMilliseconds(StepTimeoutMs));
+        }
+        catch (Exception e)
+        {
+            string seen;
+            try
+            {
+                var state = await page.EvaluateAsync<JsonElement>(
+                    "() => ({ readyState: document.readyState, lifting: document.documentElement.classList.contains('hatch-lifting'), cards: document.querySelectorAll('.hatch-card').length, previews: document.querySelectorAll('.hatch-card-preview').length })")
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                seen = $"document.readyState {state.GetProperty("readyState")}, hatch-lifting {state.GetProperty("lifting")}, {state.GetProperty("cards")} card(s), {state.GetProperty("previews")} preview(s)";
+            }
+            catch (Exception read)
+            {
+                seen = $"its state could not be read ({read.GetType().Name})";
+            }
+
+            var outcome = e is TimeoutException ? $"did not finish inside its {StepTimeoutMs / 1000} s bound" : $"failed ({e.GetType().Name}: {e.Message})";
+            throw new Xunit.Sdk.XunitException($"'{phase}' {outcome}: the page is at {page.Url}, {seen}.", e);
+        }
+    }
 
     private static async Task<BoardDto> BoardAsync(HttpClient http) =>
         (await http.GetFromJsonAsync<BoardDto>("/api/board", Web))!;
