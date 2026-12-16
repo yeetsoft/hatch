@@ -82,6 +82,7 @@ public class GooseNeverFilesTests
             IGooseCheck[] checks =
             [
                 new TrainReadyCheck(Db, dispatch, runners, keys, options, Time),
+                new TrainNoDriverCheck(Db, dispatch, runners, keys, options, Time),
                 new ReadyUnclaimedCheck(Db, work, options, Time),
                 new ReadyNoRunnerCheck(Db, work, options, Time),
                 new WipHoldingCheck(Db, work, options, Time),
@@ -126,7 +127,7 @@ public class GooseNeverFilesTests
                 Db.IssueEvents.Add(Event(claimed.Id, EfHatchIssueEvent.ClaimReleased, new { from = holder, to = (string?)null }, at));
             }
 
-            foreach (var check in new[] { "train-ready", "ready-unclaimed", "ready-no-runner", "wip-holding", "standing-still", "hop-waiting" })
+            foreach (var check in new[] { "train-ready", "train-no-driver", "ready-unclaimed", "ready-no-runner", "wip-holding", "standing-still", "hop-waiting" })
             {
                 Db.GooseFindings.Add(new EfHatchGooseFinding
                 {

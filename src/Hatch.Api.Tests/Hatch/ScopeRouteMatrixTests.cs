@@ -569,6 +569,8 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.ClaimProject", Lookup(t => Post($"/api/projects/{t.ProjectId}/claim"))),
         ("ProjectsController.PostReflect", Lookup(t => Post($"/api/projects/{t.ProjectId}/reflect"))),
         ("ProjectsController.PutLanding", Lookup(t => Put($"/api/projects/{t.ProjectId}/landing", new { landing = (string?)null }))),
+        ("TrainsController.Restart", Lookup(t => Post($"/api/trains/{t.ProjectKey}/restart"))),
+        ("TrainsController.RestartHeard", Lookup(t => Post($"/api/trains/{t.ProjectKey}/restart/heard", new { sequence = 1 }))),
         ("ProjectsController.PutPlaybooksSource", Lookup(t => Put($"/api/projects/{t.ProjectId}/playbooks-source", new { repoSourced = false }))),
         ("ProjectsController.PutReflection", Lookup(t => Put($"/api/projects/{t.ProjectId}/reflection", new { cadenceDays = (int?)null }))),
         ("ProjectsController.PutRunnerTags", Lookup(t => Put($"/api/projects/{t.ProjectId}/runner-tags", new { tags = Array.Empty<string>() }))),

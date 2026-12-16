@@ -245,6 +245,12 @@ public class AdminSurfaceTests
         // than the issues and the runners do: each fact already rides one of them.
         "TrainsController.Get",
 
+        // Restarting a train starts the board's watch of it over and tells every loop to forget what it was refusing:
+        // an owner's or an admin's call, made as a person and never by a key, so it is guarded plainly and is in
+        // PersonOnly below. The second is the loop's reply that it heard, which only a runner's key can give.
+        "TrainsController.Restart",
+        "TrainsController.RestartHeard",
+
         // The read a meter is drawn from, key-accepting like the rest of the
         // module: it says how far along a subtree is, which is exactly what a
         // key holder asking "what is left under this epic" is entitled to.
@@ -1095,6 +1101,7 @@ public class AdminSurfaceTests
         "ProjectsController.DeleteMember",
         "ProjectsController.ClaimProject",
         "ProjectsController.PutLanding",
+        "TrainsController.Restart",
         "ProjectsController.PostReflect",
         "ProjectsController.PutPlaybooksSource",
         "ProjectsController.PutReflection",
@@ -1307,6 +1314,7 @@ public class AdminSurfaceTests
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",
         "TrainsController.Get",
+        "TrainsController.RestartHeard",
         "UtilizationController.Get",
         "DiagnosticsController.GetRequests",
         "DiagnosticsController.GetProcess",

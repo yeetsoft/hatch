@@ -120,6 +120,13 @@ public static class TrainWatch
             root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     }
 
+    /// <summary>
+    /// Forgets everything the watch holds for <paramref name="project"/> - the head, both clocks, the latest pass-over
+    /// and the roster of them - the one forgetting, for a restart to call. The next beat's <see cref="Observe"/> looks at
+    /// the head as for the first time.
+    /// </summary>
+    internal static void Forget(EfHatchProject project) => Clear(project);
+
     private static void Clear(EfHatchProject project)
     {
         project.TrainWatchedIssueId = null;

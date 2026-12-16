@@ -24,6 +24,10 @@ public static class FindingBugs
         ["train-ready"] = new(
             f => $"Merge train standing behind {f.Token}",
             o => Minutes(GooseSettings.TrainReadyBound(o)), StoodThatLong),
+        [TrainNoDriverCheck.CheckName] = new(
+            f => $"Nobody can drive {f.Subject}'s merge train",
+            _ => "none",
+            "it opens a finding on the first sweep that sees a ready head and no runner able to drive it"),
         ["ready-unclaimed"] = new(
             f => $"Ready work unclaimed in {f.Subject}",
             o => Minutes(GooseSettings.UnclaimedBound(o)), StoodThatLong),

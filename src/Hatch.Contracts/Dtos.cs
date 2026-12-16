@@ -3598,7 +3598,24 @@ public record WipProjectDto(string ProjectKey, int Owed, int Limit, IReadOnlyLis
 /// <param name="Limit">How many issues of <paramref name="Types"/> may sit across the counted columns at once, or null for no limit.</param>
 /// <param name="Load">How many counted issues are on the board right now - inside the section, plus <paramref name="ClaimedInbound"/>.</param>
 /// <param name="ClaimedInbound">Of <paramref name="Load"/>, how many are outside the section but claimed and on their way in.</param>
-public record WipSliceLoadDto(IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound);
+/// <param name="Parked">
+/// How many issues the load would have counted are parked - waiting on a person or on a runner nobody has - one per
+/// line of the tree, across every project, the reader's own or not. Their slots are given back, so
+/// <c>Load + Parked</c> is the old load, except where a parked issue's own counted descendant keeps the line.
+/// </param>
+/// <param name="ParkedIssues">
+/// The parked issues the reader may see, ordered as the queue is: tier, rank, id. Shorter than
+/// <paramref name="Parked"/> where a project is out of the reader's sight. Null where none was read.
+/// </param>
+public record WipSliceLoadDto(
+    IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound,
+    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null);
+
+/// <summary>One parked issue, as the board's <c>wip</c> block lists it.</summary>
+/// <param name="Key">The issue's key.</param>
+/// <param name="Title">The issue's title.</param>
+/// <param name="Why">One of five fixed sentences: the first reason that applies to the issue.</param>
+public record ParkedIssueDto(string Key, string Title, string Why);
 
 // ---- The importer ----
 
@@ -7152,7 +7169,34 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="Runners">Every runner the caller may see: the driver first, then the others that can drive, then a runner the train passed over, then the rest by name.</param>
 /// <param name="Watch">How long the board has watched the head.</param>
 /// <param name="Press">Whether this caller may change who drives.</param>
-public record TrainElectionDto(IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press);
+/// <param name="Restart">The newest restart, or null before the first press.</param>
+/// <param name="HearSeconds">How long a loop is given to hear a restart: a third of the time a runner is given to be heard from.</param>
+public record TrainElectionDto(
+    IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press, TrainRestartDto? Restart = null,
+    int HearSeconds = 0);
+
+/// <summary>The newest restart of a project's train: who asked, who has heard, and what the driver did next.</summary>
+/// <param name="Sequence">How many times the train has been restarted; each press replaces the one before.</param>
+/// <param name="By">The person who asked.</param>
+/// <param name="At">When they asked.</param>
+/// <param name="Heard">The loops that said they heard it, in the order they did.</param>
+/// <param name="DriverSilent">Whether the driver has not heard it in twice the time a runner is given to be heard from.</param>
+/// <param name="Next">What the driver did after the restart, or null where nothing yet.</param>
+public record TrainRestartDto(
+    int Sequence, string By, DateTimeOffset At, IReadOnlyList<TrainHeardDto> Heard, bool DriverSilent, TrainRestartNextDto? Next);
+
+/// <summary>A loop saying it heard a restart.</summary>
+/// <param name="Sequence">The restart's number, as <see cref="TrainRestartToldDto"/> told it.</param>
+public record TrainRestartHeardRequest(int Sequence);
+
+/// <summary>One loop that heard a restart.</summary>
+public record TrainHeardDto(string Runner, DateTimeOffset At);
+
+/// <summary>What the driver did after a restart.</summary>
+/// <param name="Kind"><c>act</c> for a stored train act, <c>comment</c> for the driver's newest comment on the head.</param>
+/// <param name="Text">What it was, in words.</param>
+/// <param name="At">When.</param>
+public record TrainRestartNextDto(string Kind, string Text, DateTimeOffset At);
 
 /// <summary>One runner's standing on one project's train.</summary>
 /// <param name="Name">The runner's name.</param>
@@ -8174,7 +8218,8 @@ public record RunnerDto(
     string? Forge = null,
     string? ForgeWhy = null,
     IReadOnlyList<RunnerFailureDto> Failures = null!,
-    IReadOnlyList<RunnerActedOnDto>? ActedOn = null)
+    IReadOnlyList<RunnerActedOnDto>? ActedOn = null,
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.
@@ -8687,7 +8732,15 @@ public record RunnerInstructionDto(
     int? SessionId = null,
     IReadOnlyList<string>? RefusedModels = null,
     IReadOnlyList<string>? Hold = null,
-    RunnerBoardBuildDto? BoardBuild = null);
+    RunnerBoardBuildDto? BoardBuild = null,
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null);
+
+/// <summary>
+/// A restart of a project's merge train that a loop holding a checkout has not yet said it heard.
+/// </summary>
+/// <param name="Project">The project's key.</param>
+/// <param name="Sequence">The restart's number; the loop sends it back to say it heard.</param>
+public record TrainRestartToldDto(string Project, int Sequence);
 
 /// <summary>
 /// The board's own build, as a runner running a different one is told of it

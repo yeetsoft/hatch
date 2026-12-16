@@ -37,7 +37,9 @@ public class PeckSessionTests(ITestOutputHelper output)
 
     /// <summary>
     /// Runs in the page. Two ended sessions today: one from 300 to 240 minutes ago, and one from 200 to 140 minutes ago with
-    /// two notes. With <c>runningOnly</c>, one session that began 30 minutes ago and is still running.
+    /// two notes. With <c>runningOnly</c>, one session that began 30 minutes ago and is still running. Every moment is a
+    /// whole number of minutes before one fixed base, the clock floored to the minute once, so a session's length is exact
+    /// and the case can work out every time it expects from the same base, which the script returns.
     /// </summary>
     private const string SeedSessionsScript = """
         async ([runningOnly]) => {
@@ -45,11 +47,12 @@ public class PeckSessionTests(ITestOutputHelper output)
             const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
             return { status: response.status, json: await response.json().catch(() => null) };
           };
-          const ago = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+          const base = Math.floor(Date.now() / 60000) * 60000;
+          const ago = (minutes) => new Date(base - minutes * 60000).toISOString();
           const statuses = [];
           if (runningOnly) {
             statuses.push((await call('POST', '/api/me/work-sessions/clock-in', { startedAt: ago(30) })).status);
-            return { statuses, id: null };
+            return { statuses, id: null, base };
           }
           statuses.push((await call('POST', '/api/me/work-sessions/clock-in', { startedAt: ago(300) })).status);
           statuses.push((await call('POST', '/api/me/work-sessions/clock-out', { endedAt: ago(240) })).status);
@@ -60,14 +63,16 @@ public class PeckSessionTests(ITestOutputHelper output)
           await note(190, 'First note');
           await note(160, 'Second note');
           statuses.push((await call('POST', '/api/me/work-sessions/clock-out', { endedAt: ago(140) })).status);
-          return { statuses, id };
+          return { statuses, id, base };
         }
         """;
 
-    /// <summary>Runs in the page: a moment some minutes ago, as a <c>datetime-local</c> box holds it.</summary>
+    /// <summary>
+    /// Runs in the page: a moment some minutes before the seed's base (milliseconds), as a <c>datetime-local</c> box holds it.
+    /// </summary>
     private const string LocalAgoScript = """
-        (minutes) => {
-          const at = new Date(Date.now() - minutes * 60000);
+        ([baseMs, minutes]) => {
+          const at = new Date(baseMs - minutes * 60000);
           const two = (n) => String(n).padStart(2, '0');
           return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}:${two(at.getMinutes())}`;
         }
@@ -113,8 +118,8 @@ public class PeckSessionTests(ITestOutputHelper output)
     private async Task<JsonElement> ReadAsync(E2eHarness harness, Deadline deadline) =>
         await harness.EvaluateAsync<JsonElement>(deadline, "reading the screen", ReadScript);
 
-    private async Task<string> LocalAgoAsync(E2eHarness harness, Deadline deadline, int minutes) =>
-        await harness.EvaluateAsync<string>(deadline, "working out a time", LocalAgoScript, minutes);
+    private async Task<string> LocalAgoAsync(E2eHarness harness, Deadline deadline, long baseMs, int minutes) =>
+        await harness.EvaluateAsync<string>(deadline, "working out a time", LocalAgoScript, new object[] { baseMs, minutes });
 
     private async Task ShotsAsync(E2eHarness harness, Deadline deadline, string name, bool computer = true)
     {
@@ -138,7 +143,7 @@ public class PeckSessionTests(ITestOutputHelper output)
         await harness.SetViewportAsync(deadline, 390, 844);
     }
 
-    private async Task<(E2eHarness Harness, Deadline Deadline, IPage Page)> StartAsync(string name, bool runningOnly = false)
+    private async Task<(E2eHarness Harness, Deadline Deadline, IPage Page, long Base)> StartAsync(string name, bool runningOnly = false)
     {
         var harness = new E2eHarness(name);
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
@@ -159,7 +164,7 @@ public class PeckSessionTests(ITestOutputHelper output)
         Assert.All(made.GetProperty("statuses").EnumerateArray(), status => Assert.True(status.GetInt32() is 200 or 201 or 204, made.ToString()));
         await deadline.BoundAsync("reloading", () => page.ReloadAsync());
         await harness.WaitForVisibleAsync(deadline, "section.peck-clocked-in, .peck-list-links");
-        return (harness, deadline, page);
+        return (harness, deadline, page, made.GetProperty("base").GetInt64());
     }
 
     private static async Task EndAsync(E2eHarness harness, Exception? failure)
@@ -175,7 +180,7 @@ public class PeckSessionTests(ITestOutputHelper output)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
-        var (harness, deadline, page) = await StartAsync("PeckSession");
+        var (harness, deadline, page, baseMs) = await StartAsync("PeckSession");
         Exception? failure = null;
         try
         {
@@ -194,7 +199,7 @@ public class PeckSessionTests(ITestOutputHelper output)
             Assert.Matches(@"^\w{3} \d+ \w{3}$", opened.GetProperty("heading").GetString()!);
             Assert.Equal("1:00", opened.GetProperty("length").GetString());
             Assert.Equal("1.00 h", opened.GetProperty("hours").GetString());
-            Assert.Equal(await LocalAgoAsync(harness, deadline, 200), opened.GetProperty("start").GetString());
+            Assert.Equal(await LocalAgoAsync(harness, deadline, baseMs, 200), opened.GetProperty("start").GetString());
             Assert.Equal(new[] { "First note", "Second note" }, opened.GetProperty("notes").EnumerateArray().Select(n => n.GetString()).ToArray());
             Assert.Equal("", opened.GetProperty("purpose").GetString());
             await ShotsAsync(harness, deadline, "1-ended");
@@ -206,14 +211,14 @@ public class PeckSessionTests(ITestOutputHelper output)
             Assert.Equal(2, (await ReadAsync(harness, deadline)).GetProperty("notes").GetArrayLength());
 
             // The start moved back 30 minutes: Length moves as it is typed, Hours wait for Save.
-            var earlier = await LocalAgoAsync(harness, deadline, 230);
+            var earlier = await LocalAgoAsync(harness, deadline, baseMs, 230);
             await deadline.BoundAsync("typing a start", () => page.Locator("#peck-session-start").FillAsync(earlier));
             var typed = await ReadAsync(harness, deadline);
             Assert.Equal("1:30", typed.GetProperty("length").GetString());
             Assert.Equal("1.00 h", typed.GetProperty("hours").GetString());
 
             // Into the session before it: refused with Hatch's sentence by the start, and the typed value stays.
-            var overlap = await LocalAgoAsync(harness, deadline, 270);
+            var overlap = await LocalAgoAsync(harness, deadline, baseMs, 270);
             await deadline.BoundAsync("typing an overlapping start", () => page.Locator("#peck-session-start").FillAsync(overlap));
             await deadline.BoundAsync("pressing Save", () => page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).First.ClickAsync());
             await deadline.BoundAsync("reading the refusal", () => Assertions.Expect(page.Locator(".peck-session-form [role=alert]")).ToBeVisibleAsync());
@@ -301,7 +306,7 @@ public class PeckSessionTests(ITestOutputHelper output)
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
-        var (harness, deadline, page) = await StartAsync("PeckSessionRunning", runningOnly: true);
+        var (harness, deadline, page, baseMs) = await StartAsync("PeckSessionRunning", runningOnly: true);
         Exception? failure = null;
         try
         {
@@ -320,7 +325,7 @@ public class PeckSessionTests(ITestOutputHelper output)
             Assert.Matches(@"^0:[23]\d$", running.GetProperty("length").GetString()!);
             await ShotsAsync(harness, deadline, "6-running");
 
-            var earlier = await LocalAgoAsync(harness, deadline, 45);
+            var earlier = await LocalAgoAsync(harness, deadline, baseMs, 45);
             await deadline.BoundAsync("typing a start", () => page.Locator("#peck-session-start").FillAsync(earlier));
             await deadline.BoundAsync("saving it", () => page.GetByRole(AriaRole.Button, new() { Name = "Save", Exact = true }).First.ClickAsync());
             await deadline.BoundAsync("reading Saved", () => Assertions.Expect(page.Locator(".peck-session-form [role=status]")).ToHaveTextAsync("Saved."));
