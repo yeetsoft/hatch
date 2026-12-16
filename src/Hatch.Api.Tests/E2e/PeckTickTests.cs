@@ -91,16 +91,18 @@ public class PeckTickTests(ITestOutputHelper output)
     /// <summary>
     /// Runs in the page, as the server sees the list: polls until its placed, open
     /// todos read as <c>want</c> in order, then answers them and where the line is.
-    /// A list that never reads so answers what it last read.
+    /// A list that never reads so answers what it last read. A third argument, when
+    /// given, is the key the line must also stand after: one batch saves each change
+    /// on its own, so the order can read right before the line has moved.
     /// </summary>
     private const string ServerOrderScript = """
-        async ([key, want]) => {
+        async ([key, want, lineKey]) => {
           let last = null;
           for (let i = 0; i < 80; i++) {
             const response = await fetch(`/api/lists/${key}/full`);
             const json = await response.json();
             last = { titles: json.open.filter((t) => !t.inInbox).map((t) => t.title), todayAfterKey: json.todayAfterKey, doneTitles: json.closed.filter((t) => t.state === 'done').map((t) => t.title) };
-            if (JSON.stringify(last.titles) === JSON.stringify(want)) return { ...last, ok: true };
+            if (JSON.stringify(last.titles) === JSON.stringify(want) && (lineKey == null || last.todayAfterKey === lineKey)) return { ...last, ok: true };
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
           return { ...last, ok: false };
@@ -191,7 +193,7 @@ public class PeckTickTests(ITestOutputHelper output)
             await AssertScreenAsync(harness, deadline, "after Undo", [First, Second, Third], [], "2 to go · 0 done today", fold: null);
 
             // And the same where Hatch keeps it: the order, and the line under the second todo again.
-            var server = await harness.EvaluateAsync<JsonElement>(deadline, "reading the server's order", ServerOrderScript, new object[] { ListKey, new[] { First, Second, Third } });
+            var server = await harness.EvaluateAsync<JsonElement>(deadline, "reading the server's order", ServerOrderScript, new object[] { ListKey, new[] { First, Second, Third }, keys[Second] });
             output.WriteLine($"server: {server}");
             Assert.True(server.GetProperty("ok").GetBoolean(), server.ToString());
             Assert.Equal(keys[Second], server.GetProperty("todayAfterKey").GetString());

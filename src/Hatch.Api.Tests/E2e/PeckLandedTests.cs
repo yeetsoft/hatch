@@ -42,7 +42,7 @@ public class PeckLandedTests(ITestOutputHelper output)
 
     private const string Parked = "Parked";
 
-    /// <summary>Runs in the page: a deferred column, the list, two new asks, two todos each waiting on a ticket, and the board with both tickets still open.</summary>
+    /// <summary>Runs in the page: a deferred column, the list, two new asks, two todos, placed out of the inbox, each waiting on a ticket, and the board with both tickets still open.</summary>
     private const string SeedScript = """
         async ([key, board, asks, landedTodo, shelvedTodo, landedTicket, shelvedTicket, parked]) => {
           const call = async (method, path, body) => {
@@ -74,6 +74,9 @@ public class PeckLandedTests(ITestOutputHelper output)
             const made = await call('POST', '/api/issues', { projectId: project.json?.id, type: 'task', title });
             statuses.push(made.status);
             keys[title] = made.json?.key;
+          }
+          for (const title of [landedTodo, shelvedTodo]) {
+            statuses.push((await call('PUT', `/api/todos/${keys[title]}/place`)).status);
           }
           statuses.push((await call('PUT', `/api/todos/${keys[landedTodo]}/waits/${keys[landedTicket]}`)).status);
           statuses.push((await call('PUT', `/api/todos/${keys[shelvedTodo]}/waits/${keys[shelvedTicket]}`)).status);

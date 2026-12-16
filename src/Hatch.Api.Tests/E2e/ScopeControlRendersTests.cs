@@ -840,7 +840,8 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             "measuring the panel against the screen",
             $$"""
             () => {
-              const panel = document.querySelector('{{Panel}}').getBoundingClientRect();
+              const scope = document.querySelector('{{Panel}}');
+              const panel = scope.getBoundingClientRect();
               return {
                 left: panel.left,
                 right: panel.right,
@@ -849,8 +850,8 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
                 barBottom: document.querySelector('{{E2eHarness.TopBar}}').getBoundingClientRect().bottom,
                 innerWidth: window.innerWidth,
                 innerHeight: window.innerHeight,
-                rows: [...document.querySelectorAll('{{Panel}} {{Row}}')].map(r => r.getBoundingClientRect().height),
-                only: [...document.querySelectorAll('{{Panel}} .hatch-types-only')].map(b => b.getBoundingClientRect().height),
+                rows: [...scope.querySelectorAll('{{Row}}')].map(r => r.getBoundingClientRect().height),
+                only: [...scope.querySelectorAll('.hatch-types-only')].map(b => b.getBoundingClientRect().height),
               };
             }
             """);
