@@ -3729,9 +3729,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<long?>("BugIssueId")
-                        .HasColumnType("bigint");
-
                     b.Property<string>("Canonical")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -3750,6 +3747,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset?>("FailingSince")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("FixIssueId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OutageChecks")
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("Remote")
                         .IsRequired()
@@ -3784,7 +3787,7 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("BugIssueId");
+                    b.HasIndex("FixIssueId");
 
                     b.HasIndex("Canonical", "Trunk")
                         .IsUnique();
@@ -4737,12 +4740,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchTrunkBuild", b =>
                 {
-                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "BugIssue")
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "FixIssue")
                         .WithMany()
-                        .HasForeignKey("BugIssueId")
+                        .HasForeignKey("FixIssueId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("BugIssue");
+                    b.Navigation("FixIssue");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchVerdict", b =>

@@ -1044,12 +1044,13 @@ public class HatchContext : DbContext, IModuleContext
         // that attached it.
         modelBuilder.Entity<EfHatchTrunkBuild>(e =>
         {
-            e.HasOne(t => t.BugIssue)
+            e.HasOne(t => t.FixIssue)
                 .WithMany()
-                .HasForeignKey(t => t.BugIssueId)
+                .HasForeignKey(t => t.FixIssueId)
                 .OnDelete(DeleteBehavior.SetNull);
 
             e.Property(t => t.Failing).HasColumnType("jsonb");
+            e.Property(t => t.OutageChecks).HasColumnType("jsonb");
         });
 
         // The record goes with the task, but outlives the issue that filed it:
@@ -1068,7 +1069,7 @@ public class HatchContext : DbContext, IModuleContext
         });
 
         // A dream outlives the project it leaned toward - SetNull, the same
-        // shape as EfHatchTrunkBuild.BugIssueId above.
+        // shape as EfHatchTrunkBuild.FixIssueId above.
         modelBuilder.Entity<EfHatchDream>(e =>
         {
             e.HasOne(d => d.Project)
@@ -1090,7 +1091,7 @@ public class HatchContext : DbContext, IModuleContext
 
         // A finding outlives the project its condition was about, the same
         // shape as EfHatchDream.ProjectId above, and outlives the bug filed
-        // from it too - SetNull, the same shape as EfHatchTrunkBuild.BugIssueId.
+        // from it too - SetNull, the same shape as EfHatchTrunkBuild.FixIssueId.
         // At most one finding is open (ClosedAt null) for a given Check and
         // Subject: a filtered unique index, the same shape as EfHatchProject's
         // own BindsTracker above.

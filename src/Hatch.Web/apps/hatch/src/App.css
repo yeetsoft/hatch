@@ -1093,9 +1093,11 @@
 }
 
 .hatch-card {
+  --card-pad-y: var(--sp-2);
+  --card-pad-x: var(--sp-2-5);
   position: relative;
   display: block;
-  padding: var(--sp-2) var(--sp-2-5);
+  padding: var(--card-pad-y) var(--card-pad-x);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r-ctl);

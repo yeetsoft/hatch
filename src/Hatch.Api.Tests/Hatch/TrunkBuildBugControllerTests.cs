@@ -69,7 +69,34 @@ public class TrunkBuildBugControllerTests
         var dto = Value(await h.Bug.PostBug(row.Id, null, default));
 
         var stored = await h.Db.TrunkBuilds.SingleAsync(t => t.Id == row.Id);
-        Assert.Equal(dto.Key, IssueKey.Format("AER", (await h.Db.Issues.SingleAsync(i => i.Id == stored.BugIssueId)).Number));
+        Assert.Equal(dto.Key, IssueKey.Format("AER", (await h.Db.Issues.SingleAsync(i => i.Id == stored.FixIssueId)).Number));
+    }
+
+    [Fact]
+    public async Task TheBugFiled_ReadsWhichTrunkItFixes_AndCarriesTheEventThatSaysSo()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api", "CI"]);
+        row.OutageChecks = EfHatchTrunkBuild.WriteOutageChecks(["api", "CI"]);
+        await h.Db.SaveChangesAsync();
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        var fix = Assert.Single(dto.TrunkFix!);
+        Assert.Equal((Canonical, "main", row.Sha), (fix.Canonical, fix.Trunk, fix.Sha));
+        Assert.Equal(["CI", "api"], fix.Checks);
+
+        var trail = await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).ToListAsync();
+        var written = Assert.Single(trail);
+        var payload = IssueEventPayload.Parse(written.Payload)!.Value;
+        Assert.Equal("filed", payload.GetProperty("why").GetString());
+        Assert.Equal(dto.Key, payload.GetProperty("to").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, payload.GetProperty("from").ValueKind);
+        Assert.Equal(Canonical, payload.GetProperty("repository").GetString());
+        Assert.Equal("main", payload.GetProperty("trunk").GetString());
+        Assert.Equal(row.Sha, payload.GetProperty("sha").GetString());
+        Assert.Equal(await h.Db.Issues.Select(i => i.Id).SingleAsync(), written.IssueId);
     }
 
     [Fact]

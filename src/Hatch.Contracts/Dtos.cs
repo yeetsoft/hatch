@@ -864,7 +864,8 @@ public record IssueCardDto(
     bool Today = false,
     GivenDto? Given = null,
     bool Design = false,
-    DateTimeOffset? DesignedAt = null)
+    DateTimeOffset? DesignedAt = null,
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1332,7 +1333,8 @@ public record IssueDto(
     bool? LeftOutOfReport = null,
     IReadOnlyList<LinkedTodoDto> Todos = null!,
     bool Design = false,
-    DateTimeOffset? DesignedAt = null)
+    DateTimeOffset? DesignedAt = null,
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -7033,7 +7035,7 @@ public record TrunkBuildRequest(
 /// <param name="ShaSince">When the board first heard about <paramref name="Sha"/>. What ten minutes of asking again about <c>none</c> is counted from.</param>
 /// <param name="CheckedAt">When the board took it.</param>
 /// <param name="CheckedBy">The name of the credential it arrived under.</param>
-/// <param name="BugIssueKey">The bug filed while this trunk was failing, or null when none is attached yet - see HA-95.</param>
+/// <param name="BugIssueKey">The same key as <paramref name="FixIssueKey"/>, kept so a runner built before it was renamed still reads it.</param>
 /// <param name="ProjectKey">
 /// The project that binds this repository - the one that names it primary,
 /// lowest project id first, else the lowest-id project that binds it at all.
@@ -7043,6 +7045,11 @@ public record TrunkBuildRequest(
 /// How many times a runner has taken a re-run of <paramref name="Sha"/>'s
 /// failing checks. Reset whenever the sha changes or the verdict passes - see
 /// <see cref="EfHatchTrunkBuild.RerunCount"/>.
+/// </param>
+/// <param name="FixIssueKey">The issue fixing this trunk, or null when none is named - the bug filed from it, see HA-95.</param>
+/// <param name="OutageChecks">
+/// Every check name that has failed since the trunk began failing, sorted. Null
+/// while the trunk is not in an outage.
 /// </param>
 public record TrunkBuildDto(
     long Id,
@@ -7058,7 +7065,22 @@ public record TrunkBuildDto(
     string CheckedBy,
     string? BugIssueKey,
     string? ProjectKey = null,
-    int RerunCount = 0);
+    int RerunCount = 0,
+    string? FixIssueKey = null,
+    IReadOnlyList<string>? OutageChecks = null);
+
+/// <summary>One trunk an issue is fixing, as an issue's read carries it.</summary>
+/// <param name="Canonical">The repository, in its canonical form.</param>
+/// <param name="Trunk">The trunk's name.</param>
+/// <param name="Sha">The trunk's tip that the verdict is about.</param>
+/// <param name="Since">When the trunk began failing, or null where that was not kept.</param>
+/// <param name="Checks">Every check name that has failed since then - <see cref="TrunkBuildDto.OutageChecks"/>.</param>
+public record TrunkFixDto(
+    string Canonical,
+    string Trunk,
+    string Sha,
+    DateTimeOffset? Since,
+    IReadOnlyList<string> Checks);
 
 /// <summary>
 /// The optional body of <c>POST .../trunk-builds/{id}/bug</c>. All four

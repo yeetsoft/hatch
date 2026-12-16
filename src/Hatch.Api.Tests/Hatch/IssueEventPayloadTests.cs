@@ -8,6 +8,21 @@ public class IssueEventPayloadTests
     private static EfHatchStatus Column(int id, string name) => new() { Id = id, Name = name, SortOrder = id * 10 };
 
     [Fact]
+    public void TrunkFixChanged_WritesEveryKeyInOrder_WithNullOnTheSideThatHasNone()
+    {
+        var payload = IssueEventPayload.TrunkFixChanged("main", "github.com/o/r", "abc123", null, "AER-7", TrunkFixReasons.Filed);
+
+        Assert.Equal(["trunk", "repository", "sha", "from", "to", "why"], payload.Keys);
+        var json = JsonSerializer.SerializeToElement(payload);
+        Assert.Equal("main", json.GetProperty("trunk").GetString());
+        Assert.Equal("github.com/o/r", json.GetProperty("repository").GetString());
+        Assert.Equal("abc123", json.GetProperty("sha").GetString());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("from").ValueKind);
+        Assert.Equal("AER-7", json.GetProperty("to").GetString());
+        Assert.Equal("filed", json.GetProperty("why").GetString());
+    }
+
+    [Fact]
     public void StatusChanged_NamesAndNumbersBothColumns()
     {
         var payload = IssueEventPayload.StatusChanged(Column(3, "todo"), Column(4, "doing"));

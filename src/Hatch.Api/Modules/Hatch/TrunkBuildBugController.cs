@@ -44,11 +44,11 @@ public class TrunkBuildBugController(
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<IssueDto>> PostBug(long id, TrunkBuildBugRequest? request, CancellationToken ct)
     {
-        var row = await db.TrunkBuilds.Include(t => t.BugIssue).ThenInclude(i => i!.Project)
+        var row = await db.TrunkBuilds.Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .FirstOrDefaultAsync(t => t.Id == id, ct);
         if (row is null) return NotFound();
 
-        if (row.BugIssue is { } already)
+        if (row.FixIssue is { } already)
             return await IssueProjection.ToDtoAsync(db, actors, already, claims, time.GetUtcNow(), ct);
 
         // The row that offered the button a moment ago is not this call's to
@@ -125,7 +125,6 @@ public class TrunkBuildBugController(
 
         IssueKey.TryParse(dto.Key, out var dtoProjectKey, out var number);
         var bug = await db.Issues.WithKey(dtoProjectKey, number).SingleAsync(ct);
-        row.BugIssueId = bug.Id;
 
         // The model and effort the project chose, on the ticket itself: a trunk
         // failure is the hardest bug to find a cause for, so it does not run on
@@ -134,6 +133,7 @@ public class TrunkBuildBugController(
         // purpose - the project's owner already chose these.
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
+        TrunkFixes.Name(db, row, bug, dtoProjectKey, TrunkFixReasons.Filed, actor, now);
         bug.Events.Add(new EfHatchIssueEvent
         {
             Actor = actor,
