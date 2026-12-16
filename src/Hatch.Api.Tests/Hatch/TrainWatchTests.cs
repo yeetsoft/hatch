@@ -232,4 +232,62 @@ public class TrainWatchTests
         Assert.False(stalled);
         Assert.Null(project.TrainWatchedIssueId);
     }
+
+    // ---- NextPassOverAt ----
+
+    [Fact]
+    public void NextPassOverAt_IsTheWatchStartPlusTheBound()
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-9));
+
+        var next = TrainWatch.NextPassOverAt(project, Head(), hasDriver: true, Bound);
+
+        Assert.Equal(Now.AddMinutes(-9) + Bound, next);
+    }
+
+    [Fact]
+    public void NextPassOverAt_ABroughtCurrentMarkLaterThanTheWatchStart_CountsFromThere()
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-20));
+
+        var next = TrainWatch.NextPassOverAt(project, Head(broughtCurrentAt: Now.AddMinutes(-5)), hasDriver: true, Bound);
+
+        Assert.Equal(Now.AddMinutes(-5) + Bound, next);
+    }
+
+    [Fact]
+    public void NextPassOverAt_WithNoDriver_IsNull()
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-9));
+
+        Assert.Null(TrainWatch.NextPassOverAt(project, Head(), hasDriver: false, Bound));
+    }
+
+    [Theory]
+    [InlineData(WorkKinds.Hold)]
+    [InlineData(WorkKinds.Pending)]
+    [InlineData(WorkKinds.Pushback)]
+    [InlineData(WorkKinds.Land)]
+    public void NextPassOverAt_AHeadNotMergeOrUpdate_IsNull(string kind)
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-9));
+
+        Assert.Null(TrainWatch.NextPassOverAt(project, Head(kind: kind), hasDriver: true, Bound));
+    }
+
+    [Fact]
+    public void NextPassOverAt_ANullHead_IsNull()
+    {
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-9));
+
+        Assert.Null(TrainWatch.NextPassOverAt(project, null, hasDriver: true, Bound));
+    }
+
+    [Fact]
+    public void NextPassOverAt_AProjectNotYetWatchingThisHead_IsNull()
+    {
+        var project = Project(watchedIssueId: 9, watchedSince: Now.AddMinutes(-9));
+
+        Assert.Null(TrainWatch.NextPassOverAt(project, Head(issueId: 1), hasDriver: true, Bound));
+    }
 }
