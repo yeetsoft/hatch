@@ -670,11 +670,17 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         box.GetProperty("width").GetDouble(),
         box.GetProperty("height").GetDouble());
 
-    /// <summary>Uncaught exceptions only: console messages and failed requests are not render failures, and an offline runner would make the latter flaky.</summary>
-    public void AssertNoPageErrors()
+    /// <summary>
+    /// Uncaught exceptions only: console messages and failed requests are not render failures, and an offline runner would make the latter flaky.
+    /// A case that reloads on purpose passes the fragments of the messages a reload is known to cause (a fetch aborted in flight); the rest still fail it.
+    /// </summary>
+    public void AssertNoPageErrors(params string[] ignoring)
     {
         lock (pageErrors)
-            Assert.True(pageErrors.Count == 0, $"The page threw {pageErrors.Count} uncaught exception(s):{Environment.NewLine}{string.Join(Environment.NewLine, pageErrors)}");
+        {
+            var thrown = pageErrors.Where(e => !ignoring.Any(fragment => e.Contains(fragment, StringComparison.Ordinal))).ToList();
+            Assert.True(thrown.Count == 0, $"The page threw {thrown.Count} uncaught exception(s):{Environment.NewLine}{string.Join(Environment.NewLine, thrown)}");
+        }
     }
 
     /// <summary>
