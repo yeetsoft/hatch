@@ -3900,10 +3900,19 @@ deferred afterwards does not let the trunk go.
 `OutageChecks` is every check name that has failed since `FailingSince`, a JSON
 array sorted ordinally: each failing verdict (`failed`, or `pending` with a
 check already failed) adds its names, a `pending` verdict with none changes
-nothing, and a `passed` verdict clears it to null. `TrunkOutages`
+nothing, and a `passed` verdict clears it to null — after copying it, when it
+held any, to `EndedChecks` (same shape), with `EndedSha`, the sha that passed, and
+`EndedAt`, when the board heard it. That is what the last outage that ended failed:
+a pass with no outage leaves it as it was, and the next outage's pass replaces it.
+`TrunkOutages`
 (`TrunkOutage.cs`) is the one reader of all this — whether an outage is open,
-its checks, sha, since when and the issue fixing it — and nothing else queries
-the table for it. `TrunkBuildDto` carries `fixIssueKey` and `outageChecks`
+its checks, sha, since when and the issue fixing it, and `Ended`, the outage that
+last ended — and nothing else queries the table for it. `EndedOutage.Covers`
+holds the one rule for whether a failed build is that outage's: the trunk is not
+failing now, the build's `ShaSince` is before the pass, it fails at least one
+check and every one is among the outage's, and the branch's clean merge check does
+not already hold the trunk. Both judges call it
+([below](#checking-the-branches-in-review)). `TrunkBuildDto` carries `fixIssueKey` and `outageChecks`
 (trailing, absent from a server that predates them); `bugIssueKey` answers the
 same key as `fixIssueKey`, for a runner built before the rename. An issue read
 (`IssueDto`) and a board or list card (`IssueCardDto`) carry `trunkFix`, null
@@ -9140,7 +9149,19 @@ order of what a person would do about each, and **conflicts come first**:
    the trunk has not failed is still build work. So is the issue that fixes the
    trunk, which is how the fix gets written. With no issue named, nothing changes.
    The fold holds until the trunk passes, which lets go of the issue, or the issue
-   is let go; the row is then build work again. Conflicts still come first.
+   is let go; the row is then build work again, unless the failure is **the ended
+   outage's**: the trunk is passing, the build began before the pass, every check it
+   failed is one the outage failed, and the branch does not already hold the trunk.
+   Then the row is folded, *its build on `<sha>` failed as `<trunk>` did - its
+   branch is brought current now that `<trunk>` passes*, and **marked**
+   (`ReviewCheckDto.BringCurrent`, `ReviewWork.Judgement.BringCurrent`) for the
+   project's driver, which acts on the mark; no session is sent, `hatch next` hands
+   it to nobody, and `hatch queue` appends the driver's name, or says no live runner
+   is eligible to drive the project's merges. It waits on no issue and no passing
+   check carries it into the merge column. A contribution's branch the project does
+   not have runners work is not marked and is held as ever. A rebuilt branch whose
+   new sha fails was first heard after the pass, so it is build work. Conflicts
+   still come first.
 4. Any `pending`: *its build on `<sha>` is still running*. Nothing is fixed until
    every check has concluded, so one increment sees every failure at once.
 5. A clean repository whose build verdict is about a different sha than its merge
@@ -9210,7 +9231,9 @@ branch is brought up to date when its pull request opens, and the forge does the
 rest. There is no setting for keeping branches current, and a pull request that
 merges and builds cleanly is never touched. Re-running a failed check is not
 here either: a flaky check is a failure, and an increment that only re-runs one
-leaves the tip where it was, which is a stall.
+leaves the tip where it was, which is a stall. The one exception is a branch whose
+build failed only as the trunk did, once the trunk passes again: it is brought
+current by the driver, since that is the only fix.
 
 ### The approval column
 
@@ -9304,8 +9327,14 @@ the order the judge checks them:
    fix](#the-failing-trunks-fix)), a build that fails only checks the trunk
    has failed is **hold** instead, *"its build on `<sha>` fails as `<trunk>`
    does (`<checks>`) - waiting for `<fix>` to fix the trunk"*, with the check
-   names joined by `, ` in ordinal order. A build that fails any other check,
-   or names none, is pushed back as above.
+   names joined by `, ` in ordinal order. Once the trunk passes again, a build
+   that fails only checks the **ended** outage failed - first heard before the
+   pass, on a branch that does not already hold the trunk - is **update**, *"bringing
+   its branch current from `<trunk>` - its build on `<sha>` failed as `<trunk>`
+   did"*, whatever the project's update-before-merge setting says: bringing it
+   current is the only fix. A build that fails any other check, names none, was
+   first heard after the pass, or is on a branch that holds the trunk, is pushed
+   back as above.
 8. The forge has not caught up with the branch: `mergeStateSha` not null, and
    no counted clean verdict's branch sha equals it: **pending**, *"waiting
    for the forge to catch up with its branch - its pull request names

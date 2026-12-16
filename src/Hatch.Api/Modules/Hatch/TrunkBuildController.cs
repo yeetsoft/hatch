@@ -55,7 +55,9 @@ public class TrunkBuildController(
     /// button again, and on <c>failed</c> for a sha first heard after the named
     /// issue reached a terminal column. A merged fix stays named while the sha
     /// that follows it is still building. Every failing verdict adds its check
-    /// names to <see cref="EfHatchTrunkBuild.OutageChecks"/>; a pass clears them.
+    /// names to <see cref="EfHatchTrunkBuild.OutageChecks"/>; a pass moves them to
+    /// <see cref="EfHatchTrunkBuild.EndedChecks"/> with its sha and the time, which is what
+    /// a branch that failed only as the trunk did is judged against.
     /// </remarks>
     [HttpPut]
     public async Task<ActionResult<TrunkBuildDto>> PutTrunkBuild(TrunkBuildRequest request, CancellationToken ct)
@@ -166,7 +168,17 @@ public class TrunkBuildController(
 
         if (verdict == BuildVerdicts.Passed)
         {
-            // The outage is over: the next failure offers the button again.
+            // The outage is over: the next failure offers the button again. What it
+            // failed is kept, with the sha that passed and when, so a branch that failed
+            // only as the trunk did can be judged; a pass with no outage keeps what was.
+            var ended = EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks);
+            if (ended.Count > 0)
+            {
+                row.EndedChecks = EfHatchTrunkBuild.WriteOutageChecks(ended);
+                row.EndedSha = sha;
+                row.EndedAt = now;
+            }
+
             row.OutageChecks = null;
             TrunkFixes.LetGo(db, row, TrunkFixReasons.Passed, TrunkFixes.HatchActor, now);
             row.RerunCount = 0;

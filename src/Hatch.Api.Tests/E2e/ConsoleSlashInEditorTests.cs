@@ -24,7 +24,6 @@ public class ConsoleSlashInEditorTests(ITestOutputHelper output)
     private const string EditorHost = ".hatch-md-editor";
     private const string EditorText = ".hatch-md-editor .view-lines";
 
-    private const string PageSection = "details.hatch-issue-section:has(> summary:text-is(\"Description\"))";
     private const string PeekDescription = "[aria-modal='true'] .hatch-peek-description";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -71,7 +70,7 @@ public class ConsoleSlashInEditorTests(ITestOutputHelper output)
             {
                 await harness.OpenAsync(deadline, baseUrl, $"/issues/{task.Key}");
                 await harness.WaitForTopBarAsync(deadline);
-                scope = PageSection;
+                scope = E2eHarness.DescriptionSection;
             }
 
             await harness.ClickAsync(deadline, $"{scope} .hatch-section-actions button:text-is(\"Edit\")");

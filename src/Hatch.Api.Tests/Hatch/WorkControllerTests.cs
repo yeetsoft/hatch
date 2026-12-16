@@ -13886,6 +13886,132 @@ public class WorkControllerTests
         Assert.Equal(WorkKinds.Build, entry.Kind);
     }
 
+    /// <summary>
+    /// A trunk that passes again, with what its outage failed kept: what a pass
+    /// leaves on the row. The pass came a minute after the builds were first heard.
+    /// </summary>
+    private static async Task<EfHatchTrunkBuild> EndedOutageAsync(Harness h, string[]? checks = null, DateTimeOffset? at = null)
+    {
+        var (canonical, _) = RemoteIdentity.Canonical(TrunkRemote);
+        var row = new EfHatchTrunkBuild
+        {
+            Remote = TrunkRemote,
+            Canonical = canonical!,
+            Trunk = "main",
+            Sha = new string('d', 40),
+            ShaSince = Now.AddMinutes(1),
+            Verdict = BuildVerdicts.Passed,
+            EndedChecks = EfHatchTrunkBuild.WriteOutageChecks(checks ?? ["api"]),
+            EndedSha = new string('d', 40),
+            EndedAt = at ?? Now.AddMinutes(1),
+            CheckedAt = Now,
+            Runner = "host:/checkout",
+            CheckedBy = "runner",
+        };
+        h.Db.TrunkBuilds.Add(row);
+        await h.Db.SaveChangesAsync();
+        return row;
+    }
+
+    private const string BringCurrentSentence =
+        "its build on bbbbbbb failed as `main` did - its branch is brought current now that `main` passes";
+
+    [Fact]
+    public async Task Trunk_AnEndedOutage_MarksTheBranchForTheDriver_AndNextNeverHandsItOut()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "failed as the trunk did", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Equal($"{BringCurrentSentence} - no live runner is eligible to drive this project's merges", entry.Blocked);
+        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+        Assert.True(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
+    }
+
+    [Fact]
+    public async Task Trunk_AnEndedOutage_WithALiveDriver_NamesIt()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        await AddLoopRunnerAsync(h, RunnerName(), row => row.Standing = true);
+        var issue = await h.FileAsync("story", "failed as the trunk did", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Equal($"{BringCurrentSentence} - for the driver, last heard from 1 minute ago, to do", entry.Blocked);
+    }
+
+    [Fact]
+    public async Task Trunk_AnEndedOutage_IsNotACheckThatCarriesTheRowIntoMerge()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        await h.SetCheckApprovesMergeAsync();
+        var issue = await h.FileAsync("story", "failed as the trunk did", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.StartsWith(BringCurrentSentence, entry.Blocked);
+        Assert.DoesNotContain("a passing check", entry.Blocked);
+    }
+
+    [Fact]
+    public async Task Trunk_AnEndedOutage_ACheckOutsideIt_IsStillBuildWork()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "failed more than the trunk", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed, failing: ["api", "web"]);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Build, entry.Kind);
+        Assert.False(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
+    }
+
+    [Fact]
+    public async Task Trunk_AnEndedOutage_ForAContributionRunnersDoNotWork_IsNotMarked()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "a contribution", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/9");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/9", HeadBranch = "feature/thing",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Equal(ReviewWork.ContributionHeld, entry.Blocked);
+        Assert.False(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
+    }
+
     [Fact]
     public async Task Trunk_WithNoIssueNamed_TheBranchIsBuildWork()
     {
