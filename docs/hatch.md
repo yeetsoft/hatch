@@ -5556,7 +5556,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
-| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, and the bounds the answer used. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. A moving train's next sentence and a driver mover's words use that interval. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
+| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, its election, and the bounds and tests the answer used. `election` names every runner the caller may see on the project, how each stood on the walk's seven tests in one sentence apiece, how long the board has watched the head, and whether this caller may change who drives. A moving train's next sentence and a driver mover's words use the driver's interval. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written, `election.press` always asked fresh — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
@@ -9802,6 +9802,33 @@ the head issue's newest comment as `reason`. Each window writes one `driver_stal
 event on the head issue, actor `Hatch` (`RunnersController.cs:510, 630`),
 with payload `{ passedOver, elected }`, and `elected` null when nobody else
 was eligible (`:628-634`; `Entities.cs:2360-2367`).
+
+**`GET /api/trains` reads the same election, in words.** Each train's
+`election.runners` is `Runners.ElectionAsync` (`Runners.cs:610`) - the same walk
+as above, but read for every runner the board has ever known, not only the
+live ones `EligibleNamesAsync` counts, so a key that never beat is listed too,
+failing the first test. `TrainsRead.ElectionOf` (`TrainsRead.cs`) narrows that
+list to the runners the caller may see - everyone with the wall off or signed
+in as a person, else only the runners whose owner, read off `Runner.JoinAsync`,
+is the caller's own key's owner - and turns each one's seven results into one
+sentence, `TrainsRead.WordsOf`: `Drives. It has run longest of the 3 that can
+drive.` for the one nothing outranks, naming the pass-over's own time instead
+where `TrainStalledDriver` names it and nobody else could drive, so the board
+handed the train back to it; and `Cannot drive. ...` for every cause a test can
+fail with, `Not heard from in 90 seconds.` carrying the board's own
+`Hatch:RunnerGoneAfterSeconds` in words rather than the literal number.
+`election.watch` is `TrainWatch`'s own clock, answered rather than re-derived:
+`readySince` is `EfHatchProject.TrainReadySince`, set once with a new head and
+never reset by a pass-over the way `TrainWatchedSince` is, so it alone says how
+long the head has truly been ready; `nextPassOverAt` is
+`TrainWatch.NextPassOverAt`, the same bound `Observe` above judges by, read
+rather than waited for. `election.press` is `DriverPress` (`DriverPress.cs`),
+the one rule for whether this caller may change who drives a project - an
+owner, read off `ProjectMembers`, or an admin signed in as a person, with the
+wall on; the local person with it off; never a key, whatever its owner's role
+- asked once per request and filled in after the shared answer is built, so
+one caller's own permission is never the one another caller's cached answer
+carries.
 
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of
