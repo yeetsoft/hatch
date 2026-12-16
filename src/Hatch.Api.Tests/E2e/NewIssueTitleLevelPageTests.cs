@@ -74,7 +74,7 @@ public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            await SeedProjectAsync(harness.Services);
+            await deadline.BoundAsync("seeding the project", () => SeedProjectAsync(harness.Services));
 
             await harness.OpenAsync(deadline, baseUrl, "/", reducedMotion: true);
             await harness.WaitForFirstColumnAsync(deadline);
