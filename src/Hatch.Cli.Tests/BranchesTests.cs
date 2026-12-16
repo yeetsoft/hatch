@@ -44,6 +44,56 @@ public sealed class BranchesTests
         Assert.Equal("feature/theirs", Branches.RecordedFor(work));
     }
 
+    private static WorkDto Replaced(string? recordedUrl, string? readBranch, string? branchKey = null)
+    {
+        var plain = Fixtures.Work("HA-31");
+        var contribution = new ContributionDto(
+            "https://forge.example/o/r/pull/7", "feature/theirs", "octocat", "NONE",
+            DateTimeOffset.UnixEpoch, "runner-1");
+        return plain with
+        {
+            BranchKey = branchKey,
+            Issue = plain.Issue with
+            {
+                Contribution = contribution,
+                PullRequestUrl = recordedUrl,
+                PullRequestHeadBranch = readBranch,
+            },
+        };
+    }
+
+    [Fact]
+    public void A_replaced_pull_requests_read_branch_stands_in_for_the_contributors()
+    {
+        var work = Replaced("https://forge.example/o/r/pull/9", "feature/read");
+
+        Assert.Equal("feature/read", Branches.RecordedFor(work));
+    }
+
+    [Fact]
+    public void A_replaced_pull_request_not_yet_read_looks_for_a_branch_named_for_the_key()
+    {
+        var work = Replaced("https://forge.example/o/r/pull/9", null);
+
+        Assert.Null(Branches.RecordedFor(work));
+    }
+
+    [Fact]
+    public void The_contributions_own_pull_request_matches_whatever_its_case_or_trailing_slash()
+    {
+        var work = Replaced("https://FORGE.example/o/r/pull/7/", null);
+
+        Assert.Equal("feature/theirs", Branches.RecordedFor(work));
+    }
+
+    [Fact]
+    public void A_task_on_a_shared_branch_checks_the_storys_branch_even_after_a_replacement()
+    {
+        var work = Replaced("https://forge.example/o/r/pull/9", "feature/read", branchKey: "HA-30");
+
+        Assert.Null(Branches.RecordedFor(work));
+    }
+
     [Theory]
     [InlineData("Deterministic Lifecycle Elements", "ha-31-deterministic-lifecycle-elements")]
     [InlineData("Workspace: the loop enters the issue's branch on origin, with the trunk merged in", "ha-31-workspace-the-loop-enters-the-issue-s")]

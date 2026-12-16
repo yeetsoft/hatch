@@ -54,6 +54,7 @@ public class BallotLookBackPressesTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
             var story = await deadline.BoundAsync("filing the shipped story", () => SeedAsync(baseUrl));
+            await deadline.BoundAsync("marking the board's close", () => BoardClose.MarkAsync(harness.Services, story));
             // The list by issue: the same two presses under the question's options.
             await harness.OpenAsync(deadline, baseUrl, "/ballot?view=list");
             var page = harness.Page!;
@@ -111,7 +112,7 @@ public class BallotLookBackPressesTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>One story with a question asked at merge, moved into a terminal column: a look back.</summary>
+    /// <summary>One story with a question asked at merge, moved into a terminal column: a look back. The test then marks the close as the board's.</summary>
     private static async Task<string> SeedAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };

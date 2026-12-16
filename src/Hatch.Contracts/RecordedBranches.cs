@@ -17,6 +17,10 @@ public static class RecordedBranches
         return string.Equals(a.Trim().TrimEnd('/'), b.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The contribution's pull request while it is the one recorded, else null: a replacement is a runner's, not the contributor's.</summary>
+    public static string? OwnPullRequest(string? recordedUrl, string? contributionUrl) =>
+        string.IsNullOrWhiteSpace(recordedUrl) || SamePullRequest(recordedUrl, contributionUrl) ? contributionUrl : null;
+
     /// <summary>
     /// The branch the recorded pull request is on. The contribution's branch
     /// counts when it has one and the issue records no pull request or records

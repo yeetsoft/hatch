@@ -191,7 +191,8 @@ internal static class AttentionReviews
                 mergesByIssue.TryGetValue(i.Id, out var heldMerges) ? heldMerges : [],
                 buildsByIssue.TryGetValue(i.Id, out var heldBuilds) ? heldBuilds : []);
 
-            if (!ReviewWork.HeldContribution(i.RunnersWorkContributions, i.ContributionPullRequestUrl, judged)) continue;
+            var own = RecordedBranches.OwnPullRequest(i.PullRequestUrl, i.ContributionPullRequestUrl);
+            if (!ReviewWork.HeldContribution(i.RunnersWorkContributions, own, judged)) continue;
 
             heldIds.Add(i.Id);
             contributionsHeld.Add(new ContributionHeldDto(
