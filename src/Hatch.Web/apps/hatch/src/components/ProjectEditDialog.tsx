@@ -919,7 +919,7 @@ export function ProjectEditDialog({
                 </p>
               </>
             ) : (
-              <p>{project.priority === 'expedited' ? 'Expedited.' : 'Paused.'}</p>
+              <p>{{ expedited: 'Expedited.', low: 'Low priority.', normal: '', paused: 'Paused.' }[project.priority]}</p>
             )}
           </>
         )}

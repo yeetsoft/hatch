@@ -32,7 +32,8 @@ public sealed class IssueCommands(Cli cli)
         "  only holds because an ancestor carries it names that ancestor:",
         "  \"expedited - this one goes first (inherited from AER-12)\".",
         "  A paused ticket says so too: a person set it aside, and nothing picks",
-        "  it up until they set it back.",
+        "  it up until they set it back. A ticket in an expedited, low or paused",
+        "  project says so on a line of its own after those.",
         "  An express ticket says so too: standing in a column marked to skip, it is",
         "  carried on with no session. A pre-approved ticket says so too, further",
         "  still: once its pull request is green and current, or once every child is",
@@ -193,6 +194,8 @@ public sealed class IssueCommands(Cli cli)
         var projectLevel = (await cli.Board.ProjectLevelsAsync(ct)).GetValueOrDefault(issue.ProjectKey);
         if (projectLevel == ProjectPriorities.Expedited)
             cli.Say.Line($"priority:  project {issue.ProjectKey} expedited - its tickets are taken before other projects'");
+        else if (projectLevel == ProjectPriorities.Low)
+            cli.Say.Line($"priority:  project {issue.ProjectKey} low - its tickets are taken after other projects'");
         else if (projectLevel == ProjectPriorities.Paused)
             cli.Say.Line($"priority:  project {issue.ProjectKey} paused - set aside; the loop leaves it where it stands");
         var preApprovalFrom = issue.PreApprovalFrom is { Length: > 0 } preApprovalAncestor ? $" (inherited from {preApprovalAncestor})" : "";

@@ -991,14 +991,19 @@ public static class Digest
     /// <summary>
     /// A row's place in the dispatcher's walk, lowest first: an emergency in an
     /// unpaused project; then an expedited project's rows at expedited, normal,
-    /// low and economy; then every other project's at the same four; then a
-    /// paused issue or a paused project's row, which is never worked. A null
-    /// or unknown level on either side reads as normal.
+    /// low and economy; then a normal project's at the same four; then a low
+    /// project's at the same four; then a paused issue or a paused project's
+    /// row, which is never worked. A null or unknown level on either side
+    /// reads as normal.
+    ///
+    /// <para>That is fourteen tiers: emergency 0; an expedited project's four
+    /// 1-4; a normal project's 5-8; a low project's 9-12, after every normal
+    /// project's and before paused; paused 13.</para>
     /// </summary>
     private static int Rank(string priority, string? projectPriority)
     {
         var level = Level(priority);
-        if (level == PriorityLevels.Paused || projectPriority == ProjectPriorities.Paused) return 9;
+        if (level == PriorityLevels.Paused || projectPriority == ProjectPriorities.Paused) return 13;
         if (level == PriorityLevels.Emergency) return 0;
 
         var within = level switch
@@ -1008,7 +1013,13 @@ public static class Digest
             PriorityLevels.Economy => 3,
             _ => 1,
         };
-        return 1 + (projectPriority == ProjectPriorities.Expedited ? 0 : 4) + within;
+        var band = projectPriority switch
+        {
+            ProjectPriorities.Expedited => 0,
+            ProjectPriorities.Low => 2,
+            _ => 1,
+        };
+        return 1 + band * 4 + within;
     }
 
     private static int Level(string name) => PriorityLevels.TryParse(name, out var level) ? level : PriorityLevels.Normal;

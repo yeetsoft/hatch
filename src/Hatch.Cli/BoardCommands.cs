@@ -44,6 +44,9 @@ public sealed class BoardCommands(Cli cli)
         "  every normal row. A row marked \"~ \" is economy: the pass considers",
         "  it last, after every other row.",
         "",
+        "  A row marked \"-p\" sits in a low project: the pass considers it after",
+        "  every normal project's rows, whatever level the ticket itself is.",
+        "",
         "  A row marked \"||\" is paused: a person set it aside, and nothing picks",
         "  it up until they set it back.",
         "",
@@ -130,10 +133,13 @@ public sealed class BoardCommands(Cli cli)
             var inExpedited = column.Count(i => levels.GetValueOrDefault(i.ProjectKey) == ProjectPriorities.Expedited);
             var hurriedProjects = inExpedited > 0 ? $"  ({inExpedited} in expedited projects)" : "";
 
+            var inLow = column.Count(i => levels.GetValueOrDefault(i.ProjectKey) == ProjectPriorities.Low);
+            var lowProjects = inLow > 0 ? $"  ({inLow} in low projects)" : "";
+
             var inPaused = column.Count(i => levels.GetValueOrDefault(i.ProjectKey) == ProjectPriorities.Paused);
             var pausedProjects = inPaused > 0 ? $"  ({inPaused} in paused projects)" : "";
 
-            cli.Say.Line($"{status.Name}{terminal}: {column.Count}{emergency}{first}{low}{economy}{aside}{hurriedProjects}{pausedProjects}{carried}{preapproved}");
+            cli.Say.Line($"{status.Name}{terminal}: {column.Count}{emergency}{first}{low}{economy}{aside}{hurriedProjects}{lowProjects}{pausedProjects}{carried}{preapproved}");
         }
 
         if (board.Wip is { } wip)
@@ -218,7 +224,12 @@ public sealed class BoardCommands(Cli cli)
             PriorityLevels.EconomyName => "  (economy)",
             _ => "",
         };
-        var inProject = levels.GetValueOrDefault(card.ProjectKey) == ProjectPriorities.Expedited ? "  (project expedited)" : "";
+        var inProject = levels.GetValueOrDefault(card.ProjectKey) switch
+        {
+            ProjectPriorities.Expedited => "  (project expedited)",
+            ProjectPriorities.Low => "  (project low)",
+            _ => "",
+        };
         var carried = card.PreApproval switch
         {
             PreApprovalLevels.ExpressName => "  (express)",
@@ -383,7 +394,7 @@ public sealed class BoardCommands(Cli cli)
         var typeWidth = queue.Max(q => q.Issue.Type.Length) + 2;
         var columnWidth = queue.Max(q => q.FromStatus.Name.Length);
         var anyFirst = queue.Any(q => q.Issue.Priority != PriorityLevels.NormalName
-            || q.ProjectPriority is ProjectPriorities.Expedited or ProjectPriorities.Paused);
+            || q.ProjectPriority is ProjectPriorities.Expedited or ProjectPriorities.Low or ProjectPriorities.Paused);
 
         return queue.Select(q =>
             {
@@ -420,14 +431,15 @@ public sealed class BoardCommands(Cli cli)
     /// The two characters that open a row, most to least specific, as the
     /// dispatcher folds it: a paused project <c>|p</c> beats everything, since
     /// the walk sets its rows aside before it looks at their own level; then
-    /// an emergency, a paused issue, an expedited project <c>!p</c>, and
-    /// otherwise the issue's own level.
+    /// an emergency, a paused issue, an expedited project <c>!p</c>, a low
+    /// project <c>-p</c>, and otherwise the issue's own level.
     /// </summary>
     private static string Marker(QueueEntryDto q) =>
         q.ProjectPriority == ProjectPriorities.Paused ? "|p"
         : q.Issue.Priority == PriorityLevels.EmergencyName ? "!!"
         : q.Issue.Priority == PriorityLevels.PausedName ? "||"
         : q.ProjectPriority == ProjectPriorities.Expedited ? "!p"
+        : q.ProjectPriority == ProjectPriorities.Low ? "-p"
         : q.Issue.Priority switch
         {
             PriorityLevels.ExpeditedName => "! ",
