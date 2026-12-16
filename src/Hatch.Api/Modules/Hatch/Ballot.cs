@@ -238,6 +238,18 @@ public static class Ballot
             i => (i.Status, i.ClosedAt, merged.Contains(i.Id), landedOn.GetValueOrDefault(i.Id, [])));
     }
 
+    /// <summary>
+    /// Whether a status change's payload carries <c>merged: true</c> and no <c>with</c>: the ticket's own merge,
+    /// and not one it was carried in on with its story. A payload that will not parse says no.
+    /// </summary>
+    internal static bool MarkedMergedAlone(string? payload)
+    {
+        if (!MarkedMerged(payload)) return false;
+
+        using var doc = JsonDocument.Parse(payload!);
+        return !doc.RootElement.TryGetProperty("with", out _);
+    }
+
     /// <summary>Whether a status change's payload carries <c>merged: true</c>. A payload that will not parse says no.</summary>
     private static bool MarkedMerged(string? payload)
     {
@@ -261,7 +273,7 @@ public static class Ballot
     /// characters with a full stop where it was cut. A character count and
     /// nothing else: markdown is left as written, never rendered or stripped.
     /// </summary>
-    private static string Excerpt(string description)
+    internal static string Excerpt(string description)
     {
         var lines = description
             .Split('\n')
