@@ -482,11 +482,59 @@ describe('BoardCard CardFace', () => {
     expect(html).toContain('hatch-card-marks');
   });
 
+  const trunkFix = [{ canonical: 'github.com/o/r', trunk: 'main', sha: 'abc', since: null, checks: ['api', 'CI'] }];
+
+  it('wears the trunk-fix mark, naming the trunk and its failing checks, when a failing trunk names the issue', () => {
+    const html = renderToStaticMarkup(
+      <CardPreview card={card({ trunkFix })} waiting={false} terminal={false} project={project()} />,
+    );
+
+    const marks = between(html, '<div class="hatch-card-marks">');
+    expect(marks).toContain('hatch-card-trunkfix');
+    expect(marks).toContain('title="Fixes the trunk - main is failing (api, CI)"');
+    expect(between(html, '<div class="hatch-card-head')).not.toContain('hatch-card-trunkfix');
+  });
+
+  it('draws the marks row for a card whose only mark is the trunk fix', () => {
+    const html = renderToStaticMarkup(
+      <CardPreview card={card({ trunkFix })} waiting={false} terminal={false} project={null} />,
+    );
+
+    expect(html).toContain('hatch-card-marks');
+  });
+
+  it.each([
+    ['null', { trunkFix: null }],
+    ['absent', {}],
+    ['empty', { trunkFix: [] }],
+  ])('wears no trunk-fix mark, and no marks row on a bare card, when trunkFix is %s', (_name, over) => {
+    const html = renderToStaticMarkup(
+      <CardPreview card={card(over)} waiting={false} terminal={false} project={null} />,
+    );
+
+    expect(html).not.toContain('hatch-card-trunkfix');
+    expect(html).not.toContain('hatch-card-marks');
+  });
+
+  it('wears the trunk-fix mark beside an expedited priority', () => {
+    const html = renderToStaticMarkup(
+      <CardPreview
+        card={card({ trunkFix, priority: 'emergency', expedited: true })}
+        waiting={false}
+        terminal={false}
+        project={project()}
+      />,
+    );
+
+    expect(between(html, '<div class="hatch-card-marks">')).toContain('hatch-card-trunkfix');
+  });
+
   it('draws every enhancer together on the marks row, in order, ending in the assignee', () => {
     const full = card({
       priority: 'low',
       express: true,
       dangerous: 'load-tests the API',
+      trunkFix,
       preApproval: 'preapproved',
       claim: { claimedBy: 'hatch', runner: 'Jeff Winger', claimedAt: new Date().toISOString(), heartbeatAt: new Date().toISOString(), chatter: null, chatterAt: null, ttlSeconds: 300, stallLapseSeconds: 600 },
       openQuestions: 2,
@@ -501,6 +549,7 @@ describe('BoardCard CardFace', () => {
     const classes = [
       'hatch-card-expedited',
       'hatch-card-dangerous',
+      'hatch-card-trunkfix',
       'hatch-card-claim',
       'hatch-card-asking',
       'hatch-card-held',

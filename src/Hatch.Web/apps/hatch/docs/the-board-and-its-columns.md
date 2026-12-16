@@ -55,6 +55,11 @@ says the same of a pull: "AER-12 is in progress, but its pull is not honoured
 in OPS". Where the parent is outside your scope the sentence reads "from an
 issue outside your scope" and names nothing more.
 
+A wrench on a card means a failing trunk names this issue as its fix. Hover it
+to see which trunk is failing and which checks. It clears at the next board
+refresh after the trunk passes, and a card with no wrench is no taller for it.
+The issue's peek and the header of its page wear the same wrench.
+
 ## Who moves work
 
 There are three answers to who moves a ticket out of a column:
@@ -207,8 +212,13 @@ trigger. An owner sees an **×** on a pill when the pointer or focus is on it
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
-×. On the phone the cluster wraps onto its own line under the trigger, and
-each pill is at least 44px tall to press.
+×. On the phone the pills are not drawn: the bar has no room for them. The
+trigger is compact there, and sits in the top bar right after the logo. It
+reads **All** when unscoped. Scoped, it shows the first project in scope as
+its chip, then **+N** for the others, though its hint and its accessible name
+still give every project's name. The glyphs still ride inside it, before the
+caret. To set a project back to normal on the phone, open the panel and press
+that project's glyph on its row. No strip is drawn under the bar.
 
 The scope lives in the address bar, as `?scope=KEY,KEY` — project keys,
 comma-separated. A link you click carries the tab's own scope forward; a

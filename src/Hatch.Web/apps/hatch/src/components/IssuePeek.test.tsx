@@ -236,6 +236,29 @@ describe('IssuePeek', () => {
     expect(render()).not.toContain('hatch-peek-design');
   });
 
+  it('wears the trunk-fix mark, with the same title as the card, when a failing trunk names the issue', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+    const html = render(noop, { trunkFix: [{ canonical: 'github.com/o/r', trunk: 'main', sha: 'abc', since: null, checks: ['api', 'CI'] }] });
+
+    expect(html).toContain('hatch-card-trunkfix');
+    expect(html).toContain('title="Fixes the trunk - main is failing (api, CI)"');
+  });
+
+  it('wears no trunk-fix mark when no trunk names the issue', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+    expect(render(noop, { trunkFix: null })).not.toContain('hatch-card-trunkfix');
+  });
+
   it('shows no no-code row on a ticket that was not declared finished with no code', () => {
     vi.stubGlobal('window', {
       matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),

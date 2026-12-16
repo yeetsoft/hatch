@@ -8,6 +8,7 @@ import { FlowBand } from './FlowBand';
 import { MomentChip } from './MomentChip';
 import { ContributionBadge, ContributionMark } from './ContributionMark';
 import { TypeGlyph } from './TypeGlyph';
+import { TrunkFixMark } from './TrunkFixMark';
 import { statusVars } from '../lib/color';
 import type { CardAge } from '../lib/cardAge';
 import { dangerousTitle } from '../lib/dangerous';
@@ -23,6 +24,7 @@ import type { FlowBandKind } from '../lib/queue';
 import type { Spot } from '../lib/spotlight';
 import { countWords, needsMe, storyCount, stripLabel } from '../lib/storiesOnEpics';
 import { truncate } from '../lib/text';
+import { hasTrunkFix } from '../lib/trunkFix';
 import type { IssueCard, Project, Status } from '../types';
 
 export interface CardProps {
@@ -115,6 +117,7 @@ const hasMarks = (card: IssueCard, age?: CardAge | null) =>
   card.humanWork === 'human' ||
   !!card.design ||
   !!card.dangerous ||
+  hasTrunkFix(card.trunkFix) ||
   !!card.claim ||
   card.openQuestions > 0 ||
   card.held ||
@@ -399,6 +402,7 @@ function CardFace({
               ⚠
             </span>
           )}
+          <TrunkFixMark fixes={card.trunkFix} />
           {passedOverApproval && (
             <span className="hatch-card-preapproved passedover" title={said.preApproval ?? undefined}>
               {passedOverApproval.glyph}
