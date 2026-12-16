@@ -79,11 +79,13 @@ public class PeckSessionTests(ITestOutputHelper output)
         () => {
           const root = document.scrollingElement;
           const text = (el) => el?.textContent.trim() ?? null;
+          // A control marked aria-hidden is not one a person reaches: the note form's file input hides behind the labelled Attach button, which is checked instead.
+          const reached = (el) => !el.closest('[aria-hidden=true]');
           const small = [...document.querySelectorAll('.peck-session-page button, .peck-session-page a, .peck-session-page input, .peck-session-page textarea, .peck-time-masthead button, .peck-todo-back, .peck-clocked-in-line, .peck-session-ended button, .peck-session-ended input')]
-            .filter((el) => el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 43.5)
+            .filter((el) => reached(el) && el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 43.5)
             .map((el) => `${el.className || el.tagName}: ${el.getBoundingClientRect().height}`);
           const unlabelled = [...document.querySelectorAll('.peck-session-page input, .peck-session-page textarea')]
-            .filter((el) => !el.labels || el.labels.length === 0)
+            .filter((el) => reached(el) && (!el.labels || el.labels.length === 0))
             .map((el) => el.id || el.tagName);
           return {
             path: location.pathname + location.search,

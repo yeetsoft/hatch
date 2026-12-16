@@ -266,6 +266,23 @@ with the epics the dispatch listed.
 The runner cuts no branch and opens no pull request, and the work-log row
 carries the change's id as `changeEventId`.
 
+### A design increment
+
+A dispatch for a marked ticket still to be designed
+([The design to leave](what-a-session-is-told#the-design-to-leave)) moves
+nothing, so the column cannot say it worked. The runner reads the ticket again
+once the session ends and compares its `designDoneAt` with what it was at the
+start.
+
+- **A design time that was not there before is worked.** The session ran
+  `hatch designed`. The row is released `worked`, the increment is no stall, and
+  no stall comment is written. A session that asks a question and stops is
+  released as worked in the same way, as for any question.
+- **No design time, no move and nothing filed is a stall** ([Stalls](#stalls)),
+  as it is for any increment that changes nothing.
+
+The runner cuts no branch and opens no pull request.
+
 ## The loop: `hatch go-to-work`
 
 `work` in a circle: the next actionable issue, one increment, ask again, until

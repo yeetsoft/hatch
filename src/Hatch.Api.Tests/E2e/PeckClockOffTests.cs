@@ -107,7 +107,9 @@ public class PeckClockOffTests(ITestOutputHelper output)
             // The menu holds the switch, on, with its line.
             await deadline.BoundAsync("opening the menu", () => page.GetByRole(AriaRole.Button, new() { Name = "Focus menu", Exact = true }).ClickAsync());
             await harness.WaitForVisibleAsync(deadline, Switch);
-            Assert.True(await page.Locator(Switch).IsCheckedAsync(), "the switch starts on");
+            // The switch mounts disabled and unchecked while the stored value is read; wait for it to settle.
+            await deadline.BoundAsync("the switch loading", () => Assertions.Expect(page.Locator(Switch)).ToBeEnabledAsync());
+            await deadline.BoundAsync("the switch starting on", () => Assertions.Expect(page.Locator(Switch)).ToBeCheckedAsync());
             Assert.Equal("Keep time on my todos", (await page.Locator("dialog.peck-sheet[open] .peck-focus-clock-switch label").TextContentAsync())?.Trim());
             await deadline.BoundAsync("reading the line under it", () => Assertions.Expect(page.Locator("dialog.peck-sheet[open]")).ToContainTextAsync("Off: focus keeps no time on any device. Time already kept stays."));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-clock-off-2-menu-on")}");
@@ -131,7 +133,9 @@ public class PeckClockOffTests(ITestOutputHelper output)
             // On: the card comes back.
             await deadline.BoundAsync("opening the menu again", () => page.GetByRole(AriaRole.Button, new() { Name = "Focus menu", Exact = true }).ClickAsync());
             await harness.WaitForVisibleAsync(deadline, Switch);
-            Assert.False(await page.Locator(Switch).IsCheckedAsync(), "the switch is still off after a reload");
+            // Wait for the stored value first, or the loading state would read as off.
+            await deadline.BoundAsync("the switch loading", () => Assertions.Expect(page.Locator(Switch)).ToBeEnabledAsync());
+            await deadline.BoundAsync("the switch still off after a reload", () => Assertions.Expect(page.Locator(Switch)).ToBeCheckedAsync(new() { Checked = false }));
             await deadline.BoundAsync("turning it on", () => page.Locator(Switch).CheckAsync());
             await deadline.BoundAsync("closing the menu", () => page.Keyboard.PressAsync("Escape"));
             await harness.WaitForVisibleAsync(deadline, ClockCard);

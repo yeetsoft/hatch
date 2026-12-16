@@ -577,6 +577,7 @@ try
         "comment" => await new IssueCommands(cli).CommentAsync(rest, cancelling.Token),
         "pr" => await new IssueCommands(cli).PrAsync(rest, cancelling.Token),
         "landed" => await new IssueCommands(cli).LandedAsync(rest, cancelling.Token),
+        "designed" => await new IssueCommands(cli).DesignedAsync(rest, cancelling.Token),
         "verdict" => await new IssueCommands(cli).VerdictAsync(rest, cancelling.Token),
         "depends" => await new DependsCommand(cli).RunAsync(rest, cancelling.Token),
         "capability" => await new CapabilityCommands(cli).CapabilityAsync(rest, cancelling.Token),
@@ -730,7 +731,7 @@ internal partial class Program
     /// </summary>
     public static readonly string[] Commands =
     [
-        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
+        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed", "designed",
         "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
@@ -816,6 +817,7 @@ internal partial class Program
         "  hatch pr AER-12 https://...  ...or say where, having opened one",
         "  hatch pr AER-12 --clear      ...or take it off the one it has",
         "  hatch landed AER-12 [<sha>] [--repo <path>]  on a project that lands on the trunk, the sha it reached",
+        "  hatch designed AER-12        end a design session: the design is on the ticket",
         "  hatch verdict AER-12 pass|fail [\"findings\"]  a check session's own verdict",
         "  hatch depends AER-12         what it waits on, and what waits on it",
         "  hatch depends AER-12 AER-11  AER-12 waits on AER-11",

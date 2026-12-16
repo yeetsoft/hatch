@@ -2286,6 +2286,62 @@ public sealed class IncrementTests
         Assert.Null(billed.QuestionId);
     }
 
+    /// <summary>A marked issue on the design row: it starts and ends in the same column.</summary>
+    private static WorkDto DesignWork(bool designed) =>
+        Fixtures.Work("AER-1", from: "Backlog", to: "Backlog", issue: Fixtures.Issue("AER-1", type: "story") with
+        {
+            DesignDoneAt = designed ? DateTimeOffset.UnixEpoch : null,
+        }) with
+        {
+            Playbook = Fixtures.Playbook() with { Designs = true },
+        };
+
+    private static async Task<(IncrementReport Report, Harness H)> DesignAsync(bool recorded)
+    {
+        var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", DesignWork(designed: recorded));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+        h.Wire.Json("POST", "/api/issues/AER-1/comments",
+            new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
+        h.Wire.Reply("PUT", "/api/issues/AER-1/stall", HttpStatusCode.OK, "{}");
+
+        var report = await h.Runtime.Increment().RunAsync(
+            DesignWork(designed: false), h.Root, "opus", "high", quiet: false, claim, default);
+        await claim.ReleaseAsync();
+        return (report, h);
+    }
+
+    [Fact]
+    public async Task A_design_increment_that_records_designed_and_stays_in_its_column_is_released_worked()
+    {
+        var (report, h) = await DesignAsync(recorded: true);
+        using var _ = h;
+
+        Assert.True(report.Designed);
+        Assert.False(report.Moved);
+        Assert.False(report.Stalled);
+        Assert.False(report.LetGo);
+        Assert.Equal(ClaimOutcomes.Worked, report.ReleaseOutcome);
+        Assert.StartsWith("designed it", report.Outcome, StringComparison.Ordinal);
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-1/stall"));
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/comments"));
+    }
+
+    [Fact]
+    public async Task A_design_increment_that_changes_nothing_is_still_a_stall()
+    {
+        var (report, h) = await DesignAsync(recorded: false);
+        using var _ = h;
+
+        Assert.False(report.Designed);
+        Assert.True(report.Stalled);
+        Assert.NotEqual(ClaimOutcomes.Worked, report.ReleaseOutcome);
+    }
+
     /// <summary>An ambition dispatched to work out a change, naming two epics: moves nothing, and records an outcome on each.</summary>
     private static WorkDto ChangeWork(bool changing = true) =>
         PassWork() with
