@@ -103,10 +103,12 @@ public class DispatchReadCostTests
         // since HA-3321: the trunks each returned issue is fixing, read once for the batch.
         // One statement more since HA-3324: the issues a failing trunk names as its fix,
         // read once for the request, whatever the board or the fleet. Every read below rises by that one.
-        [(Next, 100, 1)] = 71,
-        [(Next, 100, 4)] = 71,
-        [(Next, 1000, 1)] = 71,
-        [(Next, 1000, 4)] = 71,
+        // One statement more since HA-3327: the open trunk fixes, read once by the route when a
+        // row stands in review or the merge column; the scan reads them in the HA-3324 statement above.
+        [(Next, 100, 1)] = 72,
+        [(Next, 100, 4)] = 72,
+        [(Next, 1000, 1)] = 72,
+        [(Next, 1000, 4)] = 72,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
@@ -122,7 +124,7 @@ public class DispatchReadCostTests
         [(Queue, 1000, 1)] = 41,
         [(Queue, 1000, 4)] = 41,
 
-        // queue?takers=true: the queue (40), and every live runner's own fold
+        // queue?takers=true: the queue (41), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet.
         [(Takers, 100, 1)] = 43,
         [(Takers, 100, 4)] = 43,

@@ -7410,6 +7410,12 @@ public class WorkControllerTests
     private const string ParkedByProject =
         "{0} is in expedited project {1} and is clear - nothing in a project at normal is picked up while an expedited project has work available";
 
+    private const string LowParkedByNormalProject =
+        "{0} is in project {1} and is clear - nothing in a project at low is picked up while another project has work available";
+
+    private const string LowParkedByExpeditedProject =
+        "{0} is in expedited project {1} and is clear - nothing in a project at low is picked up while an expedited project has work available";
+
     private const string ProjectPaused =
         "project {0} is paused - a person set it aside, and nothing in it picks up until they set it back";
 
@@ -7497,6 +7503,165 @@ public class WorkControllerTests
 
         Assert.Equal(Key("OTH", theirs), Value(await h.Work.GetNextWork(0, null, null, default, has: ["dotnet@8"])).Issue.Key);
         AssertNothingParked(Value(await h.Work.GetQueue(0, null, default, has: ["dotnet@8"])));
+    }
+
+    [Fact]
+    public async Task ALowProject_IsWorkedLast_AndItsClearRowIsParkedNamingTheOtherProject()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var normal = await h.FileAsync("story", "in the normal project, further left", h.Todo);
+        var low = await h.FileAsync("story", "in the low project, further along", h.InProgress, projectId: other);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, other);
+
+        Assert.Equal(Key(normal), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+
+        var queue = Value(await h.Work.GetQueue(0, null, default));
+        var parked = queue.Single(e => e.Issue.Key == Key("OTH", low));
+        Assert.Equal(string.Format(LowParkedByNormalProject, Key(normal), "AER"), parked.Blocked);
+        Assert.Equal(BlockedKinds.Turn, parked.BlockedKind);
+        Assert.Equal(ProjectPriorities.Low, parked.ProjectPriority);
+        Assert.Null(queue.Single(e => e.Issue.Key == Key(normal)).Blocked);
+    }
+
+    [Fact]
+    public async Task ALowProject_ParkedByAnExpeditedProject_ReadsTheExpeditedSentence()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var expedited = await h.FileAsync("story", "in the expedited project", h.Todo);
+        var low = await h.FileAsync("story", "in the low project", h.Todo, projectId: other);
+        await h.SetProjectLevelAsync(ProjectPriorities.Expedited);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, other);
+
+        var parked = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key("OTH", low));
+        Assert.Equal(string.Format(LowParkedByExpeditedProject, Key(expedited), "AER"), parked.Blocked);
+        Assert.Equal(BlockedKinds.Turn, parked.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ALowProjectsExpeditedIssue_WaitsBehindANormalProjectsNormalIssue()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var normal = await h.FileAsync("story", "normal, in the normal project", h.Todo);
+        var hurried = await h.FileAsync("story", "expedited, in the low project", h.Todo, projectId: other);
+        await h.ExpediteAsync(hurried);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, other);
+
+        Assert.Equal(Key(normal), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        var queue = Value(await h.Work.GetQueue(0, null, default));
+        Assert.Equal(new[] { Key(normal), Key("OTH", hurried) }, queue.Select(e => e.Issue.Key));
+        Assert.Equal(string.Format(LowParkedByNormalProject, Key(normal), "AER"), queue[1].Blocked);
+    }
+
+    [Fact]
+    public async Task TheQueue_ListsALowProjectsRowsAfterEveryNormalOneAndBeforeEveryPausedOne()
+    {
+        var h = await NewAsync();
+        var low = await h.AddProjectAsync("LOW");
+        var paused = await h.AddProjectAsync("PSD");
+        var pausedRow = await h.FileAsync("story", "paused project, furthest right", h.InProgress, projectId: paused);
+        var lowRow = await h.FileAsync("story", "low project, further right", h.InProgress, projectId: low);
+        var normalRow = await h.FileAsync("story", "normal project, furthest left", h.Todo);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, low);
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, paused);
+
+        Assert.Equal(
+            new[] { Key(normalRow), Key("LOW", lowRow), Key("PSD", pausedRow) },
+            Value(await h.Work.GetQueue(0, null, default)).Select(e => e.Issue.Key));
+    }
+
+    [Fact]
+    public async Task ALowProject_FillsTheGaps_WhenTheOtherProjectsOnlyTicketIsClaimed()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var normal = await h.FileAsync("story", "claimed, in the normal project", h.Todo);
+        var low = await h.FileAsync("story", "in the low project", h.Todo, projectId: other);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, other);
+        await h.ClaimAsync(normal, by: "Someone else");
+
+        Assert.Equal(Key("OTH", low), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Null(Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key("OTH", low)).Blocked);
+    }
+
+    [Fact]
+    public async Task ALowProject_FillsTheGaps_WhenTheOtherProjectsTicketIsFoldedForAnOpenQuestion()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var normal = await h.FileAsync("story", "asked about, in the normal project", h.Todo);
+        await h.AskAsync(normal, "which way?");
+        var low = await h.FileAsync("story", "in the low project", h.Todo, projectId: other);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, other);
+
+        Assert.Equal(Key("OTH", low), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        AssertNothingParked(Value(await h.Work.GetQueue(0, null, default)));
+    }
+
+    [Fact]
+    public async Task ALowProject_ARunnerBoundToItAlone_IsParkedByNothing()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        await h.FileAsync("story", "in the normal project", h.Todo, projectId: other);
+        var low = await h.FileAsync("story", "in the low project", h.Todo);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low);
+
+        Assert.Equal(Key(low), Value(await h.Work.GetNextWork(0, null, null, default, project: ["AER"])).Issue.Key);
+        AssertNothingParked(Value(await h.Work.GetQueue(0, null, default, project: ["AER"])));
+    }
+
+    [Fact]
+    public async Task AnEmergencyInALowProject_IsHandedOutBeforeAnExpeditedProjectsWork()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var expedited = await h.FileAsync("story", "in the expedited project", h.Todo, projectId: other);
+        var alarm = await h.FileAsync("bug", "emergency, in the low project", h.Todo);
+        await h.EmergencyAsync(alarm);
+        await h.SetProjectLevelAsync(ProjectPriorities.Expedited, other);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low);
+
+        Assert.Equal(Key(alarm), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Equal(
+            new[] { Key(alarm), Key("OTH", expedited) },
+            Value(await h.Work.GetQueue(0, null, default)).Select(e => e.Issue.Key));
+    }
+
+    [Fact]
+    public async Task AHopInALowProject_IsStillCarriedWhileAnotherProjectHasClearWork()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        await h.FileAsync("story", "in the normal project", h.Todo, projectId: other);
+        var hop = await h.FileAsync("story", "in the low project, express", h.Todo);
+        await h.ExpressAsync(hop);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low);
+
+        var row = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(hop));
+        Assert.True(row.Hop);
+        Assert.Null(row.Blocked);
+    }
+
+    [Fact]
+    public async Task AProjectLevelTheWalkDoesNotKnow_IsWalkedAsNormal()
+    {
+        var h = await NewAsync();
+        var other = await h.AddProjectAsync("OTH");
+        var low = await h.AddProjectAsync("LOW");
+        var odd = await h.FileAsync("story", "in the project at an unknown level", h.Todo);
+        var normal = await h.FileAsync("story", "in the normal project", h.Todo, projectId: other);
+        var lowRow = await h.FileAsync("story", "in the low project", h.Todo, projectId: low);
+        await h.SetProjectLevelAsync("urgent-ish");
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, low);
+
+        var queue = Value(await h.Work.GetQueue(0, null, default));
+        Assert.Null(queue.Single(e => e.Issue.Key == Key(odd)).Blocked);
+        Assert.Null(queue.Single(e => e.Issue.Key == Key("OTH", normal)).Blocked);
+        Assert.Equal(string.Format(LowParkedByNormalProject, Key(odd), "AER"), queue.Single(e => e.Issue.Key == Key("LOW", lowRow)).Blocked);
     }
 
     private static void AssertNothingParked(IReadOnlyList<QueueEntryDto> queue)

@@ -268,6 +268,7 @@ internal static class AttentionReviews
         }
 
         IReadOnlyList<RunnerDeclaration>? fleet = null;
+        var outages = reviewCandidates.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
 
         var reviews = new List<(long IssueId, string ProjectKey, ReviewDto Dto)>();
         foreach (var i in reviewCandidates)
@@ -329,7 +330,7 @@ internal static class AttentionReviews
                     }
                 }
 
-                var judged = MergeWork.Judge(repos, issueMerges, builds, i.PullRequestClosedAt, i.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, now, review.Name, pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: i.RecordedBranch, fleetLacks: fleetLacks, updateBeforeMerge: i.UpdateBeforeMerge);
+                var judged = MergeWork.Judge(repos, issueMerges, builds, i.PullRequestClosedAt, i.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, now, review.Name, pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: i.RecordedBranch, fleetLacks: fleetLacks, updateBeforeMerge: i.UpdateBeforeMerge, outages: outages, issueKey: IssueKey.Format(i.ProjectKey, i.Number));
                 if (judged.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending) continue;
                 heldSentence = judged.Sentence;
             }
