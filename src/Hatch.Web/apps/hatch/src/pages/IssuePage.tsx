@@ -141,6 +141,8 @@ import { canMoveDown, canMoveUp, implementationNote, reordered, writeCapabilityO
 import { CapabilityAddForm, CapabilityEditForm, CapabilityRemoveDialog } from '../components/CapabilityEditor';
 import { homeCardApplies } from '../lib/homeScreen';
 import { useMe } from '../lib/useMe';
+import { issueTitle } from '../lib/scope';
+import { usePageTitle } from '../lib/usePageTitle';
 import { useScope } from '../lib/useScope';
 import { findAmbitionAbove, sameSet, servedIds, toggleId, writeServes } from '../lib/serves';
 import { writeNoCode } from '../lib/noCode';
@@ -202,6 +204,7 @@ export function IssuePage() {
   const navigate = useNavigate();
   const { me } = useMe();
   const scope = useScope();
+  const { setTitle: setPageTitle } = usePageTitle();
 
   const [issue, setIssue] = useState<Issue | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
@@ -1007,6 +1010,15 @@ export function IssuePage() {
 
   // The page's own issue, as the console's one card: it has no board read of
   // its own to find it on, and an issue closed long ago is not on the board's.
+  /* The tab reads the issue's key and title; the key from the address stands
+     in while it loads or when it is not found. Cleared on the way out, so
+     AppShell puts the scope's title back. */
+  const loadedTitle = issue?.title;
+  useEffect(() => {
+    setPageTitle(issueTitle(key, loadedTitle));
+    return () => setPageTitle(null);
+  }, [key, loadedTitle, setPageTitle]);
+
   const consoleCard = useMemo(() => (issue ? cardFromIssue(issue, 0) : null), [issue]);
 
   useConsoleMoves({

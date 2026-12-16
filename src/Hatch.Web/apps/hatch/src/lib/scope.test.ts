@@ -13,6 +13,7 @@ import {
   scopeSearch,
   withoutOpenQueue,
   scopeTitle,
+  issueTitle,
   scopeWithProject,
   scopedPath,
   withScope,
@@ -255,6 +256,18 @@ describe('scopeTitle', () => {
 
   it('is just Hatch for no scope', () => {
     expect(scopeTitle([])).toBe('Hatch');
+  });
+});
+
+describe('issueTitle', () => {
+  it('is Hatch, the key and the title', () => {
+    expect(issueTitle('HA-3336', 'Issue key in the page title')).toBe('Hatch - HA-3336 Issue key in the page title');
+  });
+
+  it('is Hatch and the key alone while loading or when not found', () => {
+    expect(issueTitle('HA-3336')).toBe('Hatch - HA-3336');
+    expect(issueTitle('HA-3336', null)).toBe('Hatch - HA-3336');
+    expect(issueTitle('HA-3336', '')).toBe('Hatch - HA-3336');
   });
 });
 
