@@ -18,8 +18,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public static class MergeWork
 {
-    /// <summary>The kind of work an issue in the merge column is, and why it is not work where it is not. <see cref="Reason"/> is one of <see cref="MergeReasons"/>, so a read need not guess a state from the words of <see cref="Sentence"/>.</summary>
-    public readonly record struct Judgement(string Kind, string Sentence, string Reason = "");
+    /// <summary>The kind of work an issue in the merge column is, and why it is not work where it is not. <see cref="Reason"/> is one of <see cref="MergeReasons"/>, so a read need not guess a state from the words of <see cref="Sentence"/>. <see cref="Question"/> is the one of <see cref="MergeQuestions"/> that decided it (empty for a Ready row), and <see cref="Asked"/> the ones the judge passed on its own walk, in the order it asked them. Neither changes an answer.</summary>
+    public readonly record struct Judgement(string Kind, string Sentence, string Reason = "", string Question = "", IReadOnlyList<string>? Asked = null);
 
     /// <summary>How long a build check that reads <c>none</c> is given before its wait reads as stuck rather than settling, matching the CLI poll's own <c>NoneWindow</c> for the same reason: a push's checks take a few seconds to appear.</summary>
     public static readonly TimeSpan SettleWindow = TimeSpan.FromMinutes(10);
@@ -51,41 +51,65 @@ public static class MergeWork
         TrunkOutageMap? outages = null,
         string? issueKey = null)
     {
+        // The questions the walk has passed so far, in the order it asked them.
+        var asked = new List<string>();
+
+        Judgement Hold(string why, string reason, string question) =>
+            new(WorkKinds.Hold, why, reason, question, asked.ToArray());
+
+        Judgement Pending(string why, string reason, string question) =>
+            new(WorkKinds.Pending, why, reason, question, asked.ToArray());
+
         if (pullRequestClosedAt is not null)
-            return Hold("its pull request was closed without merging", MergeReasons.Closed);
+            return Hold("its pull request was closed without merging", MergeReasons.Closed, MergeQuestions.PrOpen);
 
         if (mergeState == MergeStates.Draft)
-            return Hold("its pull request is a draft", MergeReasons.Draft);
+            return Hold("its pull request is a draft", MergeReasons.Draft, MergeQuestions.PrOpen);
+
+        asked.Add(MergeQuestions.PrOpen);
 
         var counted = ReviewWork.Counted(bound, merges);
 
         if (counted.Count == 0)
-            return Pending($"no runner has checked its branch against {bound.FirstOrDefault()?.BaseBranch ?? "the trunk"} yet", MergeReasons.Unchecked);
+            return Pending($"no runner has checked its branch against {bound.FirstOrDefault()?.BaseBranch ?? "the trunk"} yet", MergeReasons.Unchecked, MergeQuestions.Checked);
+
+        asked.Add(MergeQuestions.Checked);
 
         if (counted.Any(v => v.Verdict == MergeVerdicts.Conflicted))
-            return new Judgement(WorkKinds.Pushback, $"its branch conflicts with the trunk - back to {reviewColumn ?? "review"} to fix it", MergeReasons.Conflict);
+            return new Judgement(WorkKinds.Pushback, $"its branch conflicts with the trunk - back to {reviewColumn ?? "review"} to fix it", MergeReasons.Conflict, MergeQuestions.Conflict, asked.ToArray());
+
+        asked.Add(MergeQuestions.Conflict);
 
         if (counted.Any(v => v.Verdict == MergeVerdicts.Ambiguous))
-            return Hold("more than one branch on origin is named for it - delete the ones that are not its branch", MergeReasons.Ambiguous);
+            return Hold("more than one branch on origin is named for it - delete the ones that are not its branch", MergeReasons.Ambiguous, MergeQuestions.OneBranch);
 
         if (counted.All(v => v.Verdict == MergeVerdicts.None))
-            return Hold(ReviewWork.NoBranchOnOrigin(counted, recordedBranch, issueKey), MergeReasons.NoBranch);
+            return Hold(ReviewWork.NoBranchOnOrigin(counted, recordedBranch, issueKey), MergeReasons.NoBranch, MergeQuestions.OneBranch);
+
+        asked.Add(MergeQuestions.OneBranch);
 
         var clean = counted.Where(v => v.Verdict == MergeVerdicts.Clean).ToList();
         var trunk = clean[0].Trunk;
 
         Judgement MergeOr(string sentence)
         {
+            // Only the passing paths and the "requires no checks" paths come here:
+            // by now the build has finished, and what is left is whether it passed.
+            asked.Add(MergeQuestions.BuildFinished);
+            asked.Add(MergeQuestions.BuildPassed);
+
             if (clean.FirstOrDefault(m => m.PlaybookFilePath is not null) is { PlaybookFilePath: { } path })
-                return Hold($"its pull request changes {path} - a person merges it on the forge after reading it", MergeReasons.PlaybookFile);
+                return Hold($"its pull request changes {path} - a person merges it on the forge after reading it", MergeReasons.PlaybookFile, MergeQuestions.ProtectedFile);
 
             if (clean.FirstOrDefault(m => m.DependencyFilePath is not null) is { DependencyFilePath: { } dependencyPath })
             {
                 var why = $"its pull request changes {dependencyPath} - a person merges it on the forge after reading it";
-                return Hold(fleetLacks is null ? why : $"{why} - {fleetLacks}", MergeReasons.DependencyFile);
+                return Hold(fleetLacks is null ? why : $"{why} - {fleetLacks}", MergeReasons.DependencyFile, MergeQuestions.ProtectedFile);
             }
 
-            return new Judgement(WorkKinds.Merge, sentence, MergeReasons.Ready);
+            asked.Add(MergeQuestions.ProtectedFile);
+
+            return new Judgement(WorkKinds.Merge, sentence, MergeReasons.Ready, "", asked.ToArray());
         }
 
         // The builds that are about the branch as the merge check read it. A
@@ -128,7 +152,7 @@ public static class MergeWork
             }
 
             if (uncovered is not null)
-                return new Judgement(WorkKinds.Pushback, $"its build on {Short(uncovered.Sha)} failed - back to {reviewColumn ?? "review"} to fix it", MergeReasons.BuildFailed);
+                return new Judgement(WorkKinds.Pushback, $"its build on {Short(uncovered.Sha)} failed - back to {reviewColumn ?? "review"} to fix it", MergeReasons.BuildFailed, MergeQuestions.BuildFailed, asked.ToArray());
 
             // The trunk passes again and the branch is behind it: bringing it current
             // is the only fix, so the project's own update setting does not apply.
@@ -136,15 +160,17 @@ public static class MergeWork
             {
                 var ended = endedCovered[0];
                 var endedTrunk = clean.First(m => m.Canonical == ended.Canonical).Trunk;
-                return new Judgement(WorkKinds.Update, $"bringing its branch current from {endedTrunk} - its build on {Short(ended.Sha)} failed as {endedTrunk} did", MergeReasons.TrunkPassed);
+                return new Judgement(WorkKinds.Update, $"bringing its branch current from {endedTrunk} - its build on {Short(ended.Sha)} failed as {endedTrunk} did", MergeReasons.TrunkPassed, MergeQuestions.BuildFailed, asked.ToArray());
             }
 
             var first = failedBuilds[0];
             var firstTrunk = clean.First(m => m.Canonical == first.Canonical).Trunk;
             var heldBy = OutageOn(first.Canonical, firstTrunk)!;
             var checks = string.Join(", ", EfHatchBuildCheck.ReadFailing(first.Failing).Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal));
-            return Hold($"its build on {Short(first.Sha)} fails as {firstTrunk} does ({checks}) - waiting for {heldBy.FixIssueKey} to fix the trunk", MergeReasons.TrunkBuild);
+            return Hold($"its build on {Short(first.Sha)} fails as {firstTrunk} does ({checks}) - waiting for {heldBy.FixIssueKey} to fix the trunk", MergeReasons.TrunkBuild, MergeQuestions.BuildFailed);
         }
+
+        asked.Add(MergeQuestions.BuildFailed);
 
         var tip = clean[0];
 
@@ -152,10 +178,12 @@ public static class MergeWork
         {
             var aboutTip = builds.FirstOrDefault(b => b.Canonical == tip.Canonical && b.Sha == tip.BranchSha);
             if (aboutTip is not null && now - aboutTip.ShaSince >= ForgeCatchUpWindow)
-                return Hold($"its pull request has not caught up with its branch in {ForgeCatchUpWindow.TotalMinutes:N0} minutes - it names {Short(mergeStateSha)}, its branch is at {Short(tip.BranchSha)}", MergeReasons.ForgeStalled);
+                return Hold($"its pull request has not caught up with its branch in {ForgeCatchUpWindow.TotalMinutes:N0} minutes - it names {Short(mergeStateSha)}, its branch is at {Short(tip.BranchSha)}", MergeReasons.ForgeStalled, MergeQuestions.ForgeCaughtUp);
 
-            return Pending($"waiting for the forge to catch up with its branch - its pull request names {Short(mergeStateSha)}, its branch is at {Short(tip.BranchSha)}", MergeReasons.ForgeCatchingUp);
+            return Pending($"waiting for the forge to catch up with its branch - its pull request names {Short(mergeStateSha)}, its branch is at {Short(tip.BranchSha)}", MergeReasons.ForgeCatchingUp, MergeQuestions.ForgeCaughtUp);
         }
+
+        asked.Add(MergeQuestions.ForgeCaughtUp);
 
         // Off, a branch behind the trunk is judged as it stands: its clean merge
         // check says it merges without a conflict, and its own build is the one
@@ -165,25 +193,29 @@ public static class MergeWork
         {
             var behind = clean.First(m => m.HoldsTrunk != true);
             if (OutageOn(behind.Canonical, behind.Trunk) is { } outage)
-                return Hold($"{behind.Trunk} is failing and {outage.FixIssueKey} is fixing it - its branch is brought current once {behind.Trunk} passes", MergeReasons.TrunkFailing);
+                return Hold($"{behind.Trunk} is failing and {outage.FixIssueKey} is fixing it - its branch is brought current once {behind.Trunk} passes", MergeReasons.TrunkFailing, MergeQuestions.HoldsTrunk);
 
-            return new Judgement(WorkKinds.Update, $"bringing its branch current from {trunk}", MergeReasons.BehindTrunk);
+            return new Judgement(WorkKinds.Update, $"bringing its branch current from {trunk}", MergeReasons.BehindTrunk, MergeQuestions.HoldsTrunk, asked.ToArray());
         }
+
+        // The judge does not ask this where the project turns the update off.
+        if (updateBeforeMerge)
+            asked.Add(MergeQuestions.HoldsTrunk);
 
         var stands = holds ? $"its branch holds {trunk}" : $"its branch merges cleanly with {trunk}";
 
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Pending) is { } running)
-            return Pending($"its build on {Short(running.Sha)} is still running", MergeReasons.BuildRunning);
+            return Pending($"its build on {Short(running.Sha)} is still running", MergeReasons.BuildRunning, MergeQuestions.BuildFinished);
 
         if (builtAt.Except(about).FirstOrDefault() is { } stale)
         {
             // The sha the merge check read is the one nobody has read a build on.
             var read = clean.First(m => m.Canonical == stale.Canonical).BranchSha;
-            return Pending($"no runner has read its build on {Short(read)} yet", MergeReasons.BuildUnread);
+            return Pending($"no runner has read its build on {Short(read)} yet", MergeReasons.BuildUnread, MergeQuestions.BuildFinished);
         }
 
         if (builtAt.Count == 0)
-            return Pending($"{stands} - no checks have run on it yet", MergeReasons.NoChecksYet);
+            return Pending($"{stands} - no checks have run on it yet", MergeReasons.NoChecksYet, MergeQuestions.BuildFinished);
 
         if (about.All(b => b.Verdict == BuildVerdicts.Passed))
             return MergeOr($"{stands} and its build passes");
@@ -191,7 +223,7 @@ public static class MergeWork
         DateTimeOffset Since(EfHatchBuildCheck b) => BuildSince(b, pullRequestHeadSince, mergeStateSha);
 
         if (!about.All(b => now - Since(b) >= SettleWindow))
-            return Pending($"{stands} and no checks ran on it", MergeReasons.NoChecksRan);
+            return Pending($"{stands} and no checks ran on it", MergeReasons.NoChecksRan, MergeQuestions.BuildFinished);
 
         if (!checksRequired)
             return MergeOr($"{stands}; this project requires no checks");
@@ -204,9 +236,9 @@ public static class MergeWork
             return MergeOr($"{stands}, no checks ran on it, and nothing is required of it");
 
         if (judgedSha && mergeState == MergeStates.Blocked)
-            return Hold($"{stands} and no checks ran on it - its pull request is blocked by the repository's rules", MergeReasons.ChecksMissing);
+            return Hold($"{stands} and no checks ran on it - its pull request is blocked by the repository's rules", MergeReasons.ChecksMissing, MergeQuestions.BuildFinished);
 
-        return Hold($"{stands} and no checks ran on it", MergeReasons.ChecksMissing);
+        return Hold($"{stands} and no checks ran on it", MergeReasons.ChecksMissing, MergeQuestions.BuildFinished);
     }
 
     /// <summary>When a build check's wait is counted from: the pull request's head, if that is later and is the sha the build is about.</summary>
@@ -242,10 +274,6 @@ public static class MergeWork
 
         return earliest;
     }
-
-    private static Judgement Hold(string why, string reason) => new(WorkKinds.Hold, why, reason);
-
-    private static Judgement Pending(string why, string reason) => new(WorkKinds.Pending, why, reason);
 
     private static string Short(string? sha) => sha is null ? "" : sha.Length > 7 ? sha[..7] : sha;
 }
@@ -291,4 +319,31 @@ public static class MergeReasons
     public const string BuildRunning = "build-running";
     public const string NoChecksYet = "no-checks-yet";
     public const string NoChecksRan = "no-checks-ran";
+}
+
+/// <summary>
+/// The questions <see cref="MergeWork.Judge"/> asks of a row in the merge
+/// column, each named once. A judgement says which one decided it and which it
+/// passed on the way. The set is closed; <see cref="Order"/> is the order a
+/// reader lays them out in, which the judge's own walk keeps except where the
+/// update setting skips <see cref="HoldsTrunk"/>.
+/// </summary>
+public static class MergeQuestions
+{
+    public const string PrOpen = "pr-open";
+    public const string Checked = "checked";
+    public const string Conflict = "conflict";
+    public const string OneBranch = "one-branch";
+    public const string BuildFailed = "build-failed";
+    public const string ForgeCaughtUp = "forge-caught-up";
+    public const string HoldsTrunk = "holds-trunk";
+    public const string BuildFinished = "build-finished";
+    public const string BuildPassed = "build-passed";
+    public const string ProtectedFile = "protected-file";
+
+    public static readonly string[] Order =
+    [
+        PrOpen, Checked, Conflict, OneBranch, BuildFailed, ForgeCaughtUp,
+        HoldsTrunk, BuildFinished, BuildPassed, ProtectedFile,
+    ];
 }

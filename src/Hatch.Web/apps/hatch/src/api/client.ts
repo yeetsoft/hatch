@@ -135,6 +135,7 @@ import type {
   QuestionOverturn,
   QuestionPromote,
   QueueEntry,
+  TrainsRead,
   Revision,
   Runner,
   RunnerDownloads,
@@ -860,6 +861,9 @@ export const getQueue = (asRunner: string | null = null, takers = false, descrip
   if (!descriptions) params.set('descriptions', 'false');
   return fetchJson<QueueEntry[]>(`/api/work/queue?${params.toString()}`);
 };
+
+/** Every project's merge train, as the board reads it - `GET /api/trains`. */
+export const getTrains = () => fetchJson<TrainsRead>('/api/trains');
 
 // ---- Comments and events ----
 

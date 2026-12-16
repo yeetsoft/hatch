@@ -39,6 +39,16 @@ export function withoutOpenQueue(state: unknown): Record<string, unknown> {
   return rest;
 }
 
+/** The same flag for the merge trains dialog: set by a page other than the board that sends the person to the
+    board to have it open, and cleared by the board on arrival. Read with `=== true`. */
+export const OPEN_TRAINS = 'hatchOpenTrains';
+
+/** `state` with the OPEN_TRAINS flag removed and everything else kept. */
+export function withoutOpenTrains(state: unknown): Record<string, unknown> {
+  const { [OPEN_TRAINS]: _opened, ...rest } = (state ?? {}) as Record<string, unknown>;
+  return rest;
+}
+
 /** The `scope` value split on `,`, trimmed, empties and duplicates dropped, in
     the order written. No project list is consulted: an unknown key stays. */
 export function rawScope(params: URLSearchParams): string[] {
