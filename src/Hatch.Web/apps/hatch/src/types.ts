@@ -1067,6 +1067,8 @@ export interface Issue {
   contribution?: ContributionRecord | null;
   /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
   trunkFix?: TrunkFix[] | null;
+  /** Only the trunk-build bug route sets it: `filed` for a bug it filed, `elected` for an issue in flight that carries the fix. */
+  trunkFixWhy?: 'filed' | 'elected' | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
   filedKeys?: string[];
   /** The todos tied to this issue in the lists the caller is in. Only the single issue read carries them. See IssueDto.Todos. */
