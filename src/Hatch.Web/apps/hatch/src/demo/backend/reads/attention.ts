@@ -8,6 +8,7 @@ import { inBoardOrder } from '../cards';
 import { get, json, noContent, type Route } from '../router';
 import type { DemoState } from '../state';
 import { reviewColumns } from './columns';
+import { trainsOf } from './trains';
 
 /** Whether a reading is fresh: received within five minutes of now. */
 const FRESH_MS = 5 * 60_000;
@@ -53,6 +54,9 @@ function attentionOf(state: DemoState): Attention {
     trunkBuilds: [],
     reviewsHeldBack: 0,
     exhaustedRunners,
+    standingTrains: trainsOf(state)
+      .trains.filter((train) => train.lamp === 'standing')
+      .map((train) => train.project),
   };
 }
 

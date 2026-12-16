@@ -38,6 +38,7 @@ export function QueueModal({
   onRefresh,
   cards,
   onTake,
+  onOpenTrains,
   now = new Date(),
 }: {
   open: boolean;
@@ -54,6 +55,9 @@ export function QueueModal({
   onRefresh: () => Promise<void>;
   cards: readonly IssueCard[];
   onTake: (card: IssueCard) => void;
+  /** Opens the merge trains dialog. The queue keeps its own short lines about trains and says where the whole of
+      them is: a link beside Refresh that closes this dialog first, since the two are not drawn together. */
+  onOpenTrains?: () => void;
   now?: Date;
 }) {
   const showMarker = anyAboveNormal(queue);
@@ -77,9 +81,23 @@ export function QueueModal({
           <Text tone="muted" className="hatch-queue-reading-note">
             {runner === null ? "Reading nobody's queue - the board-wide pass." : `Reading ${runner}'s own queue.`}
           </Text>
-          <Button variant="secondary" disabled={status === 'loading'} onClick={onRefresh}>
-            {status === 'loading' ? 'Reading…' : 'Refresh'}
-          </Button>
+          <div className="hatch-queue-foot-actions">
+            <Button variant="secondary" disabled={status === 'loading'} onClick={onRefresh}>
+              {status === 'loading' ? 'Reading…' : 'Refresh'}
+            </Button>
+            {onOpenTrains && (
+              <button
+                type="button"
+                className="hatch-queue-trains-link"
+                onClick={() => {
+                  onClose();
+                  onOpenTrains();
+                }}
+              >
+                Open the merge trains
+              </button>
+            )}
+          </div>
         </div>
       }
     >

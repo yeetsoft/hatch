@@ -57,7 +57,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
-import { OPEN_QUEUE, OPEN_TRAINS, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
+import { OPEN_QUEUE, OPEN_TRAINS, OPEN_TRAINS_AT, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
 import type { FlowBoard } from '../lib/flowViz';
@@ -756,7 +756,7 @@ function BoardContent() {
       : null,
   );
 
-  /* The console's `>queue` and `>trains` from another page land here with OPEN_QUEUE or OPEN_TRAINS in the
+  /* The console's `>queue` and `>trains` from another page land here with OPEN_QUEUE, OPEN_TRAINS or OPEN_TRAINS_AT (a project's key, for its line) in the
      location's state. Open the dialog once the board - and so its control - is drawn, then take the flag
      off the entry in the one navigation, so a reload (the browser keeps history.state across one), Back
      and a shared link do not open it again. */
@@ -764,10 +764,11 @@ function BoardContent() {
   useEffect(() => {
     const state = location.state as Record<string, unknown> | null;
     const wantsQueue = state?.[OPEN_QUEUE] === true;
-    const wantsTrains = state?.[OPEN_TRAINS] === true;
+    const trainsAt = typeof state?.[OPEN_TRAINS_AT] === 'string' ? (state[OPEN_TRAINS_AT] as string) : undefined;
+    const wantsTrains = state?.[OPEN_TRAINS] === true || trainsAt !== undefined;
     if (!boardDrawn || (!wantsQueue && !wantsTrains)) return;
     if (wantsQueue) queue.current?.open();
-    if (wantsTrains) trains.current?.open();
+    if (wantsTrains) trains.current?.open(trainsAt);
     navigate(location, { replace: true, state: withoutOpenTrains(withoutOpenQueue(location.state)) });
     // Keyed on the entry (`location.key`), so it runs once per entry that carries the flag.
   }, [boardDrawn, location.key]);
@@ -847,7 +848,14 @@ function BoardContent() {
      renders in place, and a dialog inside a hidden section would never show.
      The handle is the same one either way, so `>queue` finds it. */
   const queueControl = (
-    <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} bare={isPhone} />
+    <QueueControl
+      cards={board.issues}
+      runners={runners}
+      onTake={onTake}
+      handle={queue}
+      bare={isPhone}
+      onOpenTrains={() => trains.current?.open()}
+    />
   );
   /* The same for the merge trains: the dialog is drawn outside the Filters section on a phone. */
   const trainsControl = <TrainsControl projects={projectsByKey} handle={trains} bare={isPhone} />;

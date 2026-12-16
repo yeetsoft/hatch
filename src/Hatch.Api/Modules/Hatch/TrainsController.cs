@@ -30,11 +30,6 @@ public class TrainsController(
     [HttpGet]
     public async Task<ActionResult<TrainsDto>> Get(CancellationToken ct)
     {
-        if (share is null) return (await BuildAsync(0, ct)).Answer;
-
-        return await share.GetAsync(db.ScopeKey, token => BuildAsync((int)share.Life.TotalSeconds, token), ct);
+        return await TrainsRead.AnswerAsync(db, _dispatch, runners, keys, time, share, ct);
     }
-
-    private Task<TrainShare.Built> BuildAsync(int shareSeconds, CancellationToken ct) =>
-        TrainsRead.BuildAsync(db, _dispatch, runners, keys, time, shareSeconds, ct);
 }

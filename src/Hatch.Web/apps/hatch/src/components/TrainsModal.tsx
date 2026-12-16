@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Modal, ProjectMark, Text } from '@hatch/ui';
 import { projectLogoUrl } from '../lib/projectLogo';
 import {
   actClause,
+  arriveAtLine,
   arrivalWords,
   buildWord,
   failedLine,
@@ -44,6 +45,7 @@ export function TrainsModal({
   everySeconds,
   onRetry,
   projects,
+  at,
   now,
 }: {
   open: boolean;
@@ -58,6 +60,9 @@ export function TrainsModal({
   onRetry: () => void;
   /** Each project by key, for its name and colour; a project it lacks is drawn by its key. */
   projects: ReadonlyMap<string, Project>;
+  /** The project whose line to bring into view and focus when the dialog opens: the attention panel's row for a
+      stalled train. Done once for each opening, when the first read is drawn, and never by the re-reads. */
+  at?: string | null;
   /** The moment the ticking line starts from; left off, the clock's. For a test. */
   now?: number;
 }) {
@@ -66,6 +71,21 @@ export function TrainsModal({
   const trains = read?.trains ?? [];
   const shown = lines(trains);
   const rest = folded(trains);
+
+  /* The dialog opened at one line. A parent's effect runs after its child's, so this follows `Modal`'s own step
+     of focusing the panel, and the line keeps the focus. The read may arrive after the dialog does, so it waits
+     for one, and then does it once: the re-reads every few seconds must not scroll the person back. */
+  const lineList = useRef<HTMLDivElement>(null);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      arrived.current = false;
+      return;
+    }
+    if (!at || read === null || arrived.current) return;
+    arrived.current = true;
+    arriveAtLine(lineList.current, at);
+  }, [open, at, read]);
 
   return (
     <Modal
@@ -127,7 +147,7 @@ export function TrainsModal({
         {read !== null && (
           <>
             {shown.length > 0 && (
-              <div className="hatch-trains-lines">
+              <div className="hatch-trains-lines" ref={lineList}>
                 {shown.map((train) => (
                   <TrainLine key={train.project} train={train} project={projects.get(train.project)} asOf={asOf} onClose={onClose} />
                 ))}
@@ -203,7 +223,12 @@ function TrainLine({
   const several = train.trunks.length > 1;
 
   return (
-    <section className="hatch-trains-line" style={style} aria-label={`${project?.name ?? train.project} merge train`}>
+    <section
+      className="hatch-trains-line"
+      style={style}
+      tabIndex={-1}
+      data-train={train.project}
+      aria-label={`${project?.name ?? train.project} merge train`}>
       <header className="hatch-trains-line-head">
         <Mark train={train} project={project} />
         <span className="hatch-trains-line-name">{project?.name ?? train.project}</span>

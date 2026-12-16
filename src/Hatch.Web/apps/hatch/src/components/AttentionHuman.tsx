@@ -32,7 +32,8 @@ import {
 } from '../lib/attention';
 import { lastSuccessWords } from '../lib/backup';
 import { BOARD } from '../lib/nav';
-import { scopedPath } from '../lib/scope';
+import { OPEN_TRAINS_AT, scopedPath } from '../lib/scope';
+import { useScope } from '../lib/useScope';
 import { playbookFileWords } from '../lib/mergeCheck';
 import { pullRequestWords } from '../lib/pullRequest';
 import { AttentionSection } from './AttentionFold';
@@ -223,6 +224,8 @@ export function AttentionHuman({
   const heldAtProjectLine = attention?.heldAtProjectLine ?? [];
   const runnerCapacity = attention?.runnerCapacity ?? [];
   const trainStalled = attention?.trainStalled ?? [];
+  /* A stalled train's row opens the merge trains dialog on the board, in the scope the person already has. */
+  const scope = useScope();
   const unelectedDrivers = attention?.unelectedDrivers ?? [];
   const stalled = attention?.stalled ?? [];
   const stallResumeSeconds = attention?.stallResumeSeconds ?? 0;
@@ -310,7 +313,11 @@ export function AttentionHuman({
               const reason = trainStalledReasonWords(t);
               return (
                 <li key={t.projectKey}>
-                  <Link className="hatch-attention-row" to={`/issues/${t.headKey}`}>
+                  <Link
+                    className="hatch-attention-row"
+                    to={scopedPath(BOARD, scope.keys)}
+                    state={{ [OPEN_TRAINS_AT]: t.projectKey }}
+                  >
                     <span className="hatch-attention-row-head">
                       <span className="hatch-attention-key">{t.headKey}</span>
                       <span className="hatch-attention-title">{t.projectName}</span>

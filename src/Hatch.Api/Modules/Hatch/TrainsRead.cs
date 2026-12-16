@@ -290,6 +290,20 @@ internal static class TrainsRead
     // ---- The read ----
 
     /// <summary>
+    /// The dialog's answer for this caller: the shared one for their scope where there is a <paramref name="share"/>,
+    /// and a build of its own where there is not. <c>GET /api/trains</c> and <c>GET /api/attention</c> both read it,
+    /// so the lamp function and the scope are the same for both.
+    /// </summary>
+    internal static async Task<TrainsDto> AnswerAsync(
+        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, TrainShare? share, CancellationToken ct)
+    {
+        if (share is null) return (await BuildAsync(db, dispatch, runners, keys, time, 0, ct)).Answer;
+
+        return await share.GetAsync(
+            db.ScopeKey, token => BuildAsync(db, dispatch, runners, keys, time, (int)share.Life.TotalSeconds, token), ct);
+    }
+
+    /// <summary>
     /// The answer, and the earliest instant it changes with nothing written: the least of
     /// <see cref="MergeWork.NextFlip"/> over every row's builds and the moment the driver would be heard from no longer.
     /// </summary>
