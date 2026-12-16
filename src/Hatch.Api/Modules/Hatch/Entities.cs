@@ -320,6 +320,16 @@ public class EfHatchProject
     public DateTimeOffset? TrainWatchedSince { get; set; }
 
     /// <summary>
+    /// When <see cref="TrainWatchedIssueId"/> was first seen acting, and never
+    /// given a fresh window: <see cref="TrainWatchedSince"/> is reset to the
+    /// moment of every pass-over, so it cannot say how long the head has been
+    /// ready. Set with a new head, left alone while no runner can drive it,
+    /// null exactly when <see cref="TrainWatchedIssueId"/> is. Written only by
+    /// <see cref="TrainWatch"/>.
+    /// </summary>
+    public DateTimeOffset? TrainReadySince { get; set; }
+
+    /// <summary>
     /// Whether a passing check on this project's pull request counts as the
     /// approval that lets it merge. Off by default. The close arm of
     /// <see cref="Dispatch.HopKind"/> reads it.

@@ -2745,6 +2745,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("TrainOffElectionSince")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("TrainReadySince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("TrainStalledDriver")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
