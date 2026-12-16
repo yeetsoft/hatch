@@ -1,0 +1,335 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Hatch.Api.Tests.Hatch;
+using Hatch.Contracts;
+using Microsoft.Playwright;
+using Xunit.Abstractions;
+
+namespace Hatch.Api.Tests.E2e;
+
+/// <summary>
+/// HA-3306: at the phone profile (<c>iPhone 14 Pro</c>, headless WebKit) the
+/// board's controls are one line, the search box and <b>Filters</b>, and
+/// everything else is one press away. On a board with two projects, and one
+/// runner of the caller's own that is running (so the button reads Pause):
+/// closed, every control above the first column sits on one of two lines - the
+/// bar's, and the search box's - and Pause is not drawn; pressed, Pause, the
+/// work queue and the view switch are, each with its name in words; pressed
+/// again, it closes. <c>&gt;queue</c> opens the queue's dialog with the section
+/// still closed. Skipped where WebKit is not installed or is frozen, the same
+/// as <see cref="BoardRendersPhoneTests"/>.
+/// </summary>
+[Collection(Jobs.QuartzSchedulerCollection.Name)]
+public class BoardOneLinePhoneTests(ITestOutputHelper output)
+{
+    private const int CaseBudgetSeconds = 90;
+
+    /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    private const string Toggle = "button.hatch-board-filters-toggle";
+    private const string Section = ".hatch-board-filters-more";
+    private const string Pause = "button[aria-label=\"Pause\"]";
+    private const string Queue = "button.hatch-queue-control";
+    private const string ViewSwitch = "button.hatch-board-view-toggle";
+    private const string QueueDialog = "[role=\"dialog\"]:has-text(\"The work queue\")";
+
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Every control drawn above the first column, grouped into lines by where
+    /// their middles sit. Run in the page: a control inside a <c>hidden</c>
+    /// section has no box, and one under <c>visibility: hidden</c> or a closed
+    /// menu is not visible, so neither is counted - which is the point.
+    /// <para>
+    /// The scope strip is left out. It is a line of its own under the top bar
+    /// until HA-3305 takes the projects into the bar, and it is not the board's
+    /// to fold; this case is about the board's own line. Once HA-3305 lands the
+    /// strip is gone and nothing here changes.
+    /// </para>
+    /// </summary>
+    private const string MeasureLinesScript = """
+        () => {
+          const limit = document.querySelector('.hatch-column').getBoundingClientRect().top;
+          const name = (e) => (e.getAttribute('aria-label') || e.textContent || e.placeholder || e.tagName).trim().slice(0, 30);
+          const controls = [...document.querySelectorAll('button, a[href], input, select, summary, [role="button"]')]
+            .map((e) => ({ e, r: e.getBoundingClientRect() }))
+            .filter(({ e, r }) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && !e.closest('.hatch-scope-strip')
+              && r.width > 0 && r.height > 0 && r.bottom <= limit + 1)
+            .map(({ e, r }) => ({ name: name(e), mid: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom }))
+            .sort((a, b) => a.mid - b.mid);
+          const lines = [];
+          for (const c of controls) {
+            const line = lines.find((l) => Math.abs(l.mid - c.mid) <= 8);
+            if (line) line.controls.push(c);
+            else lines.push({ mid: c.mid, controls: [c] });
+          }
+          return { innerWidth: window.innerWidth, scrollWidth: document.scrollingElement.scrollWidth, lines };
+        }
+        """;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheBoardsControls_AreOneLineOnAPhone_AndTheRestIsBehindFilters()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("BoardOneLinePhone");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14Pro);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            using (var http = new HttpClient { BaseAddress = new Uri(baseUrl) })
+            {
+                await deadline.BoundAsync("filing the first project", () => FileProjectAsync(http, "ONE", "Alpha"));
+                await deadline.BoundAsync("filing the second project", () => FileProjectAsync(http, "TWO", "Beta"));
+            }
+
+            await harness.OpenAsync(deadline, baseUrl, "/", StubARunningRunner);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForFirstColumnAsync(deadline);
+            var page = harness.Page!;
+
+            // Closed: the toggle says so, and only the bar's line and the search box's are drawn.
+            await harness.WaitForVisibleAsync(deadline, Toggle);
+            Assert.Equal("false", await page.Locator(Toggle).GetAttributeAsync("aria-expanded"));
+            Assert.True(await page.Locator(Section).GetAttributeAsync("hidden") is not null, "the section is not hidden while closed");
+
+            var closed = await MeasureLinesAsync(harness, deadline);
+            output.WriteLine($"closed: {closed}");
+            output.WriteLine("closed: " + await harness.ScreenshotAsync(deadline, "one-line-closed"));
+            Assert.True(closed.GetProperty("scrollWidth").GetInt32() <= closed.GetProperty("innerWidth").GetInt32(), $"the board scrolls sideways: {closed}");
+
+            var lines = closed.GetProperty("lines").EnumerateArray().ToList();
+            Assert.True(lines.Count <= 2, $"the controls above the board sit on {lines.Count} lines, not two: {closed}");
+
+            var searchLine = lines[^1];
+            var onSearchLine = searchLine.GetProperty("controls").EnumerateArray().Select(c => c.GetProperty("name").GetString()).ToList();
+            Assert.Equal(["Search the board", "Filters"], onSearchLine);
+            var controls = searchLine.GetProperty("controls").EnumerateArray().ToList();
+            Assert.True(
+                controls[1].GetProperty("right").GetDouble() > controls[0].GetProperty("right").GetDouble(),
+                $"Filters is not at the right end of the line: {closed}");
+
+            Assert.False(await harness.IsVisibleAsync(deadline, Pause), "Pause is drawn while the section is closed");
+            Assert.False(await harness.IsVisibleAsync(deadline, Queue), "the work queue's button is drawn while the section is closed");
+            Assert.False(await harness.IsVisibleAsync(deadline, ViewSwitch), "the view switch is drawn while the section is closed");
+            Assert.Equal(0, await page.Locator(".hatch-go-to-work-note:visible").CountAsync());
+
+            // The queue opens with the section closed.
+            await deadline.BoundAsync("opening the console", () => page.Keyboard.PressAsync("/"));
+            await harness.WaitForVisibleAsync(deadline, ".hatch-omni-input");
+            await deadline.BoundAsync("typing >queue", () => page.Locator(".hatch-omni-input").FillAsync(">queue"));
+            await deadline.BoundAsync("running >queue", () => page.Keyboard.PressAsync("Enter"));
+            await harness.WaitForVisibleAsync(deadline, QueueDialog);
+            Assert.Equal("false", await page.Locator(Toggle).GetAttributeAsync("aria-expanded"));
+            output.WriteLine("queue with the section closed: " + await harness.ScreenshotAsync(deadline, "one-line-queue"));
+            await deadline.BoundAsync("closing the queue", () => page.Keyboard.PressAsync("Escape"));
+            await harness.WaitForHiddenAsync(deadline, QueueDialog);
+
+            // Pressed: the section opens with Pause, the queue and the view switch, the queue named in words.
+            await harness.ClickAsync(deadline, Toggle);
+            await harness.WaitForVisibleAsync(deadline, Pause);
+            Assert.Equal("true", await page.Locator(Toggle).GetAttributeAsync("aria-expanded"));
+            Assert.True(await harness.IsVisibleAsync(deadline, Queue), "the work queue's button is not drawn once Filters is pressed");
+            Assert.True(await harness.IsVisibleAsync(deadline, ViewSwitch), "the view switch is not drawn once Filters is pressed");
+            Assert.Equal("Work queue", (await page.Locator($"{Queue} .hatch-control-name").InnerTextAsync()).Trim());
+            Assert.Equal("Health strip", (await page.Locator("button.hatch-health-toggle .hatch-control-name").InnerTextAsync()).Trim());
+
+            var open = await MeasureLinesAsync(harness, deadline);
+            output.WriteLine($"open: {open}");
+            output.WriteLine("open: " + await harness.ScreenshotAsync(deadline, "one-line-open"));
+            Assert.True(open.GetProperty("scrollWidth").GetInt32() <= open.GetProperty("innerWidth").GetInt32(), $"the board scrolls sideways with Filters open: {open}");
+
+            // Pressed again: closed.
+            await harness.ClickAsync(deadline, Toggle);
+            await harness.WaitForHiddenAsync(deadline, Pause);
+            Assert.Equal("false", await page.Locator(Toggle).GetAttributeAsync("aria-expanded"));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// The installed app: its shell is pinned to the screen, the top bar stays put and the
+    /// columns scroll under it in a box of their own. With Filters open that box shares the
+    /// screen with the section, so the last card must still scroll into view.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task OnThePinnedBoard_EveryCardScrollsIntoView_WithFiltersOpenOrClosed()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("BoardOneLinePhonePinned");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14Pro);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            using (var http = new HttpClient { BaseAddress = new Uri(baseUrl) })
+            {
+                await deadline.BoundAsync("filing a project", () => FileProjectAsync(http, "ONE", "Alpha"));
+                var project = await http.GetFromJsonAsync<List<ProjectDto>>("/api/projects", Web);
+                for (var i = 1; i <= 14; i++)
+                {
+                    using var response = await http.PostAsJsonAsync(
+                        "/api/issues", new IssueCreateRequest(project!.Single().Id, "task", $"Card number {i}", null, null, null, null), Web);
+                    Assert.True(response.IsSuccessStatusCode, $"POST /api/issues answered {(int)response.StatusCode}");
+                }
+            }
+
+            // Standalone is what pins the board (lib/viewport.ts, `pinnedBoard`): the driver is not installed, so say it is.
+            await harness.OpenAsync(deadline, baseUrl, "/", async context =>
+            {
+                await context.AddInitScriptAsync(
+                    """
+                    const real = window.matchMedia.bind(window);
+                    window.matchMedia = (q) => q.includes('display-mode: standalone')
+                      ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }
+                      : real(q);
+                    """);
+                await StubARunningRunner(context);
+            });
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForFirstColumnAsync(deadline);
+            var page = harness.Page!;
+            await harness.WaitForVisibleAsync(deadline, ".hatch-card");
+            Assert.Equal(1, await page.Locator(".hatch-board-page--pinned").CountAsync());
+
+            var closed = await MeasurePinnedAsync(harness, deadline);
+            output.WriteLine($"pinned, closed: {closed}");
+            output.WriteLine("pinned, closed: " + await harness.ScreenshotAsync(deadline, "pinned-closed"));
+            AssertReachable(closed, "closed");
+
+            await harness.ClickAsync(deadline, Toggle);
+            await harness.WaitForVisibleAsync(deadline, Pause);
+            var open = await MeasurePinnedAsync(harness, deadline);
+            output.WriteLine($"pinned, open: {open}");
+            output.WriteLine("pinned, open: " + await harness.ScreenshotAsync(deadline, "pinned-open"));
+            AssertReachable(open, "open");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// The header stayed put (the page itself does not scroll), the column box has room, and
+    /// once it is scrolled to its end the last card is wholly inside the screen.
+    /// </summary>
+    private static void AssertReachable(JsonElement read, string state)
+    {
+        Assert.True(read.GetProperty("pageScroll").GetInt32() == 0, $"the page scrolled with Filters {state}: {read}");
+        Assert.True(read.GetProperty("barTop").GetDouble() == 0, $"the top bar moved with Filters {state}: {read}");
+        Assert.True(read.GetProperty("boxHeight").GetDouble() >= 150, $"the column box is squeezed to {read.GetProperty("boxHeight")}px with Filters {state}: {read}");
+        Assert.True(read.GetProperty("canScroll").GetBoolean(), $"the column box does not scroll with Filters {state}: {read}");
+        Assert.True(read.GetProperty("lastBottom").GetDouble() <= read.GetProperty("innerHeight").GetDouble() + 0.5, $"the last card ends below the screen with Filters {state}: {read}");
+        Assert.True(read.GetProperty("lastTop").GetDouble() >= read.GetProperty("boxTop").GetDouble() - 0.5, $"the last card is above its box with Filters {state}: {read}");
+    }
+
+    private static async Task<JsonElement> MeasurePinnedAsync(E2eHarness harness, Deadline deadline) =>
+        await harness.EvaluateAsync<JsonElement>(deadline, "scrolling the pinned board to its last card",
+            """
+            () => {
+              const box = document.querySelector('.hatch-board--stacked');
+              box.scrollTop = box.scrollHeight;
+              const cards = [...box.querySelectorAll('.hatch-card')].filter((c) => c.checkVisibility());
+              const last = cards[cards.length - 1].getBoundingClientRect();
+              const bar = document.querySelector('header.hatch-topbar').getBoundingClientRect();
+              const b = box.getBoundingClientRect();
+              return {
+                innerHeight: window.innerHeight,
+                pageScroll: Math.round(document.scrollingElement.scrollTop),
+                barTop: bar.top,
+                boxTop: b.top,
+                boxHeight: b.height,
+                canScroll: box.scrollHeight > box.clientHeight,
+                scrolled: box.scrollTop,
+                cards: cards.length,
+                lastTop: last.top,
+                lastBottom: last.bottom,
+              };
+            }
+            """);
+
+    private static async Task<JsonElement> MeasureLinesAsync(E2eHarness harness, Deadline deadline) =>
+        await harness.EvaluateAsync<JsonElement>(deadline, "measuring the lines above the board", MeasureLinesScript);
+
+    private static async Task FileProjectAsync(HttpClient http, string key, string name)
+    {
+        using var response = await http.PostAsJsonAsync("/api/projects", new ProjectCreateRequest(key, name), Web);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"POST /api/projects answered {(int)response.StatusCode}: {text}");
+    }
+
+    /// <summary>One loop of the caller's own, running, so the button reads Pause and the status line has something to say.</summary>
+    private static Task StubARunningRunner(IBrowserContext context)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var runner = new RunnerDto(
+            Name: "e2e-loop",
+            Kind: "loop",
+            FirstSeenAt: now.AddHours(-2),
+            LastSeenAt: now,
+            ClaimKey: null,
+            Line: null,
+            LineAt: null,
+            State: RunnerStates.Running,
+            Under: null,
+            MaxRuns: null,
+            MaxSpend: null,
+            UntilAt: null,
+            GoneAfterSeconds: 300,
+            Repositories: [],
+            Clones: null,
+            Mine: null,
+            Standing: null,
+            Where: null,
+            Agent: null,
+            Drives: [],
+            Tags: [],
+            Projects: [],
+            For: null,
+            CanControl: true,
+            ApiKeyId: Guid.NewGuid(),
+            Sessions: [],
+            Yours: true);
+
+        return context.RouteAsync(new System.Text.RegularExpressions.Regex(@"/api/runners(\?.*)?$"), route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = JsonSerializer.Serialize(new[] { runner }, Web),
+        }));
+    }
+}

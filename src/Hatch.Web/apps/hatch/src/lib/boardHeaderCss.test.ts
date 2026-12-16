@@ -53,8 +53,26 @@ describe('the board header at phone width', () => {
     expect(search['min-width']).toBe('0');
   });
 
+  it('keeps the board line to one row that never wraps, with the toggle at its end', () => {
+    const line = declarationsWithin('max-width: 40rem', '.hatch-board-filters-line');
+    expect(line['display']).toBe('flex');
+    expect(line['flex-wrap']).toBe('nowrap');
+    expect(line['flex']).toBe('1 1 100%');
+    expect(declarationsWithin('max-width: 40rem', '.hatch-board-filters-toggle')['flex']).toBe('none');
+  });
+
+  it('draws the Filters section as wide as the page, hides it when closed, and never clips it', () => {
+    const more = declarationsWithin('max-width: 40rem', '.hatch-board-filters-more');
+    expect(more['display']).toBe('flex');
+    expect(more['flex']).toBe('1 1 100%');
+    expect(more['flex-wrap']).toBe('wrap');
+    expect(more['overflow']).toBeUndefined();
+    expect(declarationsWithin('max-width: 40rem', '.hatch-board-filters-more[hidden]')['display']).toBe('none');
+    expect(declarationsWithin('max-width: 40rem', '.hatch-board-filters-group')['flex']).toBe('1 1 100%');
+  });
+
   it('sizes Filters, the queue control, flow-viz, the health toggle and the view toggle to the same facet height', () => {
-    expect(declarationsWithin('max-width: 40rem', '.hatch-board-filters-more > summary')['height']).toBe('var(--facet-h)');
+    expect(declarationsWithin('max-width: 40rem', '.hatch-board-filters-toggle')['height']).toBe('var(--facet-h)');
     expect(declarationsWithin('max-width: 40rem', '.hatch-queue-control')['height']).toBe('var(--facet-h)');
     expect(declarationsWithin('max-width: 40rem', '.hatch-flow-viz-control')['height']).toBe('var(--facet-h)');
     expect(declarationsWithin('max-width: 40rem', '.hatch-health-toggle')['height']).toBe('var(--facet-h)');

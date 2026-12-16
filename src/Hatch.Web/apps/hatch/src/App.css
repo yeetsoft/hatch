@@ -532,14 +532,57 @@
     overflow-y: auto;
   }
 
-  /* The Filters <summary>, keyed off its <details> rather than off
-     .hatch-section-title, which IssuePeek's <h4> and other summaries share
-     (see .hatch-issue-section > summary, below). list-item, not inline-flex,
-     keeps the native triangle; line-height centres the label in the height. */
-  .hatch-board-filters-more > summary {
+  /* The phone's board line: the search box, the count while filtering, and
+     the Filters button at the right end - nothing else, and never wrapped. The
+     section under it is as wide as the page. display: flex on the section
+     beats the hidden attribute, hence the [hidden] rule. No overflow on the
+     section: the Filed by panel is anchored to it (below) and would be clipped. */
+  .hatch-board-filters-line {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  .hatch-board-filters-toggle {
+    flex: none;
     height: var(--facet-h);
-    line-height: var(--facet-h);
-    cursor: pointer;
+  }
+
+  .hatch-board-filters-more {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .hatch-board-filters-more[hidden] {
+    display: none;
+  }
+
+  .hatch-board-filters-group {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  /* The count rides the line beside the button, so it never shrinks or wraps. */
+  .hatch-board-filters-line .hatch-filter-count {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* The queue, flow view and health strip read as words here: a phone has no
+     hover to show their tooltips. */
+  .hatch-control-name {
+    margin-left: var(--sp-2);
+    font-size: var(--t-label);
+    white-space: nowrap;
   }
 
   .hatch-queue-control,
@@ -2193,7 +2236,7 @@ button.hatch-card-stories:focus-visible {
 }
 
 /* On the phone Filed by sits after Assignee, mid-row, and a panel anchored at
-   its trigger would run off the right edge. Anchored to the Filters block it
+   its trigger would run off the right edge. Anchored to the Filters section it
    starts at the left gutter and opens under the last row, as wide as the menu's
    own viewport cap allows. */
 .hatch-board-filters-more {
@@ -3392,7 +3435,7 @@ button.hatch-card-stories:focus-visible {
     display: none;
   }
 
-  /* Hide and show, inside Filters: the height its neighbours hold. */
+  /* Hide and show, inside the Filters section: the height its neighbours hold. */
   .hatch-health-toggle {
     height: var(--facet-h);
   }
@@ -4307,7 +4350,7 @@ button.hatch-card-stories:focus-visible {
 
 /* Go to Work: the button, then whatever it has to say - the reason it is
    disabled, or why a press failed. The note stays on one line on desktop,
-   where there is room; on a phone it is a line of its own under the bar. */
+   where there is room; on a phone it sits under the button in the Filters section. */
 .hatch-go-to-work {
   display: inline-flex;
   align-items: center;
@@ -4323,7 +4366,7 @@ button.hatch-card-stories:focus-visible {
 }
 
 /* The status line: one line of ellipsis beside the button; on a phone it sits
-   in the row under the bar, where it has the width to wrap. */
+   under the button in the Filters section, where it has the width to wrap. */
 .hatch-go-to-work-status {
   font-size: var(--t-small);
   white-space: nowrap;
