@@ -443,6 +443,31 @@ describe('NewIssueDialog', () => {
     expect(html).toContain('hatch-preapproval-pill-press');
   });
 
+  it('draws its pills one step larger, under a class that scopes the larger rules to the dialog', () => {
+    stubStorage();
+
+    const html = renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        statuses: STATUSES,
+        defaultProjectKey: '',
+        directory: directory(),
+        onClose: noop,
+        onCreated: noop,
+        scopeKeys: [],
+      }),
+    );
+
+    expect(html).toContain('class="hatch-form hatch-newissue-form"');
+    expect(html).toContain('hatch-type-pill-lg');
+    expect(html).toContain('hatch-priority-pill-lg');
+    expect(html).toContain('hatch-preapproval-pill-lg');
+    expect(html).toContain('hatch-project-mark--md');
+    expect(html).not.toContain('hatch-project-mark--sm');
+  });
+
   it('draws Type as a pressable pill with its band closed, in place of a select', () => {
     stubStorage();
 
@@ -488,7 +513,7 @@ describe('NewIssueDialog', () => {
     expect(html).not.toContain('hatch-preapproval-pill-press');
   });
 
-  it('draws the title-level pill reading Tidy, small, beside the title box', () => {
+  it('draws the title-level pill reading Tidy, at the ordinary size, beside the title box', () => {
     stubStorage();
 
     const html = renderToStaticMarkup(
@@ -506,7 +531,7 @@ describe('NewIssueDialog', () => {
     );
 
     expect(html).toContain('hatch-titlelevel-pill-press');
-    expect(html).toContain('hatch-titlelevel-pill-sm');
+    expect(html).not.toContain('hatch-titlelevel-pill-sm');
     expect(html).not.toContain('hatch-titlelevel-pill-lg');
     expect(html).toContain('Tidy');
   });
