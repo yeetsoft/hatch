@@ -501,8 +501,8 @@ is, where a limit is set. Takes nothing and writes nothing.
 Each column is one line, `<Name>: <count>`, with ` (terminal)` or ` (deferred)`
 after the name on a column that is one. Past the count it marks the cards that
 are not ordinary, and only the marks that have any: `(n emergency)`,
-`(n expedited)`, `(n low)`, `(n economy)` and `(n paused)` for priority, then `(n in expedited projects)`
-and `(n in paused projects)` for cards whose project carries that level, then
+`(n expedited)`, `(n low)`, `(n economy)` and `(n paused)` for priority, then `(n in expedited projects)`,
+`(n in low projects)` and `(n in paused projects)` for cards whose project carries that level, then
 `(n express)` and `(n pre-approved)` for a card that carries its approval in
 advance. A stock board has none of these, so its lines are a name and a number.
 The project counts come from the project list; a Hatch that cannot give it
@@ -524,7 +524,8 @@ Prints the top workable card of a column, `todo` by default. The column is
 found by its letters and digits alone, so `todo` reaches `To Do`. Cards whose
 ready date has not arrived are folded past, the way the board folds them.
 A card of a paused project is folded past too, as a paused card is, and a card
-of an expedited project ends with `  (project expedited)`.
+of an expedited project ends with `  (project expedited)`, and one of a low
+project ends with `  (project low)`.
 
 ### queue
 
@@ -571,8 +572,11 @@ A row's marker says where the pass puts it:
 - `!p` is a row in an expedited project, taken before other projects' rows
   at the same level, and `|p` is a row in a paused project, which nothing picks
   up whatever its own level. `|p` is shown ahead of `!!`, since the pass sets a
-  paused project aside before it looks at a row's level. The marker column
-  shows when any row has a level, or a project, off normal.
+  paused project aside before it looks at a row's level.
+- `-p` is a row in a low project, considered after every normal project's row.
+  It stands where `!p` does, after `|p`, `!!` and `||` and ahead of the
+  ticket's own level. The marker column shows when any row has a level, or a
+  project, off normal.
 - A runner bound to projects folds past an issue in any other project, in a
   sentence such as `AER-12 is in project AER - this runner is bound to FIL and
   HA`. Hops are folded too: a runner does not carry a ticket on in a project it
@@ -887,8 +891,8 @@ was written under "operator", the name Hatch gives a caller it cannot identify`
 (where the name is `operator`), `the name "NAME" in its history is both a person's
 and a key's`, `a person edited the description after a session rewrote it` or `its
 history does not join up` - and against a board that sends no reason it prints no
-line. A ticket in an expedited or paused project also gets a
-`priority:  project <KEY> expedited` or `paused` line after its own, and a
+line. A ticket in an expedited, low or paused project also gets a
+`priority:  project <KEY> expedited`, `low` or `paused` line after its own, and a
 normal project prints nothing. A ticket whose parent is in a project outside your scope prints `parent:   in a project outside your scope`
 instead of a key, and one with a child there adds `children: some are in a project outside your scope`;
 neither names the hidden ticket. A ticket that is fixing a failing trunk prints a `trunk fix:` line for each trunk, with the sha cut to seven characters and the checks that have failed in it - `trunk fix:    main at 3f2a1b9 - failing: api, CI` - and nothing where no trunk names it. A ticket that requires a runner tag says so too, naming the project or

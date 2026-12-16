@@ -1373,11 +1373,12 @@
   white-space: nowrap;
 }
 
-/* The two level buttons, between the name and Only - always visible, unlike
+/* The three level buttons, between the name and Only - always visible, unlike
    Only, since a glyph already at outline is itself the "nothing to notice"
    state. Both are bare: no border or background, just the glyph in its
-   colour. The arrow takes --level-up, the one green in the row; pause takes
-   the ordinary ink, since the brief gives colour to expedite alone. */
+   colour. The up arrow takes --level-up, the one green in the row; the down
+   arrow and pause take the muted ink, since green is the up arrow's and red
+   means a bug. */
 .hatch-scope-control__level,
 .hatch-scope-control__level-mark {
   flex: none;
@@ -1418,7 +1419,7 @@
 }
 
 /* The scope control's wrapper: the trigger and, beside it, the cluster of
-   expedited and paused projects. The cluster is a sibling of the trigger, so
+   expedited, low and paused projects. The cluster is a sibling of the trigger, so
    its pills are never inside the button that opens the panel. */
 .hatch-scope-control {
   display: inline-flex;
@@ -1436,13 +1437,15 @@
 
 /* Both sit on the bar's gradient, where the row's own --level-up and --muted
    are too dark in the light theme: the green is lifted toward the bar's ink,
-   and the pause mark takes that ink, a little quieter. */
+   and the down arrow and the pause mark take that ink, a little quieter. */
 .hatch-scope-control__trigger-glyph--expedite,
 .hatch-scope-cluster__group--expedited .hatch-scope-cluster__glyph {
   color: color-mix(in srgb, var(--level-up) 55%, var(--on-chrome));
 }
 
+.hatch-scope-control__trigger-glyph--low,
 .hatch-scope-control__trigger-glyph--pause,
+.hatch-scope-cluster__group--low .hatch-scope-cluster__glyph,
 .hatch-scope-cluster__group--paused .hatch-scope-cluster__glyph {
   color: var(--on-chrome);
   opacity: 0.8;
