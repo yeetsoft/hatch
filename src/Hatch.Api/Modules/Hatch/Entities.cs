@@ -1785,15 +1785,14 @@ public class EfHatchIssue
 
     /// <summary>
     /// The branch the issue's pull request is on, which is the issue's change:
-    /// the one its contribution recorded where it came from outside, else the
-    /// one a runner read off the forge. Null before either is known, when the
+    /// the one its contribution recorded where it came from outside - but only
+    /// while the contribution's pull request is the one recorded - else the one
+    /// a runner read off the forge. Null before either is known, when the
     /// check falls back to a branch named for the key - the one case it does.
     /// Not stored; needs <see cref="Contribution"/> loaded to see a contribution's.
     /// </summary>
     public string? RecordedBranch =>
-        Contribution?.HeadBranch is { Length: > 0 } contributed ? contributed
-        : PullRequestHeadBranch is { Length: > 0 } read ? read
-        : null;
+        RecordedBranches.Of(PullRequestUrl, Contribution?.PullRequestUrl, Contribution?.HeadBranch, PullRequestHeadBranch);
 
     /// <summary>
     /// When the head of the pull request last became the sha held in

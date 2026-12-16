@@ -14,9 +14,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public static class IssueProjection
 {
-    /// <summary>The branch the issue's pull request is on - its contribution's, else the one a runner read off the forge. See <see cref="EfHatchIssue.RecordedBranch"/>.</summary>
+    /// <summary>The branch the issue's pull request is on - its contribution's while that is the pull request recorded, else the one a runner read off the forge. See <see cref="EfHatchIssue.RecordedBranch"/>.</summary>
     private static string? RecordedBranchOf(ContributionDto? contribution, EfHatchIssue issue) =>
-        contribution?.HeadBranch is { Length: > 0 } contributed ? contributed : issue.PullRequestHeadBranch;
+        RecordedBranches.Of(issue.PullRequestUrl, contribution?.PullRequestUrl, contribution?.HeadBranch, issue.PullRequestHeadBranch);
 
     /// <summary>
     /// One issue. The single-issue case of <see cref="ToDtosAsync"/> rather

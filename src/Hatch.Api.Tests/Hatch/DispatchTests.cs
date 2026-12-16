@@ -2164,6 +2164,80 @@ public class DispatchTests
         Assert.Empty(await h.Dispatch.TrainHeadsAsync(Now, default));
     }
 
+    // ---- The whole train, read once (HA-3416) ----
+
+    [Fact]
+    public async Task ReadTrainsAsync_ListsEveryProjectsRowsAndRides_AndTrainHeadsAsyncAnswersAsBefore()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "merges", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        await h.Db.SaveChangesAsync();
+
+        var held = await h.FileAsync("story", "stuck", merges.Id, rank: 1);
+        held.PullRequestUrl = "https://example.com/o/r/pull/1";
+        var head = await h.FileAsync("story", "ready", merges.Id, rank: 2);
+        head.PullRequestUrl = "https://example.com/o/r/pull/2";
+        head.OnePullRequest = true;
+        var pushed = await h.FileAsync("story", "conflicted", merges.Id, rank: 3);
+        pushed.PullRequestUrl = "https://example.com/o/r/pull/3";
+        await h.Db.SaveChangesAsync();
+
+        // A task that shares the head's pull request: it has none of its own and rides the story's.
+        var rides = await h.FileAsync("task", "rides its story", merges.Id, rank: 4, parentId: head.Id);
+        await h.AddMergeCheckAsync(held, MergeVerdicts.None);
+        await h.AddMergeCheckAsync(head, MergeVerdicts.Clean);
+        await h.AddMergeCheckAsync(pushed, MergeVerdicts.Conflicted);
+
+        var quiet = await h.AddProjectAsync("QUI");
+
+        var heads = await h.Dispatch.TrainHeadsAsync(Now, default);
+
+        var only = Assert.Single(heads);
+        Assert.Equal(IssueKey.Format(h.ProjectKey, head.Number), only.Key);
+        Assert.Equal(WorkKinds.Update, only.Kind);
+        Assert.Equal(2, only.Behind);
+
+        var read = await h.Dispatch.ReadTrainsAsync(Now, default);
+
+        Assert.Equal(2, read.Trains.Count);
+        var train = read.Trains.Single(t => t.Project.Id == h.ProjectId);
+        Assert.Equal([held.Id, head.Id, pushed.Id], train.Rows.Select(r => r.Issue.Id));
+        Assert.Equal([1, 2, 3], train.Rows.Select(r => r.Slot.Position));
+        Assert.Equal([false, true, false], train.Rows.Select(r => r.Slot.IsHead));
+        Assert.Equal([MergeReasons.NoBranch, MergeReasons.BehindTrunk, MergeReasons.Conflict], train.Rows.Select(r => r.Judgement.Reason));
+        Assert.Equal([WorkKinds.Hold, WorkKinds.Update, WorkKinds.Pushback], train.Rows.Select(r => r.Judgement.Kind));
+        Assert.All(train.Rows, r => Assert.False(r.FixesTrunk));
+        Assert.All(train.Rows, r => Assert.False(r.PreApproved));
+
+        // The ride is the task, with its story's key and no place; it is not a row.
+        var ride = Assert.Single(train.Rides);
+        Assert.Equal(rides.Id, ride.IssueId);
+        Assert.Equal(IssueKey.Format(h.ProjectKey, head.Number), ride.StoryKey);
+        Assert.DoesNotContain(train.Rows, r => r.Issue.Id == rides.Id);
+
+        Assert.True(read.Verdicts.ContainsKey(head.Id));
+        Assert.False(read.Verdicts.ContainsKey(rides.Id));
+
+        // A project the caller sees with nothing in its merges column is there, with nothing in it.
+        var idle = read.Trains.Single(t => t.Project.Id == quiet);
+        Assert.Empty(idle.Rows);
+        Assert.Empty(idle.Rides);
+    }
+
+    [Fact]
+    public async Task ReadTrainsAsync_WithNoMergesColumn_ListsEachProjectEmpty()
+    {
+        var h = await NewAsync();
+
+        var read = await h.Dispatch.ReadTrainsAsync(Now, default);
+
+        var train = Assert.Single(read.Trains);
+        Assert.Equal(h.ProjectId, train.Project.Id);
+        Assert.Empty(train.Rows);
+        Assert.Empty(train.Rides);
+    }
+
     // ---- The merge train waits for the fix to a failing trunk (HA-3327) ----
 
     [Fact]
