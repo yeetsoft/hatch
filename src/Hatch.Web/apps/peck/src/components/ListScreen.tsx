@@ -5,6 +5,7 @@ import {
   TouchSensor,
   useSensor,
   useSensors,
+  type DragCancelEvent,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
@@ -23,6 +24,7 @@ import { isPlainClick } from '../lib/plainClick';
 import { announcementsFor, movedTo } from '../lib/rankAnnouncements';
 import { LINE_ID, rankDrop } from '../lib/rankDrop';
 import { focusPath, reportPath } from '../lib/route';
+import { swallowTap } from '../lib/swallowTap';
 import { useClosing } from '../lib/useClosing';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
@@ -159,6 +161,8 @@ function Ranked({ shape, now, ownerName, members, listKey, asOf, noSignal, order
 
   const letGo = (event: DragEndEvent) => {
     setActiveId(null);
+    // A lift that ends where it began is a drop, not a tap: dnd-kit refuses the click for 50ms, and a finger inside its slop is tapped after that.
+    if (!(event.activatorEvent instanceof KeyboardEvent)) swallowTap();
     const moved = String(event.active.id);
     const after = movedTo(natural, moved, event.over ? String(event.over.id) : undefined);
     if (after.every((id, index) => id === natural[index])) {
@@ -169,8 +173,9 @@ function Ranked({ shape, now, ownerName, members, listKey, asOf, noSignal, order
     onDrop?.({ moved, before: natural, after });
   };
 
-  const putBack = () => {
+  const putBack = (event?: DragCancelEvent) => {
     setActiveId(null);
+    if (!(event?.activatorEvent instanceof KeyboardEvent)) swallowTap();
     onHold?.(false);
   };
 
