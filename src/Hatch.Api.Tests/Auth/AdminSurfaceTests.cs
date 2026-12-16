@@ -278,6 +278,11 @@ public class AdminSurfaceTests
         // the work log; key-accepting and open to a person, like GetTimeline.
         "ReportsController.GetFlow",
 
+        // How much work came back over a range and the one before it - counts,
+        // dollars and issue keys per project, read off the status history, the
+        // checks and the work log; key-accepting and open to a person, like GetFlow.
+        "ReportsController.GetRework",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -1283,6 +1288,7 @@ public class AdminSurfaceTests
         "ReportsController.GetConsumptionCsv",
         "ReportsController.GetCumulativeFlow",
         "ReportsController.GetFlow",
+        "ReportsController.GetRework",
         "ReportsController.GetTimeline",
         "RunnerController.Download",
         "RunnerController.Get",

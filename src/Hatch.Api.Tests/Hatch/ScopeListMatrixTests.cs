@@ -360,6 +360,7 @@ public class ScopeListMatrixTests
         "ReportsController.GetConsumptionCsv",
         "ReportsController.GetCumulativeFlow",
         "ReportsController.GetFlow",
+        "ReportsController.GetRework",
         "ReportsController.GetTimeline",
         "RunnerController.Download",
         "RunnerController.Get",

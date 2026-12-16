@@ -5979,6 +5979,73 @@ public record FlowDto(
     FlowWindowDto Window,
     int Unresolved);
 
+/// <summary>An issue and how many of its sessions errored having spent nothing.</summary>
+/// <param name="Key">The issue's display key, as <c>HA-12</c>.</param>
+public record ReworkErroredDto(string Key, int Count);
+
+/// <summary>
+/// The pull-request half of one window of rework: the pull requests merged in it, and what getting them
+/// merged took. Each ticket counts once, at its first merge.
+/// </summary>
+/// <param name="Merged">Tickets whose pull request merged in the window.</param>
+/// <param name="FixUpSessions">Sessions on those tickets that started from the review column or past it, whenever they ran.</param>
+/// <param name="FixUpCostUsd">The priced fix-up sessions' cost, in dollars. Unpriced sessions add nothing here and are counted in <paramref name="FixUpUnpriced"/>.</param>
+/// <param name="FixUpUnpriced">Fix-up sessions the agent reported no price for - unpriced, not free.</param>
+/// <param name="Builds">Distinct commits whose build was checked on those tickets, up to each one's merge.</param>
+/// <param name="Conflicts">Times a merge check on those tickets turned to conflicting, up to each one's merge.</param>
+/// <param name="FixUpSessionsPerPullRequest">Null when none merged.</param>
+/// <param name="FixUpCostUsdPerPullRequest">Null when none merged.</param>
+/// <param name="BuildsPerPullRequest">Null when none merged.</param>
+/// <param name="ConflictsPerPullRequest">Null when none merged.</param>
+public record ReworkPullRequestsDto(
+    int Merged,
+    int FixUpSessions,
+    decimal FixUpCostUsd,
+    int FixUpUnpriced,
+    int Builds,
+    int Conflicts,
+    double? FixUpSessionsPerPullRequest,
+    decimal? FixUpCostUsdPerPullRequest,
+    double? BuildsPerPullRequest,
+    double? ConflictsPerPullRequest);
+
+/// <summary>One window of one row of the rework report.</summary>
+/// <param name="TicketsDone">Leaf tickets whose first move into a terminal column fell in the window.</param>
+/// <param name="SessionsOnDone">Every session on those tickets, whenever it ran.</param>
+/// <param name="SessionsPerTicketDone">Null when no ticket is done.</param>
+/// <param name="ErroredNoSpend">Sessions that errored, spent no tokens and ended in the window, on any issue.</param>
+/// <param name="ErroredNoSpendTop">Up to three issues with the most of them, most first, ties by key.</param>
+/// <param name="PullRequests">Null for a project that lands on the trunk, and for a board with no pull-request project: none, not zero.</param>
+public record ReworkPeriodDto(
+    int TicketsDone,
+    int SessionsOnDone,
+    double? SessionsPerTicketDone,
+    int ErroredNoSpend,
+    IReadOnlyList<ReworkErroredDto> ErroredNoSpendTop,
+    ReworkPullRequestsDto? PullRequests);
+
+/// <summary>One project's rework, or the board's.</summary>
+/// <param name="ProjectId">Null on the board row.</param>
+/// <param name="Key">The project key; null on the board row.</param>
+public record ReworkRowDto(int? ProjectId, string? Key, ReworkPeriodDto Current, ReworkPeriodDto Previous);
+
+/// <summary>
+/// How much work came back, over a window and the window before it of the same length.
+/// </summary>
+/// <param name="From">The start of the window, as asked.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="PreviousFrom">As far before <paramref name="From"/> as the window is long, and no earlier than the first issue.</param>
+/// <param name="PreviousTo">Where the window before ends: <paramref name="From"/>.</param>
+/// <param name="Projects">One row per project, in key order.</param>
+/// <param name="Board">The projects above, summed.</param>
+public record ReworkDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    DateTimeOffset PreviousFrom,
+    DateTimeOffset PreviousTo,
+    IReadOnlyList<ReworkRowDto> Projects,
+    ReworkRowDto Board);
+
 // ---- The work log ----
 
 /// <summary>
