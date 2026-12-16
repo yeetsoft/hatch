@@ -55,6 +55,11 @@ says the same of a pull: "AER-12 is in progress, but its pull is not honoured
 in OPS". Where the parent is outside your scope the sentence reads "from an
 issue outside your scope" and names nothing more.
 
+A wrench on a card means a failing trunk names this issue as its fix. Hover it
+to see which trunk is failing and which checks. It clears at the next board
+refresh after the trunk passes, and a card with no wrench is no taller for it.
+The issue's peek and the header of its page wear the same wrench.
+
 ## Who moves work
 
 There are three answers to who moves a ticket out of a column:

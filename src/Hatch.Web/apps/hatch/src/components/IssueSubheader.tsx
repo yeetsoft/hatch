@@ -11,6 +11,7 @@ import { PlaybookFileChip } from './PlaybookFileChip';
 import { PullRequestLink } from './PullRequestLink';
 import { PullRequestStateChips } from './PullRequestStateChips';
 import { TypeBadge } from './TypeBadge';
+import { TrunkFixMark } from './TrunkFixMark';
 import { WaitingPullRequestChip } from './WaitingPullRequest';
 import { fullHref } from '../lib/basename';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -57,6 +58,7 @@ export function IssueSubheader({
           label="Copy link"
         />
         <TypeBadge type={issue.type} />
+        <TrunkFixMark fixes={issue.trunkFix} />
         {issue.contribution && (
           <>
             <ContributionMark />

@@ -12,6 +12,7 @@ import { PullRequestLink } from './PullRequestLink';
 import { StatusPicker } from './StatusPicker';
 import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
+import { TrunkFixMark } from './TrunkFixMark';
 import { appHref } from '../lib/basename';
 import { askToDelete } from '../lib/deletion';
 import { isSettled } from '../lib/columns';
@@ -416,6 +417,7 @@ export function IssuePeek({
       <div className="hatch-peek" data-console-over="">
         <div className="hatch-peek-meta">
           <TypeBadge type={card.type} />
+          <TrunkFixMark fixes={card.trunkFix} />
           {status && !onMove && <StatusPill status={status} size="sm" />}
           {status && onMove && (
             <StatusPicker
