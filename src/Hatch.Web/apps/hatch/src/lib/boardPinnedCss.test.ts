@@ -79,6 +79,12 @@ describe('the pinned stacked board at phone width', () => {
     expect(declarationsWithin(appCss, 'max-width: 40rem', '.hatch-board-page--pinned .hatch-board--stacked')['overflow-y']).toBe('auto');
   });
 
+  it('caps the open Filters section at two fifths of the screen and scrolls it inside itself', () => {
+    const section = declarationsWithin(appCss, 'max-width: 40rem', '.hatch-board-page--pinned .hatch-board-filters-more');
+    expect(section['max-height']).toBe('40dvh');
+    expect(section['overflow-y']).toBe('auto');
+  });
+
   it('still gives each column no scrollbox of its own', () => {
     expect(declarationsWithin(appCss, 'max-width: 40rem', '.hatch-board--stacked .hatch-column-cards')['overflow-y']).toBe('visible');
   });

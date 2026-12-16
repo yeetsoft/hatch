@@ -2542,8 +2542,12 @@ public record IssueBulkRekeyedDto(string From, string To);
 /// browser can ask without parsing prose. <see cref="Load"/> is the load
 /// <em>before</em> the move - what a dialog quotes as "5 of 5" - not the load
 /// an accepted override would leave.
+/// <see cref="Keys"/> is set only where a project's decisions limit holds the
+/// move: <see cref="Load"/> and <see cref="Limit"/> are then the decisions the
+/// project owes and its limit, and <see cref="Keys"/> the issues whose
+/// questions or pull requests are waiting, as many as the sentence names.
 /// </summary>
-public record WipRefusalDto(string Error, int Load, int Limit);
+public record WipRefusalDto(string Error, int Load, int Limit, IReadOnlyList<string>? Keys = null);
 
 /// <summary>
 /// The <c>409</c> body a fresh <c>loop</c> session beat is refused with when
@@ -7169,11 +7173,18 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="Runners">Every runner the caller may see: the driver first, then the others that can drive, then a runner the train passed over, then the rest by name.</param>
 /// <param name="Watch">How long the board has watched the head.</param>
 /// <param name="Press">Whether this caller may change who drives.</param>
+/// <param name="SetAside">The runners a person has set aside from this project, oldest first, each with who and when. Empty where none is.</param>
 /// <param name="Restart">The newest restart, or null before the first press.</param>
 /// <param name="HearSeconds">How long a loop is given to hear a restart: a third of the time a runner is given to be heard from.</param>
 public record TrainElectionDto(
     IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press, TrainRestartDto? Restart = null,
-    int HearSeconds = 0);
+    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null);
+
+/// <summary>One runner a person set aside from a project's train.</summary>
+/// <param name="Runner">The runner's name.</param>
+/// <param name="By">Who set it aside.</param>
+/// <param name="At">When.</param>
+public record TrainAsideDto(string Runner, string By, DateTimeOffset At);
 
 /// <summary>The newest restart of a project's train: who asked, who has heard, and what the driver did next.</summary>
 /// <param name="Sequence">How many times the train has been restarted; each press replaces the one before.</param>
@@ -7205,8 +7216,10 @@ public record TrainRestartNextDto(string Kind, string Text, DateTimeOffset At);
 /// <param name="Checks">One of <see cref="TrainChecks"/> for each of <see cref="TrainsDto.Tests"/>, in that order.</param>
 /// <param name="Drives">Whether it is the elected driver.</param>
 /// <param name="Result">What the checks come to, in words.</param>
+/// <param name="LeavesNone">True where it passes every test now and no other runner does, so setting it aside would leave the project with nobody able to drive.</param>
 public record TrainRunnerDto(
-    string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result);
+    string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result,
+    bool LeavesNone);
 
 /// <summary>How the board is watching a project's head, and when it passes the driver over.</summary>
 /// <param name="Watching">Whether the board is watching a head on this project.</param>
@@ -9185,3 +9198,24 @@ public record GooseFindingDto(
     long Id, string Check, string Subject, string? ProjectKey, string Sentence,
     IReadOnlyList<GooseFindingEvidenceDto> Evidence,
     DateTimeOffset BeganAt, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string? BugIssueKey);
+
+/// <summary>
+/// One row of <c>GET /api/goose/actions</c>: something the board did by itself
+/// that a person may want to look at - a pause it set on a runner, or a
+/// question it asked about a ticket. See HA-3444.
+/// </summary>
+/// <param name="Kind"><c>pause</c> or <c>question</c>.</param>
+/// <param name="At">When the pause began, or when the question was asked.</param>
+/// <param name="State"><c>standing</c> or <c>ended</c> for a pause; <c>open</c> or <c>answered</c> for a question.</param>
+/// <param name="Line">One line saying what it is: the pause's reason, or the question's first line.</param>
+/// <param name="Runner">The runner a pause is on, or null for a question.</param>
+/// <param name="Where">The checkout a pause is at, or null for a question.</param>
+/// <param name="EndedAt">When an ended pause was last seen standing, or null.</param>
+/// <param name="IssueKey">The ticket a question is about, or null for a pause.</param>
+/// <param name="IssueTitle">That ticket's title, or null for a pause.</param>
+/// <param name="Runners">The runners a question quotes, or null for a pause.</param>
+/// <param name="Answer">The latest answer to a question, or null while it is open.</param>
+/// <param name="AnsweredBy">Who gave that answer, or null while it is open.</param>
+public record GooseActionDto(
+    string Kind, DateTimeOffset At, string State, string Line, string? Runner, string? Where, DateTimeOffset? EndedAt,
+    string? IssueKey, string? IssueTitle, IReadOnlyList<string>? Runners, string? Answer, string? AnsweredBy);

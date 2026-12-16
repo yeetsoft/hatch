@@ -18188,6 +18188,64 @@ public class WorkControllerTests
         Assert.Equal(sentence, Value(await h.Work.GetWork(Key(bug), null, default)).Blocked);
     }
 
+    // A project that owes as many decisions as its limit starts nothing more
+    // (HA-3459): the same move the gate refuses, folded for a person.
+
+    [Fact]
+    public async Task WipFold_AProjectAtItsDecisionsLimit_FoldsAStoryForAPersonWithTheGatesSentence()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.Review);
+        var asked = await h.FileAsync("task", "asks", h.InProgress, rank: 256);
+        await h.AskAsync(asked, "which way?");
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).DecisionsLimit = 1;
+        await h.Db.SaveChangesAsync();
+        var story = await h.FileAsync("story", "waiting to get in", h.Todo, rank: 1024);
+
+        var sentence =
+            $"AER owes 1 of 1 decisions - answer the questions on {Key(asked)}, first - nothing more is started until they are answered";
+
+        var rows = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key);
+        Assert.Equal(sentence, rows[Key(story)].Blocked);
+        Assert.Equal(BlockedKinds.Person, rows[Key(story)].BlockedKind);
+
+        // A named dispatch folds it as a pass does.
+        var named = Value(await h.Work.GetWork(Key(story), null, default));
+        Assert.Equal(sentence, named.Blocked);
+    }
+
+    [Fact]
+    public async Task WipFold_AProjectBelowItsDecisionsLimit_LeavesAStoryClear()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.Review);
+        var asked = await h.FileAsync("task", "asks", h.InProgress, rank: 256);
+        await h.AskAsync(asked, "which way?");
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).DecisionsLimit = 2;
+        await h.Db.SaveChangesAsync();
+        var story = await h.FileAsync("story", "waiting to get in", h.Todo, rank: 1024);
+
+        var rows = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key);
+        Assert.Null(rows[Key(story)].Blocked);
+    }
+
+    [Fact]
+    public async Task WipFold_AFullSection_IsStillWipWhereTheProjectOwesItsDecisionsLimitToo()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(1, h.InProgress, h.Review);
+        await h.FileAsync("story", "already inside", h.InProgress, rank: 512);
+        var asked = await h.FileAsync("task", "asks", h.Todo, rank: 256);
+        await h.AskAsync(asked, "which way?");
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).DecisionsLimit = 1;
+        await h.Db.SaveChangesAsync();
+        var story = await h.FileAsync("story", "waiting to get in", h.Todo, rank: 1024);
+
+        var rows = Value(await h.Work.GetQueue(0, null, default)).ToDictionary(e => e.Issue.Key);
+        Assert.Equal(BlockedKinds.Wip, rows[Key(story)].BlockedKind);
+        Assert.StartsWith("the WIP section is full", rows[Key(story)].Blocked);
+    }
+
     [Fact]
     public async Task WipFold_FoldsAnExpeditedStoryTheSameWay()
     {

@@ -37,13 +37,24 @@ public static class DecisionsOwed
     /// What every project with a limit owes, by project id. Empty, with no
     /// further read, where no project has a limit.
     /// </summary>
-    /// <param name="tree">A tree read over every project, as <see cref="PriorityTree.ForReaderAsync"/> builds it.</param>
-    public static async Task<Dictionary<int, ProjectDecisions>> ReadAsync(HatchContext db, PriorityTree tree, CancellationToken ct)
+    /// <param name="tree">A tree read over every project, as <see cref="PriorityTree.ForReaderAsync"/> builds it, or <see cref="PriorityTree.ForAsync"/> with filters ignored as the scan does: the count uses only its statuses, waiting-on, pre-approval and children, and those are the same in both.</param>
+    /// <param name="limitsFromTree">
+    /// Take the limits from the tree, which carries those of every project that has
+    /// an issue, rather than from the projects table: no statement of its own. A
+    /// project with no issue owes nothing and holds nothing, so only a caller that
+    /// lists every limited project - the board, the settings - leaves it false. The
+    /// move gate and the dispatcher's scan, which read inside a request's budget of
+    /// one <c>Projects</c> statement, pass true.
+    /// </param>
+    public static async Task<Dictionary<int, ProjectDecisions>> ReadAsync(
+        HatchContext db, PriorityTree tree, CancellationToken ct, bool limitsFromTree = false)
     {
-        var limited = await db.Projects.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Where(p => p.DecisionsLimit != null)
-            .Select(p => new { p.Id, p.Key, Limit = p.DecisionsLimit!.Value })
-            .ToListAsync(ct);
+        var limited = limitsFromTree && tree.DecisionsLimits is { } fromTree
+            ? fromTree.Select(p => new { Id = p.Key, p.Value.Key, p.Value.Limit }).ToList()
+            : await db.Projects.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                .Where(p => p.DecisionsLimit != null)
+                .Select(p => new { p.Id, p.Key, Limit = p.DecisionsLimit!.Value })
+                .ToListAsync(ct);
         if (limited.Count == 0) return [];
 
         var ids = limited.Select(p => p.Id).ToList();
