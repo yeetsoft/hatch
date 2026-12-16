@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// walled host, as <see cref="PeckSignedOutTests"/> does it. Chromium at the phone's width only, as
 /// <see cref="PeckStripTests"/> explains.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckChoosesAClashTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

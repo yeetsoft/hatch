@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="DeviceProfile.IPhone14ProChromium"/> profile; the wall is off,
 /// so the person is the one at the machine.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTodoPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 100;

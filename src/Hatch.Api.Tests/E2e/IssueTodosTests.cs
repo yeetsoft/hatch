@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// profile in Chromium, where nothing may scroll sideways: WebKit will not keep the sign-in cookie, a <c>__Secure-</c> one on plain http,
 /// which the other walled cases avoid the same way. The wall is up, so each person signs in.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class IssueTodosTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// pill left at Tidy - and a second after pressing Locked first; each issue
 /// page is then opened and its own pill checked against what the dialog sent.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
 {
     /// <summary>The whole case's budget. CI's hang limit is 2 minutes from the case's start, so a budget of 120 s or more can never report itself.</summary>

@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="PeckMakesAListTests"/> explains; offline, the row says it needs signal and opens
 /// nothing.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckChoosesAnAgentTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

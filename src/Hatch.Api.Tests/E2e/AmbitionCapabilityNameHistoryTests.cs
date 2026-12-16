@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Everything is filed over plain HTTP, the way any caller files it with
 /// the wall off.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionCapabilityNameHistoryTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

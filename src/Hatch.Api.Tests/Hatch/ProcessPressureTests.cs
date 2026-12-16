@@ -137,7 +137,6 @@ public sealed class ProcessPressureTests : IDisposable
 }
 
 /// <summary>The route over the real host and the real wall (HA-3216): a key reads it, a signed-out browser does not.</summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ProcessPressureWallTests
 {
     [SkippableFact(Timeout = 120_000)]

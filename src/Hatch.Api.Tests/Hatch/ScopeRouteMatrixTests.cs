@@ -54,7 +54,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>Needs Postgres, and is skipped out loud without it. Run it with
 /// <c>make test-api-db</c>.</para>
 /// </remarks>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ScopeRouteMatrixTests
 {
     /// <summary>
@@ -367,6 +366,7 @@ public class ScopeRouteMatrixTests
         ("QuestionsController.GetQuestions", Rows(false, t => Get("/api/questions?open=false"))),
         ("SearchController.GetSearch", Rows(false, t => Get("/api/search"), t => Get($"/api/search?projectId={t.ProjectId}"))),
         ("UtilizationController.Get", Rows(false, t => Get("/api/utilization"))),
+        ("TrainsController.Get", Rows(false, t => Get("/api/trains"))),
         ("WorkLogController.GetHistory", Rows(false, t => Get("/api/work-log/history"), t => Get($"/api/work-log/history?projectId={t.ProjectId}"))),
         ("WorkLogController.GetSessions", Rows(false, t => Get("/api/work-log/sessions"), t => Get($"/api/work-log/sessions?projectId={t.ProjectId}"))),
         ("WorkLogController.GetByPlaybook", Rows(false, t => Get("/api/work-log/by-playbook"), t => Get($"/api/work-log/by-playbook?projectId={t.ProjectId}"))),

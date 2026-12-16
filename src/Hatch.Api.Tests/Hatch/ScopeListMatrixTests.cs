@@ -52,7 +52,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>Needs Postgres, and is skipped out loud without it. Run it with
 /// <c>make test-api-db</c>.</para>
 /// </remarks>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ScopeListMatrixTests
 {
     /// <summary>One host and one database per caller; the matrix's budget.</summary>
@@ -403,6 +402,7 @@ public class ScopeListMatrixTests
         "StatusesController.PutParentPulls",
         "StatusesController.PutProtected",
         "StatusesController.PutRunnerTags",
+        "TrainsController.Get",
         "TrunkBuildBugController.PostBug",
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",

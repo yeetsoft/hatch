@@ -6993,6 +6993,147 @@ public record ProjectTrainActDto(
     string Runner, string Act, string? IssueKey, DateTimeOffset At, bool Elected, DateTimeOffset? OffElectionSince);
 
 /// <summary>
+/// Every merge train the caller may see, and the bounds the answer was built with - <c>GET /api/trains</c>.
+/// </summary>
+/// <param name="Trains">One for each project the caller's scope shows: standing, then waiting, then moving, then empty, and by project key inside each.</param>
+/// <param name="Bounds">What the board used, so a client assumes none.</param>
+public record TrainsDto(IReadOnlyList<TrainDto> Trains, TrainBoundsDto Bounds);
+
+/// <summary>The three lengths of time the answer was built with.</summary>
+/// <param name="RunnerGoneSeconds">How long a runner may go unheard from before it is not a driver.</param>
+/// <param name="WatchSeconds">How long the board watches a ready head before it passes its driver over.</param>
+/// <param name="ShareSeconds">How long the answer is shared between callers. A driver's liveness and last words may be this old.</param>
+public record TrainBoundsDto(int RunnerGoneSeconds, int WatchSeconds, int ShareSeconds);
+
+/// <summary>One project's merge train.</summary>
+/// <param name="Project">The project's key.</param>
+/// <param name="Lamp">One of <see cref="TrainLamps"/>.</param>
+/// <param name="Next">One sentence: what happens next, and what it waits on.</param>
+/// <param name="LandsOnTrunk">Whether the project lands on its trunk. Such a train has no approved rows.</param>
+/// <param name="ApprovedCount">How many tickets stand in the column the board merges from, riders included.</param>
+/// <param name="Trunks">One for each repository the project binds, in the project's own order.</param>
+/// <param name="Driver">Who drives, or an entry with no name where nobody can.</param>
+/// <param name="Approved">The approved tickets in merge order, then the tickets that ride a story.</param>
+public record TrainDto(
+    string Project, string Lamp, string Next, bool LandsOnTrunk, int ApprovedCount,
+    IReadOnlyList<TrainTrunkDto> Trunks, TrainDriverDto Driver, IReadOnlyList<TrainRowDto> Approved);
+
+/// <summary>One repository's trunk.</summary>
+/// <param name="Repository">The repository's canonical name.</param>
+/// <param name="Trunk">The branch name.</param>
+/// <param name="Build">One of <see cref="TrainBuilds"/>.</param>
+/// <param name="Sha">The commit the trunk is at, or null where the board has not read it.</param>
+/// <param name="Failing">The names of the checks that fail.</param>
+/// <param name="FixKey">The ticket named as the fix of a failing trunk.</param>
+/// <param name="Arrival">The last ticket to arrive. Only the project's primary repository carries it.</param>
+public record TrainTrunkDto(
+    string Repository, string Trunk, string Build, string? Sha, IReadOnlyList<string> Failing, string? FixKey, TrainArrivalDto? Arrival);
+
+/// <summary>The last ticket to reach a trunk.</summary>
+/// <param name="Key">The ticket.</param>
+/// <param name="MergedBy">Who merged it, only where the board's stored last act is that merge.</param>
+/// <param name="At">When the ticket closed.</param>
+public record TrainArrivalDto(string Key, string? MergedBy, DateTimeOffset At);
+
+/// <summary>A merge train's driver.</summary>
+/// <param name="Name">The elected runner, or null for no driver.</param>
+/// <param name="LastHeardAt">When the board last heard from it.</param>
+/// <param name="LastAct">The project's stored last act on this train.</param>
+/// <param name="NextInLine">The runner that would drive next.</param>
+/// <param name="LastWords">The driver's newest comment on the head ticket.</param>
+public record TrainDriverDto(
+    string? Name, DateTimeOffset? LastHeardAt, ProjectTrainActDto? LastAct, string? NextInLine, TrainWordsDto? LastWords);
+
+/// <summary>A comment, cut short.</summary>
+public record TrainWordsDto(string Text, DateTimeOffset At);
+
+/// <summary>One ticket in a merge train.</summary>
+/// <param name="Place">Its place in the train, or null for a ticket that rides a story.</param>
+/// <param name="Priority">The name of its effective priority.</param>
+/// <param name="PriorityFrom">The ticket that priority comes from, or null where it is the ticket's own.</param>
+/// <param name="Tags">Any of <see cref="TrainTags"/>.</param>
+/// <param name="State">One of <see cref="TrainStates"/>.</param>
+/// <param name="Sentence">The board's own sentence, equal to what the work queue says for the same row.</param>
+/// <param name="Next">Who moves it next: one or two.</param>
+public record TrainRowDto(
+    int? Place, string Key, string Title, string Type, string Priority, string? PriorityFrom,
+    IReadOnlyList<string> Tags, string? PullRequestUrl, string State, string Sentence, IReadOnlyList<TrainMoverDto> Next);
+
+/// <summary>One who moves a ticket next.</summary>
+/// <param name="Kind">One of <see cref="TrainMovers"/>.</param>
+/// <param name="Words">What to call it: a name, a key, or a phrase.</param>
+public record TrainMoverDto(string Kind, string Words);
+
+/// <summary>The four states of a train's lamp. The values are the wire spellings.</summary>
+public static class TrainLamps
+{
+    /// <summary>The board has passed a driver over on this head, or work waits and no runner can drive.</summary>
+    public const string Standing = "standing";
+
+    /// <summary>Something is approved and the head waits on something other than a driver.</summary>
+    public const string Waiting = "waiting";
+
+    /// <summary>The head is ready to merge or to bring current and a driver is live.</summary>
+    public const string Moving = "moving";
+
+    /// <summary>Nothing is approved.</summary>
+    public const string Empty = "empty";
+
+    public static readonly IReadOnlyList<string> All = [Standing, Waiting, Moving, Empty];
+}
+
+/// <summary>The eight states of an approved ticket. The values are the wire spellings.</summary>
+public static class TrainStates
+{
+    public const string Ready = "ready";
+    public const string BringingCurrent = "bringing-current";
+    public const string WaitingOnChecks = "waiting-on-checks";
+    public const string InLine = "in-line";
+    public const string HeldPerson = "held-person";
+    public const string HeldTrunk = "held-trunk";
+    public const string GoingBack = "going-back";
+    public const string Rides = "rides";
+
+    public static readonly IReadOnlyList<string> All =
+        [Ready, BringingCurrent, WaitingOnChecks, InLine, HeldPerson, HeldTrunk, GoingBack, Rides];
+}
+
+/// <summary>The seven answers to who moves a ticket next. The values are the wire spellings.</summary>
+public static class TrainMovers
+{
+    public const string Driver = "driver";
+    public const string Forge = "forge";
+    public const string Runner = "runner";
+    public const string Turn = "turn";
+    public const string Ticket = "ticket";
+    public const string Person = "person";
+    public const string Nobody = "nobody";
+
+    public static readonly IReadOnlyList<string> All = [Driver, Forge, Runner, Turn, Ticket, Person, Nobody];
+}
+
+/// <summary>The tags an approved ticket may carry. The values are the wire spellings.</summary>
+public static class TrainTags
+{
+    public const string Head = "head";
+    public const string FixesTrunk = "fixes-trunk";
+    public const string PreApproved = "pre-approved";
+
+    public static readonly IReadOnlyList<string> All = [Head, FixesTrunk, PreApproved];
+}
+
+/// <summary>What a trunk's build is. The values are the wire spellings.</summary>
+public static class TrainBuilds
+{
+    public const string Passes = "passes";
+    public const string Fails = "fails";
+    public const string Runs = "runs";
+    public const string Unknown = "unknown";
+
+    public static readonly IReadOnlyList<string> All = [Passes, Fails, Runs, Unknown];
+}
+
+/// <summary>
 /// One project's merge train a runner last acted on - a row of <see cref="RunnerDto.ActedOn"/>.
 /// The stored act <see cref="ProjectTrainActDto"/> carries, read from the runner's side.
 /// </summary>

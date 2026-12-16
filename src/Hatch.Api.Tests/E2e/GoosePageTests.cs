@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// profile in WebKit; each look is saved as a PNG beside the case's other
 /// artifacts.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class GoosePageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

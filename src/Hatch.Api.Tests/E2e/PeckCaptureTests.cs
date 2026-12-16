@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// property set by hand, which is all <c>useKeyboardInset.ts</c> does with the
 /// real one.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckCaptureTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

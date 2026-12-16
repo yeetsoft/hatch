@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// since <c>SetOfflineAsync</c> and the emulated motion setting are Chromium's.
 /// The wall is off, so the person is the one at the machine.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTickTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// signal and a dead sign-in gets the gate's redirect instead, by design, so the state is reached
 /// the other way: opened offline, and then signal comes back.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSignedOutTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

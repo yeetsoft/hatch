@@ -10,7 +10,6 @@ namespace Hatch.Api.Tests.Jobs;
 /// WireUpJobs made certain <em>calls</em>; what matters is the state those
 /// calls leave behind - whether a trigger exists, and on what interval.
 /// </summary>
-[Collection(QuartzSchedulerCollection.Name)]
 public class JobsInitTests : IAsyncLifetime
 {
     /// <summary>Every scheduler this test built, shut down when it ends - see <see cref="NewSchedulerAsync"/>.</summary>

@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// query can tell one project's issues from the other's. Each look is saved
 /// as a PNG beside the case's other artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SearchHqlTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

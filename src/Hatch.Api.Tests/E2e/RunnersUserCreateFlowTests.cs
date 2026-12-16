@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>POST /api/runners</c> the dialog makes is real; only the caller's own
 /// identity is stubbed.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersUserCreateFlowTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

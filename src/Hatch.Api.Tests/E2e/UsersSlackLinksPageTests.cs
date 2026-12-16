@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// page is saved as a screenshot under the case's artifact directory.
 /// </para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class UsersSlackLinksPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

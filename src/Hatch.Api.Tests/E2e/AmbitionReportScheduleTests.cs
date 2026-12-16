@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// closes the dialog and writes nothing. Run at the desk profile in Chromium and at <c>iPhone 14 Pro</c> in
 /// WebKit, where the fields stack, each control is at least 44px tall, and nothing scrolls sideways.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportScheduleTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

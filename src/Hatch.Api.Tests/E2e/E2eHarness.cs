@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using System.Net;
 using System.Text.Json;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.E2e;
 
@@ -266,11 +265,6 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// </summary>
     public async Task<string> StartHostAsync(Deadline deadline, Action<IServiceCollection>? services = null, string? secretKey = null, bool walled = false)
     {
-        // Quartz keeps its logging provider in a static bound to whichever
-        // host built a scheduler first; see MinimalStartupTests for why it is
-        // cleared on the way in and again on the way out.
-        QuartzLogProvider.SetCurrentLogProvider(null);
-
         factory = new MinimalFactory(hatch!, quartz!, logs, WebRoot(), walled: walled, services: services, secretKey: secretKey);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
 
@@ -739,17 +733,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         {
             try
             {
-                try
-                {
-                    await LeaveEvidenceAsync(deadline);
+                await LeaveEvidenceAsync(deadline);
 
-                    if (context is not null) await deadline.BoundAsync("closing the context", () => context.CloseAsync());
-                    if (factory is not null) await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
-                }
-                finally
-                {
-                    QuartzLogProvider.SetCurrentLogProvider(null);
-                }
+                if (context is not null) await deadline.BoundAsync("closing the context", () => context.CloseAsync());
+                if (factory is not null) await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
             }
             finally
             {

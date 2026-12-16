@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 ///
 /// <para>Desktop in Chromium, and the phone profile in WebKit.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ConsolePrintTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

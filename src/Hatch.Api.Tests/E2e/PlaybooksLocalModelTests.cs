@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 ///
 /// <para>The id is made up: no model id ships in the repository.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PlaybooksLocalModelTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

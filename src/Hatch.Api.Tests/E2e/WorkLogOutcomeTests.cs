@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the first three and nothing at all on the fourth. Run at the desktop profile
 /// and at <c>iPhone 14 Pro</c>; each is saved as a screenshot.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class WorkLogOutcomeTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

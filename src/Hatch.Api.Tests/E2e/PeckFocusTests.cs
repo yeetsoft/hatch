@@ -24,7 +24,6 @@ namespace Hatch.Api.Tests.E2e;
 /// key is held by <c>FocusScreen.test.tsx</c> and <c>useTodoActions</c>'s own
 /// tests, not driven here.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckFocusTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// Needs Postgres, and is skipped out loud without it. Run it with <c>make test-api-db</c>. The in-memory twin, which also covers a changed
 /// owner, is <see cref="TodoMineTests"/>.
 /// </remarks>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class HeldTodoHostTests
 {
     private const int CaseBudgetSeconds = 90;

@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// caller may not approve there. Each case then files the bug and reads back
 /// the pre-approval level it was born at.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TrunkBugDialogPreApprovalTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the desktop profile and at <c>iPhone 14 Pro</c>, where nothing may run off the
 /// screen; the page is saved as a screenshot under the case's artifact directory.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ChatPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

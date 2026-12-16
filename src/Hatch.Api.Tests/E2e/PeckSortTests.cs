@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.E2e;
 /// this machine instead. The offline case needs Chromium of its own regardless,
 /// since <c>SetOfflineAsync</c> is Chromium's own.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSortTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

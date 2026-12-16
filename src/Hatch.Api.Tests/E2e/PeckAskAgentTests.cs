@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="PeckHandOffTests"/> has them, and the agent is a key of Mary's own, as
 /// <see cref="PeckAgentTodosTests"/> mints it.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckAskAgentTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

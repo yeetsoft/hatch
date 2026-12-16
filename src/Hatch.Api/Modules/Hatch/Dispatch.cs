@@ -1941,8 +1941,11 @@ public sealed class Dispatch(
     public sealed record TrainRow(
         EfHatchIssue Issue, TrainSlot Slot, MergeWork.Judgement Judgement, int Level, string? FromKey, bool FixesTrunk, bool PreApproved);
 
-    /// <summary>A task in the merges column that rides its story's pull request: it has no place in the train, and waits on the story.</summary>
-    public sealed record TrainRide(long IssueId, string StoryKey);
+    /// <summary>
+    /// A task in the merges column that rides its story's pull request: it has no place in the train, and waits on the story.
+    /// <paramref name="Level"/> and <paramref name="FromKey"/> are its effective priority, as a judged row's are.
+    /// </summary>
+    public sealed record TrainRide(long IssueId, string StoryKey, int Level = 0, string? FromKey = null);
 
     /// <summary>One project's train: its rows in <see cref="Train"/>'s order, then the tasks riding a story.</summary>
     public sealed record ProjectTrain(EfHatchProject Project, IReadOnlyList<TrainRow> Rows, IReadOnlyList<TrainRide> Rides);
@@ -1994,18 +1997,26 @@ public sealed class Dispatch(
     /// Every project the caller sees and its train: <see cref="TrainHeadsAsync"/>'s own
     /// walk, plus the projects with nothing in their merges column, each with no
     /// rows and no rides. Only this read lists the projects, so the heartbeat that
-    /// asks for the heads pays nothing more.
+    /// asks for the heads pays nothing more. The trunks' open fixes are read here too
+    /// where the walk judged no row and so read none.
     /// </summary>
     public async Task<TrainWalk> ReadTrainsAsync(DateTimeOffset now, CancellationToken ct)
     {
         var walk = await TrainWalkAsync(now, ct);
 
         var seen = walk.Trains.Select(t => t.Project.Id).ToHashSet();
-        var idle = (await db.Projects.AsNoTracking().OrderBy(p => p.Id).ToListAsync(ct))
+        var idle = (await db.Projects.AsNoTracking()
+                .Include(p => p.Repositories)
+                .Where(p => p.Kind == ProjectKinds.Board)
+                .OrderBy(p => p.Id).ToListAsync(ct))
             .Where(p => !seen.Contains(p.Id))
             .Select(p => new ProjectTrain(p, [], []));
 
-        return walk with { Trains = walk.Trains.Concat(idle).OrderBy(t => t.Project.Id).ToList() };
+        // A walk with no judged row reads no outage, since nothing is judged against it; a trunk that is failing
+        // with an open fix is still the trunk's fact, and an idle project's trunk shows it.
+        var outages = walk.Trains.All(t => t.Rows.Count == 0) ? await TrunkOutages.OpenFixesAsync(db, ct) : walk.Outages;
+
+        return walk with { Trains = walk.Trains.Concat(idle).OrderBy(t => t.Project.Id).ToList(), Outages = outages };
     }
 
     /// <summary>
@@ -2069,7 +2080,11 @@ public sealed class Dispatch(
             .Where(i => waiting.ContainsKey(i.Id))
             .OrderBy(i => i.Id)
             .GroupBy(i => i.ProjectId)
-            .ToDictionary(g => g.Key, g => g.Select(i => new TrainRide(i.Id, waiting[i.Id])).ToList());
+            .ToDictionary(g => g.Key, g => g.Select(i =>
+            {
+                var (level, fromKey) = tree.Effective(i.Id);
+                return new TrainRide(i.Id, waiting[i.Id], level, fromKey);
+            }).ToList());
 
         // Projects in the order their first judged row appears, as the heads have always come;
         // a project with only riders follows them.

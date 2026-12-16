@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// hand, with the classes the card gives it and its head. A screenshot of each state is left in the
 /// case's artifact directory, and one of the cards alone, drawn at three device pixels to a CSS one on the desktop, for a reader who wants the flame's edge.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardCardMarksTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

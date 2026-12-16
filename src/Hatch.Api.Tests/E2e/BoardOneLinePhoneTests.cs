@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// still closed. Skipped where WebKit is not installed or is frozen, the same
 /// as <see cref="BoardRendersPhoneTests"/>.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardOneLinePhoneTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

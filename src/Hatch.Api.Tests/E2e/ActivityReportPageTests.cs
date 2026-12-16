@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// profile and at <c>iPhone 14 Pro</c>; the page is also saved as a screenshot
 /// under the case's artifact directory, which is how a session reads it.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ActivityReportPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// nothing the board reads, and a member scoped out of a ticket's board reads it blank. Skipped out loud without a
 /// database; <c>make test-api-db</c> runs it.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ListReportTicketsHostTests
 {
     private const int BudgetSeconds = 90;
