@@ -13702,13 +13702,17 @@ on every beat except a `once` one, which sends none of it so a single
 increment can never clear the loop's own pause out from under it.
 
 The board writes the three itself on a session (`IssueClaimController.ReleaseClaim`)
-that has dropped `Hatch:RunnerPauseAfter` (default 3, `0` is off) tickets in a row
-that `SpentNothing` marked as having spent no tokens: `agentDownUntil` is
+that has made `Hatch:RunnerPauseAfter` (default 3, `0` is off) releases in a row,
+each after work-log rows that spent no tokens and ended in error, whatever outcome
+it carried or none: `agentDownUntil` is
 `Hatch:RunnerPauseMinutes` (default 60) ahead, `agentDownKind` is `board-paused`,
 and the line names the count and the last ticket. The count is
-`EfHatchRunnerSession.PauseStreak`, kept per session and not per ticket; a
-`dropped` release whose rows spent tokens zeroes it, and a release with no row
-since the claim or any other outcome leaves it. While the pause is ahead of now a
+`EfHatchRunnerSession.PauseStreak`, kept per session and not per ticket. Every
+release made with a token counts, with any outcome or none, except `preempted`,
+which the board itself ordered: the pause trusts the work log over the runner's
+word, since an older build sends no outcome. A release whose rows spent tokens
+zeroes it, and one with no row since the claim leaves it. The `spentNothing`
+marker on the release event, and what `LetGo` counts, stay `dropped`-only. While the pause is ahead of now a
 heartbeat cannot clear, shorten or reword it (`TouchSession`), and a session row
 seeded at the same checkout inherits it. Nothing sweeps it; it ends when
 `agentDownUntil` passes. It is out of the peer set and the election like any
