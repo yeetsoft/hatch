@@ -40,7 +40,7 @@ public class ClosedIssuePickerTests(ITestOutputHelper output)
     private const string Prompt = ".hatch-omni-input";
     private const string Panel = ".hatch-modal__panel";
     private const string DialogTitle = ".hatch-modal__panel .hatch-field:has(> .hatch-field__control > .hatch-field__label:text-is(\"Title\")) input";
-    private const string FileAndOpen = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File and open\")";
+    private const string FileAndOpen = ".hatch-modal__panel .hatch-newissue-actions button:text-is(\"File and open\")";
     private const string FileIt = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File it\")";
     private const string DialogParentButton = ".hatch-modal__panel button[role=combobox][aria-label=Parent]";
     private const string DialogParentOptions = ".hatch-modal__panel [role=listbox][aria-label=Parent] [role=option]";

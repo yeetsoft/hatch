@@ -4,7 +4,9 @@ import { createIssue } from '../api/client';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
 import { appendBlock } from '../lib/descriptionImage';
+import { appHref } from '../lib/basename';
 import { message } from '../lib/errors';
+import { scopedPath } from '../lib/scope';
 import { fileChord } from '../lib/shortcuts';
 import { PROBABLE_KEY_HINT, newIssueTitle, probableKey } from '../lib/newIssueHeader';
 import { HUMAN_WORK_VALUES } from '../lib/humanWork';
@@ -30,6 +32,11 @@ import { TitleLevelControl } from './TitleLevelControl';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
 import type { AssigneeDirectory, HumanWork, Issue, IssueCard, IssueType, Project, Status, TitleLevel } from '../types';
+
+/** The three ways to file: stay where you are (**File it**), go to the new
+    issue in this tab (**File and open**), or open it in a second tab and stay
+    (**File and open in new tab**). */
+export type FilePress = 'file' | 'open' | 'tab';
 
 /** What a filing sends for a level the dialog carries with a default: the
     level itself when it was touched, nothing when it was left at the
@@ -130,6 +137,7 @@ export function NewIssueDialog({
   directory,
   onClose,
   onCreated,
+  scopeKeys,
 }: {
   open: boolean;
   projects: Project[];
@@ -147,10 +155,13 @@ export function NewIssueDialog({
       the issue page and the peek already do. */
   directory: AssigneeDirectory | null;
   onClose: () => void;
-  /** Called with the filed issue once it is filed, and whether the person asked
-      to open it (**File and open**) rather than stay where they are (**File it**).
-      Not awaited: the dialog closes at once. */
-  onCreated: (created: Issue, andOpen: boolean) => void | Promise<void>;
+  /** Called with the filed issue once it is filed, and which press filed it:
+      **File it**, **File and open**, or **File and open in new tab**. The new
+      tab is opened by the dialog itself, in the press, so the caller has
+      nothing to do for `'tab'`. Not awaited: the dialog closes at once. */
+  onCreated: (created: Issue, press: FilePress) => void | Promise<void>;
+  /** The scope the new tab keeps - the same keys the callers hand `scopedPath`. */
+  scopeKeys: string[];
 }) {
   const [projectId, setProjectId] = useState<number | null>(null);
   const [type, setType] = useState<IssueType>('epic');
@@ -169,7 +180,7 @@ export function NewIssueDialog({
   const [datesOpen, setDatesOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Which press is in flight: only that button spins, the other waits.
-  const [mode, setMode] = useState<'file' | 'open' | null>(null);
+  const [mode, setMode] = useState<FilePress | null>(null);
   const saving = mode !== null;
   // A chord can reach `submit` twice (the editor's own hook and the document
   // listener below), and a second filing of the same fields must not go out.
@@ -214,7 +225,7 @@ export function NewIssueDialog({
     onClose();
   }
 
-  async function submit(andOpen: boolean) {
+  async function submit(press: FilePress) {
     if (inFlight.current) return;
     if (chosen === null) {
       setError('there are no projects yet - make one on the Projects page');
@@ -222,7 +233,17 @@ export function NewIssueDialog({
     }
 
     inFlight.current = true;
-    setMode(andOpen ? 'open' : 'file');
+    setMode(press);
+    // The tab is opened here, inside the press: the issue's key is known only
+    // once the server answers, and a tab opened then is no longer the press's
+    // own, so a browser blocks it. It is sent to the issue's page below, and
+    // closed if the filing is refused. A browser that gives no tab leaves
+    // `null`: the issue is still filed, as with File it.
+    let tab: Window | null = null;
+    if (press === 'tab') {
+      tab = window.open('about:blank', '_blank');
+      if (tab) tab.opener = null;
+    }
     try {
       const created = await createIssue({
         projectId: chosen,
@@ -243,6 +264,7 @@ export function NewIssueDialog({
       // refused goes to the catch below and raises nothing, and the dialog goes
       // on showing the refusal as it always has.
       confirm(created);
+      if (press === 'tab' && tab) tab.location.href = appHref(scopedPath(`/issues/${created.key}`, scopeKeys));
       if (projectKey) writeRememberedProject(projectKey);
       setProjectId(null);
       setParentPick(null);
@@ -259,9 +281,10 @@ export function NewIssueDialog({
       setDatesOpen(false);
       setError(null);
       // Not awaited: the dialog closes at once while the board reloads.
-      void onCreated(created, andOpen);
+      void onCreated(created, press);
       onClose();
     } catch (err) {
+      tab?.close();
       setError(message(err));
     } finally {
       inFlight.current = false;
@@ -285,7 +308,7 @@ export function NewIssueDialog({
       const mine = panelRef.current?.closest('[aria-modal="true"]');
       if (!mine || panels[panels.length - 1] !== mine) return;
       e.preventDefault();
-      void submitRef.current(press === 'open');
+      void submitRef.current(press);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -388,8 +411,8 @@ export function NewIssueDialog({
                   ariaLabel="Description"
                   handle={editorRef}
                   attachmentProjectId={chosen}
-                  onCtrlEnter={() => void submitRef.current(false)}
-                  onCtrlShiftEnter={() => void submitRef.current(true)}
+                  onCtrlEnter={() => void submitRef.current('file')}
+                  onCtrlShiftEnter={() => void submitRef.current('open')}
                 />
               </Field>
 
@@ -478,8 +501,8 @@ export function NewIssueDialog({
                     className="hatch-newissue-file"
                     style={markVars(project?.color)}
                     loading={mode === 'file'}
-                    disabled={chosen === null || mode === 'open'}
-                    onClick={() => void submit(false)}
+                    disabled={chosen === null || (saving && mode !== 'file')}
+                    onClick={() => void submit('file')}
                   >
                     File it
                   </Button>
@@ -488,10 +511,20 @@ export function NewIssueDialog({
                     className="hatch-newissue-file"
                     style={markVars(project?.color)}
                     loading={mode === 'open'}
-                    disabled={chosen === null || mode === 'file'}
-                    onClick={() => void submit(true)}
+                    disabled={chosen === null || (saving && mode !== 'open')}
+                    onClick={() => void submit('open')}
                   >
                     File and open
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="hatch-newissue-file"
+                    style={markVars(project?.color)}
+                    loading={mode === 'tab'}
+                    disabled={chosen === null || (saving && mode !== 'tab')}
+                    onClick={() => void submit('tab')}
+                  >
+                    File and open in new tab
                   </Button>
                 </>
               )}
