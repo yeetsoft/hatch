@@ -78,6 +78,13 @@ public class TrunkBuildBugController(
             if (!project.AutoHealBugEnabled)
                 return BadRequest($"{projectKey} has auto-filing off - turn it on from the Projects page");
 
+            // A pre-approved issue already in flight carries the fix, and no
+            // bug is filed beside it. A project that lands on the trunk has no
+            // pull request for it to ride, so it files the bug as ever.
+            if (project.Landing != Landings.Trunk
+                && await TrunkFixElection.ElectAsync(db, actors, projectId, time.GetUtcNow(), ct) is { } elected)
+                return await CarryAsync(row, elected, projectKey, ct);
+
             priority = project.AutoHealBugPriority;
             // The project setting has no inherit of its own: None there is the old
             // "no level", which a bug born under an epic still inherits from.
@@ -154,6 +161,36 @@ public class TrunkBuildBugController(
 
         await db.SaveChangesAsync(ct);
 
-        return await IssueProjection.ToDtoAsync(db, actors, bug, claims, now, ct);
+        return (await IssueProjection.ToDtoAsync(db, actors, bug, claims, now, ct)) with { TrunkFixWhy = TrunkFixReasons.Filed };
+    }
+
+    /// <summary>
+    /// Names the elected issue as the fix for <paramref name="row"/>, with the
+    /// comment that says why, and files nothing.
+    /// </summary>
+    private async Task<ActionResult<IssueDto>> CarryAsync(EfHatchTrunkBuild row, TrunkFixElected elected, string projectKey, CancellationToken ct)
+    {
+        var issue = await db.Issues.Include(i => i.Project).SingleAsync(i => i.Id == elected.Issue.Id, ct);
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        TrunkFixes.Name(db, row, issue, projectKey, TrunkFixReasons.Elected, actor, now);
+
+        var sha = row.Sha.Length > 7 ? row.Sha[..7] : row.Sha;
+        var checks = EfHatchBuildCheck.ReadFailing(row.Failing).Select(f => f.Name).ToList();
+        var failed = checks.Count == 0 ? "" : $" ({string.Join(", ", checks)})";
+        var body =
+            $"This issue carries the fix for the failing {row.Trunk} build, and no bug was filed. "
+            + $"The build on {row.Trunk} failed at {sha}{failed} on {row.Canonical}. "
+            + "That fix is wanted first.";
+        if (!elected.InReview)
+            body += " This issue is still being built, so it carries the fix only when its own pull request merges.";
+
+        db.Comments.Add(new EfHatchComment { IssueId = issue.Id, Author = actor, Body = body, CreatedAt = now });
+        issue.UpdatedAt = now;
+
+        await db.SaveChangesAsync(ct);
+
+        return (await IssueProjection.ToDtoAsync(db, actors, issue, claims, now, ct)) with { TrunkFixWhy = TrunkFixReasons.Elected };
     }
 }
