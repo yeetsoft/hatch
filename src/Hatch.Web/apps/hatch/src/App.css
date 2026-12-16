@@ -74,13 +74,6 @@
   .hatch-app > .hatch-topbar .hatch-menu__surface {
     max-height: calc(100dvh - 48px - var(--sp-4));
   }
-
-  /* The scope strip is not stuck - the control moves into the bar and the
-     strip goes - so its panel is measured from under the bar and the strip's
-     own 44px row, and opens from the top of a page. */
-  .hatch-scope-strip .hatch-menu__surface {
-    max-height: calc(100dvh - 48px - 44px - var(--sp-4));
-  }
 }
 
 /* The layout Board, Plan, Agents and Manage sit in together, wherever
@@ -143,7 +136,6 @@
 @media (pointer: coarse) {
   .hatch-topbar .hatch-topbar__brand,
   .hatch-topbar .hatch-menu__trigger--accent,
-  .hatch-scope-strip .hatch-menu__trigger--accent,
   .hatch-attention-control,
   .hatch-battery,
   .hatch-topbar-new {
@@ -203,21 +195,6 @@
   min-width: 44px;
   padding-left: 0;
   padding-right: 0;
-}
-
-/* Which projects this tab is looking at, on a phone: the bar has no room for
-   the control beside the nav, so it sits in a strip under the bar, wearing the
-   bar's own gradient. No media query - App.tsx mounts it only on a phone, and
-   only with two or more projects. Its height is the 44px min-height alone -
-   no vertical padding, since the coarse-pointer trigger is already 44 - which
-   is the figure the board's phone rule subtracts below. */
-.hatch-scope-strip {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--sp-4);
-  background: linear-gradient(135deg, var(--chrome) 0%, var(--chrome-end) 100%);
-  color: var(--on-chrome);
 }
 
 /* Who Hatch will name in the trail for anything done from this browser. Drawn
@@ -450,8 +427,8 @@
    flex: 1 to divide up (above) - unless pinned (standalone), where it still
    does: theme.css and this file both give the shell a real 100dvh height in
    that case, so .hatch-board-page's own min-height: 0 (above) is all flex
-   needs to give it the exact remaining space, whatever the bar or the scope
-   strip actually render at. Unpinned, the board takes its height from the
+   needs to give it the exact remaining space, whatever the bar actually
+   renders at. Unpinned, the board takes its height from the
    viewport directly instead, and that is what the min-height rules below are
    for - :not(.hatch-board-page--pinned) keeps them out of the pinned case,
    where the hand-counted number below could push the board past the
@@ -469,9 +446,8 @@
    the document scroll this story asks for, not a bug to fight. Keep this in
    step with --topbar-h if the bar's own height ever changes.
 
-   The second rule takes the scope strip's height off as well, 44px being its
-   min-height (.hatch-scope-strip); without it the board overscrolls by the
-   strip. The strip mounts only on a phone with two or more projects. */
+   The bar is one height on every page and with any number of projects: the
+   scope control sits inside it on a phone, so nothing else is taken off. */
 @media (max-width: 40rem) {
   .hatch-board-page {
     padding: var(--sp-4) var(--sp-4) 0;
@@ -479,10 +455,6 @@
 
   .hatch-board-page:not(.hatch-board-page--pinned) {
     min-height: calc(100dvh - 48px);
-  }
-
-  .hatch-app:has(.hatch-scope-strip) .hatch-board-page:not(.hatch-board-page--pinned) {
-    min-height: calc(100dvh - 48px - 44px);
   }
 
   /* ---- The stacked board (HA-159) ----
@@ -1121,9 +1093,11 @@
 }
 
 .hatch-card {
+  --card-pad-y: var(--sp-2);
+  --card-pad-x: var(--sp-2-5);
   position: relative;
   display: block;
-  padding: var(--sp-2) var(--sp-2-5);
+  padding: var(--card-pad-y) var(--card-pad-x);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r-ctl);
@@ -1505,30 +1479,38 @@
   opacity: 0.6;
 }
 
-/* On the phone the strip is the control's whole row; the cluster wraps under
-   the trigger, and a finger needs 44px: the pill, and the x on it, which is
-   always drawn there since there is no hover to reveal it. */
+/* On a phone the bar has room for the logo, the scope control, and the
+   right-hand group, and the scope trigger is the one of them that gives way:
+   the brand link keeps its size, the control may shrink down to a 44px target,
+   and the trigger clips what does not fit. The trigger's own words are short
+   here - ScopeControl's `compact` - so the clip is the last resort. */
 @media (max-width: 40rem) {
-  .hatch-scope-strip {
-    flex-wrap: wrap;
+  .hatch-topbar .hatch-topbar__brand {
+    flex: none;
   }
 
-  .hatch-scope-strip .hatch-scope-control {
-    flex: 1;
-    flex-wrap: wrap;
-    row-gap: 0;
+  .hatch-scope-control {
+    flex: 0 1 auto;
+    min-width: 44px;
   }
 
-  /* The wrapped cluster is a second row of 44px pills, which the board's
-     height above must give up as well as the strip's own first row. Unpinned
-     only, as above: pinned, flex division already accounts for the strip's
-     actual rendered height, wrapped cluster included. */
-  .hatch-app:has(.hatch-scope-strip .hatch-scope-cluster) .hatch-board-page:not(.hatch-board-page--pinned) {
-    min-height: calc(100dvh - 48px - 44px - 44px);
+  /* The Menu's own wrapper is a flex item that will not go below its content
+     unless it is told it may, and the trigger cannot give way inside one that
+     will not. */
+  .hatch-scope-control .hatch-menu {
+    min-width: 0;
   }
 
-  .hatch-scope-strip .hatch-scope-cluster {
-    flex-basis: 100%;
+  .hatch-scope-control .hatch-menu__trigger {
+    min-width: 44px;
+    overflow: hidden;
+    padding-inline: var(--sp-2);
+  }
+
+  .hatch-scope-control__more {
+    font-size: var(--t-micro);
+    font-weight: 600;
+    white-space: nowrap;
   }
 }
 
@@ -11586,6 +11568,20 @@ input.hatch-inline-title-input {
    rather than --warn: --warn is the open question's own, and a card that is
    both dangerous and owed an answer needs the two marks to read as different
    facts, not one tint twice. */
+.hatch-card-trunkfix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  line-height: 1.6;
+}
+
+.hatch-card-trunkfix svg {
+  display: block;
+}
+
 .hatch-card-dangerous {
   display: inline-flex;
   align-items: center;

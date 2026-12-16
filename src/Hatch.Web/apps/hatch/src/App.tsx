@@ -52,7 +52,6 @@ import { ClockedInProvider } from './lib/useClockedIn';
 import { ClockedInRow } from './components/ClockedInMark';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { ScopeProvider, useScope } from './lib/useScope';
-import { hasMultipleProjects } from './lib/useProjects';
 import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
@@ -124,10 +123,12 @@ function AppShell() {
             /* Below the phone breakpoint PrimaryNav is absent rather than
                hidden by CSS - its triggers must not sit in the tab order when
                the same pages are reached from the gear's panel instead. The
-               scope control goes with it: on a phone it is the strip under
-               the bar, below. */
+               scope control stays, compact, right after the logo: it is the
+               one control in the bar that gives way for room. */
             leading={
-              isPhone ? undefined : (
+              isPhone ? (
+                <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
+              ) : (
                 <>
                   <PrimaryNav tone="accent" />
                   <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
@@ -207,14 +208,6 @@ function AppShell() {
               </>
             }
           />
-  
-          {/* Gated here as well as inside ScopeControl: the strip has padding, so
-              ungated it would draw an empty band on a one-project install. */}
-          {isPhone && hasMultipleProjects(allProjects) && (
-            <div className="hatch-scope-strip">
-              <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
-            </div>
-          )}
   
           <main className="hatch-content">
             <Routes>

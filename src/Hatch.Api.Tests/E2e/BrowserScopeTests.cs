@@ -13,10 +13,10 @@ namespace Hatch.Api.Tests.E2e;
 /// move to Plan (where a one-project scope has nothing to pick, so no picker is
 /// drawn), and, on a desktop, the brand link - a real address, so a full page
 /// load - lands back on the board still scoped. A bare address then reads
-/// <c>All projects</c> and draws both cards. Run at the desktop viewport in
-/// Chromium (all four steps) and at the <c>iPhone 14 Pro</c> profile in WebKit
-/// (the first two, reaching Plan through the phone menu, since a phone has no
-/// primary nav).
+/// <c>All projects</c> on a desktop and <c>All</c> on a phone, and draws both
+/// cards. Run at the desktop viewport in Chromium (all four steps) and at the
+/// <c>iPhone 14 Pro</c> profile in WebKit (all but the brand link, reaching Plan
+/// through the phone menu, since a phone has no primary nav).
 ///
 /// <para>One card per project, so what the page fetched is what it drew: the
 /// card titles are the assert, and each look is saved as a PNG beside the
@@ -34,11 +34,8 @@ public class BrowserScopeTests(ITestOutputHelper output)
 
     private static readonly string[] Keys = ["BCA", "BCB"];
 
-    /// <summary>The scope control as a phone draws it, in the strip under the bar.</summary>
-    private const string PhoneScopedControl = ".hatch-scope-strip .hatch-scope-control--scoped";
-
-    /// <summary>The scope control as a desktop draws it, in the bar.</summary>
-    private const string DesktopScopedControl = ".hatch-scope-control--scoped";
+    /// <summary>The scope control, scoped, in the bar: the same place and the same class on a phone and on a desktop.</summary>
+    private const string ScopedControl = ".hatch-scope-control--scoped";
 
     /// <summary>The control with no scope: <c>Menu</c> puts the label on its trigger in both states.</summary>
     private const string UnscopedControl = "button[aria-label=\"Projects in scope\"]";
@@ -61,7 +58,7 @@ public class BrowserScopeTests(ITestOutputHelper output)
         var harness = new E2eHarness(name);
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
         var desktop = profile is null;
-        var scopedControl = desktop ? DesktopScopedControl : PhoneScopedControl;
+        var scopedControl = ScopedControl;
         try
         {
             await harness.LaunchBrowserAsync(deadline, profile);
@@ -107,14 +104,16 @@ public class BrowserScopeTests(ITestOutputHelper output)
             harness.AssertNoPageErrors();
             await Shot(harness, deadline, $"2-plan-scoped-{profileName}");
 
-            if (!desktop) return;
-
-            // 3. The brand link is a full page load, and it keeps the scope.
-            await harness.ClickAsync(deadline, E2eHarness.BrandSelector);
-            await harness.WaitForFirstColumnAsync(deadline);
-            await AssertScopedBoardAsync(harness, deadline, "board after the logo", scopedControl);
-            harness.AssertNoPageErrors();
-            await Shot(harness, deadline, $"3-board-after-logo-{profileName}");
+            // 3. The brand link is a full page load, and it keeps the scope. A desktop step: a phone's
+            // gear panel has no such link to press, and the logo there is the same anchor but not the walk this is about.
+            if (desktop)
+            {
+                await harness.ClickAsync(deadline, E2eHarness.BrandSelector);
+                await harness.WaitForFirstColumnAsync(deadline);
+                await AssertScopedBoardAsync(harness, deadline, "board after the logo", scopedControl);
+                harness.AssertNoPageErrors();
+                await Shot(harness, deadline, $"3-board-after-logo-{profileName}");
+            }
 
             // 4. No scope: nothing changes.
             await harness.GoToAsync(deadline, "");
@@ -122,7 +121,8 @@ public class BrowserScopeTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, CardTitle("BCB"));
             var unscoped = await ReadBoardAsync(harness, deadline, "unscoped board", UnscopedControl);
             Assert.Equal([Title("BCA"), Title("BCB")], Titles(unscoped));
-            Assert.Equal("All projects", unscoped.GetProperty("control").GetString());
+            // The phone's trigger is the compact one: the word All, and the same control.
+            Assert.Equal(desktop ? "All projects" : "All", unscoped.GetProperty("control").GetString());
             harness.AssertNoPageErrors();
             await Shot(harness, deadline, $"4-board-unscoped-{profileName}");
         }
