@@ -4128,7 +4128,7 @@ public class AttentionControllerTests : IDisposable
                 CheckedAt = Now,
                 Runner = "box:/work/repo",
                 CheckedBy = "runner",
-                BugIssueId = bugIssueId,
+                FixIssueId = bugIssueId,
             };
 
             Db.TrunkBuilds.Add(row);

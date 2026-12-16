@@ -49,6 +49,9 @@ public static class Deferrals
     {
         if (deferred.Count == 0) return;
 
+        // A trunk is not fixed by an issue on the shelf: let it go first.
+        await TrunkFixes.LetGoAsync(db, deferred, TrunkFixReasons.Deferred, actor, now, ct);
+
         // The edges pointing at what was just shelved, read from the far end -
         // the direction EfHatchIssueDependency's second index exists for. The
         // dependent's own key is not needed: the comment lands on its row and

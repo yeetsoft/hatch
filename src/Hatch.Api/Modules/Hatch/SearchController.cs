@@ -355,6 +355,8 @@ public class SearchController(
         var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
             rows.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
 
+        var trunkFixes = await TrunkOutages.FixesAsync(db, rows.Select(r => r.Id).ToList(), ct);
+
         var hits = new List<SearchHitDto>(rows.Count);
         foreach (var i in rows)
         {
@@ -426,7 +428,8 @@ public class SearchController(
                 CreatedBy: i.CreatedBy,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
-                FromBeyondScope: disclosed.FromBeyondScope);
+                FromBeyondScope: disclosed.FromBeyondScope,
+                TrunkFix: trunkFixes.GetValueOrDefault(i.Id));
 
             var matched = new List<string>(6);
             if (i.TitleMatched) matched.Add("title");
