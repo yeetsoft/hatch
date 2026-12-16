@@ -181,6 +181,12 @@ never a different ticket. Moving an issue to another project mints it a new
 number there, and its old key goes dead the same way. Its parent and, by
 default, its children keep their links to it across the move.
 
+An issue's page puts its key and title on the browser tab, as `Hatch - AER-12
+Order form`, so you can find the issue among your tabs. A rename or a move to
+another project changes the tab at once. While the issue loads, or when it
+cannot be found, the tab reads `Hatch - ` and the key from the address. The
+board's peek keeps the board's title.
+
 ## Parent and children
 
 Parentage is optional, and checked on every write: the parent has to exist,

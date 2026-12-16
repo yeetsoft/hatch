@@ -252,6 +252,11 @@ look at one of them:
    address becomes `?scope=GEO` and its title `GEO - Hatch`. Three tabs,
    three scopes, three titles, side by side.
 
+An issue's page is the exception: its tab reads `Hatch - ` and the issue's
+key and title, such as `Hatch - AER-12 Order form`, whatever the scope. Leave
+the page and the scope's title comes back. See
+[Keys and numbering](issues.md#keys-and-numbering).
+
 **A link you click keeps the scope; a link you paste means what it says.**
 
 On the board, cards of projects outside the scope are not drawn, and are not
