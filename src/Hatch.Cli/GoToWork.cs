@@ -2535,6 +2535,8 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 LauncherVersion: runtime.Launcher?.Version,
                 Exhausted: tally.ExhaustedUntil is not null,
                 ExhaustedUntil: tally.ExhaustedUntil,
+                // Which window ran out, while the wait stands; none when there is no wait.
+                ExhaustedWindow: tally.ExhaustedUntil is not null ? tally.ExhaustedWindow : null,
                 // Null on a once beat - the API has no kind guard on this one,
                 // so a once run (which shares the loop's own row name) sending
                 // false would clear the loop's own pause out from under it.

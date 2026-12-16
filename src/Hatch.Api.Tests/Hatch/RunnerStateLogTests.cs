@@ -56,6 +56,76 @@ public class RunnerStateLogTests
     }
 
     [Fact]
+    public async Task AnExhaustedBeat_WritesOneRowHoldingTheResetAndTheWindow()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner);
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddHours(2), window: "session");
+
+        var rows = await h.RowsAsync(Runner);
+        Assert.Equal(["running", "exhausted"], rows.Select(r => r.State));
+        Assert.Null(rows[0].ExhaustedUntil);
+        Assert.Null(rows[0].ExhaustedWindow);
+        Assert.Equal(Now.AddHours(2), rows[1].ExhaustedUntil);
+        Assert.Equal("session", rows[1].ExhaustedWindow);
+    }
+
+    [Fact]
+    public async Task AnExhaustedBeatWithNoWindow_WritesTheResetAndANullWindow()
+    {
+        var h = await NewAsync();
+
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddHours(2));
+
+        var row = Assert.Single(await h.RowsAsync(Runner));
+        Assert.Equal(Now.AddHours(2), row.ExhaustedUntil);
+        Assert.Null(row.ExhaustedWindow);
+    }
+
+    [Fact]
+    public async Task ASecondExhaustedBeatWithALaterReset_UpdatesTheRowAndAddsNone()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddHours(1));
+
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddHours(3), window: "weekly");
+
+        var row = Assert.Single(await h.RowsAsync(Runner));
+        Assert.Equal(Now.AddHours(3), row.ExhaustedUntil);
+        Assert.Equal("weekly", row.ExhaustedWindow);
+    }
+
+    [Fact]
+    public async Task AnExhaustedBeatThatSendsNoWindow_LeavesTheWindowTheRowHas()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddHours(1), window: "weekly");
+
+        h.Time.Advance(TimeSpan.FromSeconds(20));
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddHours(1));
+
+        var row = Assert.Single(await h.RowsAsync(Runner));
+        Assert.Equal(Now.AddHours(1), row.ExhaustedUntil);
+        Assert.Equal("weekly", row.ExhaustedWindow);
+    }
+
+    [Fact]
+    public async Task AnExhaustedRowFromBeforeTheyWereKept_ReadsNullForBoth()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner);
+        await h.SeedRowAsync(Runner, "exhausted", at: Now.AddSeconds(5));
+
+        var row = (await h.RowsAsync(Runner))[^1];
+        Assert.Equal("exhausted", row.State);
+        Assert.Null(row.ExhaustedUntil);
+        Assert.Null(row.ExhaustedWindow);
+    }
+
+    [Fact]
     public async Task AnExhaustedThatRanOut_WritesItsSuccessorAtTheUntilInstant_NotAtTheNextBeat()
     {
         var h = await NewAsync();
@@ -422,11 +492,13 @@ public class RunnerStateLogTests
         public required StubCallerIdentity Caller { get; init; }
         public required AppDbContext CoreDb { get; init; }
 
-        public Task BeatAsync(string name, string? where = null, DateTimeOffset? exhaustedUntil = null) =>
+        public Task BeatAsync(
+            string name, string? where = null, DateTimeOffset? exhaustedUntil = null, string? window = null) =>
             Runners.Heartbeat(
                 name,
                 new RunnerHeartbeatRequest(
-                    Kind: "loop", Where: where, Exhausted: exhaustedUntil is null ? null : true, ExhaustedUntil: exhaustedUntil),
+                    Kind: "loop", Where: where, Exhausted: exhaustedUntil is null ? null : true, ExhaustedUntil: exhaustedUntil,
+                    ExhaustedWindow: window),
                 default);
 
         public async Task<EfApiKey> KeyAsync(string name) =>

@@ -847,4 +847,16 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         var first = line.ReplaceLineEndings("\n").Split('\n')[0].Trim();
         return first.Length > EfHatchRunner.MaxLineLength ? first[..EfHatchRunner.MaxLineLength] : first;
     }
+
+    /// <summary>
+    /// The usage window a beat names as the one that ran out: <c>session</c> or
+    /// <c>weekly</c>, in any case, else null. Null stays null - an older loop
+    /// names none, and the record keeps the reset without it.
+    /// </summary>
+    public static string? NormaliseWindow(string? window) => window?.Trim().ToLowerInvariant() switch
+    {
+        "session" => "session",
+        "weekly" => "weekly",
+        _ => null,
+    };
 }

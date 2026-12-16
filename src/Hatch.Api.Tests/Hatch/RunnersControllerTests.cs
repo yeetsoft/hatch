@@ -5126,6 +5126,73 @@ public class RunnersControllerTests
     }
 
     [Fact]
+    public async Task States_AnswersTheResetAndTheWindowOnTheExhaustedStretch_AndNullOnEveryOther()
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 24 * 3600);
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(Kind: "loop"));
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(
+            Kind: "loop", Exhausted: true, ExhaustedUntil: Now.AddMinutes(30), ExhaustedWindow: "session"));
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var stretches = await StretchesAsync(h);
+
+        Assert.Equal(
+            [RunnerStateRule.Running, RunnerStateRule.Exhausted, RunnerStateRule.Running],
+            stretches.Select(s => s.State));
+        Assert.Null(stretches[0].Until);
+        Assert.Null(stretches[0].Window);
+        Assert.Equal(Now.AddMinutes(30), stretches[1].Until);
+        Assert.Equal("session", stretches[1].Window);
+        Assert.Null(stretches[2].Until);
+        Assert.Null(stretches[2].Window);
+    }
+
+    [Fact]
+    public async Task States_AnswersNullForAnExhaustedRowWrittenBeforeTheyWereKept_AndOnAGoneStretch()
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 60);
+        await h.AddKeyAsync(Runner);
+        await SeedAsync(h, Now.AddHours(-3), RunnerStateRule.Exhausted);
+        await SeedAsync(h, Now.AddHours(-2), RunnerStateRule.Gone);
+
+        var stretches = await StretchesAsync(h);
+
+        Assert.Equal([RunnerStateRule.Exhausted, RunnerStateRule.Gone], stretches.Select(s => s.State));
+        Assert.All(stretches, s => { Assert.Null(s.Until); Assert.Null(s.Window); });
+    }
+
+    [Theory]
+    [InlineData("Weekly", "weekly")]
+    [InlineData("session", "session")]
+    [InlineData("bogus", null)]
+    [InlineData(null, null)]
+    public async Task AnExhaustedBeat_StoresTheWindowItNames_OrNullForAnythingElse(string? sent, string? stored)
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 24 * 3600);
+
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(
+            Kind: "loop", Exhausted: true, ExhaustedUntil: Now.AddMinutes(30), ExhaustedWindow: sent));
+
+        var row = await h.Db.RunnerStates.AsNoTracking().SingleAsync(r => r.State == RunnerStateRule.Exhausted);
+        Assert.Equal(Now.AddMinutes(30), row.ExhaustedUntil);
+        Assert.Equal(stored, row.ExhaustedWindow);
+    }
+
+    [Fact]
+    public async Task ABeatThatIsNotExhausted_IgnoresAWindowItSends()
+    {
+        var h = await NewAsync(runnerGoneAfterSeconds: 24 * 3600);
+
+        await h.BeatAsync(Runner, new RunnerHeartbeatRequest(Kind: "loop", Exhausted: false, ExhaustedWindow: "weekly"));
+
+        var row = await h.Db.RunnerStates.AsNoTracking().SingleAsync();
+        Assert.Equal(RunnerStateRule.Running, row.State);
+        Assert.Null(row.ExhaustedUntil);
+        Assert.Null(row.ExhaustedWindow);
+    }
+
+    [Fact]
     public async Task States_DoesNotCapARangeOfMoreThanADay()
     {
         var h = await NewAsync(runnerGoneAfterSeconds: 365 * 24 * 3600);
