@@ -406,6 +406,8 @@ public class ScopeListMatrixTests
         "StatusesController.PutProtected",
         "StatusesController.PutRunnerTags",
         "TrainsController.Get",
+        "TrainsController.SetAside",
+        "TrainsController.PutBack",
         "TrainsController.Restart",
         "TrainsController.RestartHeard",
         "TrunkBuildBugController.PostBug",

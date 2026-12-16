@@ -7169,11 +7169,18 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="Runners">Every runner the caller may see: the driver first, then the others that can drive, then a runner the train passed over, then the rest by name.</param>
 /// <param name="Watch">How long the board has watched the head.</param>
 /// <param name="Press">Whether this caller may change who drives.</param>
+/// <param name="SetAside">The runners a person has set aside from this project, oldest first, each with who and when. Empty where none is.</param>
 /// <param name="Restart">The newest restart, or null before the first press.</param>
 /// <param name="HearSeconds">How long a loop is given to hear a restart: a third of the time a runner is given to be heard from.</param>
 public record TrainElectionDto(
     IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press, TrainRestartDto? Restart = null,
-    int HearSeconds = 0);
+    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null);
+
+/// <summary>One runner a person set aside from a project's train.</summary>
+/// <param name="Runner">The runner's name.</param>
+/// <param name="By">Who set it aside.</param>
+/// <param name="At">When.</param>
+public record TrainAsideDto(string Runner, string By, DateTimeOffset At);
 
 /// <summary>The newest restart of a project's train: who asked, who has heard, and what the driver did next.</summary>
 /// <param name="Sequence">How many times the train has been restarted; each press replaces the one before.</param>
@@ -7205,8 +7212,10 @@ public record TrainRestartNextDto(string Kind, string Text, DateTimeOffset At);
 /// <param name="Checks">One of <see cref="TrainChecks"/> for each of <see cref="TrainsDto.Tests"/>, in that order.</param>
 /// <param name="Drives">Whether it is the elected driver.</param>
 /// <param name="Result">What the checks come to, in words.</param>
+/// <param name="LeavesNone">True where it passes every test now and no other runner does, so setting it aside would leave the project with nobody able to drive.</param>
 public record TrainRunnerDto(
-    string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result);
+    string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result,
+    bool LeavesNone);
 
 /// <summary>How the board is watching a project's head, and when it passes the driver over.</summary>
 /// <param name="Watching">Whether the board is watching a head on this project.</param>

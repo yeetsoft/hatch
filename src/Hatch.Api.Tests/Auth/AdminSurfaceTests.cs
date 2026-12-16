@@ -874,6 +874,11 @@ public class AdminSurfaceTests
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
+        // A person sets a runner aside from one project's train, and puts it back: who drives a project is for its
+        // owners and admins to say, never a key.
+        "TrainsController.SetAside",
+        "TrainsController.PutBack",
+
 
         // A weave press spends a breakdown session at the largest model -
         // a person's to press, not an agent's. See DreamWeaveController.
@@ -1120,6 +1125,11 @@ public class AdminSurfaceTests
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
+
+        // A person sets a runner aside from one project's train, and puts it back: who drives a project is for its
+        // owners and admins to say, never a key.
+        "TrainsController.SetAside",
+        "TrainsController.PutBack",
 
         // The words on a project's progress report are a person's own. See
         // ProjectReportNoteController.

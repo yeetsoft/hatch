@@ -41,14 +41,16 @@ public enum WalkResult
 /// <summary>
 /// What a test is asked of one row: the project, the row, every row under the
 /// same name (for a test that is the name's and not the row's), who a merge
-/// belongs to per project, and what each owner may see.
+/// belongs to per project, what each owner may see, and which runners a person
+/// has set aside from this project.
 /// </summary>
 public sealed record WalkAsk(
     EfHatchProject Project,
     DriverRow Row,
     IReadOnlyList<DriverRow> NameRows,
     IReadOnlyDictionary<int, HashSet<Guid>> People,
-    IReadOnlyDictionary<Guid, VisibleProjects> Scopes);
+    IReadOnlyDictionary<Guid, VisibleProjects> Scopes,
+    IReadOnlySet<string> Aside);
 
 /// <summary>
 /// One test of the walk. <see cref="Check"/> answers null when the row passes,
@@ -60,8 +62,8 @@ public sealed record DriverTest(string Id, string Name, string Ask, Func<WalkAsk
 /// Where one runner stood on one project. <see cref="Results"/> has one entry
 /// for each of <see cref="DriverWalk.TestIds"/>, in that order.
 /// </summary>
-/// <param name="Lead">The oldest row that survived tests 1 to 6; null unless <see cref="Eligible"/>.</param>
-/// <param name="Eligible">Passed tests 1 to 6, whether or not the project's train has passed it over.</param>
+/// <param name="Lead">The oldest row that survived tests 1 to 7; null unless <see cref="Eligible"/>.</param>
+/// <param name="Eligible">Passed tests 1 to 7, whether or not the project's train has passed it over.</param>
 /// <param name="Bound">The repositories bound to the project, set only when <see cref="FailedTest"/> is the checkout test.</param>
 public sealed record RunnerWalk(
     string Name,
@@ -105,17 +107,17 @@ public sealed record ElectedRunner(
 
 /// <summary>
 /// One project's walk. <see cref="Runners"/> is every runner the read knows:
-/// those that passed all seven tests first, in election order, so the driver
+/// those that passed all eight tests first, in election order, so the driver
 /// leads; then a runner its train passed over; then the rest by name.
 /// </summary>
 public sealed record ProjectWalk(EfHatchProject Project, IReadOnlyList<RunnerWalk> Runners)
 {
-    /// <summary>Passed 1 to 6, in election order - who could drive the project were its train never to pass anyone over.</summary>
+    /// <summary>Passed 1 to 7, in election order - who could drive the project were its train never to pass anyone over.</summary>
     public IEnumerable<RunnerWalk> Eligible => Runners
         .Where(r => r.Eligible)
         .OrderBy(r => r.Lead!.FirstSeenAt).ThenBy(r => r.Name, StringComparer.Ordinal);
 
-    /// <summary>Passed all seven, in election order: the driver first.</summary>
+    /// <summary>Passed all eight, in election order: the driver first.</summary>
     public IEnumerable<RunnerWalk> Roster => Runners.Where(r => r.Eligible && r.FailedTest is null);
 }
 
@@ -128,14 +130,14 @@ public sealed record ProjectWalk(EfHatchProject Project, IReadOnlyList<RunnerWal
 /// </summary>
 /// <remarks>
 /// A runner is several rows, one for each heartbeat and each session of its
-/// key. Tests 1 to 6 are run on each row, cumulatively, and a name has passed
+/// key. Tests 1 to 7 are run on each row, cumulatively, and a name has passed
 /// a test when any of its rows survived up to it - the forge test alone is the
 /// name's: one heard loop session saying the forge fails fails every row under
-/// the name, since every session of a key is told the same answer. Test 7
+/// the name, since every session of a key is told the same answer. Test 8
 /// needs the other runners, so it is applied once the rest are walked.
 ///
 /// The election order is the oldest first-seen time among a name's rows that
-/// survived 1 to 6, then the name ordinally: the longest-running able runner
+/// survived 1 to 7, then the name ordinally: the longest-running able runner
 /// keeps a project for as long as it keeps heartbeating.
 ///
 /// A later test is one more entry in <see cref="Tests"/>; its id joins
@@ -149,6 +151,7 @@ public static class DriverWalk
     public const string Forge = "forge";
     public const string Checkout = "checkout";
     public const string Merge = "merge";
+    public const string SetAside = "set-aside";
     public const string PassedOver = "passed-over";
 
     /// <summary>The causes a failed test gives, beside the test's own id.</summary>
@@ -164,7 +167,7 @@ public static class DriverWalk
     public const string TrainStalled = "train-stalled";
 
     /// <summary>
-    /// Tests 1 to 6, in the order they are asked. Only a loop ever starts a
+    /// Tests 1 to 7, in the order they are asked. Only a loop ever starts a
     /// merge train - a <c>once</c> runner's own beat throws its instruction
     /// away - and a runner whose agent is down is not counted as a peer or
     /// elected, unlike exhaustion, which stays electable.
@@ -205,6 +208,14 @@ public static class DriverWalk
                 var owned = a.People.TryGetValue(a.Project.Id, out var qualifying);
                 return !owned || (owner is { } person && qualifying!.Contains(person)) ? null : Owns;
             }),
+
+        // A person's word, kept until a person takes it back. It sits before the
+        // pass-over because it must hold when nobody else can drive, where the
+        // pass-over hands the train straight back; and it is a test of its own
+        // because a runner set aside is not eligible, so the pass-over's "is
+        // somebody else able" never counts it.
+        new(SetAside, "Not set aside", "Has a person set it aside from this project?",
+            a => a.Aside.Contains(a.Row.Name) ? SetAside : null),
     ];
 
     /// <summary>
@@ -238,12 +249,14 @@ public static class DriverWalk
     /// What each owner may see. Empty with the wall down, and an owner missing
     /// from it is unbounded.
     /// </param>
+    /// <param name="aside">The names a person has set aside from this project.</param>
     public static ProjectWalk Walk(
         EfHatchProject project,
         IReadOnlyList<DriverRow> rows,
         IEnumerable<string> names,
         IReadOnlyDictionary<int, HashSet<Guid>> people,
-        IReadOnlyDictionary<Guid, VisibleProjects> scopes)
+        IReadOnlyDictionary<Guid, VisibleProjects> scopes,
+        IReadOnlySet<string> aside)
     {
         var byName = rows
             .GroupBy(r => r.Name, StringComparer.Ordinal)
@@ -251,7 +264,7 @@ public static class DriverWalk
 
         var every = names.Concat(byName.Keys).Distinct(StringComparer.Ordinal);
         var walked = every
-            .Select(name => WalkRunner(project, name, byName.GetValueOrDefault(name, []), people, scopes))
+            .Select(name => WalkRunner(project, name, byName.GetValueOrDefault(name, []), people, scopes, aside))
             .ToList();
 
         // Election order: the oldest surviving row, then the name.
@@ -293,7 +306,8 @@ public static class DriverWalk
         string name,
         IReadOnlyList<DriverRow> nameRows,
         IReadOnlyDictionary<int, HashSet<Guid>> people,
-        IReadOnlyDictionary<Guid, VisibleProjects> scopes)
+        IReadOnlyDictionary<Guid, VisibleProjects> scopes,
+        IReadOnlySet<string> aside)
     {
         var results = Enumerable.Repeat(WalkResult.NotReached, TestIds.Count).ToArray();
 
@@ -314,7 +328,7 @@ public static class DriverWalk
 
         for (var i = 0; i < Tests.Count; i++)
         {
-            var judged = alive.Select(row => (Row: row, Cause: Tests[i].Check(new WalkAsk(project, row, nameRows, people, scopes)))).ToList();
+            var judged = alive.Select(row => (Row: row, Cause: Tests[i].Check(new WalkAsk(project, row, nameRows, people, scopes, aside)))).ToList();
             var passed = judged.Where(j => j.Cause is null).Select(j => j.Row).ToList();
 
             if (passed.Count > 0)
