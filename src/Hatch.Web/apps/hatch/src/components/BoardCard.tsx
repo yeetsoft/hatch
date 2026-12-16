@@ -111,6 +111,7 @@ const hasMarks = (card: IssueCard, age?: CardAge | null) =>
   card.priority === 'low' ||
   card.priority === 'paused' ||
   card.projectPriority === 'paused' ||
+  (card.priority === 'normal' && card.projectPriority === 'low') ||
   !!card.preApprovalPassedOverLevel ||
   !!card.priorityPassedOverLevel ||
   card.localModel !== 'none' ||
@@ -329,10 +330,14 @@ function CardFace({
     .filter(Boolean)
     .join('; ');
   // Low and paused are the two levels the tile does not draw, so they keep a mark: a
-  // card at normal in a paused project wears the pause too.
+  // card at normal in a paused project wears the pause too, and one at normal in a
+  // low project wears the low mark. A card with a level of its own says more, so
+  // only a card at normal takes its project's.
+  const lowByProject = card.priority === 'normal' && card.projectPriority === 'low';
   const priorityMark =
     card.priority === 'low' ||
     card.priority === 'paused' ||
+    lowByProject ||
     (card.priority === 'normal' && card.projectPriority === 'paused');
   // The trail reaches left of the tile, so the contribution mark and the head's key make room for it.
   const trailed = tileMarks(card.preApproval, card.priority).trail !== '';
@@ -379,17 +384,21 @@ function CardFace({
               than this issue's. */}
           {priorityMark && (
             <span
-              className={`hatch-card-expedited ${card.priority === 'normal' ? 'paused' : card.priority}`}
+              className={`hatch-card-expedited ${
+                lowByProject ? 'low' : card.priority === 'normal' ? 'paused' : card.priority
+              }`}
               title={
                 priorityTitle ??
                 (card.priority === 'low'
                   ? 'Low - reached after everything normal, and only while the session window is on pace'
-                  : card.priority === 'normal'
+                  : lowByProject
+                    ? 'Low - its project is low priority; its tickets wait while another project has work'
+                    : card.priority === 'normal'
                     ? 'Paused - its project is paused; a person set it aside and the loop leaves it where it stands'
                     : 'Paused - a person set this aside; the loop leaves it where it stands')
               }
             >
-              {card.priority === 'low' ? '↓' : '⏸'}
+              {card.priority === 'low' || lowByProject ? '↓' : '⏸'}
             </span>
           )}
           {passedOverPriority && (
