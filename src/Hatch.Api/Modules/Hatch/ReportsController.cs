@@ -27,6 +27,9 @@ public class ReportsController(
     /// <summary>The range when a caller names neither bound, on this report alone: the changelog feed's own fourteen days.</summary>
     private static readonly TimeSpan DefaultChangelogRange = TimeSpan.FromDays(14);
 
+    /// <summary>The range when a caller names neither bound, on the rework report alone: one week, against the week before.</summary>
+    private static readonly TimeSpan DefaultReworkRange = TimeSpan.FromDays(7);
+
     /// <summary>The most rows a consumption read will list, past which the request is an export rather than a table.</summary>
     public const int MaxConsumptionRows = 500;
 
@@ -325,6 +328,60 @@ public class ReportsController(
                 result.Window.SessionErrors),
             result.Unresolved);
     }
+
+    /// <summary>
+    /// How much work came back: per project and for the board, tickets done and
+    /// the sessions they took, sessions that errored having spent nothing, and
+    /// - for a project that lands by pull request - merged pull requests with
+    /// their fix-up sessions, builds and conflicts, for a window and the window
+    /// before it of the same length. Counts, dollars and issue keys only.
+    /// </summary>
+    /// <param name="from">The start of the window; seven days before <paramref name="to"/> when absent. Not clamped: the window before is as long.</param>
+    /// <param name="to">The end of the window; now when absent.</param>
+    /// <param name="projectId">
+    /// Narrows the answer to these projects, repeatable; every project the caller
+    /// sees when absent or empty. An id naming no project contributes nothing and
+    /// is not a refusal.
+    /// </param>
+    /// <remarks>Read for the two windows alone (<see cref="ReworkRead"/>) and folded by <see cref="ReworkReport"/>.</remarks>
+    [HttpGet("rework")]
+    public async Task<ActionResult<ReworkDto>> GetRework(
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] List<int>? projectId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+
+        if (RangeBounds.Resolve(from, to, now, DefaultReworkRange, out var start, out var end) is { } refusal)
+            return BadRequest(refusal);
+
+        var ids = (projectId ?? []).Distinct().ToList();
+
+        var (statuses, rows) = await LoadBoardAsync(ct);
+
+        var projects = (await db.Projects.AsNoTracking()
+                .Where(p => p.Kind == ProjectKinds.Board && (ids.Count == 0 || ids.Contains(p.Id)))
+                .Select(p => new { p.Id, p.Key, p.Landing })
+                .ToListAsync(ct))
+            .Select(p => new ReworkReport.Project(p.Id, p.Key, p.Landing == Landings.Trunk))
+            .ToList();
+
+        var result = await ReworkRead.ReadAsync(db, rows, projects, statuses, start, end, ct);
+
+        return new ReworkDto(
+            result.From, result.To, result.PreviousFrom, result.PreviousTo,
+            result.Projects.Select(ReworkRowOf).ToList(), ReworkRowOf(result.Board));
+    }
+
+    private static ReworkRowDto ReworkRowOf(ReworkReport.Row row) =>
+        new(row.ProjectId, row.Key, ReworkPeriodOf(row.Current), ReworkPeriodOf(row.Previous));
+
+    private static ReworkPeriodDto ReworkPeriodOf(ReworkReport.Period p) =>
+        new(p.TicketsDone, p.SessionsOnDone, p.SessionsPerTicketDone, p.ErroredNoSpend,
+            p.ErroredNoSpendTop.Select(e => new ReworkErroredDto(e.Key, e.Count)).ToList(),
+            p.PullRequests is { } r
+                ? new ReworkPullRequestsDto(
+                    r.Merged, r.FixUpSessions, r.FixUpCostUsd, r.FixUpUnpriced, r.Builds, r.Conflicts,
+                    r.FixUpSessionsPerPullRequest, r.FixUpCostUsdPerPullRequest, r.BuildsPerPullRequest, r.ConflictsPerPullRequest)
+                : null);
 
     /// <summary>
     /// What shipped, a window at a time, bucketed rather than split by day -
