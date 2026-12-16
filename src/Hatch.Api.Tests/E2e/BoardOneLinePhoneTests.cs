@@ -194,6 +194,9 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             Assert.False(await harness.IsVisibleAsync(deadline, ViewSwitch), "the view switch is drawn while the section is closed");
             Assert.Equal(0, await page.Locator(".hatch-go-to-work-note:visible").CountAsync());
 
+            // The search box still has focus from the filter step, and a slash typed in a field is a slash (lib/shortcuts.ts isTypingTarget).
+            await harness.EvaluateAsync<bool>(deadline, "dropping focus from the search box", "() => { document.activeElement?.blur(); return true; }");
+
             // The queue opens with the section closed.
             await deadline.BoundAsync("opening the console", () => page.Keyboard.PressAsync("/"));
             await harness.WaitForVisibleAsync(deadline, ".hatch-omni-input");
