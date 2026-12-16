@@ -132,7 +132,8 @@ cards holding a question nobody has answered. **Blocked** shows only the cards
 the work queue says no pass and no live runner will move: a
 deadlock, a step with no playbook, a stall, or a ready step no live runner can
 take. It does not show a card waiting on a dependency, a full WIP section, a
-family or its turn, a running session, or a person, nor one the queue does not
+family or its turn, a running session, a merge train's head that a live runner
+drives (it reads **Building**), a review waiting on a person to close or approve it, nor one the queue does not
 read. Pressing it reads the queue, so the board draws nothing until the queue
 lands, and a failed read shows its sentence beside the board; it works with the
 flow view on or off, and is not remembered between visits. **Contributions** has three
