@@ -61,11 +61,14 @@ public class ConsoleHelpShortcutTests(ITestOutputHelper output)
             await Press(harness, deadline, "?");
             await harness.WaitForVisibleAsync(deadline, Prompt);
             Assert.Equal("?", await InputValue(harness, deadline));
+            var prefixes = await Texts(harness, deadline, $"{HelpRows} .hatch-omni-prefix");
+            Assert.Equal(["/", ">", "?", "/", "?"], prefixes.Take(5).ToArray());
+            // The print chord is Ctrl+P on Linux and Windows and ?P on a Mac, so only its pairing is asserted.
+            Assert.Equal(7, prefixes.Count);
+            Assert.Equal(prefixes[5], prefixes[6]);
+            Assert.Contains(prefixes[5], new[] { "Ctrl+P", "⌘P" });
             Assert.Equal(
-                ["/", ">", "?", "/", "?"],
-                await Texts(harness, deadline, $"{HelpRows} .hatch-omni-prefix"));
-            Assert.Equal(
-                ["opens the console", "opens this list"],
+                ["opens the console", "opens this list", "also opens the console", "again, or >print, prints the page"],
                 (await Texts(harness, deadline, $"{HelpRows} .hatch-omni-title")).Skip(3).ToArray());
             output.WriteLine("board help: " + await harness.ScreenshotAsync(deadline, "1-board-help"));
 

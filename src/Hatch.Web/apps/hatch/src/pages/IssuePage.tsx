@@ -36,6 +36,7 @@ import {
   setTitleLevel,
   setHumanWork,
   setDesign,
+  setTrunkFix,
   setPreApproval,
   setHold,
   setOnePr,
@@ -276,6 +277,8 @@ export function IssuePage() {
   const [humanWorkBusy, setHumanWorkBusy] = useState(false);
   /* A design save is already out - the same shape as `humanWorkBusy`. */
   const [designBusy, setDesignBusy] = useState(false);
+  /* A trunk-fix save is already out - the same shape as `designBusy`. */
+  const [trunkFixBusy, setTrunkFixBusy] = useState(false);
   /* A runner-tags save is already out - the same shape as `preApprovalBusy`. */
   const [runnerTagsBusy, setRunnerTagsBusy] = useState(false);
   /* A dangerous-reason save is already out - the same shape as `runnerTagsBusy`. */
@@ -841,6 +844,23 @@ export function IssuePage() {
     [key, load],
   );
 
+  /* Whether the issue is ticked as the trunk's fix. Its own call for the reason
+     `saveDesign` is, and otherwise exactly it. */
+  const saveTrunkFix = useCallback(
+    async (on: boolean) => {
+      setTrunkFixBusy(true);
+      try {
+        await setTrunkFix(key, on);
+        await load();
+      } catch (err) {
+        setError(message(err));
+      } finally {
+        setTrunkFixBusy(false);
+      }
+    },
+    [key, load],
+  );
+
   /* The own-tags save, the same shape savePreApproval is. */
   const saveRunnerTags = useCallback(
     async (tags: string[]) => {
@@ -1161,6 +1181,7 @@ export function IssuePage() {
         localModelBusy={localModelBusy}
         humanWorkBusy={humanWorkBusy}
         designBusy={designBusy}
+        trunkFixBusy={trunkFixBusy}
         titleLevelBusy={titleLevelBusy}
         onMove={(statusId) => void moveStatus(statusId)}
         onRemand={(statusId) => remanding.ask(remandOffer(board, key, statusId))}
@@ -1170,6 +1191,7 @@ export function IssuePage() {
         onLocalModel={(level) => void saveLocalModel(level)}
         onHumanWork={(value) => void saveHumanWork(value)}
         onDesign={(on) => void saveDesign(on)}
+        onTrunkFix={(on) => void saveTrunkFix(on)}
         onTitleLevel={(level) => void saveTitleLevel(level)}
       />
 
