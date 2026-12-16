@@ -43,6 +43,7 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       localModelBusy={false}
       humanWorkBusy={false}
       designBusy={false}
+      trunkFixBusy={false}
       titleLevelBusy={false}
       onMove={() => {}}
       blocked={() => null}
@@ -51,15 +52,16 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       onLocalModel={() => {}}
       onHumanWork={() => {}}
       onDesign={() => {}}
+      onTrunkFix={() => {}}
       onTitleLevel={() => {}}
     />,
   );
 
 describe('IssueStatusBar', () => {
-  it('reads Status, Priority, Pre-approval, Local model, Human work, Design, Title level left to right, each a closed pill of the large size', () => {
+  it('reads Status, Priority, Pre-approval, Local model, Human work, Design, Fixes the trunk, Title level left to right, each a closed pill of the large size', () => {
     const html = render(issue(), directory());
 
-    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Design<', '>Title level<'].map((label) =>
+    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Design<', '>Fixes the trunk<', '>Title level<'].map((label) =>
       html.indexOf(label),
     );
     expect(at.every((i) => i >= 0)).toBe(true);
@@ -73,6 +75,7 @@ describe('IssueStatusBar', () => {
     expect(html).toContain('hatch-humanwork-pill-lg');
     expect(html).toContain('hatch-design-pill-lg');
     expect(html).toContain('No design');
+    expect(html).toContain('type="checkbox"');
     expect(html).toContain('hatch-titlelevel-pill-lg');
     expect(html).toContain('Title level: Tidy. Set HA-14&#x27;s title level');
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasTrunkFix, trunkFixTitle } from './trunkFix';
+import { hasTrunkFix, trunkFixBlocked, trunkFixSaid, trunkFixTitle } from './trunkFix';
 import type { TrunkFix } from '../types';
 
 const fix = (over: Partial<TrunkFix> = {}): TrunkFix => ({
@@ -40,5 +40,64 @@ describe('hasTrunkFix', () => {
 
   it('reads a list with an entry as set', () => {
     expect(hasTrunkFix([fix()])).toBe(true);
+  });
+});
+
+describe('trunkFixSaid', () => {
+  it('names the trunk and its checks', () => {
+    expect(trunkFixSaid([fix({ checks: ['build', 'test'] })])).toBe('main: build, test');
+  });
+
+  it('leaves out the colon where no check is named', () => {
+    expect(trunkFixSaid([fix({ checks: [] })])).toBe('main');
+  });
+
+  it('names each repository first where more than one trunk is named', () => {
+    expect(trunkFixSaid([fix(), fix({ canonical: 'github.com/o/s', trunk: 'trunk', checks: ['web'] })])).toBe(
+      'github.com/o/r main: api, CI; github.com/o/s trunk: web',
+    );
+  });
+
+  it('is empty where there is nothing to say', () => {
+    expect(trunkFixSaid(null)).toBe('');
+    expect(trunkFixSaid([])).toBe('');
+  });
+});
+
+describe('trunkFixBlocked', () => {
+  const open = { isTerminal: false, isDeferred: false };
+  const issue = (over: Record<string, unknown> = {}) => ({
+    key: 'HA-14',
+    type: 'task' as const,
+    projectKey: 'HA',
+    trunkFix: null,
+    failingTrunks: [fix()],
+    ...over,
+  });
+
+  it('is null for a task in an open column where a trunk is failing', () => {
+    expect(trunkFixBlocked(issue(), open)).toBeNull();
+  });
+
+  it('refuses an epic and an ambition first', () => {
+    expect(trunkFixBlocked(issue({ type: 'epic', failingTrunks: null }), { ...open, isTerminal: true })).toContain('is an epic');
+    expect(trunkFixBlocked(issue({ type: 'ambition' }), open)).toContain('is an ambition');
+  });
+
+  it('refuses a finished or a deferred column, before the failing trunk', () => {
+    expect(trunkFixBlocked(issue({ failingTrunks: null }), { ...open, isTerminal: true })).toContain('finished or deferred');
+    expect(trunkFixBlocked(issue(), { ...open, isDeferred: true })).toContain('finished or deferred');
+  });
+
+  it('refuses where no trunk is failing, null or empty', () => {
+    expect(trunkFixBlocked(issue({ failingTrunks: null }), open)).toBe(
+      'No trunk of HA is failing, so there is nothing for HA-14 to fix',
+    );
+    expect(trunkFixBlocked(issue({ failingTrunks: [] }), open)).toContain('No trunk of HA is failing');
+  });
+
+  it('never blocks a ticked box, so a finished issue can be let go', () => {
+    const ticked = issue({ type: 'epic', trunkFix: [fix()], failingTrunks: null });
+    expect(trunkFixBlocked(ticked, { ...open, isTerminal: true })).toBeNull();
   });
 });

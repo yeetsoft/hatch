@@ -657,6 +657,14 @@ export const setDesign = (key: string, on: boolean) =>
     ...asJson({ on }),
   });
 
+/** Ticks an issue as the fix for its project's failing trunks, or lets go of
+    it. Person-only like `setDesign` - see IssueTrunkFixController. */
+export const setTrunkFix = (key: string, on: boolean) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/trunk-fix`, {
+    method: 'PUT',
+    ...asJson({ on }),
+  });
+
 export const setIssueRunnerTags = (key: string, request: IssueRunnerTagsWriteRequest) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/runner-tags`, { method: 'PUT', ...asJson(request) });
 
