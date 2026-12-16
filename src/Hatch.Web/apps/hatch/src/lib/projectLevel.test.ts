@@ -3,7 +3,7 @@ import { glyphState, leveled, levelAfterPress, setLevel } from './projectLevel';
 import type { Project, ProjectPriority } from '../types';
 
 describe('levelAfterPress', () => {
-  it.each<[ProjectPriority, 'expedite' | 'pause', ProjectPriority]>([
+  it.each<[ProjectPriority, 'expedite' | 'deprioritize' | 'pause', ProjectPriority]>([
     ['normal', 'expedite', 'expedited'],
     ['expedited', 'expedite', 'normal'],
     // The arrow on a paused project expedites it - it does not read back to
@@ -13,13 +13,21 @@ describe('levelAfterPress', () => {
     ['paused', 'pause', 'normal'],
     // Pause on an expedited project pauses it, for the same reason.
     ['expedited', 'pause', 'paused'],
+    // The down arrow sets low from any other level, and back to normal from low.
+    ['normal', 'deprioritize', 'low'],
+    ['expedited', 'deprioritize', 'low'],
+    ['paused', 'deprioritize', 'low'],
+    ['low', 'deprioritize', 'normal'],
+    // Up and pause on a low project go straight to their own level.
+    ['low', 'expedite', 'expedited'],
+    ['low', 'pause', 'paused'],
   ])('%s, pressing %s, lands on %s', (current, glyph, expected) => {
     expect(levelAfterPress(current, glyph)).toBe(expected);
   });
 });
 
 describe('glyphState', () => {
-  it.each<[ProjectPriority, 'expedite' | 'pause', boolean, 'outline' | 'filled' | 'half']>([
+  it.each<[ProjectPriority, 'expedite' | 'deprioritize' | 'pause', boolean, 'outline' | 'filled' | 'half']>([
     ['normal', 'expedite', false, 'outline'],
     ['normal', 'expedite', true, 'half'],
     ['expedited', 'expedite', false, 'filled'],
@@ -30,6 +38,13 @@ describe('glyphState', () => {
     ['paused', 'pause', false, 'filled'],
     ['paused', 'pause', true, 'filled'],
     ['expedited', 'pause', false, 'outline'],
+    ['normal', 'deprioritize', false, 'outline'],
+    ['normal', 'deprioritize', true, 'half'],
+    ['low', 'deprioritize', false, 'filled'],
+    ['low', 'deprioritize', true, 'filled'],
+    ['paused', 'deprioritize', false, 'outline'],
+    ['low', 'expedite', false, 'outline'],
+    ['low', 'pause', true, 'half'],
   ])('%s, glyph %s, active %s, draws %s', (current, glyph, active, expected) => {
     expect(glyphState(current, glyph, active)).toBe(expected);
   });
@@ -38,19 +53,27 @@ describe('glyphState', () => {
 describe('leveled', () => {
   const at = (key: string, priority: ProjectPriority) => ({ key, priority });
 
-  it('is empty on both sides when every project is normal', () => {
-    expect(leveled([at('HA', 'normal'), at('AER', 'normal')])).toEqual({ expedited: [], paused: [] });
-    expect(leveled([])).toEqual({ expedited: [], paused: [] });
+  it('is empty on every side when every project is normal', () => {
+    expect(leveled([at('HA', 'normal'), at('AER', 'normal')])).toEqual({ expedited: [], low: [], paused: [] });
+    expect(leveled([])).toEqual({ expedited: [], low: [], paused: [] });
   });
 
   it('finds the one expedited project', () => {
-    expect(leveled([at('HA', 'normal'), at('AER', 'expedited')])).toEqual({ expedited: [at('AER', 'expedited')], paused: [] });
+    expect(leveled([at('HA', 'normal'), at('AER', 'expedited')])).toEqual({ expedited: [at('AER', 'expedited')], low: [], paused: [] });
   });
 
   it('keeps the list order on each side, for a mix', () => {
     const result = leveled([at('GL', 'paused'), at('HA', 'expedited'), at('X', 'normal'), at('AER', 'expedited'), at('B', 'paused')]);
     expect(result.expedited.map((p) => p.key)).toEqual(['HA', 'AER']);
     expect(result.paused.map((p) => p.key)).toEqual(['GL', 'B']);
+    expect(result.low).toEqual([]);
+  });
+
+  it('keeps the low projects in their own run, apart from paused', () => {
+    const result = leveled([at('GL', 'paused'), at('OTH', 'low'), at('HA', 'expedited'), at('AER', 'low')]);
+    expect(result.low.map((p) => p.key)).toEqual(['OTH', 'AER']);
+    expect(result.paused.map((p) => p.key)).toEqual(['GL']);
+    expect(result.expedited.map((p) => p.key)).toEqual(['HA']);
   });
 });
 

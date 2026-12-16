@@ -58,7 +58,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
     private const string Chip = ".hatch-scope-control__chip";
 
-    /// <summary>HA-2359: the expedited and paused projects, beside the trigger.</summary>
+    /// <summary>HA-2359: the expedited, low and paused projects, beside the trigger.</summary>
     private const string Cluster = ".hatch-scope-cluster";
 
     private const string Panel = ".hatch-types-panel";
@@ -175,7 +175,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// HA-2358: an owner's row carries an expedite arrow and a pause button,
+    /// HA-2358: an owner's row carries an up arrow, a down arrow and a pause button,
     /// each filled at the project's own level and outlined otherwise, and a
     /// press flips the level at once, with no reload. <c>FileProjectsAsync</c>
     /// makes the local person owner of everything it files, so every row here
@@ -201,7 +201,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
             var violations = new List<string>();
 
-            await deadline.BoundAsync("filing the three projects and their levels", () => FileLeveledProjectsAsync(baseUrl));
+            await deadline.BoundAsync("filing the four projects and their levels", () => FileLeveledProjectsAsync(baseUrl));
             await harness.OpenAsync(deadline, baseUrl, "/");
             await harness.WaitForTopBarAsync(deadline);
             await ClusterAsync(harness, deadline, violations, "desk", "light", scoped: false);
@@ -252,7 +252,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
             var violations = new List<string>();
 
-            await deadline.BoundAsync("filing the three projects and their levels", () => FileLeveledProjectsAsync(baseUrl));
+            await deadline.BoundAsync("filing the four projects and their levels", () => FileLeveledProjectsAsync(baseUrl));
             await harness.OpenAsync(deadline, baseUrl, "/");
             await harness.WaitForTopBarAsync(deadline);
             await ClusterAsync(harness, deadline, violations, "phone", "light", scoped: false);
@@ -282,7 +282,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
     /// <summary>
     /// HA-2359: the cluster beside the trigger. Filed as AAA normal, BBB
-    /// expedited, CCC paused, so one pill leads each run. Reads the trigger and
+    /// expedited, CCC paused and DDD low, so one pill leads each run. Reads the trigger and
     /// the cluster and checks the cluster is the trigger's sibling, beside it on
     /// the desk, that each run is titled and led by its glyph, that the pills
     /// carry their project's colour, that the trigger carries the glyphs before
@@ -309,7 +309,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var m = await ReadClusterAsync(harness, deadline);
         output.WriteLine($"--- cluster, {state}: {m}");
-        CheckCluster(m, ["BBB"], ["CCC"], violations, state);
+        CheckCluster(m, ["BBB"], ["DDD"], ["CCC"], violations, state);
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"cluster-{profile}-{theme}-{(scoped ? "scoped" : "unscoped")}")}");
 
         await PressTheTriggerGlyphAsync(harness, deadline, state);
@@ -338,7 +338,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var m = await ReadClusterAsync(harness, deadline);
         output.WriteLine($"--- cluster, {state}: {m}");
-        CheckCluster(m, ["AAA", "BBB"], ["CCC"], violations, state);
+        CheckCluster(m, ["AAA", "BBB"], ["DDD"], ["CCC"], violations, state);
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"cluster-{profile}-dark")}");
 
         var pills = m.GetProperty("groups")[0].GetProperty("pills");
@@ -363,7 +363,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var after = await ReadClusterAsync(harness, deadline);
         output.WriteLine($"--- cluster, {state}, after the x: {after}");
-        CheckCluster(after, ["AAA"], ["CCC"], violations, $"{state}, after the x");
+        CheckCluster(after, ["AAA"], ["DDD"], ["CCC"], violations, $"{state}, after the x");
     }
 
     /// <summary>
@@ -401,7 +401,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         if (m.GetProperty("clusters").GetInt32() != 0 || m.GetProperty("pills").GetInt32() != 0)
             violations.Add($"{state}: the phone draws the cluster of pills");
         if (!m.GetProperty("inBar").GetBoolean()) violations.Add($"{state}: the trigger is not in the top bar");
-        if (m.GetProperty("triggerGlyphs").GetInt32() != 2) violations.Add($"{state}: the trigger holds {m.GetProperty("triggerGlyphs").GetInt32()} glyphs, not 2");
+        if (m.GetProperty("triggerGlyphs").GetInt32() != 3) violations.Add($"{state}: the trigger holds {m.GetProperty("triggerGlyphs").GetInt32()} glyphs, not 3");
         if (!m.GetProperty("glyphsBeforeCaret").GetBoolean()) violations.Add($"{state}: a glyph in the trigger sits after the caret");
         if (!(m.GetProperty("label").GetString() ?? "").StartsWith("Projects in scope", StringComparison.Ordinal))
             violations.Add($"{state}: the trigger's label is \"{m.GetProperty("label").GetString()}\"");
@@ -455,11 +455,11 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             """);
 
     private static void CheckCluster(
-        JsonElement m, string[] expedited, string[] paused, List<string> violations, string state)
+        JsonElement m, string[] expedited, string[] low, string[] paused, List<string> violations, string state)
     {
         if (m.GetProperty("insideTrigger").GetBoolean()) violations.Add($"{state}: the cluster is inside the trigger button");
         if (!m.GetProperty("siblings").GetBoolean()) violations.Add($"{state}: the cluster is not beside the trigger in the same wrapper");
-        if (m.GetProperty("triggerGlyphs").GetInt32() != 2) violations.Add($"{state}: the trigger holds {m.GetProperty("triggerGlyphs").GetInt32()} glyphs, not 2");
+        if (m.GetProperty("triggerGlyphs").GetInt32() != 3) violations.Add($"{state}: the trigger holds {m.GetProperty("triggerGlyphs").GetInt32()} glyphs, not 3");
         if (!m.GetProperty("glyphsBeforeCaret").GetBoolean()) violations.Add($"{state}: a glyph in the trigger sits after the caret");
         if (!(m.GetProperty("triggerLabel").GetString() ?? "").StartsWith("Projects in scope", StringComparison.Ordinal))
             violations.Add($"{state}: the glyphs changed the trigger's label to \"{m.GetProperty("triggerLabel").GetString()}\"");
@@ -474,14 +474,15 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         if (gap > CentreTolerance) violations.Add($"{state}: the cluster's centre is {gap}px off the trigger's");
 
         var groups = m.GetProperty("groups");
-        if (groups.GetArrayLength() != 2)
+        if (groups.GetArrayLength() != 3)
         {
-            violations.Add($"{state}: {groups.GetArrayLength()} runs in the cluster, not 2");
+            violations.Add($"{state}: {groups.GetArrayLength()} runs in the cluster, not 3");
             return;
         }
 
         CheckRun(groups[0], "Expedited projects: ", expedited, violations, state);
-        CheckRun(groups[1], "Paused projects: ", paused, violations, state);
+        CheckRun(groups[1], "Low priority projects: ", low, violations, state);
+        CheckRun(groups[2], "Paused projects: ", paused, violations, state);
     }
 
     private static void CheckRun(JsonElement group, string title, string[] keys, List<string> violations, string state)
@@ -510,8 +511,9 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Three projects: AAA normal, BBB expedited, CCC paused - a colour apiece
-    /// so a screenshot can tell them apart at a glance.
+    /// Four projects: AAA normal, BBB expedited, CCC paused, DDD low - a colour
+    /// apiece so a screenshot can tell them apart at a glance. DDD is filed last
+    /// so the first three rows keep their places.
     /// </summary>
     private static async Task FileLeveledProjectsAsync(string baseUrl)
     {
@@ -523,13 +525,18 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         await PutAsync<ProjectPriorityWriteRequest, ProjectDto>(http, $"/api/projects/{bbb.Id}/priority", new("expedited"));
         await PutAsync<ProjectPriorityWriteRequest, ProjectDto>(http, $"/api/projects/{ccc.Id}/priority", new("paused"));
+
+        var ddd = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("DDD", "Project DDD", "#1c7ed6"));
+        await PutAsync<ProjectPriorityWriteRequest, ProjectDto>(http, $"/api/projects/{ddd.Id}/priority", new("low"));
     }
 
     /// <summary>
     /// Opens the panel and reads each row's glyph states against the
-    /// project's own level (AAA normal, BBB expedited, CCC paused, all owned
-    /// by the local person), then presses AAA's arrow and checks it fills at
-    /// once, with no reload.
+    /// project's own level (AAA normal, BBB expedited, CCC paused, DDD low, all
+    /// owned by the local person), then presses AAA's up arrow and its down
+    /// arrow and checks each fills at once, with no reload. The down arrow's
+    /// press takes AAA straight from expedited to low; the up arrow's takes it
+    /// back, so the cluster checks after it still find AAA expedited.
     /// </summary>
     private async Task OwnerLevelsAsync(E2eHarness harness, Deadline deadline, List<string> violations, string profile)
     {
@@ -539,9 +546,11 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         var before = await ReadLevelsAsync(harness, deadline);
         output.WriteLine($"--- {profile}: levels before a press: {before}");
 
-        CheckLevel(before, 0, "AAA", "false", "false", violations, profile, "before");
-        CheckLevel(before, 1, "BBB", "true", "false", violations, profile, "before");
-        CheckLevel(before, 2, "CCC", "false", "true", violations, profile, "before");
+        CheckLevel(before, 0, "AAA", "false", "false", "false", violations, profile, "before");
+        CheckLevel(before, 1, "BBB", "true", "false", "false", violations, profile, "before");
+        CheckLevel(before, 2, "CCC", "false", "false", "true", violations, profile, "before");
+        CheckLevel(before, 3, "DDD", "false", "true", "false", violations, profile, "before");
+        CheckButtonOrder(before, violations, profile);
 
         await WaitForPanelSettledAsync(harness, deadline);
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"levels-{profile}-light")}");
@@ -558,7 +567,27 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var after = await ReadLevelsAsync(harness, deadline);
         output.WriteLine($"--- {profile}: levels after pressing AAA's arrow: {after}");
-        CheckLevel(after, 0, "AAA", "true", "false", violations, profile, "after the press");
+        CheckLevel(after, 0, "AAA", "true", "false", "false", violations, profile, "after the press");
+
+        await harness.ClickAsync(deadline, $"{Panel} >> {Row} >> nth=0 >> .hatch-scope-control__level--deprioritize");
+        await harness.WaitForFunctionAsync(
+            deadline,
+            "waiting for AAA's down arrow to read pressed",
+            $$"""() => document.querySelector('{{Panel}}')?.querySelectorAll('{{Row}}')[0]?.querySelector('.hatch-scope-control__level--deprioritize')?.getAttribute('aria-pressed') === 'true'""");
+
+        var down = await ReadLevelsAsync(harness, deadline);
+        output.WriteLine($"--- {profile}: levels after pressing AAA's down arrow: {down}");
+        CheckLevel(down, 0, "AAA", "false", "true", "false", violations, profile, "after the down arrow");
+        output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"levels-{profile}-after-down-light")}");
+
+        await harness.ClickAsync(deadline, $"{Panel} >> {Row} >> nth=0 >> .hatch-scope-control__level--expedite");
+        await harness.WaitForFunctionAsync(
+            deadline,
+            "waiting for AAA's arrow to read pressed again",
+            $$"""() => document.querySelector('{{Panel}}')?.querySelectorAll('{{Row}}')[0]?.querySelector('.hatch-scope-control__level--expedite')?.getAttribute('aria-pressed') === 'true'""");
+
+        var back = await ReadLevelsAsync(harness, deadline);
+        CheckLevel(back, 0, "AAA", "true", "false", "false", violations, profile, "after the up arrow from low");
 
         var historyAfter = await harness.EvaluateAsync<int>(deadline, "reading the history length after a press", "() => history.length");
         if (historyAfter != history)
@@ -584,9 +613,10 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var dark = await ReadLevelsAsync(harness, deadline);
         output.WriteLine($"--- {profile}, dark: levels: {dark}");
-        CheckLevel(dark, 0, "AAA", "true", "false", violations, profile, "dark");
-        CheckLevel(dark, 1, "BBB", "true", "false", violations, profile, "dark");
-        CheckLevel(dark, 2, "CCC", "false", "true", violations, profile, "dark");
+        CheckLevel(dark, 0, "AAA", "true", "false", "false", violations, profile, "dark");
+        CheckLevel(dark, 1, "BBB", "true", "false", "false", violations, profile, "dark");
+        CheckLevel(dark, 2, "CCC", "false", "false", "true", violations, profile, "dark");
+        CheckLevel(dark, 3, "DDD", "false", "true", "false", violations, profile, "dark");
 
         await WaitForPanelSettledAsync(harness, deadline);
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"levels-{profile}-dark")}");
@@ -603,33 +633,49 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             "waiting for the panel's open transition to settle",
             $$"""() => getComputedStyle(document.querySelector('{{Panel}}').closest('.hatch-menu__panel')).opacity === '1'""");
 
-    /// <summary>Reads each row's key and its arrow and pause buttons' <c>aria-pressed</c>, in panel order.</summary>
+    /// <summary>Reads each row's key and its up arrow, down arrow and pause buttons' <c>aria-pressed</c>, in panel order, and the order the three stand in.</summary>
     private static Task<JsonElement> ReadLevelsAsync(E2eHarness harness, Deadline deadline) =>
         harness.EvaluateAsync<JsonElement>(
             deadline,
-            "reading the arrow and pause states",
+            "reading the arrow, down arrow and pause states",
             $$"""
             () => [...document.querySelector('{{Panel}}').querySelectorAll('{{Row}}')].map(row => ({
               key: row.querySelector('.hatch-scope-control__name').textContent.trim().split(' ')[0],
               arrow: row.querySelector('.hatch-scope-control__level--expedite')?.getAttribute('aria-pressed') ?? null,
+              down: row.querySelector('.hatch-scope-control__level--deprioritize')?.getAttribute('aria-pressed') ?? null,
               pause: row.querySelector('.hatch-scope-control__level--pause')?.getAttribute('aria-pressed') ?? null,
+              order: [...row.querySelectorAll('.hatch-scope-control__level')].map(b => b.className.split('--').pop()).join(','),
             }))
             """);
 
     private static void CheckLevel(
-        JsonElement rows, int index, string key, string arrow, string pause, List<string> violations, string profile, string step)
+        JsonElement rows, int index, string key, string arrow, string down, string pause, List<string> violations, string profile, string step)
     {
         var row = rows[index];
         var actualKey = row.GetProperty("key").GetString();
         var actualArrow = row.GetProperty("arrow").GetString();
+        var actualDown = row.GetProperty("down").GetString();
         var actualPause = row.GetProperty("pause").GetString();
 
         if (actualKey != key)
             violations.Add($"{profile}, {step}: row {index} is \"{actualKey}\", not \"{key}\"");
         if (actualArrow != arrow)
             violations.Add($"{profile}, {step}: {key}'s arrow reads aria-pressed=\"{actualArrow}\", not \"{arrow}\"");
+        if (actualDown != down)
+            violations.Add($"{profile}, {step}: {key}'s down arrow reads aria-pressed=\"{actualDown}\", not \"{down}\"");
         if (actualPause != pause)
             violations.Add($"{profile}, {step}: {key}'s pause reads aria-pressed=\"{actualPause}\", not \"{pause}\"");
+    }
+
+    /// <summary>Every row carries its three buttons in the order up arrow, down arrow, pause mark.</summary>
+    private static void CheckButtonOrder(JsonElement rows, List<string> violations, string profile)
+    {
+        foreach (var row in rows.EnumerateArray())
+        {
+            var order = row.GetProperty("order").GetString();
+            if (order != "expedite,deprioritize,pause")
+                violations.Add($"{profile}: {row.GetProperty("key").GetString()}'s buttons stand in the order \"{order}\", not up arrow, down arrow, pause");
+        }
     }
 
     private static async Task<TResponse> PutAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)
