@@ -66,6 +66,8 @@ them — the first that applies is the one said:
    runs its stories, and it has none.*
 5. **A full WIP section, or an epic at its own limit.** The two sentences above,
    each with a tail saying nothing more is pulled in until something leaves.
+   When runners sit idle while this fold holds work back, the goose says so and
+   names what fills the limit; see `wip-holding` in [the goose](the-goose).
 6. **No playbook for the move.** Asked last, because it is only worth saying
    about an issue that is otherwise a candidate; see [playbooks](playbooks) for
    how a move is matched.
