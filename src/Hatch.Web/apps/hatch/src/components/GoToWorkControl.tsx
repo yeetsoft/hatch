@@ -10,7 +10,7 @@ import { GoToWorkStatus } from './GoToWorkStatus';
  * What the button cannot do, said beside it: the way out of the one mode it is
  * disabled in for a reason a person can act on (the status line says the
  * reason itself). Null for every other mode. Exported so the board can draw it
- * under the bar on a phone, where a note inside the bar would push New off it.
+ * under the status line in a phone's Filters section.
  */
 export function GoToWorkNote({ plan }: { plan: GoToWorkPlan }) {
   if (plan.mode === 'none') return <Link to="/docs/the-runner#starting-it-at-login">Start one at login</Link>;
@@ -73,7 +73,7 @@ export function GoToWorkControl({
         title={pausing ? 'Pause your runners - each finishes the ticket in hand first' : 'Start your runners'}
         onClick={() => void press()}
       >
-        {isPhone && !pausing ? 'Go' : words}
+        {words}
       </Button>
       {error && (
         <span role="alert" className="hatch-go-to-work-error text-danger">

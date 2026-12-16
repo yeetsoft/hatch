@@ -79,7 +79,7 @@ public class BoardHealthStripPhoneTests(ITestOutputHelper output)
             Assert.Matches("^(none|[0-9]+) old$", Assert.Single(await Texts(harness, deadline, $"{Row} [data-tile='oldest'] [data-part='second']")));
 
             // The hide button is inside Filters, not in the header row.
-            Assert.Equal(1, await page.Locator($"details.hatch-board-filters-more {Toggle}").CountAsync());
+            Assert.Equal(1, await page.Locator($".hatch-board-filters-more {Toggle}").CountAsync());
             Assert.Equal(0, await page.Locator($".hatch-filter-trailing {Toggle}").CountAsync());
             await harness.ScreenshotAsync(deadline, "board-health-phone-closed");
 

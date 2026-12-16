@@ -87,7 +87,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// Runs in the page and reads the board's filter bar trailing group: every
     /// element child, named by its <c>aria-label</c> or text. The Go to Work
     /// button is drawn inside a wrapper, so it is read as the wrapper: a span
-    /// named for its visible label, <c>Go</c> on a phone.
+    /// named for its visible label.
     /// </summary>
     private const string MeasureBoardBarScript = """
         (trailingSelector) => {
@@ -588,11 +588,15 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
                 pair => pair[1].ValueKind == JsonValueKind.Null ? null : ReadBox(pair[1])));
     }
 
-    /// <summary>The board filter bar's trailing group as the page stands; the board must be drawn first.</summary>
-    public async Task<BoardBarMeasurement> MeasureBoardBarAsync(Deadline deadline)
+    /// <summary>
+    /// The board filter bar's trailing group as the page stands; the board must be drawn first. A phone has no
+    /// trailing group: <paramref name="groupSelector"/> names the Filters section's group to read instead,
+    /// which must be open.
+    /// </summary>
+    public async Task<BoardBarMeasurement> MeasureBoardBarAsync(Deadline deadline, string? groupSelector = null)
     {
         var read = await deadline.BoundAsync("measuring the board filter bar", () =>
-            page!.EvaluateAsync<JsonElement>(MeasureBoardBarScript, BoardTrailingSelector));
+            page!.EvaluateAsync<JsonElement>(MeasureBoardBarScript, groupSelector ?? BoardTrailingSelector));
 
         return new BoardBarMeasurement(
             read.GetProperty("innerWidth").GetInt32(),
