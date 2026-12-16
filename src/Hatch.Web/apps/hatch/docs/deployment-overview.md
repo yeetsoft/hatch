@@ -224,6 +224,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__StallResumeLimit` | `3` | How many consecutive stalls an issue may resume through before it holds for a person instead. |
 | `Hatch__RunnerPauseAfter` | `3` | How many releases in a row, each marked as having spent no tokens, pause a runner session. `0` turns the pause off; a negative value falls back to `3`. |
 | `Hatch__RunnerPauseMinutes` | `60` | How long a paused session stands down, in minutes. Zero or less falls back to `60`. |
+| `Hatch__HumanWorkAskAfterRecusals` | `3` | How many runners recusing from one ticket in one column make the board ask whether it should become human work. `0` turns the question off; a negative value falls back to `3`. See [the board's own question](questions-and-decisions#the-boards-own-question). |
 | `Hatch__TrainStallMinutes` | `10` | How long a merge train's head may be judged continuously mergeable before its driver is passed over to another live, eligible runner. |
 | `Hatch__DoneHorizonHours` | `48` | How long a card sits in a terminal column before the board stops handing it over. |
 | `Hatch__BackupPath` | empty | The folder inside the container the daily `pg_dump` copy is written to; empty means backups are off. |
@@ -234,6 +235,8 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the goose's `train-ready` check opens a finding. `0` turns the check off; a negative value falls back to `30`. |
 | `Hatch__GooseUnclaimedMinutes` | `10` | How long a project may have ready work and a live, idle runner able to take some of it before the goose's `ready-unclaimed` check opens a finding. `0` turns the check off; a negative value falls back to `10`. |
 | `Hatch__GooseNoRunnerMinutes` | `15` | How long a project may have ready work that no live runner can take before the goose's `ready-no-runner` check opens a finding. `0` turns the check off; a negative value falls back to `15`. |
+| `Hatch__GooseWipIdleRunners` | `3` | How many live runners must hold no claim, for `Hatch__GooseWipIdleMinutes`, while the WIP section folds ready work, before the goose's `wip-holding` check opens a finding. `0` turns the check off; a negative value falls back to `3`. |
+| `Hatch__GooseWipIdleMinutes` | `15` | How long that many live runners may hold no claim while the WIP section folds ready work before the goose's `wip-holding` check opens a finding. `0` turns the check off; a negative value falls back to `15`. |
 | `Hatch__GooseRepeatClaims` | `5` | How many claims by one runner on one ticket, with nothing about the ticket moving, make the goose's `claim-repeating` check open a finding. `0` turns the check off; a negative value falls back to `5`. |
 | `Hatch__GooseQuestionHours` | `24` | How many hours a question may wait on a person before the goose's `questions-waiting` check opens a finding. `0` turns the check off; a negative value falls back to `24`. |
 | `Hatch__GooseChatSendMinutes` | `60` | How many minutes sends to a chat workspace or room may keep failing before the goose's `chat-sends-failing` check opens a finding. `0` turns the check off; a negative value falls back to `60`. |

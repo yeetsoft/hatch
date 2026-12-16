@@ -234,6 +234,7 @@ public static class HatchModule
         services.AddScoped<IGooseCheck, TrainReadyCheck>();
         services.AddScoped<IGooseCheck, ReadyUnclaimedCheck>();
         services.AddScoped<IGooseCheck, ReadyNoRunnerCheck>();
+        services.AddScoped<IGooseCheck, WipHoldingCheck>();
         services.AddScoped<IGooseCheck, RepeatClaimsCheck>();
         services.AddScoped<IGooseCheck, QuestionsWaitingCheck>();
         services.AddScoped<IGooseCheck, StandingStillCheck>();

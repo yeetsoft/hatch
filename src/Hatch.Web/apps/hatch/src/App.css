@@ -15204,6 +15204,195 @@ button.hatch-option.chosen {
   gap: var(--sp-2);
 }
 
+/* The tickets under a line: Approved and In review, each on a rail. The state chips borrow the flow view's
+   hatch-flow-{kind} pairs, so nothing here adds to the palette. */
+.hatch-trains-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-section-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  font-size: var(--t-label);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.hatch-trains-section-count {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.hatch-trains-gate {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px dashed var(--line-strong);
+  border-bottom: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-rail {
+  --rail: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0 0 0 var(--sp-2);
+  padding: 0 0 0 var(--sp-4);
+  list-style: none;
+  border-left: 2px solid var(--rail);
+}
+
+.hatch-trains-rail--review {
+  border-left-style: dashed;
+}
+
+.hatch-trains-priority {
+  font-size: var(--t-label);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.hatch-trains-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'main movers'
+    'state movers';
+  gap: var(--sp-1) var(--sp-4);
+  min-width: 0;
+}
+
+.hatch-trains-row::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--sp-4) - 6px);
+  top: 0.45rem;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--rail);
+  background: var(--card);
+}
+
+.hatch-trains-row--head::before {
+  background: var(--rail);
+}
+
+.hatch-trains-row--spur::before {
+  left: calc(-1 * var(--sp-4));
+  width: 12px;
+  height: 0;
+  border-radius: 0;
+  border-width: 2px 0 0;
+  background: none;
+}
+
+.hatch-trains-row--back::before {
+  border-style: dashed;
+}
+
+.hatch-trains-row-main {
+  grid-area: main;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-trains-place {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-row-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-trains-tag {
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-row-state {
+  grid-area: state;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-trains-chip {
+  padding: 0 var(--sp-2);
+  border-radius: var(--r);
+  background: var(--flow-fill);
+  color: var(--flow-ink);
+  font-size: var(--t-label);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hatch-trains-sentence {
+  min-width: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.hatch-trains-movers {
+  grid-area: movers;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-label);
+}
+
+.hatch-trains-mover {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-mover-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hatch-trains-mover--nobody {
+  color: var(--danger);
+}
+
 /* A phone: the line is already a column, so the head and the top only fold. */
 @media (max-width: 720px) {
   .hatch-trains-line-head {
@@ -15222,6 +15411,20 @@ button.hatch-option.chosen {
   .hatch-trains-driver-facts {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .hatch-trains-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'main'
+      'state'
+      'movers';
+  }
+
+  .hatch-trains-movers {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-3);
   }
 }
 

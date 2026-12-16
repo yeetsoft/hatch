@@ -302,7 +302,7 @@ public class PeckLandedTests(ITestOutputHelper output)
             await deadline.BoundAsync("reading the inbox is clear", () => Assertions.Expect(page.Locator(".peck-list-clear")).ToHaveTextAsync("The inbox is clear."));
 
             // Sort holds a choice five seconds, for Undo, before it is queued. Hatch has the placement once they are up; a page loaded
-            // sooner would be Hatch's own copy of a todo still in the inbox (a hard load drops a choice still held: filed apart).
+            // sooner would be Hatch's own copy of a todo still in the inbox (a hard load now sends a choice still held, as PeckSortTests shows, but only once Peck starts again).
             await deadline.BoundAsync("waiting for Hatch to hold the placement", async () =>
             {
                 while (!await page.EvaluateAsync<bool>(PlacedInHatchScript, keys[ShelvedTodo])) await Task.Delay(250);

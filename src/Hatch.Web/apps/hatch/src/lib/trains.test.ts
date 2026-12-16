@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actClause, arrivalWords, buildWord, failedLine, folded, footWords, lampCounts, lampWord, lines, readAge, readLine } from './trains';
+import { MOVERS, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, priorityLabel, priorityMark, readAge, readLine, reviewHeading, gateWords, stateChip } from './trains';
 import type { Train } from '../types';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -93,5 +93,54 @@ describe('words', () => {
     const name = (k: string) => `Name ${k}`;
     expect(footWords([train('A'), train('B')], name)).toBe('2 projects, each with a driver');
     expect(footWords([train('A', { driver: { name: null, lastHeardAt: null, lastAct: null, nextInLine: null, lastWords: null } })], name)).toBe('No runner can drive Name A');
+  });
+});
+
+const ALL_STATES = [
+  'ready', 'bringing-current', 'waiting-on-checks', 'in-line', 'held-person', 'held-trunk', 'going-back',
+  'rides', 'boarding', 'needs-approval', 'being-fixed', 'pull-request-waiting', 'blocked',
+];
+
+describe('state chips', () => {
+  it('has a chip with words for all thirteen states', () => {
+    expect(Object.keys(STATE_CHIPS).sort()).toEqual([...ALL_STATES].sort());
+    for (const state of ALL_STATES) expect(stateChip(state).words).not.toBe(state);
+  });
+
+  it('draws a state it does not know as it came', () => {
+    expect(stateChip('sideways')).toEqual({ words: 'sideways', kind: 'other' });
+  });
+});
+
+describe('movers', () => {
+  it('has a letter for each of the seven', () => {
+    expect(Object.values(MOVERS).map((m) => m.letter)).toEqual(['D', 'F', 'R', '#', 'T', 'P', '!']);
+  });
+
+  it("takes the read's words, falls back to its own, and draws an unknown kind as it came", () => {
+    expect(moverChip({ kind: 'driver', words: 'Jeff' })).toEqual({ letter: 'D', words: 'Jeff' });
+    expect(moverChip({ kind: 'turn', words: '' })).toEqual({ letter: '#', words: 'its turn' });
+    expect(moverChip({ kind: 'wizard', words: 'a wizard' })).toEqual({ letter: 'W', words: 'a wizard' });
+  });
+});
+
+describe('priority and headings', () => {
+  it('marks each priority as the queue does, and none for normal', () => {
+    expect(['emergency', 'expedited', 'normal', 'low', 'economy', 'paused'].map(priorityMark)).toEqual(['!!', '!', null, '-', '~', 'paused']);
+    expect(priorityLabel('expedited')).toBe('Expedited');
+  });
+
+  it('counts the tickets, and says why a landing project has no train', () => {
+    expect(approvedHeading(1)).toBe('1 ticket');
+    expect(approvedHeading(3)).toBe('3 tickets, in the order they merge');
+    expect(reviewHeading(2, false)).toBe('2 tickets in review');
+    expect(reviewHeading(1, true)).toContain('this project lands on its trunk, so it has no pull request, no approved column and no train');
+  });
+
+  it('says how a ticket boards, or that nothing is set', () => {
+    expect(gateWords(['person'])).toContain('an owner or approver moves it');
+    expect(gateWords(['person', 'check'])).toContain("the project's passing check approves it");
+    expect(gateWords(['pre-approved'])).toContain('pre-approved');
+    expect(gateWords([])).toContain('No way of boarding');
   });
 });

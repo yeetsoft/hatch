@@ -63,6 +63,12 @@ public class ProjectsController(
         var numbersById = await db.Issues.Where(i => actIssueIds.Contains(i.Id))
             .Select(i => new { i.Id, i.Number }).ToDictionaryAsync(i => i.Id, i => i.Number, ct);
 
+        // What each limited project owes: the house's count, read only where some
+        // project the reader sees has a limit, so a board with none builds no tree.
+        var owed = projects.Any(p => p.DecisionsLimit is not null)
+            ? await DecisionsOwed.ReadAsync(db, await PriorityTree.ForReaderAsync(db, actors, ct), ct)
+            : [];
+
         return projects.Select(p =>
         {
             var rows = rowsByProject.GetValueOrDefault(p.Id, []);
@@ -80,7 +86,8 @@ public class ProjectsController(
                     p.TrainActIssueId is { } issueId && numbersById.TryGetValue(issueId, out var number) ? IssueKey.Format(p.Key, number) : null,
                     p.TrainActAt!.Value, p.TrainActElected ?? false, p.TrainOffElectionSince);
 
-            return ToDto(p, counts.GetValueOrDefault(p.Id), reposByProject.GetValueOrDefault(p.Id, []), logosByProject.GetValueOrDefault(p.Id), members, canApprove, canAdminister, time.GetUtcNow(), trainDriver);
+            return ToDto(p, counts.GetValueOrDefault(p.Id), reposByProject.GetValueOrDefault(p.Id, []), logosByProject.GetValueOrDefault(p.Id), members, canApprove, canAdminister, time.GetUtcNow(), trainDriver,
+                p.DecisionsLimit is null ? null : owed.TryGetValue(p.Id, out var decisions) ? decisions.Owed : 0);
         }).ToList();
     }
 
@@ -1080,6 +1087,46 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// Sets or clears <see cref="EfHatchProject.DecisionsLimit"/> - how many
+    /// decisions the project may owe a person at once. <c>null</c> clears it; a
+    /// limit below one is refused. Only an owner may call this, and never a key.
+    /// Who and when are recorded on a clear as on a set. Writing the value a
+    /// project already holds changes nothing, the audit columns included. This
+    /// route is the only way to write the limit; <c>PATCH</c> and <c>POST</c> do
+    /// not reach it.
+    /// </summary>
+    [HttpPut("{id:int}/decisions-limit")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutDecisionsLimit(int id, ProjectDecisionsLimitWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change its decisions limit") { StatusCode = StatusCodes.Status403Forbidden };
+
+        if (request.DecisionsLimit is < 1)
+            return BadRequest("a decisions limit is at least 1, or null for no limit");
+
+        if (request.DecisionsLimit != project.DecisionsLimit)
+        {
+            project.DecisionsLimit = request.DecisionsLimit;
+            project.DecisionsLimitBy = await caller.ActorNameAsync(ct);
+            project.DecisionsLimitAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} decisions limit set to {DecisionsLimit} by {Actor}", project.Key, project.DecisionsLimit, project.DecisionsLimitBy);
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Whether <see cref="EfHatchProject.NoCodeCloses"/> is on - a no-code
     /// declaration on an issue closes it outright, rather than leaving it for
     /// a person. Only an owner may call this. It is accepted whatever the
@@ -1287,7 +1334,7 @@ public class ProjectsController(
     private static ProjectDto ToDto(
         EfHatchProject project, int issueCount, IReadOnlyList<ProjectRepositoryDto> repositories, DateTimeOffset? logoUpdatedAt,
         IReadOnlyList<ProjectMemberDto> members, bool canApprove, bool canAdminister, DateTimeOffset now,
-        ProjectTrainActDto? trainDriver = null) =>
+        ProjectTrainActDto? trainDriver = null, int? decisionsOwed = null) =>
         new(project.Id, project.Key, project.Name, issueCount, project.CreatedAt, project.Color, project.Icon, repositories, logoUpdatedAt,
             members, canApprove, canAdminister, project.Landing, project.ChecksRequired, project.OnePullRequest,
             PriorityLevels.Name(project.AutoHealBugPriority), PreApprovalLevels.Name(project.AutoHealBugPreApproval),
@@ -1309,7 +1356,9 @@ public class ProjectsController(
             project.NextIssueNumber - 1,
             trainDriver,
             project.Kind,
-            project.UpdateBeforeMerge);
+            project.UpdateBeforeMerge,
+            project.DecisionsLimit, project.DecisionsLimitBy, project.DecisionsLimitAt,
+            decisionsOwed);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique

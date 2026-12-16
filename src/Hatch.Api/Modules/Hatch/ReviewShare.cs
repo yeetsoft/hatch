@@ -162,6 +162,9 @@ public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOption
 /// <see cref="AnswerShare{T}.Life"/> old. The answer still ends early at the moment the driver would be
 /// heard from no longer (see <see cref="TrainsRead"/>), which is the one change in it that happens with
 /// nothing written.</para>
+///
+/// <para>A row's events are not an input to <see cref="BoardVersion"/> either (<c>EfHatchIssueEvent</c> is in its
+/// ignored list), so a row's events may be up to <see cref="AnswerShare{T}.Life"/> old, as its comments are.</para>
 /// </remarks>
 public sealed class TrainShare(BoardVersion version, TimeProvider time, IOptions<HatchOptions> options)
     : AnswerShare<TrainsDto>(version, time, options);

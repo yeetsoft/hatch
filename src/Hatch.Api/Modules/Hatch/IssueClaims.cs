@@ -97,6 +97,18 @@ public sealed class IssueClaims(IOptions<HatchOptions> options)
     };
 
     /// <summary>
+    /// How many runners recusing from one ticket make the board ask about human
+    /// work - see <see cref="HatchOptions.HumanWorkAskAfterRecusals"/>. Zero is
+    /// kept as "never ask", and only a negative value falls back.
+    /// </summary>
+    public int HumanWorkAskAfterRecusals { get; } = options.Value.HumanWorkAskAfterRecusals switch
+    {
+        0 => 0,
+        > 0 => options.Value.HumanWorkAskAfterRecusals,
+        _ => new HatchOptions().HumanWorkAskAfterRecusals,
+    };
+
+    /// <summary>
     /// How long a paused session stands down, in minutes - see
     /// <see cref="HatchOptions.RunnerPauseMinutes"/>. Zero or less falls back.
     /// </summary>

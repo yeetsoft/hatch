@@ -151,6 +151,16 @@ public class HatchOptions
     public int RunnerPauseMinutes { get; set; } = 60;
 
     /// <summary>
+    /// How many runners recusing from one ticket in one column make the board
+    /// ask whether it should become human work. Zero turns the question off.
+    /// </summary>
+    /// <remarks>
+    /// Read through <see cref="IssueClaims.HumanWorkAskAfterRecusals"/> and
+    /// nowhere else.
+    /// </remarks>
+    public int HumanWorkAskAfterRecusals { get; set; } = 3;
+
+    /// <summary>
     /// How long a card sits in a terminal column before the board stops handing
     /// it over - see <see cref="DoneHorizon.Cutoff"/>. Zero turns the fold off
     /// and is kept as the operator's own choice; only a negative falls back to
@@ -220,6 +230,23 @@ public class HatchOptions
     /// falls back to the default. The guard is <see cref="GooseSettings.NoRunnerBound"/>.
     /// </summary>
     public int GooseNoRunnerMinutes { get; set; } = 15;
+
+    /// <summary>
+    /// How many live runners must hold no claim, for <see cref="GooseWipIdleMinutes"/>,
+    /// while the WIP section folds ready work, before the <c>wip-holding</c>
+    /// check opens a finding - see <see cref="WipHoldingCheck"/>. Zero turns
+    /// the check off; a negative falls back to the default. The guard is
+    /// <see cref="GooseSettings.WipIdleRunners"/>.
+    /// </summary>
+    public int GooseWipIdleRunners { get; set; } = 3;
+
+    /// <summary>
+    /// How long that many live runners may hold no claim while the WIP section
+    /// folds ready work before the <c>wip-holding</c> check opens a finding -
+    /// see <see cref="WipHoldingCheck"/>. Zero turns the check off; a negative
+    /// falls back to the default. The guard is <see cref="GooseSettings.WipIdleBound"/>.
+    /// </summary>
+    public int GooseWipIdleMinutes { get; set; } = 15;
 
     /// <summary>
     /// How many claims by one runner on one ticket, with nothing about the

@@ -5,6 +5,7 @@ import './peck.css';
 import { App } from './App';
 import { ClientReportPrintPage } from './components/ClientReportPrintPage';
 import { keep } from './keep';
+import { heldStore, replayHeld } from './lib/heldChoice';
 import { takeOverAtOpen } from './lib/newVersion';
 import { registerWorker } from './lib/registerWorker';
 
@@ -24,6 +25,9 @@ if (location.pathname === PRINT_CLIENT_REPORT) {
 
   // Once, and outside React, so StrictMode cannot start it twice.
   keep.start(window);
+
+  // A Sort choice a reload cut off inside its Undo window is sent now, whichever page this opens on (HA-3371).
+  void replayHeld(heldStore(), (change) => keep.change(change));
 
   // A version already waiting takes over before the first screen, which is then
   // not drawn: the page is about to be loaded again.

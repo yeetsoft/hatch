@@ -110,6 +110,38 @@ public class BoardController(
         i.CreatedBy,
         i.CreatedAt);
 
+    /// <summary>
+    /// The WIP section as the board draws it, with what each project that has a
+    /// decisions limit owes. The count is read once here, over the tree the board
+    /// already holds, and never in <see cref="Wip.LoadAsync"/>, which every scan
+    /// calls. A project the reader cannot see is left out of what is shown, not
+    /// out of what was counted. With no WIP-flagged column the section is empty
+    /// and unlimited, but still carries the projects.
+    /// </summary>
+    private async Task<WipDto?> WipWithDecisionsAsync(
+        WipSection? wip, PriorityTree priorities,
+        IReadOnlyDictionary<long, (string Key, string Title)> visible, CancellationToken ct)
+    {
+        var owed = await DecisionsOwed.ReadAsync(db, priorities, ct);
+        if (owed.Count == 0) return wip?.ToDto(visible);
+
+        var seen = (await db.Projects.AsNoTracking().Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+        var projects = owed
+            .Where(p => seen.Contains(p.Key))
+            .Select(p => p.Value)
+            .OrderBy(p => p.ProjectKey, StringComparer.Ordinal)
+            .Select(p => p.ToDto())
+            .ToList();
+
+        if (wip is not null) return wip.ToDto(visible) with { Projects = projects };
+        if (projects.Count == 0) return null;
+
+        return new WipDto(
+            [],
+            EfHatchWipLimit.Slices.Select(types => new WipSliceLoadDto(EfHatchPlaybook.SplitTypes(types), null, 0, 0)).ToList(),
+            projects);
+    }
+
     [HttpGet]
     public async Task<ActionResult<BoardDto>> GetBoard(CancellationToken ct)
     {
@@ -212,6 +244,9 @@ public class BoardController(
         // declare, never by running a scan. None where there is no dispatcher.
         var fleet = dispatch is null ? [] : await dispatch.LiveFleetAsync(ct);
         var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities);
+        // The count is the house's; the list names only the cards this reader may see.
+        var visibleCards = issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title));
+        var wipDto = await WipWithDecisionsAsync(wip, priorities, visibleCards, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(
             db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
@@ -314,10 +349,7 @@ public class BoardController(
         var pastCards = past.Select(Card).ToList();
 
         return new BoardDto(
-            statusDtos, cards,
-            // The count is the house's; the list names only the cards this reader may see.
-            wip?.ToDto(issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title))),
-            horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
+            statusDtos, cards, wipDto, horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
             Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now);
     }
 }
