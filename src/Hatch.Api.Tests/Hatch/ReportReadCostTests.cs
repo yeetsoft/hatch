@@ -251,6 +251,12 @@ public class ReportReadCostTests
         ["GET /api/ambitions/changes"] = (
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=47;Statuses=22"),
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=46;Statuses=17")),
+        // The whole status history of every issue that moved in the two windows, and every session of the
+        // tickets done or merged in them: both grow with history, and the seed's large size has more of each
+        // inside the window. The measured table, from a run against Postgres (HA-3475).
+        ["GET /api/reports/rework"] = (
+            new(6, 1, 1411, 1208, "IssueEvents=3616;Issues=812;Projects=10;Statuses=6;WorkLogEntries=500"),
+            new(6, 1, 3586, 3383, "IssueEvents=6684;Issues=812;Projects=10;Statuses=6;WorkLogEntries=1500")),
     };
 
     private sealed record Read(string Name, Func<Harness, Task> Call);
@@ -260,6 +266,7 @@ public class ReportReadCostTests
         new("GET /api/reports/timeline", h => Ok(h.Reports.GetTimeline(From, To, null, null, default))),
         new("GET /api/reports/cumulative-flow", h => Ok(h.Reports.GetCumulativeFlow(From, To, null, default))),
         new("GET /api/reports/flow", h => Ok(h.Reports.GetFlow(From, To, null, null, default))),
+        new("GET /api/reports/rework", h => Ok(h.Reports.GetRework(From, To, null, default))),
         new("GET /api/reports/changelog (epic level)",
             h => Ok(h.Reports.GetChangelogReport(From, To, null, null, 0, null, null, default))),
         new("GET /api/reports/changelog (story level)",
