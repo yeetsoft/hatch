@@ -4734,7 +4734,18 @@ public sealed class GoToWorkTests
 
     // ---- HA-3195: a usage wait ends in a check, never a claim ----
 
-    private const string SessionLimitResult = "You've hit your session limit · resets 7:40pm (America/New_York)";
+    /// <summary>
+    /// The CLI's session-limit sentence, naming a reset two hours after <paramref name="from"/>.
+    /// A fixed clock time is only a live reset within the session window of it, so the
+    /// same sentence would read as already passed at other hours of the day.
+    /// </summary>
+    private static string SessionLimitResultFrom(DateTimeOffset from)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        var reset = TimeZoneInfo.ConvertTime(from.AddHours(2), zone);
+        var clock = reset.ToString("h:mmtt", System.Globalization.CultureInfo.InvariantCulture).ToLowerInvariant();
+        return $"You've hit your session limit · resets {clock} (America/New_York)";
+    }
 
     /// <summary>A fake that answers the check with <paramref name="onCheck"/> and every other session as an ordinary good run.</summary>
     private static void AnswerCheck(FakeSessions sessions, Func<SessionResult> onCheck, Action<string>? onCheckLine = null)
@@ -4799,7 +4810,7 @@ public sealed class GoToWorkTests
 
         var start = DateTimeOffset.UtcNow;
         Carrying(h, new NightState { ExhaustedUntil = start.AddMinutes(1) });
-        AnswerCheck(h.Sessions, () => new SessionResult(1, Fixtures.Result(error: true, said: SessionLimitResult)));
+        AnswerCheck(h.Sessions, () => new SessionResult(1, Fixtures.Result(error: true, said: SessionLimitResultFrom(start))));
 
         var clock = new FakeTimeProvider(start);
         using var cts = new CancellationTokenSource();
