@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { keep, type ChangeInput, type ShownTodo } from '../keep';
 import type { ListMember } from '../keep/types';
 import { UNDO_MS } from '../keep/pickTimer';
+import { flushOnPageLeave } from '../lib/flushOnPageLeave';
 import { ageWords } from '../lib/ageWords';
 import { givenWords } from '../lib/givenWords';
 import { landedOf, landedWords } from '../lib/landed';
@@ -186,13 +187,19 @@ export function SortScreen({ listKey }: { listKey: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending?.key]);
 
-  // Leaving the screen - a route change or a reload - sends whatever is still waiting out its window.
-  useEffect(
-    () => () => {
+  // Leaving the screen by a route change sends whatever is still waiting out its window.
+  // A reload, a closed tab or a hard load runs no cleanup, so the page going away is listened for too (HA-3371).
+  useEffect(() => {
+    const sendHeld = () => {
       if (pendingRef.current) void flush(pendingRef.current);
-    },
-    [],
-  );
+    };
+    const stop = flushOnPageLeave(window, sendHeld);
+    return () => {
+      stop();
+      sendHeld();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const full = state.kind === 'found' ? state.list.full : null;
   const inbox = full ? myInbox(full, ownerName).filter((todo) => todo.key !== pending?.key) : [];
