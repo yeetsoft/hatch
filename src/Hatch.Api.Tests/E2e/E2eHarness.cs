@@ -304,7 +304,10 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
             if (timezoneId is not null) options.TimezoneId = timezoneId;
 
             context = await browser!.NewContextAsync(options);
-            await context.Tracing.StartAsync(new() { Screenshots = true, Snapshots = true });
+            // A WebKit trace keeps its snapshots and has no filmstrip: the screencast frames of a
+            // device-scale-3 phone page, encoded for the whole case across a shared browser's many
+            // cases, are what the page was dying under in the Linux container (HA-3418).
+            await context.Tracing.StartAsync(new() { Screenshots = profile?.Engine != "webkit", Snapshots = true });
 
             if (beforeNavigate is not null) await beforeNavigate(context);
 
@@ -767,7 +770,8 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
         // A WebKit phone page has died inside the full-page capture at device scale 3 twice
         // (runs 49738823341 and 49709694293, `Target crashed`), and the throw from here replaced the
-        // case's own failure. So WebKit's evidence is the viewport; the trace holds the snapshots.
+        // case's own failure. So WebKit's evidence is the viewport; the trace holds the snapshots and,
+        // for WebKit, no screenshots strip (see OpenAsync).
         var fullPage = profile?.Engine != "webkit";
         var note = logs.CreateLogger("E2eHarness");
 

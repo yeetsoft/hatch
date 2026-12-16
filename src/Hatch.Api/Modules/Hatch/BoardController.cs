@@ -24,7 +24,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BoardController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time, DoneHorizon horizon,
-    ColumnNormals? normals = null) : ControllerBase
+    ColumnNormals? normals = null, Dispatch? dispatch = null) : ControllerBase
 {
     /// <summary>
     /// One row, shared by <see cref="GetBoard"/>'s two card queries - the board
@@ -118,10 +118,12 @@ public class BoardController(
     /// out of what was counted. With no WIP-flagged column the section is empty
     /// and unlimited, but still carries the projects.
     /// </summary>
-    private async Task<WipDto?> WipWithDecisionsAsync(WipSection? wip, PriorityTree priorities, CancellationToken ct)
+    private async Task<WipDto?> WipWithDecisionsAsync(
+        WipSection? wip, PriorityTree priorities,
+        IReadOnlyDictionary<long, (string Key, string Title)> visible, CancellationToken ct)
     {
         var owed = await DecisionsOwed.ReadAsync(db, priorities, ct);
-        if (owed.Count == 0) return wip?.ToDto();
+        if (owed.Count == 0) return wip?.ToDto(visible);
 
         var seen = (await db.Projects.AsNoTracking().Select(p => p.Id).ToListAsync(ct)).ToHashSet();
         var projects = owed
@@ -131,7 +133,7 @@ public class BoardController(
             .Select(p => p.ToDto())
             .ToList();
 
-        if (wip is not null) return wip.ToDto() with { Projects = projects };
+        if (wip is not null) return wip.ToDto(visible) with { Projects = projects };
         if (projects.Count == 0) return null;
 
         return new WipDto(
@@ -238,8 +240,13 @@ public class BoardController(
         foreach (var i in issues.Concat(past))
             assignees[i.Id] = await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct);
 
-        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, priorities);
-        var wipDto = await WipWithDecisionsAsync(wip, priorities, ct);
+        // The live fleet, once: parked work is judged against what the runners
+        // declare, never by running a scan. None where there is no dispatcher.
+        var fleet = dispatch is null ? [] : await dispatch.LiveFleetAsync(ct);
+        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities);
+        // The count is the house's; the list names only the cards this reader may see.
+        var visibleCards = issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title));
+        var wipDto = await WipWithDecisionsAsync(wip, priorities, visibleCards, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(
             db, issues.Concat(past).Select(i => i.Id).ToList(), ct);

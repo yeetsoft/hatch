@@ -581,6 +581,799 @@ public class WipTests
             Wip.EpicSentence("AER-1", 2, 2, ["story", "bug"]));
     }
 
+    // ---- Parked work (HA-3445) ----
+    //
+    // A parked issue waits on a person or on a runner nobody has, and leaves
+    // the load the way a paused one does. One case per reason says it parks and
+    // frees its slot; one per near miss says the issue keeps its slot.
+
+    private static RunnerDeclaration LiveRunner(string name, string[]? tags = null, string[]? has = null) =>
+        new(RepositoryDeclaration.Undeclared, null, false,
+            tags is null ? TagDeclaration.Unjudged : TagDeclaration.Of(tags),
+            has is null ? HasDeclaration.Unjudged : HasDeclaration.Of(has),
+            ModelDeclaration.Unjudged, [], null, name, []);
+
+    private static WipSlice StoriesOf(WipSection? section) => section!.Slices.Single(s => s.Types.SequenceEqual(new[] { "story", "bug" }));
+
+    private static WipSlice EpicsOf(WipSection? section) => section!.Slices.Single(s => s.Types.SequenceEqual(new[] { "epic" }));
+
+    private static async Task<(Harness H, long Moving, long Other)> TwoStoriesAsync(IssueClaims? claims = null)
+    {
+        var h = await NewAsync(claims);
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var moving = await h.IssueAsync("story", h.InProgress);
+        var other = await h.IssueAsync("story", h.InProgress);
+        return (h, moving, other);
+    }
+
+    private static void AssertParked(WipSection? section, long id, string why, int load = 1)
+    {
+        var slice = StoriesOf(section);
+        Assert.Equal(load, slice.Load);
+        Assert.Equal(1, slice.Parked);
+        Assert.Equal([(id, why)], slice.ParkedIssues);
+    }
+
+    private static void AssertNotParked(WipSection? section, int load = 2)
+    {
+        var slice = StoriesOf(section);
+        Assert.Equal(load, slice.Load);
+        Assert.Equal(0, slice.Parked);
+        Assert.Empty(slice.ParkedIssues);
+    }
+
+    [Fact]
+    public async Task AHumanWorkStory_IsParkedAndFreesItsSlot()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => i.HumanWork = true);
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyHumanWork);
+    }
+
+    [Fact]
+    public async Task AStoryUnderAHumanWorkEpic_InheritsItAndIsParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var epic = await h.IssueAsync("epic", h.Backlog);
+        await h.MutateAsync(epic, i => i.HumanWork = true);
+        var story = await h.IssueAsync("story", h.InProgress, epic);
+
+        AssertParked(await h.LoadAsync(), story, Wip.WhyHumanWork, load: 0);
+    }
+
+    [Fact]
+    public async Task AnIssueHeldForAPerson_IsParkedAndFreesItsSlot()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => i.Held = true);
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyHeld);
+    }
+
+    [Fact]
+    public async Task AStallOnABoardThatNeverResumes_IsParked()
+    {
+        var (h, _, parked) = await TwoStoriesAsync(TestClaims.With(stallResumeMinutes: 0));
+        await h.MutateAsync(parked, i => i.StalledAt = Now.AddMinutes(-1));
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyHeld);
+    }
+
+    [Fact]
+    public async Task AStallAsOftenAsTheResumeLimit_IsParked()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => i.StalledAt = Now.AddMinutes(-20));
+        for (var n = 0; n < TestClaims.StallResumeLimit; n++) await h.DropAsync(parked, Now.AddMinutes(-60 + n));
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyHeld);
+    }
+
+    [Fact]
+    public async Task AStallInsideItsResumeTime_IsNotParked()
+    {
+        var (h, _, stalled) = await TwoStoriesAsync();
+        await h.MutateAsync(stalled, i => i.StalledAt = Now.AddMinutes(-5));
+        for (var n = 0; n < TestClaims.StallResumeLimit; n++) await h.DropAsync(stalled, Now.AddMinutes(-60 + n));
+
+        AssertNotParked(await h.LoadAsync());
+    }
+
+    [Fact]
+    public async Task AStallPastItsWindowButUnderTheLimit_IsNotParked()
+    {
+        var (h, _, stalled) = await TwoStoriesAsync();
+        await h.MutateAsync(stalled, i => i.StalledAt = Now.AddMinutes(-20));
+        await h.DropAsync(stalled, Now.AddMinutes(-30));
+
+        AssertNotParked(await h.LoadAsync());
+    }
+
+    [Fact]
+    public async Task AnUnansweredHoldQuestion_ParksTheIssue()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.AskAsync(parked, QuestionLevels.HoldName);
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyQuestion);
+    }
+
+    [Fact]
+    public async Task AnAnsweredHoldQuestion_ParksNothing()
+    {
+        var (h, _, answered) = await TwoStoriesAsync();
+        await h.AskAsync(answered, QuestionLevels.HoldName, answered: true);
+
+        AssertNotParked(await h.LoadAsync());
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task AQuestionBelowHold_LetsTheWorkMoveSoItIsNotParked(string level)
+    {
+        var (h, _, asked) = await TwoStoriesAsync();
+        await h.AskAsync(asked, level);
+
+        AssertNotParked(await h.LoadAsync());
+    }
+
+    [Fact]
+    public async Task ADangerousIssueWithAnyOpenQuestion_IsParked()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => i.Dangerous = "load testing");
+        await h.AskAsync(parked, QuestionLevels.BuildName);
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyQuestion);
+    }
+
+    [Fact]
+    public async Task ADangerousIssueWithNoQuestion_IsNotParked()
+    {
+        var (h, _, dangerous) = await TwoStoriesAsync();
+        await h.MutateAsync(dangerous, i => i.Dangerous = "load testing");
+
+        AssertNotParked(await h.LoadAsync());
+    }
+
+    [Fact]
+    public async Task AnIssueEveryLiveRunnerIsOmittedFrom_IsParked()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.OmitAsync(parked, "runner-a", "runner-b");
+
+        AssertParked(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-b")]), parked, Wip.WhyNoRunner);
+    }
+
+    [Fact]
+    public async Task AnIssueOneLiveRunnerIsNotOmittedFrom_IsNotParked()
+    {
+        var (h, _, omitted) = await TwoStoriesAsync();
+        await h.OmitAsync(omitted, "runner-a");
+
+        AssertNotParked(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-b")]));
+    }
+
+    [Fact]
+    public async Task AnIssueOmittedFromAnAncestor_InheritsTheOmission()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var epic = await h.IssueAsync("epic", h.Backlog);
+        await h.OmitAsync(epic, "runner-a");
+        var story = await h.IssueAsync("story", h.InProgress, epic);
+
+        AssertParked(await h.LoadAsync([LiveRunner("runner-a")]), story, Wip.WhyNoRunner, load: 0);
+    }
+
+    [Fact]
+    public async Task AnIssueNeedingATagEveryLiveRunnerLacks_IsParked()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => i.RunnerTags = RunnerTagColumn.Write(["gpu"]));
+
+        AssertParked(await h.LoadAsync([LiveRunner("runner-a", tags: ["macos"]), LiveRunner("runner-b", tags: [])]), parked, Wip.WhyNoRunner);
+    }
+
+    [Fact]
+    public async Task AnIssueNeedingATagOneLiveRunnerHas_IsNotParked()
+    {
+        var (h, _, tagged) = await TwoStoriesAsync();
+        await h.MutateAsync(tagged, i => i.RunnerTags = RunnerTagColumn.Write(["gpu"]));
+
+        AssertNotParked(await h.LoadAsync([LiveRunner("runner-a", tags: ["macos"]), LiveRunner("runner-b", tags: ["gpu"])]));
+    }
+
+    [Fact]
+    public async Task ATagTheColumnItselfAsks_ParksAnIssueStandingInIt()
+    {
+        var (h, moving, other) = await TwoStoriesAsync();
+        await h.TagColumnAsync(h.InProgress, "xcode");
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a", tags: ["macos"])]));
+
+        Assert.Equal(0, slice.Load);
+        Assert.Equal([moving, other], slice.ParkedIssues.Select(p => p.Id).Order());
+        Assert.All(slice.ParkedIssues, p => Assert.Equal(Wip.WhyNoRunner, p.Why));
+    }
+
+    [Fact]
+    public async Task ARunnerThatDeclaredNoTags_IsNeverCountedAsLackingOne()
+    {
+        var (h, _, tagged) = await TwoStoriesAsync();
+        await h.MutateAsync(tagged, i => i.RunnerTags = RunnerTagColumn.Write(["gpu"]));
+
+        AssertNotParked(await h.LoadAsync([LiveRunner("runner-a")]));
+    }
+
+    [Fact]
+    public async Task AnIssueNeedingADependencyEveryLiveRunnerLacks_IsParked()
+    {
+        var (h, moving, other) = await TwoStoriesAsync();
+        await h.RequireAsync("dotnet", "10");
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a", has: ["node@22"]), LiveRunner("runner-b", has: ["dotnet@9"])]));
+
+        // Both stories sit in the one project, so its requirement parks both.
+        Assert.Equal(0, slice.Load);
+        Assert.Equal([moving, other], slice.ParkedIssues.Select(p => p.Id).Order());
+        Assert.All(slice.ParkedIssues, p => Assert.Equal(Wip.WhyNoRunner, p.Why));
+    }
+
+    [Fact]
+    public async Task AnIssueNeedingADependencyOneLiveRunnerHas_IsNotParked()
+    {
+        var (h, _, _) = await TwoStoriesAsync();
+        await h.RequireAsync("dotnet", "10");
+
+        AssertNotParked(await h.LoadAsync([LiveRunner("runner-a", has: ["node@22"]), LiveRunner("runner-b", has: ["dotnet@11"])]));
+    }
+
+    [Fact]
+    public async Task AnInvalidDependencyFile_ParksForARunnerThatJudgesHasAndNotOtherwise()
+    {
+        var (h, _, _) = await TwoStoriesAsync();
+        await h.RequireAsync(invalid: true);
+
+        Assert.Equal(2, StoriesOf(await h.LoadAsync([LiveRunner("runner-a", has: ["dotnet@10"])])).Parked);
+        AssertNotParked(await h.LoadAsync([LiveRunner("runner-a")]));
+    }
+
+    [Fact]
+    public async Task WithNoLiveRunner_NothingIsParkedForWantOfOne()
+    {
+        var (h, _, omitted) = await TwoStoriesAsync();
+        await h.OmitAsync(omitted, "runner-a");
+
+        AssertNotParked(await h.LoadAsync([]));
+    }
+
+    [Fact]
+    public async Task ARunnerWhoseDeclarationIsRefused_IsNotPartOfTheFleetTheTestJudges()
+    {
+        var (h, _, omitted) = await TwoStoriesAsync();
+        await h.OmitAsync(omitted, "runner-a");
+        var mineWithNoOwner = LiveRunner("runner-b") with { Mine = true };
+
+        // runner-b would take it, but its own scan is refused, so it is not a runner that could.
+        AssertParked(await h.LoadAsync([LiveRunner("runner-a"), mineWithNoOwner]), omitted, Wip.WhyNoRunner);
+    }
+
+    [Fact]
+    public async Task TheBoardsFleet_IsTheLiveRunnersTheDispatcherReads()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.IssueAsync("story", h.InProgress);
+        var omitted = await h.IssueAsync("story", h.InProgress);
+        await h.OmitAsync(omitted, "runner-a");
+        await h.BeatAsync("runner-a", Now);
+        await h.BeatAsync("runner-gone", Now.AddHours(-3));
+
+        var slice = (await h.BoardAsync()).Wip!.Slices[0];
+
+        // runner-gone could take it, but it is not live: the one live runner is omitted.
+        Assert.Equal(1, slice.Load);
+        Assert.Equal(1, slice.Parked);
+        var card = Assert.Single(slice.ParkedIssues!);
+        Assert.Equal(Wip.WhyNoRunner, card.Why);
+    }
+
+    [Fact]
+    public async Task TheScanLoad_ReadsTheFleetWithItAndParksAgainstIt()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.IssueAsync("story", h.InProgress);
+        var omitted = await h.IssueAsync("story", h.InProgress);
+        await h.OmitAsync(omitted, "runner-a");
+        await h.BeatAsync("runner-a", Now);
+
+        var load = await h.Dispatch.LoadAsync(ScanCaller.Queue, default);
+
+        Assert.Equal(["runner-a"], load.Fleet.Select(d => d.Name));
+        Assert.Equal(["runner-a"], (await h.Dispatch.LiveFleetAsync(default)).Select(d => d.Name));
+        Assert.NotNull(load.Joined);
+        Assert.Equal(1, StoriesOf(load.Wip).Parked);
+        Assert.Equal(1, StoriesOf(load.Wip).Load);
+    }
+
+    // ---- Parked, by family ----
+
+    [Fact]
+    public async Task AStoryWhoseOpenTasksAreAllParked_IsParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        var one = await h.IssueAsync("task", h.InProgress, story);
+        var two = await h.IssueAsync("task", h.InProgress, story);
+        await h.MutateAsync(one, i => i.Held = true);
+        await h.MutateAsync(two, i => i.HumanWork = true);
+
+        AssertParked(await h.LoadAsync(), story, Wip.WhyChildren, load: 0);
+    }
+
+    [Fact]
+    public async Task AStoryWithOneTaskThatCanMove_IsNotParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        var held = await h.IssueAsync("task", h.InProgress, story);
+        await h.IssueAsync("task", h.InProgress, story);
+        await h.MutateAsync(held, i => i.Held = true);
+
+        AssertNotParked(await h.LoadAsync(), load: 1);
+    }
+
+    [Fact]
+    public async Task AStoryWithAFinishedTaskAndAParkedOne_IsParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        await h.IssueAsync("task", h.Done, story);
+        var held = await h.IssueAsync("task", h.InProgress, story);
+        await h.MutateAsync(held, i => i.Held = true);
+
+        AssertParked(await h.LoadAsync(), story, Wip.WhyChildren, load: 0);
+    }
+
+    [Fact]
+    public async Task AShelvedTaskIsAnOpenChildThatIsNotParked_SoItKeepsItsStory()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var shelved = new EfHatchStatus { Name = "shelved", SortOrder = 70, IsDeferred = true };
+        h.Db.Statuses.Add(shelved);
+        await h.Db.SaveChangesAsync();
+        var story = await h.IssueAsync("story", h.InProgress);
+        await h.IssueAsync("task", shelved.Id, story);
+        var held = await h.IssueAsync("task", h.InProgress, story);
+        await h.MutateAsync(held, i => i.Held = true);
+
+        AssertNotParked(await h.LoadAsync(), load: 1);
+    }
+
+    [Fact]
+    public async Task AnEpicWhoseOpenChildrenAreAllParked_IsParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.WriteLimitAsync(2, EfHatchWipLimit.Epics);
+        var epic = await h.IssueAsync("epic", h.InProgress);
+        var one = await h.IssueAsync("story", h.Backlog, epic);
+        var two = await h.IssueAsync("story", h.Backlog, epic);
+        await h.MutateAsync(one, i => i.HumanWork = true);
+        await h.MutateAsync(two, i => i.Held = true);
+
+        var slice = EpicsOf(await h.LoadAsync());
+
+        Assert.Equal(0, slice.Load);
+        Assert.Equal([(epic, Wip.WhyChildren)], slice.ParkedIssues);
+    }
+
+    [Fact]
+    public async Task AnEpicWithOneChildThatCanMove_IsNotParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.WriteLimitAsync(2, EfHatchWipLimit.Epics);
+        var epic = await h.IssueAsync("epic", h.InProgress);
+        var held = await h.IssueAsync("story", h.Backlog, epic);
+        await h.IssueAsync("story", h.Backlog, epic);
+        await h.MutateAsync(held, i => i.Held = true);
+
+        var slice = EpicsOf(await h.LoadAsync());
+
+        Assert.Equal(1, slice.Load);
+        Assert.Equal(0, slice.Parked);
+    }
+
+    [Fact]
+    public async Task AParkedStoryLeavesItsEpicsOwnCount()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.InReview);
+        var epic = await h.IssueAsync("epic", h.Backlog);
+        await h.IssueAsync("story", h.InProgress, epic);
+        var parked = await h.IssueAsync("story", h.InProgress, epic);
+        var before = await h.LoadAsync();
+        await h.MutateAsync(parked, i => i.Held = true);
+
+        var after = await h.LoadAsync();
+
+        Assert.Equal(2, before!.LoadUnder(epic));
+        Assert.Equal(1, after!.LoadUnder(epic));
+        Assert.DoesNotContain(parked, after.CountedUnder(epic, 0));
+    }
+
+    [Fact]
+    public async Task AParkedParentsCountedChild_BecomesItsLinesRoot()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        await h.IssueAsync("bug", h.InProgress, story);
+        await h.MutateAsync(story, i => i.Held = true);
+
+        // The line still costs a slot, charged to the bug now; the story's own is given back.
+        AssertParked(await h.LoadAsync(), story, Wip.WhyHeld, load: 1);
+    }
+
+    [Fact]
+    public async Task AParkedIssueUnderACountedAncestor_HeldNoSlotOfItsOwnAndIsNotListed()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        var held = await h.IssueAsync("bug", h.InProgress, story);
+        await h.IssueAsync("bug", h.InProgress, story);
+        await h.MutateAsync(held, i => i.Held = true);
+
+        AssertNotParked(await h.LoadAsync(), load: 1);
+    }
+
+    [Fact]
+    public async Task LoadPlusParked_IsTheOldLoad()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(9, h.InProgress, h.InReview);
+        await h.IssueAsync("story", h.InProgress);
+        var human = await h.IssueAsync("story", h.InReview);
+        var held = await h.IssueAsync("bug", h.InProgress);
+        await h.MutateAsync(human, i => i.HumanWork = true);
+        await h.MutateAsync(held, i => i.Held = true);
+
+        var slice = StoriesOf(await h.LoadAsync());
+
+        Assert.Equal(1, slice.Load);
+        Assert.Equal(2, slice.Parked);
+    }
+
+    // ---- A runner is on it ----
+
+    [Fact]
+    public async Task ALiveClaimOnAParkedIssue_KeepsItInTheLoad()
+    {
+        var (h, _, claimed) = await TwoStoriesAsync();
+        await h.MutateAsync(claimed, i => i.HumanWork = true);
+        await h.ClaimAsync(claimed);
+
+        AssertNotParked(await h.LoadAsync());
+    }
+
+    [Fact]
+    public async Task ALiveClaimOnATaskUnderAParkedStory_KeepsTheStoryInTheLoad()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var story = await h.IssueAsync("story", h.InProgress);
+        var task = await h.IssueAsync("task", h.InProgress, story);
+        await h.MutateAsync(story, i => i.Held = true);
+        await h.MutateAsync(task, i => i.HumanWork = true);
+        await h.ClaimAsync(task);
+
+        AssertNotParked(await h.LoadAsync(), load: 1);
+    }
+
+    [Fact]
+    public async Task ALiveClaimDeepUnderAnEpic_KeepsTheEpicAndItsStoryInTheLoad()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        await h.WriteLimitAsync(2, EfHatchWipLimit.Epics);
+        var epic = await h.IssueAsync("epic", h.InProgress);
+        var story = await h.IssueAsync("story", h.InProgress, epic);
+        var task = await h.IssueAsync("task", h.InProgress, story);
+        await h.MutateAsync(epic, i => i.Held = true);
+        await h.MutateAsync(story, i => i.Held = true);
+        await h.ClaimAsync(task);
+
+        var section = await h.LoadAsync();
+
+        Assert.Equal(1, StoriesOf(section).Load);
+        Assert.Equal(1, EpicsOf(section).Load);
+        Assert.Equal(0, StoriesOf(section).Parked);
+        Assert.Equal(0, EpicsOf(section).Parked);
+    }
+
+    [Fact]
+    public async Task AnExpiredClaim_NoLongerKeepsAParkedIssueInTheLoad()
+    {
+        var (h, _, claimed) = await TwoStoriesAsync();
+        await h.MutateAsync(claimed, i => i.HumanWork = true);
+        await h.ClaimAsync(claimed);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        AssertParked(await h.LoadAsync(), claimed, Wip.WhyHumanWork);
+    }
+
+    // ---- The first reason that applies ----
+
+    [Fact]
+    public async Task TheWhy_IsTheFirstReasonThatAppliesInTheOrderTheyAreListed()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => { i.HumanWork = true; i.Held = true; });
+        await h.AskAsync(parked, QuestionLevels.HoldName);
+        await h.OmitAsync(parked, "runner-a");
+        var fleet = new[] { LiveRunner("runner-a") };
+
+        Assert.Equal(Wip.WhyHumanWork, Assert.Single(StoriesOf(await h.LoadAsync(fleet)).ParkedIssues).Why);
+
+        await h.MutateAsync(parked, i => i.HumanWork = false);
+        Assert.Equal(Wip.WhyHeld, Assert.Single(StoriesOf(await h.LoadAsync(fleet)).ParkedIssues).Why);
+
+        await h.MutateAsync(parked, i => i.Held = false);
+        Assert.Equal(Wip.WhyQuestion, Assert.Single(StoriesOf(await h.LoadAsync(fleet)).ParkedIssues).Why);
+    }
+
+    [Fact]
+    public async Task TheParkedList_IsOrderedAsTheQueueIs_TierThenRankThenId()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(9, h.InProgress, h.InReview);
+        var normalLate = await h.IssueAsync("story", h.InProgress);
+        var normalEarly = await h.IssueAsync("story", h.InProgress);
+        var expedited = await h.IssueAsync("story", h.InProgress, priority: PriorityLevels.Expedited);
+        foreach (var id in new[] { normalLate, normalEarly, expedited }) await h.MutateAsync(id, i => i.Held = true);
+        await h.MutateAsync(normalEarly, i => i.Rank = 50);
+
+        var ids = StoriesOf(await h.LoadAsync()).ParkedIssues.Select(p => p.Id);
+
+        Assert.Equal([expedited, normalEarly, normalLate], ids);
+    }
+
+    // ---- What the board, the gate and the fold each say ----
+
+    [Fact]
+    public async Task TheBoardTheGateAndTheFold_AgreeOnTheLoadLessParkedWork()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(2, h.InProgress, h.InReview);
+        await h.IssueAsync("story", h.InProgress);
+        var parked = await h.IssueAsync("story", h.InProgress);
+        await h.MutateAsync(parked, i => i.HumanWork = true);
+        var waiting = await h.IssueAsync("story", h.ToDo);
+        var statuses = await h.Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+        var from = statuses.Single(s => s.Id == h.ToDo);
+        var to = statuses.Single(s => s.Id == h.InProgress);
+        var entity = await h.EntityAsync(waiting);
+        var noEpics = new Dictionary<long, EpicLimit>();
+
+        // One story moves and one is parked: one slot of two is free, said alike by all three.
+        var board = (await h.BoardAsync()).Wip!.Slices[0];
+        var verdict = await h.Gate().AdmitAsync(entity, to.Id, "story", null, false, default);
+        var fold = Dispatch.WipFold(await h.LoadAsync(), entity, from, to, noEpics);
+
+        Assert.Equal(1, board.Load);
+        Assert.Equal(1, board.Parked);
+        Assert.Equal(WipVerdictKind.Room, verdict.Kind);
+        Assert.Null(fold);
+
+        // Another story that can move fills the section: all three read the same load, and two refuse.
+        await h.IssueAsync("story", h.InProgress);
+        board = (await h.BoardAsync()).Wip!.Slices[0];
+        verdict = await h.Gate().AdmitAsync(entity, to.Id, "story", null, false, default);
+        fold = Dispatch.WipFold(await h.LoadAsync(), entity, from, to, noEpics);
+
+        Assert.Equal(2, board.Load);
+        Assert.Equal(WipVerdictKind.Refused, verdict.Kind);
+        Assert.Equal(board.Load, verdict.Refusal!.Load);
+        Assert.NotNull(fold);
+        Assert.Equal(Wip.Sentence(2, 2, ["story", "bug"]), verdict.Refusal.Error);
+        Assert.StartsWith(Wip.Sentence(2, 2, ["story", "bug"]), fold!.Value.Sentence);
+    }
+
+    [Fact]
+    public async Task AParkedIssueMovingIn_IsJudgedAgainstTheLoadLessParkedWork()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(1, h.InProgress, h.InReview);
+        var parked = await h.IssueAsync("story", h.InProgress);
+        await h.MutateAsync(parked, i => i.HumanWork = true);
+        var waiting = await h.IssueAsync("story", h.ToDo);
+        await h.MutateAsync(waiting, i => i.HumanWork = true);
+
+        var verdict = await h.Gate().AdmitAsync(await h.EntityAsync(waiting), h.InProgress, "story", null, false, default);
+
+        Assert.Equal(WipVerdictKind.Room, verdict.Kind);
+    }
+
+    [Fact]
+    public async Task AnIssueThatStopsBeingParked_CanLeaveTheSliceOverItsLimit_AndNothingIsMovedBack()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(1, h.InProgress, h.InReview);
+        await h.IssueAsync("story", h.InProgress);
+        var parked = await h.IssueAsync("story", h.InProgress);
+        await h.MutateAsync(parked, i => i.Held = true);
+        Assert.Equal(1, StoriesOf(await h.LoadAsync()).Load);
+
+        await h.MutateAsync(parked, i => i.Held = false);
+
+        var slice = StoriesOf(await h.LoadAsync());
+        Assert.Equal(2, slice.Load);
+        Assert.Equal(1, slice.Limit);
+        Assert.Equal(h.InProgress, (await h.EntityAsync(parked)).StatusId);
+    }
+
+    // ---- What a reader may be told ----
+
+    [Fact]
+    public async Task AReaderWhoCannotSeeAProject_GetsTheFullParkedCountAndNoKeyOrTitleFromIt()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.InReview);
+        var seen = await h.IssueAsync("story", h.InProgress);
+        await h.MutateAsync(seen, i => { i.Held = true; i.Title = "a story the reader sees"; });
+
+        var other = new EfHatchProject { Key = "HID", Name = "Hidden", CreatedAt = Now };
+        h.Db.Projects.Add(other);
+        await h.Db.SaveChangesAsync();
+        h.Db.Issues.Add(new EfHatchIssue
+        {
+            ProjectId = other.Id, Number = 1, Type = "story", Title = "a secret story", StatusId = h.InProgress, Rank = 200,
+            CreatedBy = "hatch", CreatedAt = Now, UpdatedAt = Now, Held = true,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var everyone = (await h.BoardAsync()).Wip!.Slices[0];
+        var scoped = h.ScopedBoard(ScopeSeed.Only(h.ProjectId));
+        var narrowed = ((await scoped.GetBoard(default)).Value ?? throw new InvalidOperationException("expected a board")).Wip!.Slices[0];
+
+        Assert.Equal(2, everyone.Parked);
+        Assert.Equal(2, everyone.ParkedIssues!.Count);
+        Assert.Equal(2, narrowed.Parked);
+        var card = Assert.Single(narrowed.ParkedIssues!);
+        Assert.Equal("AER-1", card.Key);
+        Assert.Equal("a story the reader sees", card.Title);
+        Assert.Equal(Wip.WhyHeld, card.Why);
+        Assert.DoesNotContain(narrowed.ParkedIssues!, p => p.Key.StartsWith("HID") || p.Title.Contains("secret"));
+    }
+
+    // ---- The helpers each fold shares ----
+
+    [Theory]
+    [InlineData(new string[0], new string[0], false)]
+    [InlineData(new[] { "gpu" }, new string[0], true)]
+    [InlineData(new[] { "gpu" }, new[] { "gpu" }, false)]
+    [InlineData(new[] { "gpu" }, new[] { "macos" }, true)]
+    [InlineData(new[] { "gpu", "macos" }, new[] { "macos" }, true)]
+    [InlineData(new[] { "gpu", "macos" }, new[] { "macos", "gpu", "more" }, false)]
+    public async Task LacksTags_AgreesWithTheTagFold(string[] issueTags, string[] declared, bool lacks)
+    {
+        var h = await NewAsync();
+        var id = await h.IssueAsync("story", h.InProgress);
+        await h.MutateAsync(id, i => i.RunnerTags = RunnerTagColumn.Write(issueTags));
+        var statuses = await h.Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+        var column = statuses.Single(s => s.Id == h.InProgress);
+        var issue = await h.Db.Issues.Include(i => i.Project).SingleAsync(i => i.Id == id);
+        var gate = await DependencyGate.ForAsync(h.Db, new StubActorDirectory(), statuses, default);
+        var tags = TagDeclaration.Of(declared);
+
+        var required = Dispatch.RequiredTags(gate.EffectiveRunnerTags(id).All, column);
+
+        Assert.Equal(lacks, Dispatch.LacksTags(required, tags));
+        Assert.Equal(lacks, Dispatch.TagFold(issue, column, tags, gate) is not null);
+        Assert.False(Dispatch.LacksTags(required, TagDeclaration.Unjudged));
+        Assert.Null(Dispatch.TagFold(issue, column, TagDeclaration.Unjudged, gate));
+    }
+
+    [Fact]
+    public async Task RequiredTags_AddsTheColumnsOwnTagsAfterTheIssuesOwn_WithoutRepeats()
+    {
+        var h = await NewAsync();
+        await h.TagColumnAsync(h.InProgress, "xcode", "gpu");
+        var tagged = await h.Db.Statuses.AsNoTracking().SingleAsync(s => s.Id == h.InProgress);
+        var plain = await h.Db.Statuses.AsNoTracking().SingleAsync(s => s.Id == h.Backlog);
+
+        Assert.Equal(["gpu", "xcode"], Dispatch.RequiredTags(["gpu"], tagged));
+        Assert.Equal(["gpu"], Dispatch.RequiredTags(["gpu"], plain));
+    }
+
+    [Theory]
+    [InlineData(null, new string[0], false, false)]
+    [InlineData(null, new[] { "dotnet@9" }, false, false)]
+    [InlineData(null, new string[0], true, true)]
+    [InlineData(null, new[] { "node@22" }, true, true)]
+    [InlineData(null, new[] { "dotnet@9" }, true, true)]
+    [InlineData(null, new[] { "dotnet@10" }, true, false)]
+    [InlineData(null, new[] { "dotnet@11" }, true, false)]
+    [InlineData("a file is invalid", new[] { "dotnet@10" }, true, true)]
+    [InlineData("a file is invalid", new string[0], false, false)]
+    public void LacksNeeds_AgreesWithTheDependencyFold(string? invalid, string[] has, bool judged, bool lacks)
+    {
+        var requirement = new DependencyRequirement(invalid, invalid is null ? [new DependencyNeed("dotnet", "10", "example.com/o/r")] : []);
+        var declared = judged ? HasDeclaration.Of(has) : HasDeclaration.Unjudged;
+        var issue = new EfHatchIssue
+        {
+            Project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now },
+            ProjectId = 1, StatusId = 1, Rank = 1,
+            Number = 1, Type = "story", Title = "t", CreatedBy = "hatch", CreatedAt = Now, UpdatedAt = Now,
+        };
+
+        Assert.Equal(lacks, Dispatch.LacksNeeds(declared, requirement));
+        Assert.Equal(lacks, Dispatch.DependencyFold(issue, declared, requirement) is not null);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.HoldName, false, true)]
+    [InlineData(QuestionLevels.BuildName, false, false)]
+    [InlineData(QuestionLevels.MergeName, false, false)]
+    [InlineData(QuestionLevels.HoldName, true, true)]
+    [InlineData(QuestionLevels.BuildName, true, true)]
+    [InlineData(QuestionLevels.MergeName, true, true)]
+    public async Task QuestionParks_AgreesWithTheQuestionFold_OnAMoveNoColumnRuleHolds(string level, bool dangerous, bool parks)
+    {
+        var h = await NewAsync();
+        var id = await h.IssueAsync("story", h.Backlog);
+        await h.AskAsync(id, level);
+        if (dangerous) await h.MutateAsync(id, i => i.Dangerous = "load testing");
+        var statuses = await h.Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+        var issue = await h.Db.Issues.Include(i => i.Project).SingleAsync(i => i.Id == id);
+        var gate = await DependencyGate.ForAsync(h.Db, new StubActorDirectory(), statuses, default);
+
+        Assert.Equal(parks, Dispatch.QuestionParks(gate.EffectiveQuestion(id), gate.EffectiveDangerous(id).Reason is not null));
+
+        // A move backlog -> to do on a pull-request project: no level below hold holds it, so the fold
+        // holds it exactly where the issue is parked.
+        var from = statuses.Single(s => s.Id == h.Backlog);
+        var to = statuses.Single(s => s.Id == h.ToDo);
+        Assert.Equal(parks, Dispatch.QuestionFold(issue, from, to, gate, statuses, null) is not null);
+        Assert.False(Dispatch.QuestionParks(null, true));
+    }
+
+    [Fact]
+    public void DependencyRequirementFrom_ReadsTheRepositoriesInOrder_AndStopsAtTheFirstInvalidFile()
+    {
+        EfHatchDependencyFile File(string canonical, string state, string? entries = null, string? problem = null) => new()
+        {
+            Remote = canonical, Canonical = canonical, Trunk = "main", Sha = new string('a', 40), State = state, Entries = entries,
+            Problem = problem, CheckedAt = Now, Runner = "r", CheckedBy = "r",
+        };
+
+        var parsed = File("example.com/o/a", EfHatchDependencyFile.ParsedState, EfHatchDependencyFile.WriteEntries([new DeclaredDependency("dotnet", "10")]));
+        var invalid = File("example.com/o/b", EfHatchDependencyFile.InvalidState, problem: "not json");
+        var absent = File("example.com/o/c", EfHatchDependencyFile.AbsentState);
+
+        var needs = DependencyRequirement.From([("example.com/o/a", null), ("example.com/o/c", null)], [parsed, absent]);
+        Assert.Null(needs.Invalid);
+        Assert.Equal([new DependencyNeed("dotnet", "10", "example.com/o/a")], needs.Needs);
+
+        var broken = DependencyRequirement.From([("example.com/o/a", null), ("example.com/o/b", null)], [parsed, invalid]);
+        Assert.Contains("example.com/o/b", broken.Invalid);
+        Assert.Empty(broken.Needs);
+
+        // A base branch the file was not read at is unread, and the repository is skipped.
+        Assert.Empty(DependencyRequirement.From([("example.com/o/a", "release")], [parsed]).Needs);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 28, 12, 0, 0, TimeSpan.Zero);
@@ -590,6 +1383,8 @@ public class WipTests
         public required HatchContext Db { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required BoardController Board { get; init; }
+        public required DbContextOptions<HatchContext> Options { get; init; }
+        public required Dispatch Dispatch { get; init; }
         public required IssueClaims Claims { get; init; }
         public required int ProjectId { get; init; }
         public required int Breakdown { get; init; }
@@ -602,10 +1397,103 @@ public class WipTests
         public async Task<BoardDto> BoardAsync() =>
             (await Board.GetBoard(default)).Value ?? throw new InvalidOperationException("expected a board");
 
-        public async Task<WipSection?> LoadAsync()
+        /// <summary>The load, judged against <paramref name="fleet"/> - the live runners, none unless given.</summary>
+        public async Task<WipSection?> LoadAsync(IReadOnlyList<RunnerDeclaration>? fleet = null)
         {
             var statuses = await Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
-            return await Wip.LoadAsync(Db, new StubActorDirectory(), Claims, statuses, Time.GetUtcNow(), default);
+            return await Wip.LoadAsync(Db, new StubActorDirectory(), Claims, statuses, Time.GetUtcNow(), default, fleet ?? []);
+        }
+
+        /// <summary>A move gate for one request, reading the fleet through the harness's own dispatcher.</summary>
+        public WipGate Gate() => new(Db, new StubActorDirectory(), Claims, Time.GetUtcNow(), Dispatch);
+
+        /// <summary>The board as a reader who sees only <paramref name="visible"/> reads it.</summary>
+        public BoardController ScopedBoard(VisibleProjects visible) =>
+            new(ScopeSeed.Request(Options, visible), new StubActorDirectory(), Claims, Time, TestClaims.DoneHorizon());
+
+        public async Task MutateAsync(long id, Action<EfHatchIssue> change)
+        {
+            var issue = await Db.Issues.SingleAsync(i => i.Id == id);
+            change(issue);
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>One release of the issue's claim that let it go, at <paramref name="at"/>.</summary>
+        public async Task DropAsync(long issueId, DateTimeOffset at)
+        {
+            Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issueId,
+                Actor = "runner",
+                Kind = EfHatchIssueEvent.ClaimReleased,
+                Payload = System.Text.Json.JsonSerializer.Serialize(new { outcome = ClaimOutcomes.Dropped }),
+                At = at,
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>An open question on the issue at <paramref name="level"/>, or one a person has since answered.</summary>
+        public async Task AskAsync(long issueId, string level, bool answered = false)
+        {
+            var question = new EfHatchComment
+            {
+                IssueId = issueId, Author = "runner", Body = "which one?", Kind = EfHatchComment.Question, Level = level, CreatedAt = Now,
+            };
+            Db.Comments.Add(question);
+            await Db.SaveChangesAsync();
+
+            if (!answered) return;
+
+            Db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issueId, Author = "person", Body = "that one", Kind = EfHatchComment.Answer, AnswersId = question.Id, CreatedAt = Now.AddMinutes(1),
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task OmitAsync(long issueId, params string[] runners)
+        {
+            foreach (var runner in runners)
+                Db.RunnerOmissions.Add(new EfHatchIssueRunnerOmission { IssueId = issueId, RunnerName = runner, By = "person", At = Now });
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task TagColumnAsync(int statusId, params string[] tags)
+        {
+            (await Db.Statuses.SingleAsync(s => s.Id == statusId)).RunnerTags = RunnerTagColumn.Write(tags);
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Binds a repository to the project and has its trunk declare <paramref name="id"/> at <paramref name="version"/>,
+        /// or - with <paramref name="invalid"/> - an invalid file, as a runner's check would have reported it.
+        /// </summary>
+        public async Task RequireAsync(string? id = null, string? version = null, bool invalid = false)
+        {
+            const string canonical = "example.com/o/r";
+            Db.ProjectRepositories.Add(new EfHatchProjectRepository
+            {
+                ProjectId = ProjectId, Remote = "https://" + canonical, Canonical = canonical, BaseBranch = "main", CreatedAt = Now,
+            });
+            Db.DependencyFiles.Add(new EfHatchDependencyFile
+            {
+                Remote = "https://" + canonical, Canonical = canonical, Trunk = "main", Sha = new string('a', 40),
+                State = invalid ? EfHatchDependencyFile.InvalidState : EfHatchDependencyFile.ParsedState,
+                Entries = invalid ? null : EfHatchDependencyFile.WriteEntries([new DeclaredDependency(id!, version)]),
+                Problem = invalid ? "not json" : null,
+                CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>A loop runner's heartbeat, last seen at <paramref name="lastSeenAt"/>.</summary>
+        public async Task BeatAsync(string name, DateTimeOffset lastSeenAt)
+        {
+            Db.LegacyRunners.Add(new EfHatchRunner
+            {
+                Name = name, Kind = EfHatchRunner.LoopKind, FirstSeenAt = lastSeenAt, LastSeenAt = lastSeenAt, State = EfHatchRunner.Running,
+            });
+            await Db.SaveChangesAsync();
         }
 
         public async Task<long> IssueAsync(string type, int statusId, long? parentId = null, int? priority = null)
@@ -679,10 +1567,10 @@ public class WipTests
         }
     }
 
-    private static async Task<Harness> NewAsync()
+    private static async Task<Harness> NewAsync(IssueClaims? withClaims = null)
     {
-        var db = new HatchContext(
-            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
 
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var breakdown = new EfHatchStatus { Name = "breakdown", SortOrder = 10 };
@@ -696,13 +1584,20 @@ public class WipTests
 
         var time = new FakeTimeProvider(Now);
         var actors = new StubActorDirectory();
-        var claims = TestClaims.With();
+        var claims = withClaims ?? TestClaims.With();
+        var runners = new Runners(
+            Microsoft.Extensions.Options.Options.Create(new HatchOptions()),
+            Microsoft.Extensions.Options.Options.Create(new global::Hatch.Api.Services.Auth.AuthOptions()),
+            new StubHatchRevision());
+        var dispatch = new Dispatch(db, actors, claims, time, runners: runners);
 
         return new Harness
         {
             Db = db,
             Time = time,
-            Board = new BoardController(db, actors, claims, time, TestClaims.DoneHorizon()),
+            Board = new BoardController(db, actors, claims, time, TestClaims.DoneHorizon(), null, dispatch),
+            Options = options,
+            Dispatch = dispatch,
             Claims = claims,
             ProjectId = project.Id,
             Breakdown = breakdown.Id,

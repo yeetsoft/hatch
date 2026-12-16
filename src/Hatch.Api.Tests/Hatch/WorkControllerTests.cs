@@ -18308,7 +18308,7 @@ public class WorkControllerTests
         Assert.Null(Value(await h.Work.GetWork(Key(first), token, default)).Blocked);
 
         var statuses = await h.Db.Statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
-        var section = await Wip.LoadAsync(h.Db, new StubActorDirectory(), TestClaims.With(), statuses, h.Time.GetUtcNow(), default);
+        var section = await Wip.LoadAsync(h.Db, new StubActorDirectory(), TestClaims.With(), statuses, h.Time.GetUtcNow(), default, []);
         Assert.Equal(1, section!.SliceFor("story")!.ClaimedInbound);
 
         // A second pass, over the same board: the claim now counts against the
