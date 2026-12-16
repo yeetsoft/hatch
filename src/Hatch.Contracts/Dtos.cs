@@ -1232,6 +1232,7 @@ public record IssueClaimDto(
 /// </param>
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
+/// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 public record IssueDto(
     string Key,
@@ -1339,6 +1340,7 @@ public record IssueDto(
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    IReadOnlyList<TrunkFixDto>? FailingTrunks = null,
     string? TrunkFixWhy = null)
 {
     // A default parameter value must be a compile-time constant, so the
@@ -4346,6 +4348,12 @@ public record LocalModelRequest(string Level);
 /// parse, so no value of it is refused.
 /// </summary>
 public record DesignRequest(bool On);
+
+/// <summary>
+/// Whether the issue is the fix for the project's failing trunks. A plain bool
+/// for the same reason <see cref="DesignRequest"/> is.
+/// </summary>
+public record TrunkFixRequest(bool On);
 
 /// <summary>
 /// The level to set, by name - <c>"rewrite"</c>, <c>"tidy"</c> or

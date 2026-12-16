@@ -32,7 +32,21 @@ public static class IssueProjection
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
         CancellationToken ct) =>
         (await ToDtosAsync(db, actors, [issue], claims, now, ct))[issue.Id]
-        with { Todos = await LinkedTodos.ForAsync(db, issue, ct) };
+        with
+        {
+            Todos = await LinkedTodos.ForAsync(db, issue, ct),
+            FailingTrunks = await FailingTrunksAsync(db, issue.ProjectId, ct),
+        };
+
+    /// <summary>
+    /// Every failing trunk of the issue's project, whoever fixes it - null where
+    /// none fails, not an empty list. The single read only: a batch carries none.
+    /// </summary>
+    private static async Task<IReadOnlyList<TrunkFixDto>?> FailingTrunksAsync(HatchContext db, int projectId, CancellationToken ct)
+    {
+        var rows = await TrunkOutages.FailingAsync(db, projectId, tracked: false, ct);
+        return rows.Count == 0 ? null : rows.Select(TrunkOutages.FixDto).ToList();
+    }
 
     /// <summary>
     /// A batch of issues, in a fixed number of queries rather than a fixed
