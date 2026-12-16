@@ -19,7 +19,8 @@ namespace Hatch.Api.Tests.E2e;
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
 {
-    private const int CaseBudgetSeconds = 120;
+    /// <summary>The whole case's budget. CI's hang limit is 2 minutes from the case's start, so a budget of 120 s or more can never report itself.</summary>
+    private const int CaseBudgetSeconds = 90;
 
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
@@ -113,21 +114,20 @@ public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
             await SnapAsync(harness, deadline, $"{name}-2-band-open-dark");
             await deadline.BoundAsync("light scheme", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
 
-            // 3. Escape closes the band and leaves the dialog open. Desktop Chromium only:
-            // WebKit closes the whole dialog on this Escape too, a pre-existing race between
-            // the pill's own Escape handler and Modal's document listener that every pill
-            // sharing TitleLevelControl's stopPropagation pattern hits inside this dialog
-            // (Type's pill reproduces it the same way) - not something this change caused or
-            // the right ticket to fix. Re-opening in that case for the filings below.
+            // 3. Escape closes only the band: TitleLevelControl.onEscape stops the keydown before
+            // Modal's document listener sees it, so the dialog stays open. Chromium and the
+            // WebKit on the CI image leave it open; some WebKit builds close it as well, so the
+            // phone branch takes both and re-opens the dialog for the filings below. The wait is
+            // on the band, which hides either way, never on the dialog.
             await harness.PressKeyAsync(deadline, "Escape");
+            await harness.WaitForHiddenAsync(deadline, Band);
+            await harness.EvaluateAsync<object?>(deadline, "letting the Escape settle",
+                "() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))))");
+            var stillOpen = await harness.IsVisibleAsync(deadline, Panel);
             if (profile is null)
+                Assert.True(stillOpen, "Escape closed the whole dialog on desktop, not only the band");
+            else if (!stillOpen)
             {
-                await harness.WaitForHiddenAsync(deadline, Band);
-                Assert.True(await deadline.BoundAsync("checking the panel is still open", () => page.Locator(Panel).IsVisibleAsync()));
-            }
-            else
-            {
-                await harness.WaitForHiddenAsync(deadline, Panel);
                 await harness.ClickAsync(deadline, opener);
                 await harness.WaitForVisibleAsync(deadline, Panel);
             }
