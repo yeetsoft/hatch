@@ -114,7 +114,13 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             }
 
             // The scope is the URL's: the paused project and one other, leaving the third out.
-            await harness.OpenAsync(deadline, baseUrl, "/?scope=ONE,TWO", StubARunningRunner);
+            // The closed health strip row has its own case (BoardHealthStripPhoneTests) and arrives on a read a moment
+            // after the first paint, so measuring the lines with it drawn is a race. Store it hidden (lib/boardStrip.ts).
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ONE,TWO", async context =>
+            {
+                await StubARunningRunner(context);
+                await context.AddInitScriptAsync("localStorage.setItem('hatch.board.strip.shown', 'false');");
+            });
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             var page = harness.Page!;
