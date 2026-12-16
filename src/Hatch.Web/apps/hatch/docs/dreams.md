@@ -91,6 +91,8 @@ or `remandedFrom`, so the links the issue page and the board's remand notice mak
 The search box matches any word, not every word: a query of two words finds a dream that has either.
 That is unlike the Search page, which wants all of them. The results are narrowed by the project
 picked above the box, and by a loose-only toggle that keeps only the dreams no issue has drawn on.
+The box keeps what you type, spaces included; the address and the search carry it with the spaces
+at either end removed.
 
 With a project picked, the list holds that project's dreams and the dreams that lean toward no
 project, and none of another project's. With none picked it covers every project. The pick is
