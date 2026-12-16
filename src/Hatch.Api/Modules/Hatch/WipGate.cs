@@ -19,7 +19,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// stories into it, and nothing is saved between the issues a batch touches -
 /// kept per slice, so one epic admitted in a batch does not use up a story's
 /// slot, and (HA-112) kept per epic as well, so one epic's own limit does not
-/// hold a batch's unrelated stories back. It computes nothing <see cref="Wip"/>
+/// hold a batch's unrelated stories back. A project's decisions limit is a
+/// third limit, judged last and only for a story or a bug, and a story it holds
+/// spends no slot of the other two. It computes nothing <see cref="Wip"/>
 /// does not already answer - the load, the counted types, the section, an
 /// epic's own limit and whether an issue is already counted all come from
 /// <see cref="Wip.LoadAsync"/> and <see cref="Wip.EpicsAsync"/>. A move is
@@ -31,6 +33,7 @@ namespace Hatch.Api.Modules.Hatch;
 public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now)
 {
     private WipSection? _section;
+    private PriorityTree? _tree;
     private bool _loaded;
     private readonly Dictionary<WipSlice, HashSet<long>> _admitted = [];
     private readonly Dictionary<long, HashSet<long>> _admittedUnderEpic = [];
@@ -87,6 +90,29 @@ public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims
         var epicLoad = epic is not null ? section.LoadUnder(epic.Id) + admittedUnderEpic!.Count : 0;
         var epicFull = epic is not null && epicLoad >= epic.Limit;
 
+        // A project's decisions limit is the third limit, judged after the two
+        // above and only where neither is full - theirs is the sentence sent
+        // where more than one is over. It is read once for the gate, and only
+        // by a story or a bug, the types it holds.
+        DecisionsOwed.ProjectDecisions? decisions = null;
+        if (!sectionFull && !epicFull && slice.Counts("story"))
+        {
+            await Wip.ReadDecisionsAsync(db, section, _tree!, ct);
+            if (section.HoldsForDecisions(type, issue.ProjectId, out var held)) decisions = held;
+        }
+
+        if (decisions is { } owing)
+        {
+            var (sentence, keys) = Wip.DecisionsSentence(owing);
+            if (!wipOverride)
+                return WipVerdict.Refused(new WipRefusalDto(sentence, owing.Owed, owing.Limit, keys));
+
+            // Overridden, the move takes its slot like any other admitted one.
+            admitted.Add(issue.Id);
+            admittedUnderEpic?.Add(issue.Id);
+            return WipVerdict.Overridden([new WipOverride(owing.Limit, owing.Owed, null) { Project = owing.ProjectKey }]);
+        }
+
         if (!sectionFull && !epicFull)
         {
             admitted.Add(issue.Id);
@@ -135,7 +161,11 @@ public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims
         if (_loaded) return _section;
 
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
-        _section = await Wip.LoadAsync(db, actors, claims, statuses, now, ct);
+        // One tree for the load and for the decisions count that may follow, so
+        // the second read builds none. Not built where there is no section.
+        if (statuses.Any(s => s.IsWip && !s.IsDeferred && !s.IsTerminal))
+            _tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        _section = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, _tree);
         _loaded = true;
         return _section;
     }
@@ -202,5 +232,9 @@ public sealed class WipVerdict
 /// the written event carries <c>epic</c> only where the numbers are the
 /// epic's.
 /// </summary>
-/// <param name="Load">The load the move leaves, with the card counted - "6 of 5".</param>
-public sealed record WipOverride(int Limit, int Load, string? Epic);
+/// <param name="Load">The load the move leaves, with the card counted - "6 of 5". For a project's decisions limit, the decisions it owes.</param>
+public sealed record WipOverride(int Limit, int Load, string? Epic)
+{
+    /// <summary>The project's key where the limit stepped over is its decisions limit, else null.</summary>
+    public string? Project { get; init; }
+}

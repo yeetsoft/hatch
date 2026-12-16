@@ -1115,7 +1115,10 @@ type, and one that retypes an epic under an ambition to anything but `epic`
 column 403s unless the caller is a live owner or approver, never a program,
 and into a merges-pull-request column 400s if the issue carries no pull
 request URL. A column change that would overflow the WIP section 409s with a
-`{error, load, limit}` body unless `wipOverride: true` - and `wipOverride`,
+`{error, load, limit}` body unless `wipOverride: true` - a project that owes as many
+decisions as its decisions limit holds its own stories and bugs out of the section the same way,
+and its `409` also carries `keys`, the issue keys its sentence names (`WipRefusalDto.keys`,
+absent for the section's and the epic's) - and `wipOverride`,
 and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program

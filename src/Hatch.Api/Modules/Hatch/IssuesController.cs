@@ -2063,12 +2063,15 @@ public class IssuesController(
     /// One <c>wip_overridden</c> event's payload for one limit stepped over -
     /// <c>epic</c> present only when <paramref name="over"/> names one, so the
     /// section's own event never carries a null <c>epic</c> where it could
-    /// simply carry none.
+    /// simply carry none. A project's decisions limit writes <c>owed</c> and
+    /// <c>project</c> in place of <c>load</c> and <c>epic</c>.
     /// </summary>
     private static object WipOverriddenPayload(WipOverride over, string to) =>
-        over.Epic is { } epic
-            ? new { limit = over.Limit, load = over.Load, to, epic }
-            : new { limit = over.Limit, load = over.Load, to };
+        over.Project is { } project
+            ? new { limit = over.Limit, owed = over.Load, to, project }
+            : over.Epic is { } epic
+                ? new { limit = over.Limit, load = over.Load, to, epic }
+                : new { limit = over.Limit, load = over.Load, to };
 
     private async Task<string> KeyOfAsync(EfHatchIssue issue, CancellationToken ct) =>
         IssueKey.Format(

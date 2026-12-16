@@ -47,6 +47,18 @@ which slice or epic is full and at what count:
 - *an epic is at its limit — 1 of 1 of its stories and bugs is in the WIP
   section*, naming the epic
 
+A project can hold its own stories and bugs back too, by how many decisions it
+owes. Give it a decisions limit and, while it owes that many - questions waiting
+on an answer, and pull requests waiting on an approver - a story or a bug of it
+cannot enter the section, from a move, a patch, a bulk edit or a filing. The
+sentence names the keys to deal with first, up to five:
+
+- *HA owes 6 of 6 decisions - answer the questions on HA-12 and HA-30, or
+  approve the pull requests on HA-40, first*
+
+It is judged after the other two, so where the section or an epic is full too,
+theirs is the sentence said. A person may press *Move anyway*; an agent may not.
+
 Where both are full, the section's sentence is the one said. Either way,
 nothing more is pulled in until something leaves.
 
@@ -68,6 +80,11 @@ them — the first that applies is the one said:
    each with a tail saying nothing more is pulled in until something leaves.
    When runners sit idle while this fold holds work back, the goose says so and
    names what fills the limit; see `wip-holding` in [the goose](the-goose).
+   A project that owes as many decisions as its limit folds its stories and
+   bugs the same way, with the sentence above and *nothing more is started
+   until they are answered*. That one waits on a person, not on work leaving,
+   so the loop leaves it until the questions are answered or the pull requests
+   approved.
 6. **No playbook for the move.** Asked last, because it is only worth saying
    about an issue that is otherwise a candidate; see [playbooks](playbooks) for
    how a move is matched.
