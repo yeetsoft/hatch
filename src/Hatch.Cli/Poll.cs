@@ -663,7 +663,11 @@ public sealed class Poll
                         {
                             var filed = await runtime.QuietBoard.TrunkBuildBugAsync(kept.Id, ct);
                             if (filed is not null)
-                                runtime.Say.Line($"hatch: {TrunkWords(heads.Trunk, sha, read)} - filed {filed.Key}");
+                            {
+                                // A board older than the field leaves it null, which reads as filed.
+                                var outcome = filed.TrunkFixWhy == "elected" ? $"{filed.Key} carries the fix" : $"filed {filed.Key}";
+                                runtime.Say.Line($"hatch: {TrunkWords(heads.Trunk, sha, read)} - {outcome}");
+                            }
                         }
                         catch (HatchException e) when (e.Status == HttpStatusCode.BadRequest)
                         {

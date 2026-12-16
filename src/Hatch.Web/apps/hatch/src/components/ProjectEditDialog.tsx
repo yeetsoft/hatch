@@ -565,8 +565,8 @@ export function ProjectEditDialog({
               File a bug when the trunk fails
             </label>
             <p className="hatch-section-hint text-muted">
-              Files an emergency, pre-approved bug the moment a repository's trunk build fails, so the loop can start
-              healing it with no session.
+              Files a bug the moment a repository's trunk build fails, so the loop can start healing it with no
+              session. A pre-approved issue already in flight may carry the fix instead, and then no bug is filed.
             </p>
             <fieldset className="hatch-landing-choice" disabled={!draft.autoHealBugEnabled}>
               <div className="hatch-field-pair">
