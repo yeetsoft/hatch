@@ -175,6 +175,12 @@ public class TopBarStaysPhoneTests(ITestOutputHelper output)
         await harness.ClickAsync(deadline, E2eHarness.GearSelector);
         await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar .hatch-menu__surface");
 
+        // The panel opens with a 200ms transition; read its geometry once it rests, not mid-slide.
+        await harness.EvaluateAsync<object?>(
+            deadline,
+            "letting the panel's open transition finish",
+            "async () => { await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))); return null; }");
+
         var panel = await harness.EvaluateAsync<JsonElement>(
             deadline,
             "measuring the gear's panel",
