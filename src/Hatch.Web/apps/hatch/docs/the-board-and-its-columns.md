@@ -409,6 +409,26 @@ is being dragged. The dialog opens on *epic*; a
 type you pick and file carries to the next filing for as long as the tab is open,
 whatever the page.
 
+While you file one issue you often notice another. A button, **Another new
+issue**, sits on the dimmed page beside the last dialog, outside it, and opens
+another New issue dialog to its right. There can be up to three at once, in one
+row on one dimmed page, each as wide as the others and none wider than a lone
+dialog; the button is drawn only while one more would still be wide enough to
+use, so on a narrow window there are fewer, and on a phone there is one dialog
+and no button. A new dialog opens as a first one does, on the default project
+with its title box focused. Each is its own: its project, type, fields,
+attachments, error line and probable key are its own, a refusal shows in the
+dialog that was refused, and a file dropped on one attaches to that one. Filing
+one, or cancelling it, closing it or pressing Escape in it, closes that one
+alone, and the others keep what was typed and close up the row. **File and
+open** in one goes to the new issue's page and leaves the others open over it.
+A dialog closed without filing keeps what was typed, and the next one opened
+brings it back. Making the window narrower closes nothing: a row too wide for
+the window scrolls sideways. In a dialog that is narrow, Priority and
+Pre-approval and the footer's presses stack, as they do on a phone, whatever
+the width of the window. A click on the dimmed page closes the dialog only when
+it is the only one open.
+
 The dialog's **Starts in** field sits between **Parent** and **Who works it**. It
 draws the columns a new issue may be born in, in board order, with the leftmost
 pressed: a new issue starts there unless you press another, and a dialog you
@@ -423,7 +443,10 @@ shows the server's own sentence. The steps wrap onto further rows on a phone.
 Press Escape on the board and the flow view's banding goes off, and the band
 button reads unpressed. Escape goes to the smaller thing first: with a dialog
 open (a card's peek, the work queue, New issue) the first Escape closes the
-dialog and the banding stays, and the second turns it off; an open filter
+dialog and the banding stays, and the second turns it off. With several New
+issue dialogs open, the first Escape closes the one that holds focus, and with
+focus in none of them the last one; **⌘↵** and **Ctrl+Enter** file that same
+dialog, one issue for one press. An open filter
 menu folds, and the board's search box clears, before Escape reaches the
 banding. It does nothing with Ctrl, Cmd, Alt or Shift held.
 

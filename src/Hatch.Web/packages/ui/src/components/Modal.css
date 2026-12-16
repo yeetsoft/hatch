@@ -72,6 +72,42 @@
   outline-offset: 2px;
 }
 
+/* ---- Dialogs side by side ----
+
+   A `ModalRow` is the one overlay and this row on it; a Modal inside draws only its panel. The row
+   is as wide as the overlay and the panels share it equally, each at most the 720px a lone dialog
+   is, so a lone dialog in a row is the dialog it was. The edge children's auto margins centre the
+   group when the panels stop growing, and are nothing once they do - which is why this is not
+   `justify-content: center`: centred, a row that overflows loses its first panel off the left edge
+   where no scrolling reaches it. The least width is 24rem or the row, whichever is less: a row
+   narrower than that (a phone) gets one full-width panel per screenful, and scrolls to the next. */
+.hatch-modal__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: 100%;
+  max-height: 100%;
+  overflow-x: auto;
+}
+
+.hatch-modal__row > :first-child {
+  margin-left: auto;
+}
+
+.hatch-modal__row > :last-child {
+  margin-right: auto;
+}
+
+.hatch-modal__row > * {
+  flex-shrink: 0;
+}
+
+.hatch-modal__panel.hatch-modal__panel--in-row {
+  flex: 1 1 0;
+  min-width: min(24rem, 100%);
+  width: auto;
+}
+
 /* ---- A band under the title bar ----
 
    Given `band`, a strip follows the head. The head stays on the panel's own
