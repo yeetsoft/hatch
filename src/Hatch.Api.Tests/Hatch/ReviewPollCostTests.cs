@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
@@ -243,9 +244,12 @@ public class ReviewPollCostTests
 
     // ---- The board ----
 
-    internal static async Task<string> SeedAsync(int size, Shape shape)
+    // The owner is the file of whoever seeds, not this one: a class that borrows
+    // the board must not borrow the database too, or two classes truncate each
+    // other's rows while xUnit runs them side by side.
+    internal static async Task<string> SeedAsync(int size, Shape shape, [CallerFilePath] string owner = "")
     {
-        var connectionString = await HatchDatabase.PrepareAsync();
+        var connectionString = await HatchDatabase.PrepareAsync(owner);
 
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
         await db.Database.OpenConnectionAsync();
