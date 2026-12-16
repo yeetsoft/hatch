@@ -193,7 +193,8 @@ public class PeckCaptureTests(ITestOutputHelper output)
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"{name}-5-added")}");
 
             // A second line, straight after the first, with no tap in between.
-            var second = line + " again";
+            // It shares no two words with any todo here: a line that did would be caught as a repeat ask, and file nothing.
+            var second = offline ? "Fix the gutter" : "Call the electrician";
             await page.Keyboard.TypeAsync(second);
             await page.Keyboard.PressAsync("Enter");
             await deadline.BoundAsync("reading the banner go up again", () => Assertions.Expect(page.Locator(".peck-inbox-banner-count")).ToHaveTextAsync("4"));

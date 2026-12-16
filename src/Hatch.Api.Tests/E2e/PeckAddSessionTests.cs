@@ -59,11 +59,12 @@ public class PeckAddSessionTests(ITestOutputHelper output)
           const root = document.scrollingElement;
           const text = (el) => el?.textContent.trim() ?? null;
           const scope = '.peck-session-page, .peck-time-masthead';
+          const reached = (el) => !el.closest('[aria-hidden=true]');
           const small = [...document.querySelectorAll(`${scope} button, ${scope} a, ${scope} input:not([type=radio]), ${scope} textarea`)]
-            .filter((el) => el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 43.5)
+            .filter((el) => reached(el) && el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().height < 43.5)
             .map((el) => `${el.className || el.tagName}: ${el.getBoundingClientRect().height}`);
           const unlabelled = [...document.querySelectorAll('.peck-session-page input, .peck-session-page textarea')]
-            .filter((el) => !el.labels || el.labels.length === 0)
+            .filter((el) => reached(el) && (!el.labels || el.labels.length === 0))
             .map((el) => el.id || el.tagName);
           const box = (label) => [...document.querySelectorAll('.peck-session-page input')].find((el) => el.labels?.[0]?.textContent === label);
           return {

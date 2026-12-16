@@ -153,6 +153,14 @@ public class PeckLandedTests(ITestOutputHelper output)
         }
         """;
 
+    /// <summary>Runs in the page: whether Hatch has the todo out of the inbox, placed.</summary>
+    private const string PlacedInHatchScript = """
+        async (key) => {
+          const full = await (await fetch('/api/lists/PECK/full', { cache: 'no-store' })).json();
+          return full.open.some((todo) => todo.key === key && !todo.inInbox);
+        }
+        """;
+
     /// <summary>Runs in the page: the rank by title and chip, the fold's label, and the banner's count.</summary>
     private const string ReadScreenScript = """
         () => {
@@ -294,10 +302,17 @@ public class PeckLandedTests(ITestOutputHelper output)
             await Press("Today");
             await deadline.BoundAsync("reading the inbox is clear", () => Assertions.Expect(page.Locator(".peck-list-clear")).ToHaveTextAsync("The inbox is clear."));
 
-            // The card for a shelved ticket says so, instead of telling anyone.
+            // Sort holds a choice five seconds, for Undo, before it is queued. Hatch has the placement once they are up; a page loaded
+            // sooner would be Hatch's own copy of a todo still in the inbox (a hard load drops a choice still held: filed apart).
+            await deadline.BoundAsync("waiting for Hatch to hold the placement", async () =>
+            {
+                while (!await page.EvaluateAsync<bool>(PlacedInHatchScript, keys[ShelvedTodo])) await Task.Delay(250);
+            });
+
+            // The card for a shelved ticket says so, instead of telling anyone. Placed, it carries no mark; the page may still be drawing from the copy read before the placement, so wait for the mark to clear.
             await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{keys[ShelvedTodo]}");
             await harness.WaitForVisibleAsync(deadline, ".peck-todo-more");
-            todoPage = await ReadAsync(harness, deadline, "the shelved todo's page", ReadTodoPageScript, p => p.GetProperty("tell").ValueKind == JsonValueKind.String);
+            todoPage = await ReadAsync(harness, deadline, "the shelved todo's page", ReadTodoPageScript, p => p.GetProperty("tell").ValueKind == JsonValueKind.String && p.GetProperty("mark").ValueKind == JsonValueKind.Null);
             Assert.Equal("This ticket was shelved.", todoPage.GetProperty("tell").GetString());
             Assert.Null(todoPage.GetProperty("mark").GetString());
             Assert.Contains(todoPage.GetProperty("trail").EnumerateArray(), li => li.GetString()!.StartsWith("Its ticket was shelved, so it came back to the inbox"));

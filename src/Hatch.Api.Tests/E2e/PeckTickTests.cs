@@ -105,7 +105,15 @@ public class PeckTickTests(ITestOutputHelper output)
             if (JSON.stringify(last.titles) === JSON.stringify(want) && (lineKey == null || last.todayAfterKey === lineKey)) return { ...last, ok: true };
             await new Promise((resolve) => setTimeout(resolve, 500));
           }
-          return { ...last, ok: false };
+          // A red run has to say what Hatch holds: each todo's state, and what has happened to it, newest first.
+          const full = await (await fetch(`/api/lists/${key}/full`)).json();
+          const todos = [...full.open, ...full.closed];
+          const held = [];
+          for (const todo of todos) {
+            const events = await (await fetch(`/api/issues/${todo.key}/events`)).json().catch(() => null);
+            held.push({ key: todo.key, title: todo.title, state: todo.state, inInbox: todo.inInbox, events: Array.isArray(events) ? events.map((e) => `${e.at} ${e.kind}`) : events });
+          }
+          return { ...last, ok: false, held };
         }
         """;
 
@@ -298,6 +306,9 @@ public class PeckTickTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for the worker", () => harness.Page!.EvaluateAsync("() => navigator.serviceWorker.ready.then(() => true)"));
             await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
             await harness.WaitForVisibleAsync(deadline, OpenRows);
+
+            // Nothing may still be arriving from Hatch when the body starts: a refresh landing mid-action reads as the action undone.
+            await deadline.BoundAsync("waiting for the network to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
 
             await body(harness, deadline, keys);
 

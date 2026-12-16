@@ -114,6 +114,11 @@ public class PeckRanksTests(ITestOutputHelper output)
         }
         """;
 
+    /// <summary>Runs in the page: the height that shows every row and the fixed capture bar below them.</summary>
+    private const string TallHeightScript = """
+        () => Math.ceil(document.scrollingElement.scrollHeight + (document.querySelector('.peck-capture-bar')?.getBoundingClientRect().height ?? 0))
+        """;
+
     private const string CountClicksScript = """
         () => {
           window.__clicks = 0;
@@ -204,14 +209,18 @@ public class PeckRanksTests(ITestOutputHelper output)
             output.WriteLine($"shot: {await c.Harness.ScreenshotAsync(c.Deadline, "peck-rank-8-line-touch")}");
 
             // A tap on a row is still a tap.
+            // It opens the todo's page, which has no rows to read: the click, the lift and the address are what it leaves.
+            var tapKey = await c.KeyOf("Wipe counters");
             var tap = await c.RowCentreAsync("Wipe counters");
             await E2eHarness.TouchAsync(c.Deadline, c.Cdp, "touchStart", tap);
             await Task.Delay(60);
             await E2eHarness.TouchAsync(c.Deadline, c.Cdp, "touchEnd", tap);
             await Task.Delay(400);
-            var tapped = await c.ScreenAsync();
-            Assert.Equal(1, tapped.Clicks);
-            Assert.Equal(0, tapped.Lifted);
+            var tapped = await c.Deadline.BoundAsync("reading the tap", () => c.Page.EvaluateAsync<JsonElement>("() => ({ clicks: window.__clicks ?? 0, lifted: document.querySelectorAll('.peck-row--lifted').length, path: location.pathname })"));
+            output.WriteLine($"after the tap: {tapped}");
+            Assert.Equal(1, tapped.GetProperty("clicks").GetInt32());
+            Assert.Equal(0, tapped.GetProperty("lifted").GetInt32());
+            Assert.EndsWith($"/todos/{tapKey}", tapped.GetProperty("path").GetString());
         });
     }
 
@@ -221,7 +230,12 @@ public class PeckRanksTests(ITestOutputHelper output)
         await RunAsync("PeckRanksScroll", async (c) =>
         {
             var height = await c.Page.EvaluateAsync<double>("() => window.innerHeight");
-            var from = await c.RowCentreAsync("Fold laundry");
+            // The lowest row that is on screen and clear of the fixed capture bar: a finger below it would land on the bar, or on nothing.
+            var low = await c.Deadline.BoundAsync("choosing a row clear of the bar", () => c.Page.EvaluateAsync<string>(
+                "() => { const bar = document.querySelector('.peck-capture-bar').getBoundingClientRect().top; const rows = [...document.querySelectorAll('.peck-row')].filter((row) => { const box = row.getBoundingClientRect(); return box.top >= 0 && box.bottom <= bar - 4; }); return rows.at(-1)?.querySelector('.peck-row-title').textContent ?? ''; }"));
+            Assert.NotEqual("", low);
+            output.WriteLine($"held: {low}");
+            var from = await c.RowCentreAsync(low);
             await c.HoldAsync(from);
 
             var edge = (X: from.X, Y: height - 12);
@@ -549,6 +563,12 @@ public class PeckRanksTests(ITestOutputHelper output)
         /// <summary>A finger down on <paramref name="at"/> and held still past the lift - a row's, or the line's own.</summary>
         public async Task HoldAsync((double X, double Y) at)
         {
+            // A point off screen, or under the capture bar, hits nothing of the row: say so at once, not after the wait for a lift.
+            var hit = await Deadline.BoundAsync("reading what is under the finger", () => Page.EvaluateAsync<string>(
+                "([x, y]) => { const el = document.elementFromPoint(x, y); return el?.closest('.peck-row, .peck-today-line') ? 'row' : (el ? `${el.tagName}.${el.className}` : 'nothing') + ` at ${x},${y} in a ${innerHeight}px viewport`; }",
+                new[] { at.X, at.Y }));
+            Assert.True(hit == "row", $"the finger lands on {hit}, not on a row");
+
             await E2eHarness.TouchAsync(Deadline, Cdp, "touchStart", at);
             await Task.Delay(HoldMs);
             await Deadline.BoundAsync("waiting for the row to lift", () => Page.Locator(".peck-row--lifted, .peck-today-line--lifted").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
@@ -654,7 +674,16 @@ public class PeckRanksTests(ITestOutputHelper output)
             await deadline.BoundAsync("reloading with signal", () => harness.Page!.ReloadAsync());
             await harness.WaitForVisibleAsync(deadline, Row);
 
-            if (tall) await harness.SetViewportAsync(deadline, 390, 1250);
+            if (tall)
+            {
+                // The whole list in view, whatever the masthead above it grows to: the page's own height, and the fixed capture bar under the last row.
+                await harness.SetViewportAsync(deadline, 390, 1250);
+                var needed = await harness.EvaluateAsync<int>(deadline, "measuring the page", TallHeightScript);
+                await harness.SetViewportAsync(deadline, 390, Math.Max(1250, needed));
+            }
+
+            // Nothing may still be arriving from Hatch when the body starts: a refresh landing under a lifted row cancels the lift.
+            await deadline.BoundAsync("waiting for the network to settle", () => harness.Page!.WaitForLoadStateAsync(LoadState.NetworkIdle));
 
             var cdp = await harness.NewCdpSessionAsync(deadline);
             var run = new Case(harness, deadline, cdp, output) { BaseUrl = baseUrl };

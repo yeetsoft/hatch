@@ -588,7 +588,8 @@ Drop a row on the far side of today's line and it lands on that side: above
 the line it is today, below it it is next. Every other row stays on the side it
 was on. A drop shows the new order at once. A drop where the row started
 changes nothing, and neither does a tap: a tap on a row never counts as a drag,
-and a drag never counts as a tap.
+and a drag never counts as a tap. Letting go of a row, even where it was
+lifted, never opens its page.
 
 A new order made by somebody else shows in the list, but never moves a row from
 under your finger: it waits until you drop.

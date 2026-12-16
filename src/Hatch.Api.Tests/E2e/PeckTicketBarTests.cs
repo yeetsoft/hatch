@@ -322,7 +322,8 @@ public class PeckTicketBarTests(ITestOutputHelper output)
 
             await body(harness, deadline, todoKey, ticketKey);
 
-            harness.AssertNoPageErrors();
+            // The case reloads up to 20 times, and a reload aborts a fetch in flight: WebKit reports that as an access-control failure, which the app already catches.
+            harness.AssertNoPageErrors("due to access control checks");
         }
         catch (Exception e) when (e is not Xunit.SkipException)
         {
