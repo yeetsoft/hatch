@@ -282,9 +282,12 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// the first request, so a case's routes are in place for it.
     /// <paramref name="deviceScaleFactor"/> draws at that many device pixels to a
     /// CSS one, for a screenshot of something a few pixels across.
+    /// <paramref name="timezoneId"/> sets the phone's clock to that zone, for a
+    /// case that reads a time the app words by the phone's offset; with none, the
+    /// machine's own zone is the phone's.
     /// </summary>
     public async Task OpenAsync(
-        Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null)
+        Deadline deadline, string baseUrl, string path, Func<IBrowserContext, Task>? beforeNavigate = null, bool reducedMotion = false, float? deviceScaleFactor = null, string? timezoneId = null)
     {
         await deadline.BoundAsync("opening the page", async () =>
         {
@@ -294,6 +297,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
             if (reducedMotion) options.ReducedMotion = ReducedMotion.Reduce;
             if (deviceScaleFactor is { } scale) options.DeviceScaleFactor = scale;
+            if (timezoneId is not null) options.TimezoneId = timezoneId;
 
             context = await browser!.NewContextAsync(options);
             await context.Tracing.StartAsync(new() { Screenshots = true, Snapshots = true });
