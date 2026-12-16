@@ -35,7 +35,6 @@ namespace Hatch.Api.Tests.E2e;
 /// landed, under the cards (<c>TheLanded_*</c>). HA-2899 adds the one for a link
 /// that names its dates (<c>TheDates_*</c>).</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the bar measurement and HA-1228 build on. Skipped where WebKit is not
 /// installed, the same as <see cref="BoardRendersTests"/> is for Chromium.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardRendersPhoneTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

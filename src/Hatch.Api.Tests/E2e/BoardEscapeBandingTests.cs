@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.E2e;
 /// microtasks between the document's listeners and a script-dispatched event does
 /// not. The New issue dialog opens on Epic. Desktop Chromium only.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardEscapeBandingTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

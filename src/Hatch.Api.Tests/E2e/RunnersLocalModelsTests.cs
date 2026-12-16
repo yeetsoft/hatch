@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// stubbed, to give one Ollama runner a <c>hold</c> and a heartbeat that already
 /// lists one of its ids.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersLocalModelsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

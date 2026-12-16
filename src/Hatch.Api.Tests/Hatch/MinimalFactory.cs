@@ -48,6 +48,9 @@ internal sealed class MinimalFactory(
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // First, so a case's own services still win over it.
+        builder.UseQuartzSafeLogging();
+
         builder.UseContentRoot(MinimalDatabases.ScratchContentRoot());
         if (webRoot is not null) builder.UseWebRoot(webRoot);
 

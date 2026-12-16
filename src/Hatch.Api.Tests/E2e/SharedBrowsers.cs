@@ -127,11 +127,27 @@ internal static class SharedBrowsers
         }
     }
 
+    /// <summary>
+    /// Held around every <c>Playwright.CreateAsync()</c> in the test project. The driver reads
+    /// <c>PLAYWRIGHT_BROWSERS_PATH</c> from the process's environment as it starts, and
+    /// <see cref="ReportPrinterTests"/> sets that variable for the moment of its own start, so a start
+    /// beside it would read the other's directory. A semaphore, not a lock: the hold spans an await.
+    /// </summary>
+    internal static readonly SemaphoreSlim DriverStart = new(1, 1);
+
     private static async Task<IPlaywright> StartDriverAsync()
     {
         try
         {
-            return await Playwright.CreateAsync();
+            await DriverStart.WaitAsync();
+            try
+            {
+                return await Playwright.CreateAsync();
+            }
+            finally
+            {
+                DriverStart.Release();
+            }
         }
         catch
         {

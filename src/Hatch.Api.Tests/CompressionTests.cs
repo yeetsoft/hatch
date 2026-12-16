@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests;
 
@@ -23,7 +22,6 @@ namespace Hatch.Api.Tests;
 /// big enough to be worth compressing. The client has no automatic
 /// decompression, so the header and the bytes are what a case reads.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class CompressionTests(CompressionFixture fixture) : IClassFixture<CompressionFixture>
 {
     private static async Task<(HttpResponseMessage Response, byte[] Bytes)> GetAsync(HttpClient client, string path, string? acceptEncoding, string? ifNoneMatch = null)
@@ -264,7 +262,6 @@ public sealed class CompressionFixture : IAsyncLifetime
         (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
         webRoot = WriteWebRoot();
 
-        QuartzLogProvider.SetCurrentLogProvider(null);
         // A frozen clock: the board answers some numbers by the hour, and two reads a moment apart
         // must be the same bytes for "decodes to the plain answer" to mean anything.
         var frozen = new FakeTimeProvider(DateTimeOffset.UtcNow);
@@ -283,7 +280,6 @@ public sealed class CompressionFixture : IAsyncLifetime
     {
         Client?.Dispose();
         if (factory is not null) await factory.DisposeAsync();
-        QuartzLogProvider.SetCurrentLogProvider(null);
         if (hatch is not null && quartz is not null) await MinimalDatabases.DropAsync(hatch, quartz);
         if (webRoot is not null)
         {

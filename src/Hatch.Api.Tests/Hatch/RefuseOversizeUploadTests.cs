@@ -14,7 +14,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -24,7 +23,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// binding. The filter alone first, then both upload routes on a real server,
 /// since the in-memory test server enforces no body limit.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RefuseOversizeUploadTests(RefuseOversizeUploadFixture fixture) : IClassFixture<RefuseOversizeUploadFixture>
 {
     private const int FarOver = 30 * 1024 * 1024;
@@ -164,11 +162,6 @@ public sealed class RefuseOversizeUploadFixture : IAsyncLifetime
 
         (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
 
-        // Quartz keeps its logging provider in a static bound to whichever
-        // host built a scheduler first - see MinimalStartupTests for why this
-        // is cleared on the way in as well as on the way out.
-        QuartzLogProvider.SetCurrentLogProvider(null);
-
         factory = new MinimalFactory(hatch, quartz, logs);
         factory.UseKestrel(o => o.Listen(IPAddress.Loopback, 0));
         factory.StartServer();
@@ -191,7 +184,6 @@ public sealed class RefuseOversizeUploadFixture : IAsyncLifetime
             await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
         }
-        QuartzLogProvider.SetCurrentLogProvider(null);
 
         if (hatch is not null && quartz is not null) await MinimalDatabases.DropAsync(hatch, quartz);
     }

@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// scroll. The phone profile case is skipped where WebKit is frozen, the same as
 /// <see cref="NewIssueFieldOrderTests"/>, so the width is also run in Chromium.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueStartsInTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

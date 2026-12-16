@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// whole, which never shows the fault. Run at the desktop viewport in Chromium
 /// and at the <c>iPhone 14 Pro</c> profile in WebKit.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SearchTypedSpacesTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

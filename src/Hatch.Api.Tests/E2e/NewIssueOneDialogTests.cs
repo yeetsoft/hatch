@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.E2e;
 /// type the next filing starts on. Every move between pages here is the app's own, never a
 /// reload, which would throw the dialog away. Desktop Chromium only.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueOneDialogTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

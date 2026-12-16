@@ -29,7 +29,6 @@ namespace Hatch.Api.Tests.E2e;
 /// screenshot of the view, the edit mode with its rows and a refusal is left
 /// in the case's artifact directory.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class OmittedRunnersTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

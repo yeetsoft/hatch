@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// local person. Every row is filed over plain HTTP, the way any caller files
 /// it, and each look is saved as a PNG beside the case's other artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class EpicServesPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

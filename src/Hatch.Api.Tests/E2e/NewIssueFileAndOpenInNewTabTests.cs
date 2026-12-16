@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the card drawn. A refused filing leaves no tab behind: the one the press opened closes itself,
 /// and the dialog stays open on the server's sentence.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFileAndOpenInNewTabTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

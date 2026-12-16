@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// sideways scroll. The phone case is skipped where WebKit is frozen, the same
 /// as <see cref="TypesOnlyFitsPhoneTests"/>.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFieldOrderTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

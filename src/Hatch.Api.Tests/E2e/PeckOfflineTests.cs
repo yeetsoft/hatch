@@ -31,7 +31,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>The person's name is not asserted offline: the page reads
 /// <c>/api/me</c>, which fails with no signal, and shows its error state.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckOfflineTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

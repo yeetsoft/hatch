@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// sideways. A third case turns Peck off first and finds no button. The
 /// wall is off, so the person is the one at the machine.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PullInFromIssuePageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

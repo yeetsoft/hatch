@@ -28,7 +28,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// Peck off runs on the real host over Postgres, and is skipped out loud without
 /// it. Run it with <c>make test-api-db</c>.</para>
 /// </remarks>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class PeckRouteTests
 {
     private const int CaseBudgetSeconds = 90;

@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// where Back returns to a board with the card drawn. Desktop in Chromium, and the
 /// phone profile in WebKit.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFromConsoleTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the real record so a renamed field breaks this build rather than the panel.
 /// Every other route, and the bundle, is real.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ContributionsRunnersWorkTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// case reads is the bundle's own answer to that; the server's side of it is
 /// <c>MeScopeTests</c>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ScopeEmptyTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

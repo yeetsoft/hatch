@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="PeckCaptureTests"/> is, with signal and without: offline the
 /// lines are made with no signal and the queue catches up when it returns.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckMeetingTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

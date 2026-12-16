@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// desktop profile, the menu's at the <c>iPhone 14 Pro</c> profile; the two download cases need a Chromium
 /// for the server to print with, the refusal case needs none.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportDownloadTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

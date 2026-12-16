@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// in the description editor, and under the New issue dialog. With Ctrl held it
 /// opens nothing either.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ConsoleHelpShortcutTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

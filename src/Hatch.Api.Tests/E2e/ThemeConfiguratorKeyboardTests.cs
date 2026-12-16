@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// start of a pass, where the dialog's own panel holds focus on open and the
 /// first Tab moves off it.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ThemeConfiguratorKeyboardTests(ITestOutputHelper output)
 {
     /// <summary>Under the CI run's two-minute hang timeout, so a stalled phase fails by name here rather than taking the test host down.</summary>

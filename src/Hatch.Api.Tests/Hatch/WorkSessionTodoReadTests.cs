@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <c>ScopeResolutionFilter</c>, which fills in the lists a caller belongs to only for an action wearing <c>TakesLists</c>.
 /// Needs Postgres, and is skipped out loud without it. Run it with <c>make test-api-db</c>.
 /// </remarks>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class WorkSessionTodoReadTests
 {
     private const int CaseBudgetSeconds = 90;

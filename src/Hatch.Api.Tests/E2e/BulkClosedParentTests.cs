@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// under that epic; and project OTH with a closed epic sharing the two title
 /// words.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BulkClosedParentTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

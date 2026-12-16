@@ -25,7 +25,6 @@ namespace Hatch.Api.Tests.E2e;
 /// started by somebody who lacks the child's project. Both are pinned by
 /// <c>inherited.test.ts</c> and the component tests beside it.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class InheritedSentencesTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

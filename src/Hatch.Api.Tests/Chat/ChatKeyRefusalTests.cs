@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.Chat;
 /// test needs no database and holds every action, so a route cannot be added
 /// open to a key unnoticed; the second asks the real wall.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ChatKeyRefusalTests
 {
     private static readonly string[] Actions =

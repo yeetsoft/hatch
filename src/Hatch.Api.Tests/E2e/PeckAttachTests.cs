@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// and the drop listeners it shares with Monaco are the same code. Drag and paste events are dispatched in the page,
 /// as <see cref="DescriptionDropTests"/> and <see cref="DescriptionPasteTests"/> do for the board's.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckAttachTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 100;

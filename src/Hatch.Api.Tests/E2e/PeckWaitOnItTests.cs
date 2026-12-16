@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// The phone case runs on <see cref="DeviceProfile.IPhone14Pro"/>; the same walk runs on
 /// <see cref="DeviceProfile.IPhone14ProChromium"/>, the engine a machine whose WebKit will not open a page can run.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckWaitOnItTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 170;

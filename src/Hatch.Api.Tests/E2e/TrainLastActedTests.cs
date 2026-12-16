@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// stored act is written to the project row the way <c>TrainActs</c> does.
 /// Desktop Chromium only.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TrainLastActedTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

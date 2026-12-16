@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// gone, since the stub answers the next read with the three fields
 /// cleared.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersBoardPauseTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

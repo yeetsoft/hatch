@@ -24,7 +24,6 @@ namespace Hatch.Api.Tests.E2e;
 /// epic for its own Parent (an epic is a legal parent for the epic the dialog
 /// opens on) and files under it either way.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ClosedIssuePickerTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

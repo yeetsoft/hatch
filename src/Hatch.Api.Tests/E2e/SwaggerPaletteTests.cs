@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Chromium only: the bar's fit on a phone is measured by the bar cases,
 /// and WebKit does not open a page on macOS 14.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SwaggerPaletteTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

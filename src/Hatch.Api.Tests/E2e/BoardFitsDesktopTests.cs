@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.E2e;
 /// this is the regression guard; the full condition (a project chosen, a loop
 /// working, a filter set) is read in the driver and recorded on the ticket.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardFitsDesktopTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

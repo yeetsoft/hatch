@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// is pinned as text by <c>boardNarrowCss.test.ts</c>. A screenshot of each of
 /// the three states is left in the case's artifact directory.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardNarrowColumnsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// page's own requests, and WebKit's has the caveat <see cref="PeckOfflineTests"/>
 /// spells out. The wall is off, so the person is the one at the machine.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckStripTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

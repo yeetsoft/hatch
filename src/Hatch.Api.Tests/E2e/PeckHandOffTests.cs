@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// Focus's three looks, on <see cref="DeviceProfile.IPhone14ProChromium"/> as
 /// <see cref="PeckSortTests"/> explains.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckHandOffTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;
