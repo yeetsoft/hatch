@@ -161,6 +161,14 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
 - A project that lands on its trunk has no Approved section and no gate. The heading
   over its tickets says why: this project lands on its trunk, so it has no pull
   request, no approved column and no train.
+- Pressing an approved or in-review row opens a panel under it; pressing it again
+  closes it, and opening another closes the first, even in a different project.
+  A ticket that rides another has no panel. The panel has five parts: why it stands
+  where it does, with the board's own facts and sentence; what happens next, as
+  numbered steps; what the board checked, in order, with each question answered,
+  deciding, or greyed as not reached; the ticket's own recent events; and links to
+  open the ticket, its pull request, and to close the dialog and bring the card up
+  on the board.
 
 Projects with neither fold into one foot row, which names any no runner can drive.
 Where no project has either, one line says so and still names each project's driver
@@ -169,7 +177,7 @@ and any project no runner can drive.
 A read that fails keeps the last picture and says it failed and how old the picture
 is; a first read that fails says so and offers to try again. The dialog works out
 nothing itself: every state, order and sentence in it is the board's, from
-[`GET /api/trains`](api-reference). The tickets on each line are not drawn yet.
+[`GET /api/trains`](api-reference).
 
 ## Narrowing the board
 

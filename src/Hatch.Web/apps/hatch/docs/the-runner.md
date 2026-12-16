@@ -1843,9 +1843,32 @@ is read. See `GET /runners/{name}/states` in the API reference.
 
 ## When the board pauses a session
 
-A session that releases three tickets in a row without spending a token is
-stood down for an hour. The count is per session, not per ticket: three
-tickets, one each, pause it the same as one ticket three times.
+The board stands a session down for an hour for one of two reasons:
+
+- **Three releases in a row spent nothing.** The count is per session, not per
+  ticket: three tickets, one each, pause it the same as one ticket three times.
+- **One ticket claimed again and again.** The same key at the same checkout
+  claimed one ticket twenty times in the last hour, and the ticket did not
+  move.
+
+Both write the same pause, with the same line, failure and *Lift pause* button.
+The first bullet below is the second reason; the rest describe the pause and
+how the first reason counts.
+
+- **One ticket claimed again and again.** When a claim comes in, the board
+  counts the claims of that ticket by the same holder - the same key at the
+  same checkout - over the last hour. The count is the goose's streak, read
+  the same way: it stops at a column change, a new head commit on the ticket's
+  pull request, a new commit on its build verdict, or a claim by another
+  holder, and two sessions taking turns on one ticket are each counted on
+  their own. The claim that makes the count reach `Hatch__RunnerPauseClaims`
+  (twenty) is refused `409`, and the session is paused in the same save. No
+  claim is taken and no claim event is written. The line names the ticket and
+  the count, for example *20 claims on AER-12 in the last hour, and it has not
+  moved*. A refused claim leaves no event, so the count starts again after the
+  pause: a lifted pause, or one that ran out, is met by a count of one. The
+  goose's [`claim-repeating`](the-goose#claim-repeating) finding reports the
+  same streak earlier, at five, and changes nothing.
 
 - **What counts.** Every release the runner makes with its claim token, with
   any outcome or none, except `preempted`, which the board ordered itself. The
@@ -1880,12 +1903,14 @@ tickets, one each, pause it the same as one ticket three times.
   inherit the pause back from the row it replaced, and resets the failure
   streak to zero. The next heartbeat is answered with the session's own
   stored state, and its next claim is taken as normal - but three more
-  releases after rows that spend nothing pause it again. It does not touch a pause the
+  releases after rows that spend nothing pause it again, and so does a
+  fresh run of repeated claims. It does not touch a pause the
   session set on itself (`not-starting` or `signed-out`); those are the
   runner's own to clear. See [watching the loop](watching-the-loop) for the
   button, and [troubleshooting](troubleshooting#a-session-keeps-getting-paused-by-the-board)
   for what to fix before lifting it.
-- **Setting it.** `Hatch__RunnerPauseAfter` (default `3`, `0` turns it off) and
+- **Setting it.** `Hatch__RunnerPauseAfter` (default `3`, `0` turns it off),
+  `Hatch__RunnerPauseClaims` (default `20`, `0` turns it off) and
   `Hatch__RunnerPauseMinutes` (default `60`); see
   [deployment overview](deployment-overview).
 

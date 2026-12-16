@@ -56,6 +56,19 @@ public class QueryFilterAuditTests
             + "would rank two callers' trains differently. It reads only the poll's own ids and their parents; "
             + "what leaves is a level, a flag and a key the route already holds, never the hidden issue's content."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["LetGo.CountsAsync"] = (1, ListRule.LeftOut,
+            "How many times in a row each stalled issue has been let go, for the WIP load (HA-3456), which is the "
+            + "house's and not the reader's: a stall on an issue in a project the caller cannot see still parks it, "
+            + "so a count that left its trail out would read the load differently for two callers. It reads only the "
+            + "trail of the ids it is handed, from the one tree, and what leaves is the load's count of parked issues, "
+            + "never a key, title or event. List: the read is narrowed to boards, so a list's events never leave it."),
+        ["Wip.ParkedAsync"] = (1, ListRule.LeftOut,
+            "The repositories every board binds, to build each project's dependency requirement for the WIP load "
+            + "(HA-3456), which is the house's and not the reader's: a project the caller cannot see still asks its "
+            + "runners for what its repositories declare, and a load that left it out would park less for a scoped "
+            + "caller than for an unscoped one. What is read is a canonical name and a base branch, and what leaves "
+            + "is a count of parked issues, never a key or title. List: the read is narrowed to boards, so a list's "
+            + "repository never leaves it."),
         ["Questions.WaitingLevelsAsync"] = (1, ListRule.LeftOut,
             "The strictest open question per issue, read for the priority tree. A question on an ancestor in a "
             + "project the caller cannot see still holds the work beneath it, so a read that left it out would "

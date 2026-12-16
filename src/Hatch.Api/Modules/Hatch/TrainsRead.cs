@@ -380,7 +380,7 @@ internal static class TrainsRead
     private static string TimeOf(DateTimeOffset at) => $"{at.UtcDateTime:HH:mm} UTC";
 
     /// <summary>A window in the unit a person says it in: whole minutes where it is one, seconds otherwise.</summary>
-    private static string Minutes(int seconds) => seconds % 60 == 0
+    internal static string Minutes(int seconds) => seconds % 60 == 0
         ? seconds == 60 ? "1 minute" : $"{seconds / 60} minutes"
         : $"{seconds} seconds";
 
@@ -525,7 +525,12 @@ internal static class TrainsRead
                 project.Key, lamp, lampNext, landing,
                 shown.Rows.Count + shown.Rides.Count, trunks,
                 new TrainDriverDto(driver?.Name, driver?.LastSeenAt, act, live.Count > 1 ? live[1].Name : null, head is null ? null : last, every),
-                rows, reviewRows, reviewRows.Count, BoardsOf(project), ElectionOf(project, election, reach, ownerByName, runners, head, driver, stalls));
+                rows, reviewRows, reviewRows.Count, BoardsOf(project),
+                ElectionOf(project, election, reach, ownerByName, runners, head, driver, stalls) with
+                {
+                    Restart = RestartOf(project, driver?.Name, act, head is null ? null : last, now, runners.GoneAfterSeconds, flips),
+                    HearSeconds = runners.GoneAfterSeconds / 3,
+                });
             entries.Add((lamp, dto));
 
             if (driver is { } d) flips.Add(d.LastSeenAt.AddSeconds(runners.GoneAfterSeconds));
@@ -581,6 +586,45 @@ internal static class TrainsRead
         var watch = WatchOf(project, head, driver is not null, runners.TrainStallSeconds, headStalls);
 
         return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null));
+    }
+
+    /// <summary>
+    /// The project's newest restart: who asked, which loops heard, and what the driver did after it. Null before the first
+    /// press. The driver is silent once it has not heard it in twice <paramref name="goneAfterSeconds"/>; the instant that
+    /// becomes true is added to <paramref name="flips"/>, since nothing is written when it does. What the driver did next is
+    /// the later of its stored act and its newest comment on the head, either only where it came after the restart.
+    /// </summary>
+    private static TrainRestartDto? RestartOf(
+        EfHatchProject project, string? driverName, ProjectTrainActDto? act, TrainWordsDto? last, DateTimeOffset now,
+        int goneAfterSeconds, List<DateTimeOffset?> flips)
+    {
+        if (project.TrainRestartSeq <= 0 || project.TrainRestartAt is not { } at) return null;
+
+        var heard = TrainRestarts.HeardOf(project);
+        var silentAt = at.AddSeconds(2L * goneAfterSeconds);
+        var driverHeard = driverName is not null && heard.Any(h => string.Equals(h.Runner, driverName, StringComparison.Ordinal));
+        if (driverName is not null && !driverHeard && silentAt > now) flips.Add(silentAt);
+
+        TrainRestartNextDto? next = null;
+        if (act is not null && act.At > at)
+        {
+            var phrase = act.Act switch
+            {
+                TrainActKinds.Merged => "merged",
+                TrainActKinds.BroughtCurrent => "brought current",
+                TrainActKinds.PushedBack => "pushed back",
+                TrainActKinds.OpenedPullRequest => "opened a pull request for",
+                TrainActKinds.Landed => "landed",
+                _ => act.Act,
+            };
+            next = new TrainRestartNextDto("act", $"{act.Runner} {phrase}{(act.IssueKey is null ? "" : " " + act.IssueKey)}", act.At);
+        }
+
+        if (last is not null && last.At > at && (next is null || last.At > next.At))
+            next = new TrainRestartNextDto("comment", last.Text, last.At);
+
+        return new TrainRestartDto(
+            project.TrainRestartSeq, project.TrainRestartBy ?? "", at, heard, driverName is not null && !driverHeard && now >= silentAt, next);
     }
 
     /// <summary>One ticket in review, as the one scan and the bulk judge read it, before a project's driver is known.</summary>

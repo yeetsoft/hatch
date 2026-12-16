@@ -324,6 +324,8 @@ public class PeckFocusTests(ITestOutputHelper output)
             await deadline.BoundAsync("pressing Done on the second", () => page.GetByRole(AriaRole.Button, new() { Name = "Done", Exact = true }).ClickAsync());
             await deadline.BoundAsync("reading the third title", () => Assertions.Expect(page.Locator(FocusTitle)).ToHaveTextAsync(Titles[2]));
             await deadline.BoundAsync("reading the third count", () => Assertions.Expect(page.Locator(".peck-focus-count")).ToHaveTextAsync("3 of 3 today"));
+            // The count reads the same before and after the screen re-reads the copy with the done in it, so the foot is waited for too: for a frame it still names the second.
+            await deadline.BoundAsync("reading the third foot", () => Assertions.Expect(page.Locator(".peck-focus-next")).ToHaveTextAsync("Last one."));
             var third = await ReadMovingAsync(harness, deadline);
             output.WriteLine($"third: {third}");
             Assert.Equal($"/peck/lists/{ListKey}/focus/{keys[2]}", third.GetProperty("path").GetString());

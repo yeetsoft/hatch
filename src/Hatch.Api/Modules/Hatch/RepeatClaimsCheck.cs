@@ -117,9 +117,10 @@ public sealed class RepeatClaimsCheck(HatchContext db, IOptions<HatchOptions> op
     /// <param name="Claims">How many <c>claim_taken</c> events the streak holds.</param>
     /// <param name="OldestId">The id of the oldest claim event - what a streak is told apart by.</param>
     /// <param name="Releases">How many releases, within the streak's span, carried each outcome; a release with none reads <c>no outcome</c>.</param>
+    /// <param name="Holder">The whole holder, as a claim's <c>to</c> carries it - key and checkout - which <paramref name="Runner"/> shortens.</param>
     public sealed record Streak(
         string Runner, int Claims, long OldestId, DateTimeOffset OldestAt, DateTimeOffset NewestAt,
-        IReadOnlyDictionary<string, int> Releases)
+        IReadOnlyDictionary<string, int> Releases, string Holder)
     {
         /// <summary>One event of an issue's trail, as the fold needs it.</summary>
         public sealed record Event(long Id, string Kind, string? Payload, DateTimeOffset At);
@@ -145,7 +146,7 @@ public sealed class RepeatClaimsCheck(HatchContext db, IOptions<HatchOptions> op
             {
                 if (e.Kind == EfHatchIssueEvent.ClaimTaken)
                 {
-                    var taker = Holder(e.Payload);
+                    var taker = TakerOf(e.Payload);
                     if (holder is null) { holder = taker; newest = e; }
                     else if (taker != holder) break;
 
@@ -164,7 +165,7 @@ public sealed class RepeatClaimsCheck(HatchContext db, IOptions<HatchOptions> op
                     pending.Add(LetGo.ReleaseOutcome(e.Payload) ?? "no outcome");
             }
 
-            return oldest is null ? null : new Streak(RunnerName(holder!), claims, oldest.Id, oldest.At, newest!.At, releases);
+            return oldest is null ? null : new Streak(RunnerName(holder!), claims, oldest.Id, oldest.At, newest!.At, releases, holder!);
         }
 
         private static bool IsMovement(Event e) => e.Kind switch
@@ -199,7 +200,7 @@ public sealed class RepeatClaimsCheck(HatchContext db, IOptions<HatchOptions> op
                     : null;
 
         /// <summary>The <c>to</c> of a <c>claim_taken</c> payload - "&lt;key&gt; at &lt;runner&gt;" - or empty where there is none.</summary>
-        private static string Holder(string? payload)
+        private static string TakerOf(string? payload)
         {
             if (string.IsNullOrWhiteSpace(payload)) return "";
 

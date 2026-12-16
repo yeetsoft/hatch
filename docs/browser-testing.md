@@ -54,8 +54,18 @@ nothing else keeps them in turn, and `SharedBrowsers` closes the shared WebKit
 browser and launches a new one every `WebKitCasesPerBrowser` (10) cases,
 because the surfaces its GPU process held after each case closed its context
 climbed over a 65-case batch and stayed level with the relaunch. Linux has
-neither: it runs as before. Trace screenshots stay on; measured, they were not
-what held the surfaces.
+neither: it runs as before. On macOS trace screenshots stay on; measured, they were not
+what held the surfaces. That measurement was of those surfaces; the Linux page crash
+described next is a different one, and does not contradict it.
+
+**A WebKit trace has snapshots and no screenshots strip.** `E2eHarness.OpenAsync` starts
+tracing with `Screenshots = false` for the phone profile, so WebKit does not encode
+screencast frames of an `iPhone 14 Pro` page at device scale 3 for the whole case. With
+them, the `e2e` job in Playwright's Linux image crashed a different phone case on most runs
+(`Target crashed`, `Navigation failed because page was crashed`; HA-3418). The cost: a
+WebKit `trace.zip` opens with its DOM snapshots, actions and network, but no filmstrip of
+screenshots; the viewport `page.png` a failed case leaves is the picture. Chromium's
+trace is unchanged.
 
 An unfiltered `make test-e2e`, or `make test-api` (which runs these cases too),
 has not been measured past that 65-case batch, so on a Mac somebody is using,
