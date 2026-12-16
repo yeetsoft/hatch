@@ -61,6 +61,10 @@ const row = (key: string, over: Partial<TrainRow> = {}): TrainRow => ({
   state: 'ready',
   sentence: `Sentence of ${key}.`,
   next: [{ kind: 'driver', words: 'Jeff' }],
+  why: null,
+  steps: null,
+  questions: null,
+  events: null,
   ...over,
 });
 
@@ -94,6 +98,8 @@ function draw(over: Partial<Parameters<typeof TrainsModal>[0]> = {}) {
         everySeconds={5}
         onRetry={() => {}}
         projects={projects}
+        cards={[]}
+        onTake={() => {}}
         now={READ_AT + 3000}
         {...over}
       />
@@ -384,6 +390,25 @@ describe('TrainsModal', () => {
       expect(at(html, 'an owner or approver moves it')).toBeGreaterThan(at(html, 'href="/issues/OPS-3"'));
       expect(at(html, 'an owner or approver moves it')).toBeLessThan(at(html, 'href="/issues/OPS-4"'));
       expect(html).toContain('hatch-trains-rail--review');
+    });
+
+    it('presses a row only where it has a why, closed to start', () => {
+      const html = draw({
+        read: read([
+          train('OPS', {
+            approved: [
+              row('OPS-1', { why: { position: 1, priority: 'normal', priorityFrom: null, fixesTrunk: false, sentence: 'Nothing is ahead of it.' } }),
+              row('OPS-2'),
+            ],
+          }),
+        ]),
+      });
+      expect(html).toContain('hatch-trains-press');
+      expect(html).toContain('aria-expanded="false"');
+      const i1 = html.indexOf('href="/issues/OPS-1"');
+      const i2 = html.indexOf('href="/issues/OPS-2"');
+      expect(html.slice(0, i1)).toContain('hatch-trains-press');
+      expect(html.slice(i1, i2)).not.toContain('hatch-trains-press');
     });
 
     it('draws no Approved section or gate for a project that lands on its trunk', () => {

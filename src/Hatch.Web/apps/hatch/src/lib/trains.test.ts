@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MOVERS, PICK_RULE, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, priorityLabel, priorityMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
-import type { Train, TrainRunner, TrainWatch } from '../types';
+import { MOVERS, PICK_RULE, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
+import type { IssueCard, Train, TrainRunner, TrainWatch } from '../types';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
 const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
@@ -263,5 +263,72 @@ describe('PICK_RULE', () => {
     expect(PICK_RULE).toBe(
       'Of the runners with every tick, the one running longest drives. The tests are asked left to right and stop at the first that fails.',
     );
+  });
+});
+
+describe('ordinal', () => {
+  it('names the usual endings', () => {
+    expect([1, 2, 3, 4, 5].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '5th']);
+  });
+
+  it('keeps the teens at th, even where the digit would say otherwise', () => {
+    expect([11, 12, 13].map(ordinal)).toEqual(['11th', '12th', '13th']);
+  });
+
+  it('resumes the usual endings past the teens', () => {
+    expect([21, 22, 23, 24, 101, 111, 112, 113, 121].map(ordinal)).toEqual([
+      '21st', '22nd', '23rd', '24th', '101st', '111th', '112th', '113th', '121st',
+    ]);
+  });
+});
+
+describe('questionMark', () => {
+  it('marks an answered question, a decided one, and one not reached', () => {
+    expect(questionMark('answered')).toEqual({ mark: '✓', words: 'Answered' });
+    expect(questionMark('decided')).toEqual({ mark: '●', words: 'Where it stands' });
+    expect(questionMark('not-reached')).toEqual({ mark: '', words: 'Not reached' });
+  });
+
+  it('draws an unknown status as it came', () => {
+    expect(questionMark('withdrawn')).toEqual({ mark: 'withdrawn', words: 'withdrawn' });
+  });
+});
+
+describe('openKeyAfterPress', () => {
+  it('opens a key that was closed', () => {
+    expect(openKeyAfterPress(null, 'AER-1')).toBe('AER-1');
+  });
+
+  it('closes a key that was already open', () => {
+    expect(openKeyAfterPress('AER-1', 'AER-1')).toBe(null);
+  });
+
+  it('opens the pressed key, closing whatever else was open - across projects', () => {
+    expect(openKeyAfterPress('AER-1', 'OPS-9')).toBe('OPS-9');
+  });
+});
+
+describe('cardFor', () => {
+  const card = (key: string): IssueCard => ({
+    key,
+    projectKey: key.split('-')[0],
+    type: 'task',
+    title: `Title of ${key}`,
+    statusId: 1,
+    rank: 0,
+    parentKey: null,
+    readyAt: null,
+    dueAt: null,
+    openQuestions: 0,
+    assignee: null,
+  }) as IssueCard;
+
+  it('finds the board\'s card for a row by key', () => {
+    const cards = [card('AER-1'), card('OPS-9')];
+    expect(cardFor('OPS-9', cards)).toBe(cards[1]);
+  });
+
+  it('is undefined where the board holds no card for it', () => {
+    expect(cardFor('AER-1', [card('OPS-9')])).toBeUndefined();
   });
 });
