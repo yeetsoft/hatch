@@ -165,6 +165,18 @@ whether they pass or fail. A dispatched `e2e` run (`gh workflow run ci.yml
 --ref <branch>`) keeps those as the `ambition-page-screenshots` and
 `scope-control-screenshots` artifacts.
 
+## When the test host stalls
+
+A case that runs 150 seconds, or a host with no test running for 150 seconds
+after one has, is a stalled host (`RunWatchdog`, an assembly-level hook in the
+test project). It writes `src/Hatch.Api.Tests/TestResults/e2e/hung-host.txt`
+(the stalled case or the last case to finish, the thread pool's counters and
+the browser and node processes still alive), then fails the host fast. The
+step ends inside its cap with the case's name in the log, and the run leaves a
+trx. 150 seconds is past blame's 2 minute limit, so blame reports first where it
+works. Only cases in the `E2e` namespace are watched for running too long.
+A debugger attached turns it off.
+
 ## Rendering two checkouts side by side
 
 Do not, with the CLI. `make run` holds one fixed port (`launchSettings.json`) and
