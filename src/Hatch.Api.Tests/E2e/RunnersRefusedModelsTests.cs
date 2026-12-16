@@ -197,8 +197,19 @@ public class RunnersRefusedModelsTests(ITestOutputHelper output)
         await context.RouteAsync("**/api/runners/**", async route =>
         {
             var request = route.Request;
-            var line = $"{request.Method} {new Uri(request.Url).AbsolutePath}{(request.PostData is null ? "" : " " + request.PostData)}";
-            lock (sent) sent.Add(line);
+            var path = new Uri(request.Url).AbsolutePath;
+
+            // The page reads the picked runner by name, as the server answers it, and the failures read answers empty;
+            // neither is a press, so neither is recorded.
+            var byName = runners.FirstOrDefault(r => request.Method == "GET" && path == $"/api/runners/{r.Name}");
+            if (byName is not null)
+            {
+                await route.FulfillAsync(new() { ContentType = "application/json", Body = JsonSerializer.Serialize(byName, Web) });
+                return;
+            }
+
+            if (request.Method != "GET")
+                lock (sent) sent.Add($"{request.Method} {path}{(request.PostData is null ? "" : " " + request.PostData)}");
 
             await route.FulfillAsync(new() { Status = 204 });
         });
