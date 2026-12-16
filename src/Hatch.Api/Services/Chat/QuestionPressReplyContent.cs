@@ -58,6 +58,20 @@ public static class QuestionPressReplyContent
                     [],
                     [outcome.IssueKey is { } key ? new ChatLink(key, links.Issue(key)) : new ChatLink("Ballot", links.Ballot())]);
 
+            case PressCase.Answered when outcome.Effect == AnswerEffect.HumanWorkSet:
+                return new ChatMessageContent(
+                    "Marked as human work",
+                    "Your answer is recorded and the ticket is now human work, so no runner will pick it up.",
+                    [],
+                    outcome.IssueKey is { } marked ? [new ChatLink(marked, links.Issue(marked))] : []);
+
+            case PressCase.Answered when outcome.Effect == AnswerEffect.NotPermitted:
+                return new ChatMessageContent(
+                    "Your answer is recorded, but the ticket is not human work",
+                    "Setting a ticket as human work is for a person with access to Hatch's tickets. Ask one to set it on the ticket.",
+                    [],
+                    outcome.IssueKey is { } held ? [new ChatLink(held, links.Issue(held))] : []);
+
             default:
                 return null;
         }
