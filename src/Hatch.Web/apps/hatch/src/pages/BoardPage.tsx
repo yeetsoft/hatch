@@ -858,7 +858,7 @@ function BoardContent() {
     />
   );
   /* The same for the merge trains: the dialog is drawn outside the Filters section on a phone. */
-  const trainsControl = <TrainsControl projects={projectsByKey} handle={trains} bare={isPhone} />;
+  const trainsControl = <TrainsControl projects={projectsByKey} cards={board.issues} onTake={onTake} handle={trains} bare={isPhone} />;
 
   return (
     <div className={`hatch-board-page${pinned ? ' hatch-board-page--pinned' : ''}`}>

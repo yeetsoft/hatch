@@ -56,6 +56,19 @@ public class QueryFilterAuditTests
             + "would rank two callers' trains differently. It reads only the poll's own ids and their parents; "
             + "what leaves is a level, a flag and a key the route already holds, never the hidden issue's content."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["LetGo.CountsAsync"] = (1, ListRule.LeftOut,
+            "How many times in a row each stalled issue has been let go, for the WIP load (HA-3456), which is the "
+            + "house's and not the reader's: a stall on an issue in a project the caller cannot see still parks it, "
+            + "so a count that left its trail out would read the load differently for two callers. It reads only the "
+            + "trail of the ids it is handed, from the one tree, and what leaves is the load's count of parked issues, "
+            + "never a key, title or event. List: the read is narrowed to boards, so a list's events never leave it."),
+        ["Wip.ParkedAsync"] = (1, ListRule.LeftOut,
+            "The repositories every board binds, to build each project's dependency requirement for the WIP load "
+            + "(HA-3456), which is the house's and not the reader's: a project the caller cannot see still asks its "
+            + "runners for what its repositories declare, and a load that left it out would park less for a scoped "
+            + "caller than for an unscoped one. What is read is a canonical name and a base branch, and what leaves "
+            + "is a count of parked issues, never a key or title. List: the read is narrowed to boards, so a list's "
+            + "repository never leaves it."),
         ["Questions.WaitingLevelsAsync"] = (1, ListRule.LeftOut,
             "The strictest open question per issue, read for the priority tree. A question on an ancestor in a "
             + "project the caller cannot see still holds the work beneath it, so a read that left it out would "
@@ -206,6 +219,12 @@ public class QueryFilterAuditTests
             + "the fix's id and key; the judge asks only about the trunks of a row's own repositories, and only an "
             + "issue the caller can already see is ever ordered by an id."
             + " List: ids alone are read, no list content, and a list is ordered by the same set without any of it leaving."),
+        ["MergedTrunk.MarkBehindAsync"] = (1, ListRule.Reads,
+            "The other clean merge checks on the repository and trunk a reported merge moved, so every project that "
+            + "binds the repository sees its next ticket as behind the trunk, and not only the projects the caller can "
+            + "see (HA-3413). The one write is HoldsTrunk set false on a row that said true: no key, title or column of "
+            + "the hidden issue is read or leaves, and the route answers only the merged issue the caller already holds."
+            + " List: a list has no repository of its own, so a check on one is only ever marked, and nothing of it leaves."),
         ["PlaybookFileController.PutPlaybookFile"] = (1, ListRule.Reads,
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "

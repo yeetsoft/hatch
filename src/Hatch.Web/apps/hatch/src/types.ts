@@ -4824,6 +4824,61 @@ export interface TrainRow {
   sentence: string;
   next: TrainMover[];
   landed?: string | null;
+  why?: TrainWhy | null;
+  steps?: TrainStep[] | null;
+  questions?: TrainQuestion[] | null;
+  events?: TrainEvent[] | null;
+}
+
+/** Where a row stands in its own list, and why. Mirrors TrainWhyDto. */
+export interface TrainWhy {
+  position: number;
+  priority: string;
+  priorityFrom: string | null;
+  fixesTrunk: boolean;
+  sentence: string;
+  facts?: TrainWhyFact[] | null;
+}
+
+/** One fact the board sorts a row by, and what it came to. Mirrors TrainWhyFactDto. */
+export interface TrainWhyFact {
+  name: string;
+  says: string;
+  effect: string;
+}
+
+/** One thing that happens to a row on its way to merging. Mirrors TrainStepDto. */
+export interface TrainStep {
+  actor: TrainMover;
+  words: string;
+}
+
+/** One question the board asks of a row, and what it found. Mirrors TrainQuestionDto. */
+export interface TrainQuestion {
+  id: string;
+  ask: string;
+  status: string;
+  answer: string;
+  facts: TrainFacts | null;
+}
+
+/** The stored check a question's answer rests on. Mirrors TrainFactsDto. */
+export interface TrainFacts {
+  commit: string | null;
+  branch: string | null;
+  runner: string | null;
+  at: string | null;
+  trunk: string | null;
+  trunkCommit: string | null;
+  trunkMoved: boolean | null;
+}
+
+/** One thing that happened to a row's ticket. Mirrors TrainEventDto. */
+export interface TrainEvent {
+  kind: string;
+  actor: string;
+  at: string;
+  sentence: string;
 }
 
 /** The last ticket to reach a trunk. Mirrors TrainArrivalDto. */

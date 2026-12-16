@@ -9,6 +9,7 @@ import {
   arriveAtLine,
   arrivalWords,
   buildWord,
+  cardFor,
   failedLine,
   failingWords,
   folded,
@@ -22,6 +23,7 @@ import {
   lastWordsLead,
   lines,
   moverChip,
+  openKeyAfterPress,
   priorityLabel,
   priorityMark,
   readLine,
@@ -29,8 +31,9 @@ import {
   stateChip,
 } from '../lib/trains';
 import { TrainGlyph } from './TrainGlyph';
+import { TrainsPanel, trainsPanelId } from './TrainsPanel';
 import type { Lamp } from '../lib/trains';
-import type { Project, Train, TrainDriver, TrainRow, TrainTrunk, TrainsRead } from '../types';
+import type { IssueCard, Project, Train, TrainDriver, TrainRow, TrainTrunk, TrainsRead } from '../types';
 
 const LAMP_TONE = { standing: 'danger', waiting: 'warn', moving: 'success', empty: 'muted' } as const;
 
@@ -55,6 +58,8 @@ export function TrainsModal({
   onRetry,
   projects,
   at,
+  cards,
+  onTake,
   now,
 }: {
   open: boolean;
@@ -72,6 +77,9 @@ export function TrainsModal({
   /** The project whose line to bring into view and focus when the dialog opens: the attention panel's row for a
       stalled train. Done once for each opening, when the first read is drawn, and never by the re-reads. */
   at?: string | null;
+  /** The board's own cards, for "Show it on the board" on a row's panel. */
+  cards: readonly IssueCard[];
+  onTake: (card: IssueCard) => void;
   /** The moment the ticking line starts from; left off, the clock's. For a test. */
   now?: number;
 }) {
@@ -80,6 +88,15 @@ export function TrainsModal({
   const trains = read?.trains ?? [];
   const shown = lines(trains);
   const rest = folded(trains);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) setOpenKey(null);
+  }, [open]);
+  const onPress = (key: string) => setOpenKey((was) => openKeyAfterPress(was, key));
+  const onShow = (card: IssueCard) => {
+    onClose();
+    onTake(card);
+  };
 
   /* The dialog opened at one line. A parent's effect runs after its child's, so this follows `Modal`'s own step
      of focusing the panel, and the line keeps the focus. The read may arrive after the dialog does, so it waits
@@ -158,7 +175,17 @@ export function TrainsModal({
             {shown.length > 0 && (
               <div className="hatch-trains-lines" ref={lineList}>
                 {shown.map((train) => (
-                  <TrainLine key={train.project} train={train} project={projects.get(train.project)} asOf={asOf} onClose={onClose} />
+                  <TrainLine
+                    key={train.project}
+                    train={train}
+                    project={projects.get(train.project)}
+                    asOf={asOf}
+                    onClose={onClose}
+                    openKey={openKey}
+                    onPress={onPress}
+                    cards={cards}
+                    onShow={onShow}
+                  />
                 ))}
               </div>
             )}
@@ -220,11 +247,19 @@ function TrainLine({
   project,
   asOf,
   onClose,
+  openKey,
+  onPress,
+  cards,
+  onShow,
 }: {
   train: Train;
   project: Project | undefined;
   asOf: Date;
   onClose: () => void;
+  openKey: string | null;
+  onPress: (key: string) => void;
+  cards: readonly IssueCard[];
+  onShow: (card: IssueCard) => void;
 }) {
   const lamp = train.lamp as Lamp;
   const style: CSSProperties | undefined = project?.color ? ({ '--hue': project.color } as CSSProperties) : undefined;
@@ -265,7 +300,9 @@ function TrainLine({
               <span>Approved</span>
               <span className="hatch-trains-section-count">{approvedHeading(train.approved.length)}</span>
             </h3>
-            {train.approved.length > 0 && <TicketRows rows={train.approved} onClose={onClose} />}
+            {train.approved.length > 0 && (
+              <TicketRows rows={train.approved} onClose={onClose} openKey={openKey} onPress={onPress} cards={cards} onShow={onShow} asOf={asOf} />
+            )}
           </section>
         )}
         {!train.landsOnTrunk && <p className="hatch-trains-gate">{gateWords(train.boards)}</p>}
@@ -274,7 +311,9 @@ function TrainLine({
             <span>In review</span>
             <span className="hatch-trains-section-count">{reviewHeading(train.review.length, train.landsOnTrunk)}</span>
           </h3>
-          {train.review.length > 0 && <TicketRows rows={train.review} dashed onClose={onClose} />}
+          {train.review.length > 0 && (
+            <TicketRows rows={train.review} dashed onClose={onClose} openKey={openKey} onPress={onPress} cards={cards} onShow={onShow} asOf={asOf} />
+          )}
         </section>
       </div>
     </section>
@@ -282,32 +321,90 @@ function TrainLine({
 }
 
 /** A list of tickets on a rail, in the order given. A priority label stands over each run of one priority; nothing is sorted. */
-function TicketRows({ rows, dashed = false, onClose }: { rows: TrainRow[]; dashed?: boolean; onClose: () => void }) {
+function TicketRows({
+  rows,
+  dashed = false,
+  onClose,
+  openKey,
+  onPress,
+  cards,
+  onShow,
+  asOf,
+}: {
+  rows: TrainRow[];
+  dashed?: boolean;
+  onClose: () => void;
+  openKey: string | null;
+  onPress: (key: string) => void;
+  cards: readonly IssueCard[];
+  onShow: (card: IssueCard) => void;
+  asOf: Date;
+}) {
   return (
     <ol className={`hatch-trains-rail${dashed ? ' hatch-trains-rail--review' : ''}`}>
       {rows.map((row, i) => (
-        <TicketRow key={row.key} row={row} label={i === 0 || rows[i - 1].priority !== row.priority} onClose={onClose} />
+        <TicketRow
+          key={row.key}
+          row={row}
+          label={i === 0 || rows[i - 1].priority !== row.priority}
+          onClose={onClose}
+          open={openKey === row.key}
+          onPress={onPress}
+          cards={cards}
+          onShow={onShow}
+          asOf={asOf}
+        />
       ))}
     </ol>
   );
 }
 
-function TicketRow({ row, label, onClose }: { row: TrainRow; label: boolean; onClose: () => void }) {
+function TicketRow({
+  row,
+  label,
+  onClose,
+  open,
+  onPress,
+  cards,
+  onShow,
+  asOf,
+}: {
+  row: TrainRow;
+  label: boolean;
+  onClose: () => void;
+  open: boolean;
+  onPress: (key: string) => void;
+  cards: readonly IssueCard[];
+  onShow: (card: IssueCard) => void;
+  asOf: Date;
+}) {
   const chip = stateChip(row.state);
   const mark = priorityMark(row.priority);
   const head = isHead(row);
   const spur = isSpur(row);
   const back = row.state === 'going-back';
+  const pressable = row.why != null;
   const cls = ['hatch-trains-row', head && 'hatch-trains-row--head', spur && 'hatch-trains-row--spur', back && 'hatch-trains-row--back']
     .filter(Boolean)
     .join(' ');
+  const panelId = trainsPanelId(row.key);
   return (
     <>
       {label && <li className="hatch-trains-priority">{priorityLabel(row.priority)}</li>}
       <li className={cls}>
+        {pressable && (
+          <button
+            type="button"
+            className="hatch-trains-press"
+            aria-expanded={open}
+            aria-controls={panelId}
+            aria-label={`Why ${row.key} is where it is`}
+            onClick={() => onPress(row.key)}
+          />
+        )}
         <div className="hatch-trains-row-main">
           {row.place !== null && <span className="hatch-trains-place">{row.place}</span>}
-          <Link className="hatch-card-key" to={`/issues/${row.key}`} onClick={onClose}>
+          <Link className="hatch-card-key hatch-trains-row-key" to={`/issues/${row.key}`} onClick={onClose}>
             {row.key}
           </Link>
           {mark && <span className={`hatch-queue-marker hatch-trains-mark ${row.priority}`}>{mark}</span>}
@@ -339,7 +436,33 @@ function TicketRow({ row, label, onClose }: { row: TrainRow; label: boolean; onC
           })}
         </ul>
       </li>
+      {open && pressable && <WhyPanel key={`${row.key}-why`} panelId={panelId} row={row} asOf={asOf} cards={cards} onShow={onShow} onClose={onClose} />}
     </>
+  );
+}
+
+/** The sibling `<li>` a pressed row opens under it, a stable node as long as the row stays open - a new
+    read changes nothing about where it sits, so its scroll stays where it was (criterion 10). */
+function WhyPanel({
+  panelId,
+  row,
+  asOf,
+  cards,
+  onShow,
+  onClose,
+}: {
+  panelId: string;
+  row: TrainRow;
+  asOf: Date;
+  cards: readonly IssueCard[];
+  onShow: (card: IssueCard) => void;
+  onClose: () => void;
+}) {
+  const card = cardFor(row.key, cards);
+  return (
+    <li id={panelId} className="hatch-trains-panel">
+      <TrainsPanel row={row} now={asOf} card={card} onShow={() => card && onShow(card)} onClose={onClose} />
+    </li>
   );
 }
 
