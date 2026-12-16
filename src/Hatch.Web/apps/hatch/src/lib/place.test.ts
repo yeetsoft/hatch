@@ -10,7 +10,7 @@ const card = (
   statusId: number,
   rank: number,
   priority: 'normal' | 'expedited' | 'emergency' | 'low' | 'economy' | 'paused' = 'normal',
-  projectPriority: 'normal' | 'expedited' | 'paused' = 'normal',
+  projectPriority: 'normal' | 'expedited' | 'low' | 'paused' = 'normal',
 ): IssueCard => ({
   key,
   projectKey: 'AER',
@@ -428,7 +428,7 @@ describe('place, with a paused card in the column', () => {
 });
 
 /* The same float, crossed with the project's own level - the browser-side
-   mirror of Dispatch.ProjectTiers()/BoardController's ten-tier order: an
+   mirror of Dispatch.ProjectTiers()/BoardController's fourteen-tier order: an
    expedited project's cards float above a higher-priority card in a normal
    one, and a paused project's sink below a paused card in a normal one. */
 describe("place, with a project's level", () => {
@@ -463,6 +463,81 @@ describe("place, with a project's level", () => {
     const placed = place(cards, cards, 'AER-1', 'AER-2')!;
 
     expect(keysIn(placed.issues, INBOX)).toEqual(['AER-1', 'AER-2', 'AER-9']);
+  });
+});
+
+/* The low project's band: the three tiers below the normal project's, above
+   paused. Mirrors Dispatch.ProjectTiers(), where a low project is the third
+   band and an emergency card still goes first. */
+describe("place, with a low project's band", () => {
+  it('rests a low project card dropped above a normal project card below it', () => {
+    const cards = [card('AER-1', INBOX, 1024), card('AER-2', INBOX, 2048, 'normal', 'low')];
+
+    const placed = place(cards, cards, 'AER-2', 'AER-1')!;
+
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-1', 'AER-2']);
+  });
+
+  it('rests a normal project card dropped below a low project card above it', () => {
+    const cards = [card('AER-1', INBOX, 1024, 'normal', 'low'), card('AER-2', INBOX, 2048)];
+
+    const placed = place(cards, cards, 'AER-2', 'AER-1')!;
+
+    expect(placed.issues.some((i) => i.key === 'AER-2')).toBe(true);
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-2', 'AER-1']);
+  });
+
+  it('rests a low project card dropped below a paused card above it', () => {
+    const cards = [card('AER-1', INBOX, 1024, 'paused'), card('AER-2', INBOX, 2048, 'normal', 'low')];
+
+    const placed = place(cards, cards, 'AER-2', 'AER-1')!;
+
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-2', 'AER-1']);
+  });
+
+  it('orders the band expedited, then normal, then low, then economy', () => {
+    const cards = [
+      card('AER-1', INBOX, 1024, 'economy', 'low'),
+      card('AER-2', INBOX, 2048, 'low', 'low'),
+      card('AER-3', INBOX, 3072, 'normal', 'low'),
+      card('AER-4', INBOX, 4096, 'expedited', 'low'),
+      card('AER-5', INBOX, 5120),
+    ];
+
+    const placed = place(cards, cards, 'AER-5', 'AER-1')!;
+
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-5', 'AER-4', 'AER-3', 'AER-2', 'AER-1']);
+  });
+
+  it('keeps an emergency card in a low project with the other emergency cards', () => {
+    const cards = [
+      card('AER-1', INBOX, 1024),
+      card('AER-2', INBOX, 2048, 'emergency', 'low'),
+      card('AER-3', INBOX, 3072, 'emergency'),
+    ];
+
+    const placed = place(cards, cards, 'AER-1', columnDroppableId(INBOX))!;
+
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-2', 'AER-3', 'AER-1']);
+  });
+
+  it('moves nothing when the board is read again after the drop', () => {
+    const cards = [
+      card('AER-1', INBOX, 1024, 'normal', 'low'),
+      card('AER-2', INBOX, 2048),
+      card('AER-3', INBOX, 3072, 'economy', 'low'),
+      card('AER-4', INBOX, 4096, 'paused'),
+    ];
+
+    const placed = place(cards, cards, 'AER-2', 'AER-1')!;
+    const again = place(placed.issues, placed.issues, 'AER-4', columnDroppableId(INBOX));
+
+    expect(keysIn(placed.issues, INBOX)).toHaveLength(4);
+    expect(placed.issues.map((i) => i.key).sort()).toEqual(['AER-1', 'AER-2', 'AER-3', 'AER-4']);
+    // A card dropped where it already rests changes nothing.
+    expect(again).toBeNull();
+    const reread = place(placed.issues, placed.issues, 'AER-1', columnDroppableId(INBOX))!;
+    expect(keysIn(reread.issues, INBOX)).toEqual(keysIn(placed.issues, INBOX));
   });
 });
 
