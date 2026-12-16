@@ -29,6 +29,9 @@ public class PeckSwitchesListsTests(ITestOutputHelper output)
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
+    /// <summary>How long a change of list may take to reach its address before the case fails, saying what it saw.</summary>
+    private const int ListSwitchMs = 10_000;
+
     private const string FirstKey = "ALLO";
 
     private const string FirstName = "Allotment";
@@ -201,7 +204,7 @@ public class PeckSwitchesListsTests(ITestOutputHelper output)
             // Choosing the other list opens it, and it becomes the last one used.
             await OpenSwitcherAsync(harness, deadline, expectedRows: 2);
             await deadline.BoundAsync("choosing the second list", () => harness.Page!.Locator(Rows).Nth(1).ClickAsync());
-            await deadline.BoundAsync("waiting for the second list", () => harness.Page!.WaitForURLAsync($"**/peck/lists/{SecondKey}"));
+            await WaitForListAsync(harness, deadline, SecondKey);
             await harness.WaitForVisibleAsync(deadline, Trigger);
             Assert.Equal(SecondName, await NameAsync(harness, deadline));
 
@@ -238,9 +241,7 @@ public class PeckSwitchesListsTests(ITestOutputHelper output)
             Assert.Equal(SecondName, await NameAsync(harness, deadline));
             await OpenSwitcherAsync(harness, deadline, expectedRows: 2);
             await deadline.BoundAsync("choosing the first list with no signal", () => harness.Page!.Locator(Rows).First.ClickAsync());
-            // The address is polled, with no wait for "load": a row is a plain link, so this is a new page from the
-            // worker, and with no signal Playwright can miss its "load" and wait for it for ever.
-            await deadline.BoundAsync("waiting for the first list", () => Assertions.Expect(harness.Page!).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/peck/lists/{FirstKey}$")));
+            await WaitForListAsync(harness, deadline, FirstKey);
             await harness.WaitForVisibleAsync(deadline, Trigger);
             Assert.Equal(FirstName, await NameAsync(harness, deadline));
             await harness.GoToAsync(deadline, "/peck/");
@@ -257,6 +258,39 @@ public class PeckSwitchesListsTests(ITestOutputHelper output)
         finally
         {
             await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Waits for the page to be at <paramref name="key"/>'s address, polling it with no wait for "load": a row is a plain
+    /// link, so this is a new page from the worker, and Playwright can miss its "load" and wait for it for ever. A page
+    /// that does not get there fails in seconds, saying where it is, how far it loaded and which list it shows.
+    /// </summary>
+    private static async Task WaitForListAsync(E2eHarness harness, Deadline deadline, string key)
+    {
+        var page = harness.Page!;
+        try
+        {
+            await deadline.BoundAsync(
+                $"waiting for the list {key}",
+                () => Assertions.Expect(page).ToHaveURLAsync(new System.Text.RegularExpressions.Regex($"/peck/lists/{key}$"), new() { Timeout = ListSwitchMs }));
+        }
+        catch (Exception e) when (e is not DeadlineExceededException)
+        {
+            string seen;
+            try
+            {
+                var state = await page.EvaluateAsync<JsonElement>(
+                    "() => ({ readyState: document.readyState, name: document.querySelector('.peck-list-switcher-name')?.textContent ?? null })")
+                    .WaitAsync(TimeSpan.FromSeconds(5));
+                seen = $"document.readyState {state.GetProperty("readyState")}, the masthead's list {state.GetProperty("name")}";
+            }
+            catch (Exception read)
+            {
+                seen = $"its state could not be read ({read.GetType().Name})";
+            }
+
+            throw new Xunit.Sdk.XunitException($"the page did not reach /peck/lists/{key} in {ListSwitchMs / 1000} s: it is at {page.Url}, {seen}.", e);
         }
     }
 

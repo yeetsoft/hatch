@@ -133,7 +133,9 @@ public class PeckAddSessionTests(ITestOutputHelper output)
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
 
-            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+            // Hatch words a time in UTC, and says so, for a phone whose clock is at UTC; this case reads the sentence a
+            // phone elsewhere gets, so it fixes the zone rather than take the machine's.
+            await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}", timezoneId: "Asia/Kolkata");
             var page = harness.Page!;
             await harness.WaitForVisibleAsync(deadline, "h1:text-is(\"Today\")");
             var seeded = await harness.EvaluateAsync<JsonElement>(deadline, "building the list", SeedListScript, new object[] { ListKey });
