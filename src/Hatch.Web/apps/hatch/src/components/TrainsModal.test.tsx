@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { TrainsModal } from './TrainsModal';
-import type { Project, Train, TrainDriver, TrainTrunk, TrainsRead } from '../types';
+import type { Project, Train, TrainDriver, TrainRow, TrainTrunk, TrainsRead } from '../types';
 
 /* The dialog works out nothing: these feed it a read and check it drew that read, in that order. */
 
@@ -41,6 +41,21 @@ const train = (project: string, over: Partial<Train> = {}): Train => ({
   review: [],
   reviewCount: 1,
   boards: [],
+  ...over,
+});
+
+const row = (key: string, over: Partial<TrainRow> = {}): TrainRow => ({
+  place: null,
+  key,
+  title: `Title of ${key}`,
+  type: 'story',
+  priority: 'normal',
+  priorityFrom: null,
+  tags: [],
+  pullRequestUrl: null,
+  state: 'ready',
+  sentence: `Sentence of ${key}.`,
+  next: [{ kind: 'driver', words: 'Jeff' }],
   ...over,
 });
 
@@ -286,5 +301,86 @@ describe('TrainsModal', () => {
     const html = draw({ read: read([train('OPS')]) });
     expect(html).not.toContain('Restart the train');
     expect(html).not.toContain('How a train runs');
+  });
+
+  describe('tickets on a line', () => {
+    const decode = (html: string) =>
+      html
+        .replace(/<[^>]*>/g, '')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;/g, "'")
+        .replace(/&amp;/g, '&');
+
+    it('draws every state as a chip with words', () => {
+      const states = [
+        'ready', 'bringing-current', 'waiting-on-checks', 'in-line', 'held-person', 'held-trunk', 'going-back',
+        'rides', 'boarding', 'needs-approval', 'being-fixed', 'pull-request-waiting', 'blocked',
+      ];
+      const html = draw({ read: read([train('OPS', { approved: states.map((s, i) => row(`OPS-${i + 1}`, { state: s, place: i + 1 })) })]) });
+      for (const words of ['Ready to merge', 'Bringing current', 'Waiting on checks', 'In line', 'Held, needs you', 'Held for the trunk', 'Going back', 'Rides another ticket', 'Boarding', 'Needs approval', 'Being fixed', 'Pull request waiting', 'Blocked']) {
+        expect(html).toContain(words);
+      }
+      expect(html).toContain('hatch-flow-clear');
+      expect(html).toContain('hatch-flow-person');
+    });
+
+    it("keeps the read's order, and labels each change of priority once", () => {
+      const approved = [
+        row('OPS-21', { place: 1, priority: 'low' }),
+        row('OPS-22', { place: 2, priority: 'low' }),
+        row('OPS-23', { place: 3, priority: 'emergency' }),
+      ];
+      const html = draw({ read: read([train('OPS', { approved })]) });
+      expect(at(html, 'href="/issues/OPS-21"')).toBeLessThan(at(html, 'href="/issues/OPS-22"'));
+      expect(at(html, 'href="/issues/OPS-22"')).toBeLessThan(at(html, 'href="/issues/OPS-23"'));
+      expect(html.match(/hatch-trains-priority/g)).toHaveLength(2);
+      const flipped = draw({ read: read([train('OPS', { approved: [...approved].reverse() })]) });
+      expect(at(flipped, 'href="/issues/OPS-23"')).toBeLessThan(at(flipped, 'href="/issues/OPS-22"'));
+      expect(at(flipped, 'href="/issues/OPS-22"')).toBeLessThan(at(flipped, 'href="/issues/OPS-21"'));
+    });
+
+    it("draws the read's sentence character for character", () => {
+      const sentence = 'Waits for <b>"Jeff"</b> &  two  spaces\'s end';
+      const html = draw({ read: read([train('OPS', { approved: [row('OPS-1', { sentence })] })]) });
+      expect(decode(html)).toContain(sentence);
+    });
+
+    it('links each key to its ticket and draws the head, the movers and a priority mark', () => {
+      const html = draw({
+        read: read([
+          train('OPS', {
+            approved: [row('OPS-1', { place: 1, tags: ['head'], priority: 'expedited', next: [{ kind: 'driver', words: 'Jeff' }, { kind: 'nobody', words: 'nobody' }] })],
+          }),
+        ]),
+      });
+      expect(html).toContain('href="/issues/OPS-1"');
+      expect(html).toContain('hatch-trains-row--head');
+      expect(html).toContain('hatch-trains-mover--nobody');
+      expect(html).toContain('>!<');
+      expect(html).toContain('>1 ticket<');
+    });
+
+    it('counts both sections and draws the gate between them', () => {
+      const html = draw({
+        read: read([train('OPS', { approved: [row('OPS-1'), row('OPS-2'), row('OPS-3')], review: [row('OPS-4', { state: 'needs-approval' })], boards: ['person'], trunks: [trunk({ arrival: null })] })]),
+      });
+      expect(html).toContain('3 tickets, in the order they merge');
+      expect(html).toContain('1 ticket in review');
+      expect(at(html, 'an owner or approver moves it')).toBeGreaterThan(at(html, 'href="/issues/OPS-3"'));
+      expect(at(html, 'an owner or approver moves it')).toBeLessThan(at(html, 'href="/issues/OPS-4"'));
+      expect(html).toContain('hatch-trains-rail--review');
+    });
+
+    it('draws no Approved section or gate for a project that lands on its trunk', () => {
+      const html = draw({
+        read: read([train('OPS', { landsOnTrunk: true, approvedCount: 0, review: [row('OPS-9', { state: 'boarding' })], boards: [] })]),
+      });
+      expect(html).not.toContain('aria-label="Approved"');
+      expect(html).not.toContain('hatch-trains-gate');
+      expect(html).toContain('this project lands on its trunk, so it has no pull request, no approved column and no train');
+      expect(html).toContain('OPS-9');
+    });
   });
 });

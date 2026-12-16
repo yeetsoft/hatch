@@ -5,22 +5,31 @@ import { Badge, Button, Modal, ProjectMark, Text } from '@hatch/ui';
 import { projectLogoUrl } from '../lib/projectLogo';
 import {
   actClause,
+  approvedHeading,
   arrivalWords,
   buildWord,
   failedLine,
   failingWords,
   folded,
   footWords,
+  gateWords,
   heardClause,
+  isHead,
+  isSpur,
   lampCounts,
   lampWord,
   lastWordsLead,
   lines,
+  moverChip,
+  priorityLabel,
+  priorityMark,
   readLine,
+  reviewHeading,
+  stateChip,
 } from '../lib/trains';
 import { TrainGlyph } from './TrainGlyph';
 import type { Lamp } from '../lib/trains';
-import type { Project, Train, TrainDriver, TrainTrunk, TrainsRead } from '../types';
+import type { Project, Train, TrainDriver, TrainRow, TrainTrunk, TrainsRead } from '../types';
 
 const LAMP_TONE = { standing: 'danger', waiting: 'warn', moving: 'success', empty: 'muted' } as const;
 
@@ -225,8 +234,87 @@ function TrainLine({
         <p className="hatch-trains-counts">
           <strong>{train.approvedCount}</strong> approved, <strong>{train.reviewCount}</strong> in review
         </p>
+        {!train.landsOnTrunk && (
+          <section className="hatch-trains-section" aria-label="Approved">
+            <h3 className="hatch-trains-section-head">
+              <span>Approved</span>
+              <span className="hatch-trains-section-count">{approvedHeading(train.approved.length)}</span>
+            </h3>
+            {train.approved.length > 0 && <TicketRows rows={train.approved} onClose={onClose} />}
+          </section>
+        )}
+        {!train.landsOnTrunk && <p className="hatch-trains-gate">{gateWords(train.boards)}</p>}
+        <section className="hatch-trains-section" aria-label="In review">
+          <h3 className="hatch-trains-section-head">
+            <span>In review</span>
+            <span className="hatch-trains-section-count">{reviewHeading(train.review.length, train.landsOnTrunk)}</span>
+          </h3>
+          {train.review.length > 0 && <TicketRows rows={train.review} dashed onClose={onClose} />}
+        </section>
       </div>
     </section>
+  );
+}
+
+/** A list of tickets on a rail, in the order given. A priority label stands over each run of one priority; nothing is sorted. */
+function TicketRows({ rows, dashed = false, onClose }: { rows: TrainRow[]; dashed?: boolean; onClose: () => void }) {
+  return (
+    <ol className={`hatch-trains-rail${dashed ? ' hatch-trains-rail--review' : ''}`}>
+      {rows.map((row, i) => (
+        <TicketRow key={row.key} row={row} label={i === 0 || rows[i - 1].priority !== row.priority} onClose={onClose} />
+      ))}
+    </ol>
+  );
+}
+
+function TicketRow({ row, label, onClose }: { row: TrainRow; label: boolean; onClose: () => void }) {
+  const chip = stateChip(row.state);
+  const mark = priorityMark(row.priority);
+  const head = isHead(row);
+  const spur = isSpur(row);
+  const back = row.state === 'going-back';
+  const cls = ['hatch-trains-row', head && 'hatch-trains-row--head', spur && 'hatch-trains-row--spur', back && 'hatch-trains-row--back']
+    .filter(Boolean)
+    .join(' ');
+  return (
+    <>
+      {label && <li className="hatch-trains-priority">{priorityLabel(row.priority)}</li>}
+      <li className={cls}>
+        <div className="hatch-trains-row-main">
+          {row.place !== null && <span className="hatch-trains-place">{row.place}</span>}
+          <Link className="hatch-card-key" to={`/issues/${row.key}`} onClick={onClose}>
+            {row.key}
+          </Link>
+          {mark && <span className={`hatch-queue-marker hatch-trains-mark ${row.priority}`}>{mark}</span>}
+          <span className="hatch-trains-row-title">{row.title}</span>
+          {row.tags.map((tag) => (
+            <span key={tag} className="hatch-trains-tag">
+              {tag}
+            </span>
+          ))}
+        </div>
+        <div className="hatch-trains-row-state">
+          <span className={`hatch-trains-chip hatch-flow-${chip.kind}`}>
+            {back && <span aria-hidden="true">{'\u21A9 '}</span>}
+            {chip.words}
+          </span>
+          <span className="hatch-trains-sentence">{row.sentence}</span>
+        </div>
+        <ul className="hatch-trains-movers" aria-label="Moves it next">
+          {row.next.map((mover, n) => {
+            const m = moverChip(mover);
+            return (
+              <li key={`${mover.kind}-${n}`} className={`hatch-trains-mover${mover.kind === 'nobody' ? ' hatch-trains-mover--nobody' : ''}`}>
+                <span className="hatch-trains-mover-ring" aria-hidden="true">
+                  {m.letter}
+                </span>
+                {m.words}
+              </li>
+            );
+          })}
+        </ul>
+      </li>
+    </>
   );
 }
 
