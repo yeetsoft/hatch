@@ -223,6 +223,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__StallResumeMinutes` | `15` | How long a marked issue is folded before the loop picks it back up on its own. |
 | `Hatch__StallResumeLimit` | `3` | How many consecutive stalls an issue may resume through before it holds for a person instead. |
 | `Hatch__RunnerPauseAfter` | `3` | How many releases in a row, each after work-log rows that spent no tokens and ended in error, whatever outcome it carried, pause a runner session. `0` turns the pause off; a negative value falls back to `3`. |
+| `Hatch__RunnerPauseClaims` | `20` | How many claims of one ticket by one key at one checkout in the last hour, with the ticket not moving, pause a runner session: the claim that makes the count reach it is refused. `0` turns the pause off; a negative value falls back to `20`. See [when the board pauses a session](the-runner#when-the-board-pauses-a-session). |
 | `Hatch__RunnerPauseMinutes` | `60` | How long a paused session stands down, in minutes. Zero or less falls back to `60`. |
 | `Hatch__HumanWorkAskAfterRecusals` | `3` | How many runners recusing from one ticket in one column make the board ask whether it should become human work. `0` turns the question off; a negative value falls back to `3`. See [the board's own question](questions-and-decisions#the-boards-own-question). |
 | `Hatch__TrainStallMinutes` | `10` | How long a merge train's head may be judged continuously mergeable before its driver is passed over to another live, eligible runner. |
