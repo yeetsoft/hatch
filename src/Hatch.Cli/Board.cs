@@ -255,6 +255,13 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         Client.GetAsync<RunnerDto>($"/api/runners/{Uri.EscapeDataString(name)}", ct);
 
     /// <summary>
+    /// Tells the board this loop heard restart <paramref name="sequence"/> of a project's train and
+    /// forgot - <c>POST /api/trains/{project}/restart/heard</c>, which answers 204.
+    /// </summary>
+    public Task HeardRestartAsync(string project, int sequence, CancellationToken ct) =>
+        Client.PostAsync<object>($"/api/trains/{Uri.EscapeDataString(project)}/restart/heard", new TrainRestartHeardRequest(sequence), ct);
+
+    /// <summary>
     /// Replaces the models a runner's key refuses, whole - see
     /// <see cref="RunnerRefusedModelsWriteRequest"/>. The caller sends the
     /// whole list each time; there is no add or remove on the wire, only a

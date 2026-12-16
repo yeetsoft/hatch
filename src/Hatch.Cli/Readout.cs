@@ -131,6 +131,52 @@ public sealed class ReadoutState
         }
     }
 
+    private readonly Dictionary<string, int> _restartPending = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _restartConfirmed = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The restarts the board has told this loop of, per project. An entry whose sequence is above what this
+    /// loop last confirmed for its project is kept, the highest per project; a lower or equal one is a restart
+    /// already heard. Null or empty changes nothing.
+    /// </summary>
+    public void Hear(IReadOnlyList<TrainRestartToldDto>? told)
+    {
+        if (told is not { Count: > 0 }) return;
+        lock (_gate)
+        {
+            foreach (var restart in told)
+            {
+                if (_restartConfirmed.TryGetValue(restart.Project, out var confirmed) && restart.Sequence <= confirmed) continue;
+                if (_restartPending.TryGetValue(restart.Project, out var pending) && restart.Sequence <= pending) continue;
+                _restartPending[restart.Project] = restart.Sequence;
+            }
+        }
+    }
+
+    /// <summary>The restarts heard and not yet acted on. Clears them: each is taken once.</summary>
+    public IReadOnlyList<TrainRestartToldDto> TakeRestarts()
+    {
+        lock (_gate)
+        {
+            var taken = _restartPending.Select(p => new TrainRestartToldDto(p.Key, p.Value)).ToList();
+            _restartPending.Clear();
+            return taken;
+        }
+    }
+
+    /// <summary>
+    /// Records a restart as confirmed to the board. Called only after the board took the call: a failed call
+    /// leaves it unconfirmed, so the board tells it again and the loop forgets again, which is harmless.
+    /// </summary>
+    public void Heard(string project, int sequence)
+    {
+        lock (_gate)
+        {
+            if (!_restartConfirmed.TryGetValue(project, out var confirmed) || sequence > confirmed)
+                _restartConfirmed[project] = sequence;
+        }
+    }
+
     /// <summary>The board's own bound on how long a runner may go unheard from; a non-positive one is ignored.</summary>
     public void SetDriveBound(TimeSpan bound)
     {

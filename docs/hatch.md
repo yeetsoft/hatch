@@ -9751,8 +9751,8 @@ right and file a pull request — stops, while the by-hand merge report goes on.
 never said as "told it drives nothing". Two things refresh it: the beat at the
 top of a pass, and the merge train's own ask — `MergeTrain.AskAsync`, its own
 task beside the tick, reading `GET /api/runners/{name}` every third of the
-bound once a first beat has answered. That one answer carries both `drives` and
-`goneAfterSeconds`, so a driver busy on one long ticket keeps driving, and a
+bound once a first beat has answered. That one answer carries `drives`,
+`goneAfterSeconds` and `restarts` (heard, see the restart below), so a driver busy on one long ticket keeps driving, and a
 board set to 30 seconds stops a silent loop at 30. A runner the board no longer
 elects stops within one ask, an empty answer included. The ask never beats and
 moves no last-seen time on the board, neither a session's nor a heartbeat row's,
@@ -9916,6 +9916,22 @@ It merges nothing, approves nothing, moves no ticket and skips no check. What it
 is make the board forget and tell the loops: every loop that holds a checkout of the
 project is told the restart (`restarts` on its beat) until it says it heard, by
 `POST /api/trains/{projectKey}/restart/heard` with the sequence it was told.
+
+The loop's half. `restarts` (`TrainRestartToldDto`: project and sequence) rides on `GET /api/runners/{name}` and
+on the heartbeat answer. Each answer is heard through `ReadoutState.Hear`, which keeps the
+highest sequence per project above what this loop last confirmed; the merge train's ask and
+the main loop's beat both call it, so whichever answers first is enough. The forgetting is
+`MergeTrain.TickAsync`'s, at the top before a pass reads anything, so nothing is mutated
+under a read: for each pending restart it drops every remembered refusal, update, silent
+skip, build read, review ask, closed ticket, walked-on sentence and said-before line that
+names a ticket of that project, and what the pull request repair and the waiting-pull-request
+opener had told on its tickets (the outside filer is not touched: its keys are other people's
+pull requests). It then says one terminal line, `Terminal.Line` and not a complaint, and
+calls the heard route on the quiet board client. Only a call the board took marks the
+restart confirmed (`ReadoutState.Heard`); one that fails leaves it unconfirmed, so the
+board tells it again and the loop forgets again, which is harmless. The next pass asks
+every question again, so a forge that refuses again meets an empty memory and the driver
+comments again.
 
 `GET /api/trains` reads it back on `election.restart`, null before the first press: the
 `sequence`, `by` and `at`; `heard`, each `{ runner, at }`; `driverSilent`; and `next`,
