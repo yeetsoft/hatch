@@ -800,6 +800,7 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
+/// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -865,6 +866,7 @@ public record IssueCardDto(
     GivenDto? Given = null,
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
+    DateTimeOffset? DesignDoneAt = null,
     IReadOnlyList<TrunkFixDto>? TrunkFix = null)
 {
     // A default parameter value must be a compile-time constant, so the
@@ -1231,6 +1233,7 @@ public record IssueClaimDto(
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
+/// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1335,6 +1338,7 @@ public record IssueDto(
     IReadOnlyList<LinkedTodoDto> Todos = null!,
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
+    DateTimeOffset? DesignDoneAt = null,
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
     IReadOnlyList<TrunkFixDto>? FailingTrunks = null,
     string? TrunkFixWhy = null)
@@ -5434,6 +5438,11 @@ public record WorkRepositoryDto(string Remote, string Canonical, string? BaseBra
 /// weighs - set only where <paramref name="Kind"/> is <see cref="WorkKinds.Change"/>.
 /// Null on every other row.
 /// </param>
+/// <param name="Design">
+/// <see cref="DesignStages.Designing"/> on a clear row that is a marked issue being
+/// designed, <see cref="DesignStages.Designed"/> on a marked issue whose design is
+/// done, and null on every other row, marked or not.
+/// </param>
 public record QueueEntryDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5453,7 +5462,21 @@ public record QueueEntryDto(
     string? TrainNote = null,
     string? ProjectPriority = null,
     string? Answering = null,
-    string? Changing = null);
+    string? Changing = null,
+    string? Design = null);
+
+/// <summary>
+/// What a queue entry says about a marked issue's design - see
+/// <see cref="QueueEntryDto.Design"/>.
+/// </summary>
+public static class DesignStages
+{
+    /// <summary>The row is the design row: a session designs it before it is broken down.</summary>
+    public const string Designing = "designing";
+
+    /// <summary>The design is done, so the issue takes the ordinary row.</summary>
+    public const string Designed = "designed";
+}
 
 /// <summary>
 /// One row of the queue as an idle runner reads it (<c>GET /api/work/queue?idle=true</c>):

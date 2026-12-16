@@ -52,6 +52,7 @@ public class BoardController(
         int LocalModel,
         bool Design,
         DateTimeOffset? DesignedAt,
+        DateTimeOffset? DesignDoneAt,
         bool? HumanWork,
         string? Dangerous,
         DateTimeOffset? StalledAt,
@@ -91,6 +92,7 @@ public class BoardController(
         i.LocalModel,
         i.Design,
         i.DesignedAt,
+        i.DesignDoneAt,
         i.HumanWork,
         i.Dangerous,
         i.StalledAt,
@@ -301,7 +303,8 @@ public class BoardController(
                 EnteredColumnAt: EnteredAt(i),
                 Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses),
                 Design: i.Design,
-                DesignedAt: i.DesignedAt);
+                DesignedAt: i.DesignedAt,
+                DesignDoneAt: i.DesignDoneAt);
         }
 
         var cards = issues.Select(Card).ToList();

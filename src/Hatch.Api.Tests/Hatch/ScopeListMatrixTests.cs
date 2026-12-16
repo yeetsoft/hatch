@@ -245,6 +245,7 @@ public class ScopeListMatrixTests
         "IssueDreamsController.GetIssueDreams",
         "IssueDesignController.PutIssueDesign",
         "IssueTrunkFixController.PutIssueTrunkFix",
+        "IssueDesignController.PostIssueDesigned",
         "IssueDreamsController.PutIssueDreams",
         "IssueExpediteController.PutIssueExpedite",
         "IssueExpediteController.PutIssuePriority",

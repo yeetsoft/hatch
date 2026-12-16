@@ -119,6 +119,139 @@ public class IssueDesignControllerTests
         Assert.IsType<NotFoundResult>((await h.Design.PutIssueDesign("AER-404", new DesignRequest(true), default)).Result);
     }
 
+    // ---- Saying the design is done ----
+
+    [Fact]
+    public async Task Designed_StampsWhenAndWritesOneDesignedEvent_ForAPerson()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, true);
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var done = Value(await h.Design.PostIssueDesigned(issue.Key, default));
+
+        Assert.True(done.Design);
+        Assert.Equal(Now, done.DesignedAt);
+        Assert.Equal(Now.AddHours(1), done.DesignDoneAt);
+        Assert.Equal(Now.AddHours(1), (await h.RowAsync(issue.Key)).DesignDoneAt);
+        var only = Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Designed));
+        Assert.Equal("Nathan", only.Actor);
+    }
+
+    [Fact]
+    public async Task Designed_IsOpenToAKey()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, true);
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "a-runner", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+
+        var done = Value(await h.Design.PostIssueDesigned(issue.Key, default));
+
+        Assert.Equal(Now, done.DesignDoneAt);
+        var only = Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Designed));
+        Assert.Equal("a-runner", only.Actor);
+
+        var guard = typeof(IssueDesignController)
+            .GetMethod(nameof(IssueDesignController.PostIssueDesigned))!
+            .GetCustomAttributes(typeof(RequireRoleAttribute), inherit: false)
+            .Cast<RequireRoleAttribute>()
+            .Single();
+        Assert.True(guard.AcceptKey);
+    }
+
+    [Fact]
+    public async Task Designed_OnAnUnmarkedIssue_Is400AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var refused = await h.Design.PostIssueDesigned(issue.Key, default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(refused.Result);
+        Assert.Equal($"{issue.Key} is not marked for design", bad.Value);
+        Assert.Null((await h.RowAsync(issue.Key)).DesignDoneAt);
+        Assert.Empty(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Designed));
+    }
+
+    [Fact]
+    public async Task Designed_OnAnIssueAlreadyDesigned_Is200AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, true);
+        await h.Design.PostIssueDesigned(issue.Key, default);
+        var was = (await h.RowAsync(issue.Key)).UpdatedAt;
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var again = Value(await h.Design.PostIssueDesigned(issue.Key, default));
+
+        Assert.Equal(Now, again.DesignDoneAt);
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.Designed));
+        Assert.Equal(was, (await h.RowAsync(issue.Key)).UpdatedAt);
+    }
+
+    [Fact]
+    public async Task Designed_OnAnIssueThatIsNotThere_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Design.PostIssueDesigned("AER-404", default)).Result);
+    }
+
+    [Fact]
+    public async Task TurningTheMarkOff_ClearsTheDesign_SoAMarkedAgainIssueIsDesignedAgain()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, true);
+        await h.Design.PostIssueDesigned(issue.Key, default);
+
+        var off = await h.SetAsync(issue.Key, false);
+        var on = await h.SetAsync(issue.Key, true);
+
+        Assert.Null(off.DesignDoneAt);
+        Assert.Null(on.DesignDoneAt);
+        Assert.Null((await h.RowAsync(issue.Key)).DesignDoneAt);
+    }
+
+    [Fact]
+    public async Task APersonsChangeToTheDescription_ClearsTheDesign_ButAKeysSpecificationWriteDoesNot()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, true);
+        await h.Design.PostIssueDesigned(issue.Key, default);
+
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "a-runner", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+        Value(await h.Issues.PatchIssue(issue.Key, Patch(specification: "## Design\nthe design"), default));
+        Assert.Equal(Now, (await h.RowAsync(issue.Key)).DesignDoneAt);
+
+        h.Caller.Key = null;
+        h.Caller.Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now };
+        var edited = Value(await h.Issues.PatchIssue(issue.Key, Patch(description: "a new ask"), default));
+
+        Assert.Null(edited.DesignDoneAt);
+        var row = await h.RowAsync(issue.Key);
+        Assert.Null(row.DesignDoneAt);
+        Assert.True(row.Design);
+    }
+
+    [Fact]
+    public async Task TheBoardCardAndTheListCard_CarryTheDesignDoneAt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, true);
+        await h.Design.PostIssueDesigned(issue.Key, default);
+
+        Assert.Equal(Now, Value(await h.Board.GetBoard(default)).Issues.Single(c => c.Key == issue.Key).DesignDoneAt);
+        Assert.Equal(Now, Value(await h.Issues.SearchIssues(null, null, null, null, null, null, null, default)).Single(c => c.Key == issue.Key).DesignDoneAt);
+    }
+
     // ---- Not inherited ----
 
     [Fact]
@@ -258,6 +391,9 @@ public class IssueDesignControllerTests
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);
 
+    private static IssuePatchRequest Patch(string? description = null, string? specification = null) =>
+        new(null, description, null, null, null, null, null, null, null, null, Specification: specification);
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
@@ -284,10 +420,10 @@ public class IssueDesignControllerTests
             return await Db.Issues.AsNoTracking().WithKey(projectKey, number).FirstAsync();
         }
 
-        /// <summary>The mark's own events, oldest first.</summary>
-        public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(string key) =>
+        /// <summary>The mark's own events (or another kind's), oldest first.</summary>
+        public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(string key, string kind = EfHatchIssueEvent.DesignChanged) =>
             Value(await Thread.GetEvents(key, default))
-                .Where(e => e.Kind == EfHatchIssueEvent.DesignChanged)
+                .Where(e => e.Kind == kind)
                 .Reverse()
                 .ToList();
     }

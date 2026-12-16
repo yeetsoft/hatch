@@ -251,6 +251,7 @@ public class IssuesController(
                 i.LocalModel,
                 i.Design,
                 i.DesignedAt,
+                i.DesignDoneAt,
                 i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
@@ -364,7 +365,8 @@ public class IssuesController(
                 State: i.Type == EfHatchIssue.Todo && columns.TryGetValue(i.StatusId, out var column) ? TodoStates.Of(column) : null,
                 InboxAt: i.InboxAt,
                 Design: i.Design,
-                DesignedAt: i.DesignedAt));
+                DesignedAt: i.DesignedAt,
+                DesignDoneAt: i.DesignDoneAt));
         }
 
         return cards;
@@ -1134,6 +1136,9 @@ public class IssuesController(
             // A person's change to the description takes the left-whole mark
             // off. A key cannot reach here: DescriptionRefusal has refused it.
             issue.ClearLeftWhole();
+            // The design answered the old description, so it is to be done
+            // again. A Specification write does not reach here.
+            issue.DesignDoneAt = null;
         }
 
         // The specification is a text of its own: a change writes its own event,
