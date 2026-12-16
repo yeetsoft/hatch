@@ -24,7 +24,7 @@ namespace Hatch.Api.Tests.E2e;
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSwitchesListsTests(ITestOutputHelper output)
 {
-    private const int CaseBudgetSeconds = 120;
+    private const int CaseBudgetSeconds = 100;
 
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;

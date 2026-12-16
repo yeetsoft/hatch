@@ -126,7 +126,7 @@ public class PeckWaitOnItTests(ITestOutputHelper output)
         var read = await ReadScreenAsync(harness, deadline, "at the start", s => s.GetProperty("rank").GetArrayLength() == 1);
         Assert.Equal(JsonValueKind.Null, read.GetProperty("fold").ValueKind);
 
-        // Wait on it is in the menu, after Drop and before Copy link.
+        // Wait on it is in the menu, after Drop and Hatch it and before Copy link.
         await OpenTodoAsync(harness, deadline, seeded.Todo);
         await OpenWaitSheetAsync(harness, deadline);
         await harness.SetViewportAsync(deadline, 390, 844);
@@ -267,7 +267,7 @@ public class PeckWaitOnItTests(ITestOutputHelper output)
 
         var names = await deadline.BoundAsync("reading the menu", () => page.Locator($"{OpenSheet} .peck-todo-menu button").AllInnerTextsAsync());
         output.WriteLine($"menu: {string.Join(" | ", names)}");
-        Assert.Equal(["Drop", "Wait on it", "Split", "Copy link"], names.Select(n => n.Trim()).ToArray());
+        Assert.Equal(["Drop", "Hatch it", "Wait on it", "Split", "Copy link"], names.Select(n => n.Trim()).ToArray());
         await deadline.BoundAsync("pressing Wait on it", () => page.GetByRole(AriaRole.Button, new() { Name = "Wait on it" }).ClickAsync());
 
         await harness.WaitForVisibleAsync(deadline, $"{OpenSheet} h2:text-is(\"Wait on a ticket\")");
