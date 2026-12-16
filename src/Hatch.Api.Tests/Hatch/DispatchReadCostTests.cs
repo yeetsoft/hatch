@@ -106,10 +106,13 @@ public class DispatchReadCostTests
         // row stands in review or the merge column; the scan reads them in the HA-3324 statement above.
         // One statement more since HA-3338: the issue's read carries its project's failing trunks, read
         // once for the one issue it answers with, and without the fix issue's row.
-        [(Next, 100, 1)] = 73,
-        [(Next, 100, 4)] = 73,
-        [(Next, 1000, 1)] = 73,
-        [(Next, 1000, 4)] = 73,
+        // One statement fewer since HA-3429: the election's one walk reads the live
+        // sessions once, forge verdict included, where it used to read them a second
+        // time for the sessions whose forge fails.
+        [(Next, 100, 1)] = 72,
+        [(Next, 100, 4)] = 72,
+        [(Next, 1000, 1)] = 72,
+        [(Next, 1000, 4)] = 72,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
