@@ -658,10 +658,13 @@ public class WorkController(
         // The head branch a contribution recorded, for the rows that came from
         // outside; the rest are read off the pull request, below.
         var contributionRows = await db.Contributions.AsNoTracking()
-            .Where(c => c.HeadBranch != null && checkIds.Contains(c.IssueId))
-            .Select(c => new { c.IssueId, c.HeadBranch })
+            .Where(c => (c.HeadBranch != null || c.PullRequestUrl != null) && checkIds.Contains(c.IssueId))
+            .Select(c => new { c.IssueId, c.HeadBranch, c.PullRequestUrl })
             .ToListAsync(ct);
-        var contributedBranches = contributionRows.ToDictionary(c => c.IssueId, c => c.HeadBranch);
+        var contributedBranches = contributionRows
+            .Where(c => c.HeadBranch != null)
+            .ToDictionary(c => c.IssueId, c => c.HeadBranch);
+        var contributionPullRequests = contributionRows.ToDictionary(c => c.IssueId, c => c.PullRequestUrl);
 
         // The pull request is the pointer to an issue's change: its contribution's
         // recorded head where it came from outside, else the one a runner read off
@@ -713,10 +716,21 @@ public class WorkController(
         var answerOutages = merging.Count > 0 || held.Any(i => merges is not null && i.StatusId == merges.Id)
             ? await TrunkOutages.OpenFixesAsync(db, ct)
             : TrunkOutageMap.Empty;
+        // A review row whose build failed is judged against the trunks' outages, to mark
+        // the ones the driver brings current. Read only where some build failed.
+        var reviewHeld = held.Where(i => i.StatusId == review.Id && !LandingWork.Applies(i)).ToList();
+        var reviewOutages = reviewHeld.Count > 0
+            ? await _dispatch.OutagesAsync(builds.Where(b => reviewHeld.Any(i => i.Id == b.Key)).Select(b => b.Value), ct)
+            : Dispatch.NoOutages;
         var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
             var built = builds.TryGetValue(i.Id, out var bv) ? bv : [];
+            var bringCurrent = reviewHeld.Contains(i)
+                && ReviewWork.Judge(
+                    i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
+                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, contributionPullRequests.GetValueOrDefault(i.Id)))
+                    is { BringCurrent: true };
             var mergeWork = merges is not null && i.StatusId == merges.Id
                 ? MergeWork.Judge(
                     i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
@@ -753,7 +767,8 @@ public class WorkController(
                 i.PullRequestHeadSha,
                 i.PullRequestHeadSince,
                 recordedBranches.GetValueOrDefault(i.Id),
-                WaitingPullRequest.ToDto(i));
+                WaitingPullRequest.ToDto(i),
+                bringCurrent);
         }).ToList();
 
         return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);

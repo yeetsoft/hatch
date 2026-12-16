@@ -48,7 +48,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000002",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-2-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "AER-3",
@@ -99,7 +100,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000003",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-3-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "BEE-3",
@@ -122,6 +124,7 @@
     "pullRequestHeadSha": null,
     "pullRequestHeadSince": null,
     "branch": null,
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   }
 ]

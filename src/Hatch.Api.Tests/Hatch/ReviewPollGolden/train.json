@@ -26,7 +26,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000002",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-2-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "AER-4",
@@ -55,7 +56,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000004",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-4-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "AER-8",
@@ -106,7 +108,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000008",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-8-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "AER-5",
@@ -157,7 +160,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000005",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-5-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "AER-6",
@@ -186,7 +190,8 @@
     "pullRequestHeadSha": "0000000000000000000000000000000000000006",
     "pullRequestHeadSince": "2026-03-10T10:00:00+00:00",
     "branch": "ha-6-branch",
-    "waitingPullRequest": null
+    "waitingPullRequest": null,
+    "bringCurrent": false
   },
   {
     "key": "AER-7",
@@ -224,6 +229,7 @@
       "runner": "runner-1",
       "why": "the forge was out of reach",
       "at": "2026-03-10T09:00:00+00:00"
-    }
+    },
+    "bringCurrent": false
   }
 ]
