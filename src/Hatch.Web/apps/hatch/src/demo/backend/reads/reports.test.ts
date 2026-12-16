@@ -6,6 +6,7 @@ import type {
   ConsumptionReport,
   CumulativeFlow,
   IssueEvent,
+  Rework,
   Timeline,
 } from '../../../types';
 import { buildRunner } from '../../sample/build';
@@ -360,5 +361,24 @@ describe('the reports over the sample', () => {
     expect(health.body.bars).toHaveLength(24);
     const consumption = await readFrom<ConsumptionReport>(state, `/api/reports/consumption?from=${day(30 * DAY)}`);
     expect(consumption.body.rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe('GET /api/reports/rework', () => {
+  it('answers a row for the project and one for the board, beside a window of the same length before', async () => {
+    const { status, body } = await readFrom<Rework>(createDemoState(NOW), '/api/reports/rework');
+
+    expect(status).toBe(200);
+    expect(body.projects).toHaveLength(1);
+    expect(body.board.key).toBeNull();
+    expect(Date.parse(body.to) - Date.parse(body.from)).toBe(Date.parse(body.previousTo) - Date.parse(body.previousFrom));
+    expect(body.previousTo).toBe(body.from);
+  });
+
+  it('reads nothing for a project that is not there', async () => {
+    const { body } = await readFrom<Rework>(createDemoState(NOW), '/api/reports/rework?projectId=9999');
+
+    expect(body.projects).toEqual([]);
+    expect(body.board.current.ticketsDone).toBe(0);
   });
 });
