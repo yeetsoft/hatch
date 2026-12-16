@@ -170,6 +170,75 @@ public class RunnerScopeTests
         Assert.Equal(["AAA", "BBB"], told[old].Order(StringComparer.Ordinal));
     }
 
+    // ---- The roster behind the driver (HA-3416) ----
+
+    [Fact]
+    public async Task TheRoster_ListsEveryLiveRunnerInElectionOrder_AndItsFirstIsTheDriver()
+    {
+        var h = await NewAsync();
+        var old = RunnerName();
+        var newer = RunnerName();
+        await h.AddLoopRunnerAsync(newer, null, firstSeen: Now.AddDays(-1));
+        await h.AddLoopRunnerAsync(old, null, firstSeen: Now.AddDays(-30));
+
+        var roster = await h.Runners(wall: true).ProjectRosterAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+        var drivers = await h.Runners(wall: true).ProjectDriversAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+
+        Assert.Equal([old, newer], roster[h.A].Select(r => r.Name));
+        Assert.Equal([old, newer], roster[h.B].Select(r => r.Name));
+        Assert.Equal(drivers[h.A], roster[h.A][0]);
+        Assert.Equal(drivers[h.B], roster[h.B][0]);
+    }
+
+    [Fact]
+    public async Task TheRoster_ARunnerThePassOverNamed_StandsAsideWhileAnotherCanTakeTheHead()
+    {
+        var h = await NewAsync();
+        var old = RunnerName();
+        var newer = RunnerName();
+        await h.AddLoopRunnerAsync(old, null, firstSeen: Now.AddDays(-30));
+        await h.AddLoopRunnerAsync(newer, null, firstSeen: Now.AddDays(-1));
+        await h.PassOverAsync(h.A, old);
+
+        var roster = await h.Runners(wall: true).ProjectRosterAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+        var drivers = await h.Runners(wall: true).ProjectDriversAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+
+        // The election's own rule: the passed-over runner is out of project A's roster, and still in B's.
+        Assert.Equal([newer], roster[h.A].Select(r => r.Name));
+        Assert.Equal([old, newer], roster[h.B].Select(r => r.Name));
+        Assert.Equal(drivers[h.A], roster[h.A][0]);
+        Assert.Equal(drivers[h.B], roster[h.B][0]);
+    }
+
+    [Fact]
+    public async Task TheRoster_ThePassedOverRunnerAlone_StillDrives_AsTheElectionHasIt()
+    {
+        var h = await NewAsync();
+        var only = RunnerName();
+        await h.AddLoopRunnerAsync(only, null);
+        await h.PassOverAsync(h.A, only);
+
+        var roster = await h.Runners(wall: true).ProjectRosterAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+        var drivers = await h.Runners(wall: true).ProjectDriversAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+
+        Assert.Equal([only], roster[h.A].Select(r => r.Name));
+        Assert.Equal(drivers[h.A], roster[h.A][0]);
+    }
+
+    [Fact]
+    public async Task TheRoster_NobodyEligible_HasNoEntry()
+    {
+        var h = await NewAsync();
+        var scoped = await h.PersonAsync(PersonScopeMode.None);
+        await h.AddLoopRunnerAsync(RunnerName(), scoped);
+
+        var roster = await h.Runners(wall: true).ProjectRosterAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+        var drivers = await h.Runners(wall: true).ProjectDriversAsync(h.Scoped(VisibleProjects.Everything), h.Keys, Now, default);
+
+        Assert.Empty(roster);
+        Assert.Empty(drivers);
+    }
+
     [Fact]
     public async Task OwnerScopes_ReadsNoRowAsEverything_NoneAsNothing_AndSomeAsItsRawProjects()
     {
@@ -316,6 +385,13 @@ public class RunnerScopeTests
             db.PersonScopeProjects.AddRange(projects.Select(p => new EfHatchPersonScopeProject { PersonId = id, ProjectId = p }));
             await db.SaveChangesAsync();
             return id;
+        }
+
+        /// <summary>Records that <paramref name="project"/>'s train has passed <paramref name="driver"/> over, as the train does.</summary>
+        public async Task PassOverAsync(int project, string driver)
+        {
+            (await db.Projects.SingleAsync(p => p.Id == project)).TrainStalledDriver = driver;
+            await db.SaveChangesAsync();
         }
 
         /// <summary>A live loop runner holding every checkout, as the dispatch tests' own rows are.</summary>

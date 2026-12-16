@@ -544,15 +544,34 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     /// live candidate has no entry at all, rather than a null one.
     /// </summary>
     public async Task<IReadOnlyDictionary<int, (string Name, DateTimeOffset LastSeenAt)>> ProjectDriversAsync(
+        HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct) =>
+        (await ProjectRosterAsync(db, keys, now, ct)).ToDictionary(kv => kv.Key, kv => kv.Value[0]);
+
+    /// <summary>
+    /// Every live runner <see cref="ProjectDriversAsync"/> would elect from, for
+    /// each project, in election order - the first entry is the driver. The
+    /// project's own pass-over applies as it does in the election (a runner its
+    /// train has passed over is left out while another live one could take the
+    /// head), so this is the eligible roster and not
+    /// <see cref="EligibleNamesAsync"/>'s capable one. Distinct by name, keeping
+    /// the first, because one key with two sessions is two candidates of one
+    /// name. A project with nobody eligible has no entry.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<int, IReadOnlyList<(string Name, DateTimeOffset LastSeenAt)>>> ProjectRosterAsync(
         HatchContext db, IAuthService keys, DateTimeOffset now, CancellationToken ct)
     {
         var (candidates, people, projects, scopes) = await LiveCandidatesAsync(db, keys, now, ct);
 
-        var byProject = new Dictionary<int, (string Name, DateTimeOffset LastSeenAt)>();
+        var byProject = new Dictionary<int, IReadOnlyList<(string Name, DateTimeOffset LastSeenAt)>>();
         foreach (var project in projects)
         {
-            var driver = EligibleCandidates(candidates, people, scopes, project).FirstOrDefault();
-            if (driver.Name is not null) byProject[project.Id] = (driver.Name, driver.LastSeenAt);
+            var roster = EligibleCandidates(candidates, people, scopes, project)
+                .GroupBy(c => c.Name, StringComparer.Ordinal)
+                .Select(g => g.First())
+                .Select(c => (c.Name, c.LastSeenAt))
+                .ToList();
+
+            if (roster.Count > 0) byProject[project.Id] = roster;
         }
 
         return byProject;

@@ -41,6 +41,7 @@ import { facetClass } from '../lib/facet';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { createLedger } from '../lib/refresh';
 import { useProjects } from '../lib/useProjects';
+import { draftAfterAddress, draftIsWritten } from '../lib/typedDraft';
 import { useScope } from '../lib/useScope';
 import type { Dream, Project, WeaveMode } from '../types';
 import { ScopeGate } from '../components/ScopeGate';
@@ -99,11 +100,14 @@ function DreamsBody({ ids, projects, isScoped }: { ids: number[]; projects: Proj
   // - adjusted during render, the way InlineTitle re-syncs its own draft.
   if (filters.q !== lastQ) {
     setLastQ(filters.q);
-    setDraft(filters.q);
+    // The page's own write comes back as the draft trimmed, and the box keeps
+    // what was typed; only another q replaces it.
+    const next = draftAfterAddress(draft, filters.q);
+    if (next !== draft) setDraft(next);
   }
 
   useEffect(() => {
-    if (draft === filters.q) return;
+    if (draftIsWritten(draft, filters.q)) return;
     const timer = setTimeout(() => {
       setParams(writeDreams({ ...filters, q: draft }), { replace: true });
     }, DEBOUNCE_MS);

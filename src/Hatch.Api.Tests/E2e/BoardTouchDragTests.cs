@@ -20,7 +20,12 @@ namespace Hatch.Api.Tests.E2e;
 /// </summary>
 public class BoardTouchDragTests(ITestOutputHelper output)
 {
-    private const int CaseBudgetSeconds = 150;
+    /// <summary>
+    /// The whole case, startup included. A passing case takes about 7 s. The budget plus the harness's 45 s disposal
+    /// must stay under CI's 2 minute silence window (<c>--blame-hang-timeout</c>), or a stuck call ends the run as a
+    /// host kill instead of failing this case (HA-3414).
+    /// </summary>
+    private const int CaseBudgetSeconds = 60;
 
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
@@ -61,7 +66,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             Assert.True(destination.Y < viewport, $"the anchor card's centre ({destination.Y}) is below the {viewport}px screen: the case needs it in view.");
             var scrollBefore = await ScrollAsync(page, "reading the scroll position before the lift");
 
-            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
+            await TouchAsync(page, deadline, cdp, "touchStart", from, "lifting touchStart");
             await Task.Delay(HoldMs);
 
             var preview = page.Locator(".hatch-card-preview");
@@ -73,7 +78,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             await Task.Delay(HoldMs);
             Assert.Equal(await ScrollAsync(page, "reading the scroll position while held still"), scrollBefore);
             Assert.Equal("none", await BoundedAsync(page, "reading the card's user-select", () => card.EvaluateAsync<string>("el => getComputedStyle(el).userSelect")));
-            Assert.Equal("false", await card.GetAttributeAsync("draggable"));
+            Assert.Equal("false", await BoundedAsync(page, "reading the card's draggable attribute", () => card.GetAttributeAsync("draggable")));
             Assert.Equal("", await BoundedAsync(page, "reading the selection", () => page.EvaluateAsync<string>("() => String(getSelection())")));
             Assert.True(await BoundedAsync(page, "reading whether lifting is active", () => page.EvaluateAsync<bool>("() => document.documentElement.classList.contains('hatch-lifting')")));
 
@@ -81,7 +86,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             for (var i = 1; i <= steps; i++)
             {
                 var finger = (X: from.X + (destination.X - from.X) * i / steps, Y: from.Y + (destination.Y - from.Y) * i / steps);
-                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", finger);
+                await TouchAsync(page, deadline, cdp, "touchMove", finger, $"following touchMove {i} of {steps}");
                 await Task.Delay(40);
                 var now = Centre((await BoundedAsync(page, "reading the lifted preview's box while following the finger", () => preview.BoundingBoxAsync()))!);
                 Assert.InRange(Math.Abs(now.X - lifted.X - (finger.X - from.X)), 0, FollowTolerancePx);
@@ -92,18 +97,18 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             // A few more moves in place, so the board names the card under the finger from more than one frame, then a rest.
             for (var i = 0; i < 3; i++)
             {
-                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", destination);
+                await TouchAsync(page, deadline, cdp, "touchMove", destination, $"resting touchMove {i + 1} of 3");
                 await Task.Delay(100);
             }
 
             await Task.Delay(800);
             await harness.ScreenshotAsync(deadline, "2-over-column");
-            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", destination);
+            await TouchAsync(page, deadline, cdp, "touchEnd", destination, "dropping touchEnd");
             await Task.Delay(1500);
             await harness.ScreenshotAsync(deadline, "3-dropped");
 
             Assert.Equal(target.Id, (await BoardAsync(http)).Issues.Single(i => i.Key == source.Key).StatusId);
-            Assert.Equal(0, await preview.CountAsync());
+            Assert.Equal(0, await BoundedAsync(page, "counting the lifted previews after the drop", () => preview.CountAsync()));
             Assert.False(await BoundedAsync(page, "reading whether lifting ended", () => page.EvaluateAsync<bool>("() => document.documentElement.classList.contains('hatch-lifting')")));
             var toast = page.Locator(".hatch-confirmation", new() { HasText = source.Key });
             await deadline.BoundAsync("waiting for the undo toast", () => toast.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
@@ -120,21 +125,21 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             var scrollBefore = await ScrollAsync(page, "reading the scroll position before the hold");
             var height = await BoundedAsync(page, "reading the viewport height", () => page.EvaluateAsync<double>("() => window.innerHeight"));
 
-            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
+            await TouchAsync(page, deadline, cdp, "touchStart", from, "edge touchStart");
             await Task.Delay(HoldMs);
             await deadline.BoundAsync("waiting for the card to lift", () => page.Locator(".hatch-card-preview").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
 
             var edge = (X: from.X, Y: height - 12);
             for (var i = 1; i <= 6; i++)
             {
-                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y + (edge.Y - from.Y) * i / 6));
+                await TouchAsync(page, deadline, cdp, "touchMove", (from.X, from.Y + (edge.Y - from.Y) * i / 6), $"edge touchMove {i} of 6");
                 await Task.Delay(40);
             }
 
             await Task.Delay(1500);
             var scrolled = await ScrollAsync(page, "reading the scroll position after the hold at the edge");
             await harness.ScreenshotAsync(deadline, "4-at-the-edge");
-            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", edge);
+            await TouchAsync(page, deadline, cdp, "touchEnd", edge, "edge touchEnd");
 
             Assert.True(scrolled > scrollBefore, $"the board did not scroll under a card held at the bottom edge ({scrollBefore} -> {scrolled}).");
         });
@@ -152,14 +157,14 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             // touch start in the page, and an awaited call can take a good part of its 300ms on a slow runner.
             // Each call is started in the order written, so the moves reach the page right behind the start.
             // The very first move is already past the 8px tolerance: a move that only reaches it cancels nothing.
-            var swipe = new List<Task> { E2eHarness.TouchAsync(deadline, cdp, "touchStart", from) };
+            var swipe = new List<Task> { TouchAsync(page, deadline, cdp, "touchStart", from, "swipe touchStart") };
             for (var i = 1; i <= 10; i++)
-                swipe.Add(E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 12 * i)));
+                swipe.Add(TouchAsync(page, deadline, cdp, "touchMove", (from.X, from.Y - 12 * i), $"swipe touchMove {i} of 10"));
             await Task.WhenAll(swipe);
 
             await Task.Delay(HoldMs);
-            Assert.Equal(0, await page.Locator(".hatch-card-preview").CountAsync());
-            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", (from.X, from.Y - 120));
+            Assert.Equal(0, await BoundedAsync(page, "counting the lifted previews after the swipe", () => page.Locator(".hatch-card-preview").CountAsync()));
+            await TouchAsync(page, deadline, cdp, "touchEnd", (from.X, from.Y - 120), "swipe touchEnd");
             await Task.Delay(300);
             Assert.DoesNotContain("/issues/", page.Url);
 
@@ -167,9 +172,13 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             from = Centre((await BoundedAsync(page, "reading the held card's box before the tap", () => card.BoundingBoxAsync()))!);
             // Started together, so the touch is short whatever the runner's speed (see the swipe above).
             await Task.WhenAll(
-                E2eHarness.TouchAsync(deadline, cdp, "touchStart", from),
-                E2eHarness.TouchAsync(deadline, cdp, "touchEnd", from));
-            await deadline.BoundAsync("waiting for the issue page", () => page.WaitForURLAsync("**/issues/**"));
+                TouchAsync(page, deadline, cdp, "touchStart", from, "tap touchStart"),
+                TouchAsync(page, deadline, cdp, "touchEnd", from, "tap touchEnd"));
+            await BoundedAsync(page, "waiting for the issue page", async () =>
+            {
+                await page.WaitForURLAsync("**/issues/**", new() { Timeout = StepTimeoutMs });
+                return true;
+            });
             await harness.ScreenshotAsync(deadline, "5-tapped");
         });
     }
@@ -223,6 +232,17 @@ public class BoardTouchDragTests(ITestOutputHelper output)
     private static Task<double> ScrollAsync(IPage page, string phase) =>
         BoundedAsync(page, phase, () => page.EvaluateAsync<double>(
             "() => window.scrollY + [...document.querySelectorAll('*')].reduce((n, el) => n + (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY) ? el.scrollTop : 0), 0)"));
+
+    /// <summary>
+    /// One touch event, sent through <see cref="E2eHarness.TouchAsync"/> but bounded to <see cref="StepTimeoutMs"/> of its
+    /// own, so a send the browser never acknowledges fails the case naming <paramref name="label"/> and the page it was on.
+    /// </summary>
+    private static Task TouchAsync(IPage page, Deadline deadline, ICDPSession cdp, string type, (double X, double Y) at, string label) =>
+        BoundedAsync(page, label, async () =>
+        {
+            await E2eHarness.TouchAsync(deadline, cdp, type, at);
+            return true;
+        });
 
     /// <summary>
     /// Bounds a single read of the page - a box, a style, a scroll position - to <see cref="StepTimeoutMs"/> of its
