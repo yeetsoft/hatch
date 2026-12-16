@@ -213,9 +213,9 @@ describe('the board health strip on a phone', () => {
     expect(row['display']).toBe('flex');
   });
 
-  it('lets each of the five cells shrink and cuts its text rather than wrapping it', () => {
+  it('sizes each of the five cells to its text, lets it shrink below it, and cuts rather than wraps', () => {
     expect(declarationsOf('.hatch-health-cell')['min-width']).toBe('0');
-    expect(declarationsOf('.hatch-health-cell')['flex']).toBe('1 1 0');
+    expect(declarationsOf('.hatch-health-cell')['flex']).toBe('1 1 auto');
     expect(declarationsOf('.hatch-health-cell-second')['white-space']).toBe('nowrap');
   });
 
