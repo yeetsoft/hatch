@@ -4940,6 +4940,144 @@ public sealed class GoToWorkTests
         Assert.Contains(h.Say.Said, l => l.Contains("back within Claude usage", StringComparison.Ordinal));
     }
 
+    // ---- HA-3368: a session that ends on a limit takes no claim before the reset it reported ----
+
+    /// <summary>
+    /// A loop whose first ticket session ends on <c>resets 11:16pm (UTC)</c>, three hours after it
+    /// started, and every later one runs clean. The clock is driven in ten-minute steps to just
+    /// before the reset, so any claim made in the meantime is one the wait let through.
+    /// </summary>
+    private static async Task<(FakeTimeProvider Clock, FakeProbingSessions Fake, Task<int> Run, CancellationTokenSource Cts)>
+        RunUntilJustBeforeTheReportedResetAsync(Harness h, bool probeReadsRoom)
+    {
+        OneTicket(h);
+        h.Wire.Json("POST", "/api/issues/AER-1/comments", Fixtures.Comment());
+
+        var start = DateTimeOffset.Parse("2026-12-14T20:16:00+00:00");
+        var reset = start.AddHours(3);
+        var clock = new FakeTimeProvider(start);
+
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => probeReadsRoom
+                ? [Fixtures.UsageReport([("session", 20, reset.ToString("O"))]), Fixtures.Result(turns: 0)]
+                : null,
+        };
+
+        var calls = 0;
+        fake.Inner.Behaviour = (request, onLine, _) =>
+        {
+            if (IsCheck(request)) return Task.FromResult(new SessionResult(0, Fixtures.Result()));
+
+            onLine?.Invoke(Fixtures.Init());
+            if (++calls == 1)
+            {
+                onLine?.Invoke(Fixtures.Result(
+                    error: true, said: "You've hit your session limit · resets 11:16pm (UTC)"));
+                return Task.FromResult(new SessionResult(1, ""));
+            }
+
+            onLine?.Invoke(Fixtures.Result());
+            return Task.FromResult(new SessionResult(0, ""));
+        };
+
+        var cts = new CancellationTokenSource();
+        var run = new GoToWorkCommand(h.Supervised with { Clock = clock, Sessions = fake })
+            .RunAsync(["--interval", "1", "--restart-after", "0"], cts.Token);
+
+        // The first session has ended and let go of its claim before the clock moves at all.
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (h.Wire.Count("DELETE", "/api/issues/AER-1/claim") < 1)
+        {
+            Assert.True(watch.ElapsedMilliseconds < 10_000, "the first session never ended and released its claim");
+            await Task.Delay(5);
+        }
+
+        for (var i = 0; i < 17; i++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            await Task.Delay(5);
+        }
+
+        Assert.True(clock.GetUtcNow() < reset);
+        return (clock, fake, run, cts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_session_that_ended_on_a_limit_claims_nothing_before_the_reset_it_reported(bool probeReadsRoom)
+    {
+        using var h = new Harness();
+        var (_, fake, run, cts) = await RunUntilJustBeforeTheReportedResetAsync(h, probeReadsRoom);
+        using var _ = cts;
+
+        cts.Cancel();
+        await run;
+
+        Assert.Single(fake.Inner.Spawned);
+        Assert.False(IsCheck(fake.Inner.Spawned[0]));
+        Assert.Single(Claims(h));
+        Assert.Contains(h.Wire.Calls, c => c.Method == "DELETE" && c.Path == "/api/issues/AER-1/claim" &&
+            c.Query.Contains("outcome=usage-limited", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_restart_mid_wait_still_holds_a_reported_wait_against_a_probe_reading_room()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        var start = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = start.AddHours(3), ExhaustedAt = start, ExhaustedReported = true });
+
+        var clock = new FakeTimeProvider(start);
+        var fake = new FakeProbingSessions
+        {
+            Behaviour = () => [Fixtures.UsageReport([("session", 20, start.AddHours(3).ToString("O"))]), Fixtures.Result(turns: 0)],
+        };
+        var runtime = h.Supervised with { Clock = clock, Sessions = fake };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(runtime).RunAsync(["--interval", "1", "--restart-after", "0"], cts.Token);
+
+        for (var i = 0; i < 17; i++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            await Task.Delay(5);
+        }
+
+        cts.Cancel();
+        await running;
+
+        Assert.Empty(fake.Inner.Spawned);
+        Assert.Empty(Claims(h));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task After_the_reported_reset_passes_one_check_runs_and_then_a_claim_is_taken(bool probeReadsRoom)
+    {
+        using var h = new Harness();
+        var (clock, fake, run, cts) = await RunUntilJustBeforeTheReportedResetAsync(h, probeReadsRoom);
+        using var _ = cts;
+
+        await DriveUntilAsync(clock, TimeSpan.FromMinutes(1),
+            () => fake.Inner.Spawned.Count(r => !IsCheck(r)) >= 2, "the claim after the reset");
+
+        cts.Cancel();
+        await run;
+
+        // The limited session, then the one check, then the claim - in that order.
+        var spawned = fake.Inner.Spawned.ToArray();
+        Assert.False(IsCheck(spawned[0]));
+        Assert.True(IsCheck(spawned[1]), "the check runs before the claim");
+        Assert.False(IsCheck(spawned[2]));
+        Assert.Single(spawned, IsCheck);
+        Assert.True(Claims(h).Length >= 2);
+    }
+
     /// <summary>
     /// A loop carrying <paramref name="window"/> against <c>--max-tokens-per-hour 200k</c> and one
     /// ticket, driven a minute at a time through the hour until its one allowed increment has run.

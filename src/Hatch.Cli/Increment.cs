@@ -891,7 +891,7 @@ public sealed class Increment(
                 : null;
 
             var endedAt = _clock.GetUtcNow();
-            if (!claim.LostToOthers && claim.Preempted is null && adapter.RecogniseLimit(said, endedAt) is { } hit)
+            if (!claim.LostToOthers && claim.Preempted is null && adapter.RecogniseLimit(said, endedAt, _clock.LocalTimeZone) is { } hit)
             {
                 if (facts.Usage?.FirstOrDefault(w => w.Window == hit.Window) is { ResetsAt: { } resetsAt } && resetsAt > endedAt)
                 {
@@ -930,7 +930,7 @@ public sealed class Increment(
             // when a usage limit was recognised - that sentence wins - nor
             // when the lease was lost or the ticket was put down.
             if (!claim.LostToOthers && claim.Preempted is null && !report.UsageLimited
-                && adapter.RecogniseModelRefusal(said, endedAt) is { } refused)
+                && adapter.RecogniseModelRefusal(said, endedAt, _clock.LocalTimeZone) is { } refused)
             {
                 var refusedModel = string.IsNullOrWhiteSpace(model) ? refused.Model : model;
                 report.Unservable = true;
