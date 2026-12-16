@@ -130,7 +130,8 @@ public class RunnersController(
         var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
         var site = await siteSettings.GetAsync(ct);
 
-        return await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+        return (await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct))
+            with { Restarts = await runners.RestartsAsync(db, keys, found.Name, now, ct) };
     }
 
     /// <summary>
@@ -638,7 +639,7 @@ public class RunnersController(
 
         return RunnerSessions.Instruct(
             session, config, key.Name, forName, drives, site.RunnerDefaultMaxTokens, site.RunnerDefaultMaxTokensPerHour, localModels, now)
-            with { BoardBuild = await BoardBuildAsync(request, ct) };
+            with { BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, key.Name, now, ct) };
     }
 
     /// <summary>
@@ -800,7 +801,7 @@ public class RunnersController(
                 return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), null,
                     defaultMaxTokens: site.RunnerDefaultMaxTokens, defaultMaxTokensPerHour: site.RunnerDefaultMaxTokensPerHour)
                     with { RefusedModels = refusedModels, Hold = LocalModelFit.Hold(localModels, row.Agent, row.AcceleratorMemoryBytes, refusedModels),
-                        BoardBuild = await BoardBuildAsync(request, ct) };
+                        BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, runner, now, ct) };
             }
         }
 
@@ -827,7 +828,7 @@ public class RunnersController(
         return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), order,
             defaultMaxTokens: site.RunnerDefaultMaxTokens, defaultMaxTokensPerHour: site.RunnerDefaultMaxTokensPerHour)
             with { RefusedModels = refused, Hold = LocalModelFit.Hold(localModels, row.Agent, row.AcceleratorMemoryBytes, refused),
-                BoardBuild = await BoardBuildAsync(request, ct) };
+                BoardBuild = await BoardBuildAsync(request, ct), Restarts = await runners.RestartsAsync(db, keys, runner, now, ct) };
     }
 
     /// <summary>
