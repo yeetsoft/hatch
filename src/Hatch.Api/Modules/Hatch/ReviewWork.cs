@@ -106,9 +106,13 @@ public static class ReviewWork
     /// mark for the driver to act on, not work for a session: the row is folded, waits
     /// on no issue, and no check carries it onward.
     /// </param>
+    /// <param name="Reason">
+    /// Why a folded row waits, as one of <see cref="ReviewReasons"/>, where the judge names one; null otherwise. The
+    /// mark a caller reads instead of the words of <paramref name="Fold"/>.
+    /// </param>
     public readonly record struct Judgement(
         string Kind, string? Fold, string? Work = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-        IReadOnlyList<long>? WaitsOn = null, bool BringCurrent = false);
+        IReadOnlyList<long>? WaitsOn = null, bool BringCurrent = false, string? Reason = null);
 
     /// <summary>
     /// What a caller knows about an issue in review that the branch's own facts do
@@ -215,7 +219,7 @@ public static class ReviewWork
                 $"its branch conflicts with {counted.First(v => v.Verdict == MergeVerdicts.Conflicted).Trunk}");
 
         if (counted.Count == 0)
-            return Fold($"no runner has checked its branch against {bound.FirstOrDefault()?.BaseBranch ?? "the trunk"} yet");
+            return Fold($"no runner has checked its branch against {bound.FirstOrDefault()?.BaseBranch ?? "the trunk"} yet", ReviewReasons.Unchecked);
 
         if (counted.Any(v => v.Verdict == MergeVerdicts.Ambiguous))
             return Fold("more than one branch on origin is named for it - delete the ones that are not its branch");
@@ -250,13 +254,13 @@ public static class ReviewWork
         }
 
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Pending) is { } running)
-            return Fold($"its build on {Short(running.Sha)} is still running");
+            return Fold($"its build on {Short(running.Sha)} is still running", ReviewReasons.BuildRunning);
 
         if (builtAt.Except(about).FirstOrDefault() is { } stale)
         {
             // The sha the merge check read is the one nobody has read a build on.
             var read = clean.First(m => m.Canonical == stale.Canonical).BranchSha;
-            return Fold($"no runner has read its build on {Short(read)} yet");
+            return Fold($"no runner has read its build on {Short(read)} yet", ReviewReasons.BuildUnread);
         }
 
         var deadEnd = IsDeadEnd(preApproval, carry);
@@ -395,10 +399,30 @@ public static class ReviewWork
     /// person has to approve it where its issue is below pre-approved.
     /// </summary>
     private static Judgement Idle(string state, int preApproval) =>
-        new(WorkKinds.Conflicts, state + WaitsOnApprover(preApproval), WaitsOnApprover: preApproval < PreApprovalLevels.PreApproved);
+        new(WorkKinds.Conflicts, state + WaitsOnApprover(preApproval), WaitsOnApprover: preApproval < PreApprovalLevels.PreApproved,
+            Reason: ReviewReasons.Clean);
 
     /// <summary>A folded row, which keeps the conflicts kind it has always had.</summary>
-    private static Judgement Fold(string why) => new(WorkKinds.Conflicts, why);
+    private static Judgement Fold(string why, string? reason = null) => new(WorkKinds.Conflicts, why, Reason: reason);
 
     private static string Short(string? sha) => sha is null ? "" : sha.Length > 7 ? sha[..7] : sha;
+}
+
+/// <summary>
+/// Why <see cref="ReviewWork.Judge"/> folded a row, where the reason is one a reader acts on. The values are
+/// the marks <see cref="ReviewWork.Judgement.Reason"/> carries, so nothing reads the sentence.
+/// </summary>
+public static class ReviewReasons
+{
+    /// <summary>No runner has checked the branch against the trunk yet.</summary>
+    public const string Unchecked = "unchecked";
+
+    /// <summary>The branch's build was read on a commit other than the one its merge check read.</summary>
+    public const string BuildUnread = "build-unread";
+
+    /// <summary>The branch's build is still running.</summary>
+    public const string BuildRunning = "build-running";
+
+    /// <summary>The branch merges cleanly and nothing is left for an agent to do.</summary>
+    public const string Clean = "clean";
 }
