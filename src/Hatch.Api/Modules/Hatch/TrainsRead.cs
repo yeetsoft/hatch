@@ -380,7 +380,7 @@ internal static class TrainsRead
     private static string TimeOf(DateTimeOffset at) => $"{at.UtcDateTime:HH:mm} UTC";
 
     /// <summary>A window in the unit a person says it in: whole minutes where it is one, seconds otherwise.</summary>
-    private static string Minutes(int seconds) => seconds % 60 == 0
+    internal static string Minutes(int seconds) => seconds % 60 == 0
         ? seconds == 60 ? "1 minute" : $"{seconds / 60} minutes"
         : $"{seconds} seconds";
 

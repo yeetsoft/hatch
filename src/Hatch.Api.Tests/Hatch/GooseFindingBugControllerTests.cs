@@ -286,6 +286,7 @@ public class GooseFindingBugControllerTests
 
     [Theory]
     [InlineData("train-ready", "AER", "AER-12", "Merge train standing behind AER-12")]
+    [InlineData("train-no-driver", "AER", "AER-12", "Nobody can drive AER's merge train")]
     [InlineData("ready-unclaimed", "AER", "AER", "Ready work unclaimed in AER")]
     [InlineData("ready-no-runner", "AER", "AER", "No runner can take ready work in AER")]
     [InlineData("wip-holding", "slice:story,bug", "idle:9", "Idle runners while the WIP section holds work")]

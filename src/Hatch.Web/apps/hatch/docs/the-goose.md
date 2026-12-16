@@ -93,7 +93,7 @@ All twelve are server settings, set in the environment like any other
 |---|---|---|
 | `Hatch__GooseIntervalSeconds` | `60` | Seconds between sweeps. Zero or less falls back to `60`. |
 | `Hatch__GooseKeepDays` | `7` | Days a run is kept after its last sweep. `0` keeps everything. Less than that falls back to `7`. |
-| `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the `train-ready` check below opens a finding. `0` turns the check off; less than that falls back to `30`. |
+| `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the `train-ready` check below opens a finding. `0` turns the check off, and the `train-no-driver` check below with it; less than that falls back to `30`. |
 | `Hatch__GooseUnclaimedMinutes` | `10` | How long a project may have ready work and a live, idle runner able to take some of it before the `ready-unclaimed` check below opens a finding. `0` turns the check off; a negative value falls back to `10`. |
 | `Hatch__GooseNoRunnerMinutes` | `15` | How long a project may have ready work that no live runner can take before the `ready-no-runner` check below opens a finding. `0` turns the check off; a negative value falls back to `15`. |
 | `Hatch__GooseWipIdleRunners` | `3` | How many live runners must hold no claim, for `Hatch__GooseWipIdleMinutes`, while the WIP section folds ready work, before the `wip-holding` check below opens a finding. `0` turns the check off; a negative value falls back to `3`. |
@@ -146,7 +146,34 @@ head, for example *"AER's merge train is standing: AER-12 is ready to merge
 and has not"*; the evidence beside it names the head, the driver (or that none
 is eligible), when the driver last acted in the project's merges column, how
 many pull requests wait behind the head, and how many times a driver has
-already been passed over on it.
+already been passed over on it. It needs no driver, so it also opens on a head
+nobody could drive; `train-no-driver`, below, is the one that says why.
+
+### `train-no-driver`
+
+Tells a person, on the first sweep that sees it, that a project's merge train
+has work ready and no runner able to drive it, and why each runner cannot. It
+opens when the project's head is ready to merge, or needs its branch brought
+current, and the board's choice of driver finds no runner that passes every
+test. It has no bound: unlike `train-ready`, which counts from the head
+becoming ready whether or not anybody could drive it, this one does not wait.
+It closes on the sweep where a runner passes, the head changes, or the project
+has no head. A head filed as the bug for another finding is left out, as
+`train-ready` leaves it out.
+
+The sentence names the project and the head, for example *"Nobody can drive
+AER's merge train, and AER-12 is ready to merge."* The evidence names the head
+and how it was judged, then one line for each live runner - one heard from
+within `Hatch__RunnerGoneAfterSeconds` - giving its name and the first test it
+fails, in the words the [merge train's page](review-pull-requests-and-the-merge-train)
+uses: *"Cannot drive. It holds no checkout of AER's repository."* Where no
+runner is live at all, one line says so instead.
+
+It reads the choice of driver and writes nothing to it. It never picks a
+driver, sets a runner aside or restarts a train; those are a person's own
+presses. It has no setting of its own: `Hatch__GooseTrainReadyMinutes=0` turns
+it off along with `train-ready`, since an operator who turned train findings
+off meant both.
 
 ### `ready-unclaimed` and `ready-no-runner`
 
@@ -355,7 +382,7 @@ An open finding is listed first under **Findings** in the Human group of the
 [attention panel](watching-the-loop#what-is-waiting-on-you), longest-standing
 first. Each row is the sentence and how long the condition has been true. It
 links to the issue the finding is about when its subject is an issue in the
-finding's own project - for `train-ready`, the head, and for `standing-still`,
+finding's own project - for `train-ready` and `train-no-driver`, the head, and for `standing-still`,
 the ticket - and to the project's board otherwise. The bug filed from it, if any, is a link of its own, and so is **Goose**,
 which opens [the page](#the-page) where the finding is read in full. Every open
 finding is counted by the bar's control, which lights for it.

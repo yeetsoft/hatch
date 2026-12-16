@@ -78,7 +78,9 @@ its forge as failing, so another runner takes over driving. The runner does not
 touch a ticket outside the review column, one in a project that lands on the
 trunk, or one whose repository it holds no single checkout of. With no runner to
 drive the project, the text waits, nobody is asked anything, and the queue says
-that no live runner is eligible to drive it. Once the pull request is open it is
+that no live runner is eligible to drive it. Where the merge train has work ready and no
+runner can drive it, the goose opens a `train-no-driver` finding on its next sweep, naming each
+live runner and why it cannot drive (see [the goose](the-goose#train-no-driver)). Once the pull request is open it is
 an ordinary one in review: a pre-approved ticket is merged by the loop as any
 other.
 
