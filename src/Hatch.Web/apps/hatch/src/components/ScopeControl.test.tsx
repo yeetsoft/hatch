@@ -79,7 +79,7 @@ describe('ScopeControl', () => {
   });
 
   it('keeps an icon project out of the scoped chip but in its panel row', () => {
-    const html = render([{ key: 'HA', name: 'Hatch', icon: 'rocket' }, ...three.slice(1)] as Project[], ['HA']);
+    const html = render([{ key: 'HA', name: 'Hatch', icon: 'rocket', priority: 'normal' }, ...three.slice(1)] as Project[], ['HA']);
     const chip = trigger(html).match(/<span class="hatch-scope-control__chip"[^>]*>[\s\S]*?<\/span>/)?.[0] ?? '';
     expect(chip).toContain('>HA</span>');
     expect(chip).not.toContain('<svg');
@@ -145,7 +145,7 @@ describe('ScopeControl', () => {
     expect(html).not.toContain('>None<');
   });
 
-  it('gives an owner an expedite arrow and a pause button, between the name and Only', () => {
+  it('gives an owner an up arrow, a down arrow and a pause button, in that order, between the name and Only', () => {
     const owner = [{ key: 'HA', name: 'Hatch', priority: 'normal', canAdminister: true }, ...three.slice(1)] as Project[];
     const row = rows(render(owner, []))[0];
     const label = row.match(/<label[\s\S]*?<\/label>/)![0];
@@ -155,18 +155,27 @@ describe('ScopeControl', () => {
     expect(afterLabel.indexOf('hatch-scope-control__level--pause')).toBeGreaterThan(-1);
     expect(afterLabel.indexOf('hatch-scope-control__level--expedite')).toBeLessThan(onlyIndex);
     expect(afterLabel.indexOf('hatch-scope-control__level--pause')).toBeLessThan(onlyIndex);
+    const up = afterLabel.indexOf('hatch-scope-control__level--expedite');
+    const down = afterLabel.indexOf('hatch-scope-control__level--deprioritize');
+    const pause = afterLabel.indexOf('hatch-scope-control__level--pause');
+    expect(up).toBeLessThan(down);
+    expect(down).toBeLessThan(pause);
+    expect(down).toBeLessThan(onlyIndex);
   });
 
-  it.each(['normal', 'expedited', 'paused'] as const)(
-    'shows the right pair of glyph states for an owner at %s',
+  it.each(['normal', 'expedited', 'low', 'paused'] as const)(
+    'shows the right glyph states for an owner at %s',
     (priority) => {
       const owner = [{ key: 'HA', name: 'Hatch', priority, canAdminister: true }, ...three.slice(1)] as Project[];
       const row = rows(render(owner, []))[0];
       const arrow = row.match(/<button[^>]*hatch-scope-control__level--expedite[^>]*>[\s\S]*?<\/button>/)![0];
       const pause = row.match(/<button[^>]*hatch-scope-control__level--pause[^>]*>[\s\S]*?<\/button>/)![0];
+      const down = row.match(/<button[^>]*hatch-scope-control__level--deprioritize[^>]*>[\s\S]*?<\/button>/)![0];
 
       expect(arrow).toContain(priority === 'expedited' ? 'aria-pressed="true"' : 'aria-pressed="false"');
       expect(pause).toContain(priority === 'paused' ? 'aria-pressed="true"' : 'aria-pressed="false"');
+      expect(down).toContain(priority === 'low' ? 'aria-pressed="true"' : 'aria-pressed="false"');
+      expect(down).toContain(priority === 'low' ? 'Stop deprioritizing HA — Hatch' : 'Deprioritize HA — Hatch');
       expect(arrow).toContain(priority === 'expedited' ? 'Stop expediting HA — Hatch' : 'Expedite HA — Hatch');
       expect(pause).toContain(priority === 'paused' ? 'Resume HA — Hatch' : 'Pause HA — Hatch');
     },
@@ -177,6 +186,7 @@ describe('ScopeControl', () => {
       { key: 'HA', name: 'Hatch', priority: 'normal', canAdminister: false },
       { key: 'AER', name: 'Aerie', priority: 'expedited', canAdminister: false },
       { key: 'GL', name: 'glasshole', priority: 'paused', canAdminister: false },
+      { key: 'OTH', name: 'Other', priority: 'low', canAdminister: false },
     ] as Project[];
     const rs = rows(render(viewer, []));
 
@@ -187,9 +197,13 @@ describe('ScopeControl', () => {
     expect(rs[1]).toContain('aria-label="Expedited"');
     expect(rs[2]).toContain('title="Paused"');
     expect(rs[2]).toContain('aria-label="Paused"');
+    expect(rs[3]).toContain('title="Low priority"');
+    expect(rs[3]).toContain('aria-label="Low priority"');
+    expect(rs[3]).not.toContain('<rect');
+    expect(rs[3]).toContain('<polygon');
   });
 
-  describe('the cluster of expedited and paused projects', () => {
+  describe('the cluster of expedited, low and paused projects', () => {
     const level = (priority: string, canAdminister: boolean) =>
       [
         { key: 'HA', name: 'Hatch', priority: priority === 'mixed' ? 'expedited' : priority, canAdminister, color: '#112233' },
@@ -212,6 +226,43 @@ describe('ScopeControl', () => {
       expect(html).toContain('hatch-scope-cluster__group--expedited');
       expect(html).not.toContain('hatch-scope-cluster__group--paused');
       expect([...html.matchAll(/hatch-scope-cluster__pill"/g)]).toHaveLength(1);
+    });
+
+    it('draws the low run between the expedited and the paused, titled with its keys', () => {
+      const projects = [
+        { key: 'A', name: 'Alpha', priority: 'paused' },
+        { key: 'B', name: 'Beta', priority: 'low' },
+        { key: 'C', name: 'Gamma', priority: 'expedited' },
+        { key: 'D', name: 'Delta', priority: 'low' },
+      ] as Project[];
+      const html = cluster(render(projects, []));
+      expect(html).toContain('title="Low priority projects: B, D"');
+      expect(html).toContain('hatch-scope-cluster__group--low');
+      expect(html.indexOf('Expedited projects')).toBeLessThan(html.indexOf('Low priority projects'));
+      expect(html.indexOf('Low priority projects')).toBeLessThan(html.indexOf('Paused projects'));
+    });
+
+    it('gives an owner an x on a low pill, and draws nothing new with no low project', () => {
+      const html = cluster(render([{ ...three[0], priority: 'low', canAdminister: true }, ...three.slice(1)] as Project[], []));
+      expect(html).toContain('aria-label="Set HA back to normal"');
+      expect(render(level('mixed', true), [])).not.toContain('group--low');
+      expect(trigger(render(level('mixed', true), []))).not.toContain('trigger-glyph--low');
+    });
+
+    it('rides the down arrow in the trigger between the up arrow and pause, only when a project is low', () => {
+      const projects = [
+        { key: 'A', name: 'Alpha', priority: 'expedited' },
+        { key: 'B', name: 'Beta', priority: 'low' },
+        { key: 'C', name: 'Gamma', priority: 'paused' },
+      ] as Project[];
+      const ahead = trigger(render(projects, []));
+      const up = ahead.indexOf('trigger-glyph--expedite');
+      const down = ahead.indexOf('trigger-glyph--low');
+      const pause = ahead.indexOf('trigger-glyph--pause');
+      expect(up).toBeGreaterThan(-1);
+      expect(down).toBeGreaterThan(up);
+      expect(pause).toBeGreaterThan(down);
+      expect(trigger(render([{ ...three[0], priority: 'low' }, ...three.slice(1)] as Project[], []))).toContain('trigger-glyph--low');
     });
 
     it('draws a run for each level, in the list order, titled with its keys', () => {
@@ -328,6 +379,14 @@ describe('ScopeControl, compact (the phone)', () => {
       expect(pause).toBeGreaterThan(expedite);
       expect(caret).toBeGreaterThan(pause);
     }
+  });
+
+  it('keeps the down arrow inside the trigger when a project is low, and draws no cluster', () => {
+    const projects = [{ key: 'HA', name: 'Hatch', priority: 'low', canAdminister: true }, ...three.slice(1)] as Project[];
+    const html = render(projects, [], true);
+    expect(trigger(html)).toContain('hatch-scope-control__trigger-glyph--low');
+    expect(html).not.toContain('hatch-scope-cluster');
+    expect(html).toContain('aria-label="Stop deprioritizing HA — Hatch"');
   });
 
   it('draws no cluster of pills, and an owner can still set a project back to normal from its row', () => {
