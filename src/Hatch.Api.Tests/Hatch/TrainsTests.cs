@@ -397,10 +397,10 @@ public class TrainsTests
     [Fact]
     public void WhyOf_NamesTheFirstOfPriorityFixAndRankThatPutsAnotherRowAhead()
     {
-        var first = TrainsWhy.WhyOf(1, PriorityLevels.Normal, null, false, null);
-        var byPriority = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Expedited, false));
-        var byFix = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Normal, true));
-        var byRank = TrainsWhy.WhyOf(2, PriorityLevels.Normal, "AER-1", false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Normal, false));
+        var first = TrainsWhy.WhyOf(1, PriorityLevels.Normal, null, false, null, null, 1, "Approved", "main", TrainBuilds.Passes);
+        var byPriority = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Expedited, false), null, 1, "Approved", "main", TrainBuilds.Passes);
+        var byFix = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Normal, true), null, 1, "Approved", "main", TrainBuilds.Passes);
+        var byRank = TrainsWhy.WhyOf(2, PriorityLevels.Normal, "AER-1", false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Normal, false), null, 1, "Approved", "main", TrainBuilds.Passes);
 
         Assert.Equal("Nothing is ahead of it.", first.Sentence);
         Assert.Equal("AER-12 is ahead of it because AER-12 is expedited. Nothing else is.", byPriority.Sentence);
@@ -412,9 +412,92 @@ public class TrainsTests
     [Fact]
     public void WhyOf_WherePriorityAndTheFixBothDiffer_DoesNotSayNothingElseIs()
     {
-        var why = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Expedited, true));
+        var why = TrainsWhy.WhyOf(2, PriorityLevels.Normal, null, false, new TrainsWhy.Ahead("AER-12", PriorityLevels.Expedited, true), null, 1, "Approved", "main", TrainBuilds.Passes);
 
         Assert.Equal("AER-12 is ahead of it because AER-12 is expedited.", why.Sentence);
+    }
+
+    private static IReadOnlyList<TrainWhyFactDto> Facts(
+        int level = PriorityLevels.Normal, string? from = null, bool fixes = false,
+        TrainsWhy.Ahead? ahead = null, TrainsWhy.Behind? behind = null, int rank = 1, string column = "Approved",
+        string build = TrainBuilds.Passes) =>
+        TrainsWhy.WhyOf(rank, level, from, fixes, ahead, behind, rank, column, "main", build).Facts!;
+
+    [Fact]
+    public void WhyOf_Facts_AreThreeInTheBoardsOrder()
+    {
+        var facts = Facts();
+
+        Assert.Equal(["Priority", "Fixes a failing trunk", "Rank in Approved"], facts.Select(f => f.Name));
+        Assert.Equal("normal, its own", facts[0].Says);
+        Assert.Equal("nothing is ahead", facts[0].Effect);
+        Assert.Equal("1st of the normal tickets", facts[2].Says);
+    }
+
+    [Fact]
+    public void WhyOf_PriorityEffect_NamesTheHigherLevelAheadOrNothing()
+    {
+        Assert.Equal("after expedited", Facts(ahead: new("AER-12", PriorityLevels.Expedited, false))[0].Effect);
+        Assert.Equal("no effect", Facts(ahead: new("AER-12", PriorityLevels.Normal, false))[0].Effect);
+        Assert.Equal("normal, from AER-1", Facts(from: "AER-1")[0].Says);
+    }
+
+    [Fact]
+    public void WhyOf_FixEffect_IsAfterTheFixAheadOfTheRestOrNone()
+    {
+        Assert.Equal("after the fix", Facts(ahead: new("AER-12", PriorityLevels.Normal, true))[1].Effect);
+        Assert.Equal("ahead of the rest of its priority", Facts(fixes: true, ahead: new("AER-12", PriorityLevels.Normal, false))[1].Effect);
+        Assert.Equal("no effect", Facts(ahead: new("AER-12", PriorityLevels.Normal, false))[1].Effect);
+        Assert.Equal("no effect", Facts(ahead: new("AER-12", PriorityLevels.Expedited, true))[1].Effect);
+        Assert.Equal("yes, it is named as the fix", Facts(fixes: true)[1].Says);
+    }
+
+    [Fact]
+    public void WhyOf_RankEffect_IsAfterTheRowAheadBeforeTheRowBehindOrNone()
+    {
+        Assert.Equal("after AER-12", Facts(rank: 2, ahead: new("AER-12", PriorityLevels.Normal, false))[2].Effect);
+        Assert.Equal("ahead of AER-21", Facts(behind: new("AER-21", PriorityLevels.Normal, false))[2].Effect);
+        Assert.Equal("no effect", Facts(behind: new("AER-21", PriorityLevels.Low, false))[2].Effect);
+        Assert.Equal("no effect", Facts(rank: 2, ahead: new("AER-12", PriorityLevels.Expedited, false))[2].Effect);
+    }
+
+    [Theory]
+    [InlineData(TrainBuilds.Passes, "no, and main is passing")]
+    [InlineData(TrainBuilds.Fails, "no, and main is failing")]
+    [InlineData(TrainBuilds.Runs, "no, and main is running")]
+    [InlineData(TrainBuilds.Unknown, "no, and main is not known")]
+    public void WhyOf_FixSays_UsesTheTrunksBuildWord(string build, string says) =>
+        Assert.Equal(says, Facts(build: build)[1].Says);
+
+    [Fact]
+    public void WhyOf_RankName_FollowsTheColumn()
+    {
+        Assert.Equal("Rank in review", Facts(column: "review")[2].Name);
+        Assert.Equal("Rank in Approved", Facts(column: "Approved")[2].Name);
+    }
+
+    [Theory]
+    [InlineData(1, "1st")]
+    [InlineData(2, "2nd")]
+    [InlineData(3, "3rd")]
+    [InlineData(4, "4th")]
+    [InlineData(11, "11th")]
+    [InlineData(12, "12th")]
+    [InlineData(13, "13th")]
+    [InlineData(21, "21st")]
+    [InlineData(22, "22nd")]
+    public void Ordinal_FollowsEnglish(int n, string word) => Assert.Equal(word, TrainsWhy.Ordinal(n));
+
+    [Fact]
+    public void TrunkWordsOf_TakesTheWorstBuildAcrossTheTrunks()
+    {
+        static TrainTrunkDto Trunk(string build) => new("repo", "main", build, null, [], null, null);
+
+        Assert.Equal(TrainBuilds.Fails, TrainsRead.TrunkWordsOf([Trunk(TrainBuilds.Passes), Trunk(TrainBuilds.Fails), Trunk(TrainBuilds.Runs)]).Build);
+        Assert.Equal(TrainBuilds.Runs, TrainsRead.TrunkWordsOf([Trunk(TrainBuilds.Passes), Trunk(TrainBuilds.Runs)]).Build);
+        Assert.Equal(TrainBuilds.Unknown, TrainsRead.TrunkWordsOf([Trunk(TrainBuilds.Passes), Trunk(TrainBuilds.Unknown)]).Build);
+        Assert.Equal(TrainBuilds.Passes, TrainsRead.TrunkWordsOf([Trunk(TrainBuilds.Passes)]).Build);
+        Assert.Equal(("its trunk", TrainBuilds.Unknown), TrainsRead.TrunkWordsOf([]));
     }
 
     private static string Steps(IReadOnlyList<TrainStepDto> steps) => string.Join(" | ", steps.Select(s => $"{s.Actor.Kind}:{s.Words}"));
@@ -1975,6 +2058,13 @@ public class TrainsTests
         Assert.Empty(second.Events!);
 
         Assert.Equal(1, review.Why!.Position);
+        Assert.Equal(3, first.Why.Facts!.Count);
+        Assert.Equal(3, second.Why.Facts!.Count);
+        Assert.Equal(3, review.Why.Facts!.Count);
+        Assert.Equal("Rank in Approved", first.Why.Facts[2].Name);
+        Assert.Equal("Rank in review", review.Why.Facts[2].Name);
+        Assert.Equal("no, and main is not known", first.Why.Facts[1].Says);
+        Assert.Equal("no effect", first.Why.Facts[1].Effect);
         Assert.NotEmpty(review.Questions!);
         Assert.NotEmpty(review.Steps!);
         Assert.NotNull(review.Events);
