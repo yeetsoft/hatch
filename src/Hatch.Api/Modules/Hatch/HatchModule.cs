@@ -153,6 +153,7 @@ public static class HatchModule
         // Scoped, the same reason as Dispatch and Preemption above it: it
         // holds a scoped HatchContext.
         services.AddScoped<IProjectAccess, ProjectAccess>();
+        services.AddScoped<DriverPress>();
         services.AddScoped<ICallerScope, CallerScope>();
         services.AddScoped<QuestionAnswers>();
         services.AddScoped<QuestionPresses>();

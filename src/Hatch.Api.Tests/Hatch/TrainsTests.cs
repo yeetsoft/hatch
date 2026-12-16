@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -304,7 +305,10 @@ public class TrainsTests
     [Fact]
     public void TheWireWords_AreKebabCase_AndEachListHoldsEveryConstant()
     {
-        foreach (var all in new[] { TrainLamps.All, TrainStates.All, TrainMovers.All, TrainTags.All, TrainBuilds.All, TrainBoardings.All })
+        foreach (var all in new[]
+                 {
+                     TrainLamps.All, TrainStates.All, TrainMovers.All, TrainTags.All, TrainBuilds.All, TrainBoardings.All, TrainChecks.All,
+                 })
             Assert.All(all, word => Assert.Matches("^[a-z]+(-[a-z]+)*$", word));
 
         Assert.Equal(4, TrainLamps.All.Count);
@@ -313,6 +317,146 @@ public class TrainsTests
         Assert.Equal(7, TrainMovers.All.Count);
         Assert.Equal(3, TrainTags.All.Count);
         Assert.Equal(4, TrainBuilds.All.Count);
+        Assert.Equal(3, TrainChecks.All.Count);
+    }
+
+    // ---- The election, in words ----
+
+    private static ElectedRunner Elected(
+        string name, string? failedTest = null, string? cause = null, int? bound = null, bool drives = false) =>
+        new(name, null, null, [], failedTest, cause, bound, drives);
+
+    [Fact]
+    public void WordsOf_NotHeard_NamesTheConfiguredBound()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Heard, cause: DriverWalk.NotHeard);
+
+        Assert.Equal("Cannot drive. Not heard from in 90 seconds.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_NotHeard_AWholeMinuteBound_SaysMinutes()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Heard, cause: DriverWalk.NotHeard);
+
+        Assert.Equal("Cannot drive. Not heard from in 2 minutes.", TrainsRead.WordsOf(runner, "AAA", null, 0, 120, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_NeverHeard()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Heard, cause: DriverWalk.NeverHeard);
+
+        Assert.Equal("Cannot drive. It has never been heard from.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_NotLoop()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Loop, cause: DriverWalk.NotLoop);
+
+        Assert.Equal("Cannot drive. It does not run as a loop.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_Retired()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Loop, cause: DriverWalk.Retired);
+
+        Assert.Equal("Cannot drive. It is retired.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_AgentDown()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Agent, cause: DriverWalk.AgentDown);
+
+        Assert.Equal("Cannot drive. Its agent is down.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_ForgeFails()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Forge, cause: DriverWalk.ForgeFails);
+
+        Assert.Equal("Cannot drive. Its forge sign-in fails.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_NoCheckout_OneRepository_IsSingular()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Checkout, cause: DriverWalk.NoCheckout, bound: 1);
+
+        Assert.Equal("Cannot drive. It holds no checkout of AAA's repository.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_NoCheckout_SeveralRepositories_IsPlural()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Checkout, cause: DriverWalk.NoCheckout, bound: 2);
+
+        Assert.Equal("Cannot drive. It holds no checkout of AAA's repositories.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_Sees()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Merge, cause: DriverWalk.Sees);
+
+        Assert.Equal("Cannot drive. Its key's owner cannot see AAA.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_Owns()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.Merge, cause: DriverWalk.Owns);
+
+        Assert.Equal(
+            "Cannot drive. Its key belongs to nobody who owns or approves AAA.", TrainsRead.WordsOf(runner, "AAA", null, 0, 90, null, null));
+    }
+
+    [Fact]
+    public void WordsOf_TrainStalled_NamesWhoDrivesInsteadAndWhen()
+    {
+        var runner = Elected("r", failedTest: DriverWalk.PassedOver, cause: DriverWalk.TrainStalled);
+        var at = new DateTimeOffset(2026, 9, 2, 12, 11, 0, TimeSpan.Zero);
+
+        Assert.Equal("Passed over at 12:11 UTC. Britta drives instead.", TrainsRead.WordsOf(runner, "AAA", "r", 2, 90, at, "Britta"));
+    }
+
+    [Fact]
+    public void WordsOf_Drives_Alone_SaysTheOnlyRunner()
+    {
+        var runner = Elected("r", drives: true);
+
+        Assert.Equal("Drives. It is the only runner that can drive AAA.", TrainsRead.WordsOf(runner, "AAA", null, 1, 90, null, "r"));
+    }
+
+    [Fact]
+    public void WordsOf_Drives_WithOthers_NamesHowManyCanDrive()
+    {
+        var runner = Elected("r", drives: true);
+
+        Assert.Equal("Drives. It has run longest of the 3 that can drive.", TrainsRead.WordsOf(runner, "AAA", null, 3, 90, null, "r"));
+    }
+
+    [Fact]
+    public void WordsOf_Drives_HandedBackFromAPassOver_NamesWhen()
+    {
+        var runner = Elected("r", drives: true);
+        var at = new DateTimeOffset(2026, 9, 2, 12, 11, 0, TimeSpan.Zero);
+
+        Assert.Equal(
+            "Passed over at 12:11 UTC. Nobody else can drive, so the board handed the train back.",
+            TrainsRead.WordsOf(runner, "AAA", "r", 1, 90, at, "r"));
+    }
+
+    [Fact]
+    public void WordsOf_PassesAllSeven_NotFirst_SaysWhoHasRunLonger()
+    {
+        var runner = Elected("r");
+
+        Assert.Equal("Can drive. Britta has run longer.", TrainsRead.WordsOf(runner, "AAA", null, 2, 90, null, "Britta"));
     }
 
     // ---- The route ----
@@ -337,7 +481,10 @@ public class TrainsTests
         public required int InProgressId { get; init; }
         public Dictionary<string, int> Projects { get; } = [];
 
-        private readonly StubActorDirectory actors = new();
+        public StubActorDirectory Actors { get; } = new();
+        public StubCallerIdentity Caller { get; } = new();
+        public IOptions<AuthOptions> Auth { get; set; } = Microsoft.Extensions.Options.Options.Create(new AuthOptions { Enabled = true });
+
         private readonly StubHatchRevision revision = new();
 
         public IAuthService Keys { get; } = new AuthService(
@@ -354,7 +501,9 @@ public class TrainsTests
         {
             var db = Open(visible);
             var runners = Runners();
-            return new TrainsController(db, actors, TestClaims.With(), Time, runners, Keys, new RunnerSessions(runners), shared ? Share : null);
+            return new TrainsController(
+                db, Actors, TestClaims.With(), Time, runners, Keys, new RunnerSessions(runners), Caller, Auth,
+                new DriverPress(db, Actors, Caller, Auth), shared ? Share : null);
         }
 
         public WorkController Work(VisibleProjects? visible = null)
@@ -362,7 +511,7 @@ public class TrainsTests
             var db = Open(visible);
             var runners = Runners();
             return new WorkController(
-                db, actors, TestClaims.With(), Time, Microsoft.Extensions.Options.Options.Create(new HatchOptions()), new RankService(db),
+                db, Actors, TestClaims.With(), Time, Microsoft.Extensions.Options.Options.Create(new HatchOptions()), new RankService(db),
                 new WorkControllerTests.StubCallerIdentity
                 {
                     Key = new EfApiKey { Name = "hatch-loop", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now },
@@ -472,14 +621,14 @@ public class TrainsTests
             await Task.CompletedTask;
         });
 
-        public async Task LoopRunnerAsync(string name, DateTimeOffset? lastSeen = null)
+        public async Task LoopRunnerAsync(string name, DateTimeOffset? lastSeen = null, Guid? forPersonId = null)
         {
             await WriteAsync(async db =>
             {
                 db.LegacyRunners.Add(new EfHatchRunner
                 {
                     Name = name, Kind = EfHatchRunner.LoopKind, FirstSeenAt = Now.AddDays(-1), LastSeenAt = lastSeen ?? Now,
-                    State = EfHatchRunner.Running, Standing = true,
+                    State = EfHatchRunner.Running, Standing = true, ForPersonId = forPersonId,
                 });
                 await Task.CompletedTask;
             });
@@ -839,12 +988,15 @@ public class TrainsTests
         rig.Time.Advance(TimeSpan.FromSeconds(2));
         var second = await rig.ReadAsync(shared: true);
 
-        Assert.Same(first, second);
+        // The controller wraps every answer afresh with the caller's own Press, so it is never the exact same
+        // object twice; Bounds is untouched by that wrapping, and stands in for whether the shared build beneath
+        // it ran once or twice.
+        Assert.Same(first.Bounds, second.Bounds);
 
         await rig.ProjectAsync("BBB");
         var third = await rig.ReadAsync(shared: true);
 
-        Assert.NotSame(first, third);
+        Assert.NotSame(first.Bounds, third.Bounds);
         Assert.Equal(["AAA", "BBB"], third.Trains.Select(t => t.Project));
     }
 
@@ -862,7 +1014,7 @@ public class TrainsTests
         rig.Time.Advance(TimeSpan.FromSeconds(11));
         var second = await rig.ReadAsync(shared: true);
 
-        Assert.NotSame(first, second);
+        Assert.NotSame(first.Bounds, second.Bounds);
         Assert.Null(Assert.Single(second.Trains).Driver.Name);
     }
 
@@ -878,6 +1030,69 @@ public class TrainsTests
 
         Assert.Equal(2, everyone.Trains.Count);
         Assert.Single(some.Trains);
+    }
+
+    // ---- The election ----
+
+    [Fact]
+    public async Task TheTestsList_IsDriverWalksOwnOrder()
+    {
+        var rig = await NewAsync();
+        await rig.ProjectAsync("AAA");
+
+        var tests = (await rig.ReadAsync()).Tests;
+
+        Assert.Equal(DriverWalk.Describe.Select(d => d.Id), tests.Select(t => t.Id));
+        Assert.Equal(DriverWalk.Describe.Select(d => d.Name), tests.Select(t => t.Name));
+    }
+
+    [Fact]
+    public async Task ARunnerThatNeverBeat_IsListed_FailingHeard()
+    {
+        var rig = await NewAsync();
+        await rig.ProjectAsync("AAA");
+        Assert.NotNull(await rig.Keys.CreateApiKeyAsync("never-beat", null, default));
+
+        var train = Assert.Single((await rig.ReadAsync()).Trains);
+        var runner = Assert.Single(train.Election.Runners, r => r.Name == "never-beat");
+
+        Assert.Equal(
+            DriverWalk.TestIds.Select(id => id == DriverWalk.Heard ? TrainChecks.Failed : TrainChecks.NotReached),
+            runner.Checks);
+        Assert.False(runner.Drives);
+        Assert.Null(runner.LastHeardAt);
+        Assert.Equal("Cannot drive. It has never been heard from.", runner.Result);
+    }
+
+    [Fact]
+    public async Task TheRunnersList_IsNarrowedToWhatTheCallerMaySee()
+    {
+        var rig = await NewAsync();
+        var ownerId = Guid.NewGuid();
+        var mine = RunnerName();
+        var theirs = RunnerName();
+        await rig.LoopRunnerAsync(mine, forPersonId: ownerId);
+        await rig.LoopRunnerAsync(theirs);
+        await rig.ProjectAsync("AAA");
+
+        // Sharing on: a caller with a person cookie sees every runner.
+        rig.Caller.Person = new EfPerson { Id = Guid.NewGuid(), Name = "person", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now };
+        var everyone = Assert.Single((await rig.ReadAsync(shared: true)).Trains).Election.Runners.Select(r => r.Name).ToList();
+        Assert.Contains(mine, everyone);
+        Assert.Contains(theirs, everyone);
+
+        // The same scope, a key whose owner is this one runner's owner: narrowed to that runner alone.
+        rig.Caller.Person = null;
+        rig.Caller.ApiKey = new EfApiKey
+        {
+            Name = "a-key", Prefix = "hatch_ak_", Hash = [], CreatedAt = Now,
+            Owner = new EfPerson { Id = ownerId, Name = "owner", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now },
+        };
+        rig.Actors.Principal = new Actor(ActorKind.Person, ownerId, "owner");
+        var owned = Assert.Single((await rig.ReadAsync(shared: true)).Trains).Election.Runners.Select(r => r.Name).ToList();
+
+        Assert.Contains(mine, owned);
+        Assert.DoesNotContain(theirs, owned);
     }
 
     // ---- Tickets in review: the pure parts ----
