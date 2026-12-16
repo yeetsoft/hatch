@@ -163,7 +163,8 @@ public class BoardCardMarksTests(ITestOutputHelper output)
             return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
           };
           const clipOf = (el) => {
-            let left = -Infinity, top = -Infinity, right = Infinity, bottom = Infinity;
+            // Finite bounds: Playwright cannot return Infinity as JSON when nothing clips.
+            let left = -1e9, top = -1e9, right = 1e9, bottom = 1e9;
             for (let p = el.parentElement; p && p !== document.documentElement; p = p.parentElement) {
               const s = getComputedStyle(p);
               if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
