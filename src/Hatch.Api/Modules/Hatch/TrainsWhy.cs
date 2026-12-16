@@ -347,12 +347,22 @@ internal static class TrainsWhy
     /// <summary>What a row compares itself with: the row directly ahead of it.</summary>
     internal sealed record Ahead(string Key, int Level, bool FixesTrunk);
 
+    /// <summary>What a row is compared with from the other side: the row directly behind it.</summary>
+    internal sealed record Behind(string Key, int Level, bool FixesTrunk);
+
     /// <summary>
     /// Where a row stands and why. The lists are in the order the train takes: priority, then the ticket that fixes the
     /// trunk, then the column's own rank. The sentence names the first of the three that puts the row behind the one
     /// ahead of it.
     /// </summary>
-    internal static TrainWhyDto WhyOf(int position, int level, string? fromKey, bool fixesTrunk, Ahead? ahead)
+    /// <param name="behind">The row directly behind it, or null for the last.</param>
+    /// <param name="rank">Its 1-based rank among the rows of its own priority in the same list.</param>
+    /// <param name="column">"Approved" or "review": the list the row is in.</param>
+    /// <param name="trunk">The name of the trunk.</param>
+    /// <param name="trunkBuild">One of <see cref="TrainBuilds"/>.</param>
+    internal static TrainWhyDto WhyOf(
+        int position, int level, string? fromKey, bool fixesTrunk, Ahead? ahead,
+        Behind? behind, int rank, string column, string trunk, string trunkBuild)
     {
         string sentence;
         if (ahead is null) sentence = "Nothing is ahead of it.";
@@ -364,7 +374,52 @@ internal static class TrainsWhy
         else
             sentence = $"{ahead.Key} is ahead of it because it comes first in the column.";
 
-        return new TrainWhyDto(position, PriorityLevels.Name(level), fromKey, fixesTrunk, sentence);
+        return new TrainWhyDto(
+            position, PriorityLevels.Name(level), fromKey, fixesTrunk, sentence,
+            FactsOf(level, fromKey, fixesTrunk, ahead, behind, rank, column, trunk, trunkBuild));
+    }
+
+    /// <summary>The three facts the lists are sorted by, in the order they are applied, each with what it came to.</summary>
+    private static IReadOnlyList<TrainWhyFactDto> FactsOf(
+        int level, string? fromKey, bool fixesTrunk, Ahead? ahead, Behind? behind, int rank, string column,
+        string trunk, string trunkBuild)
+    {
+        var name = PriorityLevels.Name(level);
+        var priorityEffect = ahead is null ? "nothing is ahead"
+            : ahead.Level > level ? $"after {PriorityLevels.Name(ahead.Level)}"
+            : "no effect";
+
+        var sharesPriority = ahead is not null && ahead.Level == level;
+        var fixEffect = sharesPriority && ahead!.FixesTrunk && !fixesTrunk ? "after the fix"
+            : fixesTrunk ? "ahead of the rest of its priority"
+            : "no effect";
+
+        var rankEffect = ahead is not null && ahead.Level == level && ahead.FixesTrunk == fixesTrunk ? $"after {ahead.Key}"
+            : behind is not null && behind.Level == level && behind.FixesTrunk == fixesTrunk ? $"ahead of {behind.Key}"
+            : "no effect";
+
+        return
+        [
+            new("Priority", $"{name}, {(fromKey is null ? "its own" : $"from {fromKey}")}", priorityEffect),
+            new("Fixes a failing trunk",
+                fixesTrunk ? "yes, it is named as the fix" : $"no, and {trunk} is {BuildWord(trunkBuild)}", fixEffect),
+            new($"Rank in {column}", $"{Ordinal(rank)} of the {name} tickets", rankEffect),
+        ];
+    }
+
+    /// <summary>The same words as <c>buildWord</c> in the web client's trains library.</summary>
+    internal static string BuildWord(string build) => build switch
+    {
+        TrainBuilds.Passes => "passing",
+        TrainBuilds.Fails => "failing",
+        TrainBuilds.Runs => "running",
+        _ => "not known",
+    };
+
+    internal static string Ordinal(int n)
+    {
+        var tail = n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+        return $"{n}{tail}";
     }
 
     // ---- Steps ----

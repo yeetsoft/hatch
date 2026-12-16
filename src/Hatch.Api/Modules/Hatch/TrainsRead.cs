@@ -457,20 +457,23 @@ internal static class TrainsRead
             var candidates = review.ByProject.GetValueOrDefault(project.Id) ?? [];
             var reviewRows = candidates
                 .Select((c, i) => ReviewRowOf(
-                    c, i, i == 0 ? null : candidates[i - 1], driver?.Name, fixKey, headKey, trunks,
+                    c, i, i == 0 ? null : candidates[i - 1], i + 1 < candidates.Count ? candidates[i + 1] : null,
+                    1 + candidates.Take(i).Count(o => o.Row.EffectivePriority == c.Row.EffectivePriority), driver?.Name, fixKey, headKey, trunks,
                     events.GetValueOrDefault(c.Row.Issue.Id) ?? [], every))
                 .ToList();
 
             // A merge train's lamp speaks of approved tickets alone. A project that lands on its trunk has none,
             // so its lamp speaks of what is in review.
             var lamp = landing ? LandingLampOf(reviewRows, driver is not null) : LampOf(shown, driver is not null);
-            var trunkName = trunks.Select(t => t.Trunk).FirstOrDefault(t => t.Length > 0) ?? "its trunk";
+            var (trunkName, trunkBuild) = TrunkWordsOf(trunks);
 
             var rows = new List<TrainRowDto>();
             for (var at = 0; at < shown.Rows.Count; at++)
             {
                 var row = shown.Rows[at];
                 var ahead = at == 0 ? null : shown.Rows[at - 1];
+                var behind = at + 1 < shown.Rows.Count ? shown.Rows[at + 1] : null;
+                var rank = 1 + shown.Rows.Take(at).Count(o => o.Level == row.Level);
                 var issue = row.Issue;
                 var key = IssueKey.Format(project.Key, issue.Number);
                 var judgement = row.Judgement;
@@ -492,7 +495,9 @@ internal static class TrainsRead
                     MoversOf(judgement.Kind, judgement.Reason, row.Slot, driver?.Name, lamp == TrainLamps.Standing, fixKey, every),
                     Why: TrainsWhy.WhyOf(
                         row.Slot.Position, row.Level, row.FromKey, row.FixesTrunk,
-                        ahead is null ? null : new TrainsWhy.Ahead(IssueKey.Format(project.Key, ahead.Issue.Number), ahead.Level, ahead.FixesTrunk)),
+                        ahead is null ? null : new TrainsWhy.Ahead(IssueKey.Format(project.Key, ahead.Issue.Number), ahead.Level, ahead.FixesTrunk),
+                        behind is null ? null : new TrainsWhy.Behind(IssueKey.Format(project.Key, behind.Issue.Number), behind.Level, behind.FixesTrunk),
+                        rank, "Approved", trunkName, trunkBuild),
                     Steps: TrainsWhy.StepsOf(state, judgement.Reason, row.Slot, driver?.Name, row.Slot.HeadKey, fixKey),
                     Questions: TrainsWhy.ApprovedQuestionsOf(judgement, row.Slot, driver?.Name, project.UpdateBeforeMerge, checks),
                     Events: events.GetValueOrDefault(issue.Id) ?? []));
@@ -711,8 +716,16 @@ internal static class TrainsRead
         catch (KeyNotFoundException) { return null; }
     }
 
+    /// <summary>The trunk's name, and its build as the worst across the project's trunks, so one failing repository is not hidden.</summary>
+    internal static (string Name, string Build) TrunkWordsOf(IReadOnlyList<TrainTrunkDto> trunks) =>
+        (trunks.Select(t => t.Trunk).FirstOrDefault(t => t.Length > 0) ?? "its trunk",
+            trunks.Any(t => t.Build == TrainBuilds.Fails) ? TrainBuilds.Fails
+            : trunks.Any(t => t.Build == TrainBuilds.Runs) ? TrainBuilds.Runs
+            : trunks.Count == 0 || trunks.Any(t => t.Build == TrainBuilds.Unknown) ? TrainBuilds.Unknown
+            : TrainBuilds.Passes);
+
     private static TrainRowDto ReviewRowOf(
-        ReviewCandidate c, int index, ReviewCandidate? ahead, string? driver, string? fixKey, string? headKey,
+        ReviewCandidate c, int index, ReviewCandidate? ahead, ReviewCandidate? behind, int rank, string? driver, string? fixKey, string? headKey,
         IReadOnlyList<TrainTrunkDto> trunks, IReadOnlyList<TrainEventDto> events, int? driverInterval)
     {
         var issue = c.Row.Issue;
@@ -751,7 +764,10 @@ internal static class TrainsRead
             TrainsWhy.WhyOf(
                 index + 1, c.Row.EffectivePriority, c.Row.EffectiveFrom, c.FixesTrunk,
                 ahead is null ? null : new TrainsWhy.Ahead(
-                    IssueKey.Format(ahead.Row.Issue.Project!.Key, ahead.Row.Issue.Number), ahead.Row.EffectivePriority, ahead.FixesTrunk)),
+                    IssueKey.Format(ahead.Row.Issue.Project!.Key, ahead.Row.Issue.Number), ahead.Row.EffectivePriority, ahead.FixesTrunk),
+                behind is null ? null : new TrainsWhy.Behind(
+                    IssueKey.Format(behind.Row.Issue.Project!.Key, behind.Row.Issue.Number), behind.Row.EffectivePriority, behind.FixesTrunk),
+                rank, "review", TrunkWordsOf(trunks).Name, TrunkWordsOf(trunks).Build),
             steps, questions, events);
     }
 

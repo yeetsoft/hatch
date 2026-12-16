@@ -74,7 +74,7 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
             // No deferred column yet: a drag shows no cloud at all.
             var before = await BoardAsync(http);
             Assert.DoesNotContain(before.Statuses, s => s.IsDeferred);
-            await BeginDragAsync(deadline, page, "Parent card");
+            await BeginDragAsync(harness, deadline, page, "Parent card");
             Assert.Equal(0, await page.Locator(".hatch-remand-cloud").CountAsync());
             await page.Mouse.UpAsync();
 
@@ -89,7 +89,7 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
             if (profile is null)
             {
                 var lastColumn = before.Statuses.Where(st => !st.IsDeferred).OrderBy(st => st.SortOrder).Last();
-                await BeginDragAsync(deadline, page, "Spare card");
+                await BeginDragAsync(harness, deadline, page, "Spare card");
                 await deadline.BoundAsync("waiting for the cloud", () => page.Locator(".hatch-remand-cloud").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
                 var last = (await page.Locator(E2eHarness.Column).Last.BoundingBoxAsync())!;
                 await page.Mouse.MoveAsync(last.X + last.Width / 2, last.Y + last.Height - 10, new() { Steps = 10 });
@@ -100,7 +100,7 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
 
             // At rest: no cloud. Mid-drag: the cloud, unlit until the pointer is over it.
             Assert.Equal(0, await page.Locator(".hatch-remand-cloud").CountAsync());
-            await BeginDragAsync(deadline, page, "Parent card");
+            await BeginDragAsync(harness, deadline, page, "Parent card");
             var cloud = page.Locator(".hatch-remand-cloud");
             await deadline.BoundAsync("waiting for the cloud", () => cloud.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
             Assert.Equal("Remand to a dream", (await cloud.InnerTextAsync()).Trim());
@@ -137,7 +137,7 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
             // A refusal shows in the dialog in the server's words, and it stays open.
             await page.Context.RouteAsync("**/api/issues/*/remand", route =>
                 route.FulfillAsync(new() { Status = 400, ContentType = "application/json", Body = "\"no room on the shelf\"" }));
-            await DragToCloudAsync(deadline, page, "Parent card");
+            await DragToCloudAsync(harness, deadline, page, "Parent card");
             await deadline.BoundAsync("waiting for the dialog", () => dialog.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
             await dialog.GetByRole(AriaRole.Button, new() { Name = "Remand", Exact = true }).ClickAsync();
             await deadline.BoundAsync("waiting for the refusal", () => dialog.GetByText("no room on the shelf").WaitForAsync());
@@ -173,28 +173,38 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
     }
 
     /// <summary>Presses on the card and drags it a little, far enough for the mouse sensor to take it; the button stays down.</summary>
-    private static async Task BeginDragAsync(Deadline deadline, IPage page, string title)
+    private static async Task BeginDragAsync(E2eHarness harness, Deadline deadline, IPage page, string title)
     {
+        // Every drag starts from the top of the page. A page left scrolled puts the cloud inside dnd-kit's
+        // autoscroll zone on the phone, where the page scrolls under the held pointer and the cloud slides away.
+        await harness.EvaluateAsync<bool>(deadline, "scrolling to the top", "() => { window.scrollTo(0, 0); return true; }");
         var card = page.Locator(".hatch-card", new() { HasText = title }).First;
         await deadline.BoundAsync("finding the card", () => card.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
         // The board can still be settling (the health strip arrives after the first paint and pushes the cards
         // down), so press only where the card has held still across two reads.
-        var box = (await card.BoundingBoxAsync())!;
-        await deadline.BoundAsync("waiting for the card to hold still", async () =>
+        var box = await WaitToHoldStillAsync(deadline, card, "the card");
+        await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
+        await page.Mouse.DownAsync();
+        await page.Mouse.MoveAsync(box.X + box.Width / 2 + 12, box.Y + box.Height / 2 + 12, new() { Steps = 4 });
+        await page.Mouse.MoveAsync(box.X + box.Width / 2 + 24, box.Y + box.Height / 2 + 24, new() { Steps = 4 });
+    }
+
+    /// <summary>Reads the target's box until two reads in a row agree, and returns it.</summary>
+    private static async Task<LocatorBoundingBoxResult> WaitToHoldStillAsync(Deadline deadline, ILocator target, string phase)
+    {
+        var box = (await target.BoundingBoxAsync())!;
+        await deadline.BoundAsync($"waiting for {phase} to hold still", async () =>
         {
             while (true)
             {
                 await Task.Delay(100);
-                var again = (await card.BoundingBoxAsync())!;
+                var again = (await target.BoundingBoxAsync())!;
                 var still = again.X == box.X && again.Y == box.Y && again.Width == box.Width && again.Height == box.Height;
                 box = again;
                 if (still) return;
             }
         });
-        await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
-        await page.Mouse.DownAsync();
-        await page.Mouse.MoveAsync(box.X + box.Width / 2 + 12, box.Y + box.Height / 2 + 12, new() { Steps = 4 });
-        await page.Mouse.MoveAsync(box.X + box.Width / 2 + 24, box.Y + box.Height / 2 + 24, new() { Steps = 4 });
+        return box;
     }
 
     /// <summary>
@@ -213,13 +223,22 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
         await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2, new() { Steps = 10 });
     }
 
-    private static async Task DragToCloudAsync(Deadline deadline, IPage page, string title)
+    private static async Task DragToCloudAsync(E2eHarness harness, Deadline deadline, IPage page, string title)
     {
-        await BeginDragAsync(deadline, page, title);
+        await BeginDragAsync(harness, deadline, page, title);
         var cloud = page.Locator(".hatch-remand-cloud");
         await deadline.BoundAsync("waiting for the cloud", () => cloud.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
         await HoverAsync(page, cloud);
         await deadline.BoundAsync("waiting for the cloud to light", () => page.Locator(".hatch-remand-cloud.lit").WaitForAsync());
+        // Release only on a cloud that has held still: dnd-kit measures droppables at most every 100ms, so a
+        // cloud still moving is a cloud the drop may miss. If it moved, hover it again where it is now.
+        var before = (await cloud.BoundingBoxAsync())!;
+        var held = await WaitToHoldStillAsync(deadline, cloud, "the cloud");
+        if (held.X != before.X || held.Y != before.Y)
+        {
+            await HoverAsync(page, cloud);
+            await deadline.BoundAsync("waiting for the cloud to light", () => page.Locator(".hatch-remand-cloud.lit").WaitForAsync());
+        }
         await page.Mouse.UpAsync();
         await Settle();
     }
