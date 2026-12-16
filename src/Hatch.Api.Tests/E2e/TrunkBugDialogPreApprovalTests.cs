@@ -97,6 +97,9 @@ public class TrunkBugDialogPreApprovalTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, E2eHarness.AttentionSelector);
             await harness.ClickAsync(deadline, ".hatch-attention-row-actions button:text-is(\"File a bug\")");
             await harness.WaitForVisibleAsync(deadline, $"{Modal} .hatch-field-pair");
+            // Both pills are drawn as a plain word until the directory loads, after the dialog opens.
+            await harness.WaitForVisibleAsync(deadline, $"{Modal} .hatch-priority-pill-press");
+            await harness.WaitForVisibleAsync(deadline, PreApprovalPill);
 
             var shown = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog", MeasureScript);
             output.WriteLine(shown.ToString());
