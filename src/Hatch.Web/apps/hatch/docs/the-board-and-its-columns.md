@@ -369,11 +369,12 @@ Press `c` on any page and the New issue dialog opens, with its title box
 empty and ready to type in. It is the same dialog the top bar's **New issue**
 button opens, and the button's tooltip says `c`. On the board it is the board's
 own dialog; on any other page it opens over that page, on the tab's first
-project and offering only the tab's projects. The dialog opens with a band
-across the top in the chosen project's colour, which holds **Project** and
-**Type** and titles the dialog by both, as in *New epic in AER Aerie*; picking
-another project or type changes the band, the title and the key in the footer,
-and the two presses in the footer, **File it** and **File and open**, wear the
+project and offering only the tab's projects. The dialog opens with a plain title bar, which
+titles the dialog by project and type, as in *New epic in AER Aerie*. Under it
+a band in the chosen project's colour holds **Project** and nothing else, and
+**Type** is the first field below the band. Picking
+another project or type changes the title and the key in the footer, and
+another project changes the band's colour; the two presses in the footer, **File it** and **File and open**, wear the
 project's colour too.
 **File it** files the issue and leaves you where you are, with a chicklet
 in the corner; **File and open** files it and goes to the new issue's page, with

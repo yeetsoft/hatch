@@ -8,9 +8,9 @@ using Xunit.Abstractions;
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// The New issue dialog's header band, field order and paired row, rendered. The
-/// band across the top holds Project and Type and wears the project's colour;
-/// under it the form runs Title, Description, Parent, Who works it, Starts in, Ready to start, Due, then Priority
+/// The New issue dialog's title bar, band, field order and paired row, rendered. The
+/// title bar is plain, on the dialog's own ground; the band under it holds Project alone
+/// and wears the project's colour; under that the form runs Type, Title, Description, Parent, Who works it, Starts in, Ready to start, Due, then Priority
 /// and Pre-approval on one <c>.hatch-field-pair</c> row, and One pull request
 /// last (a story or a bug). Pressing another project's tile changes the band's
 /// colour, the dialog's title and the key preview together. At a desktop width
@@ -61,7 +61,7 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
         }
         """;
 
-    /// <summary>Runs in the page: the header band's box and ground against the panel's, with the dialog's title and the key preview as words.</summary>
+    /// <summary>Runs in the page: the band's box and ground against the panel's, the plain title bar's ground, the dialog's title and the key preview as words, and whether the band holds a field label.</summary>
     private const string HeaderScript = """
         () => {
           const panel = document.querySelector('.hatch-modal__panel');
@@ -73,7 +73,9 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             panelLeft: panel.getBoundingClientRect().left + panel.clientLeft,
             panelWidth: panel.clientWidth,
             background: getComputedStyle(band).backgroundColor,
-            heading: band.querySelector('h3').textContent,
+            heading: panel.querySelector('.hatch-modal__head h3').textContent,
+            headBackground: getComputedStyle(panel.querySelector('.hatch-modal__head')).backgroundColor,
+            bandLabels: band.querySelectorAll('.hatch-field__label').length,
             keyPreview: panel.querySelector('.hatch-key-preview').textContent,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
@@ -256,6 +258,9 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
         await harness.ScreenshotAsync(deadline, $"{name}-band-{key}");
 
         Assert.Equal(heading, header.GetProperty("heading").GetString());
+        // The title bar is plain: no project colour behind the title or the close button, and Type is not in the band.
+        Assert.Equal("rgba(0, 0, 0, 0)", header.GetProperty("headBackground").GetString());
+        Assert.Equal(0, header.GetProperty("bandLabels").GetInt32());
         Assert.Equal(probableKey, header.GetProperty("keyPreview").GetString());
         var background = header.GetProperty("background").GetString();
         if (ground is null)
