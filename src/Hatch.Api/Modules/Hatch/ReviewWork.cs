@@ -110,9 +110,18 @@ public static class ReviewWork
     /// Why a folded row waits, as one of <see cref="ReviewReasons"/>, where the judge names one; null otherwise. The
     /// mark a caller reads instead of the words of <paramref name="Fold"/>.
     /// </param>
+    /// <param name="Question">
+    /// The one of <see cref="ReviewQuestions"/> that decided the row. It names a place the judge returns from and
+    /// changes no answer.
+    /// </param>
+    /// <param name="Asked">
+    /// The questions the judge passed on its own walk, in the order it asked them: never <paramref name="Question"/>,
+    /// and always within <see cref="ReviewQuestions.Order"/>.
+    /// </param>
     public readonly record struct Judgement(
         string Kind, string? Fold, string? Work = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-        IReadOnlyList<long>? WaitsOn = null, bool BringCurrent = false, string? Reason = null);
+        IReadOnlyList<long>? WaitsOn = null, bool BringCurrent = false, string? Reason = null,
+        string Question = "", IReadOnlyList<string>? Asked = null);
 
     /// <summary>
     /// What a caller knows about an issue in review that the branch's own facts do
@@ -210,19 +219,31 @@ public static class ReviewWork
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null, long issueId = 0,
         bool mayBringCurrent = true)
     {
-        if (NoCode.Declared(noCode)) return Fold(NoCode.Sentence);
+        // The questions the walk has passed so far, in the order it asked them.
+        var asked = new List<string>();
+
+        Judgement Name(Judgement judgement, string question) =>
+            judgement with { Question = question, Asked = asked.ToArray() };
+
+        if (NoCode.Declared(noCode)) return Name(Fold(NoCode.Sentence), ReviewQuestions.NoCode);
+
+        asked.Add(ReviewQuestions.NoCode);
 
         var counted = Counted(bound, merges);
 
         if (counted.Any(v => v.Verdict == MergeVerdicts.Conflicted))
-            return new Judgement(WorkKinds.Conflicts, null,
-                $"its branch conflicts with {counted.First(v => v.Verdict == MergeVerdicts.Conflicted).Trunk}");
+            return Name(new Judgement(WorkKinds.Conflicts, null,
+                $"its branch conflicts with {counted.First(v => v.Verdict == MergeVerdicts.Conflicted).Trunk}"), ReviewQuestions.Conflict);
+
+        asked.Add(ReviewQuestions.Conflict);
 
         if (counted.Count == 0)
-            return Fold($"no runner has checked its branch against {bound.FirstOrDefault()?.BaseBranch ?? "the trunk"} yet", ReviewReasons.Unchecked);
+            return Name(Fold($"no runner has checked its branch against {bound.FirstOrDefault()?.BaseBranch ?? "the trunk"} yet", ReviewReasons.Unchecked), ReviewQuestions.Checked);
+
+        asked.Add(ReviewQuestions.Checked);
 
         if (counted.Any(v => v.Verdict == MergeVerdicts.Ambiguous))
-            return Fold("more than one branch on origin is named for it - delete the ones that are not its branch");
+            return Name(Fold("more than one branch on origin is named for it - delete the ones that are not its branch"), ReviewQuestions.OneBranch);
 
         // A branch already in the trunk is no row any hop carries: it has no
         // pull request that adds anything, so a person declares it finished.
@@ -230,10 +251,12 @@ public static class ReviewWork
         if (counted.All(v => v.Verdict == MergeVerdicts.None))
         {
             var said = NoBranchOnOrigin(counted, recordedBranch, carry?.Key);
-            return counted.Any(v => v.Branch is { Length: > 0 })
+            return Name(counted.Any(v => v.Branch is { Length: > 0 })
                 ? Fold(said) with { DeadEnd = true }
-                : Fold(said);
+                : Fold(said), ReviewQuestions.OneBranch);
         }
+
+        asked.Add(ReviewQuestions.OneBranch);
 
         var clean = counted.Where(v => v.Verdict == MergeVerdicts.Clean).ToList();
         var trunk = clean[0].Trunk;
@@ -246,36 +269,40 @@ public static class ReviewWork
 
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Failed) is { } failed)
         {
-            if (TrunkWait(clean, about, trunks, issueId) is { } waiting) return waiting;
+            if (TrunkWait(clean, about, trunks, issueId) is { } waiting) return Name(waiting, ReviewQuestions.BuildFailed);
 
-            if (mayBringCurrent && EndedWait(clean, about, trunks) is { } bringCurrent) return bringCurrent;
+            if (mayBringCurrent && EndedWait(clean, about, trunks) is { } bringCurrent) return Name(bringCurrent, ReviewQuestions.BuildFailed);
 
-            return new Judgement(WorkKinds.Build, null, $"its build on {Short(failed.Sha)} failed");
+            return Name(new Judgement(WorkKinds.Build, null, $"its build on {Short(failed.Sha)} failed"), ReviewQuestions.BuildFailed);
         }
 
+        asked.Add(ReviewQuestions.BuildFailed);
+
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Pending) is { } running)
-            return Fold($"its build on {Short(running.Sha)} is still running", ReviewReasons.BuildRunning);
+            return Name(Fold($"its build on {Short(running.Sha)} is still running", ReviewReasons.BuildRunning), ReviewQuestions.BuildFinished);
 
         if (builtAt.Except(about).FirstOrDefault() is { } stale)
         {
             // The sha the merge check read is the one nobody has read a build on.
             var read = clean.First(m => m.Canonical == stale.Canonical).BranchSha;
-            return Fold($"no runner has read its build on {Short(read)} yet", ReviewReasons.BuildUnread);
+            return Name(Fold($"no runner has read its build on {Short(read)} yet", ReviewReasons.BuildUnread), ReviewQuestions.BuildFinished);
         }
+
+        asked.Add(ReviewQuestions.BuildFinished);
 
         var deadEnd = IsDeadEnd(preApproval, carry);
 
         if (builtAt.Count == 0)
-            return deadEnd
+            return Name(deadEnd
                 ? DeadEnd($"its branch merges cleanly with {trunk}", carry!.Value.Key)
-                : Idle($"its branch merges cleanly with {trunk} - nothing for an agent to do", preApproval);
+                : Idle($"its branch merges cleanly with {trunk} - nothing for an agent to do", preApproval), ReviewQuestions.BuildPassed);
 
         if (!about.All(b => b.Verdict == BuildVerdicts.Passed))
-            return Fold($"its branch merges cleanly with {trunk} and no checks ran on it");
+            return Name(Fold($"its branch merges cleanly with {trunk} and no checks ran on it"), ReviewQuestions.BuildPassed);
 
-        return deadEnd
+        return Name(deadEnd
             ? DeadEnd($"its branch merges cleanly with {trunk} and its build passes", carry!.Value.Key)
-            : Idle($"its branch merges cleanly with {trunk} and its build passes - nothing for an agent to do", preApproval);
+            : Idle($"its branch merges cleanly with {trunk} and its build passes - nothing for an agent to do", preApproval), ReviewQuestions.BuildPassed);
     }
 
     /// <summary>
@@ -425,4 +452,25 @@ public static class ReviewReasons
 
     /// <summary>The branch merges cleanly and nothing is left for an agent to do.</summary>
     public const string Clean = "clean";
+}
+
+/// <summary>
+/// The questions <see cref="ReviewWork.Judge"/> asks of a row in review, each
+/// named once, so a judgement says which one decided it and which it passed.
+/// The set is closed; <see cref="Order"/> is the order a reader lays them out in.
+/// </summary>
+public static class ReviewQuestions
+{
+    public const string NoCode = "no-code";
+    public const string Checked = "checked";
+    public const string Conflict = "conflict";
+    public const string OneBranch = "one-branch";
+    public const string BuildFailed = "build-failed";
+    public const string BuildFinished = "build-finished";
+    public const string BuildPassed = "build-passed";
+
+    public static readonly string[] Order =
+    [
+        NoCode, Checked, Conflict, OneBranch, BuildFailed, BuildFinished, BuildPassed,
+    ];
 }

@@ -50,13 +50,15 @@ three groups, in this order:
 2. **Go to Work** or **Pause**, with the line saying what your runners are
    doing, and the **Start one at login** link when you have no runner. Neither
    is drawn while the section is closed.
-3. **Work queue**, **Flow view** (on the full board only), **Health strip**
-   and **Stacked view** or **Full board**. The three named buttons carry their
-   names in words, because a phone has no hover to show a tooltip.
+3. **Work queue**, **Flow view** (on the full board only), **Merge trains**,
+   **Health strip** and **Stacked view** or **Full board**. The four named
+   buttons carry their names in words, because a phone has no hover to show a
+   tooltip.
 
-The work queue still opens with the section closed: `>queue` in
-[the console](the-board-and-its-columns#the-console), and arriving from
-another page's `>queue`, both open it.
+The work queue and the merge trains still open with the section closed: `>queue`
+and `>trains` in [the console](the-board-and-its-columns#the-console), and
+arriving from another page's `>queue` or `>trains`, all open them. The merge
+trains fill the phone's screen.
 
 On a phone the top bar stays at the top of the screen as a page scrolls, so
 New issue, the projects in scope and what is waiting on you are always one

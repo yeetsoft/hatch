@@ -119,15 +119,50 @@ The hops the board makes are:
 [The lifecycle of a ticket](the-lifecycle-of-a-ticket) follows one ticket
 across every column and hop above, start to finish.
 
+## The merge trains
+
+The train button in the header, after the flow view, opens **Merge trains**: every
+project's merge train in one dialog, so what merges next, how the trunk stands and who
+drives are in one place instead of four. On a phone the button is **Merge trains** in
+the Filters section. The console's `>trains` opens it too.
+
+The dialog reads when it opens and again every 5 seconds while it is open (the
+read's own `shareSeconds`, where it gives one), and stops when it closes. Its top
+says how long ago it was read, and counts the lines by lamp: *standing*, *waiting*,
+*moving* and *empty*. Escape closes it and puts focus back on the button.
+
+Each project with something approved or in review is a line, in the order the read
+gives. A line's heading is the project's mark and name, its lamp as a word, and the
+**Next** sentence, which is the board's own. Under it:
+
+- A row for each repository's trunk: the branch, its build as a word (*passing*,
+  *failing*, *running* or *not known*), the commit, and the last ticket to arrive with
+  who merged it and when. A failing trunk names its failing checks and the ticket
+  fixing it.
+- The driver's box: who drives, when it was last heard from, its last act and who is
+  next in line. On a *standing* line the box is red and carries the driver's last
+  words on the head ticket. Where no runner can drive the project, the box says so.
+- How many tickets are approved and how many are in review.
+
+Projects with neither fold into one foot row, which names any no runner can drive.
+Where no project has either, one line says so and still names each project's driver
+and any project no runner can drive.
+
+A read that fails keeps the last picture and says it failed and how old the picture
+is; a first read that fails says so and offers to try again. The dialog works out
+nothing itself: every state, order and sentence in it is the board's, from
+[`GET /api/trains`](api-reference). The tickets on each line are not drawn yet.
+
 ## Narrowing the board
 
 On a desktop window the header is one row, left to right: **Search**,
 **Project**, **Types**, **Needs me**, **Blocked**, **Contributions**, **…** (More filters), the count
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
-the work queue and the flow view. New issue is not in this row: it is the
+the work queue, the flow view and the merge trains. New issue is not in this row: it is the
 **New** button in the top bar, first in its right-hand group, on every page (a
 plus alone on a window narrower than 75rem, about 1200px, and on a phone). The
-work queue also opens from [the console](#the-console) with `>queue`. **Search** rests narrow
+work queue also opens from [the console](#the-console) with `>queue`. The train button, after the flow view, opens
+[the merge trains](#the-merge-trains) with `>trains`. **Search** rests narrow
 and widens while you type in it. **Project** shows only its key (or **All**)
 when closed, and its open list keeps the full names. **Types** opens a checkbox per
 type, each with the number of cards it holds; hovering a row shows **Only**,
@@ -162,7 +197,7 @@ drawn only when one is set. On a phone the row folds everything past the search
 box behind **Filters**, a button at the right end of the search box's line. The
 section it opens holds the filters (**Assignee** and **Filed by** stay inline
 beside the others, and **×** is there), then Go to Work or Pause with its status,
-then the work queue, the flow view, the health strip's button and the view
+then the work queue, the flow view, the merge trains, the health strip's button and the view
 switch. While a filter is set the button is tinted and the count (*N of M*) is
 drawn beside it. See [Hatch on your phone](hatch-on-your-phone) for the whole
 section.
@@ -484,6 +519,10 @@ The commands are:
 - **Open the work queue**, found by `>queue` or `>work`. On the board it opens
   the same queue the header button does. On any other page it lands on the
   board, with the tab's scope kept, and the queue open; reloading the board or
+  coming back to it with Back does not open it again.
+- **Open the merge trains**, found by `>trains`. On the board it opens the same
+  dialog the train button does. On any other page it lands on the board, with
+  the tab's scope kept, and the merge trains open; reloading the board or
   coming back to it with Back does not open it again.
 - **Theme → Auto**, **Theme → Light** and **Theme → Dark**, the three choices
   of the theme switch. You stay on the page you were on.
