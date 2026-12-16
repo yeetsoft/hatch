@@ -354,10 +354,12 @@ a faded card. Red on a card means a bug and nothing else, so emergency is
 amber, not red. Hovering the tile gives the type, then what its priority and
 pre-approval say, in words.
 
-A project has a level too: paused, normal or expedited. An expedited project's
+A project has a level too: paused, low, normal or expedited. An expedited project's
 clear work is picked up before any other project's, whatever level its tickets
 sit at, though an emergency ticket in any project still goes first; the other
-projects' clear tickets read as parked, naming it. A paused project is set
+projects' clear tickets read as parked, naming it. A low project's work goes
+last: it is picked up only when no other project has clear work, and its
+tickets read as parked until then. A paused project is set
 aside whole: nothing in it is picked up, an emergency ticket included, and its
 tickets read "project AER is paused". A runner that cannot work the expedited
 project is handed the next project's work instead.
@@ -707,11 +709,12 @@ not pressable; pressing the other one changes the pill with no reload. A key
 holder sees the same words with no button, since the route is a person's.
 
 A marked card wears a small green pencil mark on the board, and no other card
-wears one. Hovering it reads the sentence for its state: while `designedAt` is
-empty, `Design - a design session runs before this is broken down, and asks
-before it chooses`; once it is set, `Designed` and how long ago. The peek of a
-marked card and the page's facts list carry the same sentence on a `Design`
-line.
+wears one. Hovering it reads the sentence for its state: while `designDoneAt`
+is empty, `Marked for design` and how long ago the mark was turned on; once it
+is set, `Designed` and how long ago the design was done. The peek of a marked
+card carries the same sentence on a `Design` line. The page's facts list has a
+`Design` line too, and it reads `Waiting for design` until `designDoneAt` is
+set, then `Designed` and how long ago. An unmarked issue shows none of these.
 
 ## A pull request waiting to be opened
 

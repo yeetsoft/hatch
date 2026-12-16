@@ -728,4 +728,153 @@ public class MergeWorkTests
         Assert.Equal(WorkKinds.Hold, judgement.Kind);
         Assert.EndsWith("no checks ran on it", judgement.Sentence);
     }
+
+    // ---- A failing trunk with an issue fixing it (HA-3327) ----
+
+    static EfHatchBuildCheck FailedBuild(params string[] failing) =>
+        new()
+        {
+            Remote = Remote, Canonical = RemoteIdentity.Canonical(Remote).Item1!, Branch = "aer-1-thing",
+            Sha = new string('b', 40), ShaSince = Now, Verdict = BuildVerdicts.Failed,
+            Failing = EfHatchBuildCheck.WriteFailing(failing.Select(n => new FailingCheckDto(n, null)).ToList()),
+            CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
+        };
+
+    static TrunkOutageMap Outage(string? fix = "AER-12", bool open = true, string trunk = "main", params string[] checks) =>
+        new(new Dictionary<(string Canonical, string Trunk), TrunkOutage>
+        {
+            [(RemoteIdentity.Canonical(Remote).Item1!, trunk)] =
+                new(open, checks, new string('1', 40), Now, fix),
+        });
+
+    static MergeWork.Judgement Judged(
+        EfHatchMergeCheck merge, EfHatchBuildCheck[] builds, TrunkOutageMap? outages, string? issueKey = "AER-21") =>
+        MergeWork.Judge([Repo(Remote)], [merge], builds, null, true, null, null, Now, outages: outages, issueKey: issueKey);
+
+    [Fact]
+    public void FailingTrunkWithAFix_HoldsABranchBehindIt()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], Outage(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Hold, judgement.Kind);
+        Assert.Equal("main is failing and AER-12 is fixing it - its branch is brought current once main passes", judgement.Sentence);
+    }
+
+    [Fact]
+    public void TrunkPasses_ABranchBehindItIsUpdatedAgain()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], Outage(open: false, checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunkNamingNoFix_ChangesNothing()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], Outage(fix: null, checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+    }
+
+    [Fact]
+    public void NoOutageMapAtAll_ChangesNothing()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], null);
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunkOnAnotherBranch_ChangesNothing()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], Outage(trunk: "release", checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunk_AFixIssueIsJudgedAsToday_BehindTheTrunk()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], Outage(checks: ["api"]), issueKey: "AER-12");
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+        Assert.Equal("bringing its branch current from main", judgement.Sentence);
+    }
+
+    [Fact]
+    public void FailingTrunk_AFixIssueWithAFailedBuild_IsPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("api")], Outage(checks: ["api"]), issueKey: "AER-12");
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunk_ABuildFailingOnlyTheTrunksChecks_Holds()
+    {
+        var judgement = Judged(
+            Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("web", "api")], Outage(checks: ["api", "web", "lint"]));
+
+        Assert.Equal(WorkKinds.Hold, judgement.Kind);
+        Assert.Equal(
+            "its build on bbbbbbb fails as main does (api, web) - waiting for AER-12 to fix the trunk", judgement.Sentence);
+    }
+
+    [Fact]
+    public void FailingTrunk_ABuildFailingACheckTheTrunkHasNot_IsPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("lint")], Outage(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+        Assert.Equal("its build on bbbbbbb failed - back to review to fix it", judgement.Sentence);
+    }
+
+    [Fact]
+    public void FailingTrunk_ABuildFailingTwoChecksOfWhichOneIsTheTrunks_IsPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("api", "lint")], Outage(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunk_ABuildNamingNoFailingCheck_IsPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild()], Outage(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunk_AConflictedBranchIsStillPushedBack()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Conflicted), [], Outage(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+        Assert.Contains("conflicts", judgement.Sentence);
+    }
+
+    [Fact]
+    public void FailingTrunk_ABranchHoldingTheTrunkWhoseBuildPassesStillMerges()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [Build(Remote, BuildVerdicts.Passed)], Outage(checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Merge, judgement.Kind);
+    }
+
+    [Fact]
+    public void FailingTrunk_ABuildFailingTheTrunksChecksIsPushedBackWhenTheTrunkPasses()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("api")], Outage(open: false, checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
+
+    [Fact]
+    public void NoIssueNamed_PushbackIsAsToday()
+    {
+        var judgement = Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("api")], Outage(fix: null, checks: ["api"]));
+
+        Assert.Equal(WorkKinds.Pushback, judgement.Kind);
+    }
 }

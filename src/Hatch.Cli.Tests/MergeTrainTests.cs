@@ -1039,6 +1039,27 @@ public sealed partial class MergeTrainTests
     }
 
     [Fact]
+    public async Task A_row_held_behind_a_failing_trunk_makes_no_update_call_and_no_pushback()
+    {
+        const string Sentence = "main is failing and AER-12 is fixing it - its branch is brought current once main passes";
+        var row = UpdateRow("AER-1", "aer-1-thing", kind: WorkKinds.Hold, isHead: false) with
+        {
+            MergeWork = new MergeWorkDto(WorkKinds.Hold, Sentence, IsHead: false),
+        };
+        using var rig = new Rig().Board(row);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.Updated, null);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.UpdateCalls);
+        Assert.Empty(rig.H.Forge.MergeCalls);
+        Assert.Empty(rig.H.Wire.To("POST", Pushback("AER-1")));
+        Assert.Empty(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1")));
+    }
+
+    [Fact]
     public async Task A_contributions_row_is_updated_at_its_recorded_branchs_sha_with_no_branch_named_for_its_key()
     {
         using var rig = new Rig().Board(UpdateRow("HA-2300", "ar-77-something") with { Branch = "ar-77-something" });

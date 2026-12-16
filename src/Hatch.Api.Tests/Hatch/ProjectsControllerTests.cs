@@ -3061,7 +3061,7 @@ public class ProjectsControllerTests
     }
 
     [Fact]
-    public async Task ANonsenseLevel_Is400NamingAllThreeAndWritesNothing()
+    public async Task ANonsenseLevel_Is400NamingAllFourAndWritesNothing()
     {
         var h = await NewAsync();
         var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
@@ -3071,7 +3071,8 @@ public class ProjectsControllerTests
         Assert.IsType<BadRequestObjectResult>(result.Result);
         var reason = Reason(result.Result);
         Assert.Contains("nonsense", reason);
-        Assert.All(ProjectPriorities.All, level => Assert.Contains(level, reason));
+        Assert.Equal(4, ProjectPriorities.All.Count);
+        Assert.All(["paused", "low", "normal", "expedited"], level => Assert.Contains(level, reason));
         var row = (await h.Db.Projects.FindAsync(created.Id))!;
         Assert.Equal(ProjectPriorities.Normal, row.Priority);
         Assert.Null(row.PriorityBy);
@@ -3085,6 +3086,24 @@ public class ProjectsControllerTests
         var result = await h.Projects.PutPriority(h.ProjectId + 1000, new ProjectPriorityWriteRequest(ProjectPriorities.Paused), default);
 
         Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task AnOwner_SetsLow_WithWhoAndWhen_AndSendingItAgainWritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        h.Time.SetUtcNow(Now.AddMinutes(1));
+        var low = await PutLevel(h, created.Id, ProjectPriorities.Low);
+        Assert.Equal(ProjectPriorities.Low, low.Priority);
+        Assert.Equal(h.Nathan.Name, low.PriorityBy);
+        Assert.Equal(Now.AddMinutes(1), low.PriorityAt);
+
+        h.Time.SetUtcNow(Now.AddMinutes(2));
+        var again = await PutLevel(h, created.Id, ProjectPriorities.Low);
+        Assert.Equal(ProjectPriorities.Low, again.Priority);
+        Assert.Equal(Now.AddMinutes(1), again.PriorityAt);
     }
 
     [Fact]

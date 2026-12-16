@@ -461,10 +461,12 @@ request](#one-pull-request)), with `OnePullRequestPolicyBy` and
 `OnePullRequestPolicyAt` beside it - who changed it last and when, a name and
 an instant, null until the first change,
 and
-`Priority` (`"normal"` by default, or `"paused"` or `"expedited"` - how much
+`Priority` (`"normal"` by default, or `"paused"`, `"low"` or `"expedited"` - how much
 the project matters to the loop), with `PriorityBy` and `PriorityAt` beside it -
 who changed it last and when, a name and an instant, null until the first
-change. Nothing dispatches on it yet, and
+change. The [dispatcher](#the-dispatcher) walks an expedited project's work
+first, a normal project's next and a low project's last, and the board floats
+a card the same way, and
 `FilesContributions` (`bool`, default `false` - whether the board files its
 repositories' outside pull requests as contributions), with `FilesContributionsBy` and
 `FilesContributionsAt` beside it - who changed it last and when, a name and an
@@ -2018,7 +2020,7 @@ other walk, a row reached on either pass can still be skipped by its own pace
 check for `next` and `queue` alike — a hop is exempt from both gates, the same
 way it is exempt from needing a playbook.
 
-**A project has a level of its own: paused, normal or expedited.** An owner
+**A project has a level of its own: paused, low, normal or expedited.** An owner
 sets it on the project (`PUT /api/projects/{id}/priority`), and it reaches
 every issue in the project — it is not inherited down a tree, because a
 project is not an issue's ancestor. An **expedited** project's clear work is
@@ -2031,7 +2033,19 @@ wait on — and only while the expedited project has a clear row. A runner that
 cannot work the expedited project at all (bound to another project, short of a
 runner tag, short of a declared dependency) folds every row in it with the
 usual sentence, so those rows are not clear, park nothing, and the runner is
-handed the next-best project's work. A **paused** project is set aside whole:
+handed the next-best project's work. A **low** project's work goes last of
+all the projects that are not paused: its rows are picked up only when no
+other project has a row a runner can take, whatever column it stands in and
+whatever level its issues sit at. Low orders work and gates nothing - it
+carries no usage check, and a low or economy issue inside a low project still
+gets its own. A low project's row parked by a normal project's clear row reads
+*AER-216 is in project AER and is clear - nothing in a project at low is picked
+up while another project has work available*; parked by an expedited
+project's, it reads the expedited sentence, ending *at low is picked up while
+an expedited project has work available*. Both are kind `turn`. An emergency
+issue in a low project still goes before an expedited project's work, a hop
+there is still carried, and its stories still count against the
+[WIP section](#wip). A **paused** project is set aside whole:
 every row in it is folded for `work/next`, `work/queue`, `work/{key}` and every
 hop with *project HA is paused - a person set it aside, and nothing in it picks
 up until they set it back*, kind `person`, an emergency issue included. The
@@ -7946,12 +7960,14 @@ person does when they mean to ship.
 **Except for what somebody marked off normal**, which is considered first or
 last wherever it sits. The scan walks the columns once per tier, each tier
 right to left: every [emergency](#expedite) candidate in a project that is not
-paused; then, for an expedited project and then for every other unpaused one,
-its expedited candidates, its normal ones, its low ones and its economy ones;
+paused; then, for an expedited project, then a normal one (any level the walk
+does not know is walked as normal), then a low one, its expedited candidates,
+its normal ones, its low ones and its economy ones - fourteen tiers in all;
 last, every candidate that is paused itself or sits in a paused project. So an
 emergency bug in the leftmost column of any project is reached before an
 expedited project's economy story in the rightmost one, which is reached
-before another project's expedited one, and inside each tier the order is the
+before a normal project's expedited one, which is reached before a low
+project's expedited one, and inside each tier the order is the
 board's own - and since HA-3324, the board's own puts the issue a failing
 trunk names as its fix first inside its tier, ahead of rank. The level that
 puts a candidate in a tier may be its own or
@@ -8974,7 +8990,10 @@ All five of these hold, or the heartbeating runner is told nothing:
    on a low issue is preempted before one on a normal or expedited issue — and
    both are preempted after one on a paused issue, if a paused issue is ever
    still carrying a live claim — economy sits second-to-last in the walk, low
-   third-to-last; paused does.
+   third-to-last; paused does. The project's level counts first: a live claim
+   in a [low project](#expedite) is preempted before one in a normal or
+   expedited project, whatever level either issue sits at, since a low
+   project's four tiers come after the others' and before paused.
 4. Fewer runners have already been told than there are unclaimed actionable
    emergency issues.
 5. No live runner is free — a live row in `Runners`, holding no live claim. A
@@ -9273,7 +9292,13 @@ the order the judge checks them:
    origin"*.
 7. A clean branch whose build, read about that same merge check's own sha,
    is `failed`: **pushback**, *"its build on `<sha>` failed - back to
-   `<review>` to fix it"*.
+   `<review>` to fix it"*. While the trunk is failing and an issue other than
+   this one is named as its fix ([the failing trunk's
+   fix](#the-failing-trunks-fix)), a build that fails only checks the trunk
+   has failed is **hold** instead, *"its build on `<sha>` fails as `<trunk>`
+   does (`<checks>`) - waiting for `<fix>` to fix the trunk"*, with the check
+   names joined by `, ` in ordinal order. A build that fails any other check,
+   or names none, is pushed back as above.
 8. The forge has not caught up with the branch: `mergeStateSha` not null, and
    no counted clean verdict's branch sha equals it: **pending**, *"waiting
    for the forge to catch up with its branch - its pull request names
@@ -9298,7 +9323,10 @@ the order the judge checks them:
    reads after the merge. A merge `gh` refuses is remembered at the branch's
    sha and the trunk's the verdict read, so it is asked again once the poll has
    judged it clean against a newer trunk - the branch's own sha alone never
-   moves when nothing updates it.
+   moves when nothing updates it. While the trunk is failing and an issue
+   other than this one is named as its fix, the update is withheld: **hold**,
+   *"`<trunk>` is failing and `<fix>` is fixing it - its branch is brought
+   current once `<trunk>` passes"*. The fix issue itself is judged as above.
 10. A build about that sha still `pending`: **pending**, *"its build on
     `<sha>` is still running"*.
 11. A build read, but about a different sha than the merge check's own:
@@ -9434,7 +9462,10 @@ still keeps the head over it.
 **The head, and why a held row is stepped over.** The head is the first row
 in that order whose `MergeWork.Judge` kind is not `Hold` or `Pushback`
 (`Dispatch.cs:403`). What it steps over, by the judge's own list already
-above in this same section: a closed pull request and a draft, both **hold**;
+above in this same section: a row waiting on a failing trunk's fix, **hold**,
+so the fix issue, judged as it always was, becomes the head - and a project
+whose only rows are held has no head, so no stall is counted and no
+train-ready finding opens; a closed pull request and a draft, both **hold**;
 a conflicted branch and a failed build, both **pushback**; an ambiguous or
 missing branch, **hold**; and a tip with no checks past the settle window, on
 a project that requires checks, where the forge does not call the pull
@@ -9446,6 +9477,19 @@ actionable row shows instead of acting on: `"{judgement} - waiting its turn
 behind {headKey}, position {n} in the train"`. That sentence is also what
 `hatch queue` prints for that row, in plain text, with no separate "train"
 field anywhere in `QueueEntryDto`.
+
+<a id="the-failing-trunks-fix"></a>
+**The failing trunk's fix.** `TrunkOutages.OpenFixesAsync` reads every trunk
+that names a fix issue once per pass (the scan reads it once, and the order of the board shares the same read), and `MergeWork.Judge` takes that map
+with the row's own key. Nothing changes where the trunk passes, where no issue
+is named, or for the named issue itself, which is brought current, built,
+merged or pushed back as ever. A conflicted branch is pushed back whatever the
+trunk is doing, and a branch that holds the trunk and passes still merges. The
+named issue keeps the trunk's hold until the build on its merged sha is read,
+since the board keeps the name until then. Nobody approves a held row again:
+it is `update` again at the next read after the trunk passes. A pre-approved
+row still in review stays there while it is held, since the approve hop asks
+the same judge.
 
 **The driver, and how the heartbeat elects one.** `Runners.DriversAsync`
 (`Runners.cs:391-411`) elects, per project, the longest-live loop that holds
@@ -10032,13 +10076,17 @@ when the runner's forge sign-in fails, or a
 clean, checked review row a passing check would carry into the merge column
 but no check playbook covers the move for, among them: no new kind.
 
-**Two sentences come from a project's level.** A row in a paused project
+**Three sentences come from a project's level.** A row in a paused project
 reads *project HA is paused - a person set it aside, and nothing in it picks up
 until they set it back*, kind `person`. A clear row in a project at normal,
 while an expedited project has a clear row, reads *HA-216 is in expedited
 project HA and is clear - nothing in a project at normal is picked up while an
-expedited project has work available*, kind `turn`. Each row's own project
-level is `QueueEntryDto.ProjectPriority`.
+expedited project has work available*, kind `turn`. A clear row in a project at
+low, while a normal project has a clear row, reads *HA-216 is in project HA and
+is clear - nothing in a project at low is picked up while another project has
+work available*, kind `turn`; while an expedited project has one, it reads the
+expedited sentence, ending *at low is picked up while an expedited project has
+work available*. Each row's own project level is `QueueEntryDto.ProjectPriority`.
 
 **A ticket this runner let go of is folded for it while another could take
 it.** Send `?runner=<name>` (or `?asRunner=`) and a row whose newest claim
@@ -11057,8 +11105,8 @@ sentence saying which one it failed is what `work/queue` reports:
 25. **Nothing in a strictly higher [priority](#expedite) tier is clear.** The
     tiers are walked top down, once each, across every row the walk
     reaches: emergency in an unpaused project; then an expedited project's
-    expedited, normal, low and economy rows; then every other unpaused
-    project's, in the same four; last what is paused. The first *clear* row the
+    expedited, normal, low and economy rows; then a normal project's, in the
+    same four; then a low project's, in the same four; last what is paused. The first *clear* row the
     walk sees is remembered, and every row
     in a tier strictly below that one that would otherwise be clear is folded
     instead, with a sentence naming that row and its level — so `work/queue`
@@ -11079,6 +11127,19 @@ sentence saying which one it failed is what `work/queue` reports:
     ```
     HA-216 is in expedited project HA and is clear - nothing in a project at normal is picked up while an expedited project has work available
     ```
+
+    Where the row doing the parking is in a normal project and the row it
+    parks is in a low one, the sentence says *another project* and names no
+    level for the parker:
+
+    ```
+    HA-216 is in project HA and is clear - nothing in a project at low is picked up while another project has work available
+    ```
+
+    A low project's row parked by an expedited project's clear row reads the
+    expedited sentence above, ending *at low is picked up while an expedited
+    project has work available*. A project level the walk does not know is
+    walked as normal.
 
     A caller that cannot work the expedited project is not parked: every row in
     it is folded, and a folded row parks nothing.

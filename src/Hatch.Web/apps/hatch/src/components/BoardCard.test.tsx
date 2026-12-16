@@ -404,15 +404,15 @@ describe('BoardCard CardFace', () => {
         <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} />,
       );
 
-    const waiting = draw({ design: true, designedAt: null });
-    expect(waiting).toContain('hatch-card-design');
-    expect(waiting).toContain(
-      'title="Design - a design session runs before this is broken down, and asks before it chooses"',
-    );
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
-    const done = draw({ design: true, designedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+    const waiting = draw({ design: true, designedAt: daysAgo(3), designDoneAt: null });
+    expect(waiting).toContain('hatch-card-design');
+    expect(waiting).toContain('title="Marked for design 3 days ago"');
+
+    const done = draw({ design: true, designedAt: daysAgo(3), designDoneAt: daysAgo(1) });
     expect(done).toContain('hatch-card-design');
-    expect(done).toContain('title="Designed 3 days ago"');
+    expect(done).toContain('title="Designed 1 day ago"');
 
     expect(draw({ design: false })).not.toContain('hatch-card-design');
     expect(draw({})).not.toContain('hatch-card-design');

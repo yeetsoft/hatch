@@ -388,9 +388,10 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
 7. **Pick and claim.** The first issue the dispatcher clears, folding past
    everything it does not, and a claim on it. The order is an emergency issue
    in any project that is not paused, then an expedited project's work, then
-   every other project's, and last what is paused; a paused project's work is
+   a normal project's, then a low project's, and last what is paused; a paused project's work is
    never picked, and a loop that cannot work an expedited project is handed the
-   next project's. No claim, no spawn, which is what
+   next project's. A low project's work is picked up only when no other
+   project has work this loop can take. No claim, no spawn, which is what
    keeps two runners off one ticket. If the ticket binds a repository this loop
    has no checkout of, it is cloned here, with the lease already held. A ticket
    that a hop carries across a column with no session is not an increment:

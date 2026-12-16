@@ -219,4 +219,17 @@ public class TrainWatchTests
 
         Assert.True(stalled);
     }
+
+    [Fact]
+    public void AProjectWhoseOnlyRowsAreHeld_HasNoHead_SoItIsNeverStalled()
+    {
+        // TrainHeadsAsync steps over a held row (a failing trunk's wait among them),
+        // so a project with nothing else in its merge column reaches Observe with no head.
+        var project = Project(watchedIssueId: 1, watchedSince: Now.AddMinutes(-20));
+
+        var stalled = TrainWatch.Observe(project, null, hasDriver: true, Now, Bound);
+
+        Assert.False(stalled);
+        Assert.Null(project.TrainWatchedIssueId);
+    }
 }

@@ -420,6 +420,37 @@ public class BoardControllerTests
         Assert.Equal(ProjectPriorities.Paused, Assert.Single(inColumn, i => i.Key == IssueKey.Format("PSD", inPausedProject.Number)).ProjectPriority);
     }
 
+    [Fact]
+    public async Task ACard_InALowProject_SitsAfterANormalProjectsCardAndBeforeAPausedOne()
+    {
+        var h = await NewAsync();
+        var expeditedProject = await h.AddProjectAsync("EXP");
+        var lowProject = await h.AddProjectAsync("LOW");
+        var pausedProject = await h.AddProjectAsync("PSD");
+        await h.SetProjectLevelAsync(ProjectPriorities.Expedited, expeditedProject);
+        await h.SetProjectLevelAsync(ProjectPriorities.Low, lowProject);
+        await h.SetProjectLevelAsync(ProjectPriorities.Paused, pausedProject);
+
+        var inPausedProject = await h.IssueAsync("bug", h.InProgress, closedAt: null, projectId: pausedProject);
+        var inLowProject = await h.IssueAsync("bug", h.InProgress, closedAt: null, projectId: lowProject);
+        var inDefaultProject = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var inExpeditedProject = await h.IssueAsync("bug", h.InProgress, closedAt: null, projectId: expeditedProject);
+
+        var board = Value(await h.Board.GetBoard(default));
+        var inColumn = board.Issues.Where(i => i.StatusId == h.InProgress).ToList();
+
+        Assert.Equal(
+            new[]
+            {
+                IssueKey.Format("EXP", inExpeditedProject.Number),
+                IssueKey.Format(h.ProjectKey, inDefaultProject.Number),
+                IssueKey.Format("LOW", inLowProject.Number),
+                IssueKey.Format("PSD", inPausedProject.Number),
+            },
+            inColumn.Select(i => i.Key));
+        Assert.Equal(ProjectPriorities.Low, Assert.Single(inColumn, i => i.Key == IssueKey.Format("LOW", inLowProject.Number)).ProjectPriority);
+    }
+
     /// <summary>HA-3324: the issue a failing trunk names goes first among its own priority, behind a higher one, and not once the trunk passes.</summary>
     [Fact]
     public async Task TheIssueFixingTheTrunk_GoesFirstAmongItsPriority_AndRankDecidesAgainOnceItPasses()

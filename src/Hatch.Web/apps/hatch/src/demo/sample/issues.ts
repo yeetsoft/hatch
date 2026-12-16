@@ -161,8 +161,9 @@ export const issuesFirst: IssueSeed[] = [
     dependsOnKeys: ['CAFE-6'],
     dueAt: ahead('9d'),
     assignee: BO,
-    // Marked for a design session that has not run yet, so the board shows one mark.
+    // Marked for a design session that has not run yet, so it waits.
     design: true,
+    designedAt: ago('5d'),
     todos: [todoCredit],
     description: 'A person pays for an order with the credit on their station account.',
     specification:
@@ -247,6 +248,10 @@ export const issuesFirst: IssueSeed[] = [
     parentKey: 'CAFE-12',
     createdAt: ago('20d'),
     updatedAt: ago('4d'),
+    // Marked and designed, so the board shows both states of the mark.
+    design: true,
+    designedAt: ago('9d'),
+    designDoneAt: ago('2d'),
     description: 'A barista presses one button and the table is told its drinks are ready.',
     specification:
       'A barista can mark an order ready, and the person at that table is told.\n\n- [ ] A button on each order marks it ready.\n- [ ] The person sees a message on their tablet.\n- [ ] A ready order leaves the queue after a minute.',

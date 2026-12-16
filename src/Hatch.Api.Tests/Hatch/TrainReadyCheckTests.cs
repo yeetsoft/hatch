@@ -198,6 +198,22 @@ public class TrainReadyCheckTests
         Assert.Empty(await h.Db.GooseFindings.ToListAsync());
     }
 
+    [Fact]
+    public async Task ARowHeldByAFailingTrunk_IsNoHead_SoNoFindingOpens()
+    {
+        var h = NewHarness();
+        await h.SeedMergingHeadAsync();
+        await h.HoldBehindFailingTrunkAsync();
+
+        await h.SweepAsync();
+        h.Time.Advance(TimeSpan.FromMinutes(30));
+        var observation = await h.Check.RunAsync(CancellationToken.None);
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal("no project has a merge train head", observation.Looked);
+        Assert.Empty(await h.Db.GooseFindings.ToListAsync());
+    }
+
     [Theory]
     [InlineData(30, 30)]
     [InlineData(5, 5)]
@@ -349,6 +365,33 @@ public class TrainReadyCheckTests
             await Db.SaveChangesAsync();
 
             return issue;
+        }
+
+        /// <summary>
+        /// Puts the seeded head behind the trunk and fails the trunk with another
+        /// issue, outside the merges column, named as its fix.
+        /// </summary>
+        public async Task HoldBehindFailingTrunkAsync()
+        {
+            foreach (var check in await Db.MergeChecks.ToListAsync()) check.HoldsTrunk = false;
+            var created = Value(await issues.CreateIssue(
+                new IssueCreateRequest(ProjectId, "bug", "the fix", null, null, null, null), default));
+            var fix = await FindAsync(created.Key);
+            var elsewhere = new EfHatchStatus { Name = "todo", SortOrder = 10 };
+            Db.Add(elsewhere);
+            await Db.SaveChangesAsync();
+            fix.StatusId = elsewhere.Id;
+
+            var remote = "https://example.com/o/r";
+            var (canonical, _) = RemoteIdentity.Canonical(remote);
+            Db.TrunkBuilds.Add(new EfHatchTrunkBuild
+            {
+                Remote = remote, Canonical = canonical!, Trunk = "main", Sha = new string('1', 40), ShaSince = Now,
+                Verdict = BuildVerdicts.Failed, Failing = EfHatchBuildCheck.WriteFailing([new FailingCheckDto("api", null)]),
+                OutageChecks = EfHatchTrunkBuild.WriteOutageChecks(["api"]), FailingSince = Now, FixIssueId = fix.Id,
+                CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
+            });
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>A second, unrelated row in the same merges column, for the "behind" count.</summary>

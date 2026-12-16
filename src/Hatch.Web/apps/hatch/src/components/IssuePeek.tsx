@@ -493,7 +493,7 @@ export function IssuePeek({
 
         {card.design && (
           <p className="hatch-peek-design">
-            <strong>Design</strong> {designMarkTitle(card.designedAt)}
+            <strong>Design</strong> {designMarkTitle(card.designedAt, card.designDoneAt)}
           </p>
         )}
 
