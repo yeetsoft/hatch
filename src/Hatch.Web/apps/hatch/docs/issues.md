@@ -309,7 +309,11 @@ something was owed last Tuesday is half of what a tracker is for. Both are
 optional, and both are written as either a bare date or an instant. Each
 field reads the chosen day back in words under its inputs, in the viewer's
 language, with the time when one was set; the time box is marked optional,
-and the New issue dialog calls the first field "Ready to start".
+and the New issue dialog calls the first field "Ready to start". In that
+dialog both dates sit last, under a **Dates** heading that is folded when the
+dialog opens. Press it, or press Enter or Space on it, to show the two fields.
+Folding keeps what you entered, and a folded heading names a date once one is
+set, with its day, so a dialog never files a date you cannot see.
 
 ## Priority
 
@@ -647,7 +651,7 @@ a person's call, never a key's, the same reach as Local model. Setting the
 value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
-between Parent and Ready, offers Inherit, Human and Agent and starts at Inherit,
+between Starts in and One pull request, offers Inherit, Human and Agent and starts at Inherit,
 which sends nothing. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may

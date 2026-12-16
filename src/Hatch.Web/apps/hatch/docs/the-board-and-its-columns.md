@@ -389,7 +389,7 @@ and nothing while a dialog, the peek or the console is open, or while a card
 is being dragged. The dialog opens on *epic*; a
 type you pick and file carries to the next filing on the same page.
 
-The dialog's **Starts in** field sits between **Parent** and **Ready**. It
+The dialog's **Starts in** field sits between **Parent** and **Who works it**. It
 draws the columns a new issue may be born in, in board order, with the leftmost
 pressed: a new issue starts there unless you press another, and a dialog you
 leave alone files exactly as it always has. A Deferred or Done column is not

@@ -59,7 +59,7 @@ public class NewIssueHumanWorkPageTests(ITestOutputHelper output)
 
         var harness = new E2eHarness(name);
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
-        var opener = profile is null ? ".hatch-board-new" : ".hatch-board-filing";
+        var opener = E2eHarness.NewIssueSelector;
         try
         {
             await harness.LaunchBrowserAsync(deadline, profile);
@@ -87,6 +87,7 @@ public class NewIssueHumanWorkPageTests(ITestOutputHelper output)
             output.WriteLine(measured.ToString());
             var labels = measured.GetProperty("labels").EnumerateArray().Select(l => l.GetString()).ToList();
             Assert.True(labels.IndexOf("Who works it") >= 0, $"the dialog has no Who works it: {string.Join(", ", labels)}");
+            Assert.True(labels.IndexOf("Starts in") >= 0 && labels.IndexOf("Starts in") < labels.IndexOf("Who works it"), $"Who works it does not follow Starts in: {string.Join(", ", labels)}");
             Assert.True(labels.IndexOf("Who works it") < labels.IndexOf("Ready to start"), $"Who works it does not come before Ready to start: {string.Join(", ", labels)}");
             Assert.True(
                 measured.GetProperty("steps").GetProperty("left").GetDouble() >= measured.GetProperty("panel").GetProperty("left").GetDouble() - 1
