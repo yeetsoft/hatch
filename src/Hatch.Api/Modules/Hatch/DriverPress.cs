@@ -46,7 +46,11 @@ public sealed class DriverPress(HatchContext db, IActorDirectory actors, ICaller
     {
         public bool May(int projectId) => all || owned.Contains(projectId);
 
-        /// <summary>The reason to show a caller <see cref="May"/> refused, naming <paramref name="projectKey"/>.</summary>
-        public string Refusal(string projectKey) => $"Only an owner of {projectKey}, or an admin, may change who drives it.";
+        /// <summary>
+        /// The reason to show a caller <see cref="May"/> refused, naming <paramref name="projectKey"/>. <paramref name="what"/>
+        /// is what the press would have done, and reads as changing who drives where nothing else is said.
+        /// </summary>
+        public string Refusal(string projectKey, string what = "change who drives it") =>
+            $"Only an owner of {projectKey}, or an admin, may {what}.";
     }
 }

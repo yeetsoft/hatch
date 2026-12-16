@@ -32,7 +32,8 @@ public class IssuesController(
     IProjectAccess access,
     ChangelogMessages? chat = null,
     Runners? runners = null,
-    IAuthService? keys = null) : ControllerBase
+    IAuthService? keys = null,
+    Dispatch? dispatch = null) : ControllerBase
 {
     /// <summary>Null with no key service to elect against - see <see cref="WorkController"/>'s own field of the same shape.</summary>
     private readonly TrainActs? _trainActs = runners is null || keys is null ? null : new TrainActs(db, runners, keys);
@@ -517,7 +518,7 @@ public class IssuesController(
             var chosenParent = await ResolveParentAsync(request.ParentKey, statusProject.Id, request.Type, null, ct);
             if (chosenParent.Error is { } parentError) return BadRequest(parentError);
 
-            var gate = new WipGate(db, actors, claims, time.GetUtcNow());
+            var gate = new WipGate(db, actors, claims, time.GetUtcNow(), dispatch);
             var probe = new EfHatchIssue
             {
                 ProjectId = statusProject.Id, Number = 0, Type = request.Type, Title = "", StatusId = 0, Rank = 0,
@@ -704,7 +705,7 @@ public class IssuesController(
 
         if (!movingRequested)
         {
-            var gate = new WipGate(db, actors, claims, now);
+            var gate = new WipGate(db, actors, claims, now, dispatch);
             var (changed, error, conflict, full, _, forbidden) = await StageEditAsync(
                 issue, edit, actor, who, now, new ColumnBottoms(ranks), gate, request.WipOverride, ct);
             if (forbidden is not null) return new ObjectResult(forbidden) { StatusCode = StatusCodes.Status403Forbidden };
@@ -731,7 +732,7 @@ public class IssuesController(
             issue = await LoadAsync(key, ct);
             if (issue is null) return NotFound();
 
-            var gate = new WipGate(db, actors, claims, now);
+            var gate = new WipGate(db, actors, claims, now, dispatch);
             var (changed, error, conflict, full, _, forbidden) = await StageEditAsync(
                 issue, edit, actor, who, now, new ColumnBottoms(ranks), gate, request.WipOverride, ct);
             if (forbidden is not null) return new ObjectResult(forbidden) { StatusCode = StatusCodes.Status403Forbidden };
@@ -839,7 +840,7 @@ public class IssuesController(
 
         // And the same for the WIP load: two stories in one bulk request aimed
         // at one free slot must not both be admitted. Bulk takes no override.
-        var gate = new WipGate(db, actors, claims, now);
+        var gate = new WipGate(db, actors, claims, now, dispatch);
 
         // Resolves every named key, orders a move's named ancestors ahead of
         // their own named descendants, then stages each through
@@ -1533,7 +1534,7 @@ public class IssuesController(
             if (MergeColumnRefusal(issue, status) is { } mergeRefusal) return BadRequest(mergeRefusal);
 
             var now = time.GetUtcNow();
-            var gate = new WipGate(db, actors, claims, now);
+            var gate = new WipGate(db, actors, claims, now, dispatch);
             var wip = await gate.AdmitAsync(issue, status.Id, issue.Type, issue.ParentId, request.WipOverride, ct);
             if (wip.Kind == WipVerdictKind.Refused) return Conflict(wip.Refusal);
 

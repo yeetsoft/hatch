@@ -6717,6 +6717,156 @@ public class RunnersControllerTests
         Assert.Null((await h.OneAsync()).DrivesTold);
     }
 
+    // ---- A restart of the train, told to the loops that hold a checkout ----
+
+    private static readonly RunnerHeartbeatRequest HoldsTheCheckout = new(Kind: "loop", Remotes: ["git@example.com:o/r.git"]);
+    private static readonly RunnerHeartbeatRequest HoldsAnother = new(Kind: "loop", Remotes: ["git@example.com:o/other.git"]);
+
+    /// <summary>What a press of the restart leaves on the project: the number up one, who asked, and nobody heard.</summary>
+    private static async Task PressRestartAsync(Harness h)
+    {
+        var project = await h.Db.Projects.SingleAsync();
+        project.TrainRestartSeq++;
+        project.TrainRestartBy = "Ada";
+        project.TrainRestartAt = h.Time.GetUtcNow();
+        project.TrainRestartHeard = "[]";
+        await h.Db.SaveChangesAsync();
+    }
+
+    /// <summary>What the restart route writes when a loop says it heard: this runner, once.</summary>
+    private static async Task HearRestartAsync(Harness h, string runner)
+    {
+        var project = await h.Db.Projects.SingleAsync();
+        TrainRestarts.Hear(project, runner, h.Time.GetUtcNow());
+        await h.Db.SaveChangesAsync();
+    }
+
+    private static string Told(IReadOnlyList<TrainRestartToldDto>? told) =>
+        string.Join(",", (told ?? []).Select(t => $"{t.Project}:{t.Sequence}"));
+
+    [Fact]
+    public async Task ABareBeat_IsToldTheRestartOfAProjectItHoldsACheckoutFor_OnTheFirstBeatAndTheLater()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await PressRestartAsync(h);
+
+        // A first beat is the seeded path; the second is the ordinary one. Both carry it.
+        Assert.Equal("AER:1", Told((await h.BeatAsync("here:/one", HoldsTheCheckout)).Restarts));
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal("AER:1", Told((await h.BeatAsync("here:/one", HoldsTheCheckout)).Restarts));
+    }
+
+    [Fact]
+    public async Task ABareBeat_WithNoCheckoutForTheProject_IsToldNothing()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await PressRestartAsync(h);
+
+        Assert.Equal("", Told((await h.BeatAsync("here:/other", HoldsAnother)).Restarts));
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        Assert.Equal("", Told((await h.BeatAsync("here:/other", HoldsAnother)).Restarts));
+        Assert.Equal("", Told((await h.BeatAsync("here:/none", new RunnerHeartbeatRequest(Kind: "loop"))).Restarts));
+    }
+
+    [Fact]
+    public async Task ATrainNobodyHasRestarted_TellsNoOne()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+
+        Assert.Equal("", Told((await h.BeatAsync("here:/one", HoldsTheCheckout)).Restarts));
+        Assert.Equal("", Told((await h.GetAsync("here:/one"))!.Restarts));
+    }
+
+    [Fact]
+    public async Task TheRunnerRead_CarriesTheRestartToo_AndAnUnknownRunnerIsToldNothing()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.BeatAsync("here:/one", HoldsTheCheckout);
+        await h.BeatAsync("here:/other", HoldsAnother);
+        await PressRestartAsync(h);
+
+        Assert.Equal("AER:1", Told((await h.GetAsync("here:/one"))!.Restarts));
+        Assert.Equal("", Told((await h.GetAsync("here:/other"))!.Restarts));
+        Assert.Null(await h.GetAsync("here:/nobody"));
+    }
+
+    [Fact]
+    public async Task ARestart_IsNotToldAgain_OnceTheRunnerHasSaidItHeard()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await PressRestartAsync(h);
+        Assert.Equal("AER:1", Told((await h.BeatAsync("here:/one", HoldsTheCheckout)).Restarts));
+
+        await HearRestartAsync(h, "here:/one");
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("", Told((await h.BeatAsync("here:/one", HoldsTheCheckout)).Restarts));
+        Assert.Equal("", Told((await h.GetAsync("here:/one"))!.Restarts));
+
+        // A second press is a new restart, and is told afresh.
+        await PressRestartAsync(h);
+        Assert.Equal("AER:2", Told((await h.BeatAsync("here:/one", HoldsTheCheckout)).Restarts));
+    }
+
+    [Fact]
+    public async Task AProjectsOtherLoops_AreToldSeparately()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.BeatAsync("here:/one", HoldsTheCheckout);
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.BeatAsync("here:/two", HoldsTheCheckout);
+        await PressRestartAsync(h);
+
+        await HearRestartAsync(h, "here:/one");
+
+        Assert.Equal("", Told((await h.GetAsync("here:/one"))!.Restarts));
+        Assert.Equal("AER:1", Told((await h.GetAsync("here:/two"))!.Restarts));
+    }
+
+    [Fact]
+    public async Task TellingARestart_MovesNoLastSeenTime_AndReadsNoNewTable()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.BeatAsync("here:/one", HoldsTheCheckout);
+        await PressRestartAsync(h);
+        var seen = Stored(h, "here:/one").LastSeenAt;
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.GetAsync("here:/one");
+
+        Assert.Equal(seen, Stored(h, "here:/one").LastSeenAt);
+    }
+
+    [SkippableFact]
+    public async Task ASessionBeat_IsToldTheRestart_ForAProjectItHoldsACheckoutFor_AndNotOnceItHeard()
+    {
+        var h = await NewAsync(connectionString: await ConnectAsync());
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await PressRestartAsync(h);
+
+        var one = await h.AddKeyAsync("here:/one-session");
+        h.Caller.Key = one;
+        var told = await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        Assert.Equal("AER:1", Told(told.Value!.Restarts));
+
+        var other = await h.AddKeyAsync("here:/other-session");
+        h.Caller.Key = other;
+        var none = await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/other.git"]));
+        Assert.Equal("", Told(none.Value!.Restarts));
+
+        await HearRestartAsync(h, "here:/one-session");
+        h.Caller.Key = one;
+        var heard = await h.SessionBeatAsync(new RunnerHeartbeatRequest(Kind: "loop", Remotes: ["git@example.com:o/r.git"]));
+        Assert.Equal("", Told(heard.Value!.Restarts));
+    }
+
     // ---- The stall watch, run off a session beat (HA-2129) ----
 
     [SkippableFact]

@@ -1,10 +1,12 @@
 using System.Text.Json;
+using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -967,8 +969,11 @@ public class TrainsTests
 
         public HatchContext Open(VisibleProjects? visible = null) => ScopeSeed.Request(Options, visible ?? VisibleProjects.Everything);
 
+        /// <summary>The <c>Hatch:RunnerGoneAfterSeconds</c> the rig's runners are built with; 0 reads as the default.</summary>
+        public int GoneAfterSeconds { get; set; }
+
         public Runners Runners() =>
-            new(Microsoft.Extensions.Options.Options.Create(new HatchOptions()),
+            new(Microsoft.Extensions.Options.Options.Create(new HatchOptions { RunnerGoneAfterSeconds = GoneAfterSeconds }),
                 Microsoft.Extensions.Options.Options.Create(new AuthOptions { Enabled = true }), revision);
 
         public TrainsController Trains(VisibleProjects? visible = null, bool shared = false)
@@ -2088,5 +2093,407 @@ public class TrainsTests
         Assert.NotEmpty(review.Questions!);
         Assert.NotEmpty(review.Steps!);
         Assert.NotNull(review.Events);
+    }
+
+    // ---- Restarting a train ----
+
+    private static EfPerson PersonOf(Guid id, string name, PersonRole role) =>
+        new() { Id = id, Name = name, Role = role, CreatedAt = Now, UpdatedAt = Now };
+
+    /// <summary>Signs the rig's caller in as a person with the wall on, optionally an owner of the named project.</summary>
+    private static async Task<Actor> SignInAsync(Rig rig, string name, PersonRole role, string? ownerOf = null)
+    {
+        var actor = rig.Actors.AddPerson(name);
+        rig.Actors.Me = actor;
+        rig.Caller.Person = PersonOf(actor.Id, name, role);
+        rig.Caller.ApiKey = null;
+
+        if (ownerOf is not null)
+            await rig.WriteAsync(async db =>
+            {
+                db.ProjectMembers.Add(new EfHatchProjectMember
+                {
+                    ProjectId = rig.Projects[ownerOf], PersonId = actor.Id, Role = ProjectMemberRole.Owner, CreatedAt = Now,
+                });
+                await Task.CompletedTask;
+            });
+
+        return actor;
+    }
+
+    /// <summary>Signs the rig's caller in as a runner's own key, the one that hears a restart.</summary>
+    private static void SignInAsKey(Rig rig, string name)
+    {
+        rig.Actors.Me = rig.Actors.AddKey(name);
+        rig.Caller.Person = null;
+        rig.Caller.ApiKey = new EfApiKey { Name = name, Prefix = "hatch_ak_", Hash = [], CreatedAt = Now };
+    }
+
+    /// <summary>A project whose merges column has a clean head and a live runner to drive it; the head's issue.</summary>
+    private static async Task<(EfHatchIssue Head, string Runner)> MovingAsync(Rig rig, string key = "MVA")
+    {
+        var runner = RunnerName();
+        await rig.LoopRunnerAsync(runner);
+        await rig.ProjectAsync(key);
+        var head = await rig.IssueAsync(key, 1, rig.MergesId);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+        return (head, runner);
+    }
+
+    private static async Task<List<EfHatchIssueEvent>> RestartEventsAsync(Rig rig)
+    {
+        await using var db = rig.Open();
+        return await db.IssueEvents.AsNoTracking().Where(e => e.Kind == EfHatchIssueEvent.TrainRestarted).OrderBy(e => e.Id).ToListAsync();
+    }
+
+    private static async Task<EfHatchProject> ProjectRowAsync(Rig rig, string key)
+    {
+        await using var db = rig.Open();
+        return await db.Projects.AsNoTracking().SingleAsync(p => p.Key == key);
+    }
+
+    private static int StatusOf(IActionResult result) => ((IStatusCodeActionResult)result).StatusCode ?? 200;
+
+    private static int StatusOf<T>(ActionResult<T> result) =>
+        result.Result is null ? 200 : StatusOf(result.Result);
+
+    [Fact]
+    public async Task Restart_IsClosedToAKey_AndHeardIsOpenToOne()
+    {
+        var restart = typeof(TrainsController).GetMethod(nameof(TrainsController.Restart))!;
+        var heard = typeof(TrainsController).GetMethod(nameof(TrainsController.RestartHeard))!;
+
+        Assert.False(((RequireRoleAttribute)Attribute.GetCustomAttribute(restart, typeof(RequireRoleAttribute))!).AcceptKey);
+        Assert.True(((RequireRoleAttribute)Attribute.GetCustomAttribute(heard, typeof(RequireRoleAttribute))!).AcceptKey);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Restart_RefusesAKey_ANonOwner_AndNamesTheRestart()
+    {
+        var rig = await NewAsync();
+        await MovingAsync(rig);
+
+        SignInAsKey(rig, "a-key");
+        Assert.Equal(403, StatusOf(await rig.Trains().Restart("MVA", default)));
+
+        await SignInAsync(rig, "Bea", PersonRole.User);
+        var refused = await rig.Trains().Restart("MVA", default);
+        Assert.Equal(403, StatusOf(refused));
+        Assert.Equal(
+            "Only an owner of MVA, or an admin, may restart its train.",
+            ((ObjectResult)refused.Result!).Value);
+
+        Assert.Equal(0, (await ProjectRowAsync(rig, "MVA")).TrainRestartSeq);
+        Assert.Empty(await RestartEventsAsync(rig));
+    }
+
+    [Fact]
+    public async Task Restart_AnOwnerAndAnAdmin_Get200()
+    {
+        var rig = await NewAsync();
+        await MovingAsync(rig);
+        await rig.ProjectAsync("OTH");
+
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+        var owner = await rig.Trains().Restart("MVA", default);
+        Assert.Equal(200, StatusOf(owner));
+        Assert.Equal(1, Value(owner).Sequence);
+
+        // An owner of one project may not restart another's.
+        Assert.Equal(403, StatusOf(await rig.Trains().Restart("OTH", default)));
+
+        await SignInAsync(rig, "Admin", PersonRole.Admin);
+        var admin = await rig.Trains().Restart("OTH", default);
+        Assert.Equal(200, StatusOf(admin));
+        Assert.Equal("Admin", Value(admin).By);
+    }
+
+    [Fact]
+    public async Task Restart_AnUnknownProject_AndOneOutOfScope_Are404()
+    {
+        var rig = await NewAsync();
+        var visible = await rig.ProjectAsync("VIS");
+        await rig.ProjectAsync("HID");
+        await SignInAsync(rig, "Admin", PersonRole.Admin);
+
+        Assert.Equal(404, StatusOf(await rig.Trains().Restart("NOPE", default)));
+        Assert.Equal(404, StatusOf(await rig.Trains(ScopeSeed.Only(visible)).Restart("HID", default)));
+        Assert.Equal(200, StatusOf(await rig.Trains(ScopeSeed.Only(visible)).Restart("VIS", default)));
+        Assert.Equal(0, (await ProjectRowAsync(rig, "HID")).TrainRestartSeq);
+    }
+
+    [Fact]
+    public async Task Restart_ForgetsTheWatch_AndLeavesOneRestartOutstanding()
+    {
+        var rig = await NewAsync();
+        var (head, _) = await MovingAsync(rig);
+        await rig.WriteAsync(async db =>
+        {
+            var project = await db.Projects.SingleAsync(p => p.Key == "MVA");
+            project.TrainWatchedIssueId = head.Id;
+            project.TrainWatchedSince = Now.AddHours(-1);
+            project.TrainReadySince = Now.AddHours(-2);
+            project.TrainStalledDriver = "gone";
+            project.TrainStalledDrivers = RunnerTagColumn.Write(["gone"]);
+            project.TrainRestartHeard = """[{"runner":"old","at":"2026-09-02T11:00:00+00:00"}]""";
+        });
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+
+        await rig.Trains().Restart("MVA", default);
+
+        var after = await ProjectRowAsync(rig, "MVA");
+        Assert.Null(after.TrainWatchedIssueId);
+        Assert.Null(after.TrainWatchedSince);
+        Assert.Null(after.TrainReadySince);
+        Assert.Null(after.TrainStalledDriver);
+        Assert.Equal("[]", after.TrainStalledDrivers);
+        Assert.Equal(1, after.TrainRestartSeq);
+        Assert.Equal("Ada", after.TrainRestartBy);
+        Assert.Equal(Now, after.TrainRestartAt);
+        Assert.Equal("[]", after.TrainRestartHeard);
+    }
+
+    [Fact]
+    public async Task Restart_WritesOneEventOnTheHead_WithThePersonAsActor()
+    {
+        var rig = await NewAsync();
+        var (head, _) = await MovingAsync(rig);
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+
+        await rig.Trains().Restart("MVA", default);
+
+        var written = Assert.Single(await RestartEventsAsync(rig));
+        Assert.Equal(head.Id, written.IssueId);
+        Assert.Equal("Ada", written.Actor);
+        using var payload = JsonDocument.Parse(written.Payload!);
+        Assert.Equal("MVA", payload.RootElement.GetProperty("project").GetString());
+        Assert.Equal(1, payload.RootElement.GetProperty("sequence").GetInt32());
+        Assert.Equal("restarted the train", TrainsWhy.EventSentence(written.Kind, written.Payload));
+    }
+
+    [Fact]
+    public async Task Restart_WithNoHead_WritesNoEvent_AndStillAnswers200()
+    {
+        var rig = await NewAsync();
+        await rig.ProjectAsync("EMP");
+        await SignInAsync(rig, "Admin", PersonRole.Admin);
+
+        var answer = await rig.Trains().Restart("EMP", default);
+
+        Assert.Equal(200, StatusOf(answer));
+        Assert.Equal(1, Value(answer).Sequence);
+        Assert.Empty(await RestartEventsAsync(rig));
+        Assert.Equal(1, (await ProjectRowAsync(rig, "EMP")).TrainRestartSeq);
+    }
+
+    [Fact]
+    public async Task Restart_ASecondPress_ReplacesTheFirst_AndClearsWhoHeard()
+    {
+        var rig = await NewAsync();
+        var (_, runner) = await MovingAsync(rig);
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+        await rig.Trains().Restart("MVA", default);
+
+        SignInAsKey(rig, runner);
+        await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default);
+        Assert.Contains(runner, (await ProjectRowAsync(rig, "MVA")).TrainRestartHeard);
+
+        rig.Time.Advance(TimeSpan.FromMinutes(1));
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+        await rig.Trains().Restart("MVA", default);
+
+        var after = await ProjectRowAsync(rig, "MVA");
+        Assert.Equal(2, after.TrainRestartSeq);
+        Assert.Equal("[]", after.TrainRestartHeard);
+        Assert.Equal(Now.AddMinutes(1), after.TrainRestartAt);
+        Assert.Equal(2, (await RestartEventsAsync(rig)).Count);
+    }
+
+    [Fact]
+    public async Task RestartHeard_RefusesAPerson_AndTakesTheRunnerFromTheKeyNotTheBody()
+    {
+        var rig = await NewAsync();
+        var (_, runner) = await MovingAsync(rig);
+        await SignInAsync(rig, "Ada", PersonRole.Admin);
+        await rig.Trains().Restart("MVA", default);
+
+        Assert.Equal(403, StatusOf(await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default)));
+        Assert.Equal("[]", (await ProjectRowAsync(rig, "MVA")).TrainRestartHeard);
+
+        SignInAsKey(rig, runner);
+        Assert.Equal(204, StatusOf(await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default)));
+        Assert.Equal(404, StatusOf(await rig.Trains().RestartHeard("NOPE", new TrainRestartHeardRequest(1), default)));
+
+        // A person is told 404 for a project that is not there, as a key is, and 403 only for one that is.
+        await SignInAsync(rig, "Ada", PersonRole.Admin);
+        Assert.Equal(404, StatusOf(await rig.Trains().RestartHeard("NOPE", new TrainRestartHeardRequest(1), default)));
+        SignInAsKey(rig, runner);
+
+        var heard = TrainRestarts.HeardOf(await ProjectRowAsync(rig, "MVA"));
+        Assert.Equal(runner, Assert.Single(heard).Runner);
+    }
+
+    [Fact]
+    public async Task RestartHeard_AStaleSequence_WritesNothing_AndARunnerIsHeardOnce()
+    {
+        var rig = await NewAsync();
+        var (_, runner) = await MovingAsync(rig);
+        await SignInAsync(rig, "Ada", PersonRole.Admin);
+        await rig.Trains().Restart("MVA", default);
+        await rig.Trains().Restart("MVA", default);
+
+        SignInAsKey(rig, runner);
+        Assert.Equal(204, StatusOf(await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default)));
+        Assert.Equal("[]", (await ProjectRowAsync(rig, "MVA")).TrainRestartHeard);
+
+        await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(2), default);
+        rig.Time.Advance(TimeSpan.FromMinutes(1));
+        await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(2), default);
+
+        var heard = Assert.Single(TrainRestarts.HeardOf(await ProjectRowAsync(rig, "MVA")));
+        Assert.Equal(Now, heard.At);
+    }
+
+    [Fact]
+    public async Task TheRead_ShowsNoRestart_BeforeTheFirstPress_ThenAskedThenHeardThenWhatTheDriverDidNext()
+    {
+        var rig = await NewAsync();
+        var (head, runner) = await MovingAsync(rig);
+
+        var before = Assert.Single((await rig.ReadAsync()).Trains).Election;
+        Assert.Null(before.Restart);
+
+        // An admin, not an owner: an owner row would leave only that person's own runners eligible to drive.
+        await SignInAsync(rig, "Ada", PersonRole.Admin);
+        rig.Time.Advance(TimeSpan.FromSeconds(10));
+        await rig.Trains().Restart("MVA", default);
+
+        var asked = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!;
+        Assert.Equal(1, asked.Sequence);
+        Assert.Equal("Ada", asked.By);
+        Assert.Equal(Now.AddSeconds(10), asked.At);
+        Assert.Empty(asked.Heard);
+        Assert.False(asked.DriverSilent);
+        Assert.Null(asked.Next);
+
+        SignInAsKey(rig, runner);
+        rig.Time.Advance(TimeSpan.FromSeconds(5));
+        await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default);
+
+        var heard = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!;
+        var one = Assert.Single(heard.Heard);
+        Assert.Equal(runner, one.Runner);
+        Assert.Equal(Now.AddSeconds(15), one.At);
+
+        // A comment the driver wrote before the restart is not what it did next; one after is.
+        await rig.WriteAsync(async db =>
+        {
+            db.Comments.Add(new EfHatchComment { IssueId = head.Id, Author = runner, Body = "before", CreatedAt = Now });
+            db.Comments.Add(new EfHatchComment { IssueId = head.Id, Author = runner, Body = "after the restart", CreatedAt = Now.AddSeconds(20) });
+            await Task.CompletedTask;
+        });
+        var commented = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!.Next!;
+        Assert.Equal("comment", commented.Kind);
+        Assert.Equal("after the restart", commented.Text);
+
+        // A stored act later than the comment wins.
+        await rig.WriteAsync(async db =>
+        {
+            var project = await db.Projects.SingleAsync(p => p.Key == "MVA");
+            project.TrainActBy = runner;
+            project.TrainActKind = TrainActKinds.Merged;
+            project.TrainActIssueId = head.Id;
+            project.TrainActAt = Now.AddSeconds(30);
+            project.TrainActElected = true;
+            await Task.CompletedTask;
+        });
+        var acted = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!.Next!;
+        Assert.Equal("act", acted.Kind);
+        Assert.Equal($"{runner} merged MVA-1", acted.Text);
+        Assert.Equal(Now.AddSeconds(30), acted.At);
+    }
+
+    [Fact]
+    public async Task TheRead_AnActBeforeTheRestart_IsNotWhatTheDriverDidNext()
+    {
+        var rig = await NewAsync();
+        var (head, runner) = await MovingAsync(rig);
+        await rig.WriteAsync(async db =>
+        {
+            var project = await db.Projects.SingleAsync(p => p.Key == "MVA");
+            project.TrainActBy = runner;
+            project.TrainActKind = TrainActKinds.BroughtCurrent;
+            project.TrainActIssueId = head.Id;
+            project.TrainActAt = Now.AddSeconds(-30);
+            await Task.CompletedTask;
+        });
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+        await rig.Trains().Restart("MVA", default);
+
+        Assert.Null(Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!.Next);
+    }
+
+    [Fact]
+    public async Task TheRead_HearSeconds_IsAThirdOfTheGoneHorizon_AndFollowsItsSetting()
+    {
+        var rig = await NewAsync();
+        await rig.ProjectAsync("EMP");
+
+        var standard = Assert.Single((await rig.ReadAsync()).Trains).Election;
+        Assert.Equal(new HatchOptions().RunnerGoneAfterSeconds / 3, standard.HearSeconds);
+
+        rig.GoneAfterSeconds = 900;
+        var changed = Assert.Single((await rig.ReadAsync()).Trains).Election;
+        Assert.Equal(300, changed.HearSeconds);
+    }
+
+    [Fact]
+    public async Task TheRead_TheDriverIsSilent_OnceItHasNotHeardInTwoBounds()
+    {
+        var rig = await NewAsync();
+        var (_, runner) = await MovingAsync(rig);
+        var gone = rig.Runners().GoneAfterSeconds;
+        await SignInAsync(rig, "Ada", PersonRole.Admin);
+        await rig.Trains().Restart("MVA", default);
+
+        async Task KeepHeartbeatingAsync() => await rig.WriteAsync(async db =>
+        {
+            (await db.LegacyRunners.SingleAsync(r => r.Name == runner)).LastSeenAt = rig.Time.GetUtcNow();
+            await Task.CompletedTask;
+        });
+
+        rig.Time.Advance(TimeSpan.FromSeconds((2 * gone) - 1));
+        await KeepHeartbeatingAsync();
+        var inTime = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!;
+        Assert.False(inTime.DriverSilent);
+
+        rig.Time.Advance(TimeSpan.FromSeconds(1));
+        await KeepHeartbeatingAsync();
+        var late = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!;
+        Assert.True(late.DriverSilent);
+
+        SignInAsKey(rig, runner);
+        await rig.Trains().RestartHeard("MVA", new TrainRestartHeardRequest(1), default);
+        var spoken = Assert.Single((await rig.ReadAsync()).Trains).Election.Restart!;
+        Assert.False(spoken.DriverSilent);
+    }
+
+    [Fact]
+    public async Task AHeardWrite_EndsTheSharedAnswer()
+    {
+        var rig = await NewAsync();
+        var (_, runner) = await MovingAsync(rig);
+        await SignInAsync(rig, "Ada", PersonRole.User, ownerOf: "MVA");
+        await rig.Trains().Restart("MVA", default);
+
+        var first = Assert.Single((await rig.ReadAsync(shared: true)).Trains).Election.Restart!;
+        Assert.Empty(first.Heard);
+
+        SignInAsKey(rig, runner);
+        await rig.Trains(shared: true).RestartHeard("MVA", new TrainRestartHeardRequest(1), default);
+
+        var second = Assert.Single((await rig.ReadAsync(shared: true)).Trains).Election.Restart!;
+        Assert.Equal(runner, Assert.Single(second.Heard).Runner);
     }
 }

@@ -380,6 +380,7 @@ public class ScopeRouteMatrixTests
         ("DreamsController.GetDreams", Rows(true, t => Get("/api/dreams"), t => Get($"/api/dreams?projectId={t.ProjectId}"))),
         ("ReportsController.GetTimeline", Rows(false, t => Get("/api/reports/timeline"), t => Get($"/api/reports/timeline?projectId={t.ProjectId}"))),
         ("ReportsController.GetFlow", Rows(false, t => Get("/api/reports/flow"), t => Get($"/api/reports/flow?projectId={t.ProjectId}"))),
+        ("ReportsController.GetRework", Rows(false, t => Get("/api/reports/rework"), t => Get($"/api/reports/rework?projectId={t.ProjectId}"))),
 
         // By remote. A remote that only a hidden project binds is read as one
         // nobody binds, so these are listed with the remote of the hidden project.
@@ -568,6 +569,8 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.ClaimProject", Lookup(t => Post($"/api/projects/{t.ProjectId}/claim"))),
         ("ProjectsController.PostReflect", Lookup(t => Post($"/api/projects/{t.ProjectId}/reflect"))),
         ("ProjectsController.PutLanding", Lookup(t => Put($"/api/projects/{t.ProjectId}/landing", new { landing = (string?)null }))),
+        ("TrainsController.Restart", Lookup(t => Post($"/api/trains/{t.ProjectKey}/restart"))),
+        ("TrainsController.RestartHeard", Lookup(t => Post($"/api/trains/{t.ProjectKey}/restart/heard", new { sequence = 1 }))),
         ("ProjectsController.PutPlaybooksSource", Lookup(t => Put($"/api/projects/{t.ProjectId}/playbooks-source", new { repoSourced = false }))),
         ("ProjectsController.PutReflection", Lookup(t => Put($"/api/projects/{t.ProjectId}/reflection", new { cadenceDays = (int?)null }))),
         ("ProjectsController.PutRunnerTags", Lookup(t => Put($"/api/projects/{t.ProjectId}/runner-tags", new { tags = Array.Empty<string>() }))),

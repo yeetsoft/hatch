@@ -3,7 +3,7 @@ import type { Ref } from 'react';
 import { useTrains } from '../lib/useTrains';
 import { TrainGlyph } from './TrainGlyph';
 import { TrainsModal } from './TrainsModal';
-import type { Project } from '../types';
+import type { IssueCard, Project } from '../types';
 
 /** What the board holds on to, to open the dialog without the button. */
 export interface TrainsHandle {
@@ -17,11 +17,16 @@ export interface TrainsHandle {
  */
 export function TrainsControl({
   projects,
+  cards = [],
+  onTake = () => {},
   handle,
   bare = false,
 }: {
   /** The page's own projects by key, for each line's name and colour. */
   projects: ReadonlyMap<string, Project>;
+  /** The board's own cards, for a panel's "Show it on the board". */
+  cards?: readonly IssueCard[];
+  onTake?: (card: IssueCard) => void;
   /** The console's way in, and the arrival from another page's `>trains`. */
   handle?: Ref<TrainsHandle>;
   /** Draws only the dialog. The phone keeps its button in the Filters section (`TrainsButton`), which is hidden
@@ -46,6 +51,8 @@ export function TrainsControl({
         everySeconds={everySeconds}
         onRetry={retry}
         projects={projects}
+        cards={cards}
+        onTake={onTake}
       />
     </>
   );

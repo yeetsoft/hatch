@@ -870,6 +870,7 @@ public class WorkController(
         // named dispatch and a pass cannot disagree about what an issue is
         // waiting on.
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
+        var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree);
 
         return await ResolveAsync(
             issue,
@@ -877,10 +878,10 @@ public class WorkController(
             null,
             null,
             await DependencyGate.ForAsync(db, actors, statuses, ct, tree),
-            await FamilyGate.ForAsync(db, actors, statuses, ct, tree),
+            family,
             new ClaimGate(claims, now, heldToken, await claims.LineageAsync(db, actors, now, ct, tree)),
             RepositoryDeclaration.From(remote, standing, clones),
-            await Wip.LoadAsync(db, actors, claims, statuses, now, ct, tree),
+            await Wip.LoadAsync(db, actors, claims, statuses, now, ct, await _dispatch.LiveFleetAsync(ct), tree, family),
             Wip.Epics(tree, [issue.ParentId]),
             tags,
             models,
@@ -971,7 +972,7 @@ public class WorkController(
 
         var landing = inReview && (await _dispatch.LandedAsync([issue], now, ct)).TryGetValue(issue.Id, out var landed) ? landed : (MergeWork.Judgement?)null;
 
-        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, tree);
+        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, await _dispatch.LiveFleetAsync(ct), tree, family);
         var parent = family.ParentOf(issue.Id);
         var sendBackStreak = Columns.Implementation(statuses) is { } implementation
             ? await SendBackStreak.ForIssueAsync(db, issue.Id, implementation.Name, ct)

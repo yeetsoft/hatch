@@ -125,13 +125,19 @@ public class DispatchReadCostTests
         // made, so a name any fold asks about - the queue's own deadlock
         // marking included - answers from memory rather than a query. One statement more
         // since HA-3321: the trunks each row is fixing, read once for the batch.
-        [(Queue, 100, 1)] = 41,
-        [(Queue, 100, 4)] = 41,
-        [(Queue, 1000, 1)] = 41,
-        [(Queue, 1000, 4)] = 41,
+        // Two statements more since HA-3456: the load now reads the live fleet once, ahead of the
+        // WIP load that judges parked work against it, so the runner and session tables are read in
+        // every load (measured: LegacyRunners x1, RunnerSessions x1; the key list and the configs
+        // were already read). Constant, whatever the board or the fleet - and a peer read takes the
+        // join from the load, so the other reads, which already made it, pay nothing more.
+        [(Queue, 100, 1)] = 43,
+        [(Queue, 100, 4)] = 43,
+        [(Queue, 1000, 1)] = 43,
+        [(Queue, 1000, 4)] = 43,
 
-        // queue?takers=true: the queue (41), and every live runner's own fold
-        // from the one load - no further statement, whatever the fleet.
+        // queue?takers=true: the queue (43), and every live runner's own fold
+        // from the one load - no further statement, whatever the fleet. Unchanged by HA-3456: it
+        // made the runner join itself before, and now takes it from the load.
         [(Takers, 100, 1)] = 43,
         [(Takers, 100, 4)] = 43,
         [(Takers, 1000, 1)] = 43,

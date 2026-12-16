@@ -163,9 +163,7 @@ public class PeckSignOutTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".peck-strip--no-signal");
 
             // The sheet: who, what the phone holds, the count, and the safe button in hand.
-            await harness.ClickAsync(deadline, AvatarButton);
-            await harness.WaitForVisibleAsync(deadline, Unsent);
-            await harness.WaitForFunctionAsync(deadline, "waiting for Stay signed in to take the focus", StayHasFocus);
+            await OpenTheAskAsync(harness, deadline, "waiting for Stay signed in to take the focus");
             await harness.WaitForVisibleAsync(deadline, "dialog.peck-sheet dd:text-is(\"1\")");
 
             var read = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the sheet", MeasureScript);
@@ -192,13 +190,11 @@ public class PeckSignOutTests(ITestOutputHelper output)
             await harness.PressKeyAsync(deadline, "Escape");
             await ShutAsync(harness, deadline, "Escape");
 
-            await harness.ClickAsync(deadline, AvatarButton);
-            await harness.WaitForFunctionAsync(deadline, "waiting for the ask again", StayHasFocus);
+            await OpenTheAskAsync(harness, deadline, "waiting for the ask again");
             await deadline.BoundAsync("pressing outside the sheet", () => harness.Page!.Mouse.ClickAsync(5, 5));
             await ShutAsync(harness, deadline, "a press outside");
 
-            await harness.ClickAsync(deadline, AvatarButton);
-            await harness.WaitForFunctionAsync(deadline, "waiting for the ask a third time", StayHasFocus);
+            await OpenTheAskAsync(harness, deadline, "waiting for the ask a third time");
             await harness.ClickAsync(deadline, "dialog.peck-sheet button:text-is(\"Stay signed in\")");
             await ShutAsync(harness, deadline, "Stay signed in");
 
@@ -446,6 +442,36 @@ public class PeckSignOutTests(ITestOutputHelper output)
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             return $"open {body.RootElement.GetProperty("open").GetRawText()} closed {body.RootElement.GetProperty("closed").GetRawText()}";
         });
+
+    /// <summary>
+    /// Opens the sheet and waits for the ask that says there is no signal, with Stay signed in holding the focus.
+    /// The sender's retry briefly counts as signal while it is trying, so a sheet opened in that moment offers
+    /// Send them first; that is honest, so the case shuts it and opens it again rather than waiting for a button that cannot come.
+    /// </summary>
+    private static async Task OpenTheAskAsync(E2eHarness harness, Deadline deadline, string phase)
+    {
+        const int Opens = 5;
+        const string FirstAction = "() => { const b = document.querySelector('dialog.peck-sheet .peck-sheet-actions .peck-button'); return b?.textContent === 'Stay signed in' || b?.textContent === 'Send them first'; }";
+        const string SendFirstOffered = "() => document.querySelector('dialog.peck-sheet .peck-sheet-actions .peck-button')?.textContent === 'Send them first'";
+
+        for (var open = 1; open <= Opens; open++)
+        {
+            await harness.ClickAsync(deadline, AvatarButton);
+            await harness.WaitForVisibleAsync(deadline, Unsent);
+            await harness.WaitForFunctionAsync(deadline, $"{phase} (the sheet's first action, open {open})", FirstAction);
+
+            if (!await harness.EvaluateAsync<bool>(deadline, "reading the sheet's first action", SendFirstOffered))
+            {
+                await harness.WaitForFunctionAsync(deadline, phase, StayHasFocus);
+                return;
+            }
+
+            await harness.PressKeyAsync(deadline, "Escape");
+            await ShutAsync(harness, deadline, "Escape");
+        }
+
+        Assert.Fail($"{phase}: the ask offered Send them first on all {Opens} opens, and never read as no-signal.");
+    }
 
     private static async Task ShutAsync(E2eHarness harness, Deadline deadline, string how)
     {
