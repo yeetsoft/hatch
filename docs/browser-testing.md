@@ -126,7 +126,9 @@ instead. Never send anyone to an online trace viewer: opening a trace there
 uploads it.
 
 A failed case leaves both under `src/Hatch.Api.Tests/TestResults/e2e/<case>-<pid>/`
-(`E2eHarness.LeaveEvidenceAsync`). A passing case leaves nothing by itself, but
+(`E2eHarness.LeaveEvidenceAsync`). A WebKit (phone) case's `page.png` is the viewport, not the
+full page: the full-page capture at device scale 3 crashed the page twice, and a screenshot that
+throws is logged rather than allowed to replace the case's own failure. A passing case leaves nothing by itself, but
 the ambition page cases and the scope control cases save their screenshots
 whether they pass or fail. A dispatched `e2e` run (`gh workflow run ci.yml
 --ref <branch>`) keeps those as the `ambition-page-screenshots` and
