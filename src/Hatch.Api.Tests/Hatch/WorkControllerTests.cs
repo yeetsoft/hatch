@@ -15293,6 +15293,69 @@ public class WorkControllerTests
         Assert.Null(rows.Single(r => r.Key == Key(unread)).Branch);
     }
 
+    private static async Task<EfHatchIssue> FileWithAnotherRecordedPullRequestAsync(Harness h, int status, string title)
+    {
+        // The contribution came in as pull/1; a session has since replaced it with pull/2.
+        var issue = await h.FileAsync("story", title, status);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/2");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/1", HeadBranch = "contrib/theirs",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    [Fact]
+    public async Task ReviewRead_CarriesTheRecordedPullRequestsHeadBranch_NotTheContributors()
+    {
+        var h = await NewAsync();
+        var issue = await FileWithAnotherRecordedPullRequestAsync(h, h.Review, "replaced");
+        issue.PullRequestHeadBranch = "feature/recorded";
+        await h.Db.SaveChangesAsync();
+
+        var rows = Value(await h.Work.GetReview(null, true, default));
+
+        Assert.Equal("feature/recorded", rows.Single(r => r.Key == Key(issue)).Branch);
+    }
+
+    [Fact]
+    public async Task ReviewRead_CarriesNoBranchForARecordedPullRequestNobodyHasRead_NeverTheContributors()
+    {
+        var h = await NewAsync();
+        var issue = await FileWithAnotherRecordedPullRequestAsync(h, h.Review, "replaced, unread");
+
+        var rows = Value(await h.Work.GetReview(null, true, default));
+
+        Assert.Null(rows.Single(r => r.Key == Key(issue)).Branch);
+    }
+
+    [Fact]
+    public async Task ReviewRead_ARecordedPullRequestsCleanBranchIsNotPushedBack_WhereTheContributorsConflicts()
+    {
+        // SL-1939: the contributor's branch conflicts with the trunk, but the
+        // pull request the ticket records now has a clean, green branch.
+        var h = await NewAsync();
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+
+        var inMerges = await FileWithAnotherRecordedPullRequestAsync(h, approved.Id, "ready to merge");
+        inMerges.PullRequestHeadBranch = "feature/recorded";
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(inMerges, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(inMerges, BuildVerdicts.Passed);
+
+        var rows = Value(await h.Work.GetReview(["git@example.com:o/r.git"], null, default));
+
+        var row = Assert.Single(rows);
+        Assert.Equal("feature/recorded", row.Branch);
+        Assert.Equal(WorkKinds.Merge, row.MergeWork?.Kind);
+        Assert.NotEqual(WorkKinds.Pushback, row.MergeWork?.Kind);
+    }
+
     [Fact]
     public async Task Review_NoBranchIsFolded_NamingThePullRequestsHeadBranchWhereARunnerReadOne()
     {

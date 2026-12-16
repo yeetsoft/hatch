@@ -661,18 +661,20 @@ public class WorkController(
             .Where(c => (c.HeadBranch != null || c.PullRequestUrl != null) && checkIds.Contains(c.IssueId))
             .Select(c => new { c.IssueId, c.HeadBranch, c.PullRequestUrl })
             .ToListAsync(ct);
-        var contributedBranches = contributionRows
-            .Where(c => c.HeadBranch != null)
-            .ToDictionary(c => c.IssueId, c => c.HeadBranch);
+        var contributionsByIssue = contributionRows.ToDictionary(c => c.IssueId);
         var contributionPullRequests = contributionRows.ToDictionary(c => c.IssueId, c => c.PullRequestUrl);
 
         // The pull request is the pointer to an issue's change: its contribution's
-        // recorded head where it came from outside, else the one a runner read off
-        // the forge. Null only before either is known. A merges-column row this
-        // runner holds a checkout of is in both held and merging, so the two are
-        // joined by id rather than concatenated.
+        // recorded head while that is the pull request recorded, else the one a
+        // runner read off the forge. Null only before either is known. A
+        // merges-column row this runner holds a checkout of is in both held and
+        // merging, so the two are joined by id rather than concatenated.
         var recordedBranches = held.UnionBy(merging, i => i.Id)
-            .Select(i => (i.Id, Branch: contributedBranches.GetValueOrDefault(i.Id) is { Length: > 0 } c ? c : i.PullRequestHeadBranch))
+            .Select(i =>
+            {
+                var c = contributionsByIssue.GetValueOrDefault(i.Id);
+                return (i.Id, Branch: RecordedBranches.Of(i.PullRequestUrl, c?.PullRequestUrl, c?.HeadBranch, i.PullRequestHeadBranch));
+            })
             .Where(r => r.Branch is { Length: > 0 })
             .ToDictionary(r => r.Id, r => r.Branch);
 

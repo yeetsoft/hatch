@@ -1812,8 +1812,8 @@ sends it on the same route, a blank or absent one leaves what is held, and it
 is cleared with the url and with nothing else. It is no event of its own and
 does not move `UpdatedAt`. It rides on the review read as
 `ReviewCheckDto.Branch` and on a dispatch as `IssueDto.PullRequestHeadBranch`,
-and a contribution's recorded head branch, where the issue has one, is the same
-pointer and comes first. They are stored and drawn, and `MergeWork.Judge` reads
+and a contribution's recorded head branch, where the issue has one and the issue
+still records the contribution's own pull request, is the same pointer and comes first. They are stored and drawn, and `MergeWork.Judge` reads
 the merge state and the head sha - see [the merge column's judge list](#the-approval-column) - and
 nothing else on the server does: no gate or move reads them, and the review
 decision, the read-at time and the url are still read by nothing. The issue page draws a chip beside the pull
@@ -9448,7 +9448,9 @@ and head branch; that record's branch is the pull request's head branch, and
 is the same pointer every issue with a pull request has: the review judge and
 the merge column's judge look for it on origin and not for a name made from
 the issue's key, and a missing one says so by name
-(*"its recorded branch `…` is not on origin"*). A pull request Hatch itself
+(*"its recorded branch `…` is not on origin"*). When a session replaces the
+contribution's pull request with its own, the replacement's branch is the one
+checked, and the contributor's is not. A pull request Hatch itself
 opened brings its issue's chain in an envelope, and the filer stands the
 epic and story above it in review as a **mirrored tree**, each with its own
 record and no pull request. Approval is then given where the work is read:
@@ -11649,7 +11651,10 @@ and before the spawn:
   pointer to an issue's change, so once the board holds its head branch
   (`PullRequestHeadBranch`, or a contribution's recorded one) it is the only
   branch looked at, whatever it is named, and no branch named for the key is
-  consulted or counted. The name is the rule only for an issue with no pull
+  consulted or counted. A contribution's recorded branch counts only while its
+  pull request is the one the issue records: once a session replaces it with
+  its own, the replacement's branch is read off the forge and checked, and
+  until a runner has read it the row carries none, never the contributor's. The name is the rule only for an issue with no pull
   request yet, or one the runner has not read: the first read of an open pull
   request puts its head branch on the board, so that window is a tick or two.
 - **A branch whose changes are all in the trunk counts as absent.** The test is
