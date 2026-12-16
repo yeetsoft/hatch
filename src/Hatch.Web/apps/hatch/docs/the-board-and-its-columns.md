@@ -44,7 +44,10 @@ A card's place within a column is its rank, floated first by its own
 priority tier (see [Rank and ordering](issues#rank-and-ordering) and
 [Priority](issues#priority)) — and, before that, by the level of the project
 it sits in: an expedited project's cards float above every other project's in
-each column, and a paused project's sink below them.
+each column, and a paused project's sink below them. Inside its own priority
+the card of the issue that fixes a failing trunk goes first, ahead of rank;
+an expedited card still goes before it, and its priority is not changed or
+shown differently. Once the trunk passes, rank decides again.
 
 A card's priority and pre-approval marks say where the level came from and
 whether it is honoured, on hover: "expedited on AER-12", or "pre-approved on
