@@ -302,15 +302,17 @@ internal static class TrainsRead
     /// <summary>
     /// The dialog's answer for this caller: the shared one for their scope where there is a <paramref name="share"/>,
     /// and a build of its own where there is not. <c>GET /api/trains</c> and <c>GET /api/attention</c> both read it,
-    /// so the lamp function and the scope are the same for both.
+    /// so the lamp function and the scope are the same for both. A caller that has already read this request's
+    /// <see cref="ScanLoad"/> hands it over, so the build folds it rather than reading a second one (HA-2797).
     /// </summary>
     internal static async Task<TrainsDto> AnswerAsync(
-        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, TrainShare? share, CancellationToken ct)
+        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, TrainShare? share, CancellationToken ct,
+        ScanLoad? load = null)
     {
-        if (share is null) return (await BuildAsync(db, dispatch, runners, keys, time, 0, ct)).Answer;
+        if (share is null) return (await BuildAsync(db, dispatch, runners, keys, time, 0, ct, load)).Answer;
 
         return await share.GetAsync(
-            db.ScopeKey, token => BuildAsync(db, dispatch, runners, keys, time, (int)share.Life.TotalSeconds, token), ct);
+            db.ScopeKey, token => BuildAsync(db, dispatch, runners, keys, time, (int)share.Life.TotalSeconds, token, load), ct);
     }
 
     /// <summary>
@@ -318,7 +320,8 @@ internal static class TrainsRead
     /// <see cref="MergeWork.NextFlip"/> over every row's builds and the moment the driver would be heard from no longer.
     /// </summary>
     internal static async Task<TrainShare.Built> BuildAsync(
-        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, int shareSeconds, CancellationToken ct)
+        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, TimeProvider time, int shareSeconds, CancellationToken ct,
+        ScanLoad? load = null)
     {
         var now = time.GetUtcNow();
         var walk = await dispatch.ReadTrainsAsync(now, ct);
@@ -333,7 +336,7 @@ internal static class TrainsRead
 
         var arrivals = await ArrivalsAsync(db, projects, ct);
         var actKeys = await ActIssueKeysAsync(db, projects, ct);
-        var review = await ReadReviewAsync(dispatch, walk, now, ct);
+        var review = await ReadReviewAsync(dispatch, walk, now, load, ct);
         flips.AddRange(review.Flips);
 
         var drivers = walk.Trains.ToDictionary(
@@ -442,11 +445,11 @@ internal static class TrainsRead
     /// every row at once, so a board with six tickets in review reads exactly what a board with two does.
     /// </summary>
     private static async Task<ReviewRead> ReadReviewAsync(
-        Dispatch dispatch, Dispatch.TrainWalk walk, DateTimeOffset now, CancellationToken ct)
+        Dispatch dispatch, Dispatch.TrainWalk walk, DateTimeOffset now, ScanLoad? given, CancellationToken ct)
     {
         var none = new ReviewRead([], []);
 
-        var load = await dispatch.LoadAsync(ScanCaller.Trains, ct);
+        var load = given ?? await dispatch.LoadAsync(ScanCaller.Trains, ct);
         var scan = await dispatch.ScanAsync(
             ScanCaller.Trains, 0, null, null, RepositoryDeclaration.Undeclared, false, ct, markDeadlocks: true, load: load);
         if (scan.Failure is not null || Columns.AwaitingReview(scan.Statuses) is not { } review) return none;

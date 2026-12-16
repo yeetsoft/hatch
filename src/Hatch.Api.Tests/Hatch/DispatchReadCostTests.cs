@@ -148,10 +148,13 @@ public class DispatchReadCostTests
         // look-back, so one a person closed can drop out. It is one read whatever the
         // board; the read of who closed them follows only where it finds any, which
         // this board has none of.
-        [(Attention, 100, 1)] = 53,
-        [(Attention, 100, 4)] = 53,
-        [(Attention, 1000, 1)] = 157,
-        [(Attention, 1000, 4)] = 157,
+        // Eight statements more since HA-3411: the trains answer the train button's pip reads
+        // (StandingTrains), built over this request's own load so it is still the one load. It is
+        // the same eight whatever the board or the fleet; a shared answer costs a request none.
+        [(Attention, 100, 1)] = 61,
+        [(Attention, 100, 4)] = 61,
+        [(Attention, 1000, 1)] = 165,
+        [(Attention, 1000, 4)] = 165,
     };
 
     // ---- The shape ----

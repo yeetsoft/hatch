@@ -114,7 +114,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
 
         // Which trains stand is the dialog's own answer - its lamp function and its scope - so the
         // train button's pip and the dialog cannot disagree. It adds to no count.
-        var standingTrains = (await TrainsRead.AnswerAsync(db, dispatch, runners, keys, time, trainShare, ct))
+        var standingTrains = (await TrainsRead.AnswerAsync(db, dispatch, runners, keys, time, trainShare, ct, load))
             .Trains.Where(t => t.Lamp == TrainLamps.Standing).Select(t => t.Project).ToList();
 
         // So is a runner acting on a train it was not elected to drive.
