@@ -405,8 +405,8 @@ run](the-runner#when-it-will-not-run).
 
 ## The runner says the board has it paused
 
-- **Three tickets in a row ended in error without spending a token.** The
-  board paused that session for an hour. The runner prints *the board has this
+- **Three releases in a row, each after work that ended in error without
+  spending a token.** The board paused that session for an hour. The runner prints *the board has this
   runner paused - nothing will be picked up until it is set running*, keeps
   heartbeating and takes nothing; a claim sent from that checkout is refused
   with a sentence saying the board paused it, until when, and what it saw.
@@ -462,8 +462,10 @@ run](the-runner#when-it-will-not-run).
 
 ## A session keeps getting paused by the board
 
-- **Three releases in a row spent nothing.** The board stands the session
-  down for an hour rather than let it keep taking and dropping tickets:
+- **Three releases in a row spent nothing.** Whatever outcome the runner sent
+  with them, or none, the work-log rows said no tokens and an error. The board
+  stands the session down for an hour rather than let it keep taking and
+  letting go of tickets:
   [when the board pauses a
   session](the-runner#when-the-board-pauses-a-session).
 - **Fix the cause first, not just the pause.** The usual causes are the same
