@@ -2882,6 +2882,37 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_ListsAReviewRowWhoseBranchIsAlreadyInTheTrunk_WithTheWayOut()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "its work landed first", h.Review, pullRequestUrl: "https://forge.example/pulls/2");
+        task.PreApproval = PreApprovalLevels.PreApproved;
+        await h.Db.SaveChangesAsync();
+        await h.CheckAsync(task, MergeVerdicts.None, inTrunkBranch: "ha-9-record-it");
+
+        var deadlocked = Value(await h.Attention.GetAttention(default)).Deadlocked!;
+
+        var row = Assert.Single(deadlocked);
+        Assert.Equal(Key(task), row.Key);
+        Assert.Equal(
+            "deadlocked - everything on its branch `ha-9-record-it` is already in main - declare it finished with no code " +
+            $"(`hatch pr {Key(task)} --clear`, then `hatch pr {Key(task)} --none \"why\"`)",
+            row.Sentence);
+    }
+
+    [Fact]
+    public async Task Attention_DoesNotListAReviewRowWithNoBranchOnOrigin()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "no branch", h.Review, pullRequestUrl: "https://forge.example/pulls/2");
+        task.PreApproval = PreApprovalLevels.PreApproved;
+        await h.Db.SaveChangesAsync();
+        await h.CheckAsync(task, MergeVerdicts.None);
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).Deadlocked!);
+    }
+
+    [Fact]
     public async Task Attention_AnswersAnEmptyDeadlockedListWhenNothingIsDeadlocked()
     {
         var h = await NewAsync();
@@ -4042,7 +4073,7 @@ public class AttentionControllerTests : IDisposable
         public async Task CheckAsync(
             EfHatchIssue issue, string verdict, string[]? files = null, string remote = "forge.example/owner/repo",
             string? branchSha = null, bool? holdsTrunk = null, string? playbookFilePath = null,
-            string? dependencyFilePath = null, string? dependencyFileContent = null)
+            string? dependencyFilePath = null, string? dependencyFileContent = null, string? inTrunkBranch = null)
         {
             Db.MergeChecks.RemoveRange(
                 Db.MergeChecks.Where(m => m.IssueId == issue.Id && m.Remote == remote));
@@ -4057,8 +4088,8 @@ public class AttentionControllerTests : IDisposable
                 Trunk = "main",
                 TrunkSha = new string('1', 40),
                 Verdict = verdict,
-                Branch = hasBranch ? "ha-1-thing" : null,
-                BranchSha = hasBranch ? branchSha ?? new string('2', 40) : null,
+                Branch = hasBranch ? "ha-1-thing" : verdict == MergeVerdicts.None ? inTrunkBranch : null,
+                BranchSha = hasBranch ? branchSha ?? new string('2', 40) : verdict == MergeVerdicts.None && inTrunkBranch is not null ? new string('2', 40) : null,
                 HoldsTrunk = hasBranch ? holdsTrunk : null,
                 PlaybookFilePath = hasBranch ? playbookFilePath : null,
                 DependencyFilePath = hasBranch ? dependencyFilePath : null,

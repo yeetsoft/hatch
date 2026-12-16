@@ -217,7 +217,7 @@ public sealed class WorkspaceCheckTests : RepoFixture
     }
 
     [Fact]
-    public void A_merged_branch_is_none()
+    public void A_merged_branch_is_none_and_names_the_branch_that_is_already_in_the_trunk()
     {
         Publish("ha-31-thing", "x.txt", "x");
         G(_other, "checkout", "--quiet", "main");
@@ -229,9 +229,10 @@ public sealed class WorkspaceCheckTests : RepoFixture
         var verdict = ws.Check("HA-31")!;
 
         Assert.Equal(MergeVerdicts.None, verdict.Kind);
-        Assert.Null(verdict.Branch);
-        Assert.Null(verdict.BranchSha);
+        Assert.Equal("ha-31-thing", verdict.Branch);
+        Assert.Equal(OriginTip("ha-31-thing"), verdict.BranchSha);
         Assert.Equal(OriginTip("main"), verdict.TrunkSha);
+        Assert.Equal("HA-31's branch `ha-31-thing` is already in main", verdict.Words("HA-31"));
     }
 
     [Fact]
@@ -245,16 +246,57 @@ public sealed class WorkspaceCheckTests : RepoFixture
         var ws = Ws();
         ws.Fetch();
 
-        Assert.Equal(MergeVerdicts.None, ws.Check("HA-31")!.Kind);
+        var verdict = ws.Check("HA-31")!;
+
+        Assert.Equal(MergeVerdicts.None, verdict.Kind);
+        Assert.Equal("ha-31-thing", verdict.Branch);
+        Assert.Equal(OriginTip("ha-31-thing"), verdict.BranchSha);
     }
 
     [Fact]
-    public void No_branch_at_all_is_none()
+    public void A_branch_brought_current_from_a_trunk_that_has_all_it_adds_is_none_and_names_it()
+    {
+        // The trunk carried the branch's work first, then the branch took the trunk in.
+        Publish("ha-31-thing", "x.txt", "x");
+        G(_other, "checkout", "--quiet", "main");
+        File.WriteAllText(Path.Combine(_other, "x.txt"), "x");
+        Commit(_other, "The same change, from a sibling");
+        G(_other, "push", "--quiet", "origin", "main");
+        G(_other, "checkout", "--quiet", "ha-31-thing");
+        G(_other, "merge", "--quiet", "--no-edit", "main");
+        G(_other, "push", "--quiet", "origin", "ha-31-thing");
+        var ws = Ws();
+        ws.Fetch();
+
+        var verdict = ws.Check("HA-31")!;
+
+        Assert.Equal(MergeVerdicts.None, verdict.Kind);
+        Assert.Equal("ha-31-thing", verdict.Branch);
+        Assert.Equal(OriginTip("ha-31-thing"), verdict.BranchSha);
+    }
+
+    [Fact]
+    public void A_branch_with_a_commit_of_its_own_is_still_clean()
+    {
+        Publish("ha-31-thing", "x.txt", "x");
+        var ws = Ws();
+        ws.Fetch();
+
+        Assert.Equal(MergeVerdicts.Clean, ws.Check("HA-31")!.Kind);
+    }
+
+    [Fact]
+    public void No_branch_at_all_is_none_with_no_branch()
     {
         var ws = Ws();
         ws.Fetch();
 
-        Assert.Equal(MergeVerdicts.None, ws.Check("HA-31")!.Kind);
+        var verdict = ws.Check("HA-31")!;
+
+        Assert.Equal(MergeVerdicts.None, verdict.Kind);
+        Assert.Null(verdict.Branch);
+        Assert.Null(verdict.BranchSha);
+        Assert.Equal("HA-31 has no branch on origin", verdict.Words("HA-31"));
     }
 
     [Fact]
@@ -482,7 +524,7 @@ public sealed class WorkspaceCheckTests : RepoFixture
     }
 
     [Fact]
-    public void A_merged_recorded_branch_is_none()
+    public void A_merged_recorded_branch_is_none_and_names_the_recorded_branch()
     {
         Publish("ar-77-something", "x.txt", "x");
         G(_other, "checkout", "--quiet", "main");
@@ -491,7 +533,11 @@ public sealed class WorkspaceCheckTests : RepoFixture
         var ws = Ws();
         ws.Fetch();
 
-        Assert.Equal(MergeVerdicts.None, ws.Check("HA-2300", recordedBranch: "ar-77-something")!.Kind);
+        var verdict = ws.Check("HA-2300", recordedBranch: "ar-77-something")!;
+
+        Assert.Equal(MergeVerdicts.None, verdict.Kind);
+        Assert.Equal("ar-77-something", verdict.Branch);
+        Assert.Equal(OriginTip("ar-77-something"), verdict.BranchSha);
     }
 
     [Fact]

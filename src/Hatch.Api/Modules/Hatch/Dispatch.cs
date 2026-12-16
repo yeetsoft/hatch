@@ -843,8 +843,11 @@ public sealed class Dispatch(
 
         // A review row whose pull request is written and waiting is opened by its project's driver, so
         // its sentence names the driver - or says there is none - just as a merges row's does.
+        // The same for a review row marked to be brought current, which the driver does:
+        // only read where some trunk's outage has ended, so a board with none pays nothing.
         if (drivers.Count == 0 && keys is not null && runners is not null
-            && candidates.Any(i => WaitingPullRequest.Has(i) && string.IsNullOrWhiteSpace(i.PullRequestUrl)))
+            && (candidates.Any(i => WaitingPullRequest.Has(i) && string.IsNullOrWhiteSpace(i.PullRequestUrl))
+                || outages.Values.Any(o => !o.Open && o.Ended is not null)))
             drivers = await runners.ProjectDriversAsync(db, keys, now, ct);
 
         // Resolved only when some candidate is actually marked - a pass with
@@ -1714,6 +1717,16 @@ public sealed class Dispatch(
             : driver is { } d
                 ? $"{sentence} - its pull request is written and waits for the driver, last heard from {Minutes((int)(now - d.LastSeenAt).TotalSeconds)} ago, to open it"
                 : "its pull request is written and waits, and no live runner is eligible to drive this project's merges";
+
+    /// <summary>
+    /// What a review row marked to be brought current says: the project's driver does it, so the
+    /// sentence names the driver, or says no live runner is eligible to be one. No session is sent.
+    /// </summary>
+    internal static string BringingCurrent(
+        string sentence, (string Name, DateTimeOffset LastSeenAt)? driver, DateTimeOffset now) =>
+        driver is { } d
+            ? $"{sentence} - for the driver, last heard from {Minutes((int)(now - d.LastSeenAt).TotalSeconds)} ago, to do"
+            : $"{sentence} - no live runner is eligible to drive this project's merges";
 
     /// <summary>
     /// What an actionable merges row says about who acts on it. The elected driver stays the answer
@@ -2789,8 +2802,9 @@ public sealed class Dispatch(
         !string.IsNullOrWhiteSpace(issue.PullRequestUrl)
         && Columns.Approves(statuses, from, issue.Project!.CheckApprovesMerge) is { } approved
         // A row waiting on the trunk's fix is not one a passing check carries on:
-        // its branch is not green, it is waiting on someone else's.
-        && ReviewWork.Judge(issue, merges, builds, trunks: trunks) is { Fold: not null, WaitsOn: null }
+        // its branch is not green, it is waiting on someone else's. Nor is one marked
+        // to be brought current, whose build failed.
+        && ReviewWork.Judge(issue, merges, builds, trunks: trunks) is { Fold: not null, WaitsOn: null, BringCurrent: false }
             ? approved
             : null;
 
@@ -3425,7 +3439,8 @@ public sealed class Dispatch(
                     !string.IsNullOrWhiteSpace(issue.PullRequestUrl) || WaitingPullRequest.Has(issue),
                     family.Children(issue.Id).Count > 0,
                     Columns.Advance(statuses, from) is { MergesPullRequest: true }),
-                trunks)
+                trunks,
+                mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project!.RunnersWorkContributions, issue.Contribution?.PullRequestUrl))
             : (ReviewWork.Judgement?)null;
         var contributionHeld = judged is { } reviewJudged
             && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, issue.Contribution?.PullRequestUrl, reviewJudged);
@@ -3573,7 +3588,9 @@ public sealed class Dispatch(
                         : "add one on the Playbooks page"),
                     BlockedKinds.Other)
                 : new Blocking(
-                    WaitingToBeOpened(issue, reviewBlock, driver, claimed.Now),
+                    judged is { BringCurrent: true }
+                        ? BringingCurrent(reviewBlock, driver, claimed.Now)
+                        : WaitingToBeOpened(issue, reviewBlock, driver, claimed.Now),
                     waitsOnPerson ? BlockedKinds.Person : BlockedKinds.Other,
                     DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
         }

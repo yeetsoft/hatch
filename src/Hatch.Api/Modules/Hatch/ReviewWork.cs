@@ -27,7 +27,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// <item>Any <c>conflicted</c> merge check: <see cref="WorkKinds.Conflicts"/>.</item>
 /// <item>No merge check, an ambiguous branch, or no branch at all: folded, with
 /// the sentence each has always had. A build is about a branch, and these are
-/// the states with no one branch to ask about.</item>
+/// the states with no one branch to ask about. A branch a runner found on
+/// origin already in the trunk is the exception to "the sentence each has
+/// always had": folded, <i>everything on its branch is already in the trunk -
+/// declare it finished with no code</i>, and marked a dead end, since no hop
+/// carries a row with nothing to merge.</item>
 /// <item>For the repositories whose merge check is <c>clean</c>, only build
 /// verdicts about that merge check's own branch sha count - a verdict about any
 /// other sha says nothing about the branch as it stands. Any <c>failed</c> one:
@@ -43,6 +47,13 @@ namespace Hatch.Api.Modules.Hatch;
 /// and so is the issue that fixes the trunk, which is how the fix gets written.
 /// Asked of the failed builds before the one above, and only where the caller
 /// handed the outages over: with none, nothing here changes.</item>
+/// <item>Where every failed repository's failure is <b>an ended outage's</b> - the
+/// trunk is passing again, the build began before that pass, every check it failed
+/// is one the outage failed, and the branch does not already hold the trunk - folded,
+/// <i>its build on &lt;sha&gt; failed as &lt;trunk&gt; did - its branch is brought
+/// current now that &lt;trunk&gt; passes</i>, and marked <see cref="Judgement.BringCurrent"/>.
+/// Asked after the one above, and only where the caller says it may
+/// (<c>mayBringCurrent</c>).</item>
 /// <item>Any <c>pending</c>: folded, <i>its build on &lt;sha&gt; is still
 /// running</i>. Nothing is fixed until every check has concluded.</item>
 /// <item>A clean repository whose build verdict is about a different sha than
@@ -89,9 +100,15 @@ public static class ReviewWork
     /// as, or null where it waits on none. Set, the row is not a dead end and no
     /// check carries it onward: it moves when the issue it names has.
     /// </param>
+    /// <param name="BringCurrent">
+    /// True where the row is folded because its failed build is the trunk's own, the
+    /// trunk passes again, and the branch only needs bringing current from it. It is a
+    /// mark for the driver to act on, not work for a session: the row is folded, waits
+    /// on no issue, and no check carries it onward.
+    /// </param>
     public readonly record struct Judgement(
         string Kind, string? Fold, string? Work = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-        IReadOnlyList<long>? WaitsOn = null);
+        IReadOnlyList<long>? WaitsOn = null, bool BringCurrent = false);
 
     /// <summary>
     /// What a caller knows about an issue in review that the branch's own facts do
@@ -120,22 +137,37 @@ public static class ReviewWork
     /// build work. A row the judge folds is not held here - it stays where it is.
     /// </summary>
     public static bool HeldContribution(bool runnersWork, string? contributionPullRequestUrl, Judgement judged) =>
-        !runnersWork && contributionPullRequestUrl is not null && judged.Fold is null;
+        MayWorkBranch(runnersWork, contributionPullRequestUrl) is false && judged.Fold is null;
 
     /// <summary>
-    /// Why a row has no branch on origin: none is named for its key, or, where its
-    /// contribution recorded a head branch, that branch is not there.
+    /// Whether a runner may work the branch: false only for a contribution's branch the
+    /// project has not said runners work, which is also the one a failed-as-the-trunk
+    /// row is not marked for bringing current.
     /// </summary>
-    internal static string NoBranchOnOrigin(string? recordedBranch) =>
-        recordedBranch is { Length: > 0 } branch
-            ? $"its recorded branch `{branch}` is not on origin"
-            : "no branch on origin is named for it";
+    public static bool MayWorkBranch(bool runnersWork, string? contributionPullRequestUrl) =>
+        runnersWork || contributionPullRequestUrl is null;
+
+    /// <summary>
+    /// Why a row has no unmerged branch on origin. Where a runner found its
+    /// branch on origin already in the trunk, that is said, with the way out;
+    /// otherwise none is named for its key, or, where its contribution recorded a
+    /// head branch, that branch is not there.
+    /// </summary>
+    /// <param name="none">The counted <c>none</c> verdicts.</param>
+    /// <param name="key">The issue's key, for the command it names. A placeholder where the caller has none.</param>
+    internal static string NoBranchOnOrigin(IEnumerable<EfHatchMergeCheck> none, string? recordedBranch, string? key = null) =>
+        none.FirstOrDefault(v => v.Branch is { Length: > 0 }) is { Branch: { } inTrunk } found
+            ? $"everything on its branch `{inTrunk}` is already in {found.Trunk} - declare it finished with no code " +
+              $"(`hatch pr {key ?? "<key>"} --clear`, then `hatch pr {key ?? "<key>"} --none \"why\"`)"
+            : recordedBranch is { Length: > 0 } branch
+                ? $"its recorded branch `{branch}` is not on origin"
+                : "no branch on origin is named for it";
 
     public static Judgement Judge(
         EfHatchIssue issue, IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
         string? recordedBranch = null, int preApproval = PreApprovalLevels.PreApproved, Carry? carry = null,
-        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
-        Judge(issue.NoCode, issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merges, builds, recordedBranch, preApproval, carry, trunks, issue.Id);
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null, bool mayBringCurrent = true) =>
+        Judge(issue.NoCode, issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merges, builds, recordedBranch, preApproval, carry, trunks, issue.Id, mayBringCurrent);
 
     /// <summary>
     /// The judgement from the facts alone, for a caller that has projected rows
@@ -162,11 +194,17 @@ public static class ReviewWork
     /// Left out, no failure is the trunk's.
     /// </param>
     /// <param name="issueId">The issue judged, which is never made to wait on its own fix.</param>
+    /// <param name="mayBringCurrent">
+    /// Whether a branch that failed only as the trunk did may be marked for bringing
+    /// current. A caller that holds the row back - a contribution's branch the project
+    /// does not have runners work - says no, and the row is judged as it was.
+    /// </param>
     public static Judgement Judge(
         string? noCode, IReadOnlyList<EfHatchProjectRepository> bound,
         IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
         string? recordedBranch = null, int preApproval = PreApprovalLevels.PreApproved, Carry? carry = null,
-        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null, long issueId = 0)
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null, long issueId = 0,
+        bool mayBringCurrent = true)
     {
         if (NoCode.Declared(noCode)) return Fold(NoCode.Sentence);
 
@@ -182,8 +220,16 @@ public static class ReviewWork
         if (counted.Any(v => v.Verdict == MergeVerdicts.Ambiguous))
             return Fold("more than one branch on origin is named for it - delete the ones that are not its branch");
 
+        // A branch already in the trunk is no row any hop carries: it has no
+        // pull request that adds anything, so a person declares it finished.
+        // Dead end whatever the pre-approval says, since that never helps.
         if (counted.All(v => v.Verdict == MergeVerdicts.None))
-            return Fold(NoBranchOnOrigin(recordedBranch));
+        {
+            var said = NoBranchOnOrigin(counted, recordedBranch, carry?.Key);
+            return counted.Any(v => v.Branch is { Length: > 0 })
+                ? Fold(said) with { DeadEnd = true }
+                : Fold(said);
+        }
 
         var clean = counted.Where(v => v.Verdict == MergeVerdicts.Clean).ToList();
         var trunk = clean[0].Trunk;
@@ -197,6 +243,8 @@ public static class ReviewWork
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Failed) is { } failed)
         {
             if (TrunkWait(clean, about, trunks, issueId) is { } waiting) return waiting;
+
+            if (mayBringCurrent && EndedWait(clean, about, trunks) is { } bringCurrent) return bringCurrent;
 
             return new Judgement(WorkKinds.Build, null, $"its build on {Short(failed.Sha)} failed");
         }
@@ -266,6 +314,34 @@ public static class ReviewWork
         }
 
         return new Judgement(WorkKinds.Conflicts, string.Join("; ", clauses), WaitsOn: fixes.Distinct().ToList());
+    }
+
+    /// <summary>
+    /// The fold for a branch whose every failed build is the ended outage's: the trunk
+    /// passes again and the branch only needs bringing current from it. Null where
+    /// any failed build is the branch's own, so the row stays build work.
+    /// </summary>
+    private static Judgement? EndedWait(
+        IReadOnlyList<EfHatchMergeCheck> clean, IReadOnlyList<EfHatchBuildCheck> about,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks)
+    {
+        if (trunks is null || trunks.Count == 0) return null;
+
+        var clauses = new List<string>();
+
+        foreach (var build in about.Where(b => b.Verdict == BuildVerdicts.Failed))
+        {
+            var merge = clean.First(m => m.Canonical == build.Canonical && m.BranchSha == build.Sha);
+            if (!trunks.TryGetValue((build.Canonical, merge.Trunk), out var outage)
+                || outage.Open || outage.Ended is not { } ended || !ended.Covers(build, merge))
+                return null;
+
+            clauses.Add($"its build on {Short(build.Sha)} failed as `{merge.Trunk}` did - its branch is brought current now that `{merge.Trunk}` passes");
+        }
+
+        return clauses.Count == 0
+            ? null
+            : new Judgement(WorkKinds.Conflicts, string.Join("; ", clauses), BringCurrent: true);
     }
 
     /// <summary>

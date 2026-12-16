@@ -4876,8 +4876,23 @@ button.hatch-chip {
   align-items: start;
 }
 
+/* The New issue dialog's own pair stacks by its dialog's width, below. */
 @media (max-width: 40rem) {
-  .hatch-field-pair {
+  .hatch-field-pair:not(.hatch-newissue-form .hatch-field-pair) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The New issue dialog is drawn at a third of a wide screen as well as at a whole phone's, so what
+   stacks inside it asks the dialog's own width, not the screen's: a narrow dialog on a wide screen
+   stacks Priority over Pre-approval and the footer's presses, as a phone's does. The form is the
+   container, and the footer's presses stack by it where the footer's rules are, further on. */
+.hatch-newissue-form {
+  container-type: inline-size;
+}
+
+@container (max-width: 32rem) {
+  .hatch-newissue-form .hatch-field-pair {
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -5359,9 +5374,9 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
-/* On a phone the two presses stack, full width: File it above File and open,
-   Cancel last, and the key preview above them all. */
-@media (max-width: 40rem) {
+/* In a narrow dialog - a phone's, or one of several side by side - the presses stack, full width:
+   File it above File and open, Cancel last, and the key preview above them all. */
+@container (max-width: 40rem) {
   .hatch-newissue-actions {
     flex-direction: column;
     align-items: stretch;
@@ -5375,6 +5390,13 @@ button.hatch-chip {
   .hatch-newissue-actions__buttons > :first-child {
     order: 1;
   }
+}
+
+/* The button for another dialog sits on the scrim, beside the last one. Level with the dialogs' title
+   bars, where the eye already is, rather than the middle of a dialog taller than the screen. */
+.hatch-modal__row > .hatch-newissue-another {
+  align-self: flex-start;
+  white-space: nowrap;
 }
 
 .hatch-key-preview {

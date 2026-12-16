@@ -2846,10 +2846,13 @@ public class EfHatchDreamRemand
 /// <remarks>
 /// The shas are what make a verdict comparable: the branch is unchanged, and so
 /// is the verdict, for as long as both refs still name what they named here.
-/// <see cref="Verdict"/> <c>none</c> and <c>ambiguous</c> carry no branch and no
-/// sha - there is no one branch to name - and that is deliberate: the poll
-/// keeps what it saw for those two in memory rather than asking the board for a
-/// fingerprint of something that is not there.
+/// <see cref="Verdict"/> <c>ambiguous</c> carries no branch and no sha - there is
+/// no one branch to name - and neither does a <c>none</c> where origin has no
+/// branch for the issue. That is deliberate: the poll keeps what it saw for
+/// those in memory rather than asking the board for a fingerprint of something
+/// that is not there. A <c>none</c> whose branch is on origin but already in the
+/// trunk carries the branch and its sha, so the board can say so; the poll still
+/// never vouches for it.
 /// </remarks>
 [Table("MergeChecks")]
 [Index(nameof(IssueId), nameof(Canonical), IsUnique = true)]
@@ -3222,6 +3225,22 @@ public class EfHatchTrunkBuild
     /// jsonb, as <see cref="Failing"/> is. Read it with <see cref="ReadOutageChecks"/>.
     /// </summary>
     public string? OutageChecks { get; set; }
+
+    /// <summary>
+    /// What the last outage that ended had failed: <see cref="OutageChecks"/> as it stood
+    /// when a build passed, kept rather than cleared, so a branch that failed only as the
+    /// trunk did can be judged against it. Same shape as <see cref="OutageChecks"/>. Null
+    /// until an outage has ended; the next outage's pass replaces it, and a pass with no
+    /// outage leaves it as it was.
+    /// </summary>
+    public string? EndedChecks { get; set; }
+
+    /// <summary>The trunk's sha that passed and ended the outage <see cref="EndedChecks"/> is about; null where none has ended.</summary>
+    [MaxLength(MaxShaLength)]
+    public string? EndedSha { get; set; }
+
+    /// <summary>When the board heard that pass, by its own clock; null where no outage has ended.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
 
     private static readonly JsonSerializerOptions OutageJson = new(JsonSerializerDefaults.Web);
 

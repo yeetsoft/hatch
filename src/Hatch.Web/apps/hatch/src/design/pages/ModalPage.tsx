@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Grid, Modal, Text } from '@hatch/ui';
+import { Button, Field, Grid, Modal, ModalRow, Text } from '@hatch/ui';
 import { GalleryPage, GallerySection, PhoneFrame } from '../components/Gallery';
 
 /* Every modal here is the real one: it takes over the page, escape closes it,
@@ -9,9 +9,20 @@ import { GalleryPage, GallerySection, PhoneFrame } from '../components/Gallery';
 
 type Which = 'short' | 'form' | 'long' | 'pinned' | 'title' | 'narrow' | 'console' | null;
 
+/** How many dialogs the row specimen has open: none, two or three. */
+type RowCount = 0 | 2 | 3;
+
 export function ModalPage() {
   const [open, setOpen] = useState<Which>(null);
   const close = () => setOpen(null);
+  const [rowOpen, setRowOpen] = useState<RowCount>(0);
+  /** Closing one leaves the others, as in the row it is a specimen of. */
+  const [shut, setShut] = useState<number[]>([]);
+  const startRow = (count: RowCount) => {
+    setShut([]);
+    setRowOpen(count);
+  };
+  const shown = Array.from({ length: rowOpen }, (_, i) => i).filter((i) => !shut.includes(i));
 
   return (
     <GalleryPage
@@ -59,6 +70,16 @@ export function ModalPage() {
       </GallerySection>
 
       <GallerySection
+        title="Side by side"
+        note="A ModalRow is one overlay with the dialogs in a row on it: they share the width equally, none wider than a lone dialog, and the row scrolls sideways before it squeezes one under 24rem. Escape closes the dialog that holds focus, else the last; the scrim closes one only when it is the only one open. The button on the scrim is the row's `after`."
+      >
+        <div className="design-row">
+          <Button onClick={() => startRow(2)}>A row of two</Button>
+          <Button onClick={() => startRow(3)}>A row of three</Button>
+        </div>
+      </GallerySection>
+
+      <GallerySection
         title="What it is not"
         note="Not a full focus trap. That wants either <dialog>'s top-layer behaviour or a well-tested library, and choosing between those is a bigger decision than the primitives phase gets to make. Focus starts inside and returns; Tab can still leave. It is written down in the plan rather than left to be discovered."
       >
@@ -66,6 +87,38 @@ export function ModalPage() {
           Nothing to see here — this section is the note.
         </Text>
       </GallerySection>
+
+      <ModalRow
+        open={shown.length > 0}
+        onScrimClick={shown.length === 1 ? () => setShut([0, 1, 2]) : undefined}
+        after={
+          rowOpen === 2 && shown.length > 0 ? (
+            <Button onClick={() => setRowOpen(3)}>Another dialog</Button>
+          ) : null
+        }
+      >
+        {[0, 1, 2].map((i) => (
+          <Modal
+            key={i}
+            open={shown.includes(i)}
+            onClose={() => setShut((was) => [...was, i])}
+            title={`Draft ${i + 1}`}
+          >
+            <Field label="Title">
+              <input type="text" placeholder={`Draft ${i + 1}`} />
+            </Field>
+            <Text tone="muted" className="design-modal-note">
+              Each is its own dialog: type here, close another, and this keeps what you typed.
+            </Text>
+            <div className="design-row design-row--top">
+              <Button variant="primary" onClick={() => setShut((was) => [...was, i])}>
+                File it
+              </Button>
+              <Button onClick={() => setShut((was) => [...was, i])}>Cancel</Button>
+            </div>
+          </Modal>
+        ))}
+      </ModalRow>
 
       <Modal open={open === 'short'} onClose={close} title="Delete this album?">
         <Text tone="muted">Its 214 photos stay on disk. Only the album goes.</Text>

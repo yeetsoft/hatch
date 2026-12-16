@@ -69,7 +69,7 @@ public static class MergeWork
             return Hold("more than one branch on origin is named for it - delete the ones that are not its branch");
 
         if (counted.All(v => v.Verdict == MergeVerdicts.None))
-            return Hold(ReviewWork.NoBranchOnOrigin(recordedBranch));
+            return Hold(ReviewWork.NoBranchOnOrigin(counted, recordedBranch, issueKey));
 
         var clean = counted.Where(v => v.Verdict == MergeVerdicts.Clean).ToList();
         var trunk = clean[0].Trunk;
@@ -104,16 +104,40 @@ public static class MergeWork
         var failedBuilds = about.Where(b => b.Verdict == BuildVerdicts.Failed).ToList();
         if (failedBuilds.Count > 0)
         {
-            // Covered: every check it fails is one the trunk has failed, so the trunk is why.
-            var uncovered = failedBuilds.FirstOrDefault(b =>
+            // Each failed build is the open outage's (every check it fails is one the
+            // trunk has failed), the ended outage's (the same, once the trunk passes
+            // again and the branch is not already current), or the branch's own.
+            var endedCovered = new List<EfHatchBuildCheck>();
+            EfHatchBuildCheck? uncovered = null;
+            foreach (var b in failedBuilds)
             {
+                var merge = clean.First(m => m.Canonical == b.Canonical);
                 var names = EfHatchBuildCheck.ReadFailing(b.Failing).Select(f => f.Name).ToList();
-                var outage = OutageOn(b.Canonical, clean.First(m => m.Canonical == b.Canonical).Trunk);
-                return names.Count == 0 || outage is null || !names.All(n => outage.Checks.Contains(n));
-            });
+                var outage = OutageOn(b.Canonical, merge.Trunk);
+                if (names.Count > 0 && outage is not null && names.All(n => outage.Checks.Contains(n)))
+                    continue;
+
+                if (outages?.Ended(b.Canonical, merge.Trunk) is { } ended && ended.Covers(b, merge))
+                {
+                    endedCovered.Add(b);
+                    continue;
+                }
+
+                uncovered = b;
+                break;
+            }
 
             if (uncovered is not null)
                 return new Judgement(WorkKinds.Pushback, $"its build on {Short(uncovered.Sha)} failed - back to {reviewColumn ?? "review"} to fix it");
+
+            // The trunk passes again and the branch is behind it: bringing it current
+            // is the only fix, so the project's own update setting does not apply.
+            if (endedCovered.Count > 0)
+            {
+                var ended = endedCovered[0];
+                var endedTrunk = clean.First(m => m.Canonical == ended.Canonical).Trunk;
+                return new Judgement(WorkKinds.Update, $"bringing its branch current from {endedTrunk} - its build on {Short(ended.Sha)} failed as {endedTrunk} did");
+            }
 
             var first = failedBuilds[0];
             var firstTrunk = clean.First(m => m.Canonical == first.Canonical).Trunk;
