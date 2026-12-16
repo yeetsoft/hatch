@@ -27,7 +27,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// <item>Any <c>conflicted</c> merge check: <see cref="WorkKinds.Conflicts"/>.</item>
 /// <item>No merge check, an ambiguous branch, or no branch at all: folded, with
 /// the sentence each has always had. A build is about a branch, and these are
-/// the states with no one branch to ask about.</item>
+/// the states with no one branch to ask about. A branch a runner found on
+/// origin already in the trunk is the exception to "the sentence each has
+/// always had": folded, <i>everything on its branch is already in the trunk -
+/// declare it finished with no code</i>, and marked a dead end, since no hop
+/// carries a row with nothing to merge.</item>
 /// <item>For the repositories whose merge check is <c>clean</c>, only build
 /// verdicts about that merge check's own branch sha count - a verdict about any
 /// other sha says nothing about the branch as it stands. Any <c>failed</c> one:
@@ -144,13 +148,20 @@ public static class ReviewWork
         runnersWork || contributionPullRequestUrl is null;
 
     /// <summary>
-    /// Why a row has no branch on origin: none is named for its key, or, where its
-    /// contribution recorded a head branch, that branch is not there.
+    /// Why a row has no unmerged branch on origin. Where a runner found its
+    /// branch on origin already in the trunk, that is said, with the way out;
+    /// otherwise none is named for its key, or, where its contribution recorded a
+    /// head branch, that branch is not there.
     /// </summary>
-    internal static string NoBranchOnOrigin(string? recordedBranch) =>
-        recordedBranch is { Length: > 0 } branch
-            ? $"its recorded branch `{branch}` is not on origin"
-            : "no branch on origin is named for it";
+    /// <param name="none">The counted <c>none</c> verdicts.</param>
+    /// <param name="key">The issue's key, for the command it names. A placeholder where the caller has none.</param>
+    internal static string NoBranchOnOrigin(IEnumerable<EfHatchMergeCheck> none, string? recordedBranch, string? key = null) =>
+        none.FirstOrDefault(v => v.Branch is { Length: > 0 }) is { Branch: { } inTrunk } found
+            ? $"everything on its branch `{inTrunk}` is already in {found.Trunk} - declare it finished with no code " +
+              $"(`hatch pr {key ?? "<key>"} --clear`, then `hatch pr {key ?? "<key>"} --none \"why\"`)"
+            : recordedBranch is { Length: > 0 } branch
+                ? $"its recorded branch `{branch}` is not on origin"
+                : "no branch on origin is named for it";
 
     public static Judgement Judge(
         EfHatchIssue issue, IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
@@ -209,8 +220,16 @@ public static class ReviewWork
         if (counted.Any(v => v.Verdict == MergeVerdicts.Ambiguous))
             return Fold("more than one branch on origin is named for it - delete the ones that are not its branch");
 
+        // A branch already in the trunk is no row any hop carries: it has no
+        // pull request that adds anything, so a person declares it finished.
+        // Dead end whatever the pre-approval says, since that never helps.
         if (counted.All(v => v.Verdict == MergeVerdicts.None))
-            return Fold(NoBranchOnOrigin(recordedBranch));
+        {
+            var said = NoBranchOnOrigin(counted, recordedBranch, carry?.Key);
+            return counted.Any(v => v.Branch is { Length: > 0 })
+                ? Fold(said) with { DeadEnd = true }
+                : Fold(said);
+        }
 
         var clean = counted.Where(v => v.Verdict == MergeVerdicts.Clean).ToList();
         var trunk = clean[0].Trunk;

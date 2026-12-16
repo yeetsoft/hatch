@@ -68,7 +68,9 @@ On a phone the board opens on what is waiting on you, with the columns stacked
 one under another instead of side by side. A **Full board** toggle, remembered
 per browser, brings the columns back side by side. The plus in the top bar
 opens New issue, on every page; the dialog opens with no field focused on a
-touch screen, so the keyboard stays down until you tap a field.
+touch screen, so the keyboard stays down until you tap a field. A phone has
+one New issue dialog, a sheet as wide as the screen, and no **Another new
+issue** button: the side-by-side dialogs are for a desk.
 
 The health strip above the board is one row of five numbers on a phone: moved,
 in flight, oldest, waiting and runners, each with a short line under it and no

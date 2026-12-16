@@ -80,11 +80,14 @@ public class MergeCheckController(
         if (trunkSha.Length > EfHatchMergeCheck.MaxShaLength)
             return BadRequest($"a sha is at most {EfHatchMergeCheck.MaxShaLength} characters");
 
-        // No one branch to name for these two, and none is kept: see the
-        // entity's remarks on why the poll wants that.
+        // No one branch to name for ambiguous, and none is kept: see the
+        // entity's remarks on why the poll wants that. A none keeps the one a
+        // runner found in the trunk already, and a board that predates it
+        // gets none from the request and keeps none.
         var hasBranch = verdict is MergeVerdicts.Clean or MergeVerdicts.Conflicted;
-        var branch = hasBranch ? request.Branch?.Trim() : null;
-        var branchSha = hasBranch ? request.BranchSha?.Trim() : null;
+        var keepsBranch = hasBranch || verdict == MergeVerdicts.None;
+        var branch = keepsBranch ? request.Branch?.Trim() : null;
+        var branchSha = keepsBranch ? request.BranchSha?.Trim() : null;
         var holdsTrunk = hasBranch ? request.HoldsTrunk : null;
         var playbookFilePath = hasBranch ? request.PlaybookFilePath?.Trim() : null;
         var dependencyFilePath = hasBranch ? request.DependencyFilePath?.Trim() : null;

@@ -931,6 +931,79 @@ public class DispatchTests
             row.Blocked);
     }
 
+    // ---- A review row whose branch is already in the trunk (HA-3367) ----
+
+    [Fact]
+    public async Task ScanAsync_APreApprovedReviewTaskWhoseBranchIsAlreadyInTheTrunk_IsADeadEndWithTheWayOut()
+    {
+        var h = await NewAsync();
+        var (_, _, task) = await DeadEndShapeAsync(h);
+        task.PullRequestUrl = "https://example.com/o/r/pull/2";
+        h.Db.MergeChecks.RemoveRange(h.Db.MergeChecks.Where(m => m.IssueId == task.Id));
+        h.Db.BuildChecks.RemoveRange(h.Db.BuildChecks.Where(b => b.IssueId == task.Id));
+        await h.Db.SaveChangesAsync();
+        await h.AddMergeCheckAsync(task, MergeVerdicts.None, inTrunkBranch: "aer-1-record-it");
+        var key = IssueKey.Format(h.ProjectKey, task.Number);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default, markDeadlocks: true);
+
+        var row = RowFor(scan, task);
+        Assert.True(row.Deadlocked);
+        Assert.Equal(
+            "deadlocked - everything on its branch `aer-1-record-it` is already in main - declare it finished with no code " +
+            $"(`hatch pr {key} --clear`, then `hatch pr {key} --none \"why\"`)",
+            row.Blocked);
+    }
+
+    [Fact]
+    public async Task ScanAsync_APreApprovedReviewTaskWithNoBranchOnOrigin_StillSaysSoAndIsNotADeadEnd()
+    {
+        var h = await NewAsync();
+        var (_, _, task) = await DeadEndShapeAsync(h);
+        task.PullRequestUrl = "https://example.com/o/r/pull/2";
+        h.Db.MergeChecks.RemoveRange(h.Db.MergeChecks.Where(m => m.IssueId == task.Id));
+        h.Db.BuildChecks.RemoveRange(h.Db.BuildChecks.Where(b => b.IssueId == task.Id));
+        await h.Db.SaveChangesAsync();
+        await h.AddMergeCheckAsync(task, MergeVerdicts.None);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default, markDeadlocks: true);
+
+        var row = RowFor(scan, task);
+        Assert.False(row.Deadlocked);
+        Assert.Equal("no branch on origin is named for it", row.Blocked);
+    }
+
+    [Fact]
+    public void ReviewJudge_MarksAnInTrunkBranchADeadEnd_WhateverThePreApprovalOrCarry()
+    {
+        var (canonical, _) = RemoteIdentity.Canonical("https://example.com/o/r");
+        var inTrunk = new EfHatchMergeCheck
+        {
+            IssueId = 1, Remote = "https://example.com/o/r", Canonical = canonical!, Trunk = "main", TrunkSha = new string('a', 40),
+            Verdict = MergeVerdicts.None, Branch = "aer-1-thing", BranchSha = new string('b', 40),
+            CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
+        };
+        var without = new EfHatchMergeCheck
+        {
+            IssueId = 1, Remote = "https://example.com/o/r", Canonical = canonical!, Trunk = "main", TrunkSha = new string('a', 40),
+            Verdict = MergeVerdicts.None, CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
+        };
+
+        foreach (var level in new[] { PreApprovalLevels.None, PreApprovalLevels.PreApproved })
+        {
+            var said = ReviewWork.Judge(null, [], [inTrunk], [], null, level, null);
+            Assert.True(said.DeadEnd);
+            Assert.Equal(
+                "everything on its branch `aer-1-thing` is already in main - declare it finished with no code " +
+                "(`hatch pr <key> --clear`, then `hatch pr <key> --none \"why\"`)",
+                said.Fold);
+
+            var plain = ReviewWork.Judge(null, [], [without], [], "ar-7-x", level, null);
+            Assert.False(plain.DeadEnd);
+            Assert.Equal("its recorded branch `ar-7-x` is not on origin", plain.Fold);
+        }
+    }
+
     // ---- The approver mark (HA-2664): a mark on the review judge's answer, never a reading of its words ----
 
     private static (IReadOnlyList<EfHatchMergeCheck> Merges, IReadOnlyList<EfHatchBuildCheck> Builds) CleanAndGreen(bool withBuild)
@@ -5593,7 +5666,7 @@ public class DispatchTests
             return row;
         }
 
-        public async Task AddMergeCheckAsync(EfHatchIssue issue, string verdict)
+        public async Task AddMergeCheckAsync(EfHatchIssue issue, string verdict, string? inTrunkBranch = null)
         {
             var remote = "https://example.com/o/r";
             var (canonical, _) = RemoteIdentity.Canonical(remote);
@@ -5605,8 +5678,8 @@ public class DispatchTests
                 Trunk = "main",
                 TrunkSha = new string('a', 40),
                 Verdict = verdict,
-                Branch = verdict is MergeVerdicts.Clean or MergeVerdicts.Conflicted ? "aer-1-thing" : null,
-                BranchSha = verdict is MergeVerdicts.Clean or MergeVerdicts.Conflicted ? new string('b', 40) : null,
+                Branch = verdict is MergeVerdicts.Clean or MergeVerdicts.Conflicted ? "aer-1-thing" : verdict == MergeVerdicts.None ? inTrunkBranch : null,
+                BranchSha = verdict is MergeVerdicts.Clean or MergeVerdicts.Conflicted || (verdict == MergeVerdicts.None && inTrunkBranch is not null) ? new string('b', 40) : null,
                 CheckedAt = Now,
                 Runner = "host:/checkout",
                 CheckedBy = "runner",

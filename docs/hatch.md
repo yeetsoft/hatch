@@ -4778,7 +4778,7 @@ ticket — payload `{ runner, by }`),
 `{ verdict, playbookId }`, written on every call, a replace under the same claim
 included), `verdict_held` (the apply found a second consecutive fail and moved
 nothing - payload `{ verdict, playbookId }`, `verdict` always `fail`, written
-beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `elected`, `passed`, `closed-before-sha`, `deferred`; the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
+beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `elected`, `passed`, `closed-before-sha`, `deferred`, `ticked`, `unticked`, `replaced`; the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
 forge's last word on the recorded pull request - its merge state, its review
 decision, or the head sha they were read at - differs from what the board
 held, the first read counting; payload `{ from, to }`, each side `{ mergeState,
@@ -5277,6 +5277,12 @@ no `hatch priority` or `hatch expedite` verb — the CLI authenticates with a
 key, so the terminal *shows* the level on `board`, `queue` and `show` and sets
 it nowhere.
 
+**Ticking the issue that fixes a failing trunk is the same edge.** A mark that puts a ticket
+ahead of its peers is a mark a key must not set for itself. `PUT
+/api/issues/{key}/trunk-fix` therefore lives on `IssueTrunkFixController`, which does not set
+`AcceptKey` and refuses a program before it reads the issue. Reading is open: `failingTrunks` on
+`GET /api/issues/{key}` lists every failing trunk of the project, and `trunkFix` what the issue fixes.
+
 **Filing the bug a failing trunk's button offers (HA-95) bends this edge, and
 only this one.** `TrunkBuildBugController` still does not set
 `AcceptKey` — a stranger key pressing the button for a ticket of its own choosing is
@@ -5453,6 +5459,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
 | `/issues/{key}/priority` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ priority }` — `"paused"`, `"economy"`, `"low"`, `"normal"`, `"expedited"` or `"emergency"`. Every level but paused floats on the board and is taken first by the dispatcher, most severe first; paused sinks to the bottom and is folded by every dispatch with its own sentence. Setting what it already holds writes nothing; an unknown name is `400` |
+| `/issues/{key}/trunk-fix` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ on }` — `true` names the issue as the fix for every failing trunk of its project, taking the name from any other issue; `false` lets go of every trunk it fixes. `409` with a sentence for an epic, an ambition, an issue in a finished or deferred column, and a project with no failing trunk. Setting what already holds writes nothing |
 | `/issues/{key}/expedite` | PUT | **Person only** — plain `[RequireRole(User)]`. Legacy two-level alias for `/priority` above. `{ expedited }` — `true` sets expedited, `false` sets normal. Setting what it already holds writes nothing |
 | `/issues/{key}/pre-approval` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action so it holds with the wall off. `{ level }` — `"none"`, `"express"` or `"preapproved"` — see [Express](#pre-approval). Express needs the same permission a move into the column that feeds implementation needs; preapproved needs an approver. Setting what it already holds writes nothing; an unknown name is `400` |
 | `/issues/{key}/one-pr` | PUT | **Open to a key** — `[RequireRole(User, AcceptKey = true)]`. `{ value }` — `"on"`, `"off"` or `"inherit"` (the project's default) — see [One pull request](#one-pull-request). A story only: anything else is `400` naming its type; an unknown value is `400`. `409` once work under the story has started. Setting what it already holds writes nothing |
@@ -9148,7 +9155,8 @@ order of what a person would do about each, and **conflicts come first**:
    Then the row is folded, *its build on `<sha>` failed as `<trunk>` did - its
    branch is brought current now that `<trunk>` passes*, and **marked**
    (`ReviewCheckDto.BringCurrent`, `ReviewWork.Judgement.BringCurrent`) for the
-   project's driver, which acts on the mark; no session is sent, `hatch next` hands
+   project's driver, which acts on the mark - it asks the forge to bring the branch
+   current once, in the branch-update half; no session is sent, `hatch next` hands
    it to nobody, and `hatch queue` appends the driver's name, or says no live runner
    is eligible to drive the project's merges. It waits on no issue and no passing
    check carries it into the merge column. A contribution's branch the project does
@@ -12172,7 +12180,9 @@ own report of a merge taking, comments "Merged its pull request at {sha}, as
 line the half above prints for its own advance.
 
 **The branch-update half.** The same shape, for every row the merge column
-holds marked **update** and the train's own head: re-read the pull request,
+holds marked **update** and the train's own head, and for every review row
+marked `BringCurrent` (the ended outage's failed build, above), whose driver
+takes it by the same call and the same comment: re-read the pull request,
 leave a closed one for the half above, and report a stale head once per sha
 the same way - "Its pull request's head is now {headSha}, not the {judgedSha}
 this runner approved to bring current - skipping until a fresh verdict says it
@@ -12186,7 +12196,9 @@ with `expected_head_sha` set to the sha the judge called clean. Three outcomes
 follow: updated comments "Brought its branch current with {trunk}, as
 {runner}." and prints `hatch: HA-12 branch brought current with main` to the
 terminal - no sha in either, since bringing a branch current is reported by
-project and trunk, not by commit; conflicted comments "Its branch does not
+project and trunk, not by commit (and for a review row no brought-current mark
+is written: the board refuses one outside a merging column, and the clean merge
+check the half writes next is what ends the `BringCurrent` mark); conflicted comments "Its branch does not
 merge cleanly with {trunk} - nothing was pushed." with no file list, unlike the
 conflict `IWorkspace.Sync` reports elsewhere; a refusal to change a workflow
 file is the fourth, below; anything else - the forge unreachable, the account

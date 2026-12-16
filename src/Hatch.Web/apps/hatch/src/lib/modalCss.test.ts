@@ -66,3 +66,57 @@ describe('a framed modal panel, wearing this app\'s own .hatch-card', () => {
     expect(paint(['hatch-card', 'hatch-modal__panel', 'hatch-modal__panel--framed'], 'overflow')).toBe('hidden');
   });
 });
+
+/** The text of every at-rule block that opens with `prelude`, braces matched. */
+function atRuleBlocks(source: string, prelude: RegExp): string[] {
+  const blocks: string[] = [];
+  const opener = new RegExp(`${prelude.source}[^{]*\\{`, 'g');
+  for (let match = opener.exec(source); match; match = opener.exec(source)) {
+    let depth = 1;
+    let end = match.index + match[0].length;
+    for (; end < source.length && depth > 0; end++) {
+      if (source[end] === '{') depth++;
+      else if (source[end] === '}') depth--;
+    }
+    blocks.push(source.slice(match.index + match[0].length, end - 1));
+  }
+  return blocks;
+}
+
+describe('a panel in a row of dialogs', () => {
+  const inRow = ['hatch-card', 'hatch-modal__panel', 'hatch-modal__panel--in-row'];
+
+  it('shares the row equally, at least 24rem or the row, whichever is less', () => {
+    expect(paint(inRow, 'flex')).toBe('1 1 0');
+    expect(paint(inRow, 'min-width')).toBe('min(24rem, 100%)');
+  });
+
+  it('is not given the lone dialog\'s 100% width over its share', () => {
+    expect(paint(inRow, 'width')).toBe('auto');
+  });
+
+  it('sits in a row that scrolls sideways and does not centre by justify-content', () => {
+    expect(paint(['hatch-modal__row'], 'overflow-x')).toBe('auto');
+    expect(paint(['hatch-modal__row'], 'justify-content')).toBeUndefined();
+  });
+});
+
+describe('the New issue dialog\'s own width', () => {
+  const containerRules = atRuleBlocks(appCss, /@container/).join('\n');
+  const mediaRules = atRuleBlocks(appCss, /@media \(max-width: 40rem\)/).join('\n');
+
+  it('is a container, so what stacks inside it asks the dialog and not the screen', () => {
+    expect(paint(['hatch-newissue-form'], 'container-type')).toBe('inline-size');
+  });
+
+  it('stacks Priority over Pre-approval and the footer\'s presses by container', () => {
+    expect(containerRules).toContain('.hatch-newissue-form .hatch-field-pair');
+    expect(containerRules).toContain('.hatch-newissue-actions');
+  });
+
+  it('leaves no screen-width rule for either, but keeps the screen rule for other forms\' pairs', () => {
+    expect(mediaRules).not.toContain('.hatch-newissue-actions');
+    expect(mediaRules).not.toMatch(/(^|[\s,])\.hatch-field-pair\s*[,{]/);
+    expect(mediaRules).toContain('.hatch-field-pair:not(.hatch-newissue-form .hatch-field-pair)');
+  });
+});

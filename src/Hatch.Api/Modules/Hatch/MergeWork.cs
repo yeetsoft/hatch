@@ -69,7 +69,7 @@ public static class MergeWork
             return Hold("more than one branch on origin is named for it - delete the ones that are not its branch");
 
         if (counted.All(v => v.Verdict == MergeVerdicts.None))
-            return Hold(ReviewWork.NoBranchOnOrigin(recordedBranch));
+            return Hold(ReviewWork.NoBranchOnOrigin(counted, recordedBranch, issueKey));
 
         var clean = counted.Where(v => v.Verdict == MergeVerdicts.Clean).ToList();
         var trunk = clean[0].Trunk;

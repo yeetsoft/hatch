@@ -2846,10 +2846,13 @@ public class EfHatchDreamRemand
 /// <remarks>
 /// The shas are what make a verdict comparable: the branch is unchanged, and so
 /// is the verdict, for as long as both refs still name what they named here.
-/// <see cref="Verdict"/> <c>none</c> and <c>ambiguous</c> carry no branch and no
-/// sha - there is no one branch to name - and that is deliberate: the poll
-/// keeps what it saw for those two in memory rather than asking the board for a
-/// fingerprint of something that is not there.
+/// <see cref="Verdict"/> <c>ambiguous</c> carries no branch and no sha - there is
+/// no one branch to name - and neither does a <c>none</c> where origin has no
+/// branch for the issue. That is deliberate: the poll keeps what it saw for
+/// those in memory rather than asking the board for a fingerprint of something
+/// that is not there. A <c>none</c> whose branch is on origin but already in the
+/// trunk carries the branch and its sha, so the board can say so; the poll still
+/// never vouches for it.
 /// </remarks>
 [Table("MergeChecks")]
 [Index(nameof(IssueId), nameof(Canonical), IsUnique = true)]

@@ -127,6 +127,23 @@ public class MergeWorkTests
     }
 
     [Fact]
+    public void AllNone_WithABranchAlreadyInTheTrunk_SaysSoAndHowToFinishIt()
+    {
+        var bound = new[] { Repo(Remote) };
+        var inTrunk = Merge(Remote, MergeVerdicts.None);
+        inTrunk.Branch = "ar-77-something";
+        inTrunk.BranchSha = new string('b', 40);
+
+        var judgement = MergeWork.Judge(bound, [inTrunk], [], null, true, null, null, Now, recordedBranch: "ar-77-something", issueKey: "AER-9");
+
+        Assert.Equal(WorkKinds.Hold, judgement.Kind);
+        Assert.Equal(
+            "everything on its branch `ar-77-something` is already in main - declare it finished with no code " +
+            "(`hatch pr AER-9 --clear`, then `hatch pr AER-9 --none \"why\"`)",
+            judgement.Sentence);
+    }
+
+    [Fact]
     public void ACleanVerdictOnTheRecordedBranch_Merges_WhateverElseIsNamedForTheKey()
     {
         // The runner checked the pull request's own branch and found it clean; the board
