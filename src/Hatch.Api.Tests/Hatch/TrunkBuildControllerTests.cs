@@ -469,6 +469,63 @@ public class TrunkBuildControllerTests
         Assert.Equal(["z"], again.OutageChecks);
     }
 
+    [Fact]
+    public async Task APass_KeepsWhatTheOutageFailed_WithTheShaAndTheTime()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("b", "a"));
+        await h.PutAsync(Failed("c") with { Sha = NextSha });
+        h.Time.Advance(TimeSpan.FromMinutes(7));
+
+        var passed = Value(await h.PutAsync(Passed() with { Sha = "5555555555555555555555555555555555555555" }));
+
+        Assert.Null(passed.OutageChecks);
+        var row = await h.Db.TrunkBuilds.SingleAsync();
+        Assert.Equal(["a", "b", "c"], EfHatchTrunkBuild.ReadOutageChecks(row.EndedChecks));
+        Assert.Equal("5555555555555555555555555555555555555555", row.EndedSha);
+        Assert.Equal(h.Time.GetUtcNow(), row.EndedAt);
+    }
+
+    [Fact]
+    public async Task APassWithNoOutage_LeavesTheEndedOutageAsItWas()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        h.Time.Advance(TimeSpan.FromMinutes(7));
+        await h.PutAsync(Passed() with { Sha = "5555555555555555555555555555555555555555" });
+        var first = await h.Db.TrunkBuilds.AsNoTracking().SingleAsync();
+
+        h.Time.Advance(TimeSpan.FromMinutes(7));
+        await h.PutAsync(Passed() with { Sha = "6666666666666666666666666666666666666666" });
+        await h.PutAsync(Passed() with { Sha = "6666666666666666666666666666666666666666" });
+
+        var row = await h.Db.TrunkBuilds.AsNoTracking().SingleAsync();
+        Assert.Equal(first.EndedChecks, row.EndedChecks);
+        Assert.Equal("5555555555555555555555555555555555555555", row.EndedSha);
+        Assert.Equal(first.EndedAt, row.EndedAt);
+    }
+
+    [Fact]
+    public async Task TheNextOutagesPass_ReplacesTheEndedOutage()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(Failed("a"));
+        h.Time.Advance(TimeSpan.FromMinutes(7));
+        await h.PutAsync(Passed() with { Sha = "5555555555555555555555555555555555555555" });
+
+        await h.PutAsync(Failed("z") with { Sha = NextSha });
+        // The ended outage stands while the next one runs.
+        Assert.Equal(["a"], EfHatchTrunkBuild.ReadOutageChecks((await h.Db.TrunkBuilds.AsNoTracking().SingleAsync()).EndedChecks));
+
+        h.Time.Advance(TimeSpan.FromMinutes(7));
+        await h.PutAsync(Passed() with { Sha = "6666666666666666666666666666666666666666" });
+
+        var row = await h.Db.TrunkBuilds.AsNoTracking().SingleAsync();
+        Assert.Equal(["z"], EfHatchTrunkBuild.ReadOutageChecks(row.EndedChecks));
+        Assert.Equal("6666666666666666666666666666666666666666", row.EndedSha);
+        Assert.Equal(h.Time.GetUtcNow(), row.EndedAt);
+    }
+
     // ---- Reading ----
 
     [Fact]

@@ -35,8 +35,39 @@ public static class TrunkFixReasons
 /// <param name="Since">When the trunk began failing, or null where it is not failing or that was not kept.</param>
 /// <param name="FixIssueKey">The issue fixing it, or null when none is named.</param>
 /// <param name="FixIssueId">The id of the same issue, which a judge compares against the issue it is asked about; null when none is named.</param>
+/// <param name="Ended">The last outage that ended - what it failed, the sha that passed and when - or null where none has.</param>
 public sealed record TrunkOutage(
-    bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey, long? FixIssueId = null);
+    bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey, long? FixIssueId = null,
+    EndedOutage? Ended = null);
+
+/// <summary>
+/// An outage that is over: the checks it failed, the trunk's sha that passed and
+/// when the board heard it. Kept so a branch whose build failed only as the trunk did
+/// is judged against it once the trunk is passing again.
+/// </summary>
+public sealed record EndedOutage(IReadOnlyList<string> Checks, string Sha, DateTimeOffset At)
+{
+    /// <summary>The ended outage a stored row holds, or null where none has ended.</summary>
+    public static EndedOutage? Read(string? checks, string? sha, DateTimeOffset? at) =>
+        at is { } when && sha is not null && EfHatchTrunkBuild.ReadOutageChecks(checks) is { Count: > 0 } names
+            ? new EndedOutage(names, sha, when)
+            : null;
+
+    /// <summary>
+    /// Whether a failed build is the ended outage's: it began before the pass, so the
+    /// trunk's fault could be why; it fails at least one check and every one is among
+    /// the outage's; and the branch it is about does not already hold the trunk, so
+    /// bringing it current is something that could change the build. Where the trunk
+    /// is failing again the outage is not ended and the caller has none to ask.
+    /// </summary>
+    public bool Covers(EfHatchBuildCheck build, EfHatchMergeCheck merge)
+    {
+        if (build.ShaSince >= At || merge.HoldsTrunk == true) return false;
+
+        var names = EfHatchBuildCheck.ReadFailing(build.Failing).Select(f => f.Name).ToList();
+        return names.Count > 0 && names.All(n => Checks.Contains(n, StringComparer.Ordinal));
+    }
+}
 
 /// <summary>
 /// Every trunk's open fix, keyed by repository and trunk branch, loaded once per
@@ -58,6 +89,10 @@ public sealed class TrunkOutageMap
     public IReadOnlySet<long> FixIssueIds =>
         _outages.Values.Where(o => o.FixIssueId is not null).Select(o => o.FixIssueId!.Value).ToHashSet();
 
+    /// <summary>The outage that last ended on one trunk, or null while the trunk is failing or none has ended.</summary>
+    public EndedOutage? Ended(string canonical, string trunk) =>
+        _outages.TryGetValue((canonical, trunk), out var outage) && !outage.Open ? outage.Ended : null;
+
     /// <summary>The outage on one trunk, only while it is failing and an issue is named as its fix.</summary>
     public TrunkOutage? For(string canonical, string trunk) =>
         _outages.TryGetValue((canonical, trunk), out var outage) && outage.Open && outage.FixIssueKey is not null
@@ -78,7 +113,8 @@ public static class TrunkOutages
         row.Sha,
         row.FailingSince,
         FixKey(row),
-        row.FixIssueId);
+        row.FixIssueId,
+        EndedOutage.Read(row.EndedChecks, row.EndedSha, row.EndedAt));
 
     /// <summary>The key of the issue a row names, or null. Needs the issue and its project loaded.</summary>
     public static string? FixKey(EfHatchTrunkBuild row) =>
@@ -94,7 +130,7 @@ public static class TrunkOutages
     }
 
     /// <summary>
-    /// Every trunk that names an issue as its fix, in one query. It reads the
+    /// Every trunk that names an issue as its fix, or has an outage that ended, in one query. It reads the
     /// columns of the outage and the fix's key, never the fix issue's own row:
     /// a scan that loads no description must not load one here. The order of the
     /// board may not depend on which repositories the caller can see, so the trunk
@@ -107,20 +143,25 @@ public static class TrunkOutages
     public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct, PriorityTree? tree = null)
     {
         var rows = await db.TrunkBuilds.AsNoTracking().IgnoreQueryFilters()
-            .Where(t => t.FixIssueId != null)
-            .Select(t => new { t.Canonical, t.Trunk, t.Verdict, t.Failing, t.OutageChecks, t.Sha, t.FailingSince, FixIssueId = t.FixIssueId!.Value })
+            .Where(t => t.FixIssueId != null || t.EndedAt != null)
+            .Select(t => new
+            {
+                t.Canonical, t.Trunk, t.Verdict, t.Failing, t.OutageChecks, t.Sha, t.FailingSince, t.FixIssueId,
+                t.EndedChecks, t.EndedSha, t.EndedAt,
+            })
             .ToListAsync(ct);
         if (rows.Count == 0) return TrunkOutageMap.Empty;
 
+        var fixIds = rows.Where(r => r.FixIssueId is not null).Select(r => r.FixIssueId!.Value).Distinct().ToList();
         Dictionary<long, string> keys = [];
-        if (tree is not null)
+        if (fixIds.Count > 0 && tree is not null)
         {
-            foreach (var id in rows.Select(r => r.FixIssueId).Distinct())
+            foreach (var id in fixIds)
                 if (tree.TryGet(id, out var row)) keys[id] = row.Key;
         }
-        else
+        else if (fixIds.Count > 0)
         {
-            var ids = rows.Select(r => r.FixIssueId).Distinct().ToList();
+            var ids = fixIds;
             keys = (await db.Issues.AsNoTracking().Where(i => ids.Contains(i.Id))
                     .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
                     .ToListAsync(ct))
@@ -134,8 +175,9 @@ public static class TrunkOutages
                 EfHatchTrunkBuild.ReadOutageChecks(r.OutageChecks),
                 r.Sha,
                 r.FailingSince,
-                keys.GetValueOrDefault(r.FixIssueId),
-                r.FixIssueId)));
+                r.FixIssueId is { } fixId ? keys.GetValueOrDefault(fixId) : null,
+                r.FixIssueId,
+                EndedOutage.Read(r.EndedChecks, r.EndedSha, r.EndedAt))));
     }
 
     /// <summary>

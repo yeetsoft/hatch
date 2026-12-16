@@ -1051,6 +1051,7 @@ public class HatchContext : DbContext, IModuleContext
 
             e.Property(t => t.Failing).HasColumnType("jsonb");
             e.Property(t => t.OutageChecks).HasColumnType("jsonb");
+            e.Property(t => t.EndedChecks).HasColumnType("jsonb");
         });
 
         // The record goes with the task, but outlives the issue that filed it:

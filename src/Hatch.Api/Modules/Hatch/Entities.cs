@@ -3223,6 +3223,22 @@ public class EfHatchTrunkBuild
     /// </summary>
     public string? OutageChecks { get; set; }
 
+    /// <summary>
+    /// What the last outage that ended had failed: <see cref="OutageChecks"/> as it stood
+    /// when a build passed, kept rather than cleared, so a branch that failed only as the
+    /// trunk did can be judged against it. Same shape as <see cref="OutageChecks"/>. Null
+    /// until an outage has ended; the next outage's pass replaces it, and a pass with no
+    /// outage leaves it as it was.
+    /// </summary>
+    public string? EndedChecks { get; set; }
+
+    /// <summary>The trunk's sha that passed and ended the outage <see cref="EndedChecks"/> is about; null where none has ended.</summary>
+    [MaxLength(MaxShaLength)]
+    public string? EndedSha { get; set; }
+
+    /// <summary>When the board heard that pass, by its own clock; null where no outage has ended.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
+
     private static readonly JsonSerializerOptions OutageJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>The stored names, or empty. A row that will not parse reads as empty.</summary>
