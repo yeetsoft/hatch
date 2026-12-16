@@ -19,7 +19,16 @@ public static class TrunkFixReasons
     /// <summary>The issue moved to a deferred column.</summary>
     public const string Deferred = "deferred";
 
-    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred];
+    /// <summary>A person ticked the issue as the trunk's fix.</summary>
+    public const string Ticked = "ticked";
+
+    /// <summary>A person cleared the tick.</summary>
+    public const string Unticked = "unticked";
+
+    /// <summary>A person ticked another issue, which took the name from this one.</summary>
+    public const string Replaced = "replaced";
+
+    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Ticked, Unticked, Replaced];
 }
 
 /// <summary>
@@ -62,6 +71,32 @@ public static class TrunkOutages
     }
 
     /// <summary>
+    /// Every failing trunk of the repositories <paramref name="projectId"/> binds,
+    /// whoever fixes it, ordered by repository then trunk. The fix issue and its
+    /// project are loaded, so <see cref="FixKey"/> reads. Rows are tracked where
+    /// <paramref name="tracked"/> is set, for a caller that changes them.
+    /// </summary>
+    public static async Task<List<EfHatchTrunkBuild>> FailingAsync(
+        HatchContext db, int projectId, bool tracked, CancellationToken ct)
+    {
+        var canonicals = db.ProjectRepositories.Where(r => r.ProjectId == projectId).Select(r => r.Canonical);
+
+        var query = db.TrunkBuilds.AsQueryable();
+        if (!tracked) query = query.AsNoTracking();
+
+        return await query
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Where(t => canonicals.Contains(t.Canonical))
+            .Where(TrunkBuildFailing.Where)
+            .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
+            .ToListAsync(ct);
+    }
+
+    /// <summary>The trunk an issue's read carries for one stored row.</summary>
+    public static TrunkFixDto FixDto(EfHatchTrunkBuild row) => new(
+        row.Canonical, row.Trunk, row.Sha, row.FailingSince, EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks));
+
+    /// <summary>
     /// The trunks each of <paramref name="issueIds"/> is fixing, in one query.
     /// An issue that fixes none has no entry.
     /// </summary>
@@ -99,12 +134,13 @@ public static class TrunkFixes
 
     /// <summary>
     /// Lets go of every trunk that names one of <paramref name="issueIds"/>,
-    /// staging the event on each issue let go. Not saved.
+    /// staging the event on each issue let go. Answers how many trunks it let go
+    /// of. Not saved.
     /// </summary>
-    public static async Task LetGoAsync(
+    public static async Task<int> LetGoAsync(
         HatchContext db, IReadOnlyCollection<long> issueIds, string why, string actor, DateTimeOffset now, CancellationToken ct)
     {
-        if (issueIds.Count == 0) return;
+        if (issueIds.Count == 0) return 0;
 
         var rows = await db.TrunkBuilds
             .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
@@ -112,6 +148,7 @@ public static class TrunkFixes
             .ToListAsync(ct);
 
         foreach (var row in rows) LetGo(db, row, why, actor, now);
+        return rows.Count;
     }
 
     /// <summary>

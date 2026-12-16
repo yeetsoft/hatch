@@ -1139,6 +1139,7 @@ not mint an issue number - try again".
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
 | design | PUT | `/issues/{key}/design` | **person** | A bool, `{ "on": true }` - marks the issue for design |
+| trunk-fix | PUT | `/issues/{key}/trunk-fix` | **person** | A bool, `{ "on": true }` - names the issue as the fix for every failing trunk of its project; `false` lets go of every trunk it fixes |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
 | human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
@@ -2715,6 +2716,8 @@ The bug's text, which names the repository, the sha and the failing checks, is t
 
 **The issue fixing a trunk.** A trunk build names the issue fixing it - the bug this route files - and `GET /trunk-builds` reads it as `fixIssueKey`; `bugIssueKey` answers the same key, for a runner built before the rename. It also reads `outageChecks`: every check name failed since the trunk began failing, sorted, and null while it is not failing. A `passed` verdict lets the issue go and clears the checks; so does the issue moving to a deferred column, and so does a `failed` verdict for a sha first heard after the issue reached a terminal column. A `pending` verdict never does, so a merged fix stays named while the sha after it is still building. Each change writes a `trunk_fix_changed` event on the issue named and on the issue let go, as `Hatch` where a verdict let it go. The issue itself reads `trunkFix` (null where no trunk build names it, else `[{ canonical, trunk, sha, since, checks }]`) on `GET /issues/{key}` and on its card.
 
+**Ticking the fix.** `PUT /issues/{key}/trunk-fix` takes a bool, `{ "on": true }` (`TrunkFixRequest(On)`), and answers the issue read. A person's call, and a key is 403'd with the wall on or off: `naming the issue that fixes the trunk is a person's call, not an agent's`. `on: true` names the issue as the fix for every failing trunk of its project's repositories, and for no other project's; an issue that held the name loses it. It is `409`, writing nothing, with a sentence, for an epic or an ambition (`no session writes code on one`), for an issue in a finished or deferred column, and where no trunk of the project is failing - checked in that order. `on: false` lets go of every trunk the issue fixes, and is never refused: a finished issue can be let go. Ticking what already holds, or clearing what is not named, writes nothing. Each change writes a `trunk_fix_changed` event on the issue named and on the issue let go, with `why` `ticked` on the issue named, `replaced` on the issue that lost the name to a tick, and `unticked` on a clear. `GET /issues/{key}` also reads `failingTrunks`: every failing trunk of the issue's project, whoever fixes it, as `[{ canonical, trunk, sha, since, checks }]`, null where none fails. The batch reads, a card among them, do not carry it.
+
 **Refusals worth naming.** `verdicts` 400s a verdict that is not `pass`/
 `fail`, and refuses where the issue holds no live check-playbook claim.
 `merge-check`/`build-check`/`pull-request-state`/`trunk-builds` 400 an
@@ -3784,6 +3787,7 @@ PUT    /issues/{key}/pre-approval
 PUT    /issues/{key}/express
 PUT    /issues/{key}/local-model
 PUT    /issues/{key}/design
+PUT    /issues/{key}/trunk-fix
 PUT    /issues/{key}/title-level
 PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold

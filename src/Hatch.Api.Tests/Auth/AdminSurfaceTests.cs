@@ -710,6 +710,7 @@ public class AdminSurfaceTests
         // and quality. No approver is needed - it passes no gate.
         "IssueLocalModelController.PutIssueLocalModel",
         "IssueDesignController.PutIssueDesign",
+        "IssueTrunkFixController.PutIssueTrunkFix",
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
@@ -1045,6 +1046,7 @@ public class AdminSurfaceTests
         "IssuePreApprovalController.PutIssuePreApproval",
         "IssueLocalModelController.PutIssueLocalModel",
         "IssueDesignController.PutIssueDesign",
+        "IssueTrunkFixController.PutIssueTrunkFix",
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
