@@ -197,6 +197,18 @@ export function countLine(shown: number, total: number): string {
   return total === 0 ? '0 results' : `${shown} of ${total}`;
 }
 
+/** The results line with the ticks counted: `"50 of 340 · 3 ticked"`. */
+export function tickedLine(shown: number, total: number, ticked: number): string {
+  return `${countLine(shown, total)} · ${ticked} ticked`;
+}
+
+/** What the table head's tick shows: nothing ticked, some, or every loaded hit. A click on
+    `clear` or `mixed` ticks every loaded hit; on `all` it clears them. */
+export function headTick(loaded: number, ticked: number): 'clear' | 'mixed' | 'all' {
+  if (ticked <= 0) return 'clear';
+  return ticked >= loaded ? 'all' : 'mixed';
+}
+
 /** Whether a next page exists. */
 export function hasMore(shown: number, total: number): boolean {
   return shown < total;

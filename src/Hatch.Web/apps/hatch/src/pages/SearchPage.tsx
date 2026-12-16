@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Card, EmptyState, PageHeader, SegmentedControl, Table } from '@hatch/ui';
 import { getSearch, getStatuses } from '../api/client';
@@ -15,8 +15,8 @@ import { createLedger } from '../lib/refresh';
 import {
   EMPTY_SEARCH,
   SEARCH_MODES,
-  countLine,
   hasMore,
+  headTick,
   isSearching,
   loadAllPages,
   PREVIOUS_TITLES_LABEL,
@@ -27,6 +27,7 @@ import {
   readSearch,
   scrubbedProjectId,
   searchRequest,
+  tickedLine,
   withBulk,
   writeSearch,
 } from '../lib/search';
@@ -54,10 +55,12 @@ function appendHits(hits: SearchHit[], more: SearchHit[]): SearchHit[] {
  * reproduces it.
  *
  * Bulk edit is something done to what is found here, so it is drawn on this
- * page: `bulk=1` in the address turns on a tick per hit and the Change form
- * above them. It is the address's too, but it is not a filter - it never
- * reaches the request - and the ticks are not the address's at all: they are
- * this page's own, and a hit is ticked unless it is in the unticked set.
+ * page. Every hit has a tick, always, and none is ticked until a person ticks
+ * it: a bulk edit changes the ticked hits and no others. `bulk=1` in the
+ * address turns on the Change form above the table. It is the address's too,
+ * but it is not a filter - it never reaches the request - and the ticks are
+ * not the address's at all: they are this page's own, and any changed search
+ * clears them.
  */
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -117,7 +120,8 @@ export function SearchPage() {
   const [ledger] = useState(createLedger);
 
   const [loadingAll, setLoadingAll] = useState(false);
-  const [unticked, setUnticked] = useState<Set<string>>(new Set());
+  // The keys a person has ticked. A hit is ticked only when its key is here.
+  const [tickedKeys, setTickedKeys] = useState<Set<string>>(new Set());
   const [form, setForm] = useState<BulkForm>(EMPTY_FORM);
   const [result, setResult] = useState<IssueBulkResult | null>(null);
   // Bumped after an Apply: the search runs again from its first page, and the
@@ -143,6 +147,10 @@ export function SearchPage() {
       (result) => {
         if (!ledger.isCurrent(ticket)) return;
         setHits(result.hits);
+        // A reload after an Apply: a key ticked from a later page is no longer
+        // listed, and must not come back ticked with a later Show more.
+        const listed = new Set(result.hits.map((hit) => hit.card.key));
+        setTickedKeys((prev) => new Set([...prev].filter((k) => listed.has(k))));
         setTotal(result.total);
         setReadAs(result.readAs);
         setHqlHint(result.hqlHint);
@@ -160,17 +168,17 @@ export function SearchPage() {
     // re-render that leaves the search alone does not reload it.
   }, [key, reload]);
 
-  // A changed search starts over: every hit ticked, the last result gone. A
+  // A changed search starts over: nothing ticked, the last result gone. A
   // reload leaves both alone, so what an Apply says stays up while it re-runs.
   useEffect(() => {
-    setUnticked(new Set());
+    setTickedKeys(new Set());
     setResult(null);
   }, [key]);
 
-  // Bulk edit off - the button, or Back - puts its state away.
+  // Bulk edit off - the button, or Back - puts the form's state away. The
+  // ticks are not the form's: they stay.
   useEffect(() => {
     if (bulk) return;
-    setUnticked(new Set());
     setForm(EMPTY_FORM);
     setResult(null);
   }, [bulk]);
@@ -221,15 +229,21 @@ export function SearchPage() {
     })();
   }
 
-  const ticked = hits.filter((hit) => !unticked.has(hit.card.key));
+  const ticked = hits.filter((hit) => tickedKeys.has(hit.card.key));
+  const head = headTick(hits.length, ticked.length);
+  const headRef = useRef<HTMLInputElement>(null);
+  // `indeterminate` is a DOM property, not an attribute.
+  useEffect(() => {
+    if (headRef.current) headRef.current.indeterminate = head === 'mixed';
+  }, [head, loading]);
   const canBulk = !loading && hits.length > 0;
   const loadable = loadAllPages(hits.length, total).length > 0;
 
   function setTick(key: string, on: boolean) {
-    const next = new Set(unticked);
-    if (on) next.delete(key);
-    else next.add(key);
-    setUnticked(next);
+    const next = new Set(tickedKeys);
+    if (on) next.add(key);
+    else next.delete(key);
+    setTickedKeys(next);
   }
 
   return (
@@ -343,7 +357,7 @@ export function SearchPage() {
       <div className="hatch-search-results-line">
         {canBulk && (
           <p className="text-muted" aria-live="polite">
-            {countLine(hits.length, total)}
+            {tickedLine(hits.length, total, ticked.length)}
           </p>
         )}
         <Button variant={bulk ? 'primary' : 'secondary'} aria-pressed={bulk} disabled={!canBulk} onClick={() => setBulk(!bulk)}>
@@ -379,10 +393,9 @@ export function SearchPage() {
             />
           )}
 
-          {bulk && (
+          {bulk && total > MAX_BULK && (
             <p className="text-muted hatch-search-bulk-line" aria-live="polite">
-              {ticked.length} of {hits.length} ticked
-              {total > MAX_BULK && ` · This search matches ${total}. One bulk edit takes ${MAX_BULK} at most: narrow the search.`}
+              This search matches {total}. One bulk edit takes {MAX_BULK} at most: narrow the search.
             </p>
           )}
 
@@ -390,16 +403,15 @@ export function SearchPage() {
             <Table>
               <thead>
                 <tr>
-                  {bulk && (
-                    <th className="hatch-search-tick">
-                      <input
-                        type="checkbox"
-                        aria-label="Tick every hit"
-                        checked={ticked.length === hits.length}
-                        onChange={(e) => setUnticked(new Set(e.target.checked ? [] : hits.map((hit) => hit.card.key)))}
-                      />
-                    </th>
-                  )}
+                  <th className="hatch-search-tick">
+                    <input
+                      ref={headRef}
+                      type="checkbox"
+                      aria-label="Tick every hit"
+                      checked={head === 'all'}
+                      onChange={() => setTickedKeys(new Set(head === 'all' ? [] : hits.map((hit) => hit.card.key)))}
+                    />
+                  </th>
                   <th>Issue</th>
                   <th>Type</th>
                   <th>Title</th>
@@ -418,16 +430,14 @@ export function SearchPage() {
 
                   return (
                     <tr key={hit.card.key}>
-                      {bulk && (
-                        <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Include ${hit.card.key}`}
-                            checked={!unticked.has(hit.card.key)}
-                            onChange={(e) => setTick(hit.card.key, e.target.checked)}
-                          />
-                        </td>
-                      )}
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Include ${hit.card.key}`}
+                          checked={tickedKeys.has(hit.card.key)}
+                          onChange={(e) => setTick(hit.card.key, e.target.checked)}
+                        />
+                      </td>
                       <td>
                         <Link to={`/issues/${hit.card.key}`}>{hit.card.key}</Link>
                       </td>

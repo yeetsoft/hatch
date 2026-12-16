@@ -988,11 +988,18 @@ pasted link opens Search with it on. It is not a filter: it does not light
 `/bulk`, opens Search with it on, keeping a `scope` it was given; the menu row
 and the page are gone.
 
-With bulk edit on, every row has a tick and every hit starts ticked. The tick in
-the table's head ticks or clears them all, and a line says how many are ticked,
-such as `48 of 50 ticked`. Changing the search keeps bulk edit on, ticks the new
-hits and clears the last result. **Show more** adds the next page, ticked.
-Where more match than are loaded, **Load all** loads every match, up to 500;
+Every row on Search has a tick, with bulk edit on or off, and no hit starts
+ticked: a bulk edit changes the ticked issues and no others. The tick in the
+table's head ticks every loaded hit, or clears them all when every one is
+ticked, and is drawn mixed when only some are. The results line says how many
+are ticked after its count, such as `50 of 340 · 3 ticked`, and reads
+`0 ticked` when none is. A tick is the page's own and is not in the address, so
+a reload or a pasted link opens with nothing ticked. Any changed search clears
+every tick - the box, **Read the box as**, a filter, **Reset** or a changed
+scope - so an issue the page has stopped listing is never changed. Turning bulk
+edit on or off leaves the ticks as they are. Changing the search keeps bulk edit
+on and clears the last result. **Show more** and **Load all** add their rows
+unticked. Where more match than are loaded, **Load all** loads every match, up to 500;
 where more than 500 match, the page says so and the search needs narrowing,
 since one bulk edit takes 500 issues at most.
 

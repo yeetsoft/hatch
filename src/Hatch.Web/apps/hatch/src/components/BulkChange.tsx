@@ -315,8 +315,9 @@ export function BulkChange({
       <div className="hatch-form-actions">
         <Button onClick={onClose}>Stop bulk edit</Button>
         <Button variant="primary" loading={applying} disabled={!request || tooMany} onClick={() => void apply()}>
-          {isEmptyForm(form) ? 'Nothing to apply' : `Apply to ${selected.length}`}
+          {isEmptyForm(form) ? 'Nothing to apply' : selected.length === 0 ? 'Apply' : `Apply to ${selected.length}`}
         </Button>
+        {selected.length === 0 && <span className="text-muted">Tick the issues to change.</span>}
       </div>
     </Card>
   );
