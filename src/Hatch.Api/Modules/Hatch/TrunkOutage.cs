@@ -19,7 +19,10 @@ public static class TrunkFixReasons
     /// <summary>The issue moved to a deferred column.</summary>
     public const string Deferred = "deferred";
 
-    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred];
+    /// <summary>A pre-approved issue already in flight was elected to carry the fix, and no bug was filed.</summary>
+    public const string Elected = "elected";
+
+    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Elected];
 }
 
 /// <summary>
@@ -31,8 +34,9 @@ public static class TrunkFixReasons
 /// <param name="Sha">The trunk's tip the verdict is about.</param>
 /// <param name="Since">When the trunk began failing, or null where it is not failing or that was not kept.</param>
 /// <param name="FixIssueKey">The issue fixing it, or null when none is named.</param>
+/// <param name="FixIssueId">The id of the same issue, which a judge compares against the issue it is asked about; null when none is named.</param>
 public sealed record TrunkOutage(
-    bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey);
+    bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey, long? FixIssueId = null);
 
 /// <summary>
 /// Every trunk's open fix, keyed by repository and trunk branch, loaded once per
@@ -46,6 +50,13 @@ public sealed class TrunkOutageMap
     private readonly Dictionary<(string Canonical, string Trunk), TrunkOutage> _outages;
 
     public TrunkOutageMap(Dictionary<(string Canonical, string Trunk), TrunkOutage> outages) => _outages = outages;
+
+    /// <summary>
+    /// Every issue a trunk names as its fix, failing or not: the order of the board, the walk
+    /// and the merge train puts these first.
+    /// </summary>
+    public IReadOnlySet<long> FixIssueIds =>
+        _outages.Values.Where(o => o.FixIssueId is not null).Select(o => o.FixIssueId!.Value).ToHashSet();
 
     /// <summary>The outage on one trunk, only while it is failing and an issue is named as its fix.</summary>
     public TrunkOutage? For(string canonical, string trunk) =>
@@ -66,7 +77,8 @@ public static class TrunkOutages
         EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks),
         row.Sha,
         row.FailingSince,
-        FixKey(row));
+        FixKey(row),
+        row.FixIssueId);
 
     /// <summary>The key of the issue a row names, or null. Needs the issue and its project loaded.</summary>
     public static string? FixKey(EfHatchTrunkBuild row) =>
@@ -84,19 +96,36 @@ public static class TrunkOutages
     /// <summary>
     /// Every trunk that names an issue as its fix, in one query. It reads the
     /// columns of the outage and the fix's key, never the fix issue's own row:
-    /// a scan that loads no description must not load one here.
+    /// a scan that loads no description must not load one here. The order of the
+    /// board may not depend on which repositories the caller can see, so the trunk
+    /// query filter is off: only a trunk's own columns and the fix's id are read, and
+    /// the merge judge asks only about the trunks of a row's own repositories. The
+    /// fix's key comes from <paramref name="tree"/> where the caller holds one, and
+    /// otherwise from one read of the issues by id, which the caller's own scope
+    /// filters: a fix the caller cannot see has no key, so no row waits for it.
     /// </summary>
-    public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct)
+    public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct, PriorityTree? tree = null)
     {
-        var rows = await db.TrunkBuilds.AsNoTracking()
+        var rows = await db.TrunkBuilds.AsNoTracking().IgnoreQueryFilters()
             .Where(t => t.FixIssueId != null)
-            .Select(t => new
-            {
-                t.Canonical, t.Trunk, t.Verdict, t.Failing, t.OutageChecks, t.Sha, t.FailingSince,
-                ProjectKey = t.FixIssue!.Project!.Key,
-                t.FixIssue.Number,
-            })
+            .Select(t => new { t.Canonical, t.Trunk, t.Verdict, t.Failing, t.OutageChecks, t.Sha, t.FailingSince, FixIssueId = t.FixIssueId!.Value })
             .ToListAsync(ct);
+        if (rows.Count == 0) return TrunkOutageMap.Empty;
+
+        Dictionary<long, string> keys = [];
+        if (tree is not null)
+        {
+            foreach (var id in rows.Select(r => r.FixIssueId).Distinct())
+                if (tree.TryGet(id, out var row)) keys[id] = row.Key;
+        }
+        else
+        {
+            var ids = rows.Select(r => r.FixIssueId).Distinct().ToList();
+            keys = (await db.Issues.AsNoTracking().Where(i => ids.Contains(i.Id))
+                    .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
+                    .ToListAsync(ct))
+                .ToDictionary(i => i.Id, i => IssueKey.Format(i.ProjectKey, i.Number));
+        }
 
         return new TrunkOutageMap(rows.ToDictionary(
             r => (r.Canonical, r.Trunk),
@@ -105,7 +134,27 @@ public static class TrunkOutages
                 EfHatchTrunkBuild.ReadOutageChecks(r.OutageChecks),
                 r.Sha,
                 r.FailingSince,
-                IssueKey.Format(r.ProjectKey, r.Number))));
+                keys.GetValueOrDefault(r.FixIssueId),
+                r.FixIssueId)));
+    }
+
+    /// <summary>
+    /// The outage on every trunk of <paramref name="canonicals"/>, in one query,
+    /// keyed on the repository and the trunk. A trunk the board holds no verdict
+    /// for has no entry.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> ForAsync(
+        HatchContext db, IEnumerable<string> canonicals, CancellationToken ct)
+    {
+        var wanted = canonicals.Distinct(StringComparer.Ordinal).ToList();
+        if (wanted.Count == 0) return new Dictionary<(string Canonical, string Trunk), TrunkOutage>();
+
+        var rows = await db.TrunkBuilds.AsNoTracking()
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Where(t => wanted.Contains(t.Canonical))
+            .ToListAsync(ct);
+
+        return rows.ToDictionary(r => (r.Canonical, r.Trunk), Of);
     }
 
     /// <summary>

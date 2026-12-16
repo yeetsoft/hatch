@@ -799,7 +799,7 @@ public class DispatchTests
         var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), issue);
 
         Assert.Equal("its branch merges cleanly with main and its build passes - nothing for an agent to do; it waits for an owner or approver to approve it", row.Blocked);
-        Assert.Equal(BlockedKinds.Other, row.BlockedKind);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
     }
 
     [Fact]
@@ -816,6 +816,20 @@ public class DispatchTests
         Assert.Equal(
             "its branch merges cleanly with main and its build passes - nothing for an agent to do; express does not carry it past review, so it waits for an owner or approver to approve it",
             row.Blocked);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ANoCodeIssueInReview_WaitsOnAPerson()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "nothing to ship", h.Review);
+        issue.NoCode = "nothing to change";
+        await h.Db.SaveChangesAsync();
+
+        var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), issue);
+
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
     }
 
     [Fact]
@@ -992,7 +1006,7 @@ public class DispatchTests
         Assert.True(row.WaitsOnApprover);
         Assert.Equal(
             PlainSentence + "; it waits for an owner or approver to approve it", row.Blocked);
-        Assert.Equal(BlockedKinds.Other, row.BlockedKind);
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
         Assert.False(row.DeadEnd);
     }
 
@@ -1867,6 +1881,163 @@ public class DispatchTests
 
         var row = RowFor(scan, issue);
         Assert.Equal($"{key} is in project {h.ProjectKey} - this runner is bound to FIL", row.Blocked);
+    }
+
+    // ---- The trunk fix goes first (HA-3324) ----
+
+    [Fact]
+    public async Task ScanAsync_TheIssueFixingTheTrunk_IsWalkedFirstAmongItsPriority_ButNotAheadOfAHigherOne()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var first = await h.FileAsync("story", "first by rank", h.Todo, rank: 1024);
+        var second = await h.FileAsync("story", "second by rank", h.Todo, rank: 2048);
+        var fix = await h.FileAsync("bug", "fixes the trunk", h.Todo, rank: 3072);
+        var expedited = await h.FileAsync("story", "expedited, last by rank", h.Todo, rank: 4096);
+        expedited.Priority = PriorityLevels.Expedited;
+        await h.Db.SaveChangesAsync();
+        var trunk = await h.FixesTrunkAsync(fix);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        // The expedited issue still goes first; the fix issue leads the normal ones.
+        Assert.Equal(new[] { expedited, fix, first, second }.Select(i => i.Id), scan.Rows.Select(r => r.Issue.Id));
+        // Nothing about the priority changed: the fix issue still reads normal.
+        Assert.Equal(PriorityLevels.Normal, RowFor(scan, fix).EffectivePriority);
+        Assert.Null((await h.Db.Issues.SingleAsync(i => i.Id == fix.Id)).Priority);
+
+        // The trunk passes: the mark is cleared and the rank decides again at the next read.
+        trunk.FixIssueId = null;
+        await h.Db.SaveChangesAsync();
+        var after = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(new[] { expedited, first, second, fix }.Select(i => i.Id), after.Rows.Select(r => r.Issue.Id));
+    }
+
+    [Fact]
+    public async Task ScanAsync_SeveralIssuesFixingTrunks_AreWalkedByRankAmongThemselves()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var plain = await h.FileAsync("story", "not a fix", h.Todo, rank: 1024);
+        var laterFix = await h.FileAsync("bug", "fixes another trunk", h.Todo, rank: 3072);
+        var earlierFix = await h.FileAsync("bug", "fixes the trunk", h.Todo, rank: 2048);
+        await h.FixesTrunkAsync(laterFix, "release");
+        await h.FixesTrunkAsync(earlierFix);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(new[] { earlierFix, laterFix, plain }.Select(i => i.Id), scan.Rows.Select(r => r.Issue.Id));
+    }
+
+    [Fact]
+    public async Task ScanAsync_AFixIssueInAnotherColumn_DoesNotMoveARowInThisOne()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var one = await h.FileAsync("story", "one", h.Todo, rank: 1024);
+        var two = await h.FileAsync("story", "two", h.Todo, rank: 2048);
+        var fixElsewhere = await h.FileAsync("bug", "fix, in the inbox", h.Inbox, rank: 4096);
+        await h.FixesTrunkAsync(fixElsewhere);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(new[] { one, two }.Select(i => i.Id), scan.Rows.Where(r => r.Issue.StatusId == h.Todo).Select(r => r.Issue.Id));
+    }
+
+    private static async Task<(Harness H, EfHatchIssue Plain, EfHatchIssue Fix)> TwoMergeRowsAsync(string plainVerdict, string fixVerdict)
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "merges", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        await h.Db.SaveChangesAsync();
+
+        var plain = await h.FileAsync("story", "first by rank", merges.Id, rank: 1);
+        plain.PullRequestUrl = "https://example.com/o/r/pull/1";
+        var fix = await h.FileAsync("bug", "fixes the trunk", merges.Id, rank: 2);
+        fix.PullRequestUrl = "https://example.com/o/r/pull/2";
+        await h.Db.SaveChangesAsync();
+        await h.AddMergeCheckAsync(plain, plainVerdict);
+        await h.AddMergeCheckAsync(fix, fixVerdict);
+        await h.FixesTrunkAsync(fix);
+        return (h, plain, fix);
+    }
+
+    [Fact]
+    public async Task TrainHeadsAsync_TheIssueFixingTheTrunk_IsTheHeadAheadOfAnEarlierRankedRow()
+    {
+        var (h, _, fix) = await TwoMergeRowsAsync(MergeVerdicts.Clean, MergeVerdicts.Clean);
+
+        var head = Assert.Single(await h.Dispatch.TrainHeadsAsync(Now, default));
+
+        Assert.Equal(IssueKey.Format(h.ProjectKey, fix.Number), head.Key);
+    }
+
+    [Fact]
+    public async Task TrainHeadsAsync_AHeldFixIssue_IsNotTheHead()
+    {
+        var (h, plain, _) = await TwoMergeRowsAsync(MergeVerdicts.Clean, MergeVerdicts.None);
+
+        var head = Assert.Single(await h.Dispatch.TrainHeadsAsync(Now, default));
+
+        Assert.Equal(IssueKey.Format(h.ProjectKey, plain.Number), head.Key);
+    }
+
+    [Fact]
+    public async Task TrainHeadsAsync_ARowTheTrainBroughtCurrent_KeepsTheHeadOverTheFixIssue()
+    {
+        var (h, plain, _) = await TwoMergeRowsAsync(MergeVerdicts.Clean, MergeVerdicts.Clean);
+        plain.BroughtCurrentAt = Now;
+        plain.BroughtCurrentTrunkSha = new string('a', 40);
+        await h.Db.SaveChangesAsync();
+
+        var head = Assert.Single(await h.Dispatch.TrainHeadsAsync(Now, default));
+
+        Assert.Equal(IssueKey.Format(h.ProjectKey, plain.Number), head.Key);
+    }
+
+    [Fact]
+    public async Task TrainHeadsAsync_WhenTheTrunkPasses_TheRankDecidesTheHeadAgain()
+    {
+        var (h, plain, fix) = await TwoMergeRowsAsync(MergeVerdicts.Clean, MergeVerdicts.Clean);
+        (await h.Db.TrunkBuilds.SingleAsync()).FixIssueId = null;
+        await h.Db.SaveChangesAsync();
+
+        var head = Assert.Single(await h.Dispatch.TrainHeadsAsync(Now, default));
+
+        Assert.Equal(IssueKey.Format(h.ProjectKey, plain.Number), head.Key);
+        Assert.NotEqual(IssueKey.Format(h.ProjectKey, fix.Number), head.Key);
+    }
+
+    [Fact]
+    public void Train_PutsTheFixIssueFirstWithinItsLevel_AndNeverAcrossOne()
+    {
+        var project = new EfHatchProject { Id = 1, Key = "AER", Name = "Hatch", CreatedAt = Now };
+        EfHatchIssue Row(long id, long rank) => new()
+        {
+            Id = id, ProjectId = 1, Project = project, Number = (int)id, Type = "story", Title = $"row {id}",
+            StatusId = 1, Rank = rank, CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+        };
+
+        var plain = Row(1, 100);
+        var fix = Row(2, 200);
+        var otherFix = Row(3, 300);
+        var higher = Row(4, 400);
+        var rows = new[] { plain, fix, otherFix, higher };
+        var judged = rows.ToDictionary(r => r.Id, _ => new MergeWork.Judgement(WorkKinds.Merge, "ready"));
+        var effective = rows.ToDictionary(r => r.Id, r => (r.Id == 4 ? PriorityLevels.Expedited : PriorityLevels.Normal, (string?)null));
+        var none = new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>();
+        var noMoves = new Dictionary<long, DateTimeOffset>();
+
+        var slots = Dispatch.Train(rows, judged, effective, none, noMoves, new HashSet<long> { 2, 3 });
+
+        // The higher level first, then the fix issues by rank, then the rest.
+        Assert.Equal(new long[] { 4, 2, 3, 1 }, slots.OrderBy(s => s.Value.Position).Select(s => s.Key));
+        Assert.True(slots[4].IsHead);
+
+        // With no fix set, the order is level, rank, id as ever.
+        var plainSlots = Dispatch.Train(rows, judged, effective, none, noMoves, new HashSet<long>());
+        Assert.Equal(new long[] { 4, 1, 2, 3 }, plainSlots.OrderBy(s => s.Value.Position).Select(s => s.Key));
     }
 
     // ---- The merge train's own head, read on its own (HA-2092) ----
@@ -5246,6 +5417,27 @@ public class DispatchTests
         /// A runner's verdict, written straight to the table. A project binding
         /// no repository counts every verdict, so any remote will do.
         /// </summary>
+        /// <summary>A failing trunk that names <paramref name="issue"/> as its fix, written straight to the table (HA-3321).</summary>
+        public async Task<EfHatchTrunkBuild> FixesTrunkAsync(EfHatchIssue issue, string trunk = "main")
+        {
+            var row = new EfHatchTrunkBuild
+            {
+                Remote = "https://example.com/o/fix",
+                Canonical = "example.com/o/fix",
+                Trunk = trunk,
+                Sha = new string('2', 40),
+                ShaSince = Now,
+                Verdict = BuildVerdicts.Failed,
+                CheckedAt = Now,
+                Runner = "box:/work/repo",
+                CheckedBy = "runner",
+                FixIssueId = issue.Id,
+            };
+            Db.TrunkBuilds.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
+        }
+
         public async Task AddMergeCheckAsync(EfHatchIssue issue, string verdict)
         {
             var remote = "https://example.com/o/r";

@@ -697,7 +697,7 @@ public class WorkController(
                 outages: outages, issueKey: IssueKey.Format(i.Project!.Key, i.Number)));
             var marked = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
             var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, marked, ct);
-            trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges);
+            trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges, outages.FixIssueIds);
         }
 
         // The windows in the two judges that run out on their own, taken over
@@ -933,7 +933,8 @@ public class WorkController(
         var merged = inReview ? (await _dispatch.MergeChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []) : [];
         var built = inReview ? (await _dispatch.BuildChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []) : [];
 
-        var route = await RouteAsync(issue, from, statuses, merged, built, family.Children(issue.Id).Count > 0, ct);
+        var outages = await _dispatch.OutagesAsync([built], ct);
+        var route = await RouteAsync(issue, from, statuses, merged, built, family.Children(issue.Id).Count > 0, ct, outages);
         var to = route.To;
 
         // A draft ambition takes the shaping row or none, as the scan and a named
@@ -955,10 +956,10 @@ public class WorkController(
         // so a stale runner cannot hop one the scan would answer.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
         var aimed = idleShaping is not null && await AimedAtQuestionOrChangeAsync(issue, from, family, gate, statuses, ct);
-        var outages = await TrunkOutages.OpenFixesAsync(db, ct);
+        var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, parent, playbook, sendBackStreak, claims.StallResumeLimit, preApprovalLevel, merged, built, now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
-            aimed ? null : idleShaping, outages);
+            aimed ? null : idleShaping, fixOutages);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
@@ -986,7 +987,8 @@ public class WorkController(
             tags: tags,
             asking: Asking(runner),
             shaping: idleShaping,
-            outages: outages);
+            trunks: outages,
+            fixOutages: fixOutages);
 
         if (blocked is not null) return Conflict(blocked);
         if (!hop) return Conflict($"{key} is not a hop - a session moves this issue, and a hop does not");
@@ -1034,7 +1036,7 @@ public class WorkController(
                 issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
                 pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
-                outages: outages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Sentence;
+                outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Sentence;
             db.Comments.Add(new EfHatchComment
             {
                 IssueId = issue.Id,
@@ -1908,7 +1910,8 @@ public class WorkController(
             ? (await _dispatch.BuildChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, [])
             : [];
 
-        var route = await RouteAsync(issue, from, statuses, merged, built, children.Count > 0, ct);
+        var trunkOutages = await _dispatch.OutagesAsync([built], ct);
+        var route = await RouteAsync(issue, from, statuses, merged, built, children.Count > 0, ct, trunkOutages);
         var to = route.To;
         var match = route.Match;
         var playbook = match?.Playbook;
@@ -1977,6 +1980,10 @@ public class WorkController(
             .Select((r, i) => new WorkRepositoryDto(r.Remote, r.Canonical, r.BaseBranch, i == 0, repos.Match(r.Canonical)))
             .ToList();
 
+        // Every failing trunk the project's repositories hold, read on a hop too like the known
+        // failures, and before the model below: which one this issue fixes decides what it runs on.
+        var outages = await OutagesAsync(issue, issueDto.Key, ct);
+
         var hopParent = family.ParentOf(issue.Id);
         var implementationStatus = Columns.Implementation(statuses);
         var sendBackStreak = implementationStatus is { } implementation
@@ -1990,10 +1997,10 @@ public class WorkController(
         // The column a pass that did nothing sends its ambition back to, handed to HopKind
         // only where the ambition is not aimed at a question or a change - as the scan does.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
-        var outages = await TrunkOutages.OpenFixesAsync(db, ct);
+        var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
-            answering is not null || changing is not null ? null : idleShaping, outages);
+            answering is not null || changing is not null ? null : idleShaping, fixOutages);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
@@ -2018,7 +2025,7 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge, shaping: idleShaping, outages: outages);
+            signing: signing, forge: forge, shaping: idleShaping, trunks: trunkOutages, fixOutages: fixOutages);
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.
@@ -2027,7 +2034,7 @@ public class WorkController(
             blocked = ModelFamilies.LeftForPreferred(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, first);
 
         var hopped = hop && blocked is null;
-        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, outages);
+        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
         var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
@@ -2059,10 +2066,24 @@ public class WorkController(
             var baseDto = PlaybooksController.ToDto(playbook);
             (sessionModel, sessionModelIsLocal) = Dispatch.ResolveModel(issue, playbook, localModelLevel, models);
             sessionModelFellBack = Dispatch.FellBack(issue, playbook, localModelLevel, sessionModelIsLocal);
+
+            // The issue that fixes a failing trunk runs on what the project chose for a trunk bug,
+            // whether it was filed as one or only elected to the fix. Worked out fresh on every
+            // dispatch and written nowhere: once the trunk passes the outage stops naming it, and
+            // the playbook speaks again. A trunk bug's model is flat, so there is no local-model
+            // question to fall back from.
+            var fixesTrunk = outages?.Any(o => o.IsThisIssue) == true;
+            if (fixesTrunk)
+            {
+                sessionModel = !string.IsNullOrWhiteSpace(issue.ModelOverride) ? issue.ModelOverride : issue.Project!.AutoHealBugModel;
+                sessionModelIsLocal = false;
+                sessionModelFellBack = false;
+            }
+
             playbookDto = baseDto with
             {
                 Model = sessionModel ?? playbook.Model,
-                Effort = issue.EffortOverride ?? playbook.Effort,
+                Effort = issue.EffortOverride ?? (fixesTrunk ? issue.Project!.AutoHealBugEffort : playbook.Effort),
                 Source = match!.Source!,
                 ProjectKey = match.Source == "file" ? issue.Project!.Key : baseDto.ProjectKey,
                 ProjectName = match.Source == "file" ? issue.Project!.Name : baseDto.ProjectName,
@@ -2091,7 +2112,7 @@ public class WorkController(
             statuses.Select(StatusesController.ToDto).ToList(),
             blocked is null && hopKind == HopKinds.Approve
                 ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
-                    outages: outages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Sentence
+                    outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Sentence
                 : null,
             issue.Project!.Landing,
             issue.Project!.ChecksRequired,
@@ -2125,7 +2146,8 @@ public class WorkController(
             // The files either text links, for every dispatch that spawns a session.
             // Read from the entity's own texts: issueDto may hold the Specification
             // under description. Not on a hop: no session is spawned for one.
-            !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null);
+            !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
+            outages);
     }
 
     /// <summary>
@@ -2142,6 +2164,36 @@ public class WorkController(
             .ToListAsync(ct);
 
         return rows.Count == 0 ? null : rows.Select(ProjectKnownFailuresController.ToDto).ToList();
+    }
+
+    /// <summary>
+    /// Every trunk of the issue's project's repositories that is failing, whoever
+    /// is fixing it, with <see cref="WorkTrunkOutageDto.IsThisIssue"/> marking the
+    /// ones <paramref name="issueKey"/> fixes - null where none is failing, not an
+    /// empty list. Read on a hop too, so the field is the same on every item.
+    /// </summary>
+    private async Task<IReadOnlyList<WorkTrunkOutageDto>?> OutagesAsync(EfHatchIssue issue, string issueKey, CancellationToken ct)
+    {
+        var canonicals = issue.Project!.Repositories.Select(r => r.Canonical).ToList();
+        if (canonicals.Count == 0) return null;
+
+        var rows = await db.TrunkBuilds.AsNoTracking()
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .Where(t => canonicals.Contains(t.Canonical))
+            .Where(TrunkBuildFailing.Where)
+            .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
+            .ToListAsync(ct);
+
+        if (rows.Count == 0) return null;
+
+        return rows.Select(row =>
+        {
+            var fixKey = TrunkOutages.FixKey(row);
+            return new WorkTrunkOutageDto(
+                row.Remote, row.Canonical, row.Trunk, row.Sha,
+                EfHatchBuildCheck.ReadFailing(row.Failing),
+                row.FailingSince, fixKey, fixKey == issueKey);
+        }).ToList();
     }
 
     /// <summary>The most known failures a work item carries.</summary>
@@ -2245,9 +2297,9 @@ public class WorkController(
     private async Task<(EfHatchStatus? To, PlaybookMatch? Match)> RouteAsync(
         EfHatchIssue issue, EfHatchStatus from, List<EfHatchStatus> statuses,
         IReadOnlyList<EfHatchMergeCheck> merged, IReadOnlyList<EfHatchBuildCheck> built,
-        bool isParent, CancellationToken ct)
+        bool isParent, CancellationToken ct, IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null)
     {
-        var checkColumn = Dispatch.CheckColumn(issue, from, statuses, merged, built);
+        var checkColumn = Dispatch.CheckColumn(issue, from, statuses, merged, built, trunks);
         var checkMatch = checkColumn is null
             ? null
             : await _dispatch.MatchAsync(from.Id, checkColumn.Id, issue.Type, isParent, issue.ProjectId, ct);

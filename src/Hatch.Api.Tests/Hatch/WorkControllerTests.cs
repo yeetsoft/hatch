@@ -1283,6 +1283,188 @@ public class WorkControllerTests
         Assert.Null(Value(await h.Work.GetWork(Key(plain), null, default)).Shaping);
     }
 
+    // ---- The issue that fixes a failing trunk ----
+
+    private static readonly IReadOnlyList<FailingCheckDto> TrunkChecks =
+        [new("build", "https://example.com/checks/1"), new("unit tests", null)];
+
+    /// <summary>A bound repository whose trunk is failing, named for <paramref name="fix"/> when given, and a project that sets its trunk-bug model.</summary>
+    private static async Task FailTrunkAsync(Harness h, EfHatchIssue? fix)
+    {
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        project.AutoHealBugModel = "opus";
+        project.AutoHealBugEffort = "xhigh";
+        await h.Db.SaveChangesAsync();
+        await h.TrunkBuildAsync("main", "abc123", BuildVerdicts.Failed, failing: TrunkChecks, fix: fix);
+    }
+
+    [Fact]
+    public async Task Work_TheIssueFixingATrunk_CarriesTheOutageAsItsOwn()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "fixes main", h.Todo);
+        await FailTrunkAsync(h, task);
+
+        var outage = Assert.Single(Value(await h.Work.GetWork(Key(task), null, default)).TrunkOutages!);
+
+        Assert.Equal("https://example.com/o/r", outage.Remote);
+        Assert.Equal("main", outage.Trunk);
+        Assert.Equal("abc123", outage.Sha);
+        Assert.Equal(TrunkChecks, outage.Failing);
+        Assert.Equal(Now.AddHours(-3), outage.Since);
+        Assert.Equal(Key(task), outage.FixIssueKey);
+        Assert.True(outage.IsThisIssue);
+    }
+
+    [Fact]
+    public async Task Work_AnotherIssue_SeesTheOutageAsNotItsOwn_AndRunsOnItsPlaybook()
+    {
+        var h = await NewAsync();
+        var fixer = await h.FileAsync("task", "fixes main", h.Todo);
+        var other = await h.FileAsync("task", "unrelated", h.Todo);
+        await FailTrunkAsync(h, fixer);
+
+        var work = Value(await h.Work.GetWork(Key(other), null, default));
+
+        var outage = Assert.Single(work.TrunkOutages!);
+        Assert.False(outage.IsThisIssue);
+        Assert.Equal(Key(fixer), outage.FixIssueKey);
+        Assert.Equal("sonnet", work.Playbook!.Model);
+        Assert.Equal("high", work.Playbook.Effort);
+    }
+
+    [Fact]
+    public async Task Work_AFailingTrunkNoOneFixes_IsNamedWithNoFixIssue()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "unrelated", h.Todo);
+        await FailTrunkAsync(h, null);
+
+        var outage = Assert.Single(Value(await h.Work.GetWork(Key(task), null, default)).TrunkOutages!);
+
+        Assert.Null(outage.FixIssueKey);
+        Assert.False(outage.IsThisIssue);
+    }
+
+    [Fact]
+    public async Task Work_WithNoFailingTrunk_CarriesNullOutages()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "quiet", h.Todo);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        Assert.Null(Value(await h.Work.GetWork(Key(task), null, default)).TrunkOutages);
+
+        await h.TrunkBuildAsync("main", "abc123", BuildVerdicts.Passed);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(task), null, default)).TrunkOutages);
+    }
+
+    [Fact]
+    public async Task Work_ATrunkOfARepositoryTheProjectDoesNotBind_IsLeftOut()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "elsewhere", h.Todo);
+        await h.BindRepositoryAsync("https://example.com/o/r");
+        await h.TrunkBuildAsync(
+            "main", "abc123", BuildVerdicts.Failed, remote: "https://example.com/o/not-bound", failing: TrunkChecks);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(task), null, default)).TrunkOutages);
+    }
+
+    [Fact]
+    public async Task Work_TheFixIssue_RunsOnTheProjectsTrunkBugModelAndEffort()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "fixes main", h.Todo);
+        await FailTrunkAsync(h, task);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal("opus", work.Playbook!.Model);
+        Assert.Equal("xhigh", work.Playbook.Effort);
+        Assert.Equal("opus", work.Model);
+        Assert.False(work.ModelIsLocal);
+        Assert.False(work.ModelFellBack);
+    }
+
+    [Fact]
+    public async Task Work_TheFixIssuesOwnOverrides_BeatTheProjectsTrunkBugValues()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "fixes main", h.Todo);
+        await FailTrunkAsync(h, task);
+        await h.OverrideAsync(task, model: "haiku", effort: "low");
+
+        var playbook = Value(await h.Work.GetWork(Key(task), null, default)).Playbook!;
+
+        Assert.Equal("haiku", playbook.Model);
+        Assert.Equal("low", playbook.Effort);
+
+        // Each is independent of the other.
+        await h.OverrideAsync(task, model: "haiku");
+        playbook = Value(await h.Work.GetWork(Key(task), null, default)).Playbook!;
+        Assert.Equal("haiku", playbook.Model);
+        Assert.Equal("xhigh", playbook.Effort);
+
+        await h.OverrideAsync(task, effort: "low");
+        playbook = Value(await h.Work.GetWork(Key(task), null, default)).Playbook!;
+        Assert.Equal("opus", playbook.Model);
+        Assert.Equal("low", playbook.Effort);
+    }
+
+    [Fact]
+    public async Task Work_TheFixIssue_ReturnsToItsPlaybookOnceTheOutageIsLetGo()
+    {
+        var h = await NewAsync();
+        var task = await h.FileAsync("task", "fixes main", h.Todo);
+        await FailTrunkAsync(h, task);
+        Assert.Equal("opus", Value(await h.Work.GetWork(Key(task), null, default)).Playbook!.Model);
+
+        await TrunkFixes.LetGoAsync(h.Db, [task.Id], TrunkFixReasons.Passed, TrunkFixes.HatchActor, Now, default);
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+        Assert.Equal("sonnet", work.Playbook!.Model);
+        Assert.Equal("high", work.Playbook.Effort);
+        // Nothing was written to the issue, so nothing is left to undo.
+        Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == task.Id)).ModelOverride);
+        Assert.Null((await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == task.Id)).EffortOverride);
+    }
+
+    [Fact]
+    public async Task Work_TheFixIssue_ThatPrefersALocalModel_RunsOnTheTrunkBugModelWithNoFallBack()
+    {
+        var h = await NewAsync();
+        foreach (var row in h.Db.Playbooks.Where(p => p.FromStatusId == h.Todo)) row.LocalModel = "fake:1b";
+        var task = await h.FileAsync("task", "fixes main", h.Todo);
+        task.LocalModel = LocalModelLevels.Prefer;
+        await h.Db.SaveChangesAsync();
+        await FailTrunkAsync(h, task);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal("opus", work.Playbook!.Model);
+        Assert.False(work.ModelIsLocal);
+        Assert.False(work.ModelFellBack);
+    }
+
+    [Fact]
+    public async Task Work_AHop_CarriesTheOutage_ButNoPlaybook()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        await h.TickParentPullsAsync(h.Todo);
+        await FailTrunkAsync(h, task);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.Playbook);
+        Assert.True(Assert.Single(work.TrunkOutages!).IsThisIssue);
+    }
+
     // ---- An ambition aimed at a question ----
 
     /// <summary>
@@ -13337,6 +13519,186 @@ public class WorkControllerTests
         Assert.Equal(WorkKinds.Build, next.Kind);
     }
 
+    // ---- An issue in review that fails only as the trunk does ----
+
+    private const string TrunkRemote = "https://example.com/o/r";
+
+    /// <summary>
+    /// The outage on the trunk, written straight to the row: the checks it has
+    /// failed since it began, and the issue named as fixing it.
+    /// </summary>
+    private static async Task<EfHatchTrunkBuild> TrunkOutageAsync(
+        Harness h, EfHatchIssue? fix, string verdict = BuildVerdicts.Failed, string[]? outage = null,
+        string[]? failing = null, string? sha = null)
+    {
+        var (canonical, _) = RemoteIdentity.Canonical(TrunkRemote);
+        var row = new EfHatchTrunkBuild
+        {
+            Remote = TrunkRemote,
+            Canonical = canonical!,
+            Trunk = "main",
+            Sha = sha ?? new string('a', 40),
+            ShaSince = Now,
+            Verdict = verdict,
+            Failing = EfHatchBuildCheck.WriteFailing((failing ?? ["api"]).Select(n => new FailingCheckDto(n)).ToList()),
+            OutageChecks = EfHatchTrunkBuild.WriteOutageChecks(outage ?? ["api"]),
+            FailingSince = Now,
+            CheckedAt = Now,
+            Runner = "host:/checkout",
+            CheckedBy = "runner",
+            FixIssueId = fix?.Id,
+        };
+        h.Db.TrunkBuilds.Add(row);
+        await h.Db.SaveChangesAsync();
+        return row;
+    }
+
+    private static async Task<QueueEntryDto> EntryOfAsync(Harness h, EfHatchIssue issue) =>
+        Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(issue));
+
+    private static string TrunkWaitSentence(EfHatchIssue fix) =>
+        $"its build on {new string('b', 7)} fails as `main` does (api) - waiting for {Key(fix)} to fix the trunk";
+
+    [Fact]
+    public async Task Trunk_ABranchFailingAsTheTrunkDoes_WaitsForTheFix_AndNextNeverHandsItOut()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var fix = await h.FileAsync("story", "fixes the trunk", h.Review, rank: 1024);
+        await h.VerdictAsync(fix, MergeVerdicts.Clean);
+        await h.BuildAsync(fix, BuildVerdicts.Failed);
+        var waiting = await h.FileAsync("story", "fails as the trunk does", h.Review, rank: 2048);
+        await h.VerdictAsync(waiting, MergeVerdicts.Clean);
+        await h.BuildAsync(waiting, BuildVerdicts.Failed);
+        await TrunkOutageAsync(h, fix);
+
+        var queue = Value(await h.Work.GetQueue(0, null, default));
+
+        var held = queue.Single(e => e.Issue.Key == Key(waiting));
+        Assert.Equal(TrunkWaitSentence(fix), held.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, held.BlockedKind);
+        Assert.False(held.Deadlocked);
+        var fixing = queue.Single(e => e.Issue.Key == Key(fix));
+        Assert.Null(fixing.Blocked);
+        Assert.Equal(WorkKinds.Build, fixing.Kind);
+
+        var next = Value(await h.Work.GetNextWork(0, null, null, default));
+        Assert.Equal(Key(fix), next.Issue.Key);
+        Assert.Equal(WorkKinds.Build, next.Kind);
+
+        // A named dispatch agrees with the queue.
+        Assert.Equal(TrunkWaitSentence(fix), Value(await h.Work.GetWork(Key(waiting), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task Trunk_ABranchFailingMoreThanTheTrunk_IsStillBuildWork()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var fix = await h.FileAsync("story", "fixes the trunk", h.InProgress);
+        var issue = await h.FileAsync("story", "fails more", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean);
+        await h.BuildAsync(issue, BuildVerdicts.Failed, failing: ["api", "web"]);
+        await TrunkOutageAsync(h, fix);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Build, entry.Kind);
+    }
+
+    [Fact]
+    public async Task Trunk_TheIssueFixingIt_IsBuildWork()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var fix = await h.FileAsync("story", "fixes the trunk", h.Review);
+        await h.VerdictAsync(fix, MergeVerdicts.Clean);
+        await h.BuildAsync(fix, BuildVerdicts.Failed);
+        await TrunkOutageAsync(h, fix);
+
+        var entry = await EntryOfAsync(h, fix);
+
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Build, entry.Kind);
+    }
+
+    [Fact]
+    public async Task Trunk_ANewShaStillBuilding_WithTheFixMerged_KeepsTheFold()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var fix = await h.FileAsync("story", "fixes the trunk", h.Done);
+        var waiting = await h.FileAsync("story", "fails as the trunk does", h.Review);
+        await h.VerdictAsync(waiting, MergeVerdicts.Clean);
+        await h.BuildAsync(waiting, BuildVerdicts.Failed);
+        await TrunkOutageAsync(h, fix, verdict: BuildVerdicts.Pending, failing: [], sha: new string('c', 40));
+
+        var entry = await EntryOfAsync(h, waiting);
+
+        Assert.Equal(TrunkWaitSentence(fix), entry.Blocked);
+        Assert.Equal(BlockedKinds.Dependency, entry.BlockedKind);
+        Assert.False(entry.Deadlocked);
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+    }
+
+    [Fact]
+    public async Task Trunk_WhenTheTrunkPasses_TheFoldIsGoneAtTheNextRead()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var fix = await h.FileAsync("story", "fixes the trunk", h.Done);
+        var waiting = await h.FileAsync("story", "fails as the trunk does", h.Review);
+        await h.VerdictAsync(waiting, MergeVerdicts.Clean);
+        await h.BuildAsync(waiting, BuildVerdicts.Failed);
+        var trunk = await TrunkOutageAsync(h, fix);
+        Assert.NotNull((await EntryOfAsync(h, waiting)).Blocked);
+
+        // What a passing verdict does to the row: clears the outage and lets go of the fix.
+        trunk.Verdict = BuildVerdicts.Passed;
+        trunk.Failing = null;
+        trunk.OutageChecks = null;
+        trunk.FixIssueId = null;
+        await h.Db.SaveChangesAsync();
+
+        var entry = await EntryOfAsync(h, waiting);
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Build, entry.Kind);
+    }
+
+    [Fact]
+    public async Task Trunk_WithNoIssueNamed_TheBranchIsBuildWork()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "fails as the trunk does", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await TrunkOutageAsync(h, fix: null);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Build, entry.Kind);
+    }
+
+    [Fact]
+    public async Task Trunk_AConflictedBranch_IsConflictWork_WhateverTheTrunkSays()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var fix = await h.FileAsync("story", "fixes the trunk", h.InProgress);
+        var issue = await h.FileAsync("story", "conflicted and red", h.Review);
+        await h.VerdictAsync(issue, MergeVerdicts.Conflicted, files: ["a.txt"]);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await TrunkOutageAsync(h, fix);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Conflicts, entry.Kind);
+    }
+
     [Fact]
     public async Task Build_ConflictsComeFirst_WhateverTheBuildSays()
     {
@@ -13885,6 +14247,24 @@ public class WorkControllerTests
         var entry = Only(await h.Work.GetQueue(0, null, default));
 
         Assert.Equal("its branch holds main and its build passes - for the driver, last heard from 1 minute ago", entry.Blocked);
+        Assert.Equal(BlockedKinds.Working, entry.BlockedKind);
+    }
+
+    [Fact]
+    public async Task MergeColumn_WithNoLiveDriver_KeepsTheHeadsRowBlocked()
+    {
+        var h = await NewAsync();
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "ready to merge", approved.Id);
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+
+        Assert.Equal("no live runner is eligible to drive this project's merges", entry.Blocked);
+        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
     }
 
     // ---- The queue's sentence beside the train's last act (HA-2949) ----
@@ -13921,7 +14301,7 @@ public class WorkControllerTests
         Assert.Equal(
             $"its branch holds main and its build passes - elected driver {driver}, last heard from 1 minute ago, but the-other-loop last acted on this train 1 minute ago",
             entry.Blocked);
-        Assert.Equal(BlockedKinds.Other, entry.BlockedKind);
+        Assert.Equal(BlockedKinds.Working, entry.BlockedKind);
     }
 
     [Fact]
@@ -14065,7 +14445,7 @@ public class WorkControllerTests
         Assert.Equal(
             "its branch holds main and its build passes - for the driver, last heard from 0 minutes ago",
             entries.Single(e => e.Issue.Key == Key(expedited)).Blocked);
-        Assert.Equal(BlockedKinds.Other, entries.Single(e => e.Issue.Key == Key(expedited)).BlockedKind);
+        Assert.Equal(BlockedKinds.Working, entries.Single(e => e.Issue.Key == Key(expedited)).BlockedKind);
         Assert.Equal(
             $"its branch holds main and its build passes - waiting its turn behind {Key(expedited)}, position 2 in the train",
             entries.Single(e => e.Issue.Key == Key(normal)).Blocked);
@@ -19495,11 +19875,15 @@ public class WorkControllerTests
 
         /// <summary>A runner's read of the trunk's build, written straight to the table.</summary>
         public async Task TrunkBuildAsync(
-            string trunk, string sha, string verdict, string remote = "https://example.com/o/r")
+            string trunk, string sha, string verdict, string remote = "https://example.com/o/r",
+            IReadOnlyList<FailingCheckDto>? failing = null, EfHatchIssue? fix = null)
         {
             var (canonical, _) = RemoteIdentity.Canonical(remote);
             Db.TrunkBuilds.Add(new EfHatchTrunkBuild
             {
+                Failing = failing is null ? null : EfHatchBuildCheck.WriteFailing(failing),
+                FailingSince = failing is null ? null : Now.AddHours(-3),
+                FixIssueId = fix?.Id,
                 Remote = remote,
                 Canonical = canonical!,
                 Trunk = trunk,

@@ -177,6 +177,13 @@ public class QueryFilterAuditTests
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
             + "id, so the response reads as an insert would."
             + " List: an id alone is read, no list content, and a list holds no trunk of its own that this could reveal."),
+        ["TrunkOutage.OpenFixesAsync"] = (1, ListRule.Reads,
+            "The trunks that name an issue as their fix, so the order of the board, the walk and "
+            + "the merge train does not depend on which repositories the caller can see (HA-3324), and the merge "
+            + "judge can say a row waits for the fix (HA-3327). What is read is the trunk's own verdict columns and "
+            + "the fix's id and key; the judge asks only about the trunks of a row's own repositories, and only an "
+            + "issue the caller can already see is ever ordered by an id."
+            + " List: ids alone are read, no list content, and a list is ordered by the same set without any of it leaving."),
         ["PlaybookFileController.PutPlaybookFile"] = (1, ListRule.Reads,
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "

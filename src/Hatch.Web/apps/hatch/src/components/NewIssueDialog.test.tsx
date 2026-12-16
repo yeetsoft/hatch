@@ -574,15 +574,46 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Title, Description, Parent, Who works it, Starts in, Ready to start, Due, Priority, Pre-approval', () => {
+  it('runs Type, Title, Priority, Pre-approval, Description, Parent, Starts in, Who works it, Ready to start, Due', () => {
     const html = opened();
 
-    const at = ['Type', 'Title', 'Description', 'Parent', 'Who works it', 'Starts in', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
+    const at = ['Type', 'Title', 'Priority', 'Pre-approval', 'Description', 'Parent', 'Starts in', 'Who works it', 'Ready to start', 'Due'].map((text) =>
       html.indexOf(label(text)),
     );
 
     expect(at.every((i) => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+
+  it('puts the Dates heading after Who works it and before Ready to start', () => {
+    const html = opened();
+
+    const heading = html.indexOf('<summary class="hatch-section-title">Dates');
+
+    expect(heading).toBeGreaterThan(html.indexOf(label('Who works it')));
+    expect(heading).toBeLessThan(html.indexOf(label('Ready to start')));
+  });
+
+  it('opens with Dates folded and both date fields still in the markup', () => {
+    const html = opened();
+
+    const details = /<details class="hatch-dates"[^>]*>/.exec(html);
+
+    expect(details).not.toBeNull();
+    expect(details![0]).not.toContain('open');
+    expect(html).toContain(label('Ready to start'));
+    expect(html).toContain(label('Due'));
+  });
+
+  it('puts every other field above the Dates section', () => {
+    const html = opened();
+
+    const dates = html.indexOf('<details class="hatch-dates"');
+
+    expect(dates).toBeGreaterThan(html.indexOf(label('Who works it')));
+    for (const text of ['Priority', 'Pre-approval', 'Description', 'Parent', 'Starts in', 'Who works it']) {
+      expect(html.indexOf(label(text))).toBeLessThan(dates);
+    }
   });
 
   it('labels the two dates by what they do', () => {
@@ -593,20 +624,21 @@ describe('NewIssueDialog field order', () => {
     expect(html).toContain('The card is folded off the board until this day.');
   });
 
-  it('puts Priority and Pre-approval in one paired row, after Due and before the end', () => {
+  it('puts Priority and Pre-approval in one paired row, after the title row and before Description', () => {
     const html = opened();
 
     const pair = html.indexOf('hatch-field-pair"');
-    const after = html.slice(pair);
+    const description = html.indexOf(label('Description'));
+    const row = html.indexOf('hatch-newissue-title-row');
 
-    expect(pair).toBeGreaterThan(html.indexOf(label('Due')));
+    expect(pair).toBeGreaterThan(row);
+    expect(pair).toBeGreaterThan(html.indexOf(label('Title')));
     expect(pair).toBeLessThan(html.indexOf(label('Priority')));
-    expect(after).toContain(label('Priority'));
-    expect(after).toContain(label('Pre-approval'));
-    expect(after.indexOf(label('Priority'))).toBeLessThan(after.indexOf(label('Pre-approval')));
+    expect(html.indexOf(label('Priority'))).toBeLessThan(html.indexOf(label('Pre-approval')));
+    expect(html.indexOf(label('Pre-approval'))).toBeLessThan(description);
   });
 
-  it('gains no new labelled row for the title-level pill - ten rows, Who works it and Starts in the only additions', () => {
+  it('gains no new labelled row for the title-level pill or the Dates heading - ten rows', () => {
     const html = opened();
 
     expect(html.match(/hatch-field__label/g)).toHaveLength(10);
@@ -645,7 +677,7 @@ describe('NewIssueDialog header band', () => {
     );
   };
 
-  /** The band's slice of the markup: from its wrapper to the dialog's own body. */
+  /** The band's slice of the markup: from its strip to the dialog's own body. */
   const bandOf = (html: string) => {
     const from = html.indexOf('hatch-modal__band"');
     return html.slice(from, html.indexOf('hatch-form', from));
@@ -705,7 +737,18 @@ describe('NewIssueDialog header band', () => {
     expect(band).toContain('hatch-project-chooser__tile');
     expect(band.match(/type="radio"/g)).toHaveLength(1);
     expect(band.match(/checked=""/g)).toHaveLength(1);
-    expect(band).toContain(label('Type'));
+    // Type is the first field of the body, not part of the band.
+    expect(band).not.toContain(label('Type'));
+  });
+
+  it('draws the plain title bar before the band, and Type between the band and Title', () => {
+    const html = render([COLOURED]);
+    const band = html.indexOf('hatch-modal__band"');
+
+    expect(html.indexOf('<h3')).toBeGreaterThan(-1);
+    expect(html.indexOf('<h3')).toBeLessThan(band);
+    expect(html.indexOf(label('Type'))).toBeGreaterThan(band);
+    expect(html.indexOf(label('Type'))).toBeLessThan(html.indexOf(label('Title')));
   });
 
   it('draws no band when there are no projects, and titles the dialog plainly', () => {

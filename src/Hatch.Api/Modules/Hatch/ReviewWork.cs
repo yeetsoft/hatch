@@ -33,6 +33,16 @@ namespace Hatch.Api.Modules.Hatch;
 /// other sha says nothing about the branch as it stands. Any <c>failed</c> one:
 /// <see cref="WorkKinds.Build"/>, which is the one thing besides a conflict in
 /// that column an agent has to do.</item>
+/// <item>Where every failed repository's failure is <b>the trunk's</b> - an
+/// outage stands on its trunk, the trunk's build names an issue that fixes it, that
+/// issue is not this one, and every check the branch's build failed is one the
+/// outage has failed - folded, <i>its build on &lt;sha&gt; fails as
+/// &lt;trunk&gt; does (&lt;checks&gt;) - waiting for &lt;key&gt; to fix the
+/// trunk</i>, and kinded as waiting on that issue (<see cref="Judgement.WaitsOn"/>).
+/// A branch that also fails a check the trunk has not failed is still build work,
+/// and so is the issue that fixes the trunk, which is how the fix gets written.
+/// Asked of the failed builds before the one above, and only where the caller
+/// handed the outages over: with none, nothing here changes.</item>
 /// <item>Any <c>pending</c>: folded, <i>its build on &lt;sha&gt; is still
 /// running</i>. Nothing is fixed until every check has concluded.</item>
 /// <item>A clean repository whose build verdict is about a different sha than
@@ -74,7 +84,14 @@ public static class ReviewWork
     /// approve hop is not armed. The sentence says the same in words; this is the
     /// mark a caller reads instead of the words.
     /// </param>
-    public readonly record struct Judgement(string Kind, string? Fold, string? Work = null, bool DeadEnd = false, bool WaitsOnApprover = false);
+    /// <param name="WaitsOn">
+    /// The issues a folded row waits on to fix the trunk its failing build fails
+    /// as, or null where it waits on none. Set, the row is not a dead end and no
+    /// check carries it onward: it moves when the issue it names has.
+    /// </param>
+    public readonly record struct Judgement(
+        string Kind, string? Fold, string? Work = null, bool DeadEnd = false, bool WaitsOnApprover = false,
+        IReadOnlyList<long>? WaitsOn = null);
 
     /// <summary>
     /// What a caller knows about an issue in review that the branch's own facts do
@@ -116,8 +133,9 @@ public static class ReviewWork
 
     public static Judgement Judge(
         EfHatchIssue issue, IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
-        string? recordedBranch = null, int preApproval = PreApprovalLevels.PreApproved, Carry? carry = null) =>
-        Judge(issue.NoCode, issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merges, builds, recordedBranch, preApproval, carry);
+        string? recordedBranch = null, int preApproval = PreApprovalLevels.PreApproved, Carry? carry = null,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
+        Judge(issue.NoCode, issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merges, builds, recordedBranch, preApproval, carry, trunks, issue.Id);
 
     /// <summary>
     /// The judgement from the facts alone, for a caller that has projected rows
@@ -137,10 +155,18 @@ public static class ReviewWork
     /// the plain sentence, which is right for a caller that reads only
     /// <see cref="Judgement.Fold"/> or <see cref="Judgement.Kind"/>.
     /// </param>
+    /// <param name="trunks">
+    /// The outage on each trunk the caller's repositories build, keyed on the
+    /// repository's canonical form and the trunk's name - see
+    /// <see cref="TrunkOutages.ForAsync(HatchContext, IEnumerable{string}, CancellationToken)"/>.
+    /// Left out, no failure is the trunk's.
+    /// </param>
+    /// <param name="issueId">The issue judged, which is never made to wait on its own fix.</param>
     public static Judgement Judge(
         string? noCode, IReadOnlyList<EfHatchProjectRepository> bound,
         IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
-        string? recordedBranch = null, int preApproval = PreApprovalLevels.PreApproved, Carry? carry = null)
+        string? recordedBranch = null, int preApproval = PreApprovalLevels.PreApproved, Carry? carry = null,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null, long issueId = 0)
     {
         if (NoCode.Declared(noCode)) return Fold(NoCode.Sentence);
 
@@ -169,7 +195,11 @@ public static class ReviewWork
         var about = AboutTheBranch(clean, builtAt);
 
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Failed) is { } failed)
+        {
+            if (TrunkWait(clean, about, trunks, issueId) is { } waiting) return waiting;
+
             return new Judgement(WorkKinds.Build, null, $"its build on {Short(failed.Sha)} failed");
+        }
 
         if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Pending) is { } running)
             return Fold($"its build on {Short(running.Sha)} is still running");
@@ -194,6 +224,48 @@ public static class ReviewWork
         return deadEnd
             ? DeadEnd($"its branch merges cleanly with {trunk} and its build passes", carry!.Value.Key)
             : Idle($"its branch merges cleanly with {trunk} and its build passes - nothing for an agent to do", preApproval);
+    }
+
+    /// <summary>
+    /// The fold for a branch that fails only as its trunk does, or null where any
+    /// failed repository's failure is the branch's own. Every failed build must be
+    /// the trunk's: one that is not leaves the row build work, since fixing the
+    /// trunk would not make the branch green.
+    /// </summary>
+    /// <remarks>
+    /// "An outage stands" is read from the checks it has failed, not from the
+    /// trunk's latest verdict: a pending build on a new sha with no failed check
+    /// says nothing, and the outage - and the issue fixing it - stand until a
+    /// build passes, which clears both. So a merged fix keeps the fold through
+    /// the build that follows it.
+    /// </remarks>
+    private static Judgement? TrunkWait(
+        IReadOnlyList<EfHatchMergeCheck> clean, IReadOnlyList<EfHatchBuildCheck> about,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks, long issueId)
+    {
+        if (trunks is null || trunks.Count == 0) return null;
+
+        var clauses = new List<string>();
+        var fixes = new List<long>();
+
+        foreach (var build in about.Where(b => b.Verdict == BuildVerdicts.Failed))
+        {
+            var merge = clean.First(m => m.Canonical == build.Canonical && m.BranchSha == build.Sha);
+            if (!trunks.TryGetValue((build.Canonical, merge.Trunk), out var outage)
+                || outage.FixIssueId is not { } fix || fix == issueId || outage.FixIssueKey is not { } key
+                || outage.Checks.Count == 0)
+                return null;
+
+            var names = EfHatchBuildCheck.ReadFailing(build.Failing)
+                .Select(f => f.Name).Distinct(StringComparer.Ordinal).ToList();
+            if (names.Count == 0 || names.Any(n => !outage.Checks.Contains(n, StringComparer.Ordinal)))
+                return null;
+
+            clauses.Add($"its build on {Short(build.Sha)} fails as `{merge.Trunk}` does ({string.Join(", ", names)}) - waiting for {key} to fix the trunk");
+            fixes.Add(fix);
+        }
+
+        return new Judgement(WorkKinds.Conflicts, string.Join("; ", clauses), WaitsOn: fixes.Distinct().ToList());
     }
 
     /// <summary>

@@ -19,6 +19,7 @@ import { AttachmentList } from './AttachmentList';
 import { HumanWorkBand } from './HumanWorkControl';
 import { IssuePicker } from './IssuePicker';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
+import { DatesSection } from './DatesSection';
 import { MomentField } from './MomentField';
 import { OnePrSteps, type OnePrSetting } from './OnePrControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
@@ -113,9 +114,10 @@ export function WhoWorksItField({
 }
 
 /**
- * Filing an issue: a header band naming the project and the type, then a title, somewhere
- * to start writing, the parent it hangs under, the column it starts in, the two dates, and
- * the two levels (priority and pre-approval, on one row).
+ * Filing an issue: a band under the title bar naming the project, then the type, a title, the
+ * two levels (priority and pre-approval, on one row), somewhere to start writing, the parent it
+ * hangs under, the column it starts in, who works it, the one-PR setting for a story or a
+ * bug, and last the two dates, folded until wanted.
  * No position - the server puts a new issue at the bottom of its column. The column is
  * the leftmost unless the person chooses another, and a choice is sent only then.
  */
@@ -163,6 +165,8 @@ export function NewIssueDialog({
   const [description, setDescription] = useState('');
   const [readyAt, setReadyAt] = useState('');
   const [dueAt, setDueAt] = useState('');
+  // Folded whenever the dialog opens: see DatesSection.
+  const [datesOpen, setDatesOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Which press is in flight: only that button spins, the other waits.
   const [mode, setMode] = useState<'file' | 'open' | null>(null);
@@ -204,6 +208,9 @@ export function NewIssueDialog({
 
   function handleClose() {
     setProjectId(null);
+    // The dialog's state survives a Cancel, so the fold is put back by hand. A
+    // cancelled draft keeps its dates and reopens folded, the heading naming them.
+    setDatesOpen(false);
     onClose();
   }
 
@@ -249,6 +256,7 @@ export function NewIssueDialog({
       setDescription('');
       setReadyAt('');
       setDueAt('');
+      setDatesOpen(false);
       setError(null);
       // Not awaited: the dialog closes at once while the board reloads.
       void onCreated(created, andOpen);
@@ -283,31 +291,17 @@ export function NewIssueDialog({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
-  // Project and Type are the band across the top: the one thing to read before typing a word.
+  // Project is the band under the title bar: the one thing to read before typing a word.
   const band = project ? (
-    <>
-      <ProjectChooser
-        legend="Project"
-        projects={projects}
-        value={chosen}
-        onChange={(id) => {
-          setProjectId(id);
-          setOnePr('inherit');
-        }}
-      />
-
-      <Field label="Type" as="div">
-        <TypeControl
-          issueKey=""
-          type={type}
-          busy={saving}
-          onChange={(next) => {
-            setType(next);
-            setOnePr('inherit');
-          }}
-        />
-      </Field>
-    </>
+    <ProjectChooser
+      legend="Project"
+      projects={projects}
+      value={chosen}
+      onChange={(id) => {
+        setProjectId(id);
+        setOnePr('inherit');
+      }}
+    />
   ) : undefined;
 
   return (
@@ -329,6 +323,18 @@ export function NewIssueDialog({
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
             <>
+              <Field label="Type" as="div">
+                <TypeControl
+                  issueKey=""
+                  type={type}
+                  busy={saving}
+                  onChange={(next) => {
+                    setType(next);
+                    setOnePr('inherit');
+                  }}
+                />
+              </Field>
+
               <div className="hatch-newissue-title-row">
                 <Field label="Title">
                   <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!coarse} />
@@ -342,6 +348,35 @@ export function NewIssueDialog({
                   label="Set the new issue's title level"
                   onChange={setTitleLevel}
                 />
+              </div>
+
+              {/* Two levels, one row: a classification decision taken with the type, so
+                  it sits directly under the title. */}
+              <div className="hatch-field-pair">
+                <Field label="Priority" as="div">
+                  <PriorityControl
+                    issueKey=""
+                    priority={priority === 'inherit' ? 'normal' : priority}
+                    priorityOwn={priority}
+                    priorityFrom={null}
+                    directory={directory}
+                    busy={saving}
+                    onChange={setPriority}
+                  />
+                </Field>
+
+                <Field label="Pre-approval" as="div">
+                  <PreApprovalControl
+                    issueKey=""
+                    preApproval={clampedPreApproval === 'inherit' ? 'none' : clampedPreApproval}
+                    preApprovalOwn={clampedPreApproval}
+                    preApprovalFrom={null}
+                    directory={directory}
+                    canApprove={canApprove}
+                    busy={saving}
+                    onChange={setPreApproval}
+                  />
+                </Field>
               </div>
 
               <Field label="Description" as="div" hint="Markdown, rendered on the issue page.">
@@ -381,8 +416,6 @@ export function NewIssueDialog({
                 </Field>
               )}
 
-              <WhoWorksItField value={humanWork} directory={directory} onChange={setHumanWork} />
-
               {/* Where it is filed. `as="div"` for the reason on Parent. The shelf is
                   empty here - only the columns an issue may start in are passed - so
                   the steps draw no "or park it". A refusal, WIP full included, comes
@@ -399,45 +432,7 @@ export function NewIssueDialog({
                 </Field>
               )}
 
-              {/* Both optional, and both usually left empty. They are here rather than
-                  behind a second visit because the moment worth setting a ready date
-                  is the moment the thing is thought of - buy a certificate today,
-                  file the renewal for next August before closing the tab. */}
-              <MomentField
-                label="Ready to start"
-                hint="The card is folded off the board until this day."
-                value={readyAt}
-                onChange={setReadyAt}
-              />
-              <MomentField label="Due" value={dueAt} onChange={setDueAt} />
-
-              {/* Two levels, one row: a classification decision taken with the type. */}
-              <div className="hatch-field-pair">
-                <Field label="Priority" as="div">
-                  <PriorityControl
-                    issueKey=""
-                    priority={priority === 'inherit' ? 'normal' : priority}
-                    priorityOwn={priority}
-                    priorityFrom={null}
-                    directory={directory}
-                    busy={saving}
-                    onChange={setPriority}
-                  />
-                </Field>
-
-                <Field label="Pre-approval" as="div">
-                  <PreApprovalControl
-                    issueKey=""
-                    preApproval={clampedPreApproval === 'inherit' ? 'none' : clampedPreApproval}
-                    preApprovalOwn={clampedPreApproval}
-                    preApprovalFrom={null}
-                    directory={directory}
-                    canApprove={canApprove}
-                    busy={saving}
-                    onChange={setPreApproval}
-                  />
-                </Field>
-              </div>
+              <WhoWorksItField value={humanWork} directory={directory} onChange={setHumanWork} />
 
               <OnePrField
                 type={type}
@@ -447,6 +442,22 @@ export function NewIssueDialog({
                 busy={saving}
                 onChange={setOnePr}
               />
+
+              {/* Both optional, and both usually left empty, so they are folded. They
+                  are here rather than behind a second visit because the moment worth
+                  setting a ready date is the moment the thing is thought of - buy a
+                  certificate today, file the renewal for next August before closing
+                  the tab. Folded, not removed: the fields stay mounted and a date set
+                  is named on the heading. */}
+              <DatesSection open={datesOpen} onOpenChange={setDatesOpen} readyAt={readyAt} dueAt={dueAt}>
+                <MomentField
+                  label="Ready to start"
+                  hint="The card is folded off the board until this day."
+                  value={readyAt}
+                  onChange={setReadyAt}
+                />
+                <MomentField label="Due" value={dueAt} onChange={setDueAt} />
+              </DatesSection>
 
               {error && <p className="text-danger">{error}</p>}
             </>

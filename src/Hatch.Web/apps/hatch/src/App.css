@@ -532,14 +532,57 @@
     overflow-y: auto;
   }
 
-  /* The Filters <summary>, keyed off its <details> rather than off
-     .hatch-section-title, which IssuePeek's <h4> and other summaries share
-     (see .hatch-issue-section > summary, below). list-item, not inline-flex,
-     keeps the native triangle; line-height centres the label in the height. */
-  .hatch-board-filters-more > summary {
+  /* The phone's board line: the search box, the count while filtering, and
+     the Filters button at the right end - nothing else, and never wrapped. The
+     section under it is as wide as the page. display: flex on the section
+     beats the hidden attribute, hence the [hidden] rule. No overflow on the
+     section: the Filed by panel is anchored to it (below) and would be clipped. */
+  .hatch-board-filters-line {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  .hatch-board-filters-toggle {
+    flex: none;
     height: var(--facet-h);
-    line-height: var(--facet-h);
-    cursor: pointer;
+  }
+
+  .hatch-board-filters-more {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  .hatch-board-filters-more[hidden] {
+    display: none;
+  }
+
+  .hatch-board-filters-group {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  /* The count rides the line beside the button, so it never shrinks or wraps. */
+  .hatch-board-filters-line .hatch-filter-count {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* The queue, flow view and health strip read as words here: a phone has no
+     hover to show their tooltips. */
+  .hatch-control-name {
+    margin-left: var(--sp-2);
+    font-size: var(--t-label);
+    white-space: nowrap;
   }
 
   .hatch-queue-control,
@@ -2193,7 +2236,7 @@ button.hatch-card-stories:focus-visible {
 }
 
 /* On the phone Filed by sits after Assignee, mid-row, and a panel anchored at
-   its trigger would run off the right edge. Anchored to the Filters block it
+   its trigger would run off the right edge. Anchored to the Filters section it
    starts at the left gutter and opens under the last row, as wide as the menu's
    own viewport cap allows. */
 .hatch-board-filters-more {
@@ -3392,7 +3435,7 @@ button.hatch-card-stories:focus-visible {
     display: none;
   }
 
-  /* Hide and show, inside Filters: the height its neighbours hold. */
+  /* Hide and show, inside the Filters section: the height its neighbours hold. */
   .hatch-health-toggle {
     height: var(--facet-h);
   }
@@ -4307,7 +4350,7 @@ button.hatch-card-stories:focus-visible {
 
 /* Go to Work: the button, then whatever it has to say - the reason it is
    disabled, or why a press failed. The note stays on one line on desktop,
-   where there is room; on a phone it is a line of its own under the bar. */
+   where there is room; on a phone it sits under the button in the Filters section. */
 .hatch-go-to-work {
   display: inline-flex;
   align-items: center;
@@ -4323,7 +4366,7 @@ button.hatch-card-stories:focus-visible {
 }
 
 /* The status line: one line of ellipsis beside the button; on a phone it sits
-   in the row under the bar, where it has the width to wrap. */
+   under the button in the Filters section, where it has the width to wrap. */
 .hatch-go-to-work-status {
   font-size: var(--t-small);
   white-space: nowrap;
@@ -4834,6 +4877,33 @@ button.hatch-chip {
   .hatch-field-pair {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The New issue dialog's folded Dates section (components/DatesSection.tsx).
+   The summary keeps its native triangle, as .hatch-issue-section's does, and
+   the same 44px touch floor. The heading line naming a set date is muted and
+   may wrap on a phone rather than widen the dialog. */
+.hatch-dates > summary {
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .hatch-dates > summary {
+    min-height: 44px;
+  }
+}
+
+.hatch-dates__set {
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.hatch-dates__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
 }
 
 /* The New issue dialog's Title field and its title-level pill, one row: the
@@ -5497,29 +5567,44 @@ button.hatch-chip {
   outline-offset: 2px;
 }
 
-/* Inside a dialog's header band (Modal's `band`). The band's own ground is the
-   project's colour - the same --mark-color the checked tile fills with - so the
-   checked tile would vanish into it. Here the tiles are drawn on the band
-   instead: outlined in the band's ink, the checked one lifted onto the card. */
-.hatch-modal__band .hatch-project-chooser__legend,
-.hatch-modal__band .hatch-field__label {
+/* Inside the strip under a dialog's title bar (Modal's `band`). The strip's own
+   ground is the project's colour, so a tile cannot borrow it: each tile is drawn
+   on the card's ground in the card's ink, with a thicker border, whichever
+   project is chosen. Each tile's own colour is the mark inside it, painted from
+   the --mark-color the tile carries. The chosen tile differs by more than
+   colour: a heavier border and ring in the ink, a bold name, and a tick. */
+.hatch-modal__band .hatch-project-chooser__legend {
   color: inherit;
+  margin-bottom: var(--sp-2);
+}
+
+.hatch-modal__band .hatch-project-chooser__tiles {
+  gap: var(--sp-3);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile {
-  background: transparent;
-  color: inherit;
-  border-color: currentColor;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile:has(input:checked) {
   background: var(--card);
   color: var(--ink);
-  border-color: var(--card);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+  font-weight: 700;
+}
+
+.hatch-modal__band .hatch-project-chooser__tile:has(input:checked)::after {
+  content: '\2713';
+  margin-left: var(--sp-1);
 }
 
 .hatch-modal__band .hatch-project-chooser__tile:has(input:focus-visible) {
-  outline-color: currentColor;
+  outline: 2px solid var(--band-ink);
+  outline-offset: 4px;
 }
 
 /* File it in the project's own colour. A project with no colour sets neither
@@ -11098,6 +11183,13 @@ input.hatch-inline-title-input {
   margin: 0;
 }
 
+/* The design line, read-only like the declared reason above. */
+.hatch-peek-design {
+  font-size: var(--t-label);
+  color: var(--muted);
+  margin: 0;
+}
+
 /* The band under the pill: the same wash, leading edge and radius as the
    status picker's (.hatch-status-band, App.css:1044) and the issue page's
    status bar (.hatch-status-bar, App.css:1458), coloured by the effective
@@ -11559,6 +11651,20 @@ input.hatch-inline-title-input {
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--flow-person) 12%, transparent);
   color: var(--flow-person);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+/* Design, beside Human work and drawn the same way, in --success so the two
+   marks do not read as one fact. Present only on a card marked for design. */
+.hatch-card-design {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: var(--success);
   font-size: var(--t-micro);
   font-weight: 700;
   line-height: 1.6;
@@ -12094,6 +12200,154 @@ input.hatch-inline-title-input {
 
 .hatch-humanwork-step.human {
   border-color: var(--flow-person);
+}
+
+/* The design pill, on the issue page: `.hatch-humanwork-pill` in the same
+   shape and the same button chrome, coloured --success rather than
+   --flow-person so a design mark and a human-work mark never read as one
+   fact. Off is the bare, neutral rule; only on is coloured. */
+.hatch-design-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 40%, var(--card));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 14%, var(--card));
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hatch-design-pill:hover:not(:disabled, .on) {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.hatch-design-pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.hatch-design-pill.on {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--on-accent);
+}
+
+/* The pill's button chrome and caret. */
+.hatch-design-pill-press {
+  transition:
+    box-shadow var(--transition),
+    opacity var(--transition);
+}
+
+.hatch-design-pill-press:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 2px;
+}
+
+.hatch-design-pill-press[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hatch-design-pill-caret {
+  transition: transform var(--transition);
+}
+
+.hatch-design-pill-press[aria-expanded='true'] .hatch-design-pill-caret {
+  transform: rotate(180deg);
+}
+
+/* The status bar's size. */
+.hatch-design-pill-lg {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--t-section);
+}
+
+.hatch-design-pill-lg .hatch-design-pill-caret {
+  width: 16px;
+  height: 16px;
+}
+
+/* What a reader who may not press it sees instead: the state as a word. */
+.hatch-design-said {
+  color: var(--muted);
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.hatch-design-said.on {
+  color: var(--success);
+}
+
+/* The band under the pill, coloured when design is on. */
+.hatch-design-band {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--r);
+  animation: hatch-peek-status-in var(--transition) both;
+}
+
+.hatch-design-band.on {
+  background: color-mix(in srgb, var(--success) 10%, var(--card));
+  border-left-color: var(--success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatch-design-band {
+    animation: none;
+  }
+}
+
+/* One button per step. */
+.hatch-design-steps {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.hatch-design-step {
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-label);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.hatch-design-step:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--line-strong) 18%, transparent);
+}
+
+.hatch-design-step.on {
+  border-color: var(--success);
+}
+
+/* The step this issue already carries. Disabled rather than merely marked -
+   pressing it would write an event saying design moved from on to on. */
+.hatch-design-step.here {
+  background: var(--line-strong);
+  color: var(--ink);
+  cursor: default;
+  opacity: 1;
 }
 
 /* The level this issue's own row already carries. Disabled rather than merely

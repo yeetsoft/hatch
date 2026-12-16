@@ -101,8 +101,10 @@ public class DispatchReadCostTests
         // more of them costs nothing further. One statement more since HA-3274:
         // the project's active known failures, which the work item carries. One statement more
         // since HA-3321: the trunks each returned issue is fixing, read once for the batch.
-        // Two statements more since HA-3327: the open trunk fixes, read once by the scan and once
-        // by the route when a row stands in review or the merge column.
+        // One statement more since HA-3324: the issues a failing trunk names as its fix,
+        // read once for the request, whatever the board or the fleet. Every read below rises by that one.
+        // One statement more since HA-3327: the open trunk fixes, read once by the route when a
+        // row stands in review or the merge column; the scan reads them in the HA-3324 statement above.
         [(Next, 100, 1)] = 72,
         [(Next, 100, 4)] = 72,
         [(Next, 1000, 1)] = 72,
@@ -117,7 +119,6 @@ public class DispatchReadCostTests
         // made, so a name any fold asks about - the queue's own deadlock
         // marking included - answers from memory rather than a query. One statement more
         // since HA-3321: the trunks each row is fixing, read once for the batch.
-        // One statement more since HA-3327: the open trunk fixes, read once by the scan.
         [(Queue, 100, 1)] = 41,
         [(Queue, 100, 4)] = 41,
         [(Queue, 1000, 1)] = 41,
@@ -139,7 +140,6 @@ public class DispatchReadCostTests
         // the elected-driver and ticket-key reads, which this board has none of.
         // Eleven statements fewer on the large board since HA-3265: a question on a
         // deferred ticket is no longer waiting, so the ambition walk skips its issue.
-        // One statement more since HA-3327: the open trunk fixes the merge column is judged against.
         [(Attention, 100, 1)] = 52,
         [(Attention, 100, 4)] = 52,
         [(Attention, 1000, 1)] = 156,

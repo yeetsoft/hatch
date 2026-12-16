@@ -10,7 +10,7 @@ namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
 /// The New issue dialog's "Starts in" field, rendered and used. It sits between
-/// Parent and Ready and draws the columns an issue may be born in, the leftmost
+/// Parent and Who works it and draws the columns an issue may be born in, the leftmost
 /// pressed, with no deferred or done column and no "or park it" shelf. Pressing
 /// another column and filing lands the issue there; leaving it alone lands it in
 /// the leftmost. At a phone width the steps wrap inside the dialog with no sideways
@@ -149,7 +149,7 @@ public class NewIssueStartsInTests(ITestOutputHelper output)
             await harness.OpenBoardAsync(deadline, baseUrl);
             await harness.WaitForFirstColumnAsync(deadline);
             if (width is { } w) await harness.SetViewportAsync(deadline, w, 844);
-            await harness.ClickAsync(deadline, phone ? ".hatch-board-filing" : ".hatch-board-new");
+            await harness.ClickAsync(deadline, E2eHarness.NewIssueSelector);
             await harness.WaitForVisibleAsync(deadline, Panel);
             await harness.WaitForVisibleAsync(deadline, Steps);
 
@@ -157,9 +157,9 @@ public class NewIssueStartsInTests(ITestOutputHelper output)
             output.WriteLine(opened.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-open");
 
-            // Between Parent and Ready, the group named for what it chooses.
+            // Between Parent and Who works it, the group named for what it chooses.
             var labels = Strings(opened, "labels");
-            Assert.True(labels.IndexOf("Parent") < labels.IndexOf("Starts in") && labels.IndexOf("Starts in") < labels.IndexOf("Ready"), $"Starts in is out of place: {string.Join(", ", labels)}");
+            Assert.True(labels.IndexOf("Parent") >= 0 && labels.IndexOf("Parent") < labels.IndexOf("Starts in") && labels.IndexOf("Starts in") < labels.IndexOf("Who works it"), $"Starts in is out of place: {string.Join(", ", labels)}");
             Assert.Equal("Choose the column the new issue starts in", opened.GetProperty("group").GetString());
 
             // Only the columns an issue may start in, the leftmost pressed, and no shelf.
@@ -173,7 +173,7 @@ public class NewIssueStartsInTests(ITestOutputHelper output)
             Assert.Equal(starts[0].Name, await LandedAsync(harness.Services, "Left alone"));
 
             // Press another column: it lands there.
-            await harness.ClickAsync(deadline, phone ? ".hatch-board-filing" : ".hatch-board-new");
+            await harness.ClickAsync(deadline, E2eHarness.NewIssueSelector);
             await harness.WaitForVisibleAsync(deadline, Steps);
             var second = starts[1].Name;
             await deadline.BoundAsync($"pressing {second}", () => harness.Page!.Locator(Steps).GetByRole(AriaRole.Button, new() { Name = second, Exact = true }).ClickAsync());
