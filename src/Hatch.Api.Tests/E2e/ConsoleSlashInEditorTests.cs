@@ -83,9 +83,9 @@ public class ConsoleSlashInEditorTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $"{scope} .hatch-section-actions button:text-is(\"Save\")");
 
             // Save appears on the content-change event; Monaco paints the line a frame later.
-            await harness.WaitForFunctionAsync(deadline, "waiting for the / to be painted", """
-                (sel) => (document.querySelector(sel)?.innerText ?? '').includes('/')
-                """, $"{scope} {EditorText}");
+            await deadline.BoundAsync(
+                "waiting for the / to be painted",
+                () => harness.Page!.Locator($"{scope} {EditorText}", new() { HasTextString = "/" }).WaitForAsync());
 
             var text = await deadline.BoundAsync("reading the editor", () => harness.Page!.Locator($"{scope} {EditorText}").InnerTextAsync());
             Assert.Contains("/", text);

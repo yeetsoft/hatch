@@ -3277,10 +3277,12 @@ button.hatch-card-stories:focus-visible {
     outline-offset: 2px;
   }
 
-  /* Five equal cells that may shrink below their text, which is cut rather
+  /* Five cells that size to their text first and share what is left, so the
+     longest second line ("clear 23h 59m") gets the room it needs. They may
+     still shrink below their text on a narrower phone, where it is cut rather
      than wrapped, so the row never makes the page scroll sideways. */
   .hatch-health-cell {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     display: flex;
     flex-direction: column;
     min-width: 0;

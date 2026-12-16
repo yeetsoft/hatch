@@ -149,14 +149,14 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             // A swipe across the cards: the browser takes it, and nothing lifts.
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
             var from = Centre((await BoundedAsync(page, "reading the held card's box", () => card.BoundingBoxAsync()))!);
-            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
-            // The very first move is already past the 8px tolerance: on a slow runner each driver call takes
-            // a good part of the 300ms lift delay, and a move that only reaches the tolerance cancels nothing.
+            // The calls are started together and awaited together, not one by one: the lift timer runs from
+            // touch start in the page, and an awaited call can take a good part of its 300ms on a slow runner.
+            // Each call is started in the order written, so the moves reach the page right behind the start.
+            // The very first move is already past the 8px tolerance: a move that only reaches it cancels nothing.
+            var swipe = new List<Task> { E2eHarness.TouchAsync(deadline, cdp, "touchStart", from) };
             for (var i = 1; i <= 10; i++)
-            {
-                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 12 * i));
-                await Task.Delay(10);
-            }
+                swipe.Add(E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 12 * i)));
+            await Task.WhenAll(swipe);
 
             await Task.Delay(HoldMs);
             Assert.Equal(0, await page.Locator(".hatch-card-preview").CountAsync());
@@ -166,9 +166,10 @@ public class BoardTouchDragTests(ITestOutputHelper output)
 
             // A quick tap opens the issue.
             from = Centre((await BoundedAsync(page, "reading the held card's box before the tap", () => card.BoundingBoxAsync()))!);
-            await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
-            await Task.Delay(50);
-            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", from);
+            // Started together, so the touch is short whatever the runner's speed (see the swipe above).
+            await Task.WhenAll(
+                E2eHarness.TouchAsync(deadline, cdp, "touchStart", from),
+                E2eHarness.TouchAsync(deadline, cdp, "touchEnd", from));
             await deadline.BoundAsync("waiting for the issue page", () => page.WaitForURLAsync("**/issues/**"));
             await harness.ScreenshotAsync(deadline, "5-tapped");
         });
