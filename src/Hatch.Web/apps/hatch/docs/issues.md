@@ -710,6 +710,18 @@ off. Pressing it opens a band with `No` and `Yes`, the current one marked and
 not pressable; pressing the other one changes the pill with no reload. A key
 holder sees the same words with no button, since the route is a person's.
 
+After Design and before Title level the bar has a **Fixes the trunk** checkbox.
+A person ticks it to name the issue as the fix for its project's failing trunks;
+once ticked it says which trunk and which checks, for example `main: build, test`,
+naming the repository first where more than one trunk is named. Ticking and
+unticking change the page with no reload, and the attention row for the failing
+trunk links to the issue while it is ticked and offers *File a bug* again once it
+is not. An unticked box is disabled, and its hover title says why, on an epic or
+an ambition, on an issue in a finished or deferred column, and where no trunk of
+the project is failing. A ticked box is never disabled for those reasons, so a
+finished issue can be let go. A key holder sees the state as words with no box,
+since the route is a person's.
+
 A marked card wears a small green pencil mark on the board, and no other card
 wears one. Hovering it reads the sentence for its state: while `designDoneAt`
 is empty, `Marked for design` and how long ago the mark was turned on; once it
