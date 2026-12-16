@@ -1926,6 +1926,18 @@ one `priority_changed` event with the same `{ from, to }`, records the caller
 as `PrioritySetBy` (cleared at `inherit`), and an issue already holding it is
 listed under `unchanged`.
 
+**The issue fixing a failing trunk goes first within its level (HA-3324).**
+An issue a failing trunk names (`FixIssueId` on the trunk's build row) is
+ordered ahead of every other issue of the same effective priority in the same
+column - on the board, in `queue` and `next`, and in the merge train - and
+behind every issue of a higher one, so an expedited issue still goes before
+it. The priority is not changed, stored or shown differently: it is a tie
+broken before rank, nothing more. Among several fix issues, rank decides as
+before; when the trunk passes the mark is cleared and the order is the rank's
+at the next read. It only orders - no other row is held back. The browser
+mirrors it for a dropped card (`fixFirst` in `place.ts`), so a card dragged
+above the fix issue rests below it with no jump on refetch.
+
 Two things it deliberately is not.
 
 **It is a sort key, not a gate — for the level an issue sets on itself.** Every
@@ -7893,7 +7905,9 @@ last, every candidate that is paused itself or sits in a paused project. So an
 emergency bug in the leftmost column of any project is reached before an
 expedited project's economy story in the rightmost one, which is reached
 before another project's expedited one, and inside each tier the order is the
-board's own. The level that puts a candidate in a tier may be its own or
+board's own - and since HA-3324, the board's own puts the issue a failing
+trunk names as its fix first inside its tier, ahead of rank. The level that
+puts a candidate in a tier may be its own or
 inherited from an ancestor — the walk does not care which — and the project's
 level is [its own](#expedite). The last tier is always folded, so it
 never changes which issue `next` or a hop picks — only that `queue` can report
@@ -9341,10 +9355,14 @@ record at `:341`) per row, computed once per pass inside `ScanAsync`
 disagree about whose turn it is.
 
 **The order is the dispatcher's, not the column's rank.** Rows are ordered by
-`effective[i.Id].Level` descending, then `Rank`, then `Id` (`:379-383`) — the
+`effective[i.Id].Level` descending, then whether a failing trunk names the row
+as its fix (it goes first - HA-3324, `Train`'s `fixes` set, read once a
+request), then `Rank`, then `Id` — the
 same priority tiering `ScanAsync`'s own six-pass walk uses everywhere else on
 the board, so an expedited row in the merge column goes first even behind a
-normal row with a lower `Rank`.
+normal row with a lower `Rank`. The fix issue is the head unless the judge
+calls it a hold or a pushback, and a row the train has just brought current
+still keeps the head over it.
 
 **The head, and why a held row is stepped over.** The head is the first row
 in that order whose `MergeWork.Judge` kind is not `Hold` or `Pushback`
