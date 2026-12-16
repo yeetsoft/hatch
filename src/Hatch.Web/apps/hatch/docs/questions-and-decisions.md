@@ -78,9 +78,11 @@ other ancestor's.
   to hold, since building is landing, so the move into the implementation column
   is folded instead and the moves before it go ahead.
 - At `merge`, nothing is folded: not a move, a hop or an advance, the approve
-  and close hops included. The question does not go away when the ticket closes.
-  It stays on the ballot, in the attention panel and in `hatch questions` until
-  it is answered, as a look back.
+  and close hops included. The question does not go away when the board closes
+  the ticket, after its pull request merges or by a close hop. It stays on the
+  ballot, in the attention panel and in `hatch questions` until it is answered,
+  as a look back. When a person moves the ticket to Done, the question drops
+  from all of those: they have said they are finished with it.
 
 Every one of these counts as waiting on a person, so the attention panel and
 `hatch queue` read them the same way. A ticket flagged dangerous is the one case
@@ -102,9 +104,19 @@ What an open question does not block:
 A `hold` or `build` question on a ticket in a terminal column stops counting.
 The attention panel drops it and the issue page titles the section *Asked (n)*
 instead of *Waiting on you (n)*, though the question stays open on the record. A
-`merge` question does not stop: it keeps counting after the ticket closes, and
-reads as a look back until it is answered. An answer given after the ticket
-closed is marked as given after the fact.
+`merge` question does not stop when the board closed the ticket: it keeps
+counting, and reads as a look back until it is answered. An answer given after
+the ticket closed is marked as given after the fact.
+
+A person moving a ticket to a terminal column ends that. A look back on it, an
+unanswered `merge` question or a `build` or `merge` question only a session has
+answered, leaves the attention panel, the Ballot, `hatch questions` and the
+Ambitions page's decided lines. Its own page still lists it under *Asked (n)*
+with its answer box, and moving the ticket back out of the terminal column
+brings it back to the others. Who moved the ticket is read from its newest move:
+a move the board made, which carries what it did (a merge, a close hop, an
+approval), does not count. One limit: a key that moves a ticket with a plain
+edit leaves no such mark and reads as a person's move, which house rules forbid.
 
 A ticket in a deferred column is asked nothing more: every question on it, at
 every level and whether a key answered it or nobody did, leaves the attention
@@ -258,9 +270,9 @@ suggests no answer and answers none.
 
 A look-back question is one of two kinds, each already decided without you:
 
-- Asked at `merge` on an issue that has since closed, with nobody answering:
-  the work went ahead on the recommended option, and the question waited for
-  your say ([what an open question blocks](#what-an-open-question-blocks)).
+- Asked at `merge` on an issue the board has since closed, with nobody
+  answering: the work went ahead on the recommended option, and the question
+  waited for your say ([what an open question blocks](#what-an-open-question-blocks)).
 - Asked at `build` or `merge`, answered only by a session - an API key, never a
   person - whatever column its issue stands in, open or closed. A session's
   own answer to a question of its own kind reads the same way, by design: the

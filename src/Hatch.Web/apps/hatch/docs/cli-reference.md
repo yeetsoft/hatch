@@ -1568,7 +1568,8 @@ arguments is refused with the usage, and nothing is sent.
 A look-back question - one asked at `merge` on an issue that has since closed -
 is walked here like any other, and the option you pick is recorded the same
 way. It never files the rework a disagreement would need: overturning is only
-on [the Ballot](questions-and-decisions#looking-back).
+on [the Ballot](questions-and-decisions#looking-back). A look back on an issue a
+person moved to Done is not walked at all.
 
 ### api
 

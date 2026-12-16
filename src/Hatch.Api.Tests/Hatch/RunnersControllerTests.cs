@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// property the control surface rests on - that an agent cannot raise its own
 /// bounds.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RunnersControllerTests
 {
     private const string Runner = "here:/checkouts/one";

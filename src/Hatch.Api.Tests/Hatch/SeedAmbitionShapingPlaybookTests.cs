@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// epic rows on the same edge do not stand in its way, and a board without
 /// either column gets nothing.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedAmbitionShapingPlaybookTests
 {
     /// <summary>

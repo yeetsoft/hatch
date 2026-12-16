@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.Chat;
 /// new message. Everything runs through <see cref="TrunkBuildController.PutTrunkBuild"/>
 /// as a runner does, and nothing calls Slack.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class TrunkBuildMessagesTests
 {
     private static readonly DateTimeOffset Now = ChatOutboxTests.Now;

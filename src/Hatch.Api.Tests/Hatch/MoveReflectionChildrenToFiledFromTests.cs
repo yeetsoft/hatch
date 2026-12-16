@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// of it and run that exact text. The facts that read the SQL alone need no
 /// database; the rest skip where <c>HATCH_TEST_DATABASE_URL</c> is unset.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class MoveReflectionChildrenToFiledFromTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

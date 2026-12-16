@@ -93,6 +93,9 @@ export function WeaveModeControl({ mode, onChange }: { mode: WeaveMode; onChange
     // detail is 0 for a keyboard-initiated click (Enter, Space), the one case
     // that should land focus inside the band.
     setLanding(event.detail === 0 ? priorityLandingFocus(WEAVE_MODE_ROWS, mode) : undefined);
+    // Safari does not focus a button a pointer presses, so Escape would reach
+    // neither the pill nor the band. Put focus on the pill ourselves.
+    event.currentTarget.focus();
     setOpen(true);
   };
 

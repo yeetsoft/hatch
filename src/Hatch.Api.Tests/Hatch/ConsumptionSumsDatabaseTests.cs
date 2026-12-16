@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <c>HATCH_TEST_DATABASE_URL</c> at a scratch database, or run
 /// <c>make test-api-db</c>, which does it for you.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ConsumptionSumsDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 1, 0, 0, 0, TimeSpan.Zero);

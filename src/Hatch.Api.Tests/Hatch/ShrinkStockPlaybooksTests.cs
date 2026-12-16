@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// terminal rather than implement it again - each only where nobody has
 /// edited the row.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ShrinkStockPlaybooksTests
 {
     [Fact]

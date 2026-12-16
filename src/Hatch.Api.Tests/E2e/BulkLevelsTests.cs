@@ -73,8 +73,12 @@ public class BulkLevelsTests(ITestOutputHelper output)
             var page = harness.Page!;
             await harness.WaitForVisibleAsync(deadline, Select("Priority"));
             await deadline.BoundAsync(
+                "waiting for the hits listed",
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "3 of 3 · 0 ticked" }).WaitForAsync());
+            await deadline.BoundAsync("ticking every hit", () => page.GetByLabel("Tick every hit").CheckAsync());
+            await deadline.BoundAsync(
                 "waiting for every hit ticked",
-                () => page.Locator(".hatch-search-bulk-line", new() { HasTextString = "3 of 3 ticked" }).WaitForAsync());
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "3 of 3 · 3 ticked" }).WaitForAsync());
 
             // Each of the three starts at leave alone, and with nothing chosen there is nothing to apply.
             foreach (var label in new[] { "Priority", "Pre-approval", "Human work" })
@@ -143,8 +147,12 @@ public class BulkLevelsTests(ITestOutputHelper output)
             await harness.GoToAsync(deadline, "/search?bulk=1");
             await harness.WaitForVisibleAsync(deadline, Select("Pre-approval"));
             await deadline.BoundAsync(
+                "waiting for the hits listed",
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "3 of 3 · 0 ticked" }).WaitForAsync());
+            await deadline.BoundAsync("ticking every hit", () => page.GetByLabel("Tick every hit").CheckAsync());
+            await deadline.BoundAsync(
                 "waiting for every hit ticked",
-                () => page.Locator(".hatch-search-bulk-line", new() { HasTextString = "3 of 3 ticked" }).WaitForAsync());
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "3 of 3 · 3 ticked" }).WaitForAsync());
             var preapproved = page.Locator($"{Select("Pre-approval")} option[value=preapproved]");
             await harness.WaitForFunctionAsync(
                 deadline,

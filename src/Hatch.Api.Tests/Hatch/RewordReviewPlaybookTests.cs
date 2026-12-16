@@ -10,7 +10,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// The stock review playbook now covers a failing build as well as a conflict -
 /// and only where nobody has edited it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RewordReviewPlaybookTests
 {
     [Fact]

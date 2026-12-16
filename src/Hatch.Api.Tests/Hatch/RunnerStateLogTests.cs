@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// writes nothing, and that a state the clock ended is written at the instant
 /// it ended - by the next call, with no job beside it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RunnerStateLogTests
 {
     private const string Runner = "here:/checkouts/one";

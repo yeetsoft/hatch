@@ -58,7 +58,6 @@ public class ChatWorkspaceCascadeModelTests
 }
 
 /// <summary>The same, and the routes, on a real Postgres. Skips without one; run it with <c>make test-api-db</c>.</summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ChatWorkspaceCascadeDatabaseTests
 {
     private const string AcmeToken = "xoxb-1111-acmeSecretPart";

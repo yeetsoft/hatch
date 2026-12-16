@@ -72,9 +72,14 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for Search with bulk on", () => page.WaitForURLAsync(new System.Text.RegularExpressions.Regex(@"/search\?bulk=1$")));
             await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
             await ResultRowsAsync(harness, deadline, "OTH-1");
+            // Nothing starts ticked: the head's tick takes every hit.
+            await deadline.BoundAsync(
+                "waiting for nothing ticked",
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "4 of 4 · 0 ticked" }).WaitForAsync());
+            await deadline.BoundAsync("ticking every hit", () => page.GetByLabel("Tick every hit").CheckAsync());
             await deadline.BoundAsync(
                 "waiting for every hit ticked",
-                () => page.Locator(".hatch-search-bulk-line", new() { HasTextString = "4 of 4 ticked" }).WaitForAsync());
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "4 of 4 · 4 ticked" }).WaitForAsync());
             output.WriteLine("bulk-search-open: " + await harness.ScreenshotAsync(deadline, "bulk-search-open"));
 
             // `under` finds what hangs below the closed epic, as the old Ancestor filter did.
@@ -88,9 +93,10 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             rows = string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync());
             Assert.DoesNotContain("CLO-1", rows);
             Assert.Contains("bulk=1", page.Url);
+            // A changed search clears every tick.
             await deadline.BoundAsync(
-                "waiting for the new hit ticked",
-                () => page.Locator(".hatch-search-bulk-line", new() { HasTextString = "1 of 1 ticked" }).WaitForAsync());
+                "waiting for the ticks cleared",
+                () => page.Locator(".hatch-search-results-line", new() { HasTextString = "1 of 1 · 0 ticked" }).WaitForAsync());
 
             // A search that matches nothing leaves the button off, with its sentence.
             await deadline.BoundAsync("typing nonsense", () => page.Locator(SearchBox).FillAsync("under = CLO-999"));
@@ -103,6 +109,7 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             await deadline.BoundAsync("typing title words", () => page.Locator(SearchBox).FillAsync("title ~ \"Open task\""));
             rows = await ResultRowsAsync(harness, deadline, "CLO-1");
             Assert.DoesNotContain("CLO-3", rows);
+            await deadline.BoundAsync("ticking the hit", () => page.GetByLabel("Include CLO-1").CheckAsync());
             await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
             await harness.SelectOptionAsync(deadline, ParentChangeSelect, "issue");
             var change = await FindAsync(harness, deadline, "Parent change issue", "CLO-2");

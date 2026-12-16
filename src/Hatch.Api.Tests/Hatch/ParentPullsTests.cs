@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// it is neither deferred nor terminal - a board that has renamed it is left
 /// alone.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ParentPullsTests
 {
     [Fact]

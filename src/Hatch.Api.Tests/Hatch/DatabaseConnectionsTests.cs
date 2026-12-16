@@ -10,7 +10,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// statement, and an operator's own connection-string keys winning over
 /// everything this computes.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class DatabaseConnectionsTests
 {
     [SkippableFact]

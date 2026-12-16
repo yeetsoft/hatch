@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.Chat;
 /// provider, and a binding removed while a message is out. Skips without a
 /// Postgres; run it with <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ChatSendJobDatabaseTests
 {
     private static readonly DateTimeOffset Now = ChatOutboxTests.Now;

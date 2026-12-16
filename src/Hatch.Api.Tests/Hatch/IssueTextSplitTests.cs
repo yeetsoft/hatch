@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// way <see cref="IssueTextWriterDirectoryTests"/> does, with the wall off and
 /// the local person named.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class IssueTextSplitTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

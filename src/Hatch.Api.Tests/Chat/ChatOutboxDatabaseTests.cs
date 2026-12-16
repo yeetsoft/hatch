@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.Chat;
 /// workspace takes the rows under it. Skips without a Postgres; run it with
 /// <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ChatOutboxDatabaseTests
 {
     private static readonly DateTimeOffset Now = ChatOutboxTests.Now;

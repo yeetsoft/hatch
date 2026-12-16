@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// inherit by hand, since that reading is no longer in the product) as it
 /// does after (reading the real null the statement leaves behind).
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class InheritablePriorityMigrationTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

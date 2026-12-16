@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// in-flight work onto one branch. Everything else stays null and follows the
 /// project, a story included.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class FreezeBugOnePrTests
 {
     private static readonly DateTimeOffset Seeded = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

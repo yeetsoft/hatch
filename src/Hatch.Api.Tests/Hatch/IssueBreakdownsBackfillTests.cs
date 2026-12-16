@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// text, so an edit to the migration that changes what the statement does
 /// breaks this test instead of drifting beside a copy of it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class IssueBreakdownsBackfillTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

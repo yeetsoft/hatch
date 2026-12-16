@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// reworded where a row still says the seeded text, seeded where nothing covers
 /// an epic on the transition at all.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class VerifyEpicPlaybookTests
 {
     /// <summary>

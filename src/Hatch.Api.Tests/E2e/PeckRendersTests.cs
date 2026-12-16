@@ -224,7 +224,8 @@ public class PeckRendersTests(ITestOutputHelper output)
             Assert.EndsWith("/peck/lists/FERN", harness.Page!.Url);
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-{profileName}-deep-link")}");
 
-            harness.AssertNoPageErrors();
+            // The deep link is opened and then reloaded, and each navigation aborts the refresh the page before it started: WebKit reports that as an access-control failure, which the app already catches.
+            harness.AssertNoPageErrors("due to access control checks");
         }
         catch (Exception e) when (e is not Xunit.SkipException)
         {
