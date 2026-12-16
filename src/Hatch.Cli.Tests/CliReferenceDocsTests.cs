@@ -37,6 +37,7 @@ public sealed class CliReferenceDocsTests
         ["comment"] = IssueCommands.CommentUsage,
         ["pr"] = IssueCommands.PrUsage,
         ["landed"] = IssueCommands.LandedUsage,
+        ["designed"] = IssueCommands.DesignedUsage,
         ["verdict"] = IssueCommands.VerdictUsage,
         ["depends"] = DependsCommand.DependsUsage,
         ["capability"] = CapabilityCommands.CapabilityUsage,

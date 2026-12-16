@@ -1041,6 +1041,42 @@ public sealed class BoardCommandsTests
     }
 
     [Fact]
+    public void The_queue_draws_a_clear_marked_row_as_designing_first_and_staying_in_its_column()
+    {
+        var row = Fixtures.Row("AER-1") with { Design = DesignStages.Designing };
+
+        Assert.EndsWith("In Progress  designs it first, then stays in \"In Progress\"", BoardCommands.Draw([row]).Single());
+    }
+
+    [Fact]
+    public void The_queue_draws_a_designed_row_as_its_ordinary_move_with_designed_after_it()
+    {
+        var plain = Fixtures.Row("AER-1") with { Design = DesignStages.Designed };
+        var hop = Fixtures.Row("AER-2", hop: true) with { Design = DesignStages.Designed };
+
+        Assert.EndsWith("In Progress  -> In Review (designed)", BoardCommands.Draw([plain]).Single());
+        Assert.EndsWith("(designed)", BoardCommands.Draw([hop]).Single());
+        Assert.Contains("-> In Review  (", BoardCommands.Draw([hop]).Single(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_queue_draws_a_row_with_no_design_exactly_as_it_always_did()
+    {
+        var lines = BoardCommands.Draw([Fixtures.Row("AER-1")]);
+
+        Assert.EndsWith("In Progress  -> In Review", lines.Single());
+        Assert.DoesNotContain("design", lines.Single(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_blocked_marked_row_keeps_the_boards_sentence_untouched()
+    {
+        var row = Fixtures.Row("AER-1", blocked: "folded into AER-9's design") with { Design = DesignStages.Designing };
+
+        Assert.EndsWith("In Progress  folded into AER-9's design", BoardCommands.Draw([row]).Single());
+    }
+
+    [Fact]
     public void The_queue_draws_a_pass_as_a_move_to_its_own_column()
     {
         var lines = BoardCommands.Draw([Fixtures.Row("AER-1", selfMove: true)]);

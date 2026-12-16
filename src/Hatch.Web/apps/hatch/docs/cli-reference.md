@@ -49,6 +49,7 @@ without the flag.
 | `comment` | No | Yes: adds a comment |
 | `pr` | Only with `--title` | Only with a `<url>`, `--clear`, `--none "reason"` or `--title` |
 | `landed` | No: reads git where it stands, or where `--repo` says | Yes: records a sha |
+| `designed` | No | Yes: says the design is done |
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
@@ -558,6 +559,12 @@ An ambition that would be sent to work out a change shows it as `works out what
 a change does to 3 epics`, with the count of epics it will weigh, in place of the
 usual arrow. A change goes ahead of a question
 ([changing an ambition](ambitions#changing-an-ambition)).
+
+A marked ticket that is still to be designed shows as `designs it first, then
+stays in "<column>"`, naming the column it stands in, in place of the usual
+arrow: the session designs it and does not move it. Once it is designed it shows
+its ordinary move with `(designed)` after it
+([designing a ticket](issues#design)).
 
 A row's marker says where the pass puts it:
 
@@ -1097,6 +1104,24 @@ the checkout has no `origin` remote, so a project's binding could never match
 it; no branch can be named as the trunk there, which `HATCH_BASE_BRANCH`
 settles; the sha does not resolve to a commit; or it resolves and is not on the
 trunk, in which case land it first. The write is an event under the key's name.
+
+### designed
+
+```
+hatch designed AER-12
+```
+
+Says the design of a marked ticket is done, and prints `AER-12: designed`. It is
+how a design session ends: the design is on the ticket, in its Specification or
+as an attachment, and no question about it is open. The ticket stays in its
+column, and the next pass reads it as designed and takes its ordinary row. It
+needs no checkout and reads no git.
+
+It calls `POST /api/issues/{key}/designed`, which a key may call. A second call
+prints the same line and the board writes nothing. A ticket that is not marked
+for design is refused: the command prints the board's own sentence, `AER-12 is not
+marked for design`, and exits 1. More or fewer than one key is refused before
+anything is sent. The write is an event under the key's name.
 
 ### verdict
 

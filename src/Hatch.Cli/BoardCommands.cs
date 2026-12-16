@@ -387,16 +387,20 @@ public sealed class BoardCommands(Cli cli)
 
         return queue.Select(q =>
             {
+                // A marked issue whose design is done takes its ordinary row,
+                // and says so after the move it would make.
+                var designed = q.Design == DesignStages.Designed ? " (designed)" : "";
                 var words = q.Blocked is { Length: > 0 } why
                     ? why
                     : q.Kind == WorkKinds.Change && q.Changing is { Length: > 0 } changing ? changing
                     : q.Kind == WorkKinds.Answer && q.Answering is { Length: > 0 } answering ? answering
+                    : q.Design == DesignStages.Designing ? $"designs it first, then stays in \"{q.FromStatus.Name}\""
                     : q.ClearNote is { Length: > 0 } note
                     ? $"clear for {q.FromStatus.Name} -> {q.ToStatus?.Name ?? "?"} - {note}"
                     : q.Kind == WorkKinds.Conflicts ? Conflicts.Words(q.Issue)
                     : q.Kind == WorkKinds.Build ? Builds.Words(q.Issue)
-                    : q.Hop ? $"-> {q.ToStatus?.Name ?? "?"}  ({Picker.HopReason(q.HopKind, q.HopUnder)})"
-                    : $"-> {q.ToStatus?.Name ?? "?"}";
+                    : q.Hop ? $"-> {q.ToStatus?.Name ?? "?"}  ({Picker.HopReason(q.HopKind, q.HopUnder)}){designed}"
+                    : $"-> {q.ToStatus?.Name ?? "?"}{designed}";
                 var taken = TakersWords(q);
 
                 return (anyFirst

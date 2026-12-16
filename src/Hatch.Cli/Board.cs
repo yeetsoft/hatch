@@ -345,6 +345,13 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         Client.WriteAsync<LandingDto>(HttpMethod.Put, $"/api/issues/{key}/landing", request, ct);
 
     /// <summary>
+    /// Says a marked issue's design is done. The board answers the same on a
+    /// repeat and writes nothing.
+    /// </summary>
+    public Task<IssueDto?> DesignedAsync(string key, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Post, $"/api/issues/{key}/designed", null, ct);
+
+    /// <summary>
     /// Every trunk verdict the board holds, read once per poll and matched
     /// locally against each checkout - a trunk is nobody's issue, so there is
     /// no issue to ride the verdict in on the way the branch checks do.

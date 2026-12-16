@@ -555,6 +555,63 @@ public sealed class PromptTests
         Assert.Contains("## No pull request from this row", prompt, StringComparison.Ordinal);
     }
 
+    /// <summary>A marked issue on the design row: it stays in its column, and the board says so by the playbook's flag.</summary>
+    private static WorkDto DesignWork() =>
+        Fixtures.Work("AER-12", from: "Backlog", to: "Backlog", issue: Fixtures.Issue("AER-12", type: "story")) with
+        {
+            Playbook = Fixtures.Playbook() with { Designs = true },
+        };
+
+    [Fact]
+    public void A_design_dispatch_ends_with_hatch_designed_and_moves_nothing()
+    {
+        var prompt = Prompt.Compose(DesignWork());
+
+        var closing = prompt[prompt.IndexOf("## Where this increment ends", StringComparison.Ordinal)..];
+        Assert.Contains("AER-12 stays in \"Backlog\" when you stop", closing, StringComparison.Ordinal);
+        Assert.Contains("hatch designed AER-12", closing, StringComparison.Ordinal);
+        Assert.Contains("no question about it is open", closing, StringComparison.Ordinal);
+        Assert.Contains("hatch ask AER-12", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("should be in", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch move", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("so move it", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("Claiming is the marker", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_design_dispatch_opens_no_pull_request_and_cuts_no_branch_and_says_where_the_design_goes()
+    {
+        var branches = new[] { new BranchEntry { Path = "/checkouts/repo", Kind = BranchKind.None, Cut = "aer-12-x" } };
+        var prompt = Prompt.Compose(DesignWork(), branches: branches);
+
+        Assert.DoesNotContain("## Opening a pull request", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch pr AER-12 --title", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut `aer-12-x`", prompt, StringComparison.Ordinal);
+        Assert.Contains("## No pull request from this row", prompt, StringComparison.Ordinal);
+        Assert.Contains("hatch attachment add <file> --issue AER-12", prompt, StringComparison.Ordinal);
+        Assert.Contains("do not run `hatch pr AER-12`", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_design_dispatch_lists_the_two_calls_a_design_session_makes()
+    {
+        var reaching = Prompt.Compose(DesignWork());
+
+        Assert.Contains("hatch designed AER-12   ", reaching, StringComparison.Ordinal);
+        Assert.Contains("hatch attachment add <file> --issue AER-12   ", reaching, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_ordinary_dispatch_says_nothing_of_designing()
+    {
+        var prompt = Prompt.Compose(StoryWork(null));
+
+        Assert.DoesNotContain("hatch designed", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch attachment add", prompt, StringComparison.Ordinal);
+        Assert.Contains("## Opening a pull request", prompt, StringComparison.Ordinal);
+        Assert.Contains("should be in \"In Review\" when you stop", prompt, StringComparison.Ordinal);
+    }
+
     private static readonly Guid PictureId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid ClipId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid NotesId = Guid.Parse("33333333-3333-3333-3333-333333333333");
