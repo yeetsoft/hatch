@@ -18,12 +18,24 @@ public class NamedCollectionsFirstTests
 
     private static readonly TestAssembly TestAssembly = new(Reflector.Wrap(Tests));
 
+    /// <summary>
+    /// A second definition class for the test to order, standing in for any
+    /// collection that has one. It is not a <c>[CollectionDefinition]</c> xUnit
+    /// would find: nothing in the assembly names it, so it is only ever the type a
+    /// <see cref="TestCollection"/> is built around here. Its name sorts before the
+    /// Quartz one, as the orderer's by-name rule is about.
+    /// </summary>
+    private sealed class AnotherCollection
+    {
+        public const string Name = "A named collection";
+    }
+
     [Fact]
     public void TheNamedCollectionsComeFirst_AndNothingIsLostOrRepeated()
     {
         // The ids are chosen, not drawn: xUnit's own order would put both named collections last.
         var quartz = Collection(5, QuartzSchedulerCollection.Name, typeof(QuartzSchedulerCollection));
-        var hatch = Collection(6, HatchDatabaseCollection.Name, typeof(HatchDatabaseCollection));
+        var hatch = Collection(6, AnotherCollection.Name, typeof(AnotherCollection));
         TestCollection[] given =
         [
             Collection(3, "Test collection for A"), quartz, Collection(1, "Test collection for B"),

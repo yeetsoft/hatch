@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <c>GET /api/me/work-sessions/tickets</c> (HA-3288) answers every board ticket a month's sessions named,
 /// once each, with the days it was named and a count of those the caller may not see.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class WorkSessionMonthTicketsTests
 {
     private static readonly DateTimeOffset Now = TodoTestClock.Now;

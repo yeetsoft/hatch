@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>The scan tests are on Postgres, because the thing under test is the SQL.
 /// They point at <c>HATCH_TEST_DATABASE_URL</c>, which is dropped and recreated.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class BriefIsTheSpecificationTests
 {
     private static readonly DateTimeOffset Now = new(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);

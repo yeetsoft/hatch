@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// written, and <c>UpdatedAt</c> never moves. Each row is reworded and put back
 /// on its own.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RewordStockRowsToKeepToTheTitleLevelTests
 {
     /// <summary>A row by name: what it said, what it says now, and the constant its old text was copied from.</summary>

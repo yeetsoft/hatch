@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// point at each other, a todo's parent is another todo of the list, and the project's key refuses
 /// while anything still holds it. Skips without a Postgres; run it with <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ListsCleanupDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);

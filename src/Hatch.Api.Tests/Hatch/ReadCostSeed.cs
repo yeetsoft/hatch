@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
@@ -121,14 +122,15 @@ internal static class ReadCostSeed
     /// </summary>
     public static async Task<(string ConnectionString, Board Board)> SeedAsync(
         Size size, DateTimeOffset now, int issues = Issues,
-        Func<HatchContext, Board, IReadOnlyList<EfHatchIssue>, Task>? extend = null)
+        Func<HatchContext, Board, IReadOnlyList<EfHatchIssue>, Task>? extend = null,
+        [CallerFilePath] string owner = "")
     {
         var total = issues;
         var epics = total / 20;
         var stories = total * 3 / 20;
         var bugs = total / 10;
 
-        var connectionString = await HatchDatabase.PrepareAsync();
+        var connectionString = await HatchDatabase.PrepareAsync(owner);
 
         await using var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);

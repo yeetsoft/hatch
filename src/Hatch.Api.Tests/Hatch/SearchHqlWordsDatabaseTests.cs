@@ -29,7 +29,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// AAA-9 epic  open   - "drill" and nothing more
 /// </code>
 /// </remarks>
-[Collection(HatchDatabaseCollection.Name)]
 public class SearchHqlWordsDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);

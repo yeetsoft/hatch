@@ -246,7 +246,7 @@ internal static class MinimalDatabases
     /// test processes running side by side share <c>template1</c>. Gives up, by
     /// throwing what Postgres said, after about thirty seconds.
     /// </summary>
-    private static async Task CreateDatabaseAsync(NpgsqlConnection maintenance, string name, string? template)
+    internal static async Task CreateDatabaseAsync(NpgsqlConnection maintenance, string name, string? template)
     {
         var sql = template is null
             ? $"CREATE DATABASE {Quote(name)}"
@@ -392,15 +392,15 @@ internal static class MinimalDatabases
     /// terminate the backends it finds, which a server busy running the rest of
     /// the suite in parallel can take a while to get to.
     /// </summary>
-    private static NpgsqlConnection MaintenanceConnection(NpgsqlConnectionStringBuilder template) =>
+    internal static NpgsqlConnection MaintenanceConnection(NpgsqlConnectionStringBuilder template) =>
         new(new NpgsqlConnectionStringBuilder(Named(template, "postgres")) { CommandTimeout = 60 }.ConnectionString);
 
-    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
+    internal static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
     {
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
     }
 
     /// <summary>Database names are composed here from the variable's own, so there is nothing a caller could inject; quoting is so an unusual one still parses.</summary>
-    private static string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
+    internal static string Quote(string name) => $"\"{name.Replace("\"", "\"\"")}\"";
 }

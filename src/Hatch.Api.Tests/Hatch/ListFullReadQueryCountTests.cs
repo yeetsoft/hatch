@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// list holds. Counted on a real Postgres, because the in-memory provider fires no command events. Skipped without
 /// <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ListFullReadQueryCountTests
 {
     [SkippableFact]

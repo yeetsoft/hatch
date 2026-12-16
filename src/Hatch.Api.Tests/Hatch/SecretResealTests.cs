@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// class's tests one at a time) and its two secret tables are emptied before
 /// each test.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SecretResealTests(SecretResealTests.Scratch scratch) : IClassFixture<SecretResealTests.Scratch>
 {
     private const string SkipReason = "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.";

@@ -9,7 +9,6 @@ namespace Hatch.Api.Tests.Chat;
 /// problems that have not ended, which keeps two instances from announcing one
 /// stoppage twice. Skips without a Postgres; run it with <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ChatProblemWatchDatabaseTests
 {
     private static readonly DateTimeOffset Now = ChatOutboxTests.Now;

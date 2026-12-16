@@ -7,7 +7,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// is a lock on the todo, held for the change's transaction, so it needs a real Postgres: the in-memory provider has neither.
 /// Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class TodoFieldClashTests
 {
     private const string NoDatabase =

@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// only ever opens at the bound, and a sweep that throws touching neither
 /// table.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class GooseFindingsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 18, 12, 0, 0, TimeSpan.Zero);

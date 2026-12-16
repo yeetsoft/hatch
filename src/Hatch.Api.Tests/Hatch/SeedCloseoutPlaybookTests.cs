@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// closeout prompt is seeded beside it - once, and only where nobody has
 /// already formed an opinion.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedCloseoutPlaybookTests
 {
     /// <summary>

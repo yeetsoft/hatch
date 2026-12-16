@@ -26,7 +26,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// the first two saves until both have arrived, so both requests have read the
 /// issue before either writes it.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class MergedConcurrencyTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);

@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.Chat;
 /// gone, and the keepalive settings that let Postgres notice a host that has.
 /// Skips without a Postgres; run it with <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ChatListenLockDatabaseTests
 {
     [SkippableFact]

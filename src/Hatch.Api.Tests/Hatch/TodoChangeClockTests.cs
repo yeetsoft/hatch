@@ -7,7 +7,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// The <c>clock</c> change turns the sender's own Peck clock on or off, through the queue, with the same write
 /// <c>PUT /api/me/clock</c> makes. It names no todo.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class TodoChangeClockTests
 {
     private static readonly DateTimeOffset Now = TodoTestClock.Now;

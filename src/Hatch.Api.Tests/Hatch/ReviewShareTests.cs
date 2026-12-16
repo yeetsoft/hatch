@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// is shown to cost nothing. It points at <c>HATCH_TEST_DATABASE_URL</c>, which
 /// is dropped and recreated, so it must never name a database anybody uses.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ReviewShareTests
 {
     private static readonly DateTimeOffset Now = ReviewPollCostTests.Now;

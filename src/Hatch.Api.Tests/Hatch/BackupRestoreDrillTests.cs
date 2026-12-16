@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// The skips are decided before any database is made, so a skip leaks
 /// nothing.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class BackupRestoreDrillTests
 {
     private const string DownloadUrl = "https://www.postgresql.org/download/linux/ubuntu/";

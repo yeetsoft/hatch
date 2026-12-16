@@ -9,7 +9,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// need a real Postgres: the in-memory provider has no transactions to roll back and no unique index to refuse a second record.
 /// Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class TodoChangesSentOnceTests
 {
     private const string NoDatabase =

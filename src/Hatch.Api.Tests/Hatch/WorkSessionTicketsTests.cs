@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// name (HA-3285). The keys are found by <see cref="WorkSessions.KeysIn"/>; the tickets, by
 /// <see cref="WorkSessions.TicketsOfAsync"/>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class WorkSessionTicketsTests
 {
     private static readonly DateTimeOffset Now = TodoTestClock.Now;
