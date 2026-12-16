@@ -200,6 +200,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     private IPage? page;
     private bool failed;
     private DeviceProfile? profile;
+    private WebKitGate.Lease? webKitLease;
 
     /// <summary>The host's log so far, for <see cref="Deadline"/>'s failure message.</summary>
     public Func<string> LogsSoFar => () => string.Join(Environment.NewLine, logs.Messages);
@@ -234,6 +235,15 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     {
         this.profile = profile;
         var engine = profile?.Engine ?? "chromium";
+
+        // One WebKit case at a time on macOS (SharedBrowsers.WebKit, HA-3392). Taken here and not before
+        // the case's skip for a frozen WebKit, so a case that never runs never holds it; given back by
+        // DisposeAsync, even when this launch threw or gave up waiting.
+        if (engine == "webkit")
+        {
+            webKitLease = SharedBrowsers.WebKit.Take();
+            await deadline.BoundAsync("waiting for the WebKit lease", () => webKitLease.Held);
+        }
 
         playwright = await deadline.BoundAsync("starting Playwright", SharedBrowsers.PlaywrightAsync);
         browser = await deadline.BoundAsync($"launching {engine}", () => SharedBrowsers.BrowserAsync(engine));
@@ -701,7 +711,15 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         var hard = new Deadline(HardDisposeBudget, LogsSoFar);
-        await hard.BoundAsync("disposing the harness", () => DisposeCoreAsync().AsTask());
+        try
+        {
+            await hard.BoundAsync("disposing the harness", () => DisposeCoreAsync().AsTask());
+        }
+        finally
+        {
+            // Again, for disposal abandoned past its budget: the next WebKit case must not wait on this one for ever.
+            webKitLease?.Release();
+        }
     }
 
     /// <summary>
@@ -721,20 +739,29 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         {
             try
             {
-                await LeaveEvidenceAsync(deadline);
+                try
+                {
+                    await LeaveEvidenceAsync(deadline);
 
-                if (context is not null) await deadline.BoundAsync("closing the context", () => context.CloseAsync());
-                if (factory is not null) await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
+                    if (context is not null) await deadline.BoundAsync("closing the context", () => context.CloseAsync());
+                    if (factory is not null) await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
+                }
+                finally
+                {
+                    QuartzLogProvider.SetCurrentLogProvider(null);
+                }
             }
             finally
             {
-                QuartzLogProvider.SetCurrentLogProvider(null);
+                if (hatch is not null && quartz is not null)
+                    await deadline.BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(hatch, quartz));
             }
         }
         finally
         {
-            if (hatch is not null && quartz is not null)
-                await deadline.BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(hatch, quartz));
+            // Last, so the next WebKit case starts after this one's context is closed. Release is idempotent
+            // and safe on a lease that never got its turn.
+            webKitLease?.Release();
         }
     }
 
