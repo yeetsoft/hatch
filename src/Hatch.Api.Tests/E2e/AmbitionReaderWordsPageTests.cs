@@ -150,16 +150,31 @@ public class AmbitionReaderWordsPageTests(ITestOutputHelper output)
             }
 
             // The figures are the same either way: counts, cards, ticks, lines, steps and the bar.
+            // Counts and ticks are day-granular, so they are exact. The page reads "now" from the server at each
+            // load, and the line ends, today's line, the bar and any step dated today are placed from it, so two
+            // loads some seconds apart draw them a hair apart: those are compared within a tolerance.
             Assert.Equal(Strings(client, "counts"), Strings(team, "counts"));
             Assert.Equal(
                 Cards(client).Select(c => c.GetProperty("amber").GetBoolean()).ToArray(),
                 Cards(team).Select(c => c.GetProperty("amber").GetBoolean()).ToArray());
-            foreach (var name in new[] { "ticks", "paths", "today" })
-                Assert.Equal(clientChart.GetProperty(name).GetRawText(), teamChart.GetProperty(name).GetRawText());
-            Assert.Equal(
-                clientChart.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("style").GetString()).ToArray(),
-                teamChart.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("style").GetString()).ToArray());
-            Assert.Equal(clientChart.GetProperty("bar").GetProperty("style").GetString(), teamChart.GetProperty("bar").GetProperty("style").GetString());
+            Assert.Equal(clientChart.GetProperty("ticks").GetRawText(), teamChart.GetProperty("ticks").GetRawText());
+
+            var clientPaths = Strings(clientChart, "paths");
+            var teamPaths = Strings(teamChart, "paths");
+            Assert.Equal(clientPaths.Length, teamPaths.Length);
+            for (var i = 0; i < clientPaths.Length; i++)
+                SameFigures($"line {i}", clientPaths[i]!, teamPaths[i]!);
+
+            SameFigures("today", clientChart.GetProperty("today").GetRawText(), teamChart.GetProperty("today").GetRawText());
+
+            var clientSteps = clientChart.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("style").GetString()).ToArray();
+            var teamSteps = teamChart.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("style").GetString()).ToArray();
+            Assert.Equal(clientSteps.Length, teamSteps.Length);
+            for (var i = 0; i < clientSteps.Length; i++)
+                SameFigures($"step {i}", clientSteps[i]!, teamSteps[i]!);
+
+            SameFigures(
+                "bar", clientChart.GetProperty("bar").GetProperty("style").GetString()!, teamChart.GetProperty("bar").GetProperty("style").GetString()!);
 
             // The tooltips, hovered: Team names each epic by key and title, Client by title alone.
             await harness.EvaluateAsync<bool>(deadline, "remembering Team", "() => { localStorage.setItem('hatch.report.reader', 'team'); localStorage.setItem('hatch.ambition.progress.view', 'stage'); return true; }");
@@ -277,6 +292,29 @@ public class AmbitionReaderWordsPageTests(ITestOutputHelper output)
 
         return await harness.EvaluateAsync<string>(
             deadline, "reading the tooltip", "() => [...document.querySelectorAll('.hatch-callout')].map((c) => c.textContent).join(' | ')");
+    }
+
+    /// <summary>
+    /// 0.01 of an x-unit is about eight minutes on this axis (about 59 days across), and the whole of
+    /// <see cref="CaseBudgetSeconds"/> moves "now" by under 0.003, so a slow runner passes and a figure
+    /// drawn from a different day or a different value does not.
+    /// </summary>
+    private const double Tolerance = 0.01;
+
+    private static readonly Regex Number = new(@"-?\d+(\.\d+)?");
+
+    /// <summary>The same words and the same figures: the text between the numbers is equal, and each pair of numbers is within <see cref="Tolerance"/>.</summary>
+    private static void SameFigures(string figure, string expected, string actual)
+    {
+        var want = Number.Matches(expected);
+        var got = Number.Matches(actual);
+        Assert.True(want.Count == got.Count, $"{figure}: expected {expected} but got {actual}");
+        Assert.True(Number.Replace(expected, "#") == Number.Replace(actual, "#"), $"{figure}: expected {expected} but got {actual}");
+        for (var i = 0; i < want.Count; i++)
+        {
+            var (a, b) = (double.Parse(want[i].Value, System.Globalization.CultureInfo.InvariantCulture), double.Parse(got[i].Value, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.True(Math.Abs(a - b) <= Tolerance, $"{figure}: number {i} differs by more than {Tolerance}: expected {expected} but got {actual}");
+        }
     }
 
     private static string Collapse(string text) => Regex.Replace(text, @"\s+", " ").Trim();
