@@ -28,6 +28,8 @@ import { GoToWorkControl, GoToWorkNote } from '../components/GoToWorkControl';
 import { GoToWorkStatus } from '../components/GoToWorkStatus';
 import { IssuePeek } from '../components/IssuePeek';
 import { QueueButton, QueueControl } from '../components/QueueControl';
+import { TrainsButton, TrainsControl } from '../components/TrainsControl';
+import type { TrainsHandle } from '../components/TrainsControl';
 import type { QueueHandle } from '../components/QueueControl';
 import { ContributionMoveDialog } from '../components/ContributionMoveDialog';
 import { WipOverrideDialog } from '../components/WipOverrideDialog';
@@ -55,7 +57,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
-import { OPEN_QUEUE, cardsInScope, withoutOpenQueue } from '../lib/scope';
+import { OPEN_QUEUE, OPEN_TRAINS, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
 import type { FlowBoard } from '../lib/flowViz';
@@ -162,6 +164,7 @@ function BoardContent() {
   const location = useLocation();
   const navigate = useNavigate();
   const queue = useRef<QueueHandle>(null);
+  const trains = useRef<TrainsHandle>(null);
   /* Only two halves of the filter outlive the page: the types and the
      project are both read from the browser's storage (readBoardTypes,
      initialProject) on the way into local state, rather than off `params`
@@ -747,20 +750,25 @@ function BoardContent() {
             await reload();
           },
           openQueue: () => queue.current?.open(),
+          openTrains: () => trains.current?.open(),
           filters: { filter: shown, projects: offered, onChange: changeFilter },
         }
       : null,
   );
 
-  /* The console's `>queue` from another page lands here with OPEN_QUEUE in the
-     location's state. Open the queue once the board - and so QueueControl - is
-     drawn, then take the flag off the entry, so a reload (the browser keeps
-     history.state across one), Back and a shared link do not open it again. */
+  /* The console's `>queue` and `>trains` from another page land here with OPEN_QUEUE or OPEN_TRAINS in the
+     location's state. Open the dialog once the board - and so its control - is drawn, then take the flag
+     off the entry in the one navigation, so a reload (the browser keeps history.state across one), Back
+     and a shared link do not open it again. */
   const boardDrawn = board !== null;
   useEffect(() => {
-    if (!boardDrawn || (location.state as Record<string, unknown> | null)?.[OPEN_QUEUE] !== true) return;
-    queue.current?.open();
-    navigate(location, { replace: true, state: withoutOpenQueue(location.state) });
+    const state = location.state as Record<string, unknown> | null;
+    const wantsQueue = state?.[OPEN_QUEUE] === true;
+    const wantsTrains = state?.[OPEN_TRAINS] === true;
+    if (!boardDrawn || (!wantsQueue && !wantsTrains)) return;
+    if (wantsQueue) queue.current?.open();
+    if (wantsTrains) trains.current?.open();
+    navigate(location, { replace: true, state: withoutOpenTrains(withoutOpenQueue(location.state)) });
     // Keyed on the entry (`location.key`), so it runs once per entry that carries the flag.
   }, [boardDrawn, location.key]);
 
@@ -841,6 +849,8 @@ function BoardContent() {
   const queueControl = (
     <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} bare={isPhone} />
   );
+  /* The same for the merge trains: the dialog is drawn outside the Filters section on a phone. */
+  const trainsControl = <TrainsControl projects={projectsByKey} handle={trains} bare={isPhone} />;
 
   return (
     <div className={`hatch-board-page${pinned ? ' hatch-board-page--pinned' : ''}`}>
@@ -879,6 +889,7 @@ function BoardContent() {
               <div className="hatch-board-filters-group">
                 <QueueButton onOpen={() => queue.current?.open()} named />
                 {!stacked && <FlowVizControl named on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
+                <TrainsButton onOpen={() => trains.current?.open()} named />
                 {healthToggle}
                 <button
                   type="button"
@@ -901,6 +912,7 @@ function BoardContent() {
               <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone={false} />
               {queueControl}
               {!stacked && <FlowVizControl on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
+              {trainsControl}
               {healthToggle}
             </>
           )
@@ -908,6 +920,7 @@ function BoardContent() {
       />
 
       {isPhone && queueControl}
+      {isPhone && trainsControl}
 
       {stripShown && <BoardHealthStrip />}
 

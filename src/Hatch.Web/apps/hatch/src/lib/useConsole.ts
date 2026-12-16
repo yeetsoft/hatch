@@ -28,6 +28,8 @@ export interface ConsoleHost {
   onTake: (card: IssueCard) => void;
   /** Open the work queue modal the board owns. */
   openQueue: () => void;
+  /** Open the merge trains dialog the board owns. */
+  openTrains: () => void;
   /** A card was filed in the New issue dialog, which the provider draws over
       every page. What the page does before the dialog's own next step, which may
       change the page: the board reveals a type its filter hides, and reloads. */
@@ -58,7 +60,7 @@ export function useNewIssue(): () => void {
 
 /**
  * Be the console's host while this page is on screen. `host` is null while the
- * page has no board to offer. The latest `onTake`, `onFiled`, `openQueue` and
+ * page has no board to offer. The latest `onTake`, `onFiled`, `openQueue`, `openTrains` and
  * `filters.onChange` are the ones called, so a page may pass new functions every
  * render without re-offering its cards.
  */
@@ -71,10 +73,13 @@ export function useConsoleHost(host: ConsoleHost | null): void {
   const onTake = host?.onTake ?? null;
   const queue = useRef<ConsoleHost['openQueue'] | null>(null);
   const openQueue = host?.openQueue ?? null;
+  const trains = useRef<ConsoleHost['openTrains'] | null>(null);
+  const openTrains = host?.openTrains ?? null;
   useEffect(() => {
     take.current = onTake;
     queue.current = openQueue;
-  }, [onTake, openQueue]);
+    trains.current = openTrains;
+  }, [onTake, openQueue, openTrains]);
 
   const file = useRef<ConsoleHost['onFiled'] | null>(null);
   const onFiled = host?.onFiled ?? null;
@@ -108,6 +113,7 @@ export function useConsoleHost(host: ConsoleHost | null): void {
       onTake: (card) => take.current?.(card),
       onFiled: (created) => file.current?.(created) ?? Promise.resolve(),
       openQueue: () => queue.current?.(),
+      openTrains: () => trains.current?.(),
       filters: { filter, projects, onChange: (next) => change.current?.(next) },
     });
   }, [setHost, cards, statuses, visibleKeys, paused, filter, projects]);
