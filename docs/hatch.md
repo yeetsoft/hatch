@@ -12312,7 +12312,11 @@ sessions, HA-173 asks a second source", above) already runs at the top of
 every pass, including every pass through this wait, and for as long as the
 wait lasts its session window is the authority over the sentence, not the
 other way round: room left in that window clears
-the wait outright, this same pass, whatever instant the sentence gave; a reset
+the wait outright, this same pass, whatever instant the sentence gave -
+unless a session or a refused check reported that reset (HA-3368), when the
+account's own word stands: the probe never ends the wait and never moves its
+reset earlier, only later, because a window read with room may not be the one
+that binds, and a claim then hits the same limit again within a minute; a reset
 instant that disagrees with the one carried in replaces it, in either
 direction; and a probe with no session window at all - or no answer at all -
 touches nothing, leaving the sentence standing. The probe's own instant
@@ -13090,7 +13094,11 @@ the Runner page lists for that platform, read from the same code, and both
 are null where the platform is unknown, unsent, or has nothing published -
 the part is still sent. Every beat is answered this way: the named route and
 the session route, `loop` and `once`. The **Behind** badge and `boardDrift` read
-the stored row as they always did. A downloaded loop reads the part: `behind`
+the row's own revision and commit count, which a runner with live loops takes
+from the one furthest behind (lowest commit count, newest on a tie, one that
+reported no build last), so one loop on an old build reads the runner as
+behind. A runner with no live loop keeps what its row held. `hatch runners`
+prints it as `build 6d2f2f0 #8264 behind the board`. A downloaded loop reads the part: `behind`
 sends it to its launcher for that build at the top of the next pass, and any
 other word does so only when every beat for ten minutes has named the same
 revision (`BoardBuildWatch`). A loop with no launcher, or one run with
