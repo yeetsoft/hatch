@@ -400,9 +400,9 @@ change of it, and **Reset** clears it along with everything else. The filters
 beside the box still apply, combined with the query by "and". An **About
 HQL** link beside the control opens this page.
 
-On the results line a **Bulk edit** button turns on a tick per hit and a
-**Change** form above them, so one edit can be applied to what the query found
-(see [Import and bulk edit](issues#import-and-bulk-edit)). It puts `bulk=1` in
+Every hit has a tick, and a **Bulk edit** button on the results line turns on
+the **Change** form above the table, so one edit can be applied to the ticked
+hits (see [Import and bulk edit](issues#import-and-bulk-edit)). It puts `bulk=1` in
 the address, which is not a filter and which **Reset** leaves alone. The
 Find filters the old Bulk edit page had are the box's now: `parent = KEY` finds
 what hangs directly under an issue, `under = KEY` everything below it at every

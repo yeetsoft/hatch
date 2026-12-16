@@ -129,6 +129,15 @@ describe('BulkChange', () => {
     expect(render([card(1), card(2)], { ...EMPTY_FORM, type: 'bug' })).toContain('Apply to 2');
   });
 
+  it('asks for ticks, and disables Apply, with nothing ticked', () => {
+    const html = render([], { ...EMPTY_FORM, type: 'bug' });
+    expect(html).toContain('Tick the issues to change.');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Apply</);
+    expect(html).not.toContain('Apply to 0');
+    expect(render([], EMPTY_FORM)).toContain('Nothing to apply');
+    expect(render([card(1)], { ...EMPTY_FORM, type: 'bug' })).not.toContain('Tick the issues to change.');
+  });
+
   it('says so, and disables Apply, past 500 ticked', () => {
     const many = Array.from({ length: 501 }, (_, n) => card(n + 1));
     const html = render(many, { ...EMPTY_FORM, type: 'bug' });
