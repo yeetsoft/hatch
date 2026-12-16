@@ -22,6 +22,10 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   edits it.
 - `POST /api/issues` with `parentKey: "AER-12"` for each story or task the
   work breaks into. An epic takes stories; a story takes tasks.
+  A story only a person can do is filed with `humanWork: "human"` on that same
+  call, so pre-approval cannot close it as finished with no code. A key may send
+  `human` and nothing else: `agent` and `inherit` are refused, since a key can
+  narrow what the loop picks up and never widen it.
 - `./scripts/hatch.sh depends <waits> <waited on>` for each pair that must land
   in order. Filing them is not saying so: the loop takes siblings in whatever
   order the board puts them in, so five stories that are a sequence are a chain

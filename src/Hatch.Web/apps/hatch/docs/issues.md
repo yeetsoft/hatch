@@ -642,10 +642,10 @@ It may also be set when filing: the New issue dialog's **Who works it** field,
 between Parent and Ready, offers Inherit, Human and Agent and starts at Inherit,
 which sends nothing. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
-issue, so the history holds `created` and no `human_work_changed` event. It is a
-person's call here too: a key that sends `humanWork`, even as `inherit`, is
-refused with the route's sentence and nothing is filed, and an unknown name is
-a 400. The issue page shows the live
+issue, so the history holds `created` and no `human_work_changed` event. A key may
+send `human` and nothing else, which lets a breakdown file a story only a person
+can do; any other name from a key is refused with the route's sentence and
+nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
 model; a board card marked human carries the same source.
 

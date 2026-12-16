@@ -1983,17 +1983,21 @@ public class IssuesController(
     /// A person, not a key. Choosing the level an issue is born at is the
     /// operator's call, the same way setting it later is - see
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
-    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c>, <c>design</c> or
-    /// <c>humanWork</c>, even as <c>normal</c>, <c>none</c>, <c>tidy</c>, <c>false</c> or <c>inherit</c>,
-    /// before either is parsed or the project is looked up, so an
-    /// agent learns nothing from the answer. When <c>humanWork</c> is the only
-    /// one named, the body is the human-work route's own sentence; with any other, the
-    /// combined one.
+    /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or <c>design</c>,
+    /// even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>false</c>, and on <c>humanWork</c>
+    /// unless it is exactly <c>human</c>: a key may narrow what the loop picks up
+    /// and never widen it, so it may mark a story it files as a person's.
+    /// Fires before anything is parsed or the project is looked up, so an
+    /// agent learns nothing from the answer (an unknown name or a different
+    /// case is a 403, never a 400). When <c>humanWork</c> is the only one
+    /// refused, the body is the human-work route's own sentence; with any other
+    /// level named, the combined one.
     /// </summary>
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct)
     {
         var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null || request.Design is not null;
-        if (!otherLevel && request.HumanWork is null) return null;
+        var humanWorkRefused = request.HumanWork is not null && request.HumanWork != HumanWorkValues.Human;
+        if (!otherLevel && !humanWorkRefused) return null;
         if (!await caller.IsProgramAsync(ct)) return null;
 
         return new ObjectResult(otherLevel
