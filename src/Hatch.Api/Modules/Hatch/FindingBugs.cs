@@ -30,6 +30,10 @@ public static class FindingBugs
         ["ready-no-runner"] = new(
             f => $"No runner can take ready work in {f.Subject}",
             o => Minutes(GooseSettings.NoRunnerBound(o)), StoodThatLong),
+        [WipHoldingCheck.CheckName] = new(
+            _ => "Idle runners while the WIP section holds work",
+            o => $"{Count(GooseSettings.WipIdleRunners(o), "runner")} idle for {Minutes(GooseSettings.WipIdleBound(o))}",
+            "it opens a finding once that stands while a full WIP limit folds ready work"),
         ["claim-repeating"] = new(
             f => $"Runner stuck re-claiming {f.Subject}",
             o => Count(GooseSettings.RepeatClaims(o), "claim"),

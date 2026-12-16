@@ -86,7 +86,7 @@ how fresh the watcher is.
 
 ## Settings
 
-All eight are server settings, set in the environment like any other
+All twelve are server settings, set in the environment like any other
 ([Deployment overview](deployment-overview)):
 
 | Variable | Default | Meaning |
@@ -96,6 +96,8 @@ All eight are server settings, set in the environment like any other
 | `Hatch__GooseTrainReadyMinutes` | `30` | How long a merge train's head may be judged mergeable before the `train-ready` check below opens a finding. `0` turns the check off; less than that falls back to `30`. |
 | `Hatch__GooseUnclaimedMinutes` | `10` | How long a project may have ready work and a live, idle runner able to take some of it before the `ready-unclaimed` check below opens a finding. `0` turns the check off; a negative value falls back to `10`. |
 | `Hatch__GooseNoRunnerMinutes` | `15` | How long a project may have ready work that no live runner can take before the `ready-no-runner` check below opens a finding. `0` turns the check off; a negative value falls back to `15`. |
+| `Hatch__GooseWipIdleRunners` | `3` | How many live runners must hold no claim, for `Hatch__GooseWipIdleMinutes`, while the WIP section folds ready work, before the `wip-holding` check below opens a finding. `0` turns the check off; a negative value falls back to `3`. |
+| `Hatch__GooseWipIdleMinutes` | `15` | How long that many live runners may hold no claim while the WIP section folds ready work before the `wip-holding` check below opens a finding. `0` turns the check off; a negative value falls back to `15`. |
 | `Hatch__GooseRepeatClaims` | `5` | How many claims by one runner on one ticket, with the ticket not moving, make the `claim-repeating` check below open a finding. `0` turns the check off; less than that falls back to `5`. |
 | `Hatch__GooseQuestionHours` | `24` | How long a question may wait before the `questions-waiting` check below opens a finding. `0` turns the check off; less than that falls back to `24`. |
 | `Hatch__GooseChatSendMinutes` | `60` | How many minutes sends to a chat workspace or room may keep failing before the `chat-sends-failing` check below opens a finding. `0` turns the check off; less than that falls back to `60`. |
@@ -180,6 +182,41 @@ and no live runner can take them"*; the evidence names the steps the same way,
 then, for each live runner, why it cannot take them, in the same words the
 queue uses. With no live runner at all it says so, and lists when each known
 runner - live or not - was last heard from.
+
+### `wip-holding`
+
+A person is told when runners stand idle because the WIP (work in progress)
+section is full of work no runner can move, and which tickets fill it. The
+dispatcher already folds a ticket whose move into the section would go over a
+limit, and the queue names the tickets holding the slots, but only a person
+reading the queue sees that. This check reads the same folds. It changes no
+limit and moves nothing: it reports, and a person decides.
+
+It opens once at least `Hatch__GooseWipIdleRunners` live runners have held no
+claim for `Hatch__GooseWipIdleMinutes`, while the dispatcher folds at least
+one ticket for a full limit. A live runner is one heard from recently that is
+not paused, exhausted or retired. The subject is the limit that is full: the
+section's slice, or one epic's own limit, which is reported apart from the
+slices. A ticket over both limits counts under both. A runner taking a claim,
+or the limit gaining room, closes it on the next sweep, and a claim taken and
+released again between two sweeps restarts the clock.
+
+The sentence reads *"3 runners idle for 15 minutes while the WIP section's
+stories and bugs slice is full (6 of 6)"*, or names the epic: *"... while
+AER-12's own limit is full (2 of 2)"*. The evidence gives:
+
+- the limit and its load;
+- how many tickets it folds, and the first five keys;
+- each idle runner, and when it last held a claim, or that it has none on record;
+- each ticket counted against the limit that no runner can move, with the
+  dispatcher's own sentence for it - held for a person, stalled, human work, an
+  open question, an unmet dependency - or, for a ticket that is clear, that no
+  live runner's queue offers it and why. At most twenty are listed, then a
+  count of the rest;
+- how many counted tickets a runner could move, and how many are being worked.
+
+A ticket whose priority is paused never appears: a paused ticket frees its
+slot, so it is not counted against the limit at all.
 
 ### `claim-repeating`
 
