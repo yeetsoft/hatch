@@ -192,6 +192,38 @@ describe('a plain send', () => {
   });
 });
 
+describe('a change made while the refresh is out', () => {
+  it('is sent by the same run, not left on the queue until the next kick (HA-3372)', async () => {
+    const { send, keepDb, refresh, hatch } = await setup();
+    await withList(keepDb);
+    await queue(keepDb, { kind: 'edit', todo: 'AAA-1', fields: { title: { to: 'Renamed' } } });
+
+    // The refresh holds the run open; the person ticks the todo while it is out.
+    let release!: () => void;
+    let started!: () => void;
+    const refreshing = new Promise<void>((resolve) => (started = resolve));
+    refresh.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          started();
+          release = () => resolve(null);
+        }),
+    );
+
+    const running = send.kick();
+    await refreshing;
+    await queue(keepDb, { kind: 'state', todo: 'AAA-1', state: 'done' });
+    void send.kick();
+    release();
+    await running;
+
+    expect(await keepDb.readChanges()).toEqual([]);
+    expect(hatch.changes.posts.map((post) => post.map((change) => (change as { kind: string }).kind))).toEqual([['edit'], ['state']]);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(send.state()).toMatchObject({ state: 'idle' });
+  });
+});
+
 describe('a made todo', () => {
   it('swaps its id for the key in a waiting edit, place and comment, including one made mid-send', async () => {
     const { send, keepDb } = await setup();
