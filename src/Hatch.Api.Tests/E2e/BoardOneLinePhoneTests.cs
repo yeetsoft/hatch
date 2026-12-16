@@ -10,12 +10,14 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-3306: at the phone profile (<c>iPhone 14 Pro</c>, headless WebKit) the
 /// board's controls are one line, the search box and <b>Filters</b>, and
-/// everything else is one press away. On a board with two projects, and one
-/// runner of the caller's own that is running (so the button reads Pause):
-/// closed, every control above the first column sits on one of two lines - the
+/// everything else is one press away. On a board in its full state - three
+/// projects, one of them paused and in scope, the tab scoped to it and one
+/// other, a filter set, and one runner of the caller's own that is running (so
+/// the button reads Pause): closed, every control above the first column sits on one of two lines - the
 /// bar's, and the search box's - and Pause is not drawn; pressed, Pause, the
 /// work queue and the view switch are, each with its name in words; pressed
-/// again, it closes. <c>&gt;queue</c> opens the queue's dialog with the section
+/// again, it closes. With the filter set, the closed line tints <b>Filters</b>
+/// and draws <c>N of M</c> beside it. <c>&gt;queue</c> opens the queue's dialog with the section
 /// still closed. Skipped where WebKit is not installed or is frozen, the same
 /// as <see cref="BoardRendersPhoneTests"/>.
 /// </summary>
@@ -41,12 +43,6 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
     /// their middles sit. Run in the page: a control inside a <c>hidden</c>
     /// section has no box, and one under <c>visibility: hidden</c> or a closed
     /// menu is not visible, so neither is counted - which is the point.
-    /// <para>
-    /// The scope strip is left out. It is a line of its own under the top bar
-    /// until HA-3305 takes the projects into the bar, and it is not the board's
-    /// to fold; this case is about the board's own line. Once HA-3305 lands the
-    /// strip is gone and nothing here changes.
-    /// </para>
     /// </summary>
     private const string MeasureLinesScript = """
         () => {
@@ -54,7 +50,7 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
           const name = (e) => (e.getAttribute('aria-label') || e.textContent || e.placeholder || e.tagName).trim().slice(0, 30);
           const controls = [...document.querySelectorAll('button, a[href], input, select, summary, [role="button"]')]
             .map((e) => ({ e, r: e.getBoundingClientRect() }))
-            .filter(({ e, r }) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) && !e.closest('.hatch-scope-strip')
+            .filter(({ e, r }) => e.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })
               && r.width > 0 && r.height > 0 && r.bottom <= limit + 1)
             .map(({ e, r }) => ({ name: name(e), mid: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom }))
             .sort((a, b) => a.mid - b.mid);
@@ -90,12 +86,77 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
             {
                 await deadline.BoundAsync("filing the first project", () => FileProjectAsync(http, "ONE", "Alpha"));
                 await deadline.BoundAsync("filing the second project", () => FileProjectAsync(http, "TWO", "Beta"));
+                await deadline.BoundAsync("filing the third project", () => FileProjectAsync(http, "THREE", "Gamma"));
+
+                var projects = (await http.GetFromJsonAsync<List<ProjectDto>>("/api/projects", Web))!;
+                var one = projects.Single(p => p.Key == "ONE");
+                var two = projects.Single(p => p.Key == "TWO");
+                var three = projects.Single(p => p.Key == "THREE");
+
+                // One project paused. Scoping to every project is the same as no scope (knownKeys in lib/scope.ts), hence the third.
+                using (var paused = await http.PutAsJsonAsync($"/api/projects/{one.Id}/priority", new ProjectPriorityWriteRequest("paused"), Web))
+                {
+                    var text = await paused.Content.ReadAsStringAsync();
+                    Assert.True(paused.IsSuccessStatusCode, $"PUT priority answered {(int)paused.StatusCode}: {text}");
+                }
+
+                foreach (var (project, title) in new[]
+                {
+                    (one, "Alpha card 1"), (one, "Alpha card 2"), (one, "Alpha card 3"),
+                    (two, "Beta card 1"), (two, "Beta card 2"),
+                    (three, "Gamma card"),
+                })
+                {
+                    using var response = await http.PostAsJsonAsync(
+                        "/api/issues", new IssueCreateRequest(project.Id, "task", title, null, null, null, null), Web);
+                    Assert.True(response.IsSuccessStatusCode, $"POST /api/issues answered {(int)response.StatusCode}");
+                }
             }
 
-            await harness.OpenAsync(deadline, baseUrl, "/", StubARunningRunner);
+            // The scope is the URL's: the paused project and one other, leaving the third out.
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ONE,TWO", StubARunningRunner);
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             var page = harness.Page!;
+            await harness.WaitForVisibleAsync(deadline, ".hatch-card");
+            Assert.True(
+                await page.Locator("button.hatch-menu__trigger[aria-label^=\"Projects in scope\"]").CountAsync() > 0,
+                "the project trigger is not in the bar");
+            Assert.Equal(0, await page.Locator(".hatch-card:has-text(\"Gamma card\")").CountAsync());
+
+            // The filter: Filters is tinted and the count is drawn beside it.
+            var untinted = await ToggleBackgroundAsync(harness, deadline);
+            await harness.SearchBoardAsync(deadline, "Alpha");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-filter-count");
+            var filtered = await harness.EvaluateAsync<JsonElement>(deadline, "reading the filter's count beside Filters",
+                """
+                () => {
+                  const t = document.querySelector('button.hatch-board-filters-toggle');
+                  const c = document.querySelector('.hatch-filter-count');
+                  const tr = t.getBoundingClientRect();
+                  const cr = c.getBoundingClientRect();
+                  return {
+                    lit: t.classList.contains('hatch-facet--lit'),
+                    background: getComputedStyle(t).backgroundColor,
+                    count: c.textContent.trim(),
+                    toggleMid: tr.top + tr.height / 2,
+                    countMid: cr.top + cr.height / 2,
+                    toggleLeft: tr.left,
+                    countRight: cr.right,
+                  };
+                }
+                """);
+            output.WriteLine($"filter: before {untinted}, after {filtered}");
+            Assert.True(filtered.GetProperty("lit").GetBoolean(), $"Filters is not lit with a filter set: {filtered}");
+            Assert.NotEqual(untinted, filtered.GetProperty("background").GetString());
+            // Three Alpha cards match; the total is the board as drawn (5 in scope, 6 if the scope does not narrow the count), so only the match count is pinned.
+            Assert.Matches(@"^3 of \d+$", filtered.GetProperty("count").GetString()!);
+            Assert.True(
+                Math.Abs(filtered.GetProperty("countMid").GetDouble() - filtered.GetProperty("toggleMid").GetDouble()) <= 8,
+                $"the count is not on Filters' line: {filtered}");
+            Assert.True(
+                filtered.GetProperty("countRight").GetDouble() <= filtered.GetProperty("toggleLeft").GetDouble() + 0.5,
+                $"the count is not beside Filters, before it: {filtered}");
 
             // Closed: the toggle says so, and only the bar's line and the search box's are drawn.
             await harness.WaitForVisibleAsync(deadline, Toggle);
@@ -282,6 +343,10 @@ public class BoardOneLinePhoneTests(ITestOutputHelper output)
               };
             }
             """);
+
+    private static async Task<string> ToggleBackgroundAsync(E2eHarness harness, Deadline deadline) =>
+        await harness.EvaluateAsync<string>(deadline, "reading Filters' background",
+            "() => getComputedStyle(document.querySelector('button.hatch-board-filters-toggle')).backgroundColor");
 
     private static async Task<JsonElement> MeasureLinesAsync(E2eHarness harness, Deadline deadline) =>
         await harness.EvaluateAsync<JsonElement>(deadline, "measuring the lines above the board", MeasureLinesScript);

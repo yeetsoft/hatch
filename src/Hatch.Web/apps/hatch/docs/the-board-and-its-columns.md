@@ -132,7 +132,8 @@ cards holding a question nobody has answered. **Blocked** shows only the cards
 the work queue says no pass and no live runner will move: a
 deadlock, a step with no playbook, a stall, or a ready step no live runner can
 take. It does not show a card waiting on a dependency, a full WIP section, a
-family or its turn, a running session, or a person, nor one the queue does not
+family or its turn, a running session, a merge train's head that a live runner
+drives (it reads **Building**), a review waiting on a person to close or approve it, nor one the queue does not
 read. Pressing it reads the queue, so the board draws nothing until the queue
 lands, and a failed read shows its sentence beside the board; it works with the
 flow view on or off, and is not remembered between visits. **Contributions** has three
@@ -250,6 +251,11 @@ look at one of them:
 5. Duplicate once more and, in that copy, untick `FIL` and tick `GEO`. Its
    address becomes `?scope=GEO` and its title `GEO - Hatch`. Three tabs,
    three scopes, three titles, side by side.
+
+An issue's page is the exception: its tab reads `Hatch - ` and the issue's
+key and title, such as `Hatch - AER-12 Order form`, whatever the scope. Leave
+the page and the scope's title comes back. See
+[Keys and numbering](issues.md#keys-and-numbering).
 
 **A link you click keeps the scope; a link you paste means what it says.**
 
