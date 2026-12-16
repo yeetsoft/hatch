@@ -107,7 +107,14 @@ function LevelCluster({
  *
  * Beside the trigger, a cluster says which projects are expedited or paused:
  * the level's glyph, then a pill per project, with an x on an owner's pill
- * that sets it back to normal. The glyphs ride inside the trigger as well.
+ * that sets it back to normal. The glyphs ride inside the trigger too.
+ *
+ * `compact` is the phone's: the bar has room for little more than a word, so
+ * the trigger reads All, or shows the first project in scope as its chip and
+ * +N for the rest, and the cluster is not drawn - a project is set back to
+ * normal from its row in the panel. The trigger's label and hint still name
+ * every project in scope. A prop and not a hook in here, so a render test
+ * reaches both shapes.
  *
  * `null` on a single-project install: the gate lives here, not in the
  * caller, so the "one project -> nothing" acceptance is a direct render test
@@ -119,11 +126,13 @@ export function ScopeControl({
   keys,
   onChange,
   onApply,
+  compact = false,
 }: {
   projects: Project[];
   keys: string[];
   onChange: (next: string[]) => void;
   onApply: (project: Project) => void;
+  compact?: boolean;
 }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,10 +175,9 @@ export function ScopeControl({
   const allKeys = projects.map((project) => project.key);
   // The hint rides on the button itself, so it shows over the padding and the
   // caret as well as the chips - a title on an inner chip covers only that chip.
-  const scopeWords = `Projects in scope: ${projects
-    .filter((project) => keys.includes(project.key))
-    .map((project) => project.name)
-    .join(', ')}`;
+  const inScope = projects.filter((project) => keys.includes(project.key));
+  const shown = compact ? inScope.slice(0, 1) : inScope;
+  const scopeWords = `Projects in scope: ${inScope.map((project) => project.name).join(', ')}`;
 
   return (
     <div className="hatch-scope-control">
@@ -180,19 +188,20 @@ export function ScopeControl({
         trigger={(props) =>
           scoped ? (
             <button {...props} className={`${props.className} hatch-scope-control--scoped`} title={scopeWords}>
-              {projects
-                .filter((project) => keys.includes(project.key))
-                .map((project) => (
-                  <span key={project.key} className="hatch-scope-control__chip" style={markVars(project.color)}>
-                    {project.key}
-                  </span>
-                ))}
+              {shown.map((project) => (
+                <span key={project.key} className="hatch-scope-control__chip" style={markVars(project.color)}>
+                  {project.key}
+                </span>
+              ))}
+              {compact && inScope.length > 1 && (
+                <span className="hatch-scope-control__more">+{inScope.length - 1}</span>
+              )}
               {triggerGlyphs}
               <MenuCaret />
             </button>
           ) : (
             <button {...props} className={`${props.className} hatch-scope-control--unscoped`}>
-              All projects
+              {compact ? 'All' : 'All projects'}
               {triggerGlyphs}
               <MenuCaret />
             </button>
@@ -266,12 +275,14 @@ export function ScopeControl({
           </div>
         </div>
       </Menu>
-      <LevelCluster
-        expedited={expedited}
-        paused={paused}
-        busyId={busyId}
-        onClear={(project) => void change(project, 'normal')}
-      />
+      {!compact && (
+        <LevelCluster
+          expedited={expedited}
+          paused={paused}
+          busyId={busyId}
+          onClear={(project) => void change(project, 'normal')}
+        />
+      )}
     </div>
   );
 }

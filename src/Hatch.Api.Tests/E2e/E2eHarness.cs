@@ -38,6 +38,9 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
 
     public const string NewIssueSelector = ".hatch-topbar-new";
 
+    /// <summary>The scope control's trigger, <c>ScopeControl.tsx</c>: drawn only with two or more projects.</summary>
+    public const string ScopeSelector = "button.hatch-menu__trigger[aria-label^=\"Projects in scope\"]";
+
     public const string BatterySelector = ".hatch-battery";
 
     public const string AttentionSelector = ".hatch-attention-control";
@@ -567,6 +570,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         (string Name, string Selector)[] controls =
         [
             ("brand", BrandSelector),
+            ("scope", ScopeSelector),
             ("new", NewIssueSelector),
             ("battery", BatterySelector),
             ("attention", AttentionSelector),
