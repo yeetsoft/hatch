@@ -299,17 +299,43 @@ if (migrateMode)
     return;
 }
 
-// Quartz
-using (var scope = app.Services.CreateScope())
+// Quartz. Resolving the scheduler is what opens its store and validates the
+// schema, and one refusal there used to end the process in a way the container's
+// restart policy never saw (HA-3397). So wait for both databases first, and when
+// that runs out or the failure is not one that passes on its own, say why in one
+// plain line and exit non-zero: Docker restarts a process that exits, not one
+// that hangs. The explicit exit is what makes sure the process really ends.
+IScheduler scheduler;
+try
 {
-    var init = scope.ServiceProvider.GetRequiredService<JobsInit>();
-    await init.WireUpJobs();
+    await DatabaseStartupWait.WaitAsync(connections, app.Logger, DatabaseStartupWait.DefaultBound, app.Lifetime.ApplicationStopping);
+
+    using (var scope = app.Services.CreateScope())
+    {
+        var init = scope.ServiceProvider.GetRequiredService<JobsInit>();
+        await init.WireUpJobs();
+    }
+
+    // A clean stop frees this node's cluster row. Attached below rather than
+    // through AddQuartz because it needs the scheduler instance, and resolving
+    // IScheduler from inside the scheduler's own construction would be a cycle.
+    scheduler = app.Services.GetRequiredService<IScheduler>();
+}
+catch (Exception ex)
+{
+    // Quartz reports a refused connection as "schema validation failed"; the
+    // base exception is the Postgres message that says what actually happened.
+    var cause = ex.GetBaseException();
+    var hint = cause is Npgsql.PostgresException { SqlState: "42P01" or "3D000" }
+        ? " The database schema is missing: the migration has not run, or ran against another database."
+        : "";
+    // The wait's own timeout already says how long it waited and why it gave up.
+    var reason = ex is TimeoutException ? ex.Message : cause.Message;
+    app.Logger.LogCritical(ex, "Hatch cannot start: the database is not usable. {Reason}{Hint}", reason, hint);
+    Environment.Exit(1);
+    return;
 }
 
-// A clean stop frees this node's cluster row. Attached here rather than through
-// AddQuartz because it needs the scheduler instance, and resolving IScheduler
-// from inside the scheduler's own construction would be a cycle.
-var scheduler = app.Services.GetRequiredService<IScheduler>();
 scheduler.ListenerManager.AddSchedulerListener(
     ActivatorUtilities.CreateInstance<SchedulerCheckout>(app.Services, connections.Quartz!));
 
