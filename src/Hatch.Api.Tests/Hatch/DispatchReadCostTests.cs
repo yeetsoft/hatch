@@ -109,10 +109,12 @@ public class DispatchReadCostTests
         // One statement fewer since HA-3429: the election's one walk reads the live
         // sessions once, forge verdict included, where it used to read them a second
         // time for the sessions whose forge fails.
-        [(Next, 100, 1)] = 72,
-        [(Next, 100, 4)] = 72,
-        [(Next, 1000, 1)] = 72,
-        [(Next, 1000, 4)] = 72,
+        // One statement more since HA-3403: the runners a person has set aside from a
+        // project, read once by the election's walk, whatever the board or the fleet.
+        [(Next, 100, 1)] = 73,
+        [(Next, 100, 4)] = 73,
+        [(Next, 1000, 1)] = 73,
+        [(Next, 1000, 4)] = 73,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
