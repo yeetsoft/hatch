@@ -288,6 +288,7 @@ public class GooseFindingBugControllerTests
     [InlineData("train-ready", "AER", "AER-12", "Merge train standing behind AER-12")]
     [InlineData("ready-unclaimed", "AER", "AER", "Ready work unclaimed in AER")]
     [InlineData("ready-no-runner", "AER", "AER", "No runner can take ready work in AER")]
+    [InlineData("wip-holding", "slice:story,bug", "idle:9", "Idle runners while the WIP section holds work")]
     [InlineData("claim-repeating", "AER-7", "41", "Runner stuck re-claiming AER-7")]
     [InlineData("questions-waiting", "board", "board", "Questions waiting too long for an answer")]
     [InlineData("a-check-from-the-future", "AER", "AER", "The goose found a problem: a-check-from-the-future")]
