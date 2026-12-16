@@ -64,6 +64,7 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             var page = harness.Page!;
+            await WaitForStripAsync(deadline, page, profile);
 
             var remands = 0;
             page.Request += (_, request) =>
@@ -82,6 +83,7 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
             await PostAsync<StatusCreateRequest, StatusDto>(http, "/api/statuses", new("Shelved", null, null, null, true));
             await harness.GoToAsync(deadline, "/");
             await harness.WaitForFirstColumnAsync(deadline);
+            await WaitForStripAsync(deadline, page, profile);
 
             // The cloud mounts after the drag has begun and pushes the columns down. A drop near the foot of the
             // last column, read off where the column is by then, lands only if dnd-kit has measured it again.
@@ -176,11 +178,34 @@ public class BoardDreamCloudTests(ITestOutputHelper output)
     {
         var card = page.Locator(".hatch-card", new() { HasText = title }).First;
         await deadline.BoundAsync("finding the card", () => card.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
+        // The board can still be settling (the health strip arrives after the first paint and pushes the cards
+        // down), so press only where the card has held still across two reads.
         var box = (await card.BoundingBoxAsync())!;
+        await deadline.BoundAsync("waiting for the card to hold still", async () =>
+        {
+            while (true)
+            {
+                await Task.Delay(100);
+                var again = (await card.BoundingBoxAsync())!;
+                var still = again.X == box.X && again.Y == box.Y && again.Width == box.Width && again.Height == box.Height;
+                box = again;
+                if (still) return;
+            }
+        });
         await page.Mouse.MoveAsync(box.X + box.Width / 2, box.Y + box.Height / 2);
         await page.Mouse.DownAsync();
         await page.Mouse.MoveAsync(box.X + box.Width / 2 + 12, box.Y + box.Height / 2 + 12, new() { Steps = 4 });
         await page.Mouse.MoveAsync(box.X + box.Width / 2 + 24, box.Y + box.Height / 2 + 24, new() { Steps = 4 });
+    }
+
+    /// <summary>
+    /// The desktop board draws its health strip above the columns a moment after the first paint, which moves every
+    /// card down. Wait for it, so a box read after a load is a box that stays. Not on the phone, where it may not be drawn.
+    /// </summary>
+    private static async Task WaitForStripAsync(Deadline deadline, IPage page, DeviceProfile? profile)
+    {
+        if (profile is not null) return;
+        await deadline.BoundAsync("waiting for the health strip", () => page.Locator(".hatch-health-strip").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
     }
 
     private static async Task HoverAsync(IPage page, ILocator target)

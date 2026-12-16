@@ -2,6 +2,7 @@ using Hatch.Api.Tests.Hatch;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Playwright;
 using System.Net;
 using System.Text.Json;
@@ -734,9 +735,37 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         var directory = ArtifactDirectory();
         Directory.CreateDirectory(directory);
 
-        if (page is not null)
-            await deadline.BoundAsync("taking the screenshot", () => page.ScreenshotAsync(new() { Path = Path.Combine(directory, "page.png"), FullPage = true }));
+        // A WebKit phone page has died inside the full-page capture at device scale 3 twice
+        // (runs 49738823341 and 49709694293, `Target crashed`), and the throw from here replaced the
+        // case's own failure. So WebKit's evidence is the viewport; the trace holds the snapshots.
+        var fullPage = profile?.Engine != "webkit";
+        var note = logs.CreateLogger("E2eHarness");
 
-        await deadline.BoundAsync("saving the trace", () => context.Tracing.StopAsync(new() { Path = Path.Combine(directory, "trace.zip") }));
+        await SaveEvidenceAsync(
+            page is null ? null : () => deadline.BoundAsync("taking the screenshot", () => page.ScreenshotAsync(new() { Path = Path.Combine(directory, "page.png"), FullPage = fullPage })),
+            () => deadline.BoundAsync("saving the trace", () => context.Tracing.StopAsync(new() { Path = Path.Combine(directory, "trace.zip") })),
+            message => note.LogWarning("{Message}", message));
+    }
+
+    /// <summary>
+    /// Takes the screenshot, then saves the trace. A screenshot that throws is written to the log and
+    /// the trace is saved anyway, so the case's own exception is the one reported. A failure
+    /// of the trace save is not caught here.
+    /// </summary>
+    internal static async Task SaveEvidenceAsync(Func<Task>? screenshot, Func<Task> trace, Action<string> note)
+    {
+        if (screenshot is not null)
+        {
+            try
+            {
+                await screenshot();
+            }
+            catch (Exception e)
+            {
+                note($"evidence screenshot failed: {e.Message}");
+            }
+        }
+
+        await trace();
     }
 }
