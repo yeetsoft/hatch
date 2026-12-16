@@ -512,6 +512,31 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
     }
 
     /// <summary>
+    /// The restarts of a project's merge train that the runner named <paramref name="name"/> holds a checkout for and has
+    /// not said it heard, as <c>(project key, sequence)</c>, or null where there are none. "Holds a checkout" is the walk's own test of that name - the
+    /// rule the election uses - so a runner with no live row is told nothing, and a restart nobody has pressed
+    /// (<see cref="EfHatchProject.TrainRestartSeq"/> of zero) is never told.
+    /// </summary>
+    public async Task<IReadOnlyList<TrainRestartToldDto>?> RestartsAsync(
+        HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct)
+    {
+        var told = new List<TrainRestartToldDto>();
+        foreach (var walk in (await WalkAsync(db, keys, now, everyone: false, ct)).Walks)
+        {
+            var project = walk.Project;
+            if (project.TrainRestartSeq <= 0) continue;
+            if (TrainRestarts.HeardBy(project, name)) continue;
+
+            var runner = walk.Runners.FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.Ordinal));
+            if (runner is null || runner.At(DriverWalk.Checkout) != WalkResult.Passed) continue;
+
+            told.Add(new TrainRestartToldDto(project.Key, project.TrainRestartSeq));
+        }
+
+        return told.Count == 0 ? null : told;
+    }
+
+    /// <summary>
     /// Whether the runner named <paramref name="name"/> drives <paramref name="projectKey"/>,
     /// judged by what its newest live session's last heartbeat was told - the
     /// answer the loop acts on - and by the election only where no live

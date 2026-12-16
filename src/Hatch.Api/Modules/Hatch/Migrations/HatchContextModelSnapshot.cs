@@ -2765,6 +2765,22 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("TrainReadySince")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("TrainRestartAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TrainRestartBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("TrainRestartHeard")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("[]");
+
+                    b.Property<int>("TrainRestartSeq")
+                        .HasColumnType("integer");
+
                     b.Property<string>("TrainStalledDriver")
                         .HasMaxLength(240)
                         .HasColumnType("character varying(240)");
