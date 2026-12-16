@@ -35,6 +35,7 @@ import {
   setLocalModel,
   setTitleLevel,
   setHumanWork,
+  setDesign,
   setPreApproval,
   setHold,
   setOnePr,
@@ -273,6 +274,8 @@ export function IssuePage() {
   const [titleLevelBusy, setTitleLevelBusy] = useState(false);
   /* A human-work save is already out - the same shape as `preApprovalBusy`. */
   const [humanWorkBusy, setHumanWorkBusy] = useState(false);
+  /* A design save is already out - the same shape as `humanWorkBusy`. */
+  const [designBusy, setDesignBusy] = useState(false);
   /* A runner-tags save is already out - the same shape as `preApprovalBusy`. */
   const [runnerTagsBusy, setRunnerTagsBusy] = useState(false);
   /* A dangerous-reason save is already out - the same shape as `runnerTagsBusy`. */
@@ -821,6 +824,23 @@ export function IssuePage() {
     [key, load],
   );
 
+  /* Whether a person marked the issue for a design session. Its own call for
+     the reason `saveHumanWork` is, and otherwise exactly it. */
+  const saveDesign = useCallback(
+    async (on: boolean) => {
+      setDesignBusy(true);
+      try {
+        await setDesign(key, on);
+        await load();
+      } catch (err) {
+        setError(message(err));
+      } finally {
+        setDesignBusy(false);
+      }
+    },
+    [key, load],
+  );
+
   /* The own-tags save, the same shape savePreApproval is. */
   const saveRunnerTags = useCallback(
     async (tags: string[]) => {
@@ -1140,6 +1160,7 @@ export function IssuePage() {
         preApprovalBusy={preApprovalBusy}
         localModelBusy={localModelBusy}
         humanWorkBusy={humanWorkBusy}
+        designBusy={designBusy}
         titleLevelBusy={titleLevelBusy}
         onMove={(statusId) => void moveStatus(statusId)}
         onRemand={(statusId) => remanding.ask(remandOffer(board, key, statusId))}
@@ -1148,6 +1169,7 @@ export function IssuePage() {
         onPreApproval={(level) => void savePreApproval(level)}
         onLocalModel={(level) => void saveLocalModel(level)}
         onHumanWork={(value) => void saveHumanWork(value)}
+        onDesign={(on) => void saveDesign(on)}
         onTitleLevel={(level) => void saveTitleLevel(level)}
       />
 

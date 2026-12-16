@@ -12,6 +12,7 @@ import { TrunkFixMark } from './TrunkFixMark';
 import { statusVars } from '../lib/color';
 import type { CardAge } from '../lib/cardAge';
 import { dangerousTitle } from '../lib/dangerous';
+import { designMarkTitle } from '../lib/design';
 import { inheritedSentences } from '../lib/inherited';
 import { localModelLevel } from '../lib/localModel';
 import { PRE_APPROVAL_LEVELS } from '../lib/preApproval';
@@ -114,6 +115,7 @@ const hasMarks = (card: IssueCard, age?: CardAge | null) =>
   !!card.priorityPassedOverLevel ||
   card.localModel !== 'none' ||
   card.humanWork === 'human' ||
+  !!card.design ||
   !!card.dangerous ||
   hasTrunkFix(card.trunkFix) ||
   !!card.claim ||
@@ -420,6 +422,11 @@ function CardFace({
               title={`Human work - a person does this one, and no runner picks it up${card.humanWorkFrom ? `, inherited from ${card.humanWorkFrom}` : ''}`}
             >
               ◆
+            </span>
+          )}
+          {card.design && (
+            <span className="hatch-card-design" title={designMarkTitle(card.designedAt)}>
+              ✎
             </span>
           )}
           {card.noCode && (

@@ -210,6 +210,21 @@ binds: the checkout's path, its remote, and `(primary)` on the one the session
 starts in. A repository with no checkout on this machine says so instead of a
 path.
 
+### This ticket fixes the trunk
+
+On a dispatch for the ticket the board names as the fix for a failing trunk - one
+filed from the failure, or one elected or ticked to it. For each such trunk: the
+trunk and its repository, the sha it fails at, since when, and each failing check
+with its link. Then the same ask a filed trunk bug carries in its Specification:
+find the cause, show the evidence, and fix that cause rather than hide it. A
+failing trunk some other ticket fixes is not here.
+
+The section is built from `trunkOutages` on the `GET /work/{key}` answer, so it
+stays current as the trunk moves to a new sha. While the ticket is the named fix,
+the session also runs on the project's trunk-bug model and effort, unless the
+ticket has its own; once the trunk passes the section goes and the playbook's
+values come back.
+
 ### The conflict
 
 On a conflict dispatch, where the ticket's pull request no longer merges with

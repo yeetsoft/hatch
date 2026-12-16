@@ -2,10 +2,12 @@
  * The button in the filter bar that hides and shows the board's health strip,
  * built as `FlowVizControl` is: pressed, the strip is drawn above the columns.
  *
+ * `named` writes "Health strip" beside the glyph, for a phone's Filters section.
+ *
  * Owns no state - `on` and `onToggle` are the board's. It is drawn with or
  * without history, since a hidden strip reads nothing and so cannot know.
  */
-export function BoardHealthToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+export function BoardHealthToggle({ on, onToggle, named = false }: { on: boolean; onToggle: () => void; named?: boolean }) {
   const label = 'Show the health strip above the board';
 
   return (
@@ -27,6 +29,7 @@ export function BoardHealthToggle({ on, onToggle }: { on: boolean; onToggle: () 
           strokeLinejoin="round"
         />
       </svg>
+      {named && <span className="hatch-control-name">Health strip</span>}
     </button>
   );
 }
