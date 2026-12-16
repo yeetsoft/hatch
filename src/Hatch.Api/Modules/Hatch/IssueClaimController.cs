@@ -72,15 +72,17 @@ public class IssueClaimController(
         // A session the board has paused takes no new claim until the pause
         // ends. One claim it already holds is not touched: its heartbeats and
         // its release do not come through here.
-        if (await caller.ApiKeyAsync(ct) is { } paused)
-        {
-            var pausedSession = await db.RunnerSessions.AsNoTracking()
-                .Where(s => s.ApiKeyId == paused.Id && s.Where == runner && s.EndedAt == null)
+        var callerKey = await caller.ApiKeyAsync(ct);
+        var callerSession = callerKey is null
+            ? null
+            : await db.RunnerSessions
+                .Where(s => s.ApiKeyId == callerKey.Id && s.Where == runner && s.EndedAt == null)
                 .OrderBy(s => s.Id)
                 .FirstOrDefaultAsync(ct);
-            if (pausedSession is not null && RunnerSessions.BoardPausedAt(pausedSession, now))
-                return Conflict(PausedSentence(pausedSession, now));
-        }
+        if (callerSession is not null && RunnerSessions.BoardPausedAt(callerSession, now))
+            return Conflict(PausedSentence(callerSession, now));
+
+        var actor = await caller.ActorNameAsync(ct);
 
         // Read first, because the refusal has to name a holder and that
         // sentence can only be written from the row. The guarantee is not in
@@ -98,8 +100,19 @@ public class IssueClaimController(
         if ((await claims.LineageAsync(db, actors, now, ct)).Holder(issue.Id, null) is { } relative)
             return Conflict(relative);
 
+        // The claim that makes the count reach the threshold is refused, and the
+        // session is paused in the same save. Before the take, so that no claim
+        // and no claim_taken exist for it.
+        if (callerKey is not null && callerSession is not null
+            && await RepeatedClaimLineAsync(issue, callerKey, callerSession, Holder(actor, runner), now, ct) is { } repeated)
+        {
+            await WritePauseAsync(callerKey, callerSession, repeated, now, ct);
+            await db.SaveChangesAsync(ct);
+            await stateLog.RecordAsync(db, keys, callerKey.Name, now, ct);
+            return Conflict(PausedSentence(callerSession, now));
+        }
+
         var token = Guid.NewGuid();
-        var actor = await caller.ActorNameAsync(ct);
 
         if (!await claims.TryTakeAsync(db, issue.Id, token, actor, runner, playbook?.Id, playbook?.Limit, playbook?.MaxRun, now, ct))
         {
@@ -132,6 +145,45 @@ public class IssueClaimController(
 
         var window = claims.WindowFor(new ClaimSnapshot(null, null, null, null, null, null, null, playbook?.Limit, playbook?.MaxRun));
         return new ClaimTakenDto(token, actor, now, claims.TtlSeconds, window, playbook?.MaxRun ?? 0, runners.GoneAfterSeconds);
+    }
+
+    /// <summary>
+    /// The pause line for a claim that would be the <see cref="IssueClaims.RunnerPauseClaims"/>th
+    /// of this ticket by this holder in the last hour with the ticket not
+    /// moving, or null where it is not. Counted with
+    /// <see cref="RepeatClaimsCheck.Streak.Read"/>, the rule the goose's
+    /// finding uses, over this ticket's events inside the window.
+    /// </summary>
+    /// <remarks>
+    /// A refused claim writes no event, so a lifted pause would be met by the
+    /// same claims again. The window therefore starts at the later of an hour
+    /// ago and the newest board pause this key has had at this checkout, of
+    /// either kind.
+    /// </remarks>
+    private async Task<string?> RepeatedClaimLineAsync(
+        EfHatchIssue issue, EfApiKey key, EfHatchRunnerSession session, string holder, DateTimeOffset now, CancellationToken ct)
+    {
+        if (claims.RunnerPauseClaims <= 0) return null;
+
+        var since = now - IssueClaims.RunnerPauseClaimsWindow;
+        var at = session.Where ?? "";
+        var pauses = await db.RunnerFailures.AsNoTracking()
+            .Where(f => f.ApiKeyId == key.Id && f.Where == at && f.Kind == RunnerFailureKinds.BoardPaused)
+            .Select(f => f.LastReportedAt)
+            .ToListAsync(ct);
+        if (pauses.Count > 0 && pauses.Max() > since) since = pauses.Max();
+
+        var trail = (await db.IssueEvents.AsNoTracking()
+                .Where(e => e.IssueId == issue.Id && e.At > since)
+                .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
+                .Select(e => new { e.Id, e.Kind, e.Payload, e.At })
+                .ToListAsync(ct))
+            .Select(e => new RepeatClaimsCheck.Streak.Event(e.Id, e.Kind, e.Payload, e.At));
+
+        var count = RepeatClaimsCheck.Streak.Read(trail) is { } streak && streak.Holder == holder ? streak.Claims + 1 : 1;
+        return count >= claims.RunnerPauseClaims
+            ? $"{count} claims on {IssueKey.Format(issue.Project!.Key, issue.Number)} in the last hour, and it has not moved"
+            : null;
     }
 
     /// <summary>
@@ -464,11 +516,24 @@ public class IssueClaimController(
         session.PauseStreak++;
         if (session.PauseStreak < claims.RunnerPauseAfter) return null;
 
+        var line = $"{session.PauseStreak} sessions in a row ended in error without spending a token, " +
+            $"the last on {IssueKey.Format(issue.Project!.Key, issue.Number)}";
+        await WritePauseAsync(key, session, line, now, ct);
+
+        // The caller records it, after the save that carries the pause.
+        return key.Name;
+    }
+
+    /// <summary>
+    /// Pauses a session on the board's own say-so: the one place a board pause
+    /// is written, for both of its reasons. <em>Does not save</em> - the
+    /// caller's save carries it, and the caller records the state change after.
+    /// </summary>
+    private async Task WritePauseAsync(EfApiKey key, EfHatchRunnerSession session, string line, DateTimeOffset now, CancellationToken ct)
+    {
         // Before the pause is set, while the facts still say what the gap was.
         await stateLog.SettleAsync(db, keys, key.Name, now, ct);
 
-        var line = $"{session.PauseStreak} sessions in a row ended in error without spending a token, " +
-            $"the last on {IssueKey.Format(issue.Project!.Key, issue.Number)}";
         session.AgentDownUntil = now.AddMinutes(claims.RunnerPauseMinutes);
         session.AgentDownKind = RunnerAgentDownKinds.BoardPaused;
         session.AgentDownLine = line.Length > EfHatchRunner.MaxAgentDownLineLength
@@ -479,9 +544,6 @@ public class IssueClaimController(
         // Opens the failure row beside the pause, in the same save; nothing
         // lifts it - the session's next beat after the pause ends it.
         await RunnerFailures.OpenBoardPauseAsync(db, key.Id, key.Name, key.OwnerPersonId, session.Where, session.AgentDownLine, failureMessages, now, ct);
-
-        // The caller records it, after the save that carries the pause.
-        return key.Name;
     }
 
     // ---- The one narrowing ----

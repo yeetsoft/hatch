@@ -41,7 +41,7 @@ public class GooseNeverFilesTests
         Assert.Equal(before.Issues, after.Issues);
 
         // Every finding the sweeps opened or held, of every check, still has no bug.
-        Assert.Equal(7, after.Checks.Count);
+        Assert.Equal(8, after.Checks.Count);
         Assert.All(after.Bugs.Values, bug => Assert.Null(bug));
 
         // The sweeps really did read and refresh them: no check threw, and the
@@ -82,6 +82,7 @@ public class GooseNeverFilesTests
             IGooseCheck[] checks =
             [
                 new TrainReadyCheck(Db, dispatch, runners, keys, options, Time),
+                new TrainNoDriverCheck(Db, dispatch, runners, keys, options, Time),
                 new ReadyUnclaimedCheck(Db, work, options, Time),
                 new ReadyNoRunnerCheck(Db, work, options, Time),
                 new WipHoldingCheck(Db, work, options, Time),
@@ -125,7 +126,7 @@ public class GooseNeverFilesTests
                 Db.IssueEvents.Add(Event(claimed.Id, EfHatchIssueEvent.ClaimReleased, new { from = holder, to = (string?)null }, at));
             }
 
-            foreach (var check in new[] { "train-ready", "ready-unclaimed", "ready-no-runner", "wip-holding", "standing-still" })
+            foreach (var check in new[] { "train-ready", "train-no-driver", "ready-unclaimed", "ready-no-runner", "wip-holding", "standing-still" })
             {
                 Db.GooseFindings.Add(new EfHatchGooseFinding
                 {

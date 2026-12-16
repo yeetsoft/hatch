@@ -25,8 +25,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para><b>What the evidence says</b> about each ticket counted against the
 /// limit is the dispatcher's own reading of its row: the sentence of its fold,
 /// verbatim, or - for a row that is clear or only waiting its turn - that no
-/// live runner's queue offers it. A ticket whose priority is paused cannot
-/// appear, because <see cref="Wip.LoadAsync"/> frees a paused ticket's slot.</para>
+/// live runner's queue offers it. A ticket whose priority is paused, and
+/// any parked ticket (human work, held for a person, a question that holds, no
+/// live runner that could take it), cannot appear, because
+/// <see cref="Wip.LoadAsync"/> frees its slot.</para>
 ///
 /// <para>It moves nothing and changes no limit.</para>
 /// </remarks>

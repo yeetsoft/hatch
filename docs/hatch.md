@@ -503,6 +503,15 @@ act lands. All six are read back as `ProjectDto.TrainDriver`, a
 them, and a scoped caller's filtered project list already hides what it may
 not see.
 
+Four more hold a restart of its merge train - see [Restarting a train](#the-merge-train).
+`TrainRestartSeq` moves up by one on every press and is zero before the first, so a
+second press replaces the first and a loop can say which one it heard.
+`TrainRestartBy` (the person's name, never a body field) and `TrainRestartAt` are null
+together until the first press. `TrainRestartHeard` is a json array of
+`{ runner, at }`, each runner once, emptied by every press. `EfHatchProject` is
+already on `BoardVersion.Inputs`, so each of these writes ends the shared
+`GET /api/trains` answer.
+
 An owner alone sets how a project's work lands. `Landing`, `ChecksRequired`,
 `UpdateBeforeMerge` and `OnePullRequest` are written through `PUT
 /projects/{id}/landing` (`ProjectsController.PutLanding`) and nowhere else;
@@ -3241,6 +3250,58 @@ and an un-pause can momentarily read a section over its limit until something
 next leaves — the same *over* tint the band already draws for any other
 overfull slice.
 
+**Parked work** leaves the load too, the way a pause does, and for the same
+reason: nothing here can move it. An issue is *parked* when any of these is
+true of it, and its `why` is the first that applies, in this order:
+
+1. **"it is human work"** — its own or inherited (`PriorityTree.EffectiveHumanWork`).
+2. **"held for a person"** — `Dispatch.StalledFold` answers its `person` kind: a
+   person's hold, a stall on a board that never resumes one, or as many
+   let-gos in a row as the board's resume limit. A stall still waiting out its
+   resume time is not parked, since it resumes on its own.
+3. **"an open question holds it"** — by `Dispatch.QuestionParks`, the rule
+   `QuestionFold` holds a whole issue on: its own question or its nearest
+   strictest ancestor's, at `hold`; or a dangerous-flagged issue with any open
+   question. A question at `build` or `merge` lets the work move, so it does
+   not park.
+4. **"no live runner can take it"** — every live runner that refuses nothing is
+   omitted from it (an omission or the runner's own recusal, inherited
+   included: `EffectiveOmittedRunners`), lacks a tag it needs
+   (`Dispatch.RequiredTags` with its own column's, judged by `LacksTags`), or
+   lacks a dependency its project's repositories declare (`LacksNeeds`). The
+   fleet is the one the attention page's *waiting on a runner* judges against,
+   read from runner declarations alone - never by running a runner's scan,
+   which folds on a full slice and so would depend on the load it is part of.
+   With no live runner nothing is parked for this reason, and a runner that did
+   not declare its tags or its `has` is never counted as lacking them.
+5. **"every open child is parked"** — an issue with open children
+   (`FamilyGate.EpicOpenChildren` for an epic, `OpenWorkChildren` otherwise)
+   whose open children are all parked. A shelved task is an open child that is
+   not parked. An issue with no open child is judged on the four tests alone.
+
+An issue that holds a [live claim](#claim), or has one anywhere under it, is
+never parked: a runner is on it.
+
+A parked issue leaves its slice's load and its epic's own count under
+[Stories at once](#stories-at-once). The line-of-the-tree rule below runs
+after it, so a parked parent's counted child becomes its line's root. The move
+gate keeps its rule and is judged against the load less parked work, whether
+or not the issue moving is parked itself. An issue that stops being parked can
+read its slice over the limit; nothing is moved back.
+
+The board read, `WipGate` and `Dispatch.WipFold` all take the same load, each
+from `Wip.LoadAsync` with the live fleet its caller reads once for the request
+(`Dispatch.LiveFleetAsync`; a scan reads it once with its `ScanLoad`).
+
+**What the load says of parked work.** Each slice carries two fields, `parked`
+and `parkedIssues`. `parked` counts the parked issues the load would have
+charged a slot to, one per line of the tree, across every project - so
+`load + parked` is the old load, except where a parked issue's own counted
+descendant keeps the line. `parkedIssues` lists `{ key, title, why }` for those
+same issues the reader may see, in the queue's order (tier, rank, id). A reader
+who cannot see a project still gets the full count, and no key or title from
+it, so the list may be shorter than the count.
+
 A line of the tree costs the section one slot, not one per counted issue on
 it: where an ancestor and a descendant are both counted, the nearer one's
 presence is what lets the other cross into a section that already holds it,
@@ -5546,7 +5607,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |
 | `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of seven kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
 | `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back, or an ambition whose last pass did nothing, sent back to the column that shapes ambitions; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
-| `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
+| `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). In the same save it marks every other clean merge check on the same repository and trunk as no longer holding the trunk (`HoldsTrunk` false, in any project that binds the repository), so a project that brings branches current reads the next ticket as behind the trunk at once. See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
 | `/work/{key}/pushback` | POST | Carries an issue in the merge column back to the review column, with no claim and no session — judged by `MergeWork` itself, off the issue's own stored merge and build checks, not by the caller. `{ url, runner }` — `runner` rides the body unused, for shape parity. `409` for a column that does not merge the pull request, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for a judged kind other than `pushback` (carrying the judge's own sentence), for no review column on the board or one that is the merge column itself, and for a claimed issue; `404` on an unknown key |
 | `/work/{key}/landed` | POST | Carries a trunk-landing issue in the review column to the first terminal column after it, with no claim and no session — judged by `LandingWork` itself, off the issue's own stored [landings](#landing) and [trunk builds](#trunk-build), not by the caller. No body. `409` for a column other than review, for a project that lands by pull request (*"this project lands by pull request, so there is no landing to confirm"*), for an issue with a pull request recorded (*"a pull request is recorded on this issue, so it lands by merge and not by landing"*), for no terminal column after review, for a judged kind other than `land` (carrying the judge's own sentence), and for a claimed issue; `404` on an unknown key. See [landing on the trunk](#landing-on-the-trunk) and [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
@@ -5563,6 +5624,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
 | `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, its election, and the bounds and tests the answer used. `election` names every runner the caller may see on the project, how each stood on the walk's seven tests in one sentence apiece, how long the board has watched the head, and whether this caller may change who drives. A moving train's next sentence and a driver mover's words use the driver's interval. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written, `election.press` always asked fresh — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
+| `/trains/{projectKey}/restart` | POST | **Person only** — plain `[RequireRole(User)]`, so a key gets `403`. Restarts one project's merge train: forgets the watch, leaves one restart outstanding for the loops and, where the train has a head, writes one `train_restarted` event on it. An owner of the project or an admin, else `403` ("Only an owner of AER, or an admin, may restart its train."); an unknown or out-of-scope key is `404`. Answers `200` with the new `TrainRestartDto` (`sequence`, `by`, `at`) even with no head — see [Restarting a train](#the-merge-train) |
+| `/trains/{projectKey}/restart/heard` | POST | A loop saying it heard the restart: `{ sequence }`. Open to a key and refused to a person (`403`) - the runner written is the key's own name, never the body's. A `sequence` other than the project's current one writes nothing and answers `204`, as does a runner already heard. `404` for an unknown project |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |
@@ -6722,7 +6785,7 @@ The file-a-bug button is `FindingBugDialog`, shared with the attention panel.
 A finding is a stored row a person can read and act on, with the evidence
 beside it - `train-ready` below is the first check that opens one, `ready-unclaimed`,
 `ready-no-runner`, `wip-holding`, `claim-repeating`, `questions-waiting`, `standing-still`,
-`chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
+`train-no-driver`, `chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
 reconciler every such check shares, so none of them can disagree about when a
 clock starts, when a row opens, or when it closes: a subclass says only what it
 is watching (`ReadAsync`: a sentence for the run, the check's own bound, and
@@ -6835,7 +6898,8 @@ the board's own pass-over goes first); zero turns the check off, and a
 negative falls back to 30.
 
 It needs no driver: a ready head with no live, eligible one is the same
-standstill, and the finding opens either way. A head filed from a finding
+standstill, and the finding opens either way (`train-no-driver`, below, is the
+one that names the missing driver). A head filed from a finding
 opens no finding of its own. The sentence names the project and the head and
 says nothing has merged, for example `AER's merge train is standing: AER-12
 is ready to merge and has not` - it carries no duration, since whoever reads it
@@ -6845,6 +6909,29 @@ the driver last wrote an event on an issue in the project's merges column (or
 that it never has), how many other rows share the merges column, and how many
 times a driver has been passed over on this head since the condition began,
 with which runners.
+
+#### `train-no-driver`
+
+The goose's finding for a merge train nobody can drive (HA-3442), where
+`train-ready` covers a head with a driver that has not moved it. Its subject is
+the project's key and its token the head's key. It opens when the head
+(`Dispatch.TrainHeadsAsync`) is judged `merge` or `update` and the election
+(`Runners.ElectionAsync`, read once for the sweep) holds no runner with
+`Drives` for the project; a project absent from the election has none. Its
+bound is zero, so it opens on the first sweep that sees the condition, and it
+closes when a runner passes, the head changes or the project has no head. A head
+filed from a finding is skipped, as `train-ready` skips it.
+
+The sentence is `Nobody can drive AER's merge train, and AER-12 is ready to
+merge.` The evidence is the head, its judgement, and one row for each live
+runner - one whose first test, `heard`, passed - labelled with its name and
+worded by `TrainsRead.WordsOf`, the same words the trains read gives it. With no
+live runner, one `runners` row says none was heard from within
+`Hatch__RunnerGoneAfterSeconds`.
+
+It reads the election and writes nothing to it: it never chooses a driver, sets
+a runner aside or restarts a train. It has no setting of its own, and
+`Hatch__GooseTrainReadyMinutes=0` turns it off with `train-ready`.
 
 #### `ready-unclaimed` and `ready-no-runner`
 
@@ -6932,7 +7019,10 @@ queue has no row for it`); `BlockedKind` `working` is being worked; a clear row,
 one parked only behind other work, is stuck only where it is a ready step no live
 peer takes (`no live runner's queue offers it - ` and the reasons), and movable
 otherwise; any other fold is stuck, with `Blocked` verbatim. A paused ticket cannot
-appear, because `Wip.LoadAsync` frees its slot.
+appear, because `Wip.LoadAsync` frees its slot, and neither can a parked one (see
+"WIP"): held, human work and a holding question never name themselves here, since
+they fill no slot. What is named is work still counted: a stall inside its resume
+time, an unmet dependency, a question at `build`, a clear row no live peer takes.
 
 #### `claim-repeating`
 
@@ -9836,6 +9926,38 @@ wall on; the local person with it off; never a key, whatever its owner's role
 one caller's own permission is never the one another caller's cached answer
 carries.
 
+**Restarting a train.** `POST /api/trains/{projectKey}/restart` (`TrainsController.Restart`) is the way an owner
+or an admin asks a train to look at its head as for the first time. The checks run in
+this order: the project by key from the scope-filtered `db.Projects` (`404`), then
+`DriverPress.MayAsync` (`403`, worded by `Reach.Refusal(key, "restart its train")`); a
+key never reaches the second, since the route carries its own plain `RequireRole(User)`.
+
+One `SaveChangesAsync` does all of it: `TrainWatch.Forget` (the one forgetting -
+the watched head, both clocks, `TrainStalledDriver` and the `TrainStalledDrivers`
+roster, so the next beat's `Observe` starts a fresh window and sets `TrainReadySince`
+to then), `TrainRestartSeq` up by one, `TrainRestartBy` (the person's own name from the
+actor directory) and `TrainRestartAt`, and `TrainRestartHeard` emptied. Where the
+project has a head (`Dispatch.TrainHeadsAsync`, filtered to it) one `train_restarted`
+event is added to the head issue - payload `{ project, sequence }`, actor the person,
+`TrainsWhy.EventSentence` "restarted the train". With no head there is no event and the
+answer is still `200`.
+
+It merges nothing, approves nothing, moves no ticket and skips no check. What it does
+is make the board forget and tell the loops: every loop that holds a checkout of the
+project is told the restart (`restarts` on its beat) until it says it heard, by
+`POST /api/trains/{projectKey}/restart/heard` with the sequence it was told.
+
+`GET /api/trains` reads it back on `election.restart`, null before the first press: the
+`sequence`, `by` and `at`; `heard`, each `{ runner, at }`; `driverSilent`; and `next`,
+what the driver did after `at` - `kind` `act` for the project's stored act
+(`TrainActAt`) or `comment` for the driver's newest comment on the head
+(`driver.lastWords`), the later of the two, null where neither came after. A heard write
+ends the shared answer through `BoardVersion`; a comment does not, so `next` may be up to
+`Hatch:ReviewShareSeconds` old, as `lastWords` is. `driverSilent` is true when the driver
+is not in `heard` and `at` is twice `Hatch:RunnerGoneAfterSeconds` ago. `election.hearSeconds`
+is a third of `Hatch:RunnerGoneAfterSeconds` - how long a loop is given to hear it - and
+is never typed.
+
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of
 whether this one has passed anybody over.
@@ -12089,7 +12211,9 @@ API budget:
   minutes after the board first heard about the sha (`ShaSince`), because a
   push's checks take a few seconds to appear and a `none` straight after one is
   usually premature; past that a repository with no CI costs nothing more. A
-  moved tip is a new sha and is asked afresh.
+  moved tip is a new sha and is asked afresh. A trunk is the one exception for
+  `failed`: it is asked again every five minutes while its tip stays put (see
+  below), because a check started again by hand can pass with no new commit.
 - **A runner that cannot read builds says so once and reads nothing.** A `gh`
   that is not installed, is not signed in, or cannot reach the host is one line
   — `hatch: could not read builds in <checkout> - <why>`, naming the checkout
@@ -12129,9 +12253,14 @@ without its trunk read at all. A repository's trunk is nobody's issue, so once
 per checkout that has an origin, the poll reads the build on its tip the same
 way — reusing the `ls-remote` heads a checkout's review issues already took,
 where there were any, so a checkout with something in review costs no second
-one. It follows the same rules asking `gh` again: `passed` and `failed` are
-asked once, `pending` every interval, `none` until ten minutes after
-`ShaSince`, and a forge or a board that cannot answer is one line per checkout.
+one. It follows the same rules asking `gh` again: `passed` is asked once,
+`failed` again every five minutes while the tip stays put (`FailedTrunkInterval`,
+remembered in memory per checkout, so a restarted runner reads a stored `failed`
+once at start and then waits the interval), `pending` every interval, `none`
+until ten minutes after `ShaSince`, and a forge or a board that cannot answer is
+one line per checkout. A trunk that failed and then reads `passed` is put to the
+board as `passed` with no new commit, which is how a check started again by
+hand clears it.
 
 **The playbook file, read the same way.** For the same reason and on the same
 schedule — once per checkout that has an origin, whether or not anything of
@@ -12155,7 +12284,11 @@ and puts it to the board with the trunk's sha, the bytes it found — or none,
 where the trunk has none — this runner's name, and the forge link `gh browse
 --no-browser` gives for the path on that trunk, where it has one.
 
-**A fresh `failed` read branches before it is ever put to the board.** Where
+**A fresh `failed` read branches before it is ever put to the board.** A read of
+a sha the board already holds as `failed` is not fresh: it fetches no log,
+re-runs nothing and files nothing, so the five-minute read costs no CI minutes
+and `RerunCap` still means what it says. After Hatch's own re-run the row is
+stored `pending`, so the read that follows is fresh. Where
 the stored row's `ProjectKey` is one `runtime.Readout.Drives` says this runner
 drives, and that sha's `RerunCount` is under the cap — three, enough for a
 double transient blip (a flaky registry, a lost runner) to clear on its own,
@@ -13238,6 +13371,15 @@ runner that has none. `hatch work`'s own one-off heartbeat carries none of
 this, and an older CLI never sends it at all, so either leaves a
 previously-reported row's tags in place rather than blanking them.
 
+**The reply carries the restarts it has not heard.** `restarts` on the beat's reply
+(`RunnerInstructionDto`, all three returns of the legacy heartbeat and the session one) and
+on `GET /runners/{name}` is a list of `{ project, sequence }`, built by
+`Runners.RestartsAsync`: each project whose `TrainRestartSeq` is above zero, whose
+`TrainRestartHeard` does not name this runner, and where the runner holds a checkout
+(the walk's `checkout` test, the rule the election uses). A runner with no live row is
+told nothing, and nothing at all is `null`. It reads no table of its own and moves no
+last-seen time. See [Restarting a train](#the-merge-train).
+
 **The reply names the board's build.** A runner on a different build than
 its board is told so on the beat itself: the reply carries a `boardBuild`
 part - the board's revision and sequence, `compare`, `download` and `sha256`.
@@ -13721,7 +13863,11 @@ zeroes it, and one with no row since the claim leaves it. The `spentNothing`
 marker on the release event, and what `LetGo` counts, stay `dropped`-only. While the pause is ahead of now a
 heartbeat cannot clear, shorten or reword it (`TouchSession`), and a session row
 seeded at the same checkout inherits it. Nothing sweeps it; it ends when
-`agentDownUntil` passes. It is out of the peer set and the election like any
+`agentDownUntil` passes. The same pause, through the same method, is written by
+`TakeClaim` when one key at one checkout has claimed one ticket
+`Hatch:RunnerPauseClaims` times (default 20, `0` is off) in the last hour with the
+ticket not moving, counted by `RepeatClaimsCheck.Streak.Read`: that claim is refused
+and writes no event, so the count restarts at the newest board pause. It is out of the peer set and the election like any
 other agent-down session. The Runners page and `hatch runners` word it as the
 board's pause, on the session's line and the runner's row, in the viewer's zone
 and ranked as any agent-down row; an older `hatch` prints *agent not starting*
