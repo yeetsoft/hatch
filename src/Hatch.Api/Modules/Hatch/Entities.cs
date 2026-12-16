@@ -330,6 +330,36 @@ public class EfHatchProject
     public DateTimeOffset? TrainReadySince { get; set; }
 
     /// <summary>
+    /// How many times an owner or admin has restarted this project's merge
+    /// train. Moves up by one on every press, so a second press replaces the
+    /// first and a loop can say which one it heard. Zero before the first.
+    /// Written only by <see cref="TrainsController.Restart"/>.
+    /// </summary>
+    public int TrainRestartSeq { get; set; }
+
+    /// <summary>
+    /// Who pressed the restart <see cref="TrainRestartSeq"/> counts, as a name
+    /// rather than a foreign key. Null until the first press, exactly when
+    /// <see cref="TrainRestartAt"/> is.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? TrainRestartBy { get; set; }
+
+    /// <summary>
+    /// When the restart <see cref="TrainRestartSeq"/> counts was pressed. Null
+    /// until the first press.
+    /// </summary>
+    public DateTimeOffset? TrainRestartAt { get; set; }
+
+    /// <summary>
+    /// The loops that have said they heard the restart <see cref="TrainRestartSeq"/>
+    /// counts, as a json array of <c>{ runner, at }</c> in the order they said
+    /// so, a runner once. Emptied by each press. Empty, not null, the way
+    /// <see cref="TrainStalledDrivers"/> is.
+    /// </summary>
+    public string TrainRestartHeard { get; set; } = "[]";
+
+    /// <summary>
     /// Whether a passing check on this project's pull request counts as the
     /// approval that lets it merge. Off by default. The close arm of
     /// <see cref="Dispatch.HopKind"/> reads it.
@@ -4375,6 +4405,14 @@ public class EfHatchIssueEvent
     /// clock already clear.
     /// </summary>
     public const string DriverStalled = "driver_stalled";
+
+    /// <summary>
+    /// An owner or admin restarted this project's merge train while this issue
+    /// was its head: the watch was forgotten and the loops were told to forget
+    /// their refusals. The payload carries <c>{ project, sequence }</c>. Written
+    /// only where the train had a head to write it on.
+    /// </summary>
+    public const string TrainRestarted = "train_restarted";
 
     public const string Commented = "commented";
 
