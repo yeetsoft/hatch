@@ -249,16 +249,18 @@ jobs:
   # and hanging under the contention. Two runners of two processes each fixed
   # the crashes - every process then has room - but was still measured at 14
   # and 17 minutes: the content, not the CPU, was the limit, since several
-  # classes wait out a budget before failing. So this is four runners
-  # instead, a matrix of four, each running exactly one of the four
-  # `dotnet test` processes, on its own 4 vCPUs and its own memory. The
+  # classes wait out a budget before failing. Four runners were then measured
+  # at 9 to over 15 minutes a shard, two of them capped a few cases short of
+  # the end with nothing failed. So this is a matrix of eight runners, each
+  # running exactly one of the eight `dotnet test` processes, on its own 4 vCPUs
+  # and its own memory. The
   # runners do not meet: the Test step deals the sorted list of classes
   # round-robin into E2E_SHARDS groups, and each matrix job runs the one
   # group its own index names. Each process makes its own scratch databases
   # from its own template, named with its process id (MinimalDatabases), and
   # binds its own Kestrel port (port 0) - though with one process per runner
   # now, that is no longer what keeps them apart. The matrix keeps the job id
-  # `e2e`, so `needs: e2e` below still waits for all four, and the merge
+  # `e2e`, so `needs: e2e` below still waits for all eight, and the merge
   # train's own build read (Forge.Classify) asks every check run for the
   # commit, not one by name.
   e2e:
@@ -267,7 +269,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [0, 1, 2, 3]
+        group: [0, 1, 2, 3, 4, 5, 6, 7]
     container:
       image: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble # ethos:allow - the image registry's name, not a site host
       options: --ipc=host
@@ -278,10 +280,10 @@ jobs:
       # needs nothing from containers/hatch-db. A job in a container reaches its
       # service by the service's label, not by localhost.
       HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@postgres:5432/hatch_test
-      # How many `dotnet test` processes the four matrix jobs start between
+      # How many `dotnet test` processes the matrix jobs start between
       # them - one each - and so the modulus the Test step divides the class
       # list by.
-      E2E_SHARDS: 4
+      E2E_SHARDS: 8
     services:
       postgres:
         image: postgres:18
@@ -360,7 +362,7 @@ jobs:
       # is not run twice. The console logger at normal verbosity prints each
       # case as it finishes, passing ones too, so a shard that goes quiet and
       # hits the step's cap shows in its log which case it stopped after; the
-      # trx is only written when the run ends. This job's shard is its own matrix group, so the four
+      # trx is only written when the run ends. This job's shard is its own matrix group, so the
       # matrix jobs between them cover every shard and never run the same one.
       - name: Test
         timeout-minutes: 15
@@ -427,7 +429,7 @@ jobs:
       # The harness leaves its screenshot and trace under the repository, not
       # under --results-directory, so both places are named. Only on failure: a
       # green run leaves nothing worth keeping. The matrix group is in the name
-      # since all four run in the same workflow run, and upload-artifact refuses
+      # since all eight run in the same workflow run, and upload-artifact refuses
       # two uploads sharing a name there.
       - name: Upload evidence
         if: failure()
