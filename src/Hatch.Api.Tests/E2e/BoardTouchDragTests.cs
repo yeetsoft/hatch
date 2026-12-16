@@ -56,6 +56,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             await PostAsync<IssueMoveRequest, IssueDto>(http, $"/api/issues/{anchor.Key}/move", new(target.Id, null, null));
             await harness.GoToAsync(deadline, "/");
             await harness.WaitForFirstColumnAsync(deadline);
+            await SettleAsync(page);
 
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
             var anchorCard = page.Locator(".hatch-card", new() { HasText = "Anchor card" }).First;
@@ -70,7 +71,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             await Task.Delay(HoldMs);
 
             var preview = page.Locator(".hatch-card-preview");
-            await deadline.BoundAsync("waiting for the card to lift", () => preview.WaitForAsync(new() { State = WaitForSelectorState.Visible }));
+            await WaitForLiftAsync(page);
             var lifted = Centre((await BoundedAsync(page, "reading the lifted preview's box", () => preview.BoundingBoxAsync()))!);
             await harness.ScreenshotAsync(deadline, "1-lifted");
 
@@ -127,7 +128,7 @@ public class BoardTouchDragTests(ITestOutputHelper output)
 
             await TouchAsync(page, deadline, cdp, "touchStart", from, "edge touchStart");
             await Task.Delay(HoldMs);
-            await deadline.BoundAsync("waiting for the card to lift", () => page.Locator(".hatch-card-preview").WaitForAsync(new() { State = WaitForSelectorState.Visible }));
+            await WaitForLiftAsync(page);
 
             var edge = (X: from.X, Y: height - 12);
             for (var i = 1; i <= 6; i++)
@@ -207,10 +208,14 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             for (var i = 1; i <= fillers; i++)
                 await PostAsync<IssueCreateRequest, IssueDto>(http, "/api/issues", new(project.Id, "task", $"Filler card {i}", null, null, null, null));
 
-            await harness.OpenBoardAsync(deadline, baseUrl);
+            // The touches are written down in the page from before its first script, so a card that does not lift
+            // can say whether the touch reached it. The listeners are passive: they cannot change how the page takes a touch.
+            await harness.OpenAsync(deadline, baseUrl, "/", context => context.AddInitScriptAsync(TouchLogScript));
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             await harness.Page!.Locator(".hatch-card", new() { HasText = "Held card" }).First.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+
+            await SettleAsync(harness.Page!);
 
             var cdp = await harness.NewCdpSessionAsync(deadline);
             await body(harness, deadline, http, cdp, harness.Page!, project.Id);
@@ -224,6 +229,96 @@ public class BoardTouchDragTests(ITestOutputHelper output)
         finally
         {
             await harness.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Records every touch event the page receives in <c>window.__touchLog</c>, with when it arrived and whether it
+    /// landed on a card. Capture and passive, so it takes nothing from the board's own handling of the touch.
+    /// </summary>
+    private const string TouchLogScript = """
+        (() => {
+            const log = window.__touchLog = [];
+            for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'])
+                window.addEventListener(type, e => {
+                    const t = e.changedTouches && e.changedTouches[0];
+                    const el = e.target;
+                    log.push({
+                        type,
+                        at: Math.round(performance.now()),
+                        onCard: !!(el && el.closest && el.closest('.hatch-card')),
+                        x: t ? Math.round(t.clientX) : null,
+                        y: t ? Math.round(t.clientY) : null,
+                        target: el && el.tagName ? el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).slice(0, 3).join('.') : '') : String(el),
+                    });
+                }, { capture: true, passive: true });
+        })();
+        """;
+
+    /// <summary>
+    /// Readiness, not an assertion. The board's health row arrives from its own read, after the first card is already
+    /// drawn, and pushes every card down by its height: a touch aimed at a card in the meantime lands on the row
+    /// instead (seen on a busy machine). So the row is waited for, then fonts and two drawn frames, and only then does
+    /// the first touch go.
+    /// </summary>
+    private static Task SettleAsync(IPage page) =>
+        BoundedAsync(page, "letting the board settle", async () =>
+        {
+            await page.Locator(".hatch-health-row").First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = StepTimeoutMs });
+            return await page.EvaluateAsync<bool>(
+                "async () => { await document.fonts.ready; await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return true; }");
+        });
+
+    /// <summary>
+    /// Waits <see cref="StepTimeoutMs"/> for the lifted card's preview to show. When it does not, the failure says
+    /// what the page was sent: the touches it logged, the held card's box now, and the scroll position. A card that
+    /// never lifts is a finding; the touch is not sent again, which would hide it.
+    /// </summary>
+    private static async Task WaitForLiftAsync(IPage page)
+    {
+        const string phase = "waiting for the card to lift";
+        try
+        {
+            await page.Locator(".hatch-card-preview").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = StepTimeoutMs });
+        }
+        catch (Exception e)
+        {
+            string seen;
+            try
+            {
+                var state = await page.EvaluateAsync<JsonElement>(
+                    """
+                    () => {
+                        const card = [...document.querySelectorAll('.hatch-card')].find(c => c.textContent.includes('Held card'));
+                        const r = card?.getBoundingClientRect();
+                        const log = window.__touchLog ?? [];
+                        return {
+                            now: Math.round(performance.now()),
+                            touches: log.length,
+                            lastTouches: log.slice(-12),
+                            card: r ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null,
+                            atCardCentre: (() => {
+                                const e = r && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                                return e ? e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : '') : null;
+                            })(),
+                            scrollY: window.scrollY,
+                            lifting: document.documentElement.classList.contains('hatch-lifting'),
+                        };
+                    }
+                    """).WaitAsync(TimeSpan.FromSeconds(5));
+                var started = state.GetProperty("lastTouches").EnumerateArray().Any(t => t.GetProperty("type").GetString() == "touchstart");
+                seen = (state.GetProperty("touches").GetInt32() == 0
+                        ? "the page received no touch event at all (the touch did not reach it)"
+                        : started ? "the page received touchstart" : "the page received touch events but no touchstart in the last 12")
+                    + $"; page state: {state.GetRawText()}";
+            }
+            catch (Exception read)
+            {
+                seen = $"the page could not be read ({read.GetType().Name}), so whether the touch reached it is unknown";
+            }
+
+            var outcome = e is TimeoutException ? $"did not finish inside its {StepTimeoutMs / 1000} s bound" : $"failed ({e.GetType().Name}: {e.Message})";
+            throw new Xunit.Sdk.XunitException($"'{phase}' {outcome}: the page is at {page.Url}; {seen}.", e);
         }
     }
 
