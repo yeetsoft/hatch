@@ -19,7 +19,10 @@ public static class TrunkFixReasons
     /// <summary>The issue moved to a deferred column.</summary>
     public const string Deferred = "deferred";
 
-    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred];
+    /// <summary>A pre-approved issue already in flight was elected to carry the fix, and no bug was filed.</summary>
+    public const string Elected = "elected";
+
+    public static readonly IReadOnlyList<string> All = [Filed, Passed, ClosedBeforeSha, Deferred, Elected];
 }
 
 /// <summary>

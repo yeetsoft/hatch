@@ -114,8 +114,8 @@ export function WhoWorksItField({
 }
 
 /**
- * Filing an issue: a header band naming the project and the type, then a title, the two
- * levels (priority and pre-approval, on one row), somewhere to start writing, the parent it
+ * Filing an issue: a band under the title bar naming the project, then the type, a title, the
+ * two levels (priority and pre-approval, on one row), somewhere to start writing, the parent it
  * hangs under, the column it starts in, who works it, the one-PR setting for a story or a
  * bug, and last the two dates, folded until wanted.
  * No position - the server puts a new issue at the bottom of its column. The column is
@@ -291,31 +291,17 @@ export function NewIssueDialog({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
-  // Project and Type are the band across the top: the one thing to read before typing a word.
+  // Project is the band under the title bar: the one thing to read before typing a word.
   const band = project ? (
-    <>
-      <ProjectChooser
-        legend="Project"
-        projects={projects}
-        value={chosen}
-        onChange={(id) => {
-          setProjectId(id);
-          setOnePr('inherit');
-        }}
-      />
-
-      <Field label="Type" as="div">
-        <TypeControl
-          issueKey=""
-          type={type}
-          busy={saving}
-          onChange={(next) => {
-            setType(next);
-            setOnePr('inherit');
-          }}
-        />
-      </Field>
-    </>
+    <ProjectChooser
+      legend="Project"
+      projects={projects}
+      value={chosen}
+      onChange={(id) => {
+        setProjectId(id);
+        setOnePr('inherit');
+      }}
+    />
   ) : undefined;
 
   return (
@@ -337,6 +323,18 @@ export function NewIssueDialog({
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
             <>
+              <Field label="Type" as="div">
+                <TypeControl
+                  issueKey=""
+                  type={type}
+                  busy={saving}
+                  onChange={(next) => {
+                    setType(next);
+                    setOnePr('inherit');
+                  }}
+                />
+              </Field>
+
               <div className="hatch-newissue-title-row">
                 <Field label="Title">
                   <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!coarse} />

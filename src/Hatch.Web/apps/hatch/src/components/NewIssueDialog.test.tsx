@@ -677,7 +677,7 @@ describe('NewIssueDialog header band', () => {
     );
   };
 
-  /** The band's slice of the markup: from its wrapper to the dialog's own body. */
+  /** The band's slice of the markup: from its strip to the dialog's own body. */
   const bandOf = (html: string) => {
     const from = html.indexOf('hatch-modal__band"');
     return html.slice(from, html.indexOf('hatch-form', from));
@@ -737,7 +737,18 @@ describe('NewIssueDialog header band', () => {
     expect(band).toContain('hatch-project-chooser__tile');
     expect(band.match(/type="radio"/g)).toHaveLength(1);
     expect(band.match(/checked=""/g)).toHaveLength(1);
-    expect(band).toContain(label('Type'));
+    // Type is the first field of the body, not part of the band.
+    expect(band).not.toContain(label('Type'));
+  });
+
+  it('draws the plain title bar before the band, and Type between the band and Title', () => {
+    const html = render([COLOURED]);
+    const band = html.indexOf('hatch-modal__band"');
+
+    expect(html.indexOf('<h3')).toBeGreaterThan(-1);
+    expect(html.indexOf('<h3')).toBeLessThan(band);
+    expect(html.indexOf(label('Type'))).toBeGreaterThan(band);
+    expect(html.indexOf(label('Type'))).toBeLessThan(html.indexOf(label('Title')));
   });
 
   it('draws no band when there are no projects, and titles the dialog plainly', () => {
