@@ -24,7 +24,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class BoardController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time, DoneHorizon horizon,
-    ColumnNormals? normals = null) : ControllerBase
+    ColumnNormals? normals = null, Dispatch? dispatch = null) : ControllerBase
 {
     /// <summary>
     /// One row, shared by <see cref="GetBoard"/>'s two card queries - the board
@@ -208,7 +208,10 @@ public class BoardController(
         foreach (var i in issues.Concat(past))
             assignees[i.Id] = await IssueProjection.ToAssigneeAsync(actors, i.AssigneePersonId, i.AssigneeApiKeyId, ct);
 
-        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, priorities);
+        // The live fleet, once: parked work is judged against what the runners
+        // declare, never by running a scan. None where there is no dispatcher.
+        var fleet = dispatch is null ? [] : await dispatch.LiveFleetAsync(ct);
+        var wip = await Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, priorities);
 
         var contributions = await IssueContributions.ForIssuesAsync(
             db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
@@ -311,7 +314,10 @@ public class BoardController(
         var pastCards = past.Select(Card).ToList();
 
         return new BoardDto(
-            statusDtos, cards, wip?.ToDto(), horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
+            statusDtos, cards,
+            // The count is the house's; the list names only the cards this reader may see.
+            wip?.ToDto(issues.ToDictionary(i => i.Id, i => (IssueKey.Format(i.ProjectKey, i.Number), i.Title))),
+            horizon.Hours > 0 ? horizon.Hours : (int?)null, pastCards,
             Normals: table.Select(n => new ColumnNormalDto(n.StatusId, n.Seconds)).ToList(), At: now);
     }
 }

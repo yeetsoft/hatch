@@ -3216,6 +3216,58 @@ and an un-pause can momentarily read a section over its limit until something
 next leaves — the same *over* tint the band already draws for any other
 overfull slice.
 
+**Parked work** leaves the load too, the way a pause does, and for the same
+reason: nothing here can move it. An issue is *parked* when any of these is
+true of it, and its `why` is the first that applies, in this order:
+
+1. **"it is human work"** — its own or inherited (`PriorityTree.EffectiveHumanWork`).
+2. **"held for a person"** — `Dispatch.StalledFold` answers its `person` kind: a
+   person's hold, a stall on a board that never resumes one, or as many
+   let-gos in a row as the board's resume limit. A stall still waiting out its
+   resume time is not parked, since it resumes on its own.
+3. **"an open question holds it"** — by `Dispatch.QuestionParks`, the rule
+   `QuestionFold` holds a whole issue on: its own question or its nearest
+   strictest ancestor's, at `hold`; or a dangerous-flagged issue with any open
+   question. A question at `build` or `merge` lets the work move, so it does
+   not park.
+4. **"no live runner can take it"** — every live runner that refuses nothing is
+   omitted from it (an omission or the runner's own recusal, inherited
+   included: `EffectiveOmittedRunners`), lacks a tag it needs
+   (`Dispatch.RequiredTags` with its own column's, judged by `LacksTags`), or
+   lacks a dependency its project's repositories declare (`LacksNeeds`). The
+   fleet is the one the attention page's *waiting on a runner* judges against,
+   read from runner declarations alone - never by running a runner's scan,
+   which folds on a full slice and so would depend on the load it is part of.
+   With no live runner nothing is parked for this reason, and a runner that did
+   not declare its tags or its `has` is never counted as lacking them.
+5. **"every open child is parked"** — an issue with open children
+   (`FamilyGate.EpicOpenChildren` for an epic, `OpenWorkChildren` otherwise)
+   whose open children are all parked. A shelved task is an open child that is
+   not parked. An issue with no open child is judged on the four tests alone.
+
+An issue that holds a [live claim](#claim), or has one anywhere under it, is
+never parked: a runner is on it.
+
+A parked issue leaves its slice's load and its epic's own count under
+[Stories at once](#stories-at-once). The line-of-the-tree rule below runs
+after it, so a parked parent's counted child becomes its line's root. The move
+gate keeps its rule and is judged against the load less parked work, whether
+or not the issue moving is parked itself. An issue that stops being parked can
+read its slice over the limit; nothing is moved back.
+
+The board read, `WipGate` and `Dispatch.WipFold` all take the same load, each
+from `Wip.LoadAsync` with the live fleet its caller reads once for the request
+(`Dispatch.LiveFleetAsync`; a scan reads it once with its `ScanLoad`).
+
+**What the load says of parked work.** Each slice carries two fields, `parked`
+and `parkedIssues`. `parked` counts the parked issues the load would have
+charged a slot to, one per line of the tree, across every project - so
+`load + parked` is the old load, except where a parked issue's own counted
+descendant keeps the line. `parkedIssues` lists `{ key, title, why }` for those
+same issues the reader may see, in the queue's order (tier, rank, id). A reader
+who cannot see a project still gets the full count, and no key or title from
+it, so the list may be shorter than the count.
+
 A line of the tree costs the section one slot, not one per counted issue on
 it: where an ancestor and a descendant are both counted, the nearer one's
 presence is what lets the other cross into a section that already holds it,
