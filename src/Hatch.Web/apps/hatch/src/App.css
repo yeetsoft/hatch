@@ -15177,6 +15177,150 @@ button.hatch-option.chosen {
   color: var(--muted);
 }
 
+.hatch-trains-driver-press {
+  flex: none;
+  align-self: flex-start;
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+/* Who may drive: the panel under the driver box. A row for each runner, a column for each test the read names. */
+.hatch-trains-panel {
+  margin: var(--sp-1) 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.hatch-trains-panel-sec {
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.hatch-trains-panel-sec + .hatch-trains-panel-sec {
+  border-top: 1px solid var(--line);
+}
+
+.hatch-trains-panel-head {
+  margin: 0 0 var(--sp-2);
+  color: var(--muted);
+  font-size: var(--t-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hatch-trains-panel-rule {
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-elect {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.hatch-trains-elect th,
+.hatch-trains-elect td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.hatch-trains-elect thead th {
+  padding: 4px 6px;
+  color: var(--muted);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-align: center;
+  text-transform: uppercase;
+  vertical-align: bottom;
+}
+
+.hatch-trains-elect thead th:first-child,
+.hatch-trains-elect thead th:last-child,
+.hatch-trains-elect-runner,
+.hatch-trains-elect-so {
+  text-align: left;
+}
+
+.hatch-trains-elect-runner {
+  font-weight: inherit;
+}
+
+.hatch-trains-elect-cell {
+  text-align: center;
+}
+
+.hatch-trains-elect tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.hatch-trains-elect-drives > * {
+  background: color-mix(in srgb, var(--hue, var(--primary)) 7%, transparent);
+}
+
+.hatch-trains-elect-name {
+  font-weight: 700;
+}
+
+.hatch-trains-elect-sub {
+  color: var(--muted);
+  font-size: var(--t-label);
+  font-weight: 400;
+}
+
+.hatch-trains-check {
+  font-weight: 800;
+}
+
+.hatch-trains-check--success {
+  color: var(--success-ink);
+}
+
+.hatch-trains-check--danger {
+  color: var(--danger);
+}
+
+.hatch-trains-check--muted {
+  color: var(--line-strong);
+}
+
+.hatch-trains-watch {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.hatch-trains-watch > :first-child {
+  grid-column: 1 / -1;
+}
+
+.hatch-trains-meter {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.hatch-trains-meter > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 5px;
+  background: var(--warn);
+}
+
+.hatch-trains-meter-words {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
 .hatch-trains-counts {
   margin: 0;
   color: var(--muted);
@@ -15676,6 +15820,42 @@ button.hatch-option.chosen {
   .hatch-trains-driver-facts {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  /* The panel's table folds to each runner and its result: the ticks go, and the words say the rest. */
+  .hatch-trains-elect thead {
+    display: none;
+  }
+
+  .hatch-trains-elect,
+  .hatch-trains-elect tbody,
+  .hatch-trains-elect tr,
+  .hatch-trains-elect th,
+  .hatch-trains-elect td {
+    display: block;
+  }
+
+  .hatch-trains-elect tr {
+    padding: var(--sp-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hatch-trains-elect tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .hatch-trains-elect th,
+  .hatch-trains-elect td {
+    padding: 0;
+    border: 0;
+  }
+
+  .hatch-trains-elect td.hatch-trains-elect-cell {
+    display: none;
+  }
+
+  .hatch-trains-watch {
+    grid-template-columns: 1fr;
   }
 
   .hatch-trains-row {

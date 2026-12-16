@@ -13,4 +13,24 @@ describe('GET /api/trains', () => {
     expect(body.trains[0].reviewCount).toBe(0);
     expect(body.bounds.shareSeconds).toBe(5);
   });
+
+  it('names the tests, and answers each runner once on each', async () => {
+    const state = blankState();
+    const { body } = await readFrom<TrainsRead>(state, '/api/trains');
+    const { election } = body.trains[0];
+
+    expect(body.tests.map((test) => test.name)).toEqual([
+      'Heard from',
+      'A loop',
+      'Agent up',
+      'Forge works',
+      'Has a checkout',
+      'May merge',
+      'Not passed over',
+    ]);
+    expect(election.runners.map((runner) => runner.name)).toEqual(state.runners.map((runner) => runner.name));
+    for (const runner of election.runners) expect(runner.checks).toHaveLength(body.tests.length);
+    expect(election.watch.watching).toBe(false);
+    expect(election.press.may).toBe(true);
+  });
 });
