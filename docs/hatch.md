@@ -451,7 +451,8 @@ issue closes it outright), with `NoCodeClosesBy` and `NoCodeClosesAt` beside
 it - who changed it last and when, a name and an instant, null until the
 first change, and
 `RunnersWorkContributions` (`bool`, default `false` - whether a runner works
-a contribution's branch when it conflicts or its build fails), with
+a contribution's branch when it conflicts or its build fails, for as long as the
+ticket records the contribution's own pull request), with
 `RunnersWorkContributionsBy` and `RunnersWorkContributionsAt` beside it - who
 changed it last and when, a name and an instant, null until the first change,
 and
@@ -2717,7 +2718,10 @@ with a record naming the origin and no pull request, the pull request's own
 ticket under the nearest — which is what makes [an epic-level
 approval](#the-approval-column) possible. `RunnersWorkContributions` on the
 project decides whether a runner works a contribution's branch when it
-conflicts or its build fails; by default it does not. `FilesContributions` on
+conflicts or its build fails; by default it does not. That holds only while the
+ticket records the contribution's own pull request (or none): once it records a
+replacement, a runner's own, the row is worked like any other.
+`FilesContributions` on
 the project decides whether the filer creates one at all for an outside pull
 request on that project's repositories, and `hatch queue` says so in one line
 rather than listing what it passed over; off by default.
