@@ -39,7 +39,7 @@ public class SearchTypedSpacesTests(ITestOutputHelper output)
           box: document.querySelector('input[aria-label="Search issues"]').value,
           search: location.search,
           q: new URLSearchParams(location.search).get('q'),
-          titles: [...document.querySelectorAll('tbody tr td:nth-child(3)')].map((e) => e.textContent).sort(),
+          titles: [...document.querySelectorAll('tbody tr td:nth-child(4)')].map((e) => e.textContent).sort(),
           searching: [...document.querySelectorAll('.hatch-page p')].some((p) => p.textContent === 'Searching…'),
           reset: document.querySelector('.hatch-search-filters button.hatch-filter-clear') !== null,
         })

@@ -42,7 +42,7 @@ public class SearchScopeTests(ITestOutputHelper output)
           return {
             options: select ? [...select.options].map((o) => o.value) : null,
             empty: select ? select.options[0].textContent : null,
-            hits: [...document.querySelectorAll('tbody tr td:nth-child(3)')].map((e) => e.textContent).sort(),
+            hits: [...document.querySelectorAll('tbody tr td:nth-child(4)')].map((e) => e.textContent).sort(),
             search: location.search,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,
