@@ -355,6 +355,7 @@ public sealed class Dispatch(
         var drivers = bundle.Drivers;
         var letGoCounts = bundle.LetGoCounts;
         var sendBackStreaks = bundle.SendBackStreaks;
+        var outages = bundle.Outages;
 
         // The whole walk, once per tier, each tier right to left: first every
         // emergency candidate in a project that is not paused; then, for an
@@ -444,7 +445,7 @@ public sealed class Dispatch(
 
                     var merged = verdicts.TryGetValue(issue.Id, out var found) ? found : [];
                     var built = builds.TryGetValue(issue.Id, out var foundBuilds) ? foundBuilds : [];
-                    var checkColumn = CheckColumn(issue, status, statuses, merged, built);   // null off the review column
+                    var checkColumn = CheckColumn(issue, status, statuses, merged, built, outages);   // null off the review column
                     var checkRow = checkColumn is null
                         ? null
                         : Match(candidatePlaybooks, status.Id, checkColumn.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
@@ -527,7 +528,7 @@ public sealed class Dispatch(
                         drivers.TryGetValue(issue.ProjectId, out var driver) ? driver : null,
                         landing, projectRepoSourced, tags: tags, projects: projects, asking: asking, models: models,
                         has: has, requirement: requirement, refusal: refusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-                        signing: signing, forge: forge, shaping: shapingColumn);
+                        signing: signing, forge: forge, shaping: shapingColumn, trunks: outages);
                     if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
                                   || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
@@ -535,7 +536,7 @@ public sealed class Dispatch(
                                   || forge.Fails))
                         modelFolded = true;
                     if (requirement is not null && rowTo is not null
-                        && CodeGated(issue, status, rowTo, hop, implementation, merged, built)
+                        && CodeGated(issue, status, rowTo, hop, implementation, merged, built, outages)
                         && DependencyFold(issue, has, requirement) is not null)
                         hasFolded = true;
 
@@ -603,7 +604,7 @@ public sealed class Dispatch(
 
                     rows.Add(new ScanRow(
                         issue, status, rowTo, sentence, kind,
-                        KindOf(issue, status, rowTo, merged, built, claimed.Now, landing, IsPass(issue, status, rowTo, implementation), answering is not null, changing is not null),
+                        KindOf(issue, status, rowTo, merged, built, claimed.Now, landing, IsPass(issue, status, rowTo, implementation), answering is not null, changing is not null, outages),
                         hop && sentence is null,
                         sentence is null ? hopKind : null,
                         sentence is null ? hopUnder : null,
@@ -766,6 +767,7 @@ public sealed class Dispatch(
             .Select(i => i.Id).ToList();
         var verdicts = checkedIds.Count > 0 ? await MergeChecksAsync(checkedIds, ct) : [];
         var builds = checkedIds.Count > 0 ? await BuildChecksAsync(checkedIds, ct) : [];
+        var outages = await OutagesAsync(builds.Values, ct);
         var landed = review is not null && byColumn.TryGetValue(review.Id, out var inReviewRows)
             ? await LandedAsync(inReviewRows, now, ct)
             : [];
@@ -840,8 +842,31 @@ public sealed class Dispatch(
 
         return new FoldBundle(
             candidates, byColumn, epics, review, merges, verdicts, builds, landed, assignees,
-            implementation, answerings, changings, effective, trainSlots, drivers, letGoCounts, sendBackStreaks);
+            implementation, answerings, changings, effective, trainSlots, drivers, letGoCounts, sendBackStreaks, outages);
     }
+
+    /// <summary>
+    /// The outage on each trunk a failed build in <paramref name="builds"/> was
+    /// taken against, for <see cref="ReviewWork"/>
+    /// to say a failure is the trunk's. Read only where some build failed, so a
+    /// board with none pays no statement for it.
+    /// </summary>
+    internal async Task<IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>> OutagesAsync(
+        IEnumerable<IReadOnlyList<EfHatchBuildCheck>> builds, CancellationToken ct)
+    {
+        var canonicals = builds
+            .SelectMany(list => list)
+            .Where(b => b.Verdict == BuildVerdicts.Failed)
+            .Select(b => b.Canonical)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        return canonicals.Count == 0 ? NoOutages : await TrunkOutages.ForAsync(db, canonicals, ct);
+    }
+
+    /// <summary>No trunk has an outage: what a judge is handed where nothing was read.</summary>
+    internal static readonly IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage> NoOutages =
+        new Dictionary<(string Canonical, string Trunk), TrunkOutage>();
 
     /// <summary>
     /// A repo-sourced project's own resolution - the primary repository, its
@@ -2003,9 +2028,9 @@ public sealed class Dispatch(
     /// </summary>
     private static bool CodeGated(
         EfHatchIssue issue, EfHatchStatus from, EfHatchStatus to, bool hop, EfHatchStatus? implementation,
-        IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds) =>
+        IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds, IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
         !hop && (from.Id == implementation?.Id
-                 || (to.Id == from.Id && ReviewWork.Judge(issue, verdicts, builds).Fold is null));
+                 || (to.Id == from.Id && ReviewWork.Judge(issue, verdicts, builds, trunks: trunks).Fold is null));
 
     /// <summary>
     /// Why this caller's runner is not the one for the issue: the union of the
@@ -2700,7 +2725,8 @@ public sealed class Dispatch(
     public static string KindOf(
         EfHatchIssue issue, EfHatchStatus from, EfHatchStatus? to,
         IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds, DateTimeOffset now,
-        MergeWork.Judgement? landing = null, bool pass = false, bool answering = false, bool changing = false) =>
+        MergeWork.Judgement? landing = null, bool pass = false, bool answering = false, bool changing = false,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
         pass && changing
             ? WorkKinds.Change
             : pass && answering
@@ -2711,7 +2737,7 @@ public sealed class Dispatch(
                 merges, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
                 pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Kind
             : to is not null && to.Id == from.Id && !pass
-                ? landing?.Kind ?? ReviewWork.Judge(issue, merges, builds).Kind
+                ? landing?.Kind ?? ReviewWork.Judge(issue, merges, builds, trunks: trunks).Kind
                 : WorkKinds.Advance;
 
     /// <summary>
@@ -2726,10 +2752,13 @@ public sealed class Dispatch(
     /// </summary>
     public static EfHatchStatus? CheckColumn(
         EfHatchIssue issue, EfHatchStatus from, List<EfHatchStatus> statuses,
-        IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds) =>
+        IReadOnlyList<EfHatchMergeCheck> merges, IReadOnlyList<EfHatchBuildCheck> builds,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
         !string.IsNullOrWhiteSpace(issue.PullRequestUrl)
         && Columns.Approves(statuses, from, issue.Project!.CheckApprovesMerge) is { } approved
-        && ReviewWork.Judge(issue, merges, builds).Fold is not null
+        // A row waiting on the trunk's fix is not one a passing check carries on:
+        // its branch is not green, it is waiting on someone else's.
+        && ReviewWork.Judge(issue, merges, builds, trunks: trunks) is { Fold: not null, WaitsOn: null }
             ? approved
             : null;
 
@@ -3027,11 +3056,12 @@ public sealed class Dispatch(
         bool answering = false,
         SigningDeclaration? signing = null,
         ForgeDeclaration? forge = null,
-        EfHatchStatus? shaping = null) =>
+        EfHatchStatus? shaping = null,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null) =>
         BlockedWithKind(
             issue, from, to, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed,
             implementation, assignee, repos, verdicts, builds, hopKind, statuses, wip, epics, train, driver, landing,
-            repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge, shaping).Sentence;
+            repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge, shaping, trunks).Sentence;
 
     /// <summary>
     /// The hold for a child whose parent is in progress in another project but may not pull
@@ -3115,7 +3145,8 @@ public sealed class Dispatch(
         bool answering = false,
         SigningDeclaration? signing = null,
         ForgeDeclaration? forge = null,
-        EfHatchStatus? shaping = null)
+        EfHatchStatus? shaping = null,
+        IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null)
     {
         var hop = hopKind is not null;
 
@@ -3321,7 +3352,8 @@ public sealed class Dispatch(
                     IssueKey.Format(issue.Project!.Key, issue.Number),
                     !string.IsNullOrWhiteSpace(issue.PullRequestUrl) || WaitingPullRequest.Has(issue),
                     family.Children(issue.Id).Count > 0,
-                    Columns.Advance(statuses, from) is { MergesPullRequest: true }))
+                    Columns.Advance(statuses, from) is { MergesPullRequest: true }),
+                trunks)
             : (ReviewWork.Judgement?)null;
         var contributionHeld = judged is { } reviewJudged
             && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, issue.Contribution?.PullRequestUrl, reviewJudged);
@@ -3336,7 +3368,7 @@ public sealed class Dispatch(
 
         // After the tag fold, so a runner that is wrong on both hears about the
         // tags; before the dependencies, which it cannot be asked to wait on.
-        if (CodeGated(issue, from, to, hop, implementation, verdicts, builds)
+        if (CodeGated(issue, from, to, hop, implementation, verdicts, builds, trunks)
             && DangerFold(issue, tags ?? TagDeclaration.Unjudged, gate) is { } dangerBlock)
             return new Blocking(dangerBlock, BlockedKinds.Other);
 
@@ -3372,7 +3404,7 @@ public sealed class Dispatch(
         // After the model and refusal folds, before the dependencies: a runner that cannot
         // build the ticket's code is not asked to wait on what blocks it. The
         // move into implementation runs no code, so CodeGated leaves it out.
-        if (CodeGated(issue, from, to, hop, implementation, verdicts, builds)
+        if (CodeGated(issue, from, to, hop, implementation, verdicts, builds, trunks)
             && DependencyFold(issue, has ?? HasDeclaration.Unjudged, requirement ?? new DependencyRequirement(null, [])) is { } hasBlock)
             return new Blocking(hasBlock, BlockedKinds.Other);
 
@@ -3446,6 +3478,12 @@ public sealed class Dispatch(
         // actually makes. The missing-playbook sentence below says that for
         // every other move; this says it for the one this project's setting
         // adds, before the move is ever asked about generically.
+        //
+        // A branch that fails only as the trunk does waits on the issue fixing the
+        // trunk, as a dependency does: it is not idle, and no check carries it.
+        if (judged is { Fold: { } trunkBlock, WaitsOn: { Count: > 0 } trunkFixes })
+            return Blocking.Waiting(trunkBlock, BlockedKinds.Dependency, trunkFixes);
+
         if (judged is { Fold: { } reviewBlock })
         {
             // A review row that only a person can move on - finished with no
@@ -3455,7 +3493,7 @@ public sealed class Dispatch(
             var waitsOnDriver = WaitingPullRequest.Has(issue) && string.IsNullOrWhiteSpace(issue.PullRequestUrl);
             var waitsOnPerson = !waitsOnDriver && judged is { DeadEnd: false }
                 && (judged is { WaitsOnApprover: true } || NoCode.Declared(issue.NoCode));
-            return CheckColumn(issue, from, statuses, verdicts, builds) is { } merge
+            return CheckColumn(issue, from, statuses, verdicts, builds, trunks) is { } merge
                 ? new Blocking(
                     $"a passing check would carry it into \"{merge.Name}\", but no check playbook covers \"{from.Name}\" to \"{merge.Name}\" for {An(issue.Type)} - " +
                     (repoSourced is { Trunk: { } checkTrunk }
@@ -4945,7 +4983,8 @@ internal sealed record FoldBundle(
     IReadOnlyDictionary<long, Dispatch.TrainSlot> TrainSlots,
     IReadOnlyDictionary<int, (string Name, DateTimeOffset LastSeenAt)> Drivers,
     Dictionary<long, int>? LetGoCounts,
-    Dictionary<long, int>? SendBackStreaks);
+    Dictionary<long, int>? SendBackStreaks,
+    IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage> Outages);
 
 /// <summary>
 /// The parent/key/priority of every issue, read once, and the question
