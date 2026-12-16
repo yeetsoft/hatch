@@ -9846,6 +9846,34 @@ input.hatch-inline-title-input {
   cursor: pointer;
 }
 
+/* A figure, the window before it and the change, one short line each. A line
+   is never broken to fit the column: the table scrolls sideways instead. The
+   issues behind an error count are the one list that may wrap. */
+.hatch-rework-cell {
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.hatch-rework-cell .hatch-rework-top {
+  white-space: normal;
+  min-width: 7rem;
+}
+
+/* The rework report's change line: the colour is only ever the second signal,
+   after the glyph and sign the words already carry. Only the rework figures
+   take worse and better; a volume reads as same. */
+.hatch-rework-change--worse {
+  color: var(--danger);
+}
+
+.hatch-rework-change--better {
+  color: var(--success-ink);
+}
+
+.hatch-rework-change--same {
+  color: var(--muted);
+}
+
 /* The consumption report's Type cell. The glyph is drawn for the corner of a
    card, so in a cell it is put back in the flow. */
 .hatch-consumption-type .hatch-type-glyph {
