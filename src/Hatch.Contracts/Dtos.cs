@@ -7065,10 +7065,69 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="Sentence">The board's own sentence, equal to what the work queue says for the same row.</param>
 /// <param name="Next">Who moves it next: one or two.</param>
 /// <param name="Landed">The commit a ticket in review landed at, for a project that lands on its trunk; null for every other row.</param>
+/// <param name="Why">Where the row stands in its list and what put it there; null for a ticket that rides a story.</param>
+/// <param name="Steps">What happens to the row from now until it merges, in order; null for a ticket that rides a story.</param>
+/// <param name="Questions">The board's questions about the row, in the order it asks them, each answered, decided or not reached; null for a ticket that rides a story.</param>
+/// <param name="Events">The row's five newest events, newest first; null for a ticket that rides a story.</param>
 public record TrainRowDto(
     int? Place, string Key, string Title, string Type, string Priority, string? PriorityFrom,
     IReadOnlyList<string> Tags, string? PullRequestUrl, string State, string Sentence, IReadOnlyList<TrainMoverDto> Next,
-    string? Landed = null);
+    string? Landed = null, TrainWhyDto? Why = null, IReadOnlyList<TrainStepDto>? Steps = null,
+    IReadOnlyList<TrainQuestionDto>? Questions = null, IReadOnlyList<TrainEventDto>? Events = null);
+
+/// <summary>Where a row stands in its own list, and why.</summary>
+/// <param name="Position">Its 1-based position in the list it is in: the approved list, or the review list.</param>
+/// <param name="Priority">The name of its effective priority.</param>
+/// <param name="PriorityFrom">The ticket that priority comes from, or null where it is the ticket's own.</param>
+/// <param name="FixesTrunk">Whether a failing trunk names it as the fix.</param>
+/// <param name="Sentence">What put it behind the row ahead of it, or that nothing is ahead of it.</param>
+public record TrainWhyDto(int Position, string Priority, string? PriorityFrom, bool FixesTrunk, string Sentence);
+
+/// <summary>One thing that happens to a row on its way to merging.</summary>
+/// <param name="Actor">Who does it.</param>
+/// <param name="Words">What they do, as a sentence fragment.</param>
+public record TrainStepDto(TrainMoverDto Actor, string Words);
+
+/// <summary>One question the board asks of a row, and what it found.</summary>
+/// <param name="Id">The question's id, from <c>MergeQuestions</c>, <c>ReviewQuestions</c> or <c>LandingQuestions</c>, or one the train adds.</param>
+/// <param name="Ask">The question, as a sentence.</param>
+/// <param name="Status">One of <see cref="TrainQuestionStatuses"/>.</param>
+/// <param name="Answer">What the board found, or why it never asked.</param>
+/// <param name="Facts">The check the answer rests on, or null where it rests on none.</param>
+public record TrainQuestionDto(string Id, string Ask, string Status, string Answer, TrainFactsDto? Facts);
+
+/// <summary>The stored check a question's answer rests on.</summary>
+/// <param name="Commit">The commit the check read.</param>
+/// <param name="Branch">The branch it read.</param>
+/// <param name="Runner">The runner that read it.</param>
+/// <param name="At">When it was read.</param>
+/// <param name="Trunk">The trunk it was read against, for a merge check.</param>
+/// <param name="TrunkCommit">The trunk's commit when it was read.</param>
+/// <param name="TrunkMoved">Whether the trunk has moved since; null where the board has not read the trunk, or the check names none.</param>
+public record TrainFactsDto(
+    string? Commit, string? Branch, string? Runner, DateTimeOffset? At, string? Trunk, string? TrunkCommit, bool? TrunkMoved);
+
+/// <summary>One thing that happened to a row's ticket.</summary>
+/// <param name="Kind">The event's kind.</param>
+/// <param name="Actor">Who did it.</param>
+/// <param name="At">When.</param>
+/// <param name="Sentence">What happened, as the server words it.</param>
+public record TrainEventDto(string Kind, string Actor, DateTimeOffset At, string Sentence);
+
+/// <summary>What became of a question the board asks of a row. The values are the wire spellings.</summary>
+public static class TrainQuestionStatuses
+{
+    /// <summary>The board asked it and the row passed.</summary>
+    public const string Answered = "answered";
+
+    /// <summary>The board asked it and the row stopped there.</summary>
+    public const string Decided = "decided";
+
+    /// <summary>An earlier question decided the row first.</summary>
+    public const string NotReached = "not-reached";
+
+    public static readonly IReadOnlyList<string> All = [Answered, Decided, NotReached];
+}
 
 /// <summary>One who moves a ticket next.</summary>
 /// <param name="Kind">One of <see cref="TrainMovers"/>.</param>
