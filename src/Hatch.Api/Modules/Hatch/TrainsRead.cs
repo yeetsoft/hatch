@@ -53,13 +53,14 @@ internal static class TrainsRead
     /// <param name="driver">The elected driver's name, or null where there is none.</param>
     /// <param name="standing">Whether the project's lamp is standing, so its head waits on nobody.</param>
     /// <param name="fixKey">The ticket a failing trunk names as its fix.</param>
+    /// <param name="driverInterval">The seconds the driver's loop waits between looks, or null where it never said.</param>
     internal static IReadOnlyList<TrainMoverDto> MoversOf(
-        string kind, string reason, Dispatch.TrainSlot slot, string? driver, bool standing, string? fixKey)
+        string kind, string reason, Dispatch.TrainSlot slot, string? driver, bool standing, string? fixKey, int? driverInterval)
     {
         switch (kind)
         {
             case WorkKinds.Pushback:
-                return [driver is null ? Nobody : Driver(driver)];
+                return [driver is null ? Nobody : Driver(driver, driverInterval)];
             case WorkKinds.Hold when reason is MergeReasons.TrunkBuild or MergeReasons.TrunkFailing:
                 return fixKey is null ? [Forge] : [Ticket(fixKey), Forge];
             case WorkKinds.Hold:
@@ -78,9 +79,9 @@ internal static class TrainsRead
 
         return kind switch
         {
-            WorkKinds.Merge => [Driver(driver)],
-            WorkKinds.Update => [Driver(driver), Forge],
-            _ => waits is null ? [Driver(driver)] : [waits],
+            WorkKinds.Merge => [Driver(driver, driverInterval)],
+            WorkKinds.Update => [Driver(driver, driverInterval), Forge],
+            _ => waits is null ? [Driver(driver, driverInterval)] : [waits],
         };
     }
 
@@ -122,7 +123,9 @@ internal static class TrainsRead
     /// <summary>Who moves a ticket in review next, for the state <see cref="ReviewStateOf"/> gave it.</summary>
     /// <param name="driver">The elected driver's name, or null where there is none.</param>
     /// <param name="fixKey">The ticket a failing trunk names as its fix.</param>
-    internal static IReadOnlyList<TrainMoverDto> ReviewMoversOf(ReviewFacts facts, string state, string? driver, string? fixKey)
+    /// <param name="driverInterval">The seconds the driver's loop waits between looks, or null where it never said.</param>
+    internal static IReadOnlyList<TrainMoverDto> ReviewMoversOf(
+        ReviewFacts facts, string state, string? driver, string? fixKey, int? driverInterval)
     {
         var judge = facts.Judge;
         switch (state)
@@ -130,14 +133,14 @@ internal static class TrainsRead
             case TrainStates.Rides:
                 return RideMovers(facts.RidesStory!);
             case TrainStates.PullRequestWaiting:
-                return [driver is null ? Nobody : Driver(driver)];
+                return [driver is null ? Nobody : Driver(driver, driverInterval)];
             case TrainStates.Boarding:
                 return [new TrainMoverDto(TrainMovers.Runner, "the next runner's pass")];
             case TrainStates.HeldTrunk:
                 return (fixKey ?? facts.WaitsOnKeys?.FirstOrDefault()) is { } fix ? [Ticket(fix), Forge] : [Forge];
             case TrainStates.BeingFixed:
                 return judge.BringCurrent
-                    ? [driver is null ? Nobody : Driver(driver)]
+                    ? [driver is null ? Nobody : Driver(driver, driverInterval)]
                     : [new TrainMoverDto(TrainMovers.Runner, "a runner")];
             case TrainStates.WaitingOnChecks:
                 return [judge.Reason == ReviewReasons.BuildRunning ? Forge : new TrainMoverDto(TrainMovers.Runner, "a runner")];
@@ -160,10 +163,11 @@ internal static class TrainsRead
     };
 
     /// <summary>Who moves a ticket that landed on its trunk next, for the state <see cref="LandingStateOf"/> gave it.</summary>
-    internal static IReadOnlyList<TrainMoverDto> LandingMoversOf(string state, string? driver, string? fixKey) => state switch
+    internal static IReadOnlyList<TrainMoverDto> LandingMoversOf(
+        string state, string? driver, string? fixKey, int? driverInterval) => state switch
     {
         TrainStates.HeldTrunk => fixKey is null ? [Forge] : [Ticket(fixKey), Forge],
-        TrainStates.Boarding => [driver is null ? Nobody : Driver(driver)],
+        TrainStates.Boarding => [driver is null ? Nobody : Driver(driver, driverInterval)],
         _ => [Forge],
     };
 
@@ -212,7 +216,9 @@ internal static class TrainsRead
         _ => null,
     };
 
-    private static TrainMoverDto Driver(string name) => new(TrainMovers.Driver, name);
+    private static TrainMoverDto Driver(string name, int? every) => new(
+        TrainMovers.Driver,
+        every is { } seconds ? $"{name} looks again every {seconds} seconds" : $"the next time {name} looks");
     private static TrainMoverDto Ticket(string key) => new(TrainMovers.Ticket, key);
     private static TrainMoverDto Forge => new(TrainMovers.Forge, "the forge");
     private static TrainMoverDto Nobody => new(TrainMovers.Nobody, "nobody");
@@ -239,7 +245,8 @@ internal static class TrainsRead
     }
 
     /// <summary>One sentence for the lamp: what happens next, and what it waits on.</summary>
-    internal static string NextOf(Dispatch.ProjectTrain train, string lamp, string? driver, string? nextInLine)
+    internal static string NextOf(
+        Dispatch.ProjectTrain train, string lamp, string? driver, string? nextInLine, int? mergeIntervalSeconds)
     {
         var project = train.Project.Key;
         if (train.Project.Landing == Landings.Trunk) return $"{project} lands on its trunk, so it has no merge train to wait in.";
@@ -251,9 +258,12 @@ internal static class TrainsRead
         switch (lamp)
         {
             case TrainLamps.Moving:
+            {
+                var within = mergeIntervalSeconds is { } seconds ? $", within {seconds} seconds." : ".";
                 return head!.Judgement.Kind == WorkKinds.Merge
-                    ? $"{driver} merges {headKey}, the head of {project}'s train."
-                    : $"{driver} brings {headKey}, the head of {project}'s train, current with its trunk.";
+                    ? $"{driver} merges {headKey}, the head of {project}'s train{within}"
+                    : $"{driver} brings {headKey}, the head of {project}'s train, current with its trunk{within}";
+            }
 
             case TrainLamps.Standing when head is not null && driver is null:
                 return $"No live runner can drive {project}, so {headKey} stands ready and waits for one.";
@@ -312,10 +322,18 @@ internal static class TrainsRead
         var review = await ReadReviewAsync(dispatch, walk, now, ct);
         flips.AddRange(review.Flips);
 
+        // One read of every row's newest events, for approved and review rows of every project together.
+        var eventIds = walk.Trains.Where(t => t.Project.Landing != Landings.Trunk).SelectMany(t => t.Rows).Select(r => r.Issue.Id)
+            .Concat(review.ByProject.Values.SelectMany(l => l).Select(c => c.Row.Issue.Id))
+            .Distinct().ToList();
+        var events = await TrainsWhy.EventsAsync(db, eventIds, ct);
+
         var drivers = walk.Trains.ToDictionary(
             t => t.Project.Id,
             t => roster.TryGetValue(t.Project.Id, out var r) ? r : []);
         var words = await LastWordsAsync(db, walk.Trains, drivers, ct);
+        var intervals = await runners.MergeIntervalsOfAsync(
+            db, keys, [.. drivers.Values.Where(v => v.Count > 0).Select(v => v[0].Name).Distinct()], ct);
 
         var entries = new List<(string Lamp, TrainDto Train)>();
 
@@ -324,6 +342,7 @@ internal static class TrainsRead
             var project = train.Project;
             var live = drivers[project.Id];
             (string Name, DateTimeOffset LastSeenAt)? driver = live.Count > 0 ? live[0] : null;
+            int? every = driver is { } elected && intervals.TryGetValue(elected.Name, out var seconds) ? seconds : null;
             var landing = project.Landing == Landings.Trunk;
 
             // A project that lands on its trunk has no train: its trunk and driver, and nothing to merge.
@@ -332,8 +351,15 @@ internal static class TrainsRead
             var trunks = TrunksOf(project, trunkRows, walk.Outages, arrivals.GetValueOrDefault(project.Id));
             var fixKey = trunks.Select(t => t.FixKey).FirstOrDefault(k => k is not null);
 
-            var reviewRows = (review.ByProject.GetValueOrDefault(project.Id) ?? [])
-                .Select(c => ReviewRowOf(c, driver?.Name, fixKey)).ToList();
+            var headRow = shown.Rows.FirstOrDefault(r => r.Slot.IsHead);
+            var headKey = headRow is null ? null : IssueKey.Format(project.Key, headRow.Issue.Number);
+
+            var candidates = review.ByProject.GetValueOrDefault(project.Id) ?? [];
+            var reviewRows = candidates
+                .Select((c, i) => ReviewRowOf(
+                    c, i, i == 0 ? null : candidates[i - 1], driver?.Name, fixKey, headKey, trunks,
+                    events.GetValueOrDefault(c.Row.Issue.Id) ?? [], every))
+                .ToList();
 
             // A merge train's lamp speaks of approved tickets alone. A project that lands on its trunk has none,
             // so its lamp speaks of what is in review.
@@ -341,8 +367,10 @@ internal static class TrainsRead
             var trunkName = trunks.Select(t => t.Trunk).FirstOrDefault(t => t.Length > 0) ?? "its trunk";
 
             var rows = new List<TrainRowDto>();
-            foreach (var row in shown.Rows)
+            for (var at = 0; at < shown.Rows.Count; at++)
             {
+                var row = shown.Rows[at];
+                var ahead = at == 0 ? null : shown.Rows[at - 1];
                 var issue = row.Issue;
                 var key = IssueKey.Format(project.Key, issue.Number);
                 var judgement = row.Judgement;
@@ -351,12 +379,23 @@ internal static class TrainsRead
                 if (row.FixesTrunk) tags.Add(TrainTags.FixesTrunk);
                 if (row.PreApproved) tags.Add(TrainTags.PreApproved);
 
+                var state = StateOf(judgement.Kind, judgement.Reason, row.Slot);
+                var checks = TrainsWhy.Checks.Of(
+                    TrainsWhy.Walk.Merge, project.Repositories.OrderBy(r => r.SortOrder).ToList(),
+                    walk.Verdicts.GetValueOrDefault(issue.Id, []), walk.Builds.GetValueOrDefault(issue.Id, []), trunks);
+
                 rows.Add(new TrainRowDto(
                     row.Slot.Position, key, issue.Title, issue.Type, PriorityLevels.Name(row.Level), row.FromKey, tags,
                     issue.PullRequestUrl,
-                    StateOf(judgement.Kind, judgement.Reason, row.Slot),
+                    state,
                     Dispatch.MergesRowBlocking(judgement, row.Slot, driver, project, now).Sentence!,
-                    MoversOf(judgement.Kind, judgement.Reason, row.Slot, driver?.Name, lamp == TrainLamps.Standing, fixKey)));
+                    MoversOf(judgement.Kind, judgement.Reason, row.Slot, driver?.Name, lamp == TrainLamps.Standing, fixKey, every),
+                    Why: TrainsWhy.WhyOf(
+                        row.Slot.Position, row.Level, row.FromKey, row.FixesTrunk,
+                        ahead is null ? null : new TrainsWhy.Ahead(IssueKey.Format(project.Key, ahead.Issue.Number), ahead.Level, ahead.FixesTrunk)),
+                    Steps: TrainsWhy.StepsOf(state, judgement.Reason, row.Slot, driver?.Name, row.Slot.HeadKey, fixKey),
+                    Questions: TrainsWhy.ApprovedQuestionsOf(judgement, row.Slot, driver?.Name, project.UpdateBeforeMerge, checks),
+                    Events: events.GetValueOrDefault(issue.Id) ?? []));
 
                 flips.Add(MergeWork.NextFlip(
                     walk.Builds.GetValueOrDefault(issue.Id, []), issue.PullRequestHeadSince, issue.PullRequestHeadSha, now));
@@ -364,7 +403,7 @@ internal static class TrainsRead
 
             rows.AddRange(await RideRowsAsync(db, project, shown.Rides, ct));
 
-            var head = shown.Rows.FirstOrDefault(r => r.Slot.IsHead);
+            var head = headRow;
             words.TryGetValue(project.Id, out var last);
             var act = project.TrainActBy is null
                 ? null
@@ -375,12 +414,12 @@ internal static class TrainsRead
 
             var lampNext = landing && lamp != TrainLamps.Empty
                 ? LandingNextOf(project.Key, lamp, reviewRows, trunkName)
-                : NextOf(shown, lamp, driver?.Name, live.Count > 1 ? live[1].Name : null);
+                : NextOf(shown, lamp, driver?.Name, live.Count > 1 ? live[1].Name : null, every);
 
             var dto = new TrainDto(
                 project.Key, lamp, lampNext, landing,
                 shown.Rows.Count + shown.Rides.Count, trunks,
-                new TrainDriverDto(driver?.Name, driver?.LastSeenAt, act, live.Count > 1 ? live[1].Name : null, head is null ? null : last),
+                new TrainDriverDto(driver?.Name, driver?.LastSeenAt, act, live.Count > 1 ? live[1].Name : null, head is null ? null : last, every),
                 rows, reviewRows, reviewRows.Count, BoardsOf(project));
             entries.Add((lamp, dto));
 
@@ -403,8 +442,15 @@ internal static class TrainsRead
     }
 
     /// <summary>One ticket in review, as the one scan and the bulk judge read it, before a project's driver is known.</summary>
+    /// <param name="Landing">The landing judge's answer, for a ticket of a project that lands on its trunk.</param>
+    /// <param name="Merged">The merge checks the board holds for the ticket.</param>
+    /// <param name="Built">The build checks the board holds for the ticket.</param>
+    /// <param name="Landings">The landings recorded for the ticket.</param>
+    /// <param name="TrunkBuilds">The trunk builds the board holds for the repositories it landed in.</param>
     private sealed record ReviewCandidate(
-        ScanRow Row, string Sentence, ReviewFacts? Facts, string? LandingKind, string? Landed, bool FixesTrunk, bool PreApproved);
+        ScanRow Row, string Sentence, ReviewFacts? Facts, string? LandingKind, string? Landed, bool FixesTrunk, bool PreApproved,
+        MergeWork.Judgement? Landing = null, IReadOnlyList<EfHatchMergeCheck>? Merged = null, IReadOnlyList<EfHatchBuildCheck>? Built = null,
+        IReadOnlyList<EfHatchLanding>? Landings = null, IReadOnlyList<EfHatchTrunkBuild>? TrunkBuilds = null);
 
     /// <summary>Every project's tickets in review, and the earliest instant any of their judges changes with nothing written.</summary>
     private sealed record ReviewRead(Dictionary<int, List<ReviewCandidate>> ByProject, List<DateTimeOffset?> Flips);
@@ -454,6 +500,11 @@ internal static class TrainsRead
             ReviewFacts? facts = null;
             string? landingKind = null, landed = null;
             string sentence;
+            MergeWork.Judgement? landingJudged = null;
+            IReadOnlyList<EfHatchMergeCheck> mergedChecks = [];
+            IReadOnlyList<EfHatchBuildCheck> builtChecks = [];
+            IReadOnlyList<EfHatchLanding> recordedLandings = [];
+            IReadOnlyList<EfHatchTrunkBuild> landingBuilds = [];
 
             if (scan.Gate.WaitingOn(issue.Id, scan.Statuses) is { } story)
             {
@@ -465,6 +516,9 @@ internal static class TrainsRead
                 var recorded = landings.GetValueOrDefault(issue.Id, []);
                 var judged = LandingWork.Judge(bound, recorded, trunkBuilds, issue.Project.ChecksRequired, now);
                 landingKind = judged.Kind;
+                landingJudged = judged;
+                recordedLandings = recorded;
+                landingBuilds = trunkBuilds;
                 landed = LandingWork.Counted(bound, recorded).OrderBy(l => l.Canonical, StringComparer.Ordinal)
                     .Select(l => l.ContainedBy ?? l.Sha).FirstOrDefault();
                 sentence = row.Blocked ?? row.ClearNote ?? judged.Sentence;
@@ -474,6 +528,8 @@ internal static class TrainsRead
             {
                 var merged = merges.GetValueOrDefault(issue.Id, []);
                 var built = builds.GetValueOrDefault(issue.Id, []);
+                mergedChecks = merged;
+                builtChecks = built;
                 var judged = ReviewWork.Judge(
                     issue, merged, built, issue.RecordedBranch, level,
                     new ReviewWork.Carry(
@@ -489,7 +545,8 @@ internal static class TrainsRead
             }
 
             if (!byProject.TryGetValue(issue.ProjectId, out var list)) byProject[issue.ProjectId] = list = [];
-            list.Add(new ReviewCandidate(row, sentence, facts, landingKind, landed, fixes.Contains(issue.Id), level == PreApprovalLevels.PreApproved));
+            list.Add(new ReviewCandidate(row, sentence, facts, landingKind, landed, fixes.Contains(issue.Id), level == PreApprovalLevels.PreApproved,
+                landingJudged, mergedChecks, builtChecks, recordedLandings, landingBuilds));
         }
 
         // The board's own order, as the merge train takes it: priority, the ticket that fixes the trunk, then the column's.
@@ -514,7 +571,9 @@ internal static class TrainsRead
         catch (KeyNotFoundException) { return null; }
     }
 
-    private static TrainRowDto ReviewRowOf(ReviewCandidate c, string? driver, string? fixKey)
+    private static TrainRowDto ReviewRowOf(
+        ReviewCandidate c, int index, ReviewCandidate? ahead, string? driver, string? fixKey, string? headKey,
+        IReadOnlyList<TrainTrunkDto> trunks, IReadOnlyList<TrainEventDto> events, int? driverInterval)
     {
         var issue = c.Row.Issue;
         var tags = new List<string>();
@@ -523,21 +582,37 @@ internal static class TrainsRead
 
         string state;
         IReadOnlyList<TrainMoverDto> next;
+        IReadOnlyList<TrainStepDto> steps;
+        IReadOnlyList<TrainQuestionDto> questions;
+        var bound = issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList();
         if (c.LandingKind is { } kind)
         {
             state = LandingStateOf(kind);
-            next = LandingMoversOf(state, driver, fixKey);
+            next = LandingMoversOf(state, driver, fixKey, driverInterval);
+            steps = TrainsWhy.LandingStepsOf(state, next, driver);
+            questions = TrainsWhy.LandingQuestionsOf(
+                c.Landing!.Value, TrainsWhy.Checks.OfLanding(c.Landings ?? [], c.TrunkBuilds ?? [], trunks));
         }
         else
         {
             state = ReviewStateOf(c.Facts!);
-            next = ReviewMoversOf(c.Facts!, state, driver, fixKey);
+            next = ReviewMoversOf(c.Facts!, state, driver, fixKey, driverInterval);
+            steps = TrainsWhy.ReviewStepsOf(state, next, driver, headKey, fixKey);
+            var carried = c.Row.Blocked is not null || c.Facts!.HopKind is not null;
+            questions = TrainsWhy.ReviewQuestionsOf(
+                c.Facts!, state, c.Sentence, carried,
+                TrainsWhy.Checks.Of(TrainsWhy.Walk.Review, bound, c.Merged ?? [], c.Built ?? [], trunks));
         }
 
         return new TrainRowDto(
             null, IssueKey.Format(issue.Project!.Key, issue.Number), issue.Title, issue.Type,
             PriorityLevels.Name(c.Row.EffectivePriority), c.Row.EffectiveFrom, tags, issue.PullRequestUrl,
-            state, c.Sentence, next, c.LandingKind is null ? null : c.Landed);
+            state, c.Sentence, next, c.LandingKind is null ? null : c.Landed,
+            TrainsWhy.WhyOf(
+                index + 1, c.Row.EffectivePriority, c.Row.EffectiveFrom, c.FixesTrunk,
+                ahead is null ? null : new TrainsWhy.Ahead(
+                    IssueKey.Format(ahead.Row.Issue.Project!.Key, ahead.Row.Issue.Number), ahead.Row.EffectivePriority, ahead.FixesTrunk)),
+            steps, questions, events);
     }
 
     private sealed record Closed(int ProjectId, string ProjectKey, long Id, int Number, DateTimeOffset At);

@@ -8,7 +8,8 @@
  */
 import { agoPhrase } from './claim';
 import { actPhrase } from './queue';
-import type { ProjectTrainAct, Train, TrainArrival, TrainDriver, TrainTrunk } from '../types';
+import type { FlowBandKind } from './queue';
+import type { ProjectTrainAct, Train, TrainArrival, TrainDriver, TrainRow, TrainTrunk } from '../types';
 
 /** The four lamps in the order the read gives them: the most pressing first. */
 export const LAMPS = ['standing', 'waiting', 'moving', 'empty'] as const;
@@ -116,4 +117,107 @@ export function footWords(foldedTrains: readonly Train[], name: (key: string) =>
     return `${foldedTrains.length} project${foldedTrains.length === 1 ? '' : 's'}, each with a driver`;
   }
   return `No runner can drive ${stuck.map((t) => name(t.project)).join(', ')}`;
+}
+
+/** The thirteen states of a ticket on a train or in review, each as the words its chip wears and the flow view's colour it borrows. */
+export const STATE_CHIPS: Record<string, { words: string; kind: FlowBandKind }> = {
+  ready: { words: 'Ready to merge', kind: 'clear' },
+  'bringing-current': { words: 'Bringing current', kind: 'working' },
+  'waiting-on-checks': { words: 'Waiting on checks', kind: 'working' },
+  'in-line': { words: 'In line', kind: 'turn' },
+  'held-person': { words: 'Held, needs you', kind: 'person' },
+  'held-trunk': { words: 'Held for the trunk', kind: 'other' },
+  'going-back': { words: 'Going back', kind: 'other' },
+  rides: { words: 'Rides another ticket', kind: 'family' },
+  boarding: { words: 'Boarding', kind: 'clear' },
+  'needs-approval': { words: 'Needs approval', kind: 'person' },
+  'being-fixed': { words: 'Being fixed', kind: 'working' },
+  'pull-request-waiting': { words: 'Pull request waiting', kind: 'working' },
+  blocked: { words: 'Blocked', kind: 'other' },
+};
+
+/** The chip a state wears. A state this build does not know is drawn as it came, in the quiet colour. */
+export function stateChip(state: string): { words: string; kind: FlowBandKind } {
+  return STATE_CHIPS[state] ?? { words: state, kind: 'other' };
+}
+
+/** The seven who-moves-it-next answers: the letter in the ring, and the words beside it where the read names none. */
+export const MOVERS: Record<string, { letter: string; words: string }> = {
+  driver: { letter: 'D', words: 'the driver' },
+  forge: { letter: 'F', words: 'the forge' },
+  runner: { letter: 'R', words: 'a runner' },
+  turn: { letter: '#', words: 'its turn' },
+  ticket: { letter: 'T', words: 'another ticket' },
+  person: { letter: 'P', words: 'a person' },
+  nobody: { letter: '!', words: 'nobody' },
+};
+
+/** A mover as the letter and words it is drawn with. The read's own words win; a kind this build does not know is drawn as it came. */
+export function moverChip(mover: { kind: string; words: string }): { letter: string; words: string } {
+  const known = MOVERS[mover.kind];
+  return { letter: known?.letter ?? mover.kind.charAt(0).toUpperCase(), words: mover.words || known?.words || mover.kind };
+}
+
+/** `!!` for emergency, `!` for expedited, `-` for low, `~` for economy, `paused` for paused, null for normal - as `queueMarker` says it. */
+export function priorityMark(priority: string): string | null {
+  switch (priority) {
+    case 'emergency':
+      return '!!';
+    case 'expedited':
+      return '!';
+    case 'low':
+      return '-';
+    case 'economy':
+      return '~';
+    case 'paused':
+      return 'paused';
+    default:
+      return null;
+  }
+}
+
+/** The word a priority label above a run of tickets carries. */
+export function priorityLabel(priority: string): string {
+  return priority.charAt(0).toUpperCase() + priority.slice(1);
+}
+
+/** The Approved section's heading: `1 ticket`, or `3 tickets, in the order they merge`. */
+export function approvedHeading(count: number): string {
+  return count === 1 ? '1 ticket' : `${count} tickets, in the order they merge`;
+}
+
+/** What stands over the tickets in review: a count, or for a project that lands on its trunk, why there is no train. */
+export function reviewHeading(count: number, landsOnTrunk: boolean): string {
+  const tickets = `${count} ticket${count === 1 ? '' : 's'} in review`;
+  return landsOnTrunk
+    ? `${tickets}: this project lands on its trunk, so it has no pull request, no approved column and no train`
+    : tickets;
+}
+
+/** The sentence between Approved and In review: how a ticket boards the train here, one clause for each way the read names. */
+export function gateWords(boards: readonly string[]): string {
+  if (boards.length === 0) return 'No way of boarding the train is set for this project.';
+  const clauses = boards.map((how) => {
+    switch (how) {
+      case 'person':
+        return 'an owner or approver moves it';
+      case 'pre-approved':
+        return 'the board carries it where it is pre-approved';
+      case 'check':
+        return "the project's passing check approves it";
+      default:
+        return how;
+    }
+  });
+  return `A ticket boards here when ${clauses.join(', or when ')}.`;
+}
+
+/** A row's tags that name something on the line: the head of the train, a fix for the trunk, a pre-approval. */
+export function isHead(row: TrainRow): boolean {
+  return row.tags.includes('head');
+}
+
+/** Whether a row hangs off the rail on a spur: it is held, and waits for someone or something. */
+export function isSpur(row: TrainRow): boolean {
+  return row.state === 'held-person' || row.state === 'held-trunk';
 }
