@@ -434,6 +434,29 @@ public class EfHatchProject
     public DateTimeOffset? AllowsUnsignedCommitsAt { get; set; }
 
     /// <summary>
+    /// How many decisions this project may owe a person at once, or null for no
+    /// limit. A decision is a question waiting on an answer, or a pull request
+    /// waiting on an approver. The board reads how many a limited project owes
+    /// (<c>DecisionsOwed</c>); nothing is held by it yet.
+    /// Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
+    /// </summary>
+    public int? DecisionsLimit { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="DecisionsLimit"/>, a clear included, as a name
+    /// rather than a foreign key - the same shape as <see cref="RepoSourcedBy"/>.
+    /// Null until the first change. Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DecisionsLimitBy { get; set; }
+
+    /// <summary>
+    /// When <see cref="DecisionsLimit"/> was last changed. Null until the first
+    /// change. Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
+    /// </summary>
+    public DateTimeOffset? DecisionsLimitAt { get; set; }
+
+    /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
     /// session standing in some other project's repository reads to find the
     /// tracker's. At most one project on a board has it on, which the filtered

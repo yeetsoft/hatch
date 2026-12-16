@@ -2606,6 +2606,16 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("DecisionsLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DecisionsLimitAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DecisionsLimitBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<bool>("FilesContributions")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
