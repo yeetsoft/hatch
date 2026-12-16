@@ -149,8 +149,13 @@ they filed, sorted A-Z. **Only**, **All** and **None** read as they do in
 A name nobody has a card for any more drops out of the choice. Neither is
 remembered between visits. **×** returns every filter to its default and is
 drawn only when one is set. On a phone the row folds everything past the search
-box behind **Filters**, where **Assignee** and **Filed by** stay inline beside
-the others.
+box behind **Filters**, a button at the right end of the search box's line. The
+section it opens holds the filters (**Assignee** and **Filed by** stay inline
+beside the others, and **×** is there), then Go to Work or Pause with its status,
+then the work queue, the flow view, the health strip's button and the view
+switch. While a filter is set the button is tinted and the count (*N of M*) is
+drawn beside it. See [Hatch on your phone](hatch-on-your-phone) for the whole
+section.
 
 The **Project** picker is drawn only when Hatch has more than one project,
 and **All projects** is a choice like any other. It and the type filter are
@@ -540,7 +545,9 @@ console stays open. A set that works puts the console away.
 
 ## Go to Work and Pause
 
-The green **Go to Work** / **Pause** button sits leftmost in the header. It
+The green **Go to Work** / **Pause** button sits leftmost in the header; on a
+phone it is in the **Filters** section instead, and not drawn until that is
+open. It
 drives only your own loop runners — a loop started by hand or on standby
 (see [Starting it at login](the-runner#starting-it-at-login)) — never
 another person's, whatever your role. **Go to Work** sets each of yours to
@@ -554,8 +561,8 @@ A one-word **status** sits right after the button — **Working**, **Pausing**,
 **No runner** — coloured by its tone, so a fault shows. On a desktop window,
 hover it for the whole line or press it to open the line with the ticket's
 link and column, the project an idle loop is bound to, and, with none of yours
-on, the **Start one at login** link. On a phone the whole line is a row under
-the bar instead. It says what your loops are doing: working on a ticket;
+on, the **Start one at login** link. On a phone the whole line is drawn under the
+button, inside **Filters**. It says what your loops are doing: working on a ticket;
 pausing after or stopping after the ticket in hand; out of usage; idle;
 paused; stopping; stopped unexpectedly; off; or no runner. When several of your loops are on it names
 the one most worth saying and adds "and N more". It is blank while the runners

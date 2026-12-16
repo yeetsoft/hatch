@@ -1,5 +1,6 @@
 import { statusVars } from '../lib/color';
 import { inheritedSentences } from '../lib/inherited';
+import { DesignControl } from './DesignControl';
 import { HumanWorkControl, type HumanWork } from './HumanWorkControl';
 import { LocalModelControl, type LocalModel } from './LocalModelControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
@@ -18,11 +19,11 @@ import type { AssigneeDirectory, Issue, Status } from '../types';
  * in that column's colour, as a pill that opens the board's columns on a press
  * - the same StatusPicker the board peek uses, so the two screens cannot
  * disagree about what is on offer. Priority, Pre-approval, Local model, Human
- * work and Title level are its peers and sit beside it, at the same size; the
+ * work, Design and Title level are its peers and sit beside it, at the same size; the
  * peek draws the first four, and not Title level.
  *
  * Each control opens its own band under the row (`order: 1; flex-basis: 100%`,
- * see App.css), so the six are direct children of the bar rather than
+ * see App.css), so the seven are direct children of the bar rather than
  * wrapped with their labels.
  */
 export function IssueStatusBar({
@@ -34,6 +35,7 @@ export function IssueStatusBar({
   preApprovalBusy,
   localModelBusy,
   humanWorkBusy,
+  designBusy,
   titleLevelBusy,
   onMove,
   onRemand,
@@ -42,6 +44,7 @@ export function IssueStatusBar({
   onPreApproval,
   onLocalModel,
   onHumanWork,
+  onDesign,
   onTitleLevel,
 }: {
   issue: Issue;
@@ -55,6 +58,7 @@ export function IssueStatusBar({
   preApprovalBusy: boolean;
   localModelBusy: boolean;
   humanWorkBusy: boolean;
+  designBusy: boolean;
   titleLevelBusy: boolean;
   onMove: (statusId: number) => void;
   /** Remand this issue to a dream in a deferred column. */
@@ -65,6 +69,7 @@ export function IssueStatusBar({
   onPreApproval: (level: PreApprovalOwn) => void;
   onLocalModel: (level: LocalModel) => void;
   onHumanWork: (value: HumanWork) => void;
+  onDesign: (on: boolean) => void;
   onTitleLevel: (level: TitleLevel) => void;
 }) {
   const current = statuses.find((s) => s.id === issue.statusId);
@@ -143,6 +148,17 @@ export function IssueStatusBar({
         directory={directory}
         busy={humanWorkBusy}
         onChange={onHumanWork}
+      />
+
+      <span className="hatch-status-bar-label">Design</span>
+      <DesignControl
+        key={`design-${issue.key}`}
+        size="lg"
+        issueKey={issue.key}
+        design={issue.design ?? false}
+        directory={directory}
+        busy={designBusy}
+        onChange={onDesign}
       />
 
       <span className="hatch-status-bar-label">Title level</span>

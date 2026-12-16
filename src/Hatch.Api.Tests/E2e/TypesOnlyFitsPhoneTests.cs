@@ -25,7 +25,7 @@ public class TypesOnlyFitsPhoneTests(ITestOutputHelper output)
     /// <summary>Sub-pixel layout is fractional; two boxes that touch are not overlapping.</summary>
     private const double Tolerance = 0.5;
 
-    private const string FiltersSummary = "details.hatch-board-filters-more > summary";
+    private const string FiltersSummary = "button.hatch-board-filters-toggle";
 
     private const string TypesTrigger = "button.hatch-facet:has(.hatch-facet__label:text-is(\"Types\"))";
 
@@ -52,7 +52,7 @@ public class TypesOnlyFitsPhoneTests(ITestOutputHelper output)
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
 
-            // The phone folds the filter bar into a details; the Types facet is inside it.
+            // The phone folds the filter bar behind a Filters button; the Types facet is inside its section.
             await harness.ClickAsync(deadline, FiltersSummary);
             await harness.ClickAsync(deadline, TypesTrigger);
             await harness.WaitForVisibleAsync(deadline, E2eHarness.TypesOnlySelector);

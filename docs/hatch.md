@@ -1130,6 +1130,13 @@ confirmed first and at most 25, on every work item including a hop. It is null,
 not an empty list, where there are none. `BoardVersion` ignores the table: the
 review answer does not read it.
 
+`WorkDto.TrunkOutages` carries every failing trunk among the issue's project's
+repositories, on every work item including a hop: `WorkTrunkOutageDto` holds the
+remote, canonical, trunk, sha, the failing checks with their links, `Since`, the
+fix issue's key and `IsThisIssue`, true where the work item is the named fix. It
+is null, not an empty list, where none is failing. Unlike `OutageChecks` it keeps
+each check's link. `GET /work/queue` does not carry it.
+
 ### Repository
 
 `EfHatchProjectRepository` — `ProjectId` (FK, cascade), `Remote` (as typed),
@@ -5983,6 +5990,20 @@ retry or rerun, or skips or quarantines a test — and says a plan may use one
 only alongside a filed issue for the cause at the same priority, and then runs
 `hatch stopgap <this key> "why" --cause <cause key>`, after which a person
 approves it ([stopgap](#stopgap)). The text names no installation.
+
+**What a dispatch runs on while the issue is the named fix.** The two values
+above are copied onto a filed bug once, but an issue elected or ticked to the fix
+has none, and a bug's own settings can change after it is filed. So `GET
+/work/{key}` computes them fresh on each dispatch: where `WorkDto.TrunkOutages`
+names the issue (`IsThisIssue`), the model is the issue's `ModelOverride` where set,
+else the project's `AutoHealBugModel`, and the effort is its `EffortOverride`, else
+`AutoHealBugEffort`, in place of the playbook's. A trunk bug's model is flat, so the
+playbook's local model is not consulted and `ModelFellBack` stays false. Nothing is
+written to the issue: once `TrunkFixes.LetGo` clears the outage on a passing build,
+the issue is no longer named and its playbook's values apply again. Which runner
+may take the move is still decided by `Dispatch.ResolveModel`, `ModelFold` and
+`Blocked`, which this does not change. The prompt for the dispatch carries a
+*This ticket fixes the trunk* section with the failing checks and the same ask.
 
 ### The backup that is failing or stale
 

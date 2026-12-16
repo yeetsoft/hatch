@@ -152,10 +152,10 @@ describe('GoToWorkControl', () => {
     expect(html).not.toContain('disabled=""');
   });
 
-  it('shortens go to Go on a phone, keeping the full words for a reader', () => {
+  it('keeps the full words on a phone, where the Filters section has the room', () => {
     const html = render(go, true);
 
-    expect(html).toContain('>Go<');
+    expect(html).toContain('>Go to Work<');
     expect(html).toContain('aria-label="Go to Work"');
   });
 

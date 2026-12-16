@@ -15,7 +15,7 @@ const projects = [
 function render(
   filter: CardFilter = DEFAULT_FILTER,
   collapsed = false,
-  over: { scoped?: boolean; projects?: Project[]; cards?: IssueCard[]; inFilters?: boolean } = {},
+  over: { scoped?: boolean; projects?: Project[]; cards?: IssueCard[] } = {},
 ) {
   return renderToStaticMarkup(
     <BoardFilters
@@ -29,9 +29,15 @@ function render(
       collapsed={collapsed}
       scoped={over.scoped}
       trailing={<span>trail</span>}
+      inSection={<div className="hatch-board-filters-group">in the section</div>}
     />,
   );
 }
+
+/** What the phone's Filters section holds: from its opening tag to the end. */
+const section = (html: string) => html.slice(html.indexOf('hatch-board-filters-more'));
+/** The line above it: the search box, the count and the toggle. */
+const line = (html: string) => html.slice(0, html.indexOf('hatch-board-filters-more'));
 
 const filed = [{ createdBy: 'Ada' }, { createdBy: 'zoe' }] as IssueCard[];
 
@@ -60,9 +66,8 @@ describe('BoardFilters', () => {
     expect(html).toContain('aria-label="Reset filters"');
   });
 
-  it('keeps Blocked inside the Filters disclosure on the phone', () => {
-    const phone = render(DEFAULT_FILTER, true);
-    expect(phone.match(/<details[\s\S]*<\/details>/)![0]).toContain('>Blocked<');
+  it('keeps Blocked inside the Filters section on the phone', () => {
+    expect(section(render(DEFAULT_FILTER, true))).toContain('>Blocked<');
   });
 
   it('closes the Project chooser on the key and keeps the names in its list', () => {
@@ -99,16 +104,15 @@ describe('BoardFilters', () => {
     expect(html).not.toContain('Reset filters');
   });
 
-  it('keeps Assignee inline inside the Filters disclosure on a phone, with no More filters button', () => {
+  it('keeps Assignee inline inside the Filters section on a phone, with no More filters button', () => {
     const html = render(DEFAULT_FILTER, true);
-    const details = html.match(/<details[\s\S]*<\/details>/)![0];
-    expect(details).toContain('hatch-facet__label">Assignee');
+    expect(section(html)).toContain('hatch-facet__label">Assignee');
     expect(html).not.toContain('More filters');
   });
 
-  it('keeps Filed by inside the Filters disclosure on a phone, and not inline on a desktop', () => {
+  it('keeps Filed by inside the Filters section on a phone, and not inline on a desktop', () => {
     const phone = render(DEFAULT_FILTER, true, { cards: filed });
-    expect(phone.match(/<details[\s\S]*<\/details>/)![0]).toContain('hatch-facet__label">Filed by');
+    expect(section(phone)).toContain('hatch-facet__label">Filed by');
     const desk = render(DEFAULT_FILTER, false, { cards: filed });
     expect(desk).not.toContain('hatch-facet__label">Filed by');
     expect(desk).toContain('aria-label="More filters"');
@@ -155,9 +159,55 @@ describe('BoardFilters', () => {
     expect(render()).not.toContain('Reset filters');
   });
 
-  it('keeps Contributions inside the phone disclosure', () => {
+  it('keeps Contributions inside the phone section', () => {
     const html = render(DEFAULT_FILTER, true);
-    const details = html.slice(html.indexOf('<details'));
-    expect(details).toContain('hatch-facet__label">Contributions');
+    expect(section(html)).toContain('hatch-facet__label">Contributions');
+  });
+
+  describe('on a phone', () => {
+    it('draws the search box and a closed Filters button on one line', () => {
+      const html = render(DEFAULT_FILTER, true);
+      expect(line(html)).toContain('hatch-board-filters-line');
+      expect(line(html)).toContain('aria-label="Search the board"');
+      expect(line(html)).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Filters<\/button>/);
+      expect(html).not.toContain('<details');
+    });
+
+    it('ties the button to a section that starts hidden', () => {
+      const html = render(DEFAULT_FILTER, true);
+      const id = html.match(/aria-controls="([^"]+)"/)![1];
+      expect(html).toMatch(new RegExp(`<div id="${id.replace(/[:]/g, '\\$&')}" class="hatch-board-filters-more" hidden="">`));
+    });
+
+    it('keeps the line to the search box and the button when nothing is set', () => {
+      const html = line(render(DEFAULT_FILTER, true));
+      expect(html).not.toContain('hatch-filter-count');
+      expect(html).not.toContain('hatch-facet--lit');
+      expect(html).not.toContain('Needs me');
+    });
+
+    it('tints the button and draws the count on the line while filtering, and keeps Reset in the section', () => {
+      const html = render({ ...DEFAULT_FILTER, blocked: true }, true);
+      expect(line(html)).toMatch(/<button[^>]*class="hatch-facet hatch-facet--lit hatch-board-filters-toggle"/);
+      expect(line(html)).toContain('3 of 9');
+      expect(section(html)).not.toContain('3 of 9');
+      expect(line(html)).not.toContain('Reset filters');
+      expect(section(html)).toContain('aria-label="Reset filters"');
+    });
+
+    it('draws what the page puts in the section after the filters, and not the trailing controls', () => {
+      const html = render(DEFAULT_FILTER, true);
+      expect(section(html)).toContain('in the section');
+      expect(section(html).indexOf('in the section')).toBeGreaterThan(section(html).indexOf('>Blocked<'));
+      expect(html).not.toContain('trail');
+    });
+
+    it('is a plain row on a desktop, with trailing at its end and nothing held back', () => {
+      const html = render();
+      expect(html).not.toContain('hatch-board-filters-more');
+      expect(html).not.toContain('hatch-board-filters-toggle');
+      expect(html).not.toContain('in the section');
+      expect(html).toContain('<span>trail</span>');
+    });
   });
 });

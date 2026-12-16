@@ -28,7 +28,7 @@ import { GoToWorkControl, GoToWorkNote } from '../components/GoToWorkControl';
 import { GoToWorkStatus } from '../components/GoToWorkStatus';
 import { IssuePeek } from '../components/IssuePeek';
 import { NewIssueDialog } from '../components/NewIssueDialog';
-import { QueueControl } from '../components/QueueControl';
+import { QueueButton, QueueControl } from '../components/QueueControl';
 import type { QueueHandle } from '../components/QueueControl';
 import { ContributionMoveDialog } from '../components/ContributionMoveDialog';
 import { WipOverrideDialog } from '../components/WipOverrideDialog';
@@ -816,9 +816,11 @@ function BoardContent() {
   const cloud = dragging !== null && showCloud(board.statuses) ? <RemandCloud lit={overCloud} /> : null;
 
   /* The hide button: in the header row off the phone, inside the Filters
-     disclosure on it, so the phone's header keeps its one line. */
+     section on it, so the phone's header keeps its one line. The phone names
+     it in words, having no hover to show a tooltip. */
   const healthToggle = (
     <BoardHealthToggle
+      named={isPhone}
       on={stripShown}
       onToggle={() => {
         const next = !stripShown;
@@ -826,6 +828,13 @@ function BoardContent() {
         writeStripShown(next);
       }}
     />
+  );
+
+  /* The queue's dialog is drawn outside the Filters section on a phone: Modal
+     renders in place, and a dialog inside a hidden section would never show.
+     The handle is the same one either way, so `>queue` finds it. */
+  const queueControl = (
+    <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} bare={isPhone} />
   );
 
   return (
@@ -845,43 +854,57 @@ function BoardContent() {
         showing={visible.length}
         total={cards.length - carriedKeys.size}
         collapsed={isPhone}
-        inFilters={isPhone && healthToggle}
+        inSection={
+          isPhone && (
+            <>
+              <div className="hatch-board-filters-group">
+                <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone />
+                {goToWork.mode !== 'loading' && (
+                  <p className="hatch-go-to-work-note text-muted">
+                    <GoToWorkStatus status={status} />
+                    {goToWork.mode === 'none' && (
+                      <>
+                        {' '}
+                        <GoToWorkNote plan={goToWork} />
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+              <div className="hatch-board-filters-group">
+                <QueueButton onOpen={() => queue.current?.open()} named />
+                {!stacked && <FlowVizControl named on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
+                {healthToggle}
+                <button
+                  type="button"
+                  className="hatch-board-view-toggle"
+                  onClick={() => {
+                    const next: BoardView = stacked ? 'full' : 'stacked';
+                    setView(next);
+                    writeBoardView(next);
+                  }}
+                >
+                  {stacked ? 'Full board' : 'Stacked view'}
+                </button>
+              </div>
+            </>
+          )
+        }
         trailing={
-          <>
-            <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone={isPhone} />
-            <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} />
-            {!stacked && <FlowVizControl on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
-            {!isPhone && healthToggle}
-            {isPhone && (
-              <button
-                type="button"
-                className="hatch-board-view-toggle"
-                onClick={() => {
-                  const next: BoardView = stacked ? 'full' : 'stacked';
-                  setView(next);
-                  writeBoardView(next);
-                }}
-              >
-                {stacked ? 'Full board' : 'Stacked view'}
-              </button>
-            )}
-          </>
+          !isPhone && (
+            <>
+              <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone={false} />
+              {queueControl}
+              {!stacked && <FlowVizControl on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
+              {healthToggle}
+            </>
+          )
         }
       />
 
-      {stripShown && <BoardHealthStrip />}
+      {isPhone && queueControl}
 
-      {isPhone && goToWork.mode !== 'loading' && (
-        <p className="hatch-go-to-work-note text-muted">
-          <GoToWorkStatus status={status} />
-          {goToWork.mode === 'none' && (
-            <>
-              {' '}
-              <GoToWorkNote plan={goToWork} />
-            </>
-          )}
-        </p>
-      )}
+      {stripShown && <BoardHealthStrip />}
 
       {boardError && <p className="text-danger">{boardError}</p>}
 
