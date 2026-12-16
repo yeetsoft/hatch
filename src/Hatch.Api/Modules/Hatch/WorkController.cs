@@ -927,7 +927,8 @@ public class WorkController(
         var merged = inReview ? (await _dispatch.MergeChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []) : [];
         var built = inReview ? (await _dispatch.BuildChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, []) : [];
 
-        var route = await RouteAsync(issue, from, statuses, merged, built, family.Children(issue.Id).Count > 0, ct);
+        var outages = await _dispatch.OutagesAsync([built], ct);
+        var route = await RouteAsync(issue, from, statuses, merged, built, family.Children(issue.Id).Count > 0, ct, outages);
         var to = route.To;
 
         // A draft ambition takes the shaping row or none, as the scan and a named
@@ -978,7 +979,8 @@ public class WorkController(
             landing: landing,
             tags: tags,
             asking: Asking(runner),
-            shaping: idleShaping);
+            shaping: idleShaping,
+            trunks: outages);
 
         if (blocked is not null) return Conflict(blocked);
         if (!hop) return Conflict($"{key} is not a hop - a session moves this issue, and a hop does not");
@@ -1898,7 +1900,8 @@ public class WorkController(
             ? (await _dispatch.BuildChecksAsync([issue.Id], ct)).GetValueOrDefault(issue.Id, [])
             : [];
 
-        var route = await RouteAsync(issue, from, statuses, merged, built, children.Count > 0, ct);
+        var outages = await _dispatch.OutagesAsync([built], ct);
+        var route = await RouteAsync(issue, from, statuses, merged, built, children.Count > 0, ct, outages);
         var to = route.To;
         var match = route.Match;
         var playbook = match?.Playbook;
@@ -2007,7 +2010,7 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge, shaping: idleShaping);
+            signing: signing, forge: forge, shaping: idleShaping, trunks: outages);
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.
@@ -2016,7 +2019,7 @@ public class WorkController(
             blocked = ModelFamilies.LeftForPreferred(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, first);
 
         var hopped = hop && blocked is null;
-        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null);
+        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, outages);
         var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
@@ -2233,9 +2236,9 @@ public class WorkController(
     private async Task<(EfHatchStatus? To, PlaybookMatch? Match)> RouteAsync(
         EfHatchIssue issue, EfHatchStatus from, List<EfHatchStatus> statuses,
         IReadOnlyList<EfHatchMergeCheck> merged, IReadOnlyList<EfHatchBuildCheck> built,
-        bool isParent, CancellationToken ct)
+        bool isParent, CancellationToken ct, IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null)
     {
-        var checkColumn = Dispatch.CheckColumn(issue, from, statuses, merged, built);
+        var checkColumn = Dispatch.CheckColumn(issue, from, statuses, merged, built, trunks);
         var checkMatch = checkColumn is null
             ? null
             : await _dispatch.MatchAsync(from.Id, checkColumn.Id, issue.Type, isParent, issue.ProjectId, ct);

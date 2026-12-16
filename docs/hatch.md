@@ -9014,7 +9014,25 @@ order of what a person would do about each, and **conflicts come first**:
 3. For the repositories whose merge verdict is `clean`, **only build verdicts
    about that merge check's own branch sha count**: a verdict about any other sha
    says nothing about the branch as it stands. Any `failed` is **build work**,
-   printed `In Review  fixing its failing build (<checks>)`.
+   printed `In Review  fixing its failing build (<checks>)`, unless the failure is
+   **the trunk's**, which it is when every failed repository meets all four:
+   - an outage stands on that repository's trunk, as [the trunk build](#trunk-build)
+     holds it — a check it has failed since it began, whatever the latest verdict
+     says, so a merged fix stays named while the new sha's build is still running;
+   - the trunk build names an issue that fixes it;
+   - that issue is not this one;
+   - every failing check of the branch's build is among the checks the outage has
+     failed.
+
+   Such a row is folded, not build work: *its build on `<sha>` fails as
+   `<trunk>` does (<checks>) - waiting for <KEY> to fix the trunk*, one clause per
+   repository joined by `; `. It is kinded `dependency` and waits on the fixing
+   issue as an unmet dependency does, so it is never listed as deadlocked and no
+   passing check carries it into the merge column. A branch that also fails a check
+   the trunk has not failed is still build work. So is the issue that fixes the
+   trunk, which is how the fix gets written. With no issue named, nothing changes.
+   The fold holds until the trunk passes, which lets go of the issue, or the issue
+   is let go; the row is then build work again. Conflicts still come first.
 4. Any `pending`: *its build on `<sha>` is still running*. Nothing is fixed until
    every check has concluded, so one increment sees every failure at once.
 5. A clean repository whose build verdict is about a different sha than its merge
@@ -9301,7 +9319,9 @@ answer is used only while **all** of this holds: the *board version* is still
 the one read before the answer was built (a counter in the API process, moved
 after every commit that wrote a table the answer reads - `BoardVersion.Inputs`
 - and by nothing else, so a row moved into merges, or a build that passes, is
-seen at the next tick); the clock has not reached the earliest moment a
+seen at the next tick; a trunk build is one of those inputs, so a branch the
+review judge folds as waiting for the trunk's fix is judged again the moment the
+trunk's verdict changes); the clock has not reached the earliest moment a
 judgement in the answer changes by itself (a build's `SettleWindow` or
 `ForgeCatchUpWindow` running out); and `Hatch:ReviewShareSeconds` (5 by default)
 have not passed since it was built. A caller that asks while the answer is being
