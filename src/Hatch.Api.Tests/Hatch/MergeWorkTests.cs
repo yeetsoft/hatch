@@ -241,6 +241,42 @@ public class MergeWorkTests
         Assert.Equal("its branch merges cleanly with main and its build passes", judgement.Sentence);
     }
 
+    // The three answers around a reported merge (HA-3413): the check a runner wrote
+    // before the trunk moved reads Ready, the same row once the merge has marked it
+    // reads as behind the trunk, and a project that does not bring branches current
+    // reads Ready either way.
+    [Fact]
+    public void ACheckBeforeAMergeWasReported_StillHoldingTheTrunk_ReadsReady()
+    {
+        var judgement = MergeWork.Judge(
+            [Repo(Remote)], [Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true)], [Build(Remote, BuildVerdicts.Passed)],
+            null, true, null, null, Now, updateBeforeMerge: true);
+
+        Assert.Equal(MergeReasons.Ready, judgement.Reason);
+    }
+
+    [Fact]
+    public void ACheckAfterAMergeWasReported_NoLongerHoldingTheTrunk_BringsItsBranchCurrent()
+    {
+        var judgement = MergeWork.Judge(
+            [Repo(Remote)], [Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false)], [Build(Remote, BuildVerdicts.Passed)],
+            null, true, null, null, Now, updateBeforeMerge: true);
+
+        Assert.Equal(WorkKinds.Update, judgement.Kind);
+        Assert.Equal(MergeReasons.BehindTrunk, judgement.Reason);
+        Assert.Contains("bringing its branch current from", judgement.Sentence);
+    }
+
+    [Fact]
+    public void ACheckAfterAMergeWasReported_WithUpdateBeforeMergeOff_ReadsReady()
+    {
+        var judgement = MergeWork.Judge(
+            [Repo(Remote)], [Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false)], [Build(Remote, BuildVerdicts.Passed)],
+            null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(MergeReasons.Ready, judgement.Reason);
+    }
+
     [Fact]
     public void UpdateBeforeMergeOff_TwoRepositoriesOneBehind_MergesAsItStands()
     {
