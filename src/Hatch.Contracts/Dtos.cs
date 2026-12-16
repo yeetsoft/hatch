@@ -1338,7 +1338,8 @@ public record IssueDto(
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
-    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    string? TrunkFixWhy = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -

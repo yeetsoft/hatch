@@ -4465,7 +4465,7 @@ public sealed class Dispatch(
     /// rule: workable from the start of the day it names, whatever hour was
     /// set, in the caller's zone.
     /// </summary>
-    private static bool IsWaiting(EfHatchIssue issue, long today, int offsetMinutes)
+    internal static bool IsWaiting(EfHatchIssue issue, long today, int offsetMinutes)
     {
         if (issue.ReadyAt is not { } ready) return false;
 
@@ -4477,7 +4477,7 @@ public sealed class Dispatch(
         return day > today;
     }
 
-    private static long DayNumber(DateTimeOffset at, int offsetMinutes) =>
+    internal static long DayNumber(DateTimeOffset at, int offsetMinutes) =>
         (long)Math.Floor((at.ToUnixTimeSeconds() + (offsetMinutes * 60L)) / 86_400.0);
 
     // ---- Loading ----
