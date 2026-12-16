@@ -50,12 +50,15 @@ public sealed class BoardCommandsTests
             h.Said);
     }
 
-    private static WipDto WipBoard(int? storyLimit, int storyLoad, int storyClaimed, int? epicLimit = null, int epicLoad = 0, int epicClaimed = 0) =>
+    private static WipDto WipBoard(
+        int? storyLimit, int storyLoad, int storyClaimed, int? epicLimit = null, int epicLoad = 0, int epicClaimed = 0,
+        int storyParked = 0, IReadOnlyList<ParkedIssueDto>? storyParkedIssues = null,
+        int epicParked = 0, IReadOnlyList<ParkedIssueDto>? epicParkedIssues = null) =>
         new(
             [3, 4],
             [
-                new WipSliceLoadDto(["story", "bug"], storyLimit, storyLoad, storyClaimed),
-                new WipSliceLoadDto(["epic"], epicLimit, epicLoad, epicClaimed),
+                new WipSliceLoadDto(["story", "bug"], storyLimit, storyLoad, storyClaimed, storyParked, storyParkedIssues),
+                new WipSliceLoadDto(["epic"], epicLimit, epicLoad, epicClaimed, epicParked, epicParkedIssues),
             ]);
 
     private static BoardDto WithWip(WipDto wip) =>
@@ -106,6 +109,109 @@ public sealed class BoardCommandsTests
                 "WIP: 2 of 2 epics across In Progress, In Review - full",
             ],
             h.Said.Split('\n').TakeLast(2));
+    }
+
+    private static readonly ParkedIssueDto[] TwoParked =
+    [
+        new("HA-7", "Seven", "held for a person"),
+        new("HA-9", "Nine", "no live runner can take it"),
+    ];
+
+    /// <summary>A count with no list ends the line in the count and prints nothing after it.</summary>
+    [Fact]
+    public async Task ParkedCountOnly_EndsTheWipLine()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(5, 3, 0, storyParked: 8)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal("WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 parked", h.Said.Split('\n').Last());
+    }
+
+    /// <summary>Each listed issue follows the line, indented, in the order given.</summary>
+    [Fact]
+    public async Task ParkedIssues_FollowTheWipLineInOrder()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(5, 3, 0, storyParked: 2, storyParkedIssues: TwoParked)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(
+            [
+                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 2 parked",
+                "  HA-7  held for a person",
+                "  HA-9  no live runner can take it",
+            ],
+            h.Said.Split('\n').TakeLast(3));
+    }
+
+    /// <summary>The parked count comes after the full or over wording.</summary>
+    [Theory]
+    [InlineData(5, "WIP: 5 of 5 stories and bugs across In Progress, In Review - full · 2 parked")]
+    [InlineData(6, "WIP: 6 of 5 stories and bugs across In Progress, In Review - over the limit · 2 parked")]
+    public async Task ParkedCount_ComesLastOnTheLine(int load, string line)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(5, load, 0, storyParked: 2)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(line, h.Said.Split('\n').Last());
+    }
+
+    /// <summary>A list shorter than the count is printed as it is.</summary>
+    [Fact]
+    public async Task AListShorterThanTheCount_IsPrintedAsItIs()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(5, 3, 0, storyParked: 8, storyParkedIssues: TwoParked.Take(1).ToArray())));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(
+            [
+                "WIP: 3 of 5 stories and bugs across In Progress, In Review · 8 parked",
+                "  HA-7  held for a person",
+            ],
+            h.Said.Split('\n').TakeLast(2));
+    }
+
+    /// <summary>A slice with no limit prints no line at all, whatever it has parked.</summary>
+    [Fact]
+    public async Task AnUnlimitedSliceWithParkedWork_PrintsNothing()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(null, 3, 0, storyParked: 2, storyParkedIssues: TwoParked)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.DoesNotContain("WIP", h.Said);
+        Assert.DoesNotContain("HA-7", h.Said);
+        Assert.DoesNotContain("parked", h.Said);
+    }
+
+    /// <summary>The epic slice's parked lines follow its own line and come before any DECISIONS line.</summary>
+    [Fact]
+    public async Task EpicParkedLines_FollowTheEpicLineBeforeDecisions()
+    {
+        using var h = new CliHarness();
+        var wip = WipBoard(5, 3, 0, epicLimit: 2, epicLoad: 1, epicParked: 1,
+            epicParkedIssues: [new("HA-1", "One", "every open child is parked")])
+            with { Projects = [new WipProjectDto("HA", 3, 2, ["HA-1", "HA-2", "HA-3"], [])] };
+        h.Wire.Json("GET", "/api/board", WithWip(wip));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(
+            [
+                "WIP: 3 of 5 stories and bugs across In Progress, In Review",
+                "WIP: 1 of 2 epics across In Progress, In Review · 1 parked",
+                "  HA-1  every open child is parked",
+                "DECISIONS: HA owes 3 of 2 - answer HA-1, HA-2, HA-3",
+            ],
+            h.Said.Split('\n').TakeLast(4));
     }
 
     /// <summary>Neither slice limited: no WIP line at all, not even a blank one.</summary>

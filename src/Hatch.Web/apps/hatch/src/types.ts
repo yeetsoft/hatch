@@ -1821,6 +1821,17 @@ export interface WipSlice {
   load: number;
   /** Of `load`, how many are outside the section but claimed and on their way in. */
   claimedInbound: number;
+  /** How many issues of `types` are parked, so they do not hold a slot. */
+  parked: number;
+  /** The parked issues the reader may see, so it can be shorter than `parked`. */
+  parkedIssues: ParkedIssue[];
+}
+
+/** One parked issue, and the reason it is parked. Mirrors ParkedIssueDto. */
+export interface ParkedIssue {
+  key: string;
+  title: string;
+  why: string;
 }
 
 /** The `409` body a move or a patch is refused with when the WIP section is

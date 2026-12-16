@@ -35,6 +35,16 @@ A pause frees the slot it would have held. A paused issue, or one in a paused
 project, is not counted in the section's load: a person set it aside, and the
 section does not keep room for it.
 
+Parked work frees its slot too. An issue is parked when it is waiting on a person,
+or on a runner nobody has, so it cannot move however free the section is. A parked
+issue is not counted in the load. Hatch checks five reasons in this order and names
+the first that applies: "it is human work", "held for a person", "an open question
+holds it", "no live runner can take it", and "every open child is parked".
+`hatch board` prints the count after the slice's line, with each parked issue and
+its reason beneath. Work a runner holds, or that has a runner anywhere under it,
+always keeps its place in the count. When an issue stops being parked, it counts
+again and may leave a slice over its limit. Nothing is moved back.
+
 An epic also carries a limit of its own, over its direct stories and bugs — how
 many of them may be in the WIP section at once. It is held beside the
 section-wide limit, not instead of it, and it is off by default: an epic with no
