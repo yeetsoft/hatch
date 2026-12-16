@@ -140,10 +140,14 @@ public class DispatchReadCostTests
         // the elected-driver and ticket-key reads, which this board has none of.
         // Eleven statements fewer on the large board since HA-3265: a question on a
         // deferred ticket is no longer waiting, so the ambition walk skips its issue.
-        [(Attention, 100, 1)] = 52,
-        [(Attention, 100, 4)] = 52,
-        [(Attention, 1000, 1)] = 156,
-        [(Attention, 1000, 4)] = 156,
+        // One statement more since HA-3300: the read of which closed tickets hold a
+        // look-back, so one a person closed can drop out. It is one read whatever the
+        // board; the read of who closed them follows only where it finds any, which
+        // this board has none of.
+        [(Attention, 100, 1)] = 53,
+        [(Attention, 100, 4)] = 53,
+        [(Attention, 1000, 1)] = 157,
+        [(Attention, 1000, 4)] = 157,
     };
 
     // ---- The shape ----
