@@ -38,6 +38,7 @@ public class HostsAtOnceTests
 
             var firstScheduler = first.Services.GetRequiredService<IScheduler>();
             var secondScheduler = second.Services.GetRequiredService<IScheduler>();
+            await deadline.BoundAsync("waiting for both schedulers to start", () => Task.WhenAll(Started(firstScheduler), Started(secondScheduler)));
             Assert.StartsWith("HatchTests-", firstScheduler.SchedulerName);
             Assert.NotEqual(firstScheduler.SchedulerName, secondScheduler.SchedulerName);
             Assert.NotSame(firstScheduler, secondScheduler);
@@ -70,5 +71,13 @@ public class HostsAtOnceTests
             await MinimalDatabases.DropAsync(hatchA, quartzA);
             await MinimalDatabases.DropAsync(hatchB, quartzB);
         }
+    }
+
+    // The hosted service starts the scheduler in the background and does not wait, so a client can
+    // be handed back while the scheduler is still in standby. The case's deadline bounds the wait;
+    // a scheduler that was shut down is let through, for the running check below to name.
+    private static async Task Started(IScheduler s)
+    {
+        while (!s.IsShutdown && !(s.IsStarted && !s.InStandbyMode)) await Task.Delay(25);
     }
 }
