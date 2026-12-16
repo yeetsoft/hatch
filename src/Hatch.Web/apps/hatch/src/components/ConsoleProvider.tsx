@@ -5,6 +5,7 @@ import { useTheme } from '@hatch/ui';
 import { getAssignees, getBoard, setPreApproval, setPriority } from '../api/client';
 import type { CommandContext, CommandEnv, IssueView } from '../lib/consoleCommands';
 import { consoleSource } from '../lib/consoleSource';
+import { filingSource } from '../lib/filingSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
 import { BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, scopedPath } from '../lib/scope';
@@ -46,12 +47,18 @@ function dialogOpen(): boolean {
  *
  * Above <Routes>, so one listener serves them all. The board is the one page
  * that holds the issues already, and it offers them as the console's host: a
- * take there rings the card and peeks it, and `>new` opens its own New issue
- * dialog. Anywhere else there is no host, so the console reads nothing when it
- * opens: its rows come from the projects' numbers and, after a pause in typing,
- * one lookup (see OmniBar). A take opens the issue's page with the scope kept;
- * `>new` mounts the dialog here, over the page, and reads the board for its
- * parent choices - that read belongs to the dialog - and filing opens the new
+ * take there rings the card and peeks it. Anywhere else there is no host, so the
+ * console reads nothing when it opens: its rows come from the projects' numbers
+ * and, after a pause in typing, one lookup (see OmniBar). A take opens the
+ * issue's page with the scope kept.
+ *
+ * The New issue dialog is mounted here, once, over every page, so what was typed
+ * in it and the type last filed survive a change of page. On the board it is fed
+ * from the host: the board's cards as parent choices, its columns, the projects
+ * its filter offers and its filter's project as the default; and after a filing
+ * the host's `onFiled` runs before any change of page. Off the board it is fed
+ * from the tab's scope, and reads the board for its parent choices and columns -
+ * that read belongs to the dialog. Filing with "File and open" opens the new
  * issue's page.
  *
  * A page that can move issues - the board, and the issue page - registers that
@@ -62,8 +69,8 @@ function dialogOpen(): boolean {
  * offers to close under it is asked inline, by the console, rather than in the
  * dialog the page would have opened.
  *
- * `c` opens the New issue dialog from every page, and the top bar's button does
- * the same: the board's own dialog where the board is the host, else this one.
+ * `c` opens the New issue dialog from every page, and the top bar's button and
+ * the console's `>new` do the same.
  *
  * `?` opens the same console with `?` already in the prompt, which is its help
  * list. Backspace then empties the prompt, as it would had `?` been typed.
@@ -111,6 +118,12 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   );
   const paused = host?.paused ?? false;
   const hosted = host !== null;
+
+  /* The host as of now, for a filing that finishes after the page has changed. */
+  const hostRef = useRef<ConsoleHost | null>(null);
+  useEffect(() => {
+    hostRef.current = host;
+  }, [host]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -288,6 +301,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     window.print();
   }, [printing, open]);
 
+  const feed = filingSource(host, { candidates, statuses: filingStatuses }, scope);
+
   const canSet = directory?.me?.kind === 'person';
   const filters = host?.filters;
   const commandContext = useMemo<CommandContext>(
@@ -295,11 +310,12 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     [isAdmin, pathname, view, canSet, filters],
   );
 
-  // New issue: the board's own dialog where the board is the host, else this one. The
-  // top bar's button and `c` reach it through `filer`, the console's `>new` directly.
+  // New issue: the one dialog, whatever the page. The top bar's button and `c`
+  // reach it through `filer`, the console's `>new` directly. Nothing of the
+  // dialog is reset here: a draft left by closing it is still there.
   const fileNew = () => {
-    if (host) return host.onNewIssue();
-    // A second filing must not show the first one's parents while this read lands.
+    // A second filing off the board must not show the first one's parents while
+    // this read lands.
     setCandidates([]);
     setFilingStatuses([]);
     setFiling(true);
@@ -353,15 +369,23 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       )}
       <NewIssueDialog
         open={filing}
-        projects={scope.projects}
-        candidates={candidates}
-        statuses={hosted ? statuses : filingStatuses}
-        defaultProjectKey={scope.keys[0] ?? ''}
+        projects={feed.projects}
+        candidates={feed.candidates}
+        statuses={feed.statuses}
+        defaultProjectKey={feed.defaultProjectKey}
         directory={directory}
         onClose={() => setFiling(false)}
         scopeKeys={scope.keys}
-        onCreated={(created, press) => {
-          if (press === 'open') navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+        onCreated={async (created, press) => {
+          // The host's own step first - the board reveals a type its filter
+          // hides and reloads - so Back returns to a board with the card drawn.
+          // The host is read as of now: one that left mid-filing is simply not
+          // asked, and the navigation still happens.
+          try {
+            await hostRef.current?.onFiled(created);
+          } finally {
+            if (press === 'open') navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+          }
         }}
       />
     </ConsoleContext.Provider>

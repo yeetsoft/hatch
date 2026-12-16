@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { CloseOffer } from './closeSubtree';
 import type { FilterHandle } from './consoleCommands';
-import type { IssueCard, Project, Status } from '../types';
+import type { Issue, IssueCard, Project, Status } from '../types';
 
 /**
  * A page that holds the board already, and so can hand the console its issues
@@ -28,9 +28,10 @@ export interface ConsoleHost {
   onTake: (card: IssueCard) => void;
   /** Open the work queue modal the board owns. */
   openQueue: () => void;
-  /** `>new` was run. The console has closed; the host opens its own New issue
-      dialog, with its own default project and what it does once filed. */
-  onNewIssue: () => void;
+  /** A card was filed in the New issue dialog, which the provider draws over
+      every page. What the page does before the dialog's own next step, which may
+      change the page: the board reveals a type its filter hides, and reloads. */
+  onFiled: (created: Issue) => Promise<void>;
   /** The board's filter, for the commands that set it. */
   filters: FilterHandle;
 }
@@ -41,8 +42,8 @@ export interface ConsoleControl {
   setHost: (host: ConsoleHost | null) => void;
   /** Let the console move issues for this page, or take the offer back. Stable. */
   setMoves: (moves: HeldMoves | null) => void;
-  /** Open the New issue dialog: the board's own where the board is the host,
-      else the provider's, over whatever page this is. Stable. */
+  /** Open the New issue dialog the provider draws over whatever page this is.
+      Stable. */
   newIssue: () => void;
 }
 
@@ -57,7 +58,7 @@ export function useNewIssue(): () => void {
 
 /**
  * Be the console's host while this page is on screen. `host` is null while the
- * page has no board to offer. The latest `onTake`, `onNewIssue`, `openQueue` and
+ * page has no board to offer. The latest `onTake`, `onFiled`, `openQueue` and
  * `filters.onChange` are the ones called, so a page may pass new functions every
  * render without re-offering its cards.
  */
@@ -75,11 +76,11 @@ export function useConsoleHost(host: ConsoleHost | null): void {
     queue.current = openQueue;
   }, [onTake, openQueue]);
 
-  const file = useRef<ConsoleHost['onNewIssue'] | null>(null);
-  const onNewIssue = host?.onNewIssue ?? null;
+  const file = useRef<ConsoleHost['onFiled'] | null>(null);
+  const onFiled = host?.onFiled ?? null;
   useEffect(() => {
-    file.current = onNewIssue;
-  }, [onNewIssue]);
+    file.current = onFiled;
+  }, [onFiled]);
 
   const change = useRef<FilterHandle['onChange'] | null>(null);
   const onChange = host?.filters.onChange ?? null;
@@ -105,7 +106,7 @@ export function useConsoleHost(host: ConsoleHost | null): void {
       visibleKeys,
       paused,
       onTake: (card) => take.current?.(card),
-      onNewIssue: () => file.current?.(),
+      onFiled: (created) => file.current?.(created) ?? Promise.resolve(),
       openQueue: () => queue.current?.(),
       filters: { filter, projects, onChange: (next) => change.current?.(next) },
     });
