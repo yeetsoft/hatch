@@ -9,7 +9,17 @@
 import { agoPhrase } from './claim';
 import { actPhrase } from './queue';
 import type { FlowBandKind } from './queue';
-import type { IssueCard, ProjectTrainAct, Train, TrainArrival, TrainDriver, TrainRow, TrainTrunk } from '../types';
+import type {
+  IssueCard,
+  ProjectTrainAct,
+  Train,
+  TrainArrival,
+  TrainDriver,
+  TrainRow,
+  TrainRunner,
+  TrainTrunk,
+  TrainWatch,
+} from '../types';
 
 /** The four lamps in the order the read gives them: the most pressing first. */
 export const LAMPS = ['standing', 'waiting', 'moving', 'empty'] as const;
@@ -248,6 +258,85 @@ export function intervalWords(trains: readonly Train[]): string | null {
   if (bounds.max < 60) return `every ${bounds.min} to ${bounds.max} seconds`;
   return `every ${secondsWords(bounds.min)} to ${secondsWords(bounds.max)}`;
 }
+
+/** One cell of the who-may-drive table: the mark drawn, the words a screen reader hears, and the tone it wears. */
+export function checkCell(check: string): { mark: string; words: string; tone: 'success' | 'danger' | 'muted' } {
+  switch (check) {
+    case 'passed':
+      return { mark: '\u2713', words: 'passed', tone: 'success' };
+    case 'failed':
+      return { mark: '\u2717', words: 'failed', tone: 'danger' };
+    case 'not-reached':
+      return { mark: '\u2013', words: 'not reached', tone: 'muted' };
+    default:
+      return { mark: '?', words: check, tone: 'muted' };
+  }
+}
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Since when, in the day a person says it in: `today`, a weekday inside the last six days, else `12 Dec`. UTC, so it reads the same everywhere. */
+export function sinceWords(iso: string, now: Date): string {
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return iso;
+  const day = (d: Date) => Math.floor(d.getTime() / DAY_MS);
+  const days = day(now) - day(when);
+  if (days === 0) return 'today';
+  if (days > 0 && days <= 6) return WEEKDAYS[when.getUTCDay()];
+  return `${when.getUTCDate()} ${MONTHS[when.getUTCMonth()]}`;
+}
+
+/** A time of day the way the read's own sentences say it: `12:21 UTC`. */
+export function timeWords(iso: string): string {
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return iso;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(when.getUTCHours())}:${two(when.getUTCMinutes())} UTC`;
+}
+
+/** Under a runner's name: `running since Monday`, or `heard from 4 minutes ago` for one not heard from within the read's gone-after. */
+export function runnerLine(runner: TrainRunner, readAt: Date, goneSeconds: number): string {
+  if (runner.lastHeardAt === null) return 'never heard from';
+  const silent = (readAt.getTime() - Date.parse(runner.lastHeardAt)) / 1000;
+  if (silent > goneSeconds || runner.runningSince === null) return `heard from ${readAge(runner.lastHeardAt, readAt)}`;
+  return `running since ${sinceWords(runner.runningSince, readAt)}`;
+}
+
+/** The board's watch as one sentence: the read's own, and where the board will pass the driver over, when it will. Where it watches no head, the read's alone. */
+export function watchWords(watch: TrainWatch): string {
+  if (!watch.watching || watch.nextPassOverAt === null) return watch.sentence;
+  return `${watch.sentence} It passes the driver over ${watch.passOvers > 0 ? 'again ' : ''}at ${timeWords(watch.nextPassOverAt)}.`;
+}
+
+/** A length of time in the unit a person says it in: whole minutes where it is one, seconds otherwise. */
+function span(seconds: number, of: number): string {
+  if (of % 60 === 0) {
+    const minutes = of / 60;
+    return `${Math.min(Math.floor(seconds / 60), minutes)} of ${minutes === 1 ? '1 minute' : `${minutes} minutes`}`;
+  }
+  return `${seconds} of ${of} seconds`;
+}
+
+/**
+ * How far the board is through its wait on the head, as of the moment the read was made - never the ticking
+ * clock, so the meter stands still between reads. Null where there is no head to wait on.
+ */
+export function watchMeter(
+  watch: TrainWatch,
+  readAt: Date,
+): { elapsed: number; bound: number; words: string; percent: number } | null {
+  if (!watch.watching || watch.nextPassOverAt === null || watch.boundSeconds <= 0) return null;
+  const left = (Date.parse(watch.nextPassOverAt) - readAt.getTime()) / 1000;
+  const bound = watch.boundSeconds;
+  const elapsed = Math.round(Math.min(bound, Math.max(0, bound - left)));
+  return { elapsed, bound, words: span(elapsed, bound), percent: (elapsed / bound) * 100 };
+}
+
+/** What stands under the who-may-drive table. */
+export const PICK_RULE =
+  'Of the runners with every tick, the one running longest drives. The tests are asked left to right and stop at the first that fails.';
 
 /** A 1-based position as the word it is read as: `1st`, `2nd`, `3rd`, `11th`-`13th`, `21st`... */
 export function ordinal(n: number): string {

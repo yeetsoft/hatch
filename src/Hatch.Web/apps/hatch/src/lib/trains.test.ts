@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MOVERS, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, stateChip } from './trains';
-import type { IssueCard, Train } from '../types';
+import { MOVERS, PICK_RULE, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
+import type { IssueCard, Train, TrainRunner, TrainWatch } from '../types';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
 const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
@@ -17,6 +17,11 @@ const train = (project: string, over: Partial<Train> = {}): Train => ({
   review: [],
   reviewCount: 0,
   boards: [],
+  election: {
+    runners: [],
+    watch: { watching: false, sentence: '', headKey: null, readySince: null, lastPassedOver: null, lastPassedOverAt: null, nextPassOverAt: null, passOvers: 0, boundSeconds: 600 },
+    press: { may: true, refusal: null },
+  },
   ...over,
 });
 
@@ -170,6 +175,122 @@ describe('the numbers a rule says', () => {
     expect(intervalWords([driven(5), driven(30)])).toBe('every 5 to 30 seconds');
     expect(intervalWords([driven(30), driven(120)])).toBe('every 30 seconds to 2 minutes');
     expect(intervalWords([driven(null)])).toBeNull();
+  });
+});
+
+describe('checkCell', () => {
+  it('draws a tick, a cross and a dash, each with its words', () => {
+    expect(checkCell('passed')).toEqual({ mark: '\u2713', words: 'passed', tone: 'success' });
+    expect(checkCell('failed')).toEqual({ mark: '\u2717', words: 'failed', tone: 'danger' });
+    expect(checkCell('not-reached')).toEqual({ mark: '\u2013', words: 'not reached', tone: 'muted' });
+  });
+
+  it('draws a word it does not know as it came', () => {
+    expect(checkCell('skipped')).toEqual({ mark: '?', words: 'skipped', tone: 'muted' });
+  });
+});
+
+describe('sinceWords', () => {
+  // NOW is Wednesday 16 December 2026.
+  it('says today, a weekday inside six days, and else the date', () => {
+    expect(sinceWords('2026-12-16T00:00:01Z', NOW)).toBe('today');
+    expect(sinceWords('2026-12-14T23:00:00Z', NOW)).toBe('Monday');
+    expect(sinceWords('2026-12-10T12:00:00Z', NOW)).toBe('Thursday');
+    expect(sinceWords('2026-12-09T12:00:00Z', NOW)).toBe('9 Dec');
+    expect(sinceWords('2026-01-02T12:00:00Z', NOW)).toBe('2 Jan');
+  });
+
+  it('draws a time it cannot read as it came', () => {
+    expect(sinceWords('soon', NOW)).toBe('soon');
+  });
+});
+
+describe('timeWords', () => {
+  it('says the time of day in UTC, as the read does', () => {
+    expect(timeWords('2026-12-16T12:05:30Z')).toBe('12:05 UTC');
+    expect(timeWords('2026-12-16T21:00:00+02:00')).toBe('19:00 UTC');
+  });
+});
+
+describe('runnerLine', () => {
+  const runner = (over: Partial<TrainRunner> = {}): TrainRunner => ({
+    name: 'Britta',
+    runningSince: '2026-12-14T09:00:00Z',
+    lastHeardAt: ago(20),
+    checks: [],
+    drives: false,
+    result: '',
+    ...over,
+  });
+
+  it('says since when a runner heard from lately has been running', () => {
+    expect(runnerLine(runner(), NOW, 90)).toBe('running since Monday');
+    expect(runnerLine(runner({ runningSince: '2026-12-16T01:00:00Z' }), NOW, 90)).toBe('running since today');
+  });
+
+  it('says when a runner not heard from within the read\'s bound was last heard', () => {
+    expect(runnerLine(runner({ lastHeardAt: ago(240) }), NOW, 90)).toBe('heard from 4 minutes ago');
+    expect(runnerLine(runner({ lastHeardAt: ago(90) }), NOW, 90)).toBe('running since Monday');
+  });
+
+  it('says a runner never heard from has not been', () => {
+    expect(runnerLine(runner({ lastHeardAt: null, runningSince: null }), NOW, 90)).toBe('never heard from');
+  });
+});
+
+describe('watchWords and watchMeter', () => {
+  const watch = (over: Partial<TrainWatch> = {}): TrainWatch => ({
+    watching: true,
+    sentence: "OPS's train has watched OPS-7 since 12:01 UTC.",
+    headKey: 'OPS-7',
+    readySince: '2026-12-16T12:01:00Z',
+    lastPassedOver: null,
+    lastPassedOverAt: null,
+    nextPassOverAt: '2026-12-16T12:11:00Z',
+    passOvers: 0,
+    boundSeconds: 600,
+    ...over,
+  });
+  const at = (time: string) => new Date(`2026-12-16T${time}Z`);
+
+  it('says the read\'s sentence and when the driver is passed over', () => {
+    expect(watchWords(watch())).toBe("OPS's train has watched OPS-7 since 12:01 UTC. It passes the driver over at 12:11 UTC.");
+  });
+
+  it('says again only once the driver has been passed over', () => {
+    expect(watchWords(watch({ passOvers: 1 }))).toContain('It passes the driver over again at 12:11 UTC.');
+  });
+
+  it('adds nothing where no pass-over is due, and says only the read\'s words where no head is watched', () => {
+    expect(watchWords(watch({ nextPassOverAt: null }))).toBe("OPS's train has watched OPS-7 since 12:01 UTC.");
+    expect(watchWords(watch({ watching: false, sentence: 'Not watching.' }))).toBe('Not watching.');
+  });
+
+  it('measures the wait from the moment of the read, in minutes where the bound is whole minutes', () => {
+    expect(watchMeter(watch(), at('12:05:00'))).toEqual({ elapsed: 240, bound: 600, words: '4 of 10 minutes', percent: 40 });
+  });
+
+  it('measures in seconds where the bound is not whole minutes', () => {
+    const meter = watchMeter(watch({ boundSeconds: 90, nextPassOverAt: '2026-12-16T12:01:30Z' }), at('12:01:00'));
+    expect(meter).toMatchObject({ elapsed: 60, bound: 90, words: '60 of 90 seconds' });
+  });
+
+  it('holds between zero and the bound', () => {
+    expect(watchMeter(watch(), at('11:00:00'))).toMatchObject({ elapsed: 0, words: '0 of 10 minutes' });
+    expect(watchMeter(watch(), at('13:00:00'))).toMatchObject({ elapsed: 600, words: '10 of 10 minutes', percent: 100 });
+  });
+
+  it('draws no meter where no head is watched or no pass-over is due', () => {
+    expect(watchMeter(watch({ watching: false }), at('12:05:00'))).toBeNull();
+    expect(watchMeter(watch({ nextPassOverAt: null }), at('12:05:00'))).toBeNull();
+  });
+});
+
+describe('PICK_RULE', () => {
+  it('says who drives, and how the tests are asked', () => {
+    expect(PICK_RULE).toBe(
+      'Of the runners with every tick, the one running longest drives. The tests are asked left to right and stop at the first that fails.',
+    );
   });
 });
 

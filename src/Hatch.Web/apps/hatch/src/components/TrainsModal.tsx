@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Modal, ProjectMark, Text } from '@hatch/ui';
@@ -33,9 +33,20 @@ import { MOVER_KEY, TRAIN_RULES } from '../lib/trainRules';
 import type { RuleNumbers } from '../lib/trainRules';
 import { MoverRing, PriorityMark, StateChip, TagChip } from './TrainChips';
 import { TrainGlyph } from './TrainGlyph';
+import { TrainsDriverPanel } from './TrainsDriverPanel';
 import { TrainsPanel, trainsPanelId } from './TrainsPanel';
 import type { Lamp } from '../lib/trains';
-import type { IssueCard, Project, Train, TrainDriver, TrainRow, TrainTrunk, TrainsRead } from '../types';
+import type {
+  IssueCard,
+  Project,
+  Train,
+  TrainBounds,
+  TrainDriver,
+  TrainRow,
+  TrainTest,
+  TrainTrunk,
+  TrainsRead,
+} from '../types';
 
 const RULES_ID = 'hatch-trains-rules';
 
@@ -181,6 +192,8 @@ export function TrainsModal({
                     key={train.project}
                     train={train}
                     project={projects.get(train.project)}
+                    tests={read.tests}
+                    bounds={read.bounds}
                     asOf={asOf}
                     onClose={onClose}
                     openKey={openKey}
@@ -317,6 +330,8 @@ function Mark({ train, project, small = false }: { train: Train; project: Projec
 function TrainLine({
   train,
   project,
+  tests,
+  bounds,
   asOf,
   onClose,
   openKey,
@@ -326,6 +341,9 @@ function TrainLine({
 }: {
   train: Train;
   project: Project | undefined;
+  tests: readonly TrainTest[];
+  bounds: TrainBounds;
+  /** When the read was made. */
   asOf: Date;
   onClose: () => void;
   openKey: string | null;
@@ -333,6 +351,9 @@ function TrainLine({
   cards: readonly IssueCard[];
   onShow: (card: IssueCard) => void;
 }) {
+  /* The panel's state lives here, under the line's key, so a read that lands while it is open keeps it open. */
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   const lamp = train.lamp as Lamp;
   const style: CSSProperties | undefined = project?.color ? ({ '--hue': project.color } as CSSProperties) : undefined;
   const head = train.approved.find((r) => r.place === 1)?.key ?? null;
@@ -357,7 +378,27 @@ function TrainLine({
         {train.trunks.map((trunk) => (
           <TrunkRow key={trunk.repository} trunk={trunk} named={several} asOf={asOf} onClose={onClose} />
         ))}
-        <DriverBox driver={train.driver} standing={lamp === 'standing'} headKey={head} project={project?.name ?? train.project} asOf={asOf} />
+        <DriverBox
+          driver={train.driver}
+          standing={lamp === 'standing'}
+          headKey={head}
+          project={project?.name ?? train.project}
+          asOf={asOf}
+          open={open}
+          panelId={panelId}
+          onToggle={() => setOpen((was) => !was)}
+        />
+        {open && (
+          <TrainsDriverPanel
+            id={panelId}
+            election={train.election}
+            tests={tests}
+            readAt={asOf.getTime()}
+            bounds={bounds}
+            project={train.project}
+            driverName={train.driver.name}
+          />
+        )}
         <p className="hatch-trains-counts">
           <strong>{train.approvedCount}</strong> approved, <strong>{train.reviewCount}</strong> in review
         </p>
@@ -572,12 +613,20 @@ function DriverBox({
   headKey,
   project,
   asOf,
+  open,
+  panelId,
+  onToggle,
 }: {
   driver: TrainDriver;
   standing: boolean;
   headKey: string | null;
   project: string;
   asOf: Date;
+  /** Whether the panel under the box is showing. */
+  open: boolean;
+  /** The panel's id, for `aria-controls`. */
+  panelId: string;
+  onToggle: () => void;
 }) {
   return (
     <div className={`hatch-trains-driver${standing ? ' hatch-trains-driver--standing' : ''}`}>
@@ -599,6 +648,9 @@ function DriverBox({
           </blockquote>
         )}
       </div>
+      <Button variant="secondary" className="hatch-trains-driver-press" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
+        Driver
+      </Button>
     </div>
   );
 }

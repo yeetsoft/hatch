@@ -166,6 +166,10 @@ public class AdminSurfaceTests
         // project-bearing reads are, not all-or-nothing like the two above.
         "GooseController.ListFindings",
 
+        // What the board did by itself: its pauses and its human-work questions,
+        // scoped like the findings above, not all-or-nothing.
+        "GooseActionsController.ListActions",
+
         // A person hands a finding to an agent: it files a bug expedited, and
         // may pre-approve it. Person-only - see PersonOnly below.
         "GooseFindingBugController.PostBug",
@@ -870,6 +874,11 @@ public class AdminSurfaceTests
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
+        // A person sets a runner aside from one project's train, and puts it back: who drives a project is for its
+        // owners and admins to say, never a key.
+        "TrainsController.SetAside",
+        "TrainsController.PutBack",
+
 
         // A weave press spends a breakdown session at the largest model -
         // a person's to press, not an agent's. See DreamWeaveController.
@@ -1117,6 +1126,11 @@ public class AdminSurfaceTests
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
+        // A person sets a runner aside from one project's train, and puts it back: who drives a project is for its
+        // owners and admins to say, never a key.
+        "TrainsController.SetAside",
+        "TrainsController.PutBack",
+
         // The words on a project's progress report are a person's own. See
         // ProjectReportNoteController.
         "ProjectReportNoteController.PutReportNote",
@@ -1152,6 +1166,7 @@ public class AdminSurfaceTests
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",
         "AttentionController.GetAttention",
+        "GooseActionsController.ListActions",
         "GooseController.GetRun",
         "GooseController.ListFindings",
         "GooseController.ListRuns",

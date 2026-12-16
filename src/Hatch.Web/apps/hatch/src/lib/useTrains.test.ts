@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_TRAINS_SECONDS, keepEqual, readTrains } from './useTrains';
-import type { Train, TrainsRead } from '../types';
+import type { Train, TrainElection, TrainsRead } from '../types';
+
+const NO_ELECTION: TrainElection = {
+  runners: [],
+  watch: { watching: false, sentence: '', headKey: null, readySince: null, lastPassedOver: null, lastPassedOverAt: null, nextPassOverAt: null, passOvers: 0, boundSeconds: 600 },
+  press: { may: true, refusal: null },
+};
 
 const train = (project: string, next = 'Next.'): Train => ({
   project,
@@ -14,9 +20,10 @@ const train = (project: string, next = 'Next.'): Train => ({
   review: [],
   reviewCount: 0,
   boards: [],
+  election: NO_ELECTION,
 });
 
-const read = (trains: Train[]): TrainsRead => ({ trains, bounds: { runnerGoneSeconds: 90, watchSeconds: 600, shareSeconds: 5 } });
+const read = (trains: Train[]): TrainsRead => ({ trains, bounds: { runnerGoneSeconds: 90, watchSeconds: 600, shareSeconds: 5 }, tests: [] });
 
 const visible = { visibilityState: 'visible', addEventListener: () => {}, removeEventListener: () => {} };
 

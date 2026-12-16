@@ -362,6 +362,7 @@ public class ScopeRouteMatrixTests
         // project: every way the lookup can name an issue of the hidden project.
         ("GoToController.GetGoTo", Rows(true, t => Get("/api/go-to?q=1"), t => Get("/api/go-to?q=bbb"), t => Get("/api/go-to?q=bbb-1"), t => Get($"/api/go-to?q=bbb-1&projectId={t.ProjectId}"), t => Get($"/api/go-to?q=aaa-1&projectId={t.ProjectId}"))),
         ("GooseController.ListFindings", Rows(false, t => Get("/api/goose/findings"))),
+        ("GooseActionsController.ListActions", Rows(false, t => Get("/api/goose/actions"))),
         ("PlanController.GetPlan", Rows(false, t => Get("/api/plan"), t => Get($"/api/plan?projectId={t.ProjectId}"))),
         ("QuestionsController.GetQuestions", Rows(false, t => Get("/api/questions?open=false"))),
         ("SearchController.GetSearch", Rows(false, t => Get("/api/search"), t => Get($"/api/search?projectId={t.ProjectId}"))),
@@ -584,6 +585,11 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutNoCodeCloses", Lookup(t => Put($"/api/projects/{t.ProjectId}/no-code-closes", new { noCodeCloses = false }))),
         ("ProjectsController.PutOnePrPolicy", Lookup(t => Put($"/api/projects/{t.ProjectId}/one-pr-policy", new { policy = "optional" }))),
         ("ProjectsController.PutPriority", Lookup(t => Put($"/api/projects/{t.ProjectId}/priority", new { priority = "normal" }))),
+
+        // A project named by key in the path; a hidden one reads as absent, like a key nothing has. The visible twin
+        // answers 400 for a runner nobody has, which is all the matrix asks of it: that it is not a 404.
+        ("TrainsController.SetAside", Lookup(t => Put($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
+        ("TrainsController.PutBack", Lookup(t => Delete($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
 
         // ---- Chat: a project named in the body, against the seed's fixed
         // workspace and room (both bound to A and B). Missing and hidden

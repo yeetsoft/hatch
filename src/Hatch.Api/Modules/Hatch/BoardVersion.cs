@@ -72,6 +72,8 @@ public sealed class BoardVersion
         typeof(EfHatchStatus), typeof(EfHatchIssue),
         typeof(EfHatchMergeCheck), typeof(EfHatchBuildCheck), typeof(EfHatchContribution),
         typeof(EfHatchLanding), typeof(EfHatchTrunkBuild),
+        // A runner set aside from a project's train changes who may drive it, which the read shows.
+        typeof(EfHatchProjectRunnerAside),
         // Core schema: a person set a priority, and only a live person's is honoured.
         typeof(EfPerson),
     };
