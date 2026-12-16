@@ -30,12 +30,6 @@ public partial class DescriptionPasteTests
 
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    /// <summary>
-    /// The description's own section: <c>#description</c> is a storage key and
-    /// never an element id (<c>IssueSection.tsx</c>), so it is found by its heading.
-    /// </summary>
-    private const string DescriptionSection = "details.hatch-issue-section:has(> summary:text-is(\"Description\"))";
-
     private const string EditorHost = ".hatch-md-editor";
 
     /// <summary>A real 1x1 PNG: the page decodes a pasted image before it uploads it, so arbitrary bytes would end in a note and no insert.</summary>
@@ -95,17 +89,17 @@ public partial class DescriptionPasteTests
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}");
             await harness.WaitForTopBarAsync(deadline);
 
-            await harness.ClickAsync(deadline, $"{DescriptionSection} button:text-is(\"Edit\")");
-            await harness.WaitForVisibleAsync(deadline, $"{DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} button:text-is(\"Edit\")");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
 
             await harness.EvaluateAsync<bool>(deadline, "pasting the image", PasteScript, new object[] { EditorHost, OnePixelPng });
 
             // Save is offered on a dirty draft alone, so it appearing is the insert having happened.
-            var save = $"{DescriptionSection} .hatch-section-actions button:text-is(\"Save\")";
+            var save = $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Save\")";
             await harness.WaitForVisibleAsync(deadline, save);
             await harness.ClickAsync(deadline, save);
 
-            await harness.WaitForVisibleAsync(deadline, $"{DescriptionSection} {Picture}");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {Picture}");
             await harness.WaitForFunctionAsync(deadline, "waiting for the image to render", RenderedScript, Picture);
 
             // Our own save landing is not somebody else's edit: the page must not report a conflict.

@@ -33,6 +33,14 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>A column of the board, <c>apps/hatch/src/pages/BoardPage.tsx</c>.</summary>
     public const string Column = ".hatch-column";
 
+    /// <summary>
+    /// The issue page's Description section, found by its heading: <c>#description</c> is a storage key
+    /// and never an element id (<c>IssueSection.tsx</c>). The heading is matched as a prefix because it grows a
+    /// suffix once a person has written the text (<c>descriptionHeading</c>, <c>issueTexts.ts</c>), and an exact
+    /// match would stop finding the section after the first save.
+    /// </summary>
+    public const string DescriptionSection = "details.hatch-issue-section:has(> summary:text-matches(\"^Description\"))";
+
     /// <summary>The bar's controls, named by <see cref="BarMeasurement.Controls"/> and in bar order: <c>TopBar.tsx</c>, <c>UtilizationBattery.tsx</c>, <c>NavAttention.tsx</c>, and the gear <c>Menu</c> trigger.</summary>
     public const string BrandSelector = ".hatch-topbar__brand";
 

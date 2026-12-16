@@ -28,7 +28,6 @@ public class ConsoleHelpShortcutTests(ITestOutputHelper output)
     private const string NewIssueTitle = ".hatch-modal__panel input:focus";
     private const string EditorHost = ".hatch-md-editor";
     private const string EditorText = ".hatch-md-editor .view-lines";
-    private const string PageSection = "details.hatch-issue-section:has(> summary:text-is(\"Description\"))";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -112,12 +111,12 @@ public class ConsoleHelpShortcutTests(ITestOutputHelper output)
             await Press(harness, deadline, "Escape");
             await harness.WaitForHiddenAsync(deadline, ".hatch-omni");
 
-            await harness.ClickAsync(deadline, $"{PageSection} .hatch-section-actions button:text-is(\"Edit\")");
-            await harness.WaitForVisibleAsync(deadline, $"{PageSection} {EditorHost}");
-            await harness.ClickAsync(deadline, $"{PageSection} {EditorText}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Edit\")");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorText}");
             await Press(harness, deadline, "?");
-            await harness.WaitForVisibleAsync(deadline, $"{PageSection} .hatch-section-actions button:text-is(\"Save\")");
-            var text = await deadline.BoundAsync("reading the editor", () => harness.Page!.Locator($"{PageSection} {EditorText}").InnerTextAsync());
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Save\")");
+            var text = await deadline.BoundAsync("reading the editor", () => harness.Page!.Locator($"{E2eHarness.DescriptionSection} {EditorText}").InnerTextAsync());
             Assert.Contains("?", text);
             Assert.False(await harness.IsVisibleAsync(deadline, Prompt), "The console opened over the editor.");
             output.WriteLine("editor: " + await harness.ScreenshotAsync(deadline, "3-editor"));
