@@ -78,8 +78,12 @@ nothing yet for `docker compose logs` to show.
 
   [Upgrading](upgrading#reading-its-log) says what a good `migrate` log looks
   like.
-- **`api` is restarting.** It exits at start, for example because the schema
-  is not there; it does not wait for one. Read why:
+- **`api` is restarting.** At start it waits up to two minutes for Postgres to
+  accept connections, logging a line when the wait begins and one when it
+  ends. It then exits, and Docker restarts it, if Postgres never answers or
+  the failure is not one that passes on its own, for example a missing schema
+  or a wrong password. `docker compose ps` shows `api` as healthy or
+  unhealthy. Read why:
 
   ```
   docker compose logs api
