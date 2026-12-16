@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Field, Modal, Text, markVars } from '@hatch/ui';
+import { modalAnswersKey } from '@hatch/ui/modalFocus';
 import { createIssue } from '../api/client';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
@@ -217,12 +218,17 @@ export function NewIssueDialog({
   const starts = startColumns(statuses);
   const startId = startInForce(starts, startPick, project);
 
-  function handleClose() {
-    setProjectId(null);
-    // The dialog's state survives a Cancel, so the fold is put back by hand. A
-    // cancelled draft keeps its dates and reopens folded, the heading naming them.
-    setDatesOpen(false);
-    onClose();
+  // The dialog's state survives a Cancel, so these are put back by hand as it closes, however it was
+  // closed: the project picked is dropped, and the dates fold. A cancelled draft keeps its dates and
+  // reopens folded, the heading naming them. Adjusted in render, not in the close handler, since a row
+  // of dialogs closes one on the scrim's click without going through it.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) {
+      setProjectId(null);
+      setDatesOpen(false);
+    }
   }
 
   async function submit(press: FilePress) {
@@ -303,10 +309,11 @@ export function NewIssueDialog({
     const onKeyDown = (e: KeyboardEvent) => {
       const press = fileChord(e);
       if (!press) return;
-      // Only the topmost dialog answers, as Modal's Escape does.
-      const panels = document.querySelectorAll('[aria-modal="true"]');
+      // Only the dialog that answers Escape answers a chord: the one holding focus, else the last in
+      // the row, and none under a dialog drawn over it.
+      const panels = [...document.querySelectorAll('[aria-modal="true"]')];
       const mine = panelRef.current?.closest('[aria-modal="true"]');
-      if (!mine || panels[panels.length - 1] !== mine) return;
+      if (!modalAnswersKey(panels, document.activeElement, mine)) return;
       e.preventDefault();
       void submitRef.current(press);
     };
@@ -331,7 +338,7 @@ export function NewIssueDialog({
   return (
     <Modal
       open={open}
-      onClose={handleClose}
+      onClose={onClose}
       title={newIssueTitle(type, project)}
       band={band}
       bandStyle={markVars(project?.color)}
@@ -496,7 +503,7 @@ export function NewIssueDialog({
               </span>
             )}
             <div className="hatch-newissue-actions__buttons">
-              <Button onClick={handleClose}>Cancel</Button>
+              <Button onClick={onClose}>Cancel</Button>
               {projects.length > 0 && (
                 <>
                   <Button

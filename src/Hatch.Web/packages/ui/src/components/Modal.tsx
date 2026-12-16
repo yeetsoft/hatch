@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
-import { panelTakesFocus } from './modalFocus';
+import { createContext, useContext, useEffect, useId, useMemo, useRef } from 'react';
+import type { CSSProperties, MutableRefObject, ReactNode, RefObject } from 'react';
+import { modalAnswersKey, panelTakesFocus } from './modalFocus';
 import { modalViewport } from './modalViewport';
 import './Modal.css';
 
@@ -99,9 +99,14 @@ export interface ModalProps {
  * ref write is safe under StrictMode's double render, since the second pass
  * finds `wasOpenRef` already set. A server render has no `document` and no effect,
  * so it records nothing.
+ *
+ * Inside a `ModalRow` it draws only its panel: the row has the one overlay, and what
+ * answers Escape, and where focus goes when this one closes, are the row's to say
+ * (see `ModalRow`). Alone it is everything above.
  */
 export function Modal({ open, onClose, title, children, footer, width = 'default', tone = 'card', band, bandStyle }: ModalProps) {
   const titleId = useId();
+  const row = useContext(RowContext);
   const panelRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
@@ -109,7 +114,7 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
   onCloseRef.current = onClose;
 
   const wasOpenRef = useRef(false);
-  if (open && !wasOpenRef.current && typeof document !== 'undefined') openerRef.current = document.activeElement;
+  if (!row && open && !wasOpenRef.current && typeof document !== 'undefined') openerRef.current = document.activeElement;
   wasOpenRef.current = open;
 
   useEffect(() => {
@@ -122,9 +127,12 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
     if (panel && panelTakesFocus(panel, document.activeElement)) panel.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      const panels = document.querySelectorAll('[aria-modal="true"]');
-      if (panels[panels.length - 1] !== panelRef.current) return;
+      if (e.key !== 'Escape' || answered.has(e)) return;
+      const panels = [...document.querySelectorAll('[aria-modal="true"]')];
+      if (!modalAnswersKey(panels, document.activeElement, panelRef.current)) return;
+      // One Escape closes one dialog. React commits the close in a microtask, which a real keypress
+      // runs between two dialogs' listeners, and the one left would then be the answer to the same key.
+      answered.add(e);
       // Marks the key as taken, for a listener on the page behind that looks at
       // `defaultPrevented`: React closes this panel in a microtask, which a real
       // keypress runs between listeners, so `[aria-modal]` alone may be gone by then.
@@ -135,16 +143,95 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      const opener = openerRef.current;
+      if (row) {
+        // A dialog left in the row takes focus from a closed one, unless focus is already somewhere
+        // that is not gone with it; the last to close gives it back to where the row was opened from.
+        const left = row.rowRef.current?.querySelectorAll<HTMLElement>('[aria-modal="true"]');
+        if (left && left.length > 0) {
+          const active = document.activeElement;
+          if (!active || active === document.body || !document.contains(active)) left[left.length - 1].focus();
+          return;
+        }
+      }
+      const opener = row ? row.openerRef.current : openerRef.current;
       if (opener instanceof HTMLElement && document.contains(opener)) opener.focus();
     };
-  }, [open]);
+  }, [open, row]);
 
-  // Imperative style writes rather than state, so a pan does not re-render the
-  // dialog's children. Scoped to this overlay, so stacked dialogs do not share
-  // a root variable.
+  useOverlayViewport(overlayRef, open && !row);
+
+  if (!open) return null;
+
+  const framed = Boolean(footer);
+
+  const head = (
+    <div className="hatch-modal__head">
+      <h3 id={titleId}>{title}</h3>
+      <button type="button" className="hatch-modal__close" onClick={onClose} aria-label="Close">
+        ✕
+      </button>
+    </div>
+  );
+
+  const panel = (
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}${row ? ' hatch-modal__panel--in-row' : ''}`}
+    >
+      {head}
+      {band ? (
+        <div className="hatch-modal__band" style={bandStyle}>
+          {band}
+        </div>
+      ) : null}
+      {framed ? (
+        <>
+          <div className="hatch-modal__body">{children}</div>
+          <div className="hatch-modal__foot">{footer}</div>
+        </>
+      ) : (
+        children
+      )}
+    </div>
+  );
+
+  if (row) return panel;
+
+  return (
+    <div
+      ref={overlayRef}
+      className="hatch-modal__overlay"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {panel}
+    </div>
+  );
+}
+
+/** What a `Modal` inside a `ModalRow` reads: the row itself, to find the dialogs that are left, and the
+    element focus is given back to when the last one closes. */
+interface RowContextValue {
+  rowRef: RefObject<HTMLDivElement | null>;
+  openerRef: MutableRefObject<Element | null>;
+}
+
+const RowContext = createContext<RowContextValue | null>(null);
+
+/** The Escapes a dialog has answered, so that no second dialog answers the same one. */
+const answered = new WeakSet<Event>();
+
+/** Sets the overlay's three viewport properties from `visualViewport` while `active`, imperatively rather
+    than as state, so a pan does not re-render the dialog's children. Scoped to this overlay, so stacked
+    dialogs do not share a root variable. */
+function useOverlayViewport(overlayRef: RefObject<HTMLDivElement | null>, active: boolean) {
   useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const vv = typeof window === 'undefined' ? undefined : window.visualViewport;
     const overlay = overlayRef.current;
     if (!vv || !overlay) return;
@@ -174,52 +261,66 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
       vv.removeEventListener('resize', sync);
       vv.removeEventListener('scroll', sync);
     };
-  }, [open]);
+  }, [active, overlayRef]);
+}
 
-  if (!open) return null;
+export interface ModalRowProps {
+  /** Whether any dialog in the row is open. Closed, nothing is drawn, but the children stay mounted
+      where they are, so a dialog's own state survives it. */
+  open: boolean;
+  /** Called for a click on the scrim, outside every dialog. Left off, a click there does nothing:
+      the caller passes it only while closing on a stray click is safe, which is not while several
+      drafts sit side by side. */
+  onScrimClick?: () => void;
+  /** Drawn last in the row, beside the last dialog and after it in the tab order. */
+  after?: ReactNode;
+  /** `Modal`s. Each draws only its panel. */
+  children?: ReactNode;
+}
 
-  const framed = Boolean(footer);
+/**
+ * Several dialogs side by side on one scrim.
+ *
+ * One overlay and one row on it, so the scrim is one layer however many dialogs are open: a scrim
+ * for each would stack, go near black, and take the clicks meant for the dialog under it. The
+ * dialogs share the row's width equally, none wider than a lone dialog is, and the row scrolls
+ * sideways rather than squeeze one below a workable width. A `Modal` inside it finds the row by
+ * context, and answers Escape by `modalAnswersKey`: the one with focus, else the last.
+ *
+ * The overlay is always in the tree, `hidden` while no dialog is open, so the children keep their
+ * place and a closed dialog keeps what was typed in it. Only the open one wears the overlay's
+ * class, so everything that asks whether a dialog is up still reads it from that class.
+ *
+ * The opener is recorded as the row goes from none open to one, for the same reason `Modal`
+ * records its own during render: an `autoFocus` child has taken focus by the time an effect runs.
+ */
+export function ModalRow({ open, onScrimClick, after, children }: ModalRowProps) {
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<Element | null>(null);
 
-  const head = (
-    <div className="hatch-modal__head">
-      <h3 id={titleId}>{title}</h3>
-      <button type="button" className="hatch-modal__close" onClick={onClose} aria-label="Close">
-        ✕
-      </button>
-    </div>
-  );
+  const wasOpenRef = useRef(false);
+  if (open && !wasOpenRef.current && typeof document !== 'undefined') openerRef.current = document.activeElement;
+  wasOpenRef.current = open;
+
+  const value = useMemo(() => ({ rowRef, openerRef }), []);
+  useOverlayViewport(overlayRef, open);
 
   return (
-    <div
-      ref={overlayRef}
-      className="hatch-modal__overlay"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <RowContext.Provider value={value}>
       <div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}`}
+        ref={overlayRef}
+        className={open ? 'hatch-modal__overlay' : undefined}
+        hidden={!open}
+        onClick={(e) => {
+          if (e.target === e.currentTarget || e.target === rowRef.current) onScrimClick?.();
+        }}
       >
-        {head}
-        {band ? (
-          <div className="hatch-modal__band" style={bandStyle}>
-            {band}
-          </div>
-        ) : null}
-        {framed ? (
-          <>
-            <div className="hatch-modal__body">{children}</div>
-            <div className="hatch-modal__foot">{footer}</div>
-          </>
-        ) : (
-          children
-        )}
+        <div ref={rowRef} className={open ? 'hatch-modal__row' : undefined} data-modal-row={open ? '' : undefined}>
+          {children}
+          {open ? after : null}
+        </div>
       </div>
-    </div>
+    </RowContext.Provider>
   );
 }

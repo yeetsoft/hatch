@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useTheme } from '@hatch/ui';
+import { Button, ModalRow, useTheme } from '@hatch/ui';
 import { getAssignees, getBoard, setPreApproval, setPriority } from '../api/client';
 import type { CommandContext, CommandEnv, IssueView } from '../lib/consoleCommands';
 import { consoleSource } from '../lib/consoleSource';
 import { filingSource } from '../lib/filingSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
+import { closeSlot, openAnother, openFirst, slotOrder } from '../lib/newIssueSlots';
 import { BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, scopedPath } from '../lib/scope';
 import {
@@ -22,10 +23,12 @@ import { ConsoleContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useMe } from '../lib/useMe';
+import { useCanAddDialog } from '../lib/useCanAddDialog';
 import { useScope } from '../lib/useScope';
 import type { CloseOffer } from '../lib/closeSubtree';
-import type { AssigneeDirectory, IssueCard, Status } from '../types';
+import type { AssigneeDirectory, Issue, IssueCard, Status } from '../types';
 import { NewIssueDialog } from './NewIssueDialog';
+import type { FilePress } from './NewIssueDialog';
 import { OmniBar } from './OmniBar';
 import type { MoveOutcome, SetChange } from './OmniBar';
 
@@ -103,7 +106,9 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const [moves, setMoves] = useState<HeldMoves | null>(null);
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  const [filing, setFiling] = useState(false);
+  /** The New issue dialogs that are open, by slot, in the order they were opened. */
+  const [slots, setSlots] = useState<number[]>([]);
+  const filing = slots.length > 0;
   const [printing, setPrinting] = useState(false);
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const directoryRead = useRef(false);
@@ -310,16 +315,19 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     [isAdmin, pathname, view, canSet, filters],
   );
 
-  // New issue: the one dialog, whatever the page. The top bar's button and `c`
+  // New issue: the dialog, whatever the page. The top bar's button and `c`
   // reach it through `filer`, the console's `>new` directly. Nothing of the
-  // dialog is reset here: a draft left by closing it is still there.
+  // dialog is reset here: a draft left by closing it is still there. With one
+  // open this does nothing: another is the button beside it.
   const fileNew = () => {
+    if (filing) return;
     // A second filing off the board must not show the first one's parents while
     // this read lands.
     setCandidates([]);
     setFilingStatuses([]);
-    setFiling(true);
+    setSlots(openFirst);
   };
+  const canAdd = useCanAddDialog(slots.length);
   useEffect(() => {
     filer.current = fileNew;
   });
@@ -340,6 +348,18 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_QUEUE]: true } }),
     changeFilter: (next) => host?.filters.onChange(next),
     newIssue: fileNew,
+  };
+
+  // Each dialog's filing, the same whichever of them filed it: the host's own step first - the board
+  // reveals a type its filter hides and reloads - so Back returns to a board with the card drawn. The
+  // host is read as of now: one that left mid-filing is simply not asked, and the navigation still
+  // happens. The others stay open over the new page.
+  const onCreated = async (created: Issue, press: FilePress) => {
+    try {
+      await hostRef.current?.onFiled(created);
+    } finally {
+      if (press === 'open') navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+    }
   };
 
   return (
@@ -367,27 +387,32 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
           onClose={close}
         />
       )}
-      <NewIssueDialog
+      <ModalRow
         open={filing}
-        projects={feed.projects}
-        candidates={feed.candidates}
-        statuses={feed.statuses}
-        defaultProjectKey={feed.defaultProjectKey}
-        directory={directory}
-        onClose={() => setFiling(false)}
-        scopeKeys={scope.keys}
-        onCreated={async (created, press) => {
-          // The host's own step first - the board reveals a type its filter
-          // hides and reloads - so Back returns to a board with the card drawn.
-          // The host is read as of now: one that left mid-filing is simply not
-          // asked, and the navigation still happens.
-          try {
-            await hostRef.current?.onFiled(created);
-          } finally {
-            if (press === 'open') navigate(scopedPath(`/issues/${created.key}`, scope.keys));
-          }
-        }}
-      />
+        onScrimClick={slots.length === 1 ? () => setSlots(closeSlot(slots, slots[0])) : undefined}
+        after={
+          canAdd ? (
+            <Button className="hatch-newissue-another" onClick={() => setSlots(openAnother)}>
+              Another new issue
+            </Button>
+          ) : null
+        }
+      >
+        {slotOrder(slots).map((slot) => (
+          <NewIssueDialog
+            key={slot}
+            open={slots.includes(slot)}
+            projects={feed.projects}
+            candidates={feed.candidates}
+            statuses={feed.statuses}
+            defaultProjectKey={feed.defaultProjectKey}
+            directory={directory}
+            onClose={() => setSlots((open) => closeSlot(open, slot))}
+            scopeKeys={scope.keys}
+            onCreated={onCreated}
+          />
+        ))}
+      </ModalRow>
     </ConsoleContext.Provider>
   );
 }
