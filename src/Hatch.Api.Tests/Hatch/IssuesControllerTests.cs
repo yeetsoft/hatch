@@ -4421,6 +4421,43 @@ public class IssuesControllerTests
         Assert.Contains("still has 1 verdict recorded against it", Reason(result));
     }
 
+    /// <summary>
+    /// The issue read through its own route says which branch is checked: the
+    /// recorded pull request's, not the one its contribution came in on.
+    /// </summary>
+    [Fact]
+    public async Task AMergesColumnIssueWhosePullRequestWasReplaced_NamesTheRecordedBranchInItsMergeWork()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("task", "the work");
+        var issue = await h.Db.Issues.SingleAsync();
+        issue.StatusId = h.Merges;
+        issue.PullRequestUrl = "https://example.com/o/r/pull/2";
+        issue.PullRequestHeadBranch = "feature/recorded";
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/1", HeadBranch = "contrib/theirs",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        h.Db.ProjectRepositories.Add(new EfHatchProjectRepository
+        {
+            ProjectId = issue.ProjectId, Remote = "https://example.com/o/r", Canonical = RemoteIdentity.Canonical("https://example.com/o/r").Canonical!,
+            SortOrder = 0, CreatedAt = Now,
+        });
+        h.Db.MergeChecks.Add(new EfHatchMergeCheck
+        {
+            IssueId = issue.Id, Remote = "https://example.com/o/r", Canonical = RemoteIdentity.Canonical("https://example.com/o/r").Canonical!, Trunk = "main",
+            TrunkSha = new string('a', 40), Verdict = MergeVerdicts.None, CheckedAt = Now,
+            Runner = "host:/checkout", CheckedBy = "runner",
+        });
+        await h.Db.SaveChangesAsync();
+
+        var read = Value(await h.Issues.GetIssue("AER-1", default));
+
+        Assert.Contains("`feature/recorded`", read.MergeWork?.Sentence);
+        Assert.DoesNotContain("contrib/theirs", read.MergeWork?.Sentence);
+    }
+
     // ---- Projects and statuses ----
 
     [Theory]
