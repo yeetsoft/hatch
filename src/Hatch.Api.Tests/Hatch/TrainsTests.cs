@@ -63,6 +63,24 @@ public class TrainsTests
         Assert.Equal(named.Order(), reasons.Order());
     }
 
+    [Fact]
+    public void EveryReasonTheJudgeHas_NamesOneQuestionInTheOrder()
+    {
+        var questions = typeof(MergeQuestions).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToList();
+        var reasons = typeof(MergeReasons).GetFields().Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).ToList();
+
+        Assert.Equal(questions.Order(), MergeQuestions.Order.Order());
+        Assert.Equal(MergeQuestions.Order.Length, MergeQuestions.Order.Distinct().Count());
+
+        foreach (var reason in reasons.Where(r => r != MergeReasons.Ready))
+        {
+            var question = MergeWorkTests.ReasonCases[reason].Question;
+            Assert.Contains(question, MergeQuestions.Order);
+        }
+
+        Assert.Equal("", MergeWorkTests.ReasonCases[MergeReasons.Ready].Question);
+    }
+
     [Theory]
     [InlineData(WorkKinds.Merge, MergeReasons.Ready, "driver:runner-1")]
     [InlineData(WorkKinds.Update, MergeReasons.BehindTrunk, "driver:runner-1,forge:the forge")]
