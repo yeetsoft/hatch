@@ -161,6 +161,8 @@ export const issuesFirst: IssueSeed[] = [
     dependsOnKeys: ['CAFE-6'],
     dueAt: ahead('9d'),
     assignee: BO,
+    // Marked for a design session that has not run yet, so the board shows one mark.
+    design: true,
     todos: [todoCredit],
     description: 'A person pays for an order with the credit on their station account.',
     specification:

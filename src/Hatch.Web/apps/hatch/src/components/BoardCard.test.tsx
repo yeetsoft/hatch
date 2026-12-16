@@ -398,6 +398,26 @@ describe('BoardCard CardFace', () => {
     ).not.toContain('hatch-card-humanwork');
   });
 
+  it('wears the design mark when marked, with the sentence for its state, and not when unmarked or absent', () => {
+    const draw = (over: Partial<IssueCard>) =>
+      renderToStaticMarkup(
+        <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} />,
+      );
+
+    const waiting = draw({ design: true, designedAt: null });
+    expect(waiting).toContain('hatch-card-design');
+    expect(waiting).toContain(
+      'title="Design - a design session runs before this is broken down, and asks before it chooses"',
+    );
+
+    const done = draw({ design: true, designedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() });
+    expect(done).toContain('hatch-card-design');
+    expect(done).toContain('title="Designed 3 days ago"');
+
+    expect(draw({ design: false })).not.toContain('hatch-card-design');
+    expect(draw({})).not.toContain('hatch-card-design');
+  });
+
   it('wears the dangerous mark, with the reason in its title, when dangerous', () => {
     const dangerous = card({ dangerous: 'load-tests the API' });
     const html = renderToStaticMarkup(

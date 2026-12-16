@@ -221,6 +221,21 @@ describe('IssuePeek', () => {
     expect(html).toContain('Finished with no code: the setting was already right');
   });
 
+  it('says a marked card waits for its design, and says nothing on an unmarked one', () => {
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
+      navigator: {},
+      location: { pathname: '/' },
+    });
+
+    const marked = render(noop, { design: true, designedAt: null });
+    expect(marked).toContain('hatch-peek-design');
+    expect(marked).toContain('a design session runs before this is broken down');
+
+    expect(render(noop, { design: false })).not.toContain('hatch-peek-design');
+    expect(render()).not.toContain('hatch-peek-design');
+  });
+
   it('shows no no-code row on a ticket that was not declared finished with no code', () => {
     vi.stubGlobal('window', {
       matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }),
