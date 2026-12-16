@@ -340,6 +340,7 @@ describe('what stays refused', () => {
       ['PUT', '/api/issues/CAFE-6/assignee'],
       ['PUT', '/api/issues/CAFE-6/priority'],
       ['PUT', '/api/issues/CAFE-6/design'],
+      ['PUT', '/api/issues/CAFE-6/trunk-fix'],
       ['PUT', '/api/issues/CAFE-6/express'],
       ['POST', '/api/issues/CAFE-6/hold'],
       ['POST', '/api/issues/CAFE-6/stall'],

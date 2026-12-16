@@ -12330,6 +12330,52 @@ input.hatch-inline-title-input {
   color: var(--success);
 }
 
+/* The Fixes the trunk checkbox in the issue page's status bar. The box and its
+   sentence share one label so a press on either ticks it, and wrap together
+   rather than overflow on a phone. */
+.hatch-trunkfix {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+}
+
+.hatch-trunkfix-box {
+  margin: 0;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  cursor: inherit;
+}
+
+/* A coarse pointer is asked for a 44px target, so the label is that tall. */
+@media (pointer: coarse) {
+  .hatch-trunkfix {
+    min-height: 44px;
+  }
+}
+
+.hatch-trunkfix-box:disabled {
+  cursor: not-allowed;
+}
+
+/* The sentence, and what a reader who may not tick the box sees instead. */
+.hatch-trunkfix-said {
+  color: var(--muted);
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-trunkfix-said.on {
+  color: var(--success);
+}
+
 /* The band under the pill, coloured when design is on. */
 .hatch-design-band {
   flex-basis: 100%;
