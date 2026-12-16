@@ -564,7 +564,7 @@ public class WorkController(
 
         // Callers with the same scope and the same checkouts share one answer
         // for a few seconds, while nothing it reads has been written (HA-3229).
-        if (reviewShare is null) return new ActionResult<IReadOnlyList<ReviewCheckDto>>((await BuildReviewAsync(repos, ct)).Rows);
+        if (reviewShare is null) return new ActionResult<IReadOnlyList<ReviewCheckDto>>((await BuildReviewAsync(repos, ct)).Answer);
 
         return new ActionResult<IReadOnlyList<ReviewCheckDto>>(
             await reviewShare.GetAsync($"{db.ScopeKey}|{repos.Key}", token => BuildReviewAsync(repos, token), ct));

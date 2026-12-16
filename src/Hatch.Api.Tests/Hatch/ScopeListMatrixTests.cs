@@ -403,6 +403,7 @@ public class ScopeListMatrixTests
         "StatusesController.PutParentPulls",
         "StatusesController.PutProtected",
         "StatusesController.PutRunnerTags",
+        "TrainsController.Get",
         "TrunkBuildBugController.PostBug",
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",

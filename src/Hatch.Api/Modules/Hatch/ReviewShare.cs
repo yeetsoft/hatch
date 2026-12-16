@@ -3,8 +3,9 @@ using Microsoft.Extensions.Options;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// What <c>GET /api/work/review</c> built for one caller, handed to the next
-/// caller who would have built the same thing (HA-3229).
+/// What one read built for one caller, handed to the next caller who would
+/// have built the same thing (HA-3229). <see cref="ReviewShare"/> and
+/// <see cref="TrainShare"/> are two of them, each with its own cache.
 /// </summary>
 /// <remarks>
 /// <para>A running loop asks every five seconds, so several loops ask the same
@@ -33,10 +34,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// replica (the supported install) that is the whole board. With several, a
 /// write through another replica is seen when <see cref="Life"/> ends.</para>
 /// </remarks>
-public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOptions<HatchOptions> options)
+public abstract class AnswerShare<T>(BoardVersion version, TimeProvider time, IOptions<HatchOptions> options)
 {
     /// <summary>An answer, and the earliest instant it changes with nothing written.</summary>
-    public sealed record Built(IReadOnlyList<ReviewCheckDto> Rows, DateTimeOffset? FlipAt);
+    public sealed record Built(T Answer, DateTimeOffset? FlipAt);
 
     private sealed class Entry(long version, DateTimeOffset startedAt, Task<Built> task)
     {
@@ -61,11 +62,11 @@ public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOption
     /// good, else the one being built, else a new one built by
     /// <paramref name="build"/> with the caller's own cancellation.
     /// </summary>
-    public async Task<IReadOnlyList<ReviewCheckDto>> GetAsync(
+    public async Task<T> GetAsync(
         string key, Func<CancellationToken, Task<Built>> build, CancellationToken ct)
     {
         var life = Life;
-        if (life <= TimeSpan.Zero) return (await build(ct)).Rows;
+        if (life <= TimeSpan.Zero) return (await build(ct)).Answer;
 
         // The version first, so that a write that lands while the answer is
         // being built leaves the answer under a number that is already behind.
@@ -95,14 +96,14 @@ public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOption
         {
             try
             {
-                return (await wait.Task.WaitAsync(ct)).Rows;
+                return (await wait.Task.WaitAsync(ct)).Answer;
             }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
                 // The caller that was building went away or failed. That is
                 // theirs and not this caller's: build one's own.
                 Forget(key, wait);
-                return (await build(ct)).Rows;
+                return (await build(ct)).Answer;
             }
         }
 
@@ -113,7 +114,7 @@ public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOption
             if (built.FlipAt is { } flip && flip < ends) ends = flip;
             lock (_gate) mine.EndsAt = ends;
             source!.SetResult(built);
-            return built.Rows;
+            return built.Answer;
         }
         catch (Exception e)
         {
@@ -144,3 +145,23 @@ public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOption
                 _entries.Remove(k);
     }
 }
+
+/// <summary>What <c>GET /api/work/review</c> built for one caller, shared with the next who would build the same.</summary>
+public sealed class ReviewShare(BoardVersion version, TimeProvider time, IOptions<HatchOptions> options)
+    : AnswerShare<IReadOnlyList<ReviewCheckDto>>(version, time, options);
+
+/// <summary>
+/// What <c>GET /api/trains</c> built for one caller, shared with the next who would build the same.
+/// </summary>
+/// <remarks>
+/// <para>It lives as long as <see cref="ReviewShare"/> does: <see cref="AnswerShare{T}.Life"/> reads
+/// <see cref="HatchOptions.ReviewShareSeconds"/> for both, so one setting says how stale a poll may be.</para>
+///
+/// <para>Runners and comments are not inputs to <see cref="BoardVersion"/>, so a write to them does not
+/// end an answer. A driver's liveness and its last words may therefore be up to
+/// <see cref="AnswerShare{T}.Life"/> old. The answer still ends early at the moment the driver would be
+/// heard from no longer (see <see cref="TrainsRead"/>), which is the one change in it that happens with
+/// nothing written.</para>
+/// </remarks>
+public sealed class TrainShare(BoardVersion version, TimeProvider time, IOptions<HatchOptions> options)
+    : AnswerShare<TrainsDto>(version, time, options);
