@@ -32,7 +32,8 @@ public sealed class IssueCommandsTests
         IReadOnlyList<LandingDto>? landings = null,
         string? filedFrom = null,
         IReadOnlyList<string>? filed = null,
-        ContributionDto? contribution = null) =>
+        ContributionDto? contribution = null,
+        IReadOnlyList<TrunkFixDto>? trunkFix = null) =>
         Fixtures.Issue(key) with
         {
             FiledFromKey = filedFrom,
@@ -47,6 +48,7 @@ public sealed class IssueCommandsTests
             NoCode = noCode,
             Landings = landings ?? [],
             Contribution = contribution,
+            TrunkFix = trunkFix,
         };
 
     // ---- show ----
@@ -1884,6 +1886,41 @@ public sealed class IssueCommandsTests
         await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
 
         Assert.Contains("no code:      an investigation", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_prints_a_line_for_each_trunk_the_issue_fixes_with_the_sha_cut_short()
+    {
+        using var h = new CliHarness();
+        var since = DateTimeOffset.Parse("2026-11-11T12:00:00+00:00");
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue(trunkFix:
+        [
+            new TrunkFixDto("forge.example/o/r", "main", "3f2a1b9c0d4e5f60718293a4b5c6d7e8f9012345", since, ["api", "CI"]),
+            new TrunkFixDto("forge.example/o/s", "release", "abc", since, []),
+        ]));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
+
+        Assert.Contains("trunk fix:    main at 3f2a1b9 - failing: api, CI", h.Said);
+        Assert.Contains("trunk fix:    release at abc", h.Said);
+        Assert.DoesNotContain("release at abc -", h.Said);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Show_prints_no_trunk_fix_line_for_an_issue_that_fixes_no_trunk(bool empty)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue(trunkFix: empty ? [] : null));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
+
+        Assert.DoesNotContain("trunk fix:", h.Said);
     }
 
     [Fact]

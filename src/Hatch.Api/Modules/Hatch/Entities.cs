@@ -3149,11 +3149,16 @@ public class EfHatchBuildCheck
 /// <remarks>
 /// The sha is what makes a verdict comparable, for the reason
 /// <see cref="EfHatchBuildCheck"/>'s is - a verdict about any other sha says
-/// nothing about the trunk as it stands now. <see cref="BugIssueId"/> is the
-/// bug filed while this trunk was failing (HA-95): it stays attached across new
-/// failing shas, because a fix that fails again is the same outage, and is let
-/// go the moment a build on this trunk passes, so the next failure offers the
-/// button again.
+/// nothing about the trunk as it stands now. <see cref="FixIssueId"/> is the
+/// issue fixing this trunk - the bug filed while it was failing (HA-95): it
+/// stays attached across new failing shas, because a fix that fails again is
+/// the same outage. It is let go the moment a build on this trunk passes, so
+/// the next failure offers the button again; when the issue moves to a deferred
+/// column; and when a failing verdict arrives for a sha first heard after the
+/// issue reached a terminal column. A merged fix stays named while the sha that
+/// follows it is still building. Every change writes
+/// <see cref="EfHatchIssueEvent.TrunkFixChanged"/> on the issue named and on the
+/// issue let go.
 /// </remarks>
 [Table("TrunkBuilds")]
 [Index(nameof(Canonical), nameof(Trunk), IsUnique = true)]
@@ -3206,9 +3211,41 @@ public class EfHatchTrunkBuild
     [MaxLength(Common.PersonName.MaxChars)]
     public required string CheckedBy { get; set; }
 
-    /// <summary>The bug filed while this trunk was failing, or null when none is attached - see this type's own summary.</summary>
-    public long? BugIssueId { get; set; }
-    public EfHatchIssue? BugIssue { get; set; }
+    /// <summary>The issue fixing this trunk, or null when none is named - see this type's own summary.</summary>
+    public long? FixIssueId { get; set; }
+    public EfHatchIssue? FixIssue { get; set; }
+
+    /// <summary>
+    /// The names of every check that has failed since <see cref="FailingSince"/>,
+    /// as a JSON array sorted ordinally - added to on each failing verdict
+    /// (<see cref="TrunkBuildFailing.Is"/>) and null when a verdict passes.
+    /// jsonb, as <see cref="Failing"/> is. Read it with <see cref="ReadOutageChecks"/>.
+    /// </summary>
+    public string? OutageChecks { get; set; }
+
+    private static readonly JsonSerializerOptions OutageJson = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The stored names, or empty. A row that will not parse reads as empty.</summary>
+    public static IReadOnlyList<string> ReadOutageChecks(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(stored, OutageJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The names as stored: deduplicated and sorted ordinally, or null where there are none.</summary>
+    public static string? WriteOutageChecks(IEnumerable<string> names)
+    {
+        var sorted = names.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        return sorted.Count == 0 ? null : JsonSerializer.Serialize(sorted, OutageJson);
+    }
 
     /// <summary>
     /// How many times a runner has taken a re-run of <see cref="Sha"/>'s failing
@@ -4209,6 +4246,17 @@ public class EfHatchIssueEvent
     /// only sets whether an increment pushed the sha, write none.
     /// </summary>
     public const string BuildCheckChanged = "build_check_changed";
+
+    /// <summary>
+    /// The issue fixing a failing trunk changed - see <see cref="EfHatchTrunkBuild"/>.
+    /// Written on the issue named and on the issue let go. The payload is
+    /// <c>{ trunk, repository, sha, from, to, why }</c>: <c>repository</c> is the
+    /// canonical remote, <c>from</c> and <c>to</c> are issue keys or null (the
+    /// issue named reads <c>from</c> null, the issue let go reads <c>to</c> null),
+    /// and <c>why</c> is one of <see cref="TrunkFixReasons"/>. The actor is the
+    /// caller, or <c>Hatch</c> where a verdict let the issue go.
+    /// </summary>
+    public const string TrunkFixChanged = "trunk_fix_changed";
 
     /// <summary>
     /// A runner recorded that the issue came from outside - see

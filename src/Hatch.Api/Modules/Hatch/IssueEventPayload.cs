@@ -66,6 +66,22 @@ public static class IssueEventPayload
     }
 
     /// <summary>
+    /// The payload of a <see cref="EfHatchIssueEvent.TrunkFixChanged"/> row. Every
+    /// key is written, in this order: <paramref name="from"/> and
+    /// <paramref name="to"/> are issue keys, JSON null on the side that has none.
+    /// </summary>
+    public static Dictionary<string, object?> TrunkFixChanged(
+        string trunk, string repository, string sha, string? from, string? to, string why) => new()
+    {
+        ["trunk"] = trunk,
+        ["repository"] = repository,
+        ["sha"] = sha,
+        ["from"] = from,
+        ["to"] = to,
+        ["why"] = why,
+    };
+
+    /// <summary>
     /// The payload of a <see cref="EfHatchIssueEvent.ContributionFiled"/> row.
     /// Every field is written, in this order, with JSON null where the record
     /// holds none, so a reader finds the same keys on every row.

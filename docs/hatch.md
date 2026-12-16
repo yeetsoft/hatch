@@ -3834,8 +3834,8 @@ field, and readers take that as none.
 ### Trunk build
 
 `EfHatchTrunkBuild` — `Remote`, `Canonical`, `Trunk`, `Sha`, `ShaSince`,
-`Verdict`, `Failing` (`jsonb`), `CheckedAt`, `Runner`, `CheckedBy`, `BugIssueId?`,
-`RerunCount`. The same fact as a [build check](#build-check), but about the tip
+`Verdict`, `Failing` (`jsonb`), `CheckedAt`, `Runner`, `CheckedBy`, `FixIssueId?`,
+`OutageChecks?` (`jsonb`), `RerunCount`. The same fact as a [build check](#build-check), but about the tip
 of a repository's trunk rather than an issue's branch — a trunk build is
 nobody's issue, so it is not keyed on one. `Verdict` is the same four
 ([above](#build-check)), by the same rules: a check run or a commit status
@@ -3847,16 +3847,38 @@ projects may bind one repository with different base branches, and a single
 verdict would let one project's trunk overwrite another's. A second write for
 the same pair replaces the first.
 
-`BugIssueId` is the bug the Human half's *File a bug* button filed while this
-trunk was failing (HA-95) — nullable, `SetNull` on the issue's own delete. It
-stays attached across new failing shas, because a fix that fails again is the
-same outage, and is cleared the moment a verdict for the pair is `passed`, so
-the next failure offers the button again.
+`FixIssueId` is the issue fixing this trunk — the bug the Human half's *File a
+bug* button filed while it was failing (HA-95), until another story lets a
+person name one. Nullable, `SetNull` on the issue's own delete. It stays
+attached across new failing shas, because a fix that fails again is the same
+outage. It is let go in three cases, each writing a `trunk_fix_changed` event on
+the issue let go: a verdict for the pair reading `passed` (`why` `passed`, so the
+next failure offers the button again); the issue moving to a deferred column
+(`deferred`, by whoever moved it); and a `failed` verdict for a sha first heard
+after the issue reached a terminal column — `ShaSince` later than the issue's
+`ClosedAt` (`closed-before-sha`). A merged fix stays named while the sha that
+follows it is still building: a `pending` verdict never lets it go. A verdict
+lets go as actor `Hatch`. Filing the bug writes the same event on the bug, with
+`from` null and `why` `filed`, as the caller. A column whose flags are turned to
+deferred afterwards does not let the trunk go.
+
+`OutageChecks` is every check name that has failed since `FailingSince`, a JSON
+array sorted ordinally: each failing verdict (`failed`, or `pending` with a
+check already failed) adds its names, a `pending` verdict with none changes
+nothing, and a `passed` verdict clears it to null. `TrunkOutages`
+(`TrunkOutage.cs`) is the one reader of all this — whether an outage is open,
+its checks, sha, since when and the issue fixing it — and nothing else queries
+the table for it. `TrunkBuildDto` carries `fixIssueKey` and `outageChecks`
+(trailing, absent from a server that predates them); `bugIssueKey` answers the
+same key as `fixIssueKey`, for a runner built before the rename. An issue read
+(`IssueDto`) and a board or list card (`IssueCardDto`) carry `trunkFix`, null
+where no trunk build names the issue, else `[{ canonical, trunk, sha, since,
+checks }]`, computed at read and stored nowhere on the issue.
 
 `RerunCount` counts how many times a runner has taken a re-run of `Sha`'s
 failing checks ([below](#checking-the-branches-in-review)) — reset to zero on
-exactly the two events `BugIssueId` is let go on: `Sha` changing and a verdict
-for the pair reading `passed`. A new build, or an outage that is over, gets its
+exactly the two events the outage's checks are cleared on: `Sha` changing and a
+verdict for the pair reading `passed`. A new build, or an outage that is over, gets its
 own budget. `TrunkBuildDto` carries it back, trailing and defaulted to `0` for
 a client that predates it, beside `ProjectKey` — not a column on the row at
 all, but `ProjectRepositoryBinding`'s own answer for `Canonical`, read fresh on
@@ -3872,10 +3894,10 @@ may write a build check — the caller is a runner, and a verdict only a person
 could enter would be one nobody entered. It takes the same refusals the build
 check's write does (an uncanonicalisable remote, an unknown verdict, no trunk,
 no sha, `failed` with no failing checks, an over-long or broken check name, an
-over-limit runner), naming the trunk rather than the branch. **No event, and no
-question**: there is no issue to write either on, and a trunk's failure is a
-person's row in the attention panel rather than a stall a session is asked
-about. `GET /api/trunk-builds` answers every stored verdict, ordered by
+over-limit runner), naming the trunk rather than the branch. **No question**: a
+trunk's failure is a person's row in the attention panel rather than a stall a
+session is asked about. The only event it writes is `trunk_fix_changed`, on the
+issue it lets go, as above. `GET /api/trunk-builds` answers every stored verdict, ordered by
 canonical then trunk — the runner's poll reads it once a poll, since a trunk
 carries no issue for the verdict to ride in on.
 
@@ -4712,7 +4734,7 @@ ticket — payload `{ runner, by }`),
 `{ verdict, playbookId }`, written on every call, a replace under the same claim
 included), `verdict_held` (the apply found a second consecutive fail and moved
 nothing - payload `{ verdict, playbookId }`, `verdict` always `fail`, written
-beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
+beside the `asked` for the question it posts), `merge_check_changed`, `build_check_changed`, `trunk_fix_changed` (the issue fixing a failing trunk changed - payload `{ trunk, repository, sha, from, to, why }`, `repository` the canonical remote, `from` and `to` issue keys or null, `why` one of `filed`, `passed`, `closed-before-sha`, `deferred`; the issue named reads `from` null, the issue let go reads `to` null; the actor is the caller, or `Hatch` where a verdict let it go), `contribution_filed` (a runner recorded that the issue came from outside - payload `{ pullRequestUrl, headBranch, authorLogin, authorAssociation, originInstance, originProjectKey, originKey }`, each null where the record holds none; written once, by the write that creates the record), `pull_request_state_changed` (the
 forge's last word on the recorded pull request - its merge state, its review
 decision, or the head sha they were read at - differs from what the board
 held, the first read counting; payload `{ from, to }`, each side `{ mergeState,
@@ -11805,7 +11827,7 @@ on a project this runner does not drive, nothing new happens and the real
 `failed` verdict is sent; a forge that will not take the re-run costs one line
 — `hatch: could not re-run the failing checks in <checkout> - <why>` — and
 still reports the failure for real rather than aborting the poll. `RerunCount`
-resets to zero on the same two events `BugIssueId` does — the sha changing, or
+resets to zero on the same two events as above — the sha changing, or
 a verdict for the pair passing — so a new build or an ended outage gets its
 own budget. A `failed` verdict that was not re-run is where [the bug a project
 may file without a person](#the-trunk-build-that-fails) is asked for next,
