@@ -9,7 +9,7 @@
 import { agoPhrase } from './claim';
 import { actPhrase } from './queue';
 import type { FlowBandKind } from './queue';
-import type { ProjectTrainAct, Train, TrainArrival, TrainDriver, TrainRow, TrainTrunk } from '../types';
+import type { IssueCard, ProjectTrainAct, Train, TrainArrival, TrainDriver, TrainRow, TrainTrunk } from '../types';
 
 /** The four lamps in the order the read gives them: the most pressing first. */
 export const LAMPS = ['standing', 'waiting', 'moving', 'empty'] as const;
@@ -247,4 +247,49 @@ export function intervalWords(trains: readonly Train[]): string | null {
   if (bounds.min === bounds.max) return `every ${secondsWords(bounds.min)}`;
   if (bounds.max < 60) return `every ${bounds.min} to ${bounds.max} seconds`;
   return `every ${secondsWords(bounds.min)} to ${secondsWords(bounds.max)}`;
+}
+
+/** A 1-based position as the word it is read as: `1st`, `2nd`, `3rd`, `11th`-`13th`, `21st`... */
+export function ordinal(n: number): string {
+  const hundred = n % 100;
+  if (hundred >= 11 && hundred <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+/** A question's status as the mark its row wears and the words a screen reader hears for it. An unknown
+    status is drawn as it came, in both. */
+export function questionMark(status: string): { mark: string; words: string } {
+  switch (status) {
+    case 'answered':
+      return { mark: '✓', words: 'Answered' };
+    case 'decided':
+      return { mark: '●', words: 'Where it stands' };
+    case 'not-reached':
+      return { mark: '', words: 'Not reached' };
+    default:
+      return { mark: status, words: status };
+  }
+}
+
+/** A row's own open key after a press on `key`: closes it if it was already open, else opens it - closing
+    whatever else was open, since only one panel stands at a time. No DOM, so this is what a press is tested
+    against. */
+export function openKeyAfterPress(open: string | null, key: string): string | null {
+  return open === key ? null : key;
+}
+
+/** The board's own card for a trains row, found by key rather than cast, as `queueCard` finds one for a
+    queue entry: a row's `TrainRow` is not the `IssueCard` "Show it on the board" wants, and the two reads
+    are a moment apart, so a row's ticket may not be among `cards` at all. */
+export function cardFor(key: string, cards: readonly IssueCard[]): IssueCard | undefined {
+  return cards.find((c) => c.key === key);
 }

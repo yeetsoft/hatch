@@ -15393,6 +15393,257 @@ button.hatch-option.chosen {
   color: var(--danger);
 }
 
+/* The press that opens a row's panel, stretched over the whole row - the key link above it (z-index: 1)
+   stays its own target, so a press anywhere else opens or closes the panel instead. */
+.hatch-trains-press {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.hatch-trains-press:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.hatch-trains-row-key {
+  position: relative;
+  z-index: 1;
+}
+
+.hatch-trains-panel {
+  list-style: none;
+}
+
+/* ---- The panel a pressed row opens under it ---- */
+
+.hatch-trains-why {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: var(--sp-5);
+  margin: var(--sp-2) 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.hatch-trains-why-col + .hatch-trains-why-col {
+  border-left: 1px solid var(--line);
+  padding-left: var(--sp-5);
+}
+
+.hatch-trains-why-section + .hatch-trains-why-section {
+  margin-top: var(--sp-3);
+}
+
+.hatch-trains-why-heading {
+  font-size: var(--t-label);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: var(--sp-2);
+}
+
+.hatch-trains-why-facts {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px var(--sp-3);
+}
+
+.hatch-trains-why-fact {
+  display: contents;
+}
+
+.hatch-trains-why-fact-name {
+  color: var(--muted);
+}
+
+.hatch-trains-why-sentence {
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+}
+
+.hatch-trains-why-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-why-step {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr;
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+
+.hatch-trains-why-step-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: var(--t-micro);
+  font-weight: 700;
+}
+
+.hatch-trains-why-step-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-trains-why-events {
+  margin: 0;
+  padding-top: var(--sp-2);
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.hatch-trains-why-event {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: var(--sp-2);
+  padding: 2px 0;
+}
+
+.hatch-trains-why-event-age {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-why-questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-q {
+  display: grid;
+  grid-template-columns: 1.1rem 1fr;
+  gap: var(--sp-2);
+  padding: 3px 0;
+  align-items: start;
+}
+
+.hatch-trains-q-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: var(--t-label);
+  font-weight: 700;
+}
+
+.hatch-trains-q--answered .hatch-trains-q-mark {
+  background: var(--success-bg);
+  color: var(--success-ink);
+}
+
+.hatch-trains-q--decided {
+  background: var(--primary-bg);
+  border-radius: var(--r-in);
+  margin: 2px calc(-1 * var(--sp-1-5));
+  padding: var(--sp-1) var(--sp-1-5);
+}
+
+.hatch-trains-q--decided .hatch-trains-q-mark {
+  background: var(--primary);
+  color: var(--on-accent);
+}
+
+.hatch-trains-q--decided .hatch-trains-q-ask {
+  font-weight: 700;
+}
+
+.hatch-trains-q--not-reached {
+  color: var(--muted);
+}
+
+.hatch-trains-q--not-reached .hatch-trains-q-mark {
+  border: 1px dashed var(--line-strong);
+}
+
+.hatch-trains-q-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-3);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-q-moved {
+  color: var(--warn);
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.hatch-trains-why-links {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-2);
+}
+
+.hatch-trains-why-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hatch-trains-why-link[disabled] {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.hatch-trains-why-foot {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+/* A mark's words, read by a screen reader alone - the glyph beside it (the checkmark, the dot) is
+   aria-hidden, since the words are what say whether the row stood, decided, or was never reached. */
+.hatch-trains-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .hatch-trains-how--alone {
   margin-left: auto;
 }
@@ -15541,6 +15792,17 @@ button.hatch-option.chosen {
     flex-direction: row;
     flex-wrap: wrap;
     gap: var(--sp-1) var(--sp-3);
+  }
+
+  .hatch-trains-why {
+    grid-template-columns: 1fr;
+  }
+
+  .hatch-trains-why-col + .hatch-trains-why-col {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-left: 0;
+    padding-top: var(--sp-3);
   }
 
   .hatch-trains-rules,

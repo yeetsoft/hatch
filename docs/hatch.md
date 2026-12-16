@@ -3241,6 +3241,58 @@ and an un-pause can momentarily read a section over its limit until something
 next leaves — the same *over* tint the band already draws for any other
 overfull slice.
 
+**Parked work** leaves the load too, the way a pause does, and for the same
+reason: nothing here can move it. An issue is *parked* when any of these is
+true of it, and its `why` is the first that applies, in this order:
+
+1. **"it is human work"** — its own or inherited (`PriorityTree.EffectiveHumanWork`).
+2. **"held for a person"** — `Dispatch.StalledFold` answers its `person` kind: a
+   person's hold, a stall on a board that never resumes one, or as many
+   let-gos in a row as the board's resume limit. A stall still waiting out its
+   resume time is not parked, since it resumes on its own.
+3. **"an open question holds it"** — by `Dispatch.QuestionParks`, the rule
+   `QuestionFold` holds a whole issue on: its own question or its nearest
+   strictest ancestor's, at `hold`; or a dangerous-flagged issue with any open
+   question. A question at `build` or `merge` lets the work move, so it does
+   not park.
+4. **"no live runner can take it"** — every live runner that refuses nothing is
+   omitted from it (an omission or the runner's own recusal, inherited
+   included: `EffectiveOmittedRunners`), lacks a tag it needs
+   (`Dispatch.RequiredTags` with its own column's, judged by `LacksTags`), or
+   lacks a dependency its project's repositories declare (`LacksNeeds`). The
+   fleet is the one the attention page's *waiting on a runner* judges against,
+   read from runner declarations alone - never by running a runner's scan,
+   which folds on a full slice and so would depend on the load it is part of.
+   With no live runner nothing is parked for this reason, and a runner that did
+   not declare its tags or its `has` is never counted as lacking them.
+5. **"every open child is parked"** — an issue with open children
+   (`FamilyGate.EpicOpenChildren` for an epic, `OpenWorkChildren` otherwise)
+   whose open children are all parked. A shelved task is an open child that is
+   not parked. An issue with no open child is judged on the four tests alone.
+
+An issue that holds a [live claim](#claim), or has one anywhere under it, is
+never parked: a runner is on it.
+
+A parked issue leaves its slice's load and its epic's own count under
+[Stories at once](#stories-at-once). The line-of-the-tree rule below runs
+after it, so a parked parent's counted child becomes its line's root. The move
+gate keeps its rule and is judged against the load less parked work, whether
+or not the issue moving is parked itself. An issue that stops being parked can
+read its slice over the limit; nothing is moved back.
+
+The board read, `WipGate` and `Dispatch.WipFold` all take the same load, each
+from `Wip.LoadAsync` with the live fleet its caller reads once for the request
+(`Dispatch.LiveFleetAsync`; a scan reads it once with its `ScanLoad`).
+
+**What the load says of parked work.** Each slice carries two fields, `parked`
+and `parkedIssues`. `parked` counts the parked issues the load would have
+charged a slot to, one per line of the tree, across every project - so
+`load + parked` is the old load, except where a parked issue's own counted
+descendant keeps the line. `parkedIssues` lists `{ key, title, why }` for those
+same issues the reader may see, in the queue's order (tier, rank, id). A reader
+who cannot see a project still gets the full count, and no key or title from
+it, so the list may be shorter than the count.
+
 A line of the tree costs the section one slot, not one per counted issue on
 it: where an ancestor and a descendant are both counted, the nearer one's
 presence is what lets the other cross into a section that already holds it,
@@ -5540,7 +5592,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |
 | `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of seven kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
 | `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back, or an ambition whose last pass did nothing, sent back to the column that shapes ambitions; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
-| `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
+| `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). In the same save it marks every other clean merge check on the same repository and trunk as no longer holding the trunk (`HoldsTrunk` false, in any project that binds the repository), so a project that brings branches current reads the next ticket as behind the trunk at once. See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
 | `/work/{key}/pushback` | POST | Carries an issue in the merge column back to the review column, with no claim and no session — judged by `MergeWork` itself, off the issue's own stored merge and build checks, not by the caller. `{ url, runner }` — `runner` rides the body unused, for shape parity. `409` for a column that does not merge the pull request, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for a judged kind other than `pushback` (carrying the judge's own sentence), for no review column on the board or one that is the merge column itself, and for a claimed issue; `404` on an unknown key |
 | `/work/{key}/landed` | POST | Carries a trunk-landing issue in the review column to the first terminal column after it, with no claim and no session — judged by `LandingWork` itself, off the issue's own stored [landings](#landing) and [trunk builds](#trunk-build), not by the caller. No body. `409` for a column other than review, for a project that lands by pull request (*"this project lands by pull request, so there is no landing to confirm"*), for an issue with a pull request recorded (*"a pull request is recorded on this issue, so it lands by merge and not by landing"*), for no terminal column after review, for a judged kind other than `land` (carrying the judge's own sentence), and for a claimed issue; `404` on an unknown key. See [landing on the trunk](#landing-on-the-trunk) and [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
@@ -6926,7 +6978,10 @@ queue has no row for it`); `BlockedKind` `working` is being worked; a clear row,
 one parked only behind other work, is stuck only where it is a ready step no live
 peer takes (`no live runner's queue offers it - ` and the reasons), and movable
 otherwise; any other fold is stuck, with `Blocked` verbatim. A paused ticket cannot
-appear, because `Wip.LoadAsync` frees its slot.
+appear, because `Wip.LoadAsync` frees its slot, and neither can a parked one (see
+"WIP"): held, human work and a holding question never name themselves here, since
+they fill no slot. What is named is work still counted: a stall inside its resume
+time, an unmet dependency, a question at `build`, a clear row no live peer takes.
 
 #### `claim-repeating`
 
