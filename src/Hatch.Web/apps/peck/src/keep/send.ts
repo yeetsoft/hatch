@@ -159,91 +159,96 @@ export function createSend(deps: SendDeps) {
     let gone = 0;
     let sentAny = false;
 
-    while (true) {
-      if (halted) {
-        state = idleState;
-        return false;
-      }
-      // Asked on every turn, not only the first: a sender that has been retrying must not carry on for somebody else.
-      if (deps.guard && !(await deps.guard())) {
-        state = idleState;
-        return false;
-      }
-      if (halted) {
-        state = idleState;
-        return false;
-      }
-      again = false;
-      const held = await keepDb.readHeld();
-      // A halt may land while the queue is being read: what was read is not posted.
-      if (halted) {
-        state = idleState;
-        return false;
-      }
-      state = { ...state, waitingAtStart: gone + held.changes.length, gone };
-
-      if (held.changes.length === 0) {
-        if (again) continue;
-        break;
-      }
-      sentAny = true;
-
-      const batch = held.changes.slice(0, BATCH_LIMIT);
-      markSending(batch);
-      broadcast();
-
-      // Busy from the post to the settle that answers it, never across a wait: a new version may take over while this is idle.
-      const release = holdBusy('send');
-      let outcome: BatchOutcome;
-      let plan: Plan | undefined;
-      try {
-        outcome = await sendBatch(batch);
-        if (outcome.kind === 'results' && !halted) {
-          const { results } = outcome;
-          await keepDb.settle((fresh) => (plan = settle(fresh, batch, results, deps.now().getTime())));
+    // A change made while the refresh is out only set `again`: round once more, or nobody would send it.
+    drain: while (true) {
+      while (true) {
+        if (halted) {
+          state = idleState;
+          return false;
         }
-      } finally {
-        release();
-      }
+        // Asked on every turn, not only the first: a sender that has been retrying must not carry on for somebody else.
+        if (deps.guard && !(await deps.guard())) {
+          state = idleState;
+          return false;
+        }
+        if (halted) {
+          state = idleState;
+          return false;
+        }
+        again = false;
+        const held = await keepDb.readHeld();
+        // A halt may land while the queue is being read: what was read is not posted.
+        if (halted) {
+          state = idleState;
+          return false;
+        }
+        state = { ...state, waitingAtStart: gone + held.changes.length, gone };
 
-      if (halted) {
-        state = idleState;
-        return false;
-      }
+        if (held.changes.length === 0) {
+          if (again) continue;
+          break;
+        }
+        sentAny = true;
 
-      if (outcome.kind === 'unauthorized') {
-        state = { ...state, state: 'signed-out' };
+        const batch = held.changes.slice(0, BATCH_LIMIT);
+        markSending(batch);
         broadcast();
+
+        // Busy from the post to the settle that answers it, never across a wait: a new version may take over while this is idle.
+        const release = holdBusy('send');
+        let outcome: BatchOutcome;
+        let plan: Plan | undefined;
+        try {
+          outcome = await sendBatch(batch);
+          if (outcome.kind === 'results' && !halted) {
+            const { results } = outcome;
+            await keepDb.settle((fresh) => (plan = settle(fresh, batch, results, deps.now().getTime())));
+          }
+        } finally {
+          release();
+        }
+
+        if (halted) {
+          state = idleState;
+          return false;
+        }
+
+        if (outcome.kind === 'unauthorized') {
+          state = { ...state, state: 'signed-out' };
+          broadcast();
+          return false;
+        }
+
+        if (outcome.kind === 'failed') {
+          await backoffWait(waitMs);
+          waitMs = Math.min(waitMs * 2, MAX_WAIT_MS);
+          continue;
+        }
+
+        // An answer came back: the wait resets, even where it then settles nothing and still has to wait.
+        waitMs = INITIAL_WAIT_MS;
+        gone += plan!.deleteSeqs.length;
+        markSettled(batch, outcome.results);
+        broadcast();
+
+        if (plan!.deleteSeqs.length === 0) {
+          await backoffWait(waitMs);
+          waitMs = Math.min(waitMs * 2, MAX_WAIT_MS);
+        }
+      }
+
+      if (!sentAny) {
+        if (again && !halted) continue drain;
+        state = { ...state, state: 'idle' };
         return false;
       }
-
-      if (outcome.kind === 'failed') {
-        await backoffWait(waitMs);
-        waitMs = Math.min(waitMs * 2, MAX_WAIT_MS);
-        continue;
-      }
-
-      // An answer came back: the wait resets, even where it then settles nothing and still has to wait.
-      waitMs = INITIAL_WAIT_MS;
-      gone += plan!.deleteSeqs.length;
-      markSettled(batch, outcome.results);
-      broadcast();
-
-      if (plan!.deleteSeqs.length === 0) {
-        await backoffWait(waitMs);
-        waitMs = Math.min(waitMs * 2, MAX_WAIT_MS);
-      }
-    }
-
-    if (!sentAny) {
+      await deps.refresh();
+      if (again && !halted) continue drain;
       state = { ...state, state: 'idle' };
-      return false;
+      // `refresh` notifies while still sending, so the last idle is heard only from here.
+      broadcast();
+      return true;
     }
-    await deps.refresh();
-    state = { ...state, state: 'idle' };
-    // `refresh` notifies while still sending, so the last idle is heard only from here.
-    broadcast();
-    return true;
   }
 
   function kick(): Promise<boolean> {
