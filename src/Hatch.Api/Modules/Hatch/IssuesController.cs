@@ -275,6 +275,7 @@ public class IssuesController(
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
         var contributions = await IssueContributions.ForIssuesAsync(db, rows.Select(r => r.Id).ToList(), ct);
+        var trunkFixes = await TrunkOutages.FixesAsync(db, rows.Select(r => r.Id).ToList(), ct);
         var columns = rows.Any(r => r.Type == EfHatchIssue.Todo)
             ? await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, ct)
             : new Dictionary<int, EfHatchStatus>();
@@ -355,6 +356,7 @@ public class IssuesController(
                 ClosedAt: i.ClosedAt,
                 NoCode: NoCode.OnCard(i.NoCode, i.Id, priorities),
                 Contribution: contributions.GetValueOrDefault(i.Id),
+                TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
                 CreatedBy: i.CreatedBy,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,

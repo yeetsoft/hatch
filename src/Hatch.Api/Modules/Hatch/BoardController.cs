@@ -204,6 +204,7 @@ public class BoardController(
 
         var contributions = await IssueContributions.ForIssuesAsync(
             db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
+        var trunkFixes = await TrunkOutages.FixesAsync(db, issues.Concat(past).Select(i => i.Id).ToList(), ct);
 
         // When each card last changed column: its newest status change. A rank
         // move writes no such event, so it changes nothing. One grouped read for
@@ -286,6 +287,7 @@ public class BoardController(
                 DangerousFrom: disclosed.Key(DisclosedValues.Dangerous, dangerousFrom),
                 NoCode: NoCode.OnCard(i.NoCode, i.Id, priorities),
                 Contribution: contributions.GetValueOrDefault(i.Id),
+                TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
                 CreatedBy: i.CreatedBy,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,

@@ -171,6 +171,7 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchMergeCheck>)g.ToList());
 
         var contributions = await IssueContributions.ForIssuesAsync(db, ids, ct);
+        var trunkFixes = await TrunkOutages.FixesAsync(db, ids, ct);
 
         // What each repository holds for the batch, one query for all of it -
         // the same reasoning the verdicts above get. Ordered by canonical
@@ -335,6 +336,7 @@ public static class IssueProjection
                 FiledFromKey: issue.FiledFromId is { } filedFromId && parentKeys.TryGetValue(filedFromId, out var filedFromKey) ? filedFromKey : null,
                 FiledKeys: filedKeys.TryGetValue(issue.Id, out var filed) ? filed : [],
                 Contribution: contributions.GetValueOrDefault(issue.Id),
+                TrunkFix: trunkFixes.GetValueOrDefault(issue.Id),
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(issue.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
