@@ -561,19 +561,17 @@ public sealed class PromptTests
     private static readonly Guid GoneId = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     /// <summary>A draft ambition dispatched to the row that shapes it: moving to a column, with git writes denied as the seeded row does.</summary>
-    private static WorkDto ShapeWork(WorkShapingDto shaping) =>
+    private static WorkDto ShapeWork(WorkShapingDto shaping, IReadOnlyList<WorkFileDto>? files = null) =>
         Fixtures.Work(
             "AER-12", issue: Fixtures.Issue("AER-12", type: "ambition"),
             ambition: new WorkAmbitionDto("AER-1", "The ambition", ["Small steps."]),
-            shaping: shaping) with
+            shaping: shaping, files: files) with
         {
             ToStatus = Fixtures.Status(4, "Backlog"),
             Playbook = Fixtures.Playbook(deniedTools: ["Bash(git push *)"]),
         };
 
-    private static WorkShapingDto Given(
-        IReadOnlyList<WorkDreamDto>? dreams = null, IReadOnlyList<WorkFileDto>? files = null) =>
-        new(dreams ?? [], files ?? []);
+    private static WorkShapingDto Given(IReadOnlyList<WorkDreamDto>? dreams = null) => new(dreams ?? []);
 
     private static string Section(string prompt)
     {
@@ -582,19 +580,28 @@ public sealed class PromptTests
         return prompt[start..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
     }
 
+    /// <summary>The section that lists the files the ticket links, from its heading to the next one.</summary>
+    private static string FilesSection(string prompt)
+    {
+        var start = prompt.IndexOf("## The files the ticket links", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        var end = prompt.IndexOf("\n## ", start + 1, StringComparison.Ordinal);
+        return prompt[start..(end < 0 ? prompt.Length : end + 1)];
+    }
+
+    /// <summary>An implementation-row story: moving to In Progress, with the files its brief links.</summary>
+    private static WorkDto StoryWork(IReadOnlyList<WorkFileDto>? files) =>
+        Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: "story"), files: files);
+
     [Fact]
-    public void A_shaping_dispatch_lists_each_dream_in_full_and_each_file_with_its_command_after_the_principles()
+    public void A_shaping_dispatch_lists_each_dream_in_full_after_the_principles()
     {
         var prompt = Prompt.Compose(
             ShapeWork(Given(
-                [
-                    new WorkDreamDto(7, "First line.\nSecond line.\n\nFourth line.", "a chat"),
-                    new WorkDreamDto(3, "Plain.", null),
-                ],
-                [
-                    new WorkFileDto(PictureId, "board.png", "image/png", 2048),
-                    new WorkFileDto(NotesId, "notes.txt", "text/plain", 12)
-                ])),
+            [
+                new WorkDreamDto(7, "First line.\nSecond line.\n\nFourth line.", "a chat"),
+                new WorkDreamDto(3, "Plain.", null),
+            ])),
             repositories: [new Checkouts.RepositoryLine("C:/repo", "git@example.test:o/r.git", true, null)]);
 
         var principles = prompt.IndexOf("## Principles", StringComparison.Ordinal);
@@ -606,28 +613,82 @@ public sealed class PromptTests
         Assert.Contains("Dream 7 (source: a chat)\n> First line.\n> Second line.\n>\n> Fourth line.\n", text, StringComparison.Ordinal);
         Assert.Contains("Dream 3\n> Plain.\n", text, StringComparison.Ordinal);
         Assert.True(text.IndexOf("Dream 7", StringComparison.Ordinal) < text.IndexOf("Dream 3", StringComparison.Ordinal));
-        Assert.Contains($"- board.png  image/png, 2,048 bytes  hatch attachment get {PictureId}", text, StringComparison.Ordinal);
-        Assert.Contains($"- notes.txt  text/plain, 12 bytes  hatch attachment get {NotesId}", text, StringComparison.Ordinal);
-        Assert.Contains("An image: fetch it, then open it with the file-reading tool.", text, StringComparison.Ordinal);
-        Assert.Contains("Never describe a file you did not open.", text, StringComparison.Ordinal);
-        Assert.Contains("The files the ticket links:", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("A video:", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch attachment get", text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_shaping_dispatch_with_nothing_given_says_so_in_one_line()
+    public void A_shaping_dispatch_with_no_dreams_says_so_in_one_line()
     {
         var text = Section(Prompt.Compose(ShapeWork(Given())));
 
         Assert.Equal(
-            "## What you were given\n\nThe person gave no dreams and no files. Shape the draft from the person's words alone.\n\n",
+            "## What you were given\n\nThe person recorded no dreams on this draft.\n\n",
             text);
+    }
+
+    [Fact]
+    public void An_implementation_story_that_links_an_image_is_told_how_to_fetch_and_open_it()
+    {
+        var text = FilesSection(Prompt.Compose(StoryWork(
+        [
+            new WorkFileDto(PictureId, "board.png", "image/png", 2048),
+            new WorkFileDto(NotesId, "notes.txt", "text/plain", 12),
+        ])));
+
+        Assert.StartsWith("## The files the ticket links\n\n", text, StringComparison.Ordinal);
+        Assert.Contains($"- board.png  image/png, 2,048 bytes  hatch attachment get {PictureId}", text, StringComparison.Ordinal);
+        Assert.Contains($"- notes.txt  text/plain, 12 bytes  hatch attachment get {NotesId}", text, StringComparison.Ordinal);
+        Assert.Contains("An image: fetch it, then open it with the file-reading tool.", text, StringComparison.Ordinal);
+        Assert.Contains("Any other file: fetch it and open it if it is text.", text, StringComparison.Ordinal);
+        Assert.Contains("Never describe a file you did not open.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("The files the ticket links:", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("A video:", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_work_with_no_files_has_no_section_for_them(bool emptyList)
+    {
+        var prompts = new[]
+        {
+            Prompt.Compose(StoryWork(emptyList ? [] : null)),
+            Prompt.Compose(ShapeWork(Given(), emptyList ? [] : null)),
+        };
+
+        foreach (var prompt in prompts)
+            Assert.DoesNotContain("## The files the ticket links", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_shaping_dispatch_lists_each_file_once()
+    {
+        var prompt = Prompt.Compose(ShapeWork(
+            Given([new WorkDreamDto(7, "A dream.", null)]),
+            [new WorkFileDto(PictureId, "board.png", "image/png", 2048)]));
+
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(prompt, $"hatch attachment get {PictureId}"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(prompt, "## The files the ticket links"));
+        Assert.DoesNotContain("hatch attachment get", Section(prompt).Split("## The files the ticket links")[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_files_section_stands_after_the_shaping_section_and_before_the_repositories()
+    {
+        var prompt = Prompt.Compose(
+            ShapeWork(Given([new WorkDreamDto(7, "A dream.", null)]), [new WorkFileDto(PictureId, "board.png", "image/png", 2048)]),
+            repositories: [new Checkouts.RepositoryLine("C:/repo", "git@example.test:o/r.git", true, null)]);
+
+        var shaping = prompt.IndexOf("## What you were given", StringComparison.Ordinal);
+        var files = prompt.IndexOf("## The files the ticket links", StringComparison.Ordinal);
+        var repositories = prompt.IndexOf("## Repositories", StringComparison.Ordinal);
+        Assert.True(shaping > 0 && files > shaping && repositories > files);
     }
 
     [Fact]
     public void The_paragraph_for_a_video_prints_only_where_one_is_listed()
     {
-        var withVideo = Section(Prompt.Compose(ShapeWork(Given(files: [new WorkFileDto(ClipId, "tour.mp4", "video/mp4", 9000)]))));
+        var withVideo = FilesSection(Prompt.Compose(StoryWork([new WorkFileDto(ClipId, "tour.mp4", "video/mp4", 9000)])));
 
         Assert.Contains("A video: you may not be able to open one.", withVideo, StringComparison.Ordinal);
         Assert.Contains("still", withVideo, StringComparison.Ordinal);
@@ -636,21 +697,20 @@ public sealed class PromptTests
         Assert.Contains("hatch ask AER-12 \"What does the video <name> show?\"", withVideo, StringComparison.Ordinal);
         Assert.DoesNotContain("An image:", withVideo, StringComparison.Ordinal);
 
-        var withoutVideo = Section(Prompt.Compose(ShapeWork(Given(files: [new WorkFileDto(PictureId, "a.png", "image/png", 1)]))));
+        var withoutVideo = FilesSection(Prompt.Compose(StoryWork([new WorkFileDto(PictureId, "a.png", "image/png", 1)])));
         Assert.DoesNotContain("A video:", withoutVideo, StringComparison.Ordinal);
     }
 
     [Fact]
     public void A_deleted_file_is_listed_as_gone_and_gets_no_fetch_command_or_reading_rule()
     {
-        var text = Section(Prompt.Compose(ShapeWork(Given(files: [new WorkFileDto(GoneId, null, null, null, Deleted: true)]))));
+        var text = FilesSection(Prompt.Compose(StoryWork([new WorkFileDto(GoneId, null, null, null, Deleted: true)])));
 
         Assert.Contains($"- {GoneId}  deleted: the file is no longer stored. Say so on the ticket; do not describe it.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("hatch attachment get", text, StringComparison.Ordinal);
         Assert.DoesNotContain("An image:", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Any other file", text, StringComparison.Ordinal);
         Assert.Contains("Never describe a file you did not open.", text, StringComparison.Ordinal);
-        Assert.Contains("The files the ticket links:", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1386,6 +1446,101 @@ public sealed class PromptTests
         Assert.DoesNotContain("while you were working", prompt, StringComparison.Ordinal);
     }
 
+    // ---- The ticket that fixes the trunk ----
+
+    private static WorkTrunkOutageDto AnOutage(
+        bool isThisIssue = true, string trunk = "main", string sha = "abc123",
+        IReadOnlyList<FailingCheckDto>? failing = null, DateTimeOffset? since = null) =>
+        new("git@example.test:o/r.git", "example.test/o/r", trunk, sha,
+            failing ?? [new FailingCheckDto("build", "https://example.test/checks/1"), new FailingCheckDto("unit tests")],
+            since ?? new DateTimeOffset(2026, 12, 14, 23, 30, 0, TimeSpan.FromHours(-5)),
+            isThisIssue ? "AER-12" : "AER-9", isThisIssue);
+
+    private static string TrunkFixSection(string prompt)
+    {
+        var start = prompt.IndexOf("## This ticket fixes the trunk", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the section is present");
+        return prompt[start..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void A_ticket_fixing_the_trunk_is_told_what_broke_and_what_is_asked_of_it()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with { TrunkOutages = [AnOutage()] });
+
+        var section = TrunkFixSection(prompt);
+        Assert.Contains("- main on example.test/o/r, at abc123", section, StringComparison.Ordinal);
+        Assert.Contains("failing since 2026-12-15 04:30 UTC", section, StringComparison.Ordinal);
+        Assert.Contains("  - build: https://example.test/checks/1", section, StringComparison.Ordinal);
+        Assert.Contains("  - unit tests\n", section, StringComparison.Ordinal);
+        Assert.Contains(TrunkBugBrief.Ask, section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_trunk_fix_follows_the_repositories_and_precedes_the_branch()
+    {
+        var branches = new[] { new BranchEntry { Path = "/checkouts/repo", Kind = BranchKind.None, Cut = "aer-12-x" } };
+
+        var prompt = Prompt.Compose(
+            Fixtures.Work("AER-12") with { TrunkOutages = [AnOutage()] },
+            repositories: [new Checkouts.RepositoryLine("C:/repo", "git@example.test:o/r.git", true, null)],
+            branches: branches);
+
+        var repositories = prompt.IndexOf("## Repositories", StringComparison.Ordinal);
+        var fix = prompt.IndexOf("## This ticket fixes the trunk", StringComparison.Ordinal);
+        var branch = prompt.IndexOf("## The branch", StringComparison.Ordinal);
+        Assert.True(repositories >= 0 && repositories < fix && fix < branch, $"{repositories} {fix} {branch}");
+    }
+
+    [Fact]
+    public void Only_the_outages_this_ticket_fixes_are_named()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(isThisIssue: false, trunk: "release", sha: "def456"), AnOutage(sha: "abc123")],
+        });
+
+        var section = TrunkFixSection(prompt);
+        Assert.Contains("abc123", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("def456", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_failing_trunk_another_ticket_fixes_leaves_this_one_without_the_section()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with { TrunkOutages = [AnOutage(isThisIssue: false)] });
+
+        Assert.DoesNotContain("## This ticket fixes the trunk", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain(TrunkBugBrief.Ask, prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_trunk_outages_there_is_no_trunk_fix_section()
+    {
+        Assert.DoesNotContain("## This ticket fixes the trunk", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "## This ticket fixes the trunk", Prompt.Compose(Fixtures.Work("AER-12") with { TrunkOutages = [] }),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_check_name_cannot_open_a_heading_or_a_fence_in_the_trunk_fix()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(
+                trunk: "ma\nin", sha: "abc\r\n## Sha",
+                failing: [new FailingCheckDto("test\n## Heading\n```", "https://example.test/c\n## Url")])],
+        });
+
+        var section = TrunkFixSection(prompt);
+        Assert.Contains("- ma in on example.test/o/r, at abc ## Sha", section, StringComparison.Ordinal);
+        Assert.Contains("  - test ## Heading ```: https://example.test/c ## Url", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Heading", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Sha", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Url", prompt, StringComparison.Ordinal);
+    }
+
     // ---- Known failures ----
 
     private static KnownFailureDto AKnownFailure(
@@ -1782,7 +1937,7 @@ public sealed class PromptTests
             Prompt.Compose(overTheLimit),
             Prompt.Compose(sentBack),
             Prompt.Compose(ShapeWork(Given())),
-            Prompt.Compose(ShapeWork(Given(files: [new WorkFileDto(ClipId, "tour.mp4", "video/mp4", 9000)]))),
+            Prompt.Compose(ShapeWork(Given(), [new WorkFileDto(ClipId, "tour.mp4", "video/mp4", 9000)])),
             Prompt.Compose(AnswerWork()),
         };
 

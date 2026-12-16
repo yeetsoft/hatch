@@ -39,6 +39,7 @@ without the flag.
 | `queue` | No | No |
 | `changelog` | Only with `--file`, unless `--repo` names the remote | No: `--file` writes one local file only |
 | `readme` | Only with `--file` | No: `--file` writes one local file only |
+| `render` | No | No: it writes only the picture, never into the checkout |
 | `runners` | No | Only with `refuse` and a model, or `--lift` |
 | `show` | No | No |
 | `comments` | No | No |
@@ -890,7 +891,7 @@ line. A ticket in an expedited or paused project also gets a
 `priority:  project <KEY> expedited` or `paused` line after its own, and a
 normal project prints nothing. A ticket whose parent is in a project outside your scope prints `parent:   in a project outside your scope`
 instead of a key, and one with a child there adds `children: some are in a project outside your scope`;
-neither names the hidden ticket. A ticket that requires a runner tag says so too, naming the project or
+neither names the hidden ticket. A ticket that is fixing a failing trunk prints a `trunk fix:` line for each trunk, with the sha cut to seven characters and the checks that have failed in it - `trunk fix:    main at 3f2a1b9 - failing: api, CI` - and nothing where no trunk names it. A ticket that requires a runner tag says so too, naming the project or
 the ancestor issue each tag beyond its own came from. A ticket with omitted runners lists each one with its reason, who omitted it and how long ago, in the shape `hatch omit AER-12` reads, with `(from AER-3)` on one an ancestor carries, and says nothing of them when there are none. None of those can be set from here: the key is a key, and each is a
 person's write. A ticket a live runner holds says so on a `runner:` line - who
 holds it, since when, and how long ago it was last heard from, with what it
@@ -1236,6 +1237,34 @@ instead; a directory that already exists there means inside it, under the stored
 name. A stored name is only ever used as a file name: a path in it is cut down to
 its last part. An id that is not an attachment id, or that names nothing, is
 refused with exit code 1.
+
+### render
+
+```
+hatch render <file.html | url> [--out <png>] [--width <px>] [--height <px>] [--full-page]
+```
+
+Renders a page to a PNG with the Chromium in the Playwright browsers cache, so a
+design session can look at the mockup it wrote. It needs no key and no board, and
+runs from any folder. It prints the path of the picture on one line and nothing
+else on standard output.
+
+The source is a file on this machine, or an address beginning `http://`,
+`https://` or `file:`, which is used as given. A path that is not a file is refused
+with `hatch: <path> is not a file`. `--out <png>` saves the picture there; a
+directory that already exists means inside it, named for the page file (`page`
+for an address). Without `--out` the picture goes under the system temporary
+directory, in a folder of its own, never in the checkout. `--width` and
+`--height` are whole numbers of pixels from 1 to 16384, and the picture is 1280 by
+800 without them. `--full-page` makes the picture as tall as the page, up to
+16384 pixels, and drives the browser over its DevTools socket to do it.
+
+It looks for the browser where `playwright-browsers` is detected, the headless
+shell first and the full Chromium after, the highest build first. Where none is
+found it says `no Chromium found in the Playwright browsers cache` and names
+`hatch install playwright-browsers`, exits with code 1 and writes nothing. A
+render that takes the browser more than 60 seconds is stopped. A file the browser
+leaves that is not a PNG is deleted and refused. Every refusal exits with code 1.
 
 ### change
 ```

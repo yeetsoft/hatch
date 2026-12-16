@@ -86,6 +86,9 @@ export interface Project {
   canAdminister: boolean;
   landing: 'pull-request' | 'trunk';
   checksRequired: boolean;
+  /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
+      server that predates it, which reads as on. See ProjectDto.UpdateBeforeMerge. */
+  updateBeforeMerge?: boolean;
   /** The project's default for whether a story's tasks share the story's branch
       and one pull request. See ProjectDto.OnePullRequest. */
   onePullRequest: boolean;
@@ -370,6 +373,8 @@ export interface IssueCard {
   /** The record that this card came from outside, or null. Optional as
       `filedFromKey` is, so a response without it still reads as no record. */
   contribution?: ContributionRecord | null;
+  /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
+  trunkFix?: TrunkFix[] | null;
   /** The lease a running dispatcher holds on this issue, or null. */
   claim: IssueClaim | null;
   /** *This one first.* The server serves an expedited card above every
@@ -510,6 +515,12 @@ export interface IssueCard {
   /** Why the issue finished with no code, or absent; null on an issue with
       children, whatever it declared. See IssueCardDto.NoCode. */
   noCode?: string | null;
+  /** Whether a person marked this issue for a design session before it is
+      broken down. Absent reads as false. See IssueCardDto.Design. */
+  design?: boolean;
+  /** When the design was done, or null while it still waits. Not when the
+      mark was ticked. See IssueCardDto.DesignedAt. */
+  designedAt?: string | null;
   /** Who filed this issue - a person's or an API key's name, never a person
       id. See IssueCardDto.CreatedBy. */
   createdBy: string;
@@ -582,6 +593,19 @@ export interface BuildCheck {
   checkedBy: string;
 }
 
+/** One trunk an issue is fixing, as an issue's read carries it. Mirrors TrunkFixDto. */
+export interface TrunkFix {
+  /** The repository, in its canonical form. */
+  canonical: string;
+  trunk: string;
+  /** The trunk's tip the verdict is about. */
+  sha: string;
+  /** When the trunk began failing, or null where that was not kept. */
+  since: string | null;
+  /** Every check name that has failed since then. */
+  checks: string[];
+}
+
 /** One stored trunk verdict: the build on the tip of one repository's trunk. Mirrors TrunkBuildDto. */
 export interface TrunkBuild {
   id: number;
@@ -602,10 +626,14 @@ export interface TrunkBuild {
   checkedAt: string;
   runner: string;
   checkedBy: string;
-  /** The bug filed while this trunk was failing, or null when none is attached yet - see HA-95. */
+  /** The same key as `fixIssueKey`, for a runner built before it was renamed. */
   bugIssueKey: string | null;
   /** The project that binds this repository, or null when none does - what the File a bug? dialog reads its approve permission from. */
   projectKey: string | null;
+  /** The issue fixing this trunk, or null when none is named - the bug filed from it, see HA-95. Absent from a server older than the field. */
+  fixIssueKey?: string | null;
+  /** Every check name that has failed since the trunk began failing; null while it is not in an outage. Absent from a server older than the field. */
+  outageChecks?: string[] | null;
 }
 
 /** The fields HA-406's modal can set before filing - see
@@ -1019,6 +1047,10 @@ export interface Issue {
   noCode?: string | null;
   /** When noCode was declared. See IssueDto.NoCodeAt. */
   noCodeAt?: string | null;
+  /** See IssueCard.design. See IssueDto.Design. */
+  design?: boolean;
+  /** See IssueCard.designedAt. See IssueDto.DesignedAt. */
+  designedAt?: string | null;
   /** A pull request written and waiting to be opened, or absent. See IssueDto.WaitingPullRequest. */
   waitingPullRequest?: WaitingPullRequest | null;
   /** See IssueCard.onePr and IssueDto.OnePr. */
@@ -1033,6 +1065,10 @@ export interface Issue {
   filedFromKey?: string | null;
   /** The record that this issue came from outside, or null. See IssueDto.Contribution. */
   contribution?: ContributionRecord | null;
+  /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
+  trunkFix?: TrunkFix[] | null;
+  /** Only the trunk-build bug route sets it: `filed` for a bug it filed, `elected` for an issue in flight that carries the fix. */
+  trunkFixWhy?: 'filed' | 'elected' | null;
   /** The issues filed from this one, in key order. See IssueDto.FiledKeys. */
   filedKeys?: string[];
   /** The todos tied to this issue in the lists the caller is in. Only the single issue read carries them. See IssueDto.Todos. */
@@ -1613,6 +1649,7 @@ export type IssueEventKind =
   | 'merge_check_changed'
   | 'pull_request_state_changed'
   | 'build_check_changed'
+  | 'trunk_fix_changed'
   | 'contribution_filed'
   | 'wip_overridden'
   | 'stalled'
@@ -1876,6 +1913,7 @@ export interface ProjectPatchRequest {
 export interface ProjectLandingWriteRequest {
   landing?: 'pull-request' | 'trunk' | null;
   checksRequired?: boolean | null;
+  updateBeforeMerge?: boolean | null;
   onePullRequest?: boolean | null;
   autoHealBugEnabled?: boolean | null;
   autoHealBugPriority?: string | null;
@@ -2037,6 +2075,12 @@ export interface IssueCreateRequest {
   /** Left out for Tidy, the dialog's starting level - the server refuses the
       field's raw presence from a key even as `tidy` (see CreateLevelRefusal). */
   titleLevel?: TitleLevel | null;
+  /** The column the issue starts in. Left out for the leftmost, the dialog's
+      starting step, which is where the server files an issue that names none. */
+  statusId?: number | null;
+  /** Left out for Inherit, the dialog's starting step - the server refuses the
+      field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
+  humanWork?: HumanWork | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or
@@ -2528,6 +2572,8 @@ export interface Playbook {
   worksOutChanges: boolean;
   /** True for the row a session shapes a draft ambition on - its title, Specification and capabilities; it edits nothing in the tree. */
   shapesAmbition: boolean;
+  /** True for the row a session designs a ticket on before it is broken down - flows, pictures and a direction in its Specification. */
+  designs: boolean;
   /** Seconds a claim under this row may go without a word, or null to inherit the server's lapse. */
   quietLimitSeconds: number | null;
   /** The server's sentence for a row the dispatcher can never pick; null when reachable. */
@@ -2598,6 +2644,7 @@ export interface PlaybookCreateRequest {
   answersQuestions?: boolean;
   worksOutChanges?: boolean;
   shapesAmbition?: boolean;
+  designs?: boolean;
   projectId?: string;
 }
 
@@ -2624,6 +2671,7 @@ export interface PlaybookPatchRequest {
   answersQuestions?: boolean;
   worksOutChanges?: boolean;
   shapesAmbition?: boolean;
+  designs?: boolean;
   projectId?: string;
 }
 

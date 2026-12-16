@@ -43,8 +43,7 @@ public class AmbitionReportPdfWireTests
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
-        var (hatch, quartz) = await MinimalDatabases.CreateAsync();
-        await MinimalDatabases.MigrateAsync(hatch);
+        var (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
         QuartzLogProvider.SetCurrentLogProvider(null);
 
         var factory = new MinimalFactory(hatch, quartz, new CapturedLogs(),

@@ -12,8 +12,10 @@ import { PullRequestLink } from './PullRequestLink';
 import { StatusPicker } from './StatusPicker';
 import { StatusPill } from './StatusPill';
 import { TypeBadge } from './TypeBadge';
+import { TrunkFixMark } from './TrunkFixMark';
 import { appHref } from '../lib/basename';
 import { askToDelete } from '../lib/deletion';
+import { designMarkTitle } from '../lib/design';
 import { isSettled } from '../lib/columns';
 import { inheritedSentences } from '../lib/inherited';
 import { message } from '../lib/errors';
@@ -416,6 +418,7 @@ export function IssuePeek({
       <div className="hatch-peek" data-console-over="">
         <div className="hatch-peek-meta">
           <TypeBadge type={card.type} />
+          <TrunkFixMark fixes={card.trunkFix} />
           {status && !onMove && <StatusPill status={status} size="sm" />}
           {status && onMove && (
             <StatusPicker
@@ -485,6 +488,12 @@ export function IssuePeek({
         {card.noCode && (
           <p className="hatch-peek-nocode">
             <strong>No code</strong> Finished with no code: {card.noCode}
+          </p>
+        )}
+
+        {card.design && (
+          <p className="hatch-peek-design">
+            <strong>Design</strong> {designMarkTitle(card.designedAt)}
           </p>
         )}
 

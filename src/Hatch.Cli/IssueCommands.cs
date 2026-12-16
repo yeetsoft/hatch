@@ -242,6 +242,14 @@ public sealed class IssueCommands(Cli cli)
         // Said only where the issue is marked a stopgap.
         if (StopgapCommand.Draw(issue) is { } stopgap) cli.Say.Line(stopgap);
 
+        // Said only where a failing trunk names the issue as its fix, one line a trunk.
+        foreach (var fix in issue.TrunkFix ?? [])
+        {
+            var sha = fix.Sha.Length <= 7 ? fix.Sha : fix.Sha[..7];
+            var failing = fix.Checks.Count > 0 ? $" - failing: {string.Join(", ", fix.Checks)}" : "";
+            cli.Say.Line($"trunk fix:    {fix.Trunk} at {sha}{failing}");
+        }
+
         // Said only where the issue came from outside, each clause left out
         // where the record holds none of it.
         if (issue.Contribution is { } contribution) cli.Say.Line(Contribution(contribution));

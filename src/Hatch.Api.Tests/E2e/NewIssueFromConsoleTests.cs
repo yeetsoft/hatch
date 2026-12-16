@@ -10,10 +10,14 @@ namespace Hatch.Api.Tests.E2e;
 /// scoped to two of three projects: the console mounts the New issue dialog, whose
 /// project chooser lists the scope's two and opens on the first, whose parent
 /// picker lists the board's issues for the chosen project, which reads the
-/// assignee directory when it opens, and filing from it opens the new issue's
-/// page. On the board, filtered to a project: the board's own dialog opens on that
-/// project, and filing from it leaves the board where it was, with the new card on
-/// it. Desktop in Chromium, and the phone profile in WebKit.
+/// assignee directory when it opens. There <em>File it</em> stays on the page and
+/// leaves the chicklet, and <em>File and open</em> opens the new issue's page, with
+/// the scope kept (HA-3313). On the board, filtered to a project: the board's own
+/// dialog opens on that project, <em>File it</em> (or Ctrl+Enter from the title box)
+/// leaves the board where it was with the new card on it, and <em>File and open</em>
+/// (or Ctrl+Shift+Enter from the description editor) lands on the issue's page,
+/// where Back returns to a board with the card drawn. Desktop in Chromium, and the
+/// phone profile in WebKit.
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFromConsoleTests(ITestOutputHelper output)
@@ -29,6 +33,9 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
     private const string CheckedTile = ".hatch-modal__panel .hatch-project-chooser__tile:has(input:checked)";
     private const string Title = ".hatch-modal__panel .hatch-field:has(> .hatch-field__control > .hatch-field__label:text-is(\"Title\")) input";
     private const string FileIt = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File it\")";
+    private const string FileAndOpen = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File and open\")";
+    private const string DescriptionBox = ".hatch-modal__panel .hatch-md-editor textarea";
+    private const string DescriptionText = ".hatch-modal__panel .hatch-md-editor .view-lines";
     private const string ParentButton = ".hatch-modal__panel button[role=combobox][aria-label=Parent]";
     private const string ParentOptions = ".hatch-modal__panel [role=listbox][aria-label=Parent] [role=option]";
 
@@ -92,6 +99,24 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
             });
             output.WriteLine("dialog: " + await harness.ScreenshotAsync(deadline, "dialog"));
 
+            // The footer's two presses sit side by side on a desk, and stack on a phone: File it above File and open, Cancel last.
+            await harness.EvaluateAsync<bool>(deadline, "scrolling to the footer", "() => { document.querySelector('.hatch-modal__panel .hatch-newissue-actions')?.scrollIntoView({ block: 'end' }); return true; }");
+            var fileIt = (await deadline.BoundAsync("measuring File it", () => page.Locator(FileIt).BoundingBoxAsync()))!;
+            var fileAndOpen = (await deadline.BoundAsync("measuring File and open", () => page.Locator(FileAndOpen).BoundingBoxAsync()))!;
+            var cancel = (await deadline.BoundAsync("measuring Cancel", () => page.Locator(Panel + " .hatch-newissue-actions button:has-text(\"Cancel\")").BoundingBoxAsync()))!;
+            if (profile is null && width is null)
+            {
+                Assert.Equal(fileIt.Y, fileAndOpen.Y, 1);
+                Assert.True(fileAndOpen.X > fileIt.X);
+            }
+            else
+            {
+                Assert.True(fileAndOpen.Y > fileIt.Y + fileIt.Height - 1, "File and open sits under File it");
+                Assert.True(cancel.Y > fileAndOpen.Y + fileAndOpen.Height - 1, "Cancel sits last");
+                Assert.Equal(fileIt.Width, fileAndOpen.Width, 1);
+            }
+            output.WriteLine("footer: " + await harness.ScreenshotAsync(deadline, "footer"));
+
             // The parent picker lists the epics of every project in scope, the chosen one's first, and none outside it.
             await harness.ClickAsync(deadline, ParentButton);
             await harness.WaitForVisibleAsync(deadline, ParentOptions);
@@ -101,12 +126,26 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
             output.WriteLine("parents: " + await harness.ScreenshotAsync(deadline, "parents"));
             await harness.ClickAsync(deadline, ParentButton);
 
-            // Filing opens the new issue's page, with the scope kept.
+            // File it stays where it is, with the scope kept, and leaves the chicklet.
             await deadline.BoundAsync("typing the title", () => page.Locator(Title).FillAsync("Filed from the console"));
             await harness.ClickAsync(deadline, FileIt);
+            await harness.WaitForHiddenAsync(deadline, Panel);
+            await deadline.BoundAsync(
+                "waiting for the chicklet",
+                () => page.Locator(".hatch-confirmation", new() { HasTextString = "AAA-2" }).First.WaitForAsync());
+            var stayed = new Uri(page.Url);
+            Assert.Equal("/search", stayed.AbsolutePath);
+            Assert.Contains("scope=AAA", stayed.Query);
+            output.WriteLine("stayed: " + await harness.ScreenshotAsync(deadline, "stayed"));
+
+            // File and open opens the new issue's page, with the scope kept.
+            await OpenNewIssueAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, Panel);
+            await deadline.BoundAsync("typing the title", () => page.Locator(Title).FillAsync("Opened from the console"));
+            await harness.ClickAsync(deadline, FileAndOpen);
             await deadline.BoundAsync("waiting for the issue's page", () => page.WaitForURLAsync("**/issues/AAA-*"));
             var url = new Uri(page.Url);
-            Assert.Equal("/issues/AAA-2", url.AbsolutePath);
+            Assert.Equal("/issues/AAA-3", url.AbsolutePath);
             Assert.Contains("scope=AAA", url.Query);
             output.WriteLine("issue: " + await harness.ScreenshotAsync(deadline, "issue"));
 
@@ -118,13 +157,36 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
             Assert.StartsWith("BBB", await Text(harness, deadline, CheckedTile));
             output.WriteLine("board dialog: " + await harness.ScreenshotAsync(deadline, "board-dialog"));
 
-            // Filing from it stays on the board, and the card is there.
+            // Ctrl+Enter from the title box is File it: it stays on the board, and the card is there.
             await deadline.BoundAsync("typing the title", () => page.Locator(Title).FillAsync("Filed on the board"));
-            await harness.ClickAsync(deadline, FileIt);
+            await deadline.BoundAsync("pressing Ctrl+Enter", () => page.Keyboard.PressAsync("ControlOrMeta+Enter"));
             await harness.WaitForHiddenAsync(deadline, Panel);
             await deadline.BoundAsync("waiting for the new card", () => page.Locator(E2eHarness.Column, new() { HasTextString = "Filed on the board" }).First.WaitForAsync());
             Assert.Equal("/", new Uri(page.Url).AbsolutePath);
             output.WriteLine("board: " + await harness.ScreenshotAsync(deadline, "board"));
+
+            // Ctrl+Shift+Enter from the description editor is File and open: the board reloads first,
+            // then the issue's page opens, and Back returns to a board with the card drawn.
+            await OpenNewIssueAsync(harness, deadline);
+            await harness.WaitForVisibleAsync(deadline, Panel);
+            await deadline.BoundAsync("typing the title", () => page.Locator(Title).FillAsync("Opened from the board"));
+            if (profile is null)
+            {
+                // The box is a textarea until it is pointed at, and Monaco takes over: press the chord in Monaco itself, where it is the editor's own.
+                await deadline.BoundAsync("focusing the description", () => page.Locator(DescriptionBox).FocusAsync());
+                await harness.WaitForVisibleAsync(deadline, DescriptionText);
+                await harness.ClickAsync(deadline, DescriptionText);
+            }
+            // The WebKit profile does not drive Monaco anywhere in this suite, and a call into it never returned: the chord is pressed from the title box there.
+            await deadline.BoundAsync("pressing Ctrl+Shift+Enter", () => page.Keyboard.PressAsync("ControlOrMeta+Shift+Enter"));
+            await deadline.BoundAsync("waiting for the issue's page", () => page.WaitForURLAsync("**/issues/BBB-*"));
+            Assert.Equal("/issues/BBB-3", new Uri(page.Url).AbsolutePath);
+            output.WriteLine("opened from the board: " + await harness.ScreenshotAsync(deadline, "opened-from-board"));
+            await deadline.BoundAsync("going back", () => page.GoBackAsync());
+            await harness.WaitForFirstColumnAsync(deadline);
+            await deadline.BoundAsync("waiting for the card", () => page.Locator(E2eHarness.Column, new() { HasTextString = "Opened from the board" }).First.WaitForAsync());
+            Assert.Equal("/", new Uri(page.Url).AbsolutePath);
+            output.WriteLine("back: " + await harness.ScreenshotAsync(deadline, "back"));
 
             harness.AssertNoPageErrors();
         }

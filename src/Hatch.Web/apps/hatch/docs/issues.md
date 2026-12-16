@@ -181,6 +181,12 @@ never a different ticket. Moving an issue to another project mints it a new
 number there, and its old key goes dead the same way. Its parent and, by
 default, its children keep their links to it across the move.
 
+An issue's page puts its key and title on the browser tab, as `Hatch - AER-12
+Order form`, so you can find the issue among your tabs. A rename or a move to
+another project changes the tab at once. While the issue loads, or when it
+cannot be found, the tab reads `Hatch - ` and the key from the address. The
+board's peek keeps the board's title.
+
 ## Parent and children
 
 Parentage is optional, and checked on every write: the parent has to exist,
@@ -287,7 +293,9 @@ renumbers the column first, without the client ever seeing a rank.
 Within a column, the dispatcher reads cards in rank order, so dragging a card
 up in its column is what gets it worked sooner. The float that reads a card's
 own level ahead of rank — see [Priority](#priority) — carries its project's
-level too, in the order that section already names.
+level too, in the order that section already names. Inside one level, the
+issue that fixes a failing trunk goes first, ahead of rank; the level itself is
+untouched, and once the trunk passes rank decides again.
 
 ## Ready and due dates
 
@@ -298,7 +306,10 @@ a certificate in September, and the renewal appears on the board next August
 on its own. `due` is a deadline, drawn as a chip that warms starting three
 days out; a past due date is accepted without comment, since recording that
 something was owed last Tuesday is half of what a tracker is for. Both are
-optional, and both are written as either a bare date or an instant.
+optional, and both are written as either a bare date or an instant. Each
+field reads the chosen day back in words under its inputs, in the viewer's
+language, with the time when one was set; the time box is marked optional,
+and the New issue dialog calls the first field "Ready to start".
 
 ## Priority
 
@@ -633,11 +644,55 @@ reading, not a lock on the column.
 
 Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"agent"|"inherit" }` -
 a person's call, never a key's, the same reach as Local model. Setting the
-value a ticket already holds writes nothing. The issue page shows the live
+value a ticket already holds writes nothing.
+
+It may also be set when filing: the New issue dialog's **Who works it** field,
+between Parent and Ready, offers Inherit, Human and Agent and starts at Inherit,
+which sends nothing. A key holder sees the word alone, with no button. The same
+choice is `humanWork` on `POST /issues`. It is born in the one save with the
+issue, so the history holds `created` and no `human_work_changed` event. A key may
+send `human` and nothing else, which lets a breakdown file a story only a person
+can do; any other name from a key is refused with the route's sentence and
+nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
 model; a board card marked human carries the same source.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
+
+## Design
+
+A mark a person puts on a ticket to say: this idea wants designing before it is
+broken down. It is a plain on-or-off toggle, off by default. It does not
+inherit: a story under a designed epic is not designed, and there is no live
+value to read up a tree. It sits beside Local model and Human work in what a
+person decides about a ticket, and nothing in dispatch reads it yet.
+
+Set with `PUT /issues/{key}/design`, `{ "on": true|false }` - a person's call,
+never a key's. Turning it on records when (`designedAt`); turning it off clears
+that in the same write. Setting the value a ticket already holds writes nothing
+and leaves its updated time alone. Each change writes one `design_changed`
+event, `{ from, to }`, both sides booleans.
+
+A ticket can also be filed marked, with `design: true` on `POST /issues`. That
+is the one flag with a trail at birth: the same save writes `design_changed`
+beside `created`, where a local-model or title level named at filing is born
+with no second event.
+
+The ticket and its board card carry `design` and `designedAt`, and nothing else.
+There is no bulk edit for it.
+
+On the issue page the status bar has a **Design** pill, between Human work and
+Title level. It reads `Design` when the mark is on and `No design` when it is
+off. Pressing it opens a band with `No` and `Yes`, the current one marked and
+not pressable; pressing the other one changes the pill with no reload. A key
+holder sees the same words with no button, since the route is a person's.
+
+A marked card wears a small green pencil mark on the board, and no other card
+wears one. Hovering it reads the sentence for its state: while `designedAt` is
+empty, `Design - a design session runs before this is broken down, and asks
+before it chooses`; once it is set, `Designed` and how long ago. The peek of a
+marked card and the page's facts list carry the same sentence on a `Design`
+line.
 
 ## A pull request waiting to be opened
 

@@ -44,7 +44,10 @@ A card's place within a column is its rank, floated first by its own
 priority tier (see [Rank and ordering](issues#rank-and-ordering) and
 [Priority](issues#priority)) — and, before that, by the level of the project
 it sits in: an expedited project's cards float above every other project's in
-each column, and a paused project's sink below them.
+each column, and a paused project's sink below them. Inside its own priority
+the card of the issue that fixes a failing trunk goes first, ahead of rank;
+an expedited card still goes before it, and its priority is not changed or
+shown differently. Once the trunk passes, rank decides again.
 
 A card's priority and pre-approval marks say where the level came from and
 whether it is honoured, on hover: "expedited on AER-12", or "pre-approved on
@@ -54,6 +57,11 @@ on the card itself, so it wears a dim, dashed mark of its own. The parent row
 says the same of a pull: "AER-12 is in progress, but its pull is not honoured
 in OPS". Where the parent is outside your scope the sentence reads "from an
 issue outside your scope" and names nothing more.
+
+A wrench on a card means a failing trunk names this issue as its fix. Hover it
+to see which trunk is failing and which checks. It clears at the next board
+refresh after the trunk passes, and a card with no wrench is no taller for it.
+The issue's peek and the header of its page wear the same wrench.
 
 ## Who moves work
 
@@ -109,8 +117,10 @@ across every column and hop above, start to finish.
 On a desktop window the header is one row, left to right: **Search**,
 **Project**, **Types**, **Needs me**, **Blocked**, **Contributions**, **…** (More filters), the count
 (*N of M*) and **×** (Reset filters) while a filter is set, then Go to Work,
-the work queue, the flow view and **+** (New issue). The work queue also opens
-from [the console](#the-console) with `>queue`. **Search** rests narrow
+the work queue and the flow view. New issue is not in this row: it is the
+**New** button in the top bar, first in its right-hand group, on every page (a
+plus alone on a window narrower than 75rem, about 1200px, and on a phone). The
+work queue also opens from [the console](#the-console) with `>queue`. **Search** rests narrow
 and widens while you type in it. **Project** shows only its key (or **All**)
 when closed, and its open list keeps the full names. **Types** opens a checkbox per
 type, each with the number of cards it holds; hovering a row shows **Only**,
@@ -122,7 +132,8 @@ cards holding a question nobody has answered. **Blocked** shows only the cards
 the work queue says no pass and no live runner will move: a
 deadlock, a step with no playbook, a stall, or a ready step no live runner can
 take. It does not show a card waiting on a dependency, a full WIP section, a
-family or its turn, a running session, or a person, nor one the queue does not
+family or its turn, a running session, a merge train's head that a live runner
+drives (it reads **Building**), a review waiting on a person to close or approve it, nor one the queue does not
 read. Pressing it reads the queue, so the board draws nothing until the queue
 lands, and a failed read shows its sentence beside the board; it works with the
 flow view on or off, and is not remembered between visits. **Contributions** has three
@@ -141,8 +152,13 @@ they filed, sorted A-Z. **Only**, **All** and **None** read as they do in
 A name nobody has a card for any more drops out of the choice. Neither is
 remembered between visits. **×** returns every filter to its default and is
 drawn only when one is set. On a phone the row folds everything past the search
-box behind **Filters**, where **Assignee** and **Filed by** stay inline beside
-the others.
+box behind **Filters**, a button at the right end of the search box's line. The
+section it opens holds the filters (**Assignee** and **Filed by** stay inline
+beside the others, and **×** is there), then Go to Work or Pause with its status,
+then the work queue, the flow view, the health strip's button and the view
+switch. While a filter is set the button is tinted and the count (*N of M*) is
+drawn beside it. See [Hatch on your phone](hatch-on-your-phone) for the whole
+section.
 
 The **Project** picker is drawn only when Hatch has more than one project,
 and **All projects** is a choice like any other. It and the type filter are
@@ -205,8 +221,13 @@ trigger. An owner sees an **×** on a pill when the pointer or focus is on it
 (always, on a touch screen, which has no hover); pressing it sets that
 project back to normal and the pill goes at once, with no reload. Anyone who
 is not an owner sees plain pills, each titled with the project's name, and no
-×. On the phone the cluster wraps onto its own line under the trigger, and
-each pill is at least 44px tall to press.
+×. On the phone the pills are not drawn: the bar has no room for them. The
+trigger is compact there, and sits in the top bar right after the logo. It
+reads **All** when unscoped. Scoped, it shows the first project in scope as
+its chip, then **+N** for the others, though its hint and its accessible name
+still give every project's name. The glyphs still ride inside it, before the
+caret. To set a project back to normal on the phone, open the panel and press
+that project's glyph on its row. No strip is drawn under the bar.
 
 The scope lives in the address bar, as `?scope=KEY,KEY` — project keys,
 comma-separated. A link you click carries the tab's own scope forward; a
@@ -230,6 +251,11 @@ look at one of them:
 5. Duplicate once more and, in that copy, untick `FIL` and tick `GEO`. Its
    address becomes `?scope=GEO` and its title `GEO - Hatch`. Three tabs,
    three scopes, three titles, side by side.
+
+An issue's page is the exception: its tab reads `Hatch - ` and the issue's
+key and title, such as `Hatch - AER-12 Order form`, whatever the scope. Leave
+the page and the scope's title comes back. See
+[Keys and numbering](issues.md#keys-and-numbering).
 
 **A link you click keeps the scope; a link you paste means what it says.**
 
@@ -339,14 +365,40 @@ shows `⌘P print` (`Ctrl+P print` elsewhere), and the help list says the same i
 two lines: the chord also opens the console, and again, or `>print`, prints the
 page.
 
-Press `c` on the board and the New issue dialog opens, with its title box
-empty and ready to type in. It is the same dialog the **+** button opens, and
-the button's tooltip says `c`. Like `/`, it is a letter while you are typing:
+Press `c` on any page and the New issue dialog opens, with its title box
+empty and ready to type in. It is the same dialog the top bar's **New issue**
+button opens, and the button's tooltip says `c`. On the board it is the board's
+own dialog; on any other page it opens over that page, on the tab's first
+project and offering only the tab's projects. The dialog opens with a plain title bar, which
+titles the dialog by project and type, as in *New epic in AER Aerie*. Under it
+a band in the chosen project's colour holds **Project** and nothing else, and
+**Type** is the first field below the band. Picking
+another project or type changes the title and the key in the footer, and
+another project changes the band's colour; the two presses in the footer, **File it** and **File and open**, wear the
+project's colour too.
+**File it** files the issue and leaves you where you are, with a chicklet
+in the corner; **File and open** files it and goes to the new issue's page, with
+the tab's scope kept. On the board it reloads the board first, so Back returns
+to a board with the new card drawn. The same two presses are on the keyboard,
+from any field in the dialog, the description editor included: **⌘↵** or
+**Ctrl+Enter** presses **File it**, and the same with Shift held presses **File
+and open**. On a phone the two presses stack in the footer. Like `/`, it is a letter while you are typing:
 in a text box, a description editor or the board's search box, `c` types `c`.
 It opens nothing with Ctrl, Cmd or Alt held, so Ctrl+C and Cmd+C still copy,
 and nothing while a dialog, the peek or the console is open, or while a card
-is being dragged. It works on the board only. The dialog opens on *epic*; a
+is being dragged. The dialog opens on *epic*; a
 type you pick and file carries to the next filing on the same page.
+
+The dialog's **Starts in** field sits between **Parent** and **Ready**. It
+draws the columns a new issue may be born in, in board order, with the leftmost
+pressed: a new issue starts there unless you press another, and a dialog you
+leave alone files exactly as it always has. A Deferred or Done column is not
+offered. A Protected column is shown but disabled, with the reason as its
+tooltip, unless you are an owner or approver of the chosen project; change the
+project and the blocked columns are checked again, and your pick stays where it
+is still allowed and falls back to the leftmost where it is not. Filing into a
+column whose WIP section is full is refused, and the dialog stays open and
+shows the server's own sentence. The steps wrap onto further rows on a phone.
 
 Press Escape on the board and the flow view's banding goes off, and the band
 button reads unpressed. Escape goes to the smaller thing first: with a dialog
@@ -378,10 +430,12 @@ The commands are:
 - **Go to** each page the primary nav lists, plus **Board** and **Settings**.
   The tab's scope is kept. **Go to Users** is there for an Admin only, as it is
   in the nav.
-- **New issue** opens the same dialog the board's **+** does. On the board it
+- **New issue** opens the same dialog the top bar's **New issue** does. On the board it
   is the board's own, on the project the board's filter names. On any other
   page it opens over that page, on the tab's first project and offering only
-  the tab's projects, and filing opens the new issue's page.
+  the tab's projects. There **File it** stays on the page and leaves the
+  chicklet, and **File and open** opens the new issue's page, with the scope
+  kept.
 - **Open the work queue**, found by `>queue` or `>work`. On the board it opens
   the same queue the header button does. On any other page it lands on the
   board, with the tab's scope kept, and the queue open; reloading the board or
@@ -500,7 +554,9 @@ console stays open. A set that works puts the console away.
 
 ## Go to Work and Pause
 
-The green **Go to Work** / **Pause** button sits leftmost in the header. It
+The green **Go to Work** / **Pause** button sits leftmost in the header; on a
+phone it is in the **Filters** section instead, and not drawn until that is
+open. It
 drives only your own loop runners — a loop started by hand or on standby
 (see [Starting it at login](the-runner#starting-it-at-login)) — never
 another person's, whatever your role. **Go to Work** sets each of yours to
@@ -514,8 +570,8 @@ A one-word **status** sits right after the button — **Working**, **Pausing**,
 **No runner** — coloured by its tone, so a fault shows. On a desktop window,
 hover it for the whole line or press it to open the line with the ticket's
 link and column, the project an idle loop is bound to, and, with none of yours
-on, the **Start one at login** link. On a phone the whole line is a row under
-the bar instead. It says what your loops are doing: working on a ticket;
+on, the **Start one at login** link. On a phone the whole line is drawn under the
+button, inside **Filters**. It says what your loops are doing: working on a ticket;
 pausing after or stopping after the ticket in hand; out of usage; idle;
 paused; stopping; stopped unexpectedly; off; or no runner. When several of your loops are on it names
 the one most worth saying and adds "and N more". It is blank while the runners
@@ -574,7 +630,8 @@ There are nine, and a column carries whichever of them it needs.
   instead of the leftmost one. Backlog ships with it ticked. Only a person may
   tick it, one column at a time: ticking it unticks the old one. A Deferred or
   Done column is refused. With none ticked, agent-filed issues are born
-  leftmost.
+  leftmost. A person who picks **Starts in** on the New issue dialog, or a
+  program that names a `statusId`, overrides it for that one filing.
 - **Code written here** — the column where code gets written. A dependency
   holds the move into it, a story's open tasks hold the move out of it, and
   **Parent pulls** reads the parent's position against it. No stock column is

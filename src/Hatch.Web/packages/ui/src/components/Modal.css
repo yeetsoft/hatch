@@ -12,7 +12,12 @@
    gets — on a phone that is the height with the toolbars retracted — so a panel
    capped at it is taller than what is on screen, and "it fits" is only true
    after a scroll gesture the operator did not ask for. `dvh` is what is
-   actually visible. The rest of the house already reaches for it. */
+   actually visible. The rest of the house already reaches for it.
+
+   `dvh` does not move for an on-screen keyboard; `visualViewport` does. Below
+   the breakpoint Modal.tsx sets --hatch-modal-top, -bottom and -height on the
+   overlay while a keyboard is up, and the phone block reads them. Unset, each
+   falls back to today's value. */
 
 .hatch-modal__overlay {
   position: fixed;
@@ -65,6 +70,31 @@
 .hatch-modal__close:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* ---- A band under the title bar ----
+
+   Given `band`, a strip follows the head. The head stays on the panel's own
+   ground and ink; the strip bleeds to the panel's edges by the .hatch-card
+   padding, read from --card-pad-y and --card-pad-x (the card declares them)
+   so the two cannot drift, and is painted from --mark-color and --mark-ink,
+   which the caller sets on it. The panel's own radius and overflow clip the
+   corners. Unset, the muted ground and the on-accent ink apply. --band-ink is
+   the ink a control drawn on the strip may borrow, such as a focus ring. */
+.hatch-modal__band {
+  --band-ink: var(--mark-ink, var(--on-accent));
+  margin: 0 calc(-1 * var(--card-pad-x, var(--sp-2-5))) var(--sp-5);
+  padding: var(--sp-4);
+  background: var(--mark-color, var(--muted));
+  color: var(--band-ink);
+}
+
+.hatch-modal__panel--framed > .hatch-modal__band {
+  flex: none;
+}
+
+.hatch-modal__head:has(+ .hatch-modal__band) {
+  margin-bottom: var(--sp-3);
 }
 
 /* ---- A dialog that pins its actions ----
@@ -166,13 +196,14 @@
    100dvh less that same rung rather than --sp-8, the desktop gap. */
 @media (max-width: 40rem) {
   .hatch-modal__overlay {
+    inset: var(--hatch-modal-top, 0px) 0 var(--hatch-modal-bottom, 0px);
     align-items: flex-end;
     padding: var(--sp-6) 0 0;
   }
 
   .hatch-modal__panel {
     max-width: none;
-    max-height: calc(100dvh - var(--sp-6));
+    max-height: calc(var(--hatch-modal-height, 100dvh) - var(--sp-6));
     border-radius: var(--r) var(--r) 0 0;
     overscroll-behavior: contain;
   }

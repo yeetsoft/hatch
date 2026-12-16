@@ -45,6 +45,27 @@ public class WipMoveTests
         Assert.Equal(eventsBefore, (await h.EventsAsync(moving)).Count);
     }
 
+    // ---- The filing ----
+
+    [Fact]
+    public async Task AStoryFiledIntoAFullSection_Is409AndMintsNothing()
+    {
+        var h = await NewAsync();
+        await h.StoryAsync(h.InProgress);
+        await h.StoryAsync(h.InProgress);
+        var before = await h.Db.Issues.CountAsync();
+
+        var result = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "story", "one too many", null, null, null, null, StatusId: h.InProgress), default);
+
+        var refusal = Assert.IsType<ConflictObjectResult>(result.Result);
+        var dto = Assert.IsType<WipRefusalDto>(refusal.Value);
+        Assert.Equal("the WIP section is full - 2 of 2 stories and bugs are in it", dto.Error);
+        Assert.Equal(2, dto.Load);
+        Assert.Equal(2, dto.Limit);
+        Assert.Equal(before, await h.Db.Issues.CountAsync());
+    }
+
     // ---- The patch ----
 
     [Fact]

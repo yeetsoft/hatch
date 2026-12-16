@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { panelTakesFocus } from './modalFocus';
+import { modalViewport } from './modalViewport';
 import './Modal.css';
 
 export type ModalWidth = 'default' | 'narrow';
@@ -26,6 +27,11 @@ export interface ModalProps {
   /** `console` paints the panel on `--console` with `--on-console` ink, for a dialog whose content is drawn for
       that ground. Left off, the card it has always been. */
   tone?: ModalTone;
+  /** A coloured strip drawn under the title bar, bleeding to the panel's edges. The title bar stays plain on the
+      panel's own ground; `bandStyle` paints the strip (a caller sets `--mark-color` and `--mark-ink` on it).
+      Left off, the head is the only thing above the body, as it has always been. */
+  band?: ReactNode;
+  bandStyle?: CSSProperties;
 }
 
 /**
@@ -54,6 +60,12 @@ export interface ModalProps {
  *   in it, and the body becomes the scroller. Before this the only way to keep
  *   a long dialog's buttons on screen was to cap the content by hand against
  *   the panel's chrome, which is a number that is wrong on the next display.
+ *
+ * - **On a phone it follows the visual viewport while the keyboard is up.**
+ *   `dvh` does not shrink for a keyboard, so the sheet would stay taller than
+ *   the space above it and slide its top off screen when the phone pans. An
+ *   effect sets three custom properties on the overlay from `visualViewport`;
+ *   unset, the stylesheet's own values apply and nothing moves.
  *
  * It is deliberately not a full focus trap. That wants either `<dialog>`'s
  * top-layer behaviour or a well-tested library, and picking between those is a
@@ -88,9 +100,10 @@ export interface ModalProps {
  * finds `wasOpenRef` already set. A server render has no `document` and no effect,
  * so it records nothing.
  */
-export function Modal({ open, onClose, title, children, footer, width = 'default', tone = 'card' }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, width = 'default', tone = 'card', band, bandStyle }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<Element | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -127,12 +140,58 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
     };
   }, [open]);
 
+  // Imperative style writes rather than state, so a pan does not re-render the
+  // dialog's children. Scoped to this overlay, so stacked dialogs do not share
+  // a root variable.
+  useEffect(() => {
+    if (!open) return;
+    const vv = typeof window === 'undefined' ? undefined : window.visualViewport;
+    const overlay = overlayRef.current;
+    if (!vv || !overlay) return;
+
+    const sync = () => {
+      const box = modalViewport({
+        innerHeight: window.innerHeight,
+        height: vv.height,
+        offsetTop: vv.offsetTop,
+        scale: vv.scale,
+      });
+      if (box) {
+        overlay.style.setProperty('--hatch-modal-top', `${box.top}px`);
+        overlay.style.setProperty('--hatch-modal-bottom', `${box.bottom}px`);
+        overlay.style.setProperty('--hatch-modal-height', `${box.height}px`);
+      } else {
+        overlay.style.removeProperty('--hatch-modal-top');
+        overlay.style.removeProperty('--hatch-modal-bottom');
+        overlay.style.removeProperty('--hatch-modal-height');
+      }
+    };
+
+    sync();
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const framed = Boolean(footer);
 
+  const head = (
+    <div className="hatch-modal__head">
+      <h3 id={titleId}>{title}</h3>
+      <button type="button" className="hatch-modal__close" onClick={onClose} aria-label="Close">
+        ✕
+      </button>
+    </div>
+  );
+
   return (
     <div
+      ref={overlayRef}
       className="hatch-modal__overlay"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -146,12 +205,12 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
         tabIndex={-1}
         className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}`}
       >
-        <div className="hatch-modal__head">
-          <h3 id={titleId}>{title}</h3>
-          <button type="button" className="hatch-modal__close" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
+        {head}
+        {band ? (
+          <div className="hatch-modal__band" style={bandStyle}>
+            {band}
+          </div>
+        ) : null}
         {framed ? (
           <>
             <div className="hatch-modal__body">{children}</div>

@@ -780,8 +780,9 @@ public sealed class MergeTrain : IAsyncDisposable
                     continue;
                 }
 
-                var judgedSha = issue.MergeChecks
-                    .FirstOrDefault(c => c.Canonical == where.Canonical && c.Verdict == MergeVerdicts.Clean)?.BranchSha;
+                var judgedCheck = issue.MergeChecks
+                    .FirstOrDefault(c => c.Canonical == where.Canonical && c.Verdict == MergeVerdicts.Clean);
+                var judgedSha = judgedCheck?.BranchSha;
                 if (judgedSha is null)
                 {
                     await SilentSkipAsync(runtime, NoCleanCheckCause, issue, NoCleanCheckSentence(name), ct);
@@ -800,13 +801,18 @@ public sealed class MergeTrain : IAsyncDisposable
 
                 if (state == PullRequestStates.Closed) continue;
 
+                // Remembered at the branch's sha and the trunk's the verdict was read against: a project
+                // that merges a branch without bringing it current (UpdateBeforeMerge off) keeps the same
+                // branch sha while the trunk moves under it, and a refusal at one trunk - a conflict the
+                // poll had not seen yet - is asked again once the poll has judged it clean at the next.
                 var dedupeKey = (where.Path, issue.Key);
-                var alreadySeen = _seenMergeRefusal.TryGetValue(dedupeKey, out var seenSha) && seenSha == judgedSha;
+                var judgedAt = $"{judgedSha}@{judgedCheck!.TrunkSha}";
+                var alreadySeen = _seenMergeRefusal.TryGetValue(dedupeKey, out var seenAt) && seenAt == judgedAt;
 
                 if (state != PullRequestStates.Open || pr.HeadSha != judgedSha)
                 {
                     if (alreadySeen) continue;
-                    _seenMergeRefusal[dedupeKey] = judgedSha;
+                    _seenMergeRefusal[dedupeKey] = judgedAt;
                     await runtime.QuietBoard.CommentAsync(
                         issue.Key,
                         $"Its pull request's head is now {pr.HeadSha ?? "unknown"}, not the {judgedSha} this "
@@ -823,7 +829,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 var merge = await runtime.Forge(where.Path, where.Canonical).MergeAsync(url, judgedSha, ct);
                 if (!merge.Merged)
                 {
-                    _seenMergeRefusal[dedupeKey] = judgedSha;
+                    _seenMergeRefusal[dedupeKey] = judgedAt;
                     await runtime.QuietBoard.CommentAsync(issue.Key, $"gh would not merge its pull request - {merge.Why}", ct);
                     continue;
                 }
@@ -1002,8 +1008,16 @@ public sealed class MergeTrain : IAsyncDisposable
                             issue.Key, $"Its branch does not merge cleanly with {judged.Trunk} - nothing was pushed.", ct);
                         break;
 
+                    case UpdateOutcomes.WorkflowRefused:
+                        await UpdateWithGitAsync(runtime, complain, issue, where, judged, judgedSha, dedupeKey, updated.Why, ct);
+                        break;
+
                     default:
+                        // Retried every tick, since a forge that could not be reached may answer the next; said on
+                        // the terminal while it lasts, and once per head on the ticket - where the stall watch's own
+                        // reason is read - so a head that will not move says why on the board as well as here.
                         complain($"hatch: could not bring {issue.Key}'s branch current in {name} - {updated.Why}");
+                        await SilentSkipAsync(runtime, UpdateRefusedCause, issue, UpdateRefusedSentence(judged.Trunk, updated.Why), ct);
                         break;
                 }
             }
@@ -1013,6 +1027,104 @@ public sealed class MergeTrain : IAsyncDisposable
             complain($"hatch: could not bring approved branches current - {e.Message}");
         }
     }
+
+    /// <summary>
+    /// The update half's way past a forge that will make the merge but not with this sign-in
+    /// (<see cref="UpdateOutcomes.WorkflowRefused"/>): the same merge of the trunk into the branch,
+    /// made with git in this checkout and pushed over its own remote - <see cref="IWorkspace.Sync"/>,
+    /// the call the end of an increment already makes on a pull request's branch. It writes objects
+    /// and pushes a fast-forward; no tree, index or local branch moves, so it never overlaps a session
+    /// working in the same checkout.
+    /// </summary>
+    /// <remarks>
+    /// Tried once per judged sha, like a conflict: a git that cannot do it now will not on the next
+    /// tick either, and a runner that cannot is the stall watch's to pass over. Success is told the
+    /// board exactly as the forge's own update is - the comment, the brought-current mark and a clean
+    /// merge check holding the trunk at the pushed sha - except that the merge check needs no second
+    /// read of the forge, since git already named both shas.
+    /// </remarks>
+    private async Task UpdateWithGitAsync(
+        Runtime runtime, Action<string> complain, ReviewCheckDto issue, Checkouts.Polled where, MergeCheckDto judged,
+        string judgedSha, (string Path, string Key) dedupeKey, string? refused, CancellationToken ct)
+    {
+        _seenUpdate[dedupeKey] = judgedSha;
+
+        var synced = runtime.Workspace(where.Path, judged.Trunk).Sync(issue.Key, judged.Branch);
+        switch (synced.Outcome)
+        {
+            case SyncOutcome.Pushed when synced.Sha is { } sha:
+                await runtime.QuietBoard.CommentAsync(
+                    issue.Key,
+                    $"Brought its branch current with {judged.Trunk} with git, as {runtime.RunnerName}. "
+                    + $"The forge would not with this runner's sign-in - {refused}.",
+                    ct);
+                runtime.Say.Line($"hatch: {UpdateWords(issue.Key, judged.Trunk)} with git - the forge would not change a workflow file with this sign-in");
+
+                var trunkSha = synced.TrunkSha ?? judged.TrunkSha;
+                try
+                {
+                    await runtime.QuietBoard.BroughtCurrentAsync(
+                        issue.Key, new BroughtCurrentRequest(judged.Trunk, trunkSha, runtime.RunnerName), ct);
+                }
+                catch (HatchException e) when (e.Status == HttpStatusCode.Conflict)
+                {
+                    // The row changed between the read and the write.
+                }
+                catch (HatchException e)
+                {
+                    complain($"hatch: {issue.Key} - the board would not take the brought-current mark - {e.Message}");
+                }
+
+                if (where.Remote is { } remote && trunkSha is not null)
+                {
+                    _seenUpdate[dedupeKey] = sha;
+                    await runtime.QuietBoard.MergeCheckAsync(
+                        issue.Key,
+                        new MergeCheckRequest(
+                            remote, judged.Trunk, trunkSha, MergeVerdicts.Clean, judged.Branch, sha, [], runtime.RunnerName,
+                            true, judged.PlaybookFilePath, judged.DependencyFilePath, judged.DependencyFileContent),
+                        ct);
+                }
+                break;
+
+            case SyncOutcome.Current:
+                // Origin's branch already holds the trunk: the board's check is behind, and the poll's next
+                // read of the branch says so. Nothing to push and nothing to say.
+                break;
+
+            case SyncOutcome.Conflicted:
+                await runtime.QuietBoard.CommentAsync(
+                    issue.Key, $"Its branch does not merge cleanly with {judged.Trunk} - nothing was pushed.", ct);
+                break;
+
+            default:
+                var why = GitSyncWhy(synced, judged.Branch);
+                complain($"hatch: could not bring {issue.Key}'s branch current - the forge refused ({refused}) and git could not ({why})");
+                await runtime.QuietBoard.CommentAsync(
+                    issue.Key,
+                    $"Could not bring its branch current with {judged.Trunk}. The forge would not with this runner's "
+                    + $"sign-in - {refused}. Git could not either - {why}.",
+                    ct);
+                break;
+        }
+    }
+
+    /// <summary>Why <see cref="IWorkspace.Sync"/> did not push, in a clause.</summary>
+    private static string GitSyncWhy(Synced synced, string? branch) => synced.Outcome switch
+    {
+        SyncOutcome.OldGit => "this git is too old to merge without a worktree",
+        SyncOutcome.NoTrunk => "no trunk could be named in this checkout",
+        SyncOutcome.FetchFailed => "the fetch from origin did not go",
+        SyncOutcome.NoBranch => $"origin has no branch {branch}",
+        SyncOutcome.Ambiguous => $"origin has more than one branch for it ({string.Join(", ", synced.Branches ?? [])})",
+        SyncOutcome.Refused => $"origin refused the push - {synced.Why}",
+        _ => synced.Why ?? synced.Outcome.ToString(),
+    };
+
+    private const string UpdateRefusedCause = "update refused";
+
+    private static string UpdateRefusedSentence(string trunk, string? why) =>
+        $"The forge would not bring its branch current with {trunk} - {why ?? "it gave no reason"}. This runner keeps asking.";
 
     /// <summary>
     /// Writes the merge check an update's own success already answers, from

@@ -709,6 +709,7 @@ public class AdminSurfaceTests
         // agent's: a key that could set it could steer its own ticket's cost
         // and quality. No approver is needed - it passes no gate.
         "IssueLocalModelController.PutIssueLocalModel",
+        "IssueDesignController.PutIssueDesign",
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
@@ -1043,6 +1044,7 @@ public class AdminSurfaceTests
         "IssuePreApprovalController.PutIssueExpress",
         "IssuePreApprovalController.PutIssuePreApproval",
         "IssueLocalModelController.PutIssueLocalModel",
+        "IssueDesignController.PutIssueDesign",
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",

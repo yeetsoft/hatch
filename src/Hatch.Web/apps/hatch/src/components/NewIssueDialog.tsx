@@ -1,16 +1,22 @@
-import { useRef, useState } from 'react';
-import { Button, EmptyState, Field, Modal, Text } from '@hatch/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Button, EmptyState, Field, Modal, Text, markVars } from '@hatch/ui';
 import { createIssue } from '../api/client';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
 import { appendBlock } from '../lib/descriptionImage';
 import { message } from '../lib/errors';
+import { fileChord } from '../lib/shortcuts';
+import { PROBABLE_KEY_HINT, newIssueTitle, probableKey } from '../lib/newIssueHeader';
+import { HUMAN_WORK_VALUES } from '../lib/humanWork';
 import { onePrToFile } from '../lib/onePr';
+import { startBlocked, startColumns, startInForce, statusIdToFile } from '../lib/startColumn';
 import { parentCandidates, parentEmptyMessage, parentHint, parentInForce, parentLookupFilter } from '../lib/parents';
 import type { PickedRow } from '../lib/pickerLookup';
 import { useIssueConfirmations } from '../lib/useIssueConfirmations';
+import { useCoarsePointer } from '../lib/viewport';
 import { AttachmentDropZone } from './AttachmentDropZone';
 import { AttachmentList } from './AttachmentList';
+import { HumanWorkBand } from './HumanWorkControl';
 import { IssuePicker } from './IssuePicker';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
 import { MomentField } from './MomentField';
@@ -18,10 +24,11 @@ import { OnePrSteps, type OnePrSetting } from './OnePrControl';
 import { PreApprovalControl, type PreApprovalOwn } from './PreApprovalControl';
 import { PriorityControl, type PriorityOwn } from './PriorityControl';
 import { ProjectChooser } from './ProjectChooser';
+import { StatusSteps } from './StatusSteps';
 import { TitleLevelControl } from './TitleLevelControl';
 import { TypeControl } from './TypeControl';
 import { LEGAL_PARENT_TYPES } from '../types';
-import type { AssigneeDirectory, Issue, IssueCard, IssueType, Project, TitleLevel } from '../types';
+import type { AssigneeDirectory, HumanWork, Issue, IssueCard, IssueType, Project, Status, TitleLevel } from '../types';
 
 /** What a filing sends for a level the dialog carries with a default: the
     level itself when it was touched, nothing when it was left at the
@@ -75,16 +82,48 @@ export function OnePrField({
   );
 }
 
+/** The "Who works it" Field: one step per value for a person, and for a key
+    holder the word alone - the server refuses a key's `humanWork`, so a press
+    could only be refused. Exported so a test can render it without driving the
+    dialog. */
+export function WhoWorksItField({
+  value,
+  directory,
+  onChange,
+}: {
+  value: HumanWork;
+  directory: AssigneeDirectory | null;
+  onChange: (value: HumanWork) => void;
+}) {
+  const chosen = HUMAN_WORK_VALUES.find((step) => step.name === value) ?? HUMAN_WORK_VALUES[0];
+
+  return (
+    <Field
+      label="Who works it"
+      as="div"
+      hint="A person, or the loop. Inherit takes the nearest ancestor's setting."
+    >
+      {directory?.me?.kind === 'person' ? (
+        <HumanWorkBand current={value} landing={undefined} onPick={onChange} />
+      ) : (
+        <span className={`hatch-humanwork-said${chosen.class ? ` ${chosen.class}` : ''}`}>{chosen.word}</span>
+      )}
+    </Field>
+  );
+}
+
 /**
- * Filing an issue: a project, a type, the two levels (priority and pre-approval, on one
- * row), a title, the parent it hangs under, and somewhere to start writing.
- * No status and no position - the server puts a new issue in the leftmost
- * column at the bottom, so there is nothing here to get wrong.
+ * Filing an issue: a band under the title bar naming the project, then the type, a title, somewhere
+ * to start writing, the parent it hangs under, the column it starts in, the two dates, and
+ * the two levels (priority and pre-approval, on one row).
+ * No position - the server puts a new issue at the bottom of its column. The column is
+ * the leftmost unless the person chooses another, and a choice is sent only then.
  */
 export function NewIssueDialog({
   open,
   projects,
   candidates,
+  statuses,
   defaultProjectKey,
   directory,
   onClose,
@@ -92,6 +131,9 @@ export function NewIssueDialog({
 }: {
   open: boolean;
   projects: Project[];
+  /** Every column, in board order. The dialog offers the ones an issue may be
+      born in - see lib/startColumn.ts. */
+  statuses: Status[];
   /** The board's cards. The dialog filters them down to what the chosen
       project and type may hang under - see lib/parents.ts. */
   candidates: IssueCard[];
@@ -103,7 +145,10 @@ export function NewIssueDialog({
       the issue page and the peek already do. */
   directory: AssigneeDirectory | null;
   onClose: () => void;
-  onCreated: (created: Issue) => void;
+  /** Called with the filed issue once it is filed, and whether the person asked
+      to open it (**File and open**) rather than stay where they are (**File it**).
+      Not awaited: the dialog closes at once. */
+  onCreated: (created: Issue, andOpen: boolean) => void | Promise<void>;
 }) {
   const [projectId, setProjectId] = useState<number | null>(null);
   const [type, setType] = useState<IssueType>('epic');
@@ -111,14 +156,24 @@ export function NewIssueDialog({
   const [priority, setPriority] = useState<PriorityOwn>('inherit');
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [titleLevel, setTitleLevel] = useState<TitleLevel>('tidy');
+  const [humanWork, setHumanWork] = useState<HumanWork>('inherit');
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
+  const [startPick, setStartPick] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [readyAt, setReadyAt] = useState('');
   const [dueAt, setDueAt] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  // Which press is in flight: only that button spins, the other waits.
+  const [mode, setMode] = useState<'file' | 'open' | null>(null);
+  const saving = mode !== null;
+  // A chord can reach `submit` twice (the editor's own hook and the document
+  // listener below), and a second filing of the same fields must not go out.
+  const inFlight = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const { confirm } = useIssueConfirmations();
+  // A touch screen opens the dialog with no field focused, so no keyboard rises over it.
+  const coarse = useCoarsePointer();
   const editorRef = useRef<MarkdownEditorHandle>(null);
 
   const chosen = projectId ?? resolveDefaultProject(projects, defaultProjectKey, readRememberedProject());
@@ -132,27 +187,35 @@ export function NewIssueDialog({
   const parents = projectKey ? parentCandidates(candidates, projectKey, type) : [];
   const picked = parentInForce(parentPick, projectKey, type);
   const parent = picked?.key ?? null;
-  const keyPreview = projectKey ? `${projectKey}-…` : null;
-  const canApprove = projects.find((p) => p.id === chosen)?.canApprove ?? false;
-  const enforced = projects.find((p) => p.id === chosen)?.onePullRequestPolicy === 'enforced';
+  const project = projects.find((p) => p.id === chosen);
+  const keyPreview = probableKey(project);
+  const canApprove = project?.canApprove ?? false;
+  const enforced = project?.onePullRequestPolicy === 'enforced';
   // Clamped on the way out like `parent` is: a stored preapproved that the
   // chosen project's approver may not set would otherwise be refused by the
   // server once File it is pressed, rather than kept locked here as it was
   // while the band was open.
   const clampedPreApproval: PreApprovalOwn = !canApprove && preApproval === 'preapproved' ? 'inherit' : preApproval;
+  // The starting column is kept as picked and clamped the same way: a pick the
+  // chosen project's caller may not make falls back to the leftmost, and
+  // switching back shows it again.
+  const starts = startColumns(statuses);
+  const startId = startInForce(starts, startPick, project);
 
   function handleClose() {
     setProjectId(null);
     onClose();
   }
 
-  async function submit() {
+  async function submit(andOpen: boolean) {
+    if (inFlight.current) return;
     if (chosen === null) {
       setError('there are no projects yet - make one on the Projects page');
       return;
     }
 
-    setSaving(true);
+    inFlight.current = true;
+    setMode(andOpen ? 'open' : 'file');
     try {
       const created = await createIssue({
         projectId: chosen,
@@ -166,6 +229,8 @@ export function NewIssueDialog({
         priority: omitDefault(priority, 'inherit'),
         preApproval: omitDefault(clampedPreApproval, 'inherit'),
         titleLevel: omitDefault(titleLevel, 'tidy'),
+        humanWork: omitDefault(humanWork, 'inherit'),
+        statusId: statusIdToFile(starts, startId),
       });
       // Only here, on the way out of the success path: a filing the server
       // refused goes to the catch below and raises nothing, and the dialog goes
@@ -174,47 +239,82 @@ export function NewIssueDialog({
       if (projectKey) writeRememberedProject(projectKey);
       setProjectId(null);
       setParentPick(null);
+      setStartPick(null);
       setOnePr('inherit');
       setPriority('inherit');
       setPreApproval('inherit');
       setTitleLevel('tidy');
+      setHumanWork('inherit');
       setTitle('');
       setDescription('');
       setReadyAt('');
       setDueAt('');
       setError(null);
-      onCreated(created);
+      // Not awaited: the dialog closes at once while the board reloads.
+      void onCreated(created, andOpen);
       onClose();
     } catch (err) {
       setError(message(err));
     } finally {
-      setSaving(false);
+      inFlight.current = false;
+      setMode(null);
     }
   }
 
+  // The chords act from anywhere in the dialog, the band's pills included. The
+  // latest `submit` is read through a ref so the listener is bound once.
+  const submitRef = useRef(submit);
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const press = fileChord(e);
+      if (!press) return;
+      // Only the topmost dialog answers, as Modal's Escape does.
+      const panels = document.querySelectorAll('[aria-modal="true"]');
+      const mine = panelRef.current?.closest('[aria-modal="true"]');
+      if (!mine || panels[panels.length - 1] !== mine) return;
+      e.preventDefault();
+      void submitRef.current(press === 'open');
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
+  // Project is the band under the title bar: the one thing to read before typing a word.
+  const band = project ? (
+    <ProjectChooser
+      legend="Project"
+      projects={projects}
+      value={chosen}
+      onChange={(id) => {
+        setProjectId(id);
+        setOnePr('inherit');
+      }}
+    />
+  ) : undefined;
+
   return (
-    <Modal open={open} onClose={handleClose} title="New issue">
+    <Modal
+      open={open}
+      onClose={handleClose}
+      title={newIssueTitle(type, project)}
+      band={band}
+      bandStyle={markVars(project?.color)}
+    >
       <AttachmentDropZone
         editor={editorRef}
         onAppend={(text) => setDescription((d) => appendBlock(d, text))}
         disabled={projects.length === 0}
         projectId={chosen}
       >
-        <div className="hatch-form">
+        <div className="hatch-form" ref={panelRef}>
           {projects.length === 0 ? (
             <EmptyState message="No projects yet. Make one on the Projects page first." />
           ) : (
             <>
-              <ProjectChooser
-                legend="Project"
-                projects={projects}
-                value={chosen}
-                onChange={(id) => {
-                  setProjectId(id);
-                  setOnePr('inherit');
-                }}
-              />
-
               <Field label="Type" as="div">
                 <TypeControl
                   issueKey=""
@@ -227,14 +327,87 @@ export function NewIssueDialog({
                 />
               </Field>
 
-              <OnePrField
-                type={type}
-                projectKey={projectKey}
-                enforced={enforced}
-                value={onePr}
-                busy={saving}
-                onChange={setOnePr}
+              <div className="hatch-newissue-title-row">
+                <Field label="Title">
+                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!coarse} />
+                </Field>
+                <TitleLevelControl
+                  issueKey=""
+                  titleLevel={titleLevel}
+                  directory={directory}
+                  busy={saving}
+                  size="sm"
+                  label="Set the new issue's title level"
+                  onChange={setTitleLevel}
+                />
+              </div>
+
+              <Field label="Description" as="div" hint="Markdown, rendered on the issue page.">
+                <MarkdownEditor
+                  value={description}
+                  onChange={setDescription}
+                  rows={6}
+                  className="hatch-grows"
+                  ariaLabel="Description"
+                  handle={editorRef}
+                  attachmentProjectId={chosen}
+                  onCtrlEnter={() => void submitRef.current(false)}
+                  onCtrlShiftEnter={() => void submitRef.current(true)}
+                />
+              </Field>
+
+              <AttachmentList
+                text={description}
+                onDeleted={(id) => setDescription((d) => removeAttachmentLinks(d, id))}
+                onDeleteError={setError}
               />
+
+              {/* `as="div"` for the reason on the issue page's Parent field: the
+                  popup would otherwise join the control's accessible name. */}
+              {LEGAL_PARENT_TYPES[type].length > 0 && (
+                <Field label="Parent" as="div" hint={parentHint(type)}>
+                  <IssuePicker
+                    label="Parent"
+                    value={parent}
+                    valueRow={picked}
+                    candidates={parents}
+                    emptyMessage={parentEmptyMessage(projectKey, type)}
+                    homeProject={projectKey}
+                    lookup={projectKey ? { projectIds: [], accept: parentLookupFilter(type) } : undefined}
+                    onChange={async (_key, row) => setParentPick(row)}
+                  />
+                </Field>
+              )}
+
+              <WhoWorksItField value={humanWork} directory={directory} onChange={setHumanWork} />
+
+              {/* Where it is filed. `as="div"` for the reason on Parent. The shelf is
+                  empty here - only the columns an issue may start in are passed - so
+                  the steps draw no "or park it". A refusal, WIP full included, comes
+                  back as the server's own sentence on the error line. */}
+              {starts.length > 0 && startId !== null && (
+                <Field label="Starts in" as="div" hint="The column the new issue is filed in.">
+                  <StatusSteps
+                    statuses={starts}
+                    statusId={startId}
+                    onMove={setStartPick}
+                    blocked={(column) => startBlocked(column, project)}
+                    label="Choose the column the new issue starts in"
+                  />
+                </Field>
+              )}
+
+              {/* Both optional, and both usually left empty. They are here rather than
+                  behind a second visit because the moment worth setting a ready date
+                  is the moment the thing is thought of - buy a certificate today,
+                  file the renewal for next August before closing the tab. */}
+              <MomentField
+                label="Ready to start"
+                hint="The card is folded off the board until this day."
+                value={readyAt}
+                onChange={setReadyAt}
+              />
+              <MomentField label="Due" value={dueAt} onChange={setDueAt} />
 
               {/* Two levels, one row: a classification decision taken with the type. */}
               <div className="hatch-field-pair">
@@ -264,80 +437,50 @@ export function NewIssueDialog({
                 </Field>
               </div>
 
-              <div className="hatch-newissue-title-row">
-                <Field label="Title">
-                  <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
-                </Field>
-                <TitleLevelControl
-                  issueKey=""
-                  titleLevel={titleLevel}
-                  directory={directory}
-                  busy={saving}
-                  size="sm"
-                  label="Set the new issue's title level"
-                  onChange={setTitleLevel}
-                />
-              </div>
-
-              {/* `as="div"` for the reason on the issue page's Parent field: the
-                  popup would otherwise join the control's accessible name. */}
-              {LEGAL_PARENT_TYPES[type].length > 0 && (
-                <Field label="Parent" as="div" hint={parentHint(type)}>
-                  <IssuePicker
-                    label="Parent"
-                    value={parent}
-                    valueRow={picked}
-                    candidates={parents}
-                    emptyMessage={parentEmptyMessage(projectKey, type)}
-                    homeProject={projectKey}
-                    lookup={projectKey ? { projectIds: [], accept: parentLookupFilter(type) } : undefined}
-                    onChange={async (_key, row) => setParentPick(row)}
-                  />
-                </Field>
-              )}
-
-              <Field label="Description" as="div" hint="Markdown, rendered on the issue page.">
-                <MarkdownEditor
-                  value={description}
-                  onChange={setDescription}
-                  rows={6}
-                  className="hatch-grows"
-                  ariaLabel="Description"
-                  handle={editorRef}
-                  attachmentProjectId={chosen}
-                />
-              </Field>
-
-              <AttachmentList
-                text={description}
-                onDeleted={(id) => setDescription((d) => removeAttachmentLinks(d, id))}
-                onDeleteError={setError}
+              <OnePrField
+                type={type}
+                projectKey={projectKey}
+                enforced={enforced}
+                value={onePr}
+                busy={saving}
+                onChange={setOnePr}
               />
-
-              {/* Both optional, and both usually left empty. They are here rather than
-                  behind a second visit because the moment worth setting a ready date
-                  is the moment the thing is thought of - buy a certificate today,
-                  file the renewal for next August before closing the tab. */}
-              <MomentField
-                label="Ready"
-                hint="Folded off the board until this day."
-                value={readyAt}
-                onChange={setReadyAt}
-              />
-              <MomentField label="Due" value={dueAt} onChange={setDueAt} />
 
               {error && <p className="text-danger">{error}</p>}
             </>
           )}
 
           <div className="hatch-form-actions hatch-newissue-actions">
-            {keyPreview && <span className="hatch-key-preview">{keyPreview}</span>}
+            {keyPreview && (
+              <span className="hatch-key-preview" title={PROBABLE_KEY_HINT}>
+                {keyPreview}
+              </span>
+            )}
             <div className="hatch-newissue-actions__buttons">
               <Button onClick={handleClose}>Cancel</Button>
               {projects.length > 0 && (
-                <Button variant="primary" loading={saving} disabled={chosen === null} onClick={() => void submit()}>
-                  File it
-                </Button>
+                <>
+                  <Button
+                    variant="primary"
+                    className="hatch-newissue-file"
+                    style={markVars(project?.color)}
+                    loading={mode === 'file'}
+                    disabled={chosen === null || mode === 'open'}
+                    onClick={() => void submit(false)}
+                  >
+                    File it
+                  </Button>
+                  <Button
+                    variant="primary"
+                    className="hatch-newissue-file"
+                    style={markVars(project?.color)}
+                    loading={mode === 'open'}
+                    disabled={chosen === null || mode === 'file'}
+                    onClick={() => void submit(true)}
+                  >
+                    File and open
+                  </Button>
+                </>
               )}
             </div>
           </div>

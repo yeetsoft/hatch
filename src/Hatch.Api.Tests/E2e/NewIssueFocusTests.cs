@@ -10,7 +10,8 @@ namespace Hatch.Api.Tests.E2e;
 /// input, which asks for focus with <c>autoFocus</c>, keeps it rather than the
 /// panel taking it, and closing the dialog returns focus to the button that
 /// opened it. Desktop Chromium only: WebKit does not focus a button on click, so
-/// the opener there would not be the button.
+/// the opener there would not be the button. A second case, on a touch profile in
+/// Chromium, holds that no field takes focus and the dialog sits at its top.
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFocusTests(ITestOutputHelper output)
@@ -45,7 +46,7 @@ public class NewIssueFocusTests(ITestOutputHelper output)
 
             await harness.OpenBoardAsync(deadline, baseUrl);
             await harness.WaitForFirstColumnAsync(deadline);
-            await harness.ClickAsync(deadline, ".hatch-board-new");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
 
             var onTitle = await harness.EvaluateOnAsync<bool>(
@@ -62,10 +63,64 @@ public class NewIssueFocusTests(ITestOutputHelper output)
             var onOpener = await harness.EvaluateAsync<bool>(
                 deadline,
                 "checking focus returned to the opener",
-                "() => document.activeElement.matches('.hatch-board-new')");
+                "() => document.activeElement.matches('.hatch-topbar-new')");
             await harness.ScreenshotAsync(deadline, "NewIssueFocus-closed");
             Assert.True(onOpener, "focus did not return to the button that opened the dialog");
 
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task OnATouchScreen_NoFieldIsFocusedOnOpen_AndTheDialogIsAtItsTop()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("NewIssueFocusTouch");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            // Chromium with the iPhone 14 Pro descriptor: touch, so (pointer: coarse), where WebKit does not open a page on every machine.
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14ProChromium);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await SeedProjectAsync(harness.Services);
+
+            await harness.OpenBoardAsync(deadline, baseUrl);
+            await harness.WaitForFirstColumnAsync(deadline);
+            // The opener is the top bar's New issue button at every width.
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
+            await harness.WaitForVisibleAsync(deadline, ModalPanel);
+
+            var inField = await harness.EvaluateAsync<bool>(
+                deadline,
+                "checking no field holds focus",
+                "() => document.activeElement.matches('input, textarea, select, [contenteditable=\"true\"]')");
+            var scrollTop = await harness.EvaluateOnAsync<double>(
+                deadline,
+                "reading how far the dialog is scrolled",
+                ModalPanel,
+                "(el) => { let n = el; let top = el.scrollTop; while (n = n.parentElement) top += n.scrollTop; return top; }");
+            await harness.ScreenshotAsync(deadline, "NewIssueFocusTouch-open");
+            Assert.False(inField, "a field holds focus after the dialog opens on a touch screen");
+            Assert.Equal(0, scrollTop);
+
+            await harness.ClickAsync(deadline, ".hatch-modal__close");
+            await harness.WaitForHiddenAsync(deadline, ModalPanel);
             harness.AssertNoPageErrors();
         }
         catch (Exception e) when (e is not Xunit.SkipException)

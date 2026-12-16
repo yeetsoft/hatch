@@ -12,7 +12,7 @@ import {
 } from '@dnd-kit/core';
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Button, Callout, EmptyState } from '@hatch/ui';
+import { Callout, EmptyState } from '@hatch/ui';
 import { deleteIssue, getAssignees, moveIssue } from '../api/client';
 import { BoardCard, CardPreview } from '../components/BoardCard';
 import { TOUCH_LIFT_DELAY_MS, TOUCH_LIFT_TOLERANCE_PX, useLiftGuard } from '@hatch/ui/liftGuard';
@@ -28,7 +28,7 @@ import { GoToWorkControl, GoToWorkNote } from '../components/GoToWorkControl';
 import { GoToWorkStatus } from '../components/GoToWorkStatus';
 import { IssuePeek } from '../components/IssuePeek';
 import { NewIssueDialog } from '../components/NewIssueDialog';
-import { QueueControl } from '../components/QueueControl';
+import { QueueButton, QueueControl } from '../components/QueueControl';
 import type { QueueHandle } from '../components/QueueControl';
 import { ContributionMoveDialog } from '../components/ContributionMoveDialog';
 import { WipOverrideDialog } from '../components/WipOverrideDialog';
@@ -56,7 +56,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
-import { OPEN_QUEUE, cardsInScope, withoutOpenQueue } from '../lib/scope';
+import { OPEN_QUEUE, cardsInScope, scopedPath, withoutOpenQueue } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
 import type { FlowBoard } from '../lib/flowViz';
@@ -78,7 +78,7 @@ import { askingCount } from '../lib/questions';
 import { isWaiting } from '../lib/schedule';
 import { lineage } from '../lib/lineage';
 import type { LineageCard } from '../lib/lineage';
-import { isEscapeShortcut, isNewIssueShortcut, isTypingTarget, isUndoShortcut } from '../lib/shortcuts';
+import { isEscapeShortcut, isTypingTarget, isUndoShortcut } from '../lib/shortcuts';
 import { useConsoleHost, useConsoleMoves } from '../lib/useConsole';
 import type { MoveResult } from '../lib/useConsole';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
@@ -110,16 +110,6 @@ const PROJECT = 'project';
  *  closed: long enough to see where the eye was sent, short enough not to look
  *  like the card is selected. */
 export const FOUND_LINGER_MS = 2000;
-
-/** The plus the phone's New button and the desktop's New issue button share. */
-function PlusGlyph() {
-  return (
-    <svg className="hatch-board-filing-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect x="11" y="4" width="2" height="16" rx="1" />
-      <rect x="4" y="11" width="16" height="2" rx="1" />
-    </svg>
-  );
-}
 
 export function BoardPage() {
   return (
@@ -702,24 +692,6 @@ function BoardContent() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [dragUnderway, undoNewest]);
 
-  // `c` opens the New issue dialog, on the same terms as Undo above. It prevents the
-  // key's default so the letter does not land in the dialog's autofocused title box.
-  useEffect(() => {
-    if (dragUnderway) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!isNewIssueShortcut(e) || e.defaultPrevented) return;
-      if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
-
-      e.preventDefault();
-      setFiling(true);
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [dragUnderway]);
-
   // Escape turns the banding off, once nothing smaller has taken it: a dialog's own Escape
   // closes it first (it prevents the key's default, and a dialog still drawn blocks this),
   // a filter menu stops its Escape before the document, and a text box keeps it.
@@ -844,9 +816,11 @@ function BoardContent() {
   const cloud = dragging !== null && showCloud(board.statuses) ? <RemandCloud lit={overCloud} /> : null;
 
   /* The hide button: in the header row off the phone, inside the Filters
-     disclosure on it, so the phone's header keeps its one line. */
+     section on it, so the phone's header keeps its one line. The phone names
+     it in words, having no hover to show a tooltip. */
   const healthToggle = (
     <BoardHealthToggle
+      named={isPhone}
       on={stripShown}
       onToggle={() => {
         const next = !stripShown;
@@ -854,6 +828,13 @@ function BoardContent() {
         writeStripShown(next);
       }}
     />
+  );
+
+  /* The queue's dialog is drawn outside the Filters section on a phone: Modal
+     renders in place, and a dialog inside a hidden section would never show.
+     The handle is the same one either way, so `>queue` finds it. */
+  const queueControl = (
+    <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} bare={isPhone} />
   );
 
   return (
@@ -873,67 +854,57 @@ function BoardContent() {
         showing={visible.length}
         total={cards.length - carriedKeys.size}
         collapsed={isPhone}
-        leading={
+        inSection={
           isPhone && (
-            <Button
-              variant="primary"
-              className="hatch-board-filing"
-              aria-label="New issue"
-              onClick={() => setFiling(true)}
-            >
-              <PlusGlyph />
-              New
-            </Button>
+            <>
+              <div className="hatch-board-filters-group">
+                <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone />
+                {goToWork.mode !== 'loading' && (
+                  <p className="hatch-go-to-work-note text-muted">
+                    <GoToWorkStatus status={status} />
+                    {goToWork.mode === 'none' && (
+                      <>
+                        {' '}
+                        <GoToWorkNote plan={goToWork} />
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+              <div className="hatch-board-filters-group">
+                <QueueButton onOpen={() => queue.current?.open()} named />
+                {!stacked && <FlowVizControl named on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
+                {healthToggle}
+                <button
+                  type="button"
+                  className="hatch-board-view-toggle"
+                  onClick={() => {
+                    const next: BoardView = stacked ? 'full' : 'stacked';
+                    setView(next);
+                    writeBoardView(next);
+                  }}
+                >
+                  {stacked ? 'Full board' : 'Stacked view'}
+                </button>
+              </div>
+            </>
           )
         }
-        inFilters={isPhone && healthToggle}
         trailing={
-          <>
-            <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone={isPhone} />
-            <QueueControl cards={board.issues} runners={runners} onTake={onTake} handle={queue} />
-            {!stacked && <FlowVizControl on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
-            {!isPhone && healthToggle}
-            {isPhone ? (
-              <button
-                type="button"
-                className="hatch-board-view-toggle"
-                onClick={() => {
-                  const next: BoardView = stacked ? 'full' : 'stacked';
-                  setView(next);
-                  writeBoardView(next);
-                }}
-              >
-                {stacked ? 'Full board' : 'Stacked view'}
-              </button>
-            ) : (
-              <Button
-                variant="primary"
-                className="hatch-board-new"
-                aria-label="New issue"
-                title="New issue (c)"
-                aria-keyshortcuts="c"
-                onClick={() => setFiling(true)}
-              >
-                <PlusGlyph />
-              </Button>
-            )}
-          </>
+          !isPhone && (
+            <>
+              <GoToWorkControl plan={goToWork} status={status} reload={reloadRunners} isPhone={false} />
+              {queueControl}
+              {!stacked && <FlowVizControl on={flowViz} onToggle={() => setFlowViz((v) => !v)} />}
+              {healthToggle}
+            </>
+          )
         }
       />
 
-      {stripShown && <BoardHealthStrip />}
+      {isPhone && queueControl}
 
-      {isPhone && goToWork.mode !== 'loading' && (
-        <p className="hatch-go-to-work-note text-muted">
-          <GoToWorkStatus status={status} />
-          {goToWork.mode === 'none' && (
-            <>
-              {' '}
-              <GoToWorkNote plan={goToWork} />
-            </>
-          )}
-        </p>
-      )}
+      {stripShown && <BoardHealthStrip />}
 
       {boardError && <p className="text-danger">{boardError}</p>}
 
@@ -1057,14 +1028,20 @@ function BoardContent() {
         open={filing}
         projects={offered}
         candidates={board.issues}
+        statuses={board.statuses}
         defaultProjectKey={filter.project}
         directory={directory}
         onClose={() => setFiling(false)}
-        onCreated={(created) => {
+        onCreated={async (created, andOpen) => {
           // A card filed under a type the board is hiding would vanish from the
           // board it was filed on. `filter` is current: the dialog is modal.
           changeFilter(revealType(filter, created.type));
-          void reload();
+          // Reloaded before navigating, so Back returns to a board with the card drawn.
+          try {
+            await reload();
+          } finally {
+            if (andOpen) navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+          }
         }}
       />
 

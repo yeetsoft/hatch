@@ -38,7 +38,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
     public async Task<ActionResult<AttentionDto>> GetAttention(CancellationToken ct)
     {
         // Every open question still waiting on somebody - not one on an issue
-        // that has already shipped, which nobody is going to answer.
+        // that has already shipped or been deferred, which nobody is going to answer.
         var questions = await Questions.ProjectAsync(db, Questions.Waiting(db), ct);
 
         var exhausted = await ExhaustedRunnersAsync(ct);
@@ -64,7 +64,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // use: a check that has failed counts while the rest are still running.
         var failingTrunks = await db.TrunkBuilds.AsNoTracking()
             .Where(TrunkBuildFailing.Where)
-            .Include(t => t.BugIssue).ThenInclude(i => i!.Project)
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .OrderBy(t => t.Canonical).ThenBy(t => t.Trunk)
             .ToListAsync(ct);
 
@@ -247,7 +247,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                 var j = MergeWork.Judge(
                     issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                     merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, time.GetUtcNow(), review.Name,
-                    pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch);
+                    pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge);
 
                 var key = IssueKey.Format(issue.Project!.Key, issue.Number);
                 if (j.Kind is WorkKinds.Hold or WorkKinds.Pushback)

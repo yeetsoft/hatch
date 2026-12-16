@@ -1965,6 +1965,39 @@ public sealed class PollTests
     }
 
     [Fact]
+    public async Task A_trunk_failure_an_issue_in_flight_carries_says_which_issue_carries_the_fix()
+    {
+        using var rig = new Rig().Board();
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.StoresTrunks(Fixtures.TrunkBuild(BuildVerdicts.Passed, projectKey: "AER", sha: Moved));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.Answer = Failed("CI");
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Failed, projectKey: "AER", failing: ["CI"]));
+        rig.H.Wire.Json("POST", PostBug(1), Fixtures.Issue("AER-12") with { TrunkFixWhy = "elected" });
+
+        await rig.RunAsync();
+
+        Assert.Contains(rig.H.Say.Said, l => l.EndsWith("- AER-12 carries the fix", StringComparison.Ordinal));
+        Assert.DoesNotContain(rig.H.Say.Said, l => l.Contains("filed AER-12", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_board_that_does_not_say_why_reads_as_filed()
+    {
+        using var rig = new Rig().Board();
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads();
+        rig.StoresTrunks(Fixtures.TrunkBuild(BuildVerdicts.Passed, projectKey: "AER", sha: Moved));
+        rig.Runtime.Readout.SetDrives(["AER"]);
+        rig.H.Forge.Answer = Failed("CI");
+        rig.KeepsTrunk(Fixtures.TrunkBuild(BuildVerdicts.Failed, projectKey: "AER", failing: ["CI"]));
+        rig.H.Wire.Json("POST", PostBug(1), Fixtures.Issue("AER-12") with { TrunkFixWhy = null });
+
+        await rig.RunAsync();
+
+        Assert.Contains(rig.H.Say.Said, l => l.EndsWith("- filed AER-12", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_board_that_refuses_to_file_costs_one_line_and_not_the_night()
     {
         using var rig = new Rig().Board();

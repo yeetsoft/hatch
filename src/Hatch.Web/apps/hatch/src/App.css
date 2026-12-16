@@ -26,9 +26,53 @@
     min-height: 100%;
   }
 
-  /* Resolves against #root, which theme.css pins to 100dvh by the same :has(). */
+  /* Resolves against #root, which theme.css pins to 100dvh by the same :has().
+     overflow: hidden alongside: a height bounds this box's own size, it does
+     not stop the box - or the window - from scrolling if anything inside
+     renders taller than that, or if dismissing a keyboard (the board's search
+     box and New issue both raise one) leaves the visual viewport's own scroll
+     position off zero. */
   .hatch-app:has(.hatch-board-page--pinned) {
     height: 100dvh;
+    overflow: hidden;
+  }
+}
+
+/* ---- The bar stays on screen at phone width (HA-3307) ----
+
+   The document is the scroller here, so the bar is stuck rather than the shell
+   pinned: a pinned shell would put the issue page's editor under the keyboard
+   and stop a browser's own bar folding away. The shell stays pinned on the
+   installed board, which is why that case is left out by :has().
+
+   Scoped with > so it is this app's bar and no other: TopBar.css is shared
+   with the auth app and Peck, and does not change. 48px is the bar's own
+   --topbar-h, restated as a literal because a sibling cannot read a property
+   scoped to .hatch-topbar - the same reason the board's height rules do.
+
+   z-index 95: sticky makes a stacking context and Modal renders in place, so a
+   dialog opened from the bar is confined to this level. 95 is over what the
+   page keeps stuck or fixed (90, 91) and under a page-level Modal at 100, the
+   same reasoning .hatch-attention-panel gives for its own 95. */
+@media (max-width: 40rem) {
+  .hatch-app:not(:has(.hatch-board-page--pinned)) > .hatch-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 95;
+  }
+
+  /* A link to a place in a page, and focus moving to a field, land below the
+     bar. The headings' own scroll-margin-top adds to this. */
+  html:not(:has(.hatch-board-page--pinned)) {
+    scroll-padding-top: 48px;
+  }
+
+  /* A panel opened from the bar fits between it and the bottom of the screen,
+     and scrolls inside itself. Menu.css caps at 100dvh - --sp-8, which is
+     taller than the room under a 48px bar. The attention panel is fixed at 48px
+     already (.hatch-attention-panel). */
+  .hatch-app > .hatch-topbar .hatch-menu__surface {
+    max-height: calc(100dvh - 48px - var(--sp-4));
   }
 }
 
@@ -92,26 +136,65 @@
 @media (pointer: coarse) {
   .hatch-topbar .hatch-topbar__brand,
   .hatch-topbar .hatch-menu__trigger--accent,
-  .hatch-scope-strip .hatch-menu__trigger--accent,
   .hatch-attention-control,
-  .hatch-battery {
+  .hatch-battery,
+  .hatch-topbar-new {
     min-height: 44px;
   }
 }
 
-/* Which projects this tab is looking at, on a phone: the bar has no room for
-   the control beside the nav, so it sits in a strip under the bar, wearing the
-   bar's own gradient. No media query - App.tsx mounts it only on a phone, and
-   only with two or more projects. Its height is the 44px min-height alone -
-   no vertical padding, since the coarse-pointer trigger is already 44 - which
-   is the figure the board's phone rule subtracts below. */
-.hatch-scope-strip {
-  display: flex;
+/* New issue, the first control of the bar's right-hand group. A primary Button
+   at the board's facet height (that variable is the board header's own, so it
+   is restated here). Plus and the word on a desktop window; the plus alone on a
+   phone, where it takes a 44px square so a thumb finds it. */
+.hatch-topbar-new {
+  --facet-h: 2.25rem;
+  display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 var(--sp-4);
-  background: linear-gradient(135deg, var(--chrome) 0%, var(--chrome-end) 100%);
-  color: var(--on-chrome);
+  justify-content: center;
+  flex: none;
+  gap: var(--sp-1);
+  box-sizing: border-box;
+  height: var(--facet-h);
+  white-space: nowrap;
+}
+
+.hatch-topbar-new-glyph {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+/* Below 75rem the word goes and the plus stays, a square at the bar's facet
+   height; the accessible name and the tooltip are the button's own, so they
+   stay. The nav and the scope control, with several projects in scope, need the
+   room more: at 1150px the word was what squeezed the brand link (see
+   BarFitsPhoneTests). */
+@media (max-width: 75rem) {
+  .hatch-topbar-new-word {
+    display: none;
+  }
+
+  .hatch-topbar-new {
+    min-width: var(--facet-h);
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* And one step less between the right-hand controls, so the brand link keeps
+     its whole name beside a scope control with several projects in it. */
+  .hatch-topbar .hatch-topbar__side--end {
+    gap: var(--sp-2);
+  }
+}
+
+/* The phone's button, the plus alone: a 44px square. After the 75rem rule above
+   so that rule's narrower minimum does not win at phone width. */
+.hatch-topbar-new--icon {
+  min-width: 44px;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Who Hatch will name in the trail for anything done from this browser. Drawn
@@ -341,8 +424,15 @@
 }
 
 /* Below the phone breakpoint .hatch-app no longer offers a bounded height for
-   flex: 1 to divide up (above), so the board takes its height from the
-   viewport directly.
+   flex: 1 to divide up (above) - unless pinned (standalone), where it still
+   does: theme.css and this file both give the shell a real 100dvh height in
+   that case, so .hatch-board-page's own min-height: 0 (above) is all flex
+   needs to give it the exact remaining space, whatever the bar actually
+   renders at. Unpinned, the board takes its height from the
+   viewport directly instead, and that is what the min-height rules below are
+   for - :not(.hatch-board-page--pinned) keeps them out of the pinned case,
+   where the hand-counted number below could push the board past the
+   shell's bound instead of the harmless document-scroll floor it is unpinned.
 
    48px is the bar's own --topbar-h (packages/ui/src/components/TopBar.css)
    restated as a literal: that property is scoped to .hatch-topbar, a sibling
@@ -356,17 +446,15 @@
    the document scroll this story asks for, not a bug to fight. Keep this in
    step with --topbar-h if the bar's own height ever changes.
 
-   The second rule takes the scope strip's height off as well, 44px being its
-   min-height (.hatch-scope-strip); without it the board overscrolls by the
-   strip. The strip mounts only on a phone with two or more projects. */
+   The bar is one height on every page and with any number of projects: the
+   scope control sits inside it on a phone, so nothing else is taken off. */
 @media (max-width: 40rem) {
   .hatch-board-page {
-    min-height: calc(100dvh - 48px);
     padding: var(--sp-4) var(--sp-4) 0;
   }
 
-  .hatch-app:has(.hatch-scope-strip) .hatch-board-page {
-    min-height: calc(100dvh - 48px - 44px);
+  .hatch-board-page:not(.hatch-board-page--pinned) {
+    min-height: calc(100dvh - 48px);
   }
 
   /* ---- The stacked board (HA-159) ----
@@ -376,8 +464,12 @@
      scrollbox per column (overridden below). The grid itself (.hatch-board)
      is untouched; this overrides it only under this class, which BoardPage
      adds only in the stacked view - the full board, on the phone or the
-     desk, still gets the grid above as it always has. */
-  .hatch-board--stacked {
+     desk, still gets the grid above as it always has.
+
+     Two classes, not one: .hatch-board's own rule comes later in this file at
+     the same weight and would win, leaving the phone a side-by-side grid whose
+     column heads have nothing to stick against. */
+  .hatch-board.hatch-board--stacked {
     display: flex;
     flex-direction: column;
     gap: var(--sp-3);
@@ -391,15 +483,16 @@
   /* A column is a <details> here, and its head a <summary> - press to
      collapse. Sticky, so a column's name stays on screen while its own cards
      scroll under it, and the next column's header takes over at the same
-     top: 0 once this one scrolls past. No offset for the bar: it is not
-     position: sticky anywhere in this tree and scrolls away with the rest of
-     the document at phone width (see App.tsx and NavAttention.tsx), so this
-     only has to clear the top of the viewport. list-style and the marker
+     top once this one scrolls past. That top is 48px, the bar's height: the
+     bar is stuck at the top of the screen here (see "The bar stays on screen"
+     above), so a head stuck at 0 would hide under it. The pinned board has no
+     bar over the scroll box and its heads stick inside it (.hatch-board-page--pinned
+     below), where 48px would leave a gap. list-style and the marker
      pseudo-element are suppressed because the column already carries its own
      caret-free disclosure affordance in its name and count. */
   .hatch-board--stacked .hatch-column-head {
     position: sticky;
-    top: 0;
+    top: 48px;
     z-index: 1;
     background: var(--card);
     cursor: pointer;
@@ -408,6 +501,19 @@
 
   .hatch-board--stacked .hatch-column-head::-webkit-details-marker {
     display: none;
+  }
+
+  /* Pinned, the heads stick inside their own scroll box, under the bar and
+     not beneath it, so no offset. */
+  .hatch-board-page--pinned .hatch-board--stacked .hatch-column-head {
+    top: 0;
+  }
+
+  /* The cloud drawn while a card is held sticks under the bar too, off the
+     desk's top: 0 (its base rule). Not on the pinned board, which scrolls
+     inside its own box. */
+  .hatch-board-page:not(.hatch-board-page--pinned) .hatch-remand-cloud {
+    top: 48px;
   }
 
   /* No inner scrollbox: the desk's per-column scroll area is exactly what
@@ -426,31 +532,57 @@
     overflow-y: auto;
   }
 
-  .hatch-board-filing {
-    display: inline-flex;
+  /* The phone's board line: the search box, the count while filtering, and
+     the Filters button at the right end - nothing else, and never wrapped. The
+     section under it is as wide as the page. display: flex on the section
+     beats the hidden attribute, hence the [hidden] rule. No overflow on the
+     section: the Filed by panel is anchored to it (below) and would be clipped. */
+  .hatch-board-filters-line {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: var(--sp-1);
+    gap: var(--sp-3);
+    min-width: 0;
+  }
+
+  .hatch-board-filters-toggle {
     flex: none;
     height: var(--facet-h);
   }
 
-  /* Child 1 drew the plus glyph with no rule of its own; sized and coloured
-     the way .hatch-queue-glyph is. */
-  .hatch-board-filing-glyph {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    fill: currentColor;
+  .hatch-board-filters-more {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
   }
 
-  /* The Filters <summary>, keyed off its <details> rather than off
-     .hatch-section-title, which IssuePeek's <h4> and other summaries share
-     (see .hatch-issue-section > summary, below). list-item, not inline-flex,
-     keeps the native triangle; line-height centres the label in the height. */
-  .hatch-board-filters-more > summary {
-    height: var(--facet-h);
-    line-height: var(--facet-h);
-    cursor: pointer;
+  .hatch-board-filters-more[hidden] {
+    display: none;
+  }
+
+  .hatch-board-filters-group {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+
+  /* The count rides the line beside the button, so it never shrinks or wraps. */
+  .hatch-board-filters-line .hatch-filter-count {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* The queue, flow view and health strip read as words here: a phone has no
+     hover to show their tooltips. */
+  .hatch-control-name {
+    margin-left: var(--sp-2);
+    font-size: var(--t-label);
+    white-space: nowrap;
   }
 
   .hatch-queue-control,
@@ -1004,9 +1136,11 @@
 }
 
 .hatch-card {
+  --card-pad-y: var(--sp-2);
+  --card-pad-x: var(--sp-2-5);
   position: relative;
   display: block;
-  padding: var(--sp-2) var(--sp-2-5);
+  padding: var(--card-pad-y) var(--card-pad-x);
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--r-ctl);
@@ -1388,28 +1522,38 @@
   opacity: 0.6;
 }
 
-/* On the phone the strip is the control's whole row; the cluster wraps under
-   the trigger, and a finger needs 44px: the pill, and the x on it, which is
-   always drawn there since there is no hover to reveal it. */
+/* On a phone the bar has room for the logo, the scope control, and the
+   right-hand group, and the scope trigger is the one of them that gives way:
+   the brand link keeps its size, the control may shrink down to a 44px target,
+   and the trigger clips what does not fit. The trigger's own words are short
+   here - ScopeControl's `compact` - so the clip is the last resort. */
 @media (max-width: 40rem) {
-  .hatch-scope-strip {
-    flex-wrap: wrap;
+  .hatch-topbar .hatch-topbar__brand {
+    flex: none;
   }
 
-  .hatch-scope-strip .hatch-scope-control {
-    flex: 1;
-    flex-wrap: wrap;
-    row-gap: 0;
+  .hatch-scope-control {
+    flex: 0 1 auto;
+    min-width: 44px;
   }
 
-  /* The wrapped cluster is a second row of 44px pills, which the board's
-     height above must give up as well as the strip's own first row. */
-  .hatch-app:has(.hatch-scope-strip .hatch-scope-cluster) .hatch-board-page {
-    min-height: calc(100dvh - 48px - 44px - 44px);
+  /* The Menu's own wrapper is a flex item that will not go below its content
+     unless it is told it may, and the trigger cannot give way inside one that
+     will not. */
+  .hatch-scope-control .hatch-menu {
+    min-width: 0;
   }
 
-  .hatch-scope-strip .hatch-scope-cluster {
-    flex-basis: 100%;
+  .hatch-scope-control .hatch-menu__trigger {
+    min-width: 44px;
+    overflow: hidden;
+    padding-inline: var(--sp-2);
+  }
+
+  .hatch-scope-control__more {
+    font-size: var(--t-micro);
+    font-weight: 600;
+    white-space: nowrap;
   }
 }
 
@@ -2040,10 +2184,9 @@ button.hatch-card-stories:focus-visible {
   }
 }
 
-/* The icon-only controls at the row's ends. Square at the row's height, like
-   .hatch-queue-control beside them. */
-.hatch-filter-reset,
-.hatch-board-new {
+/* The icon-only control at the row's end. Square at the row's height, like
+   .hatch-queue-control beside it. */
+.hatch-filter-reset {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2071,8 +2214,7 @@ button.hatch-card-stories:focus-visible {
   outline-offset: 2px;
 }
 
-.hatch-filter-reset-glyph,
-.hatch-board-new .hatch-board-filing-glyph {
+.hatch-filter-reset-glyph {
   flex: none;
   width: 18px;
   height: 18px;
@@ -2094,7 +2236,7 @@ button.hatch-card-stories:focus-visible {
 }
 
 /* On the phone Filed by sits after Assignee, mid-row, and a panel anchored at
-   its trigger would run off the right edge. Anchored to the Filters block it
+   its trigger would run off the right edge. Anchored to the Filters section it
    starts at the left gutter and opens under the last row, as wide as the menu's
    own viewport cap allows. */
 .hatch-board-filters-more {
@@ -3293,7 +3435,7 @@ button.hatch-card-stories:focus-visible {
     display: none;
   }
 
-  /* Hide and show, inside Filters: the height its neighbours hold. */
+  /* Hide and show, inside the Filters section: the height its neighbours hold. */
   .hatch-health-toggle {
     height: var(--facet-h);
   }
@@ -4208,7 +4350,7 @@ button.hatch-card-stories:focus-visible {
 
 /* Go to Work: the button, then whatever it has to say - the reason it is
    disabled, or why a press failed. The note stays on one line on desktop,
-   where there is room; on a phone it is a line of its own under the bar. */
+   where there is room; on a phone it sits under the button in the Filters section. */
 .hatch-go-to-work {
   display: inline-flex;
   align-items: center;
@@ -4224,7 +4366,7 @@ button.hatch-card-stories:focus-visible {
 }
 
 /* The status line: one line of ellipsis beside the button; on a phone it sits
-   in the row under the bar, where it has the width to wrap. */
+   under the button in the Filters section, where it has the width to wrap. */
 .hatch-go-to-work-status {
   font-size: var(--t-small);
   white-space: nowrap;
@@ -4662,17 +4804,51 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
+.hatch-moment-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+/* The date's label takes the room, never less than a date needs to be read;
+   the time's takes what the time needs and gives way before the date does. */
+.hatch-moment-part--date {
+  flex: 1 1 9rem;
+}
+
+.hatch-moment-part--time {
+  flex: 0 1 auto;
+}
+
+.hatch-moment-part input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hatch-moment-sub {
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+/* The chosen day, in words. Anywhere-wrapping so a long month name in a
+   narrow column breaks rather than widening the page. */
+.hatch-moment-readback {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--t-label);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 .hatch-moment-inputs input[type='date'] {
-  flex: 1;
   min-width: 0;
 }
 
 /* width: auto overrides .hatch-field-grid's own `input { width: 100% }` -
    this pair sits inside that grid on the Bounds form, and without it the
-   flex-basis the 100% resolves to is the whole row, pushing the document
+   width the 100% resolves to is the whole row, pushing the document
    wider than the viewport on a phone (HA-2154's failing build). */
 .hatch-moment-inputs input[type='time'] {
-  flex: 0 0 auto;
   width: auto;
 }
 
@@ -5153,6 +5329,24 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
+/* On a phone the two presses stack, full width: File it above File and open,
+   Cancel last, and the key preview above them all. */
+@media (max-width: 40rem) {
+  .hatch-newissue-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hatch-newissue-actions__buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hatch-newissue-actions__buttons > :first-child {
+    order: 1;
+  }
+}
+
 .hatch-key-preview {
   color: var(--muted);
   font-size: var(--t-label);
@@ -5344,6 +5538,58 @@ button.hatch-chip {
 .hatch-project-chooser__tile:has(input:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Inside the strip under a dialog's title bar (Modal's `band`). The strip's own
+   ground is the project's colour, so a tile cannot borrow it: each tile is drawn
+   on the card's ground in the card's ink, with a thicker border, whichever
+   project is chosen. Each tile's own colour is the mark inside it, painted from
+   the --mark-color the tile carries. The chosen tile differs by more than
+   colour: a heavier border and ring in the ink, a bold name, and a tick. */
+.hatch-modal__band .hatch-project-chooser__legend {
+  color: inherit;
+  margin-bottom: var(--sp-2);
+}
+
+.hatch-modal__band .hatch-project-chooser__tiles {
+  gap: var(--sp-3);
+}
+
+.hatch-modal__band .hatch-project-chooser__tile {
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.hatch-modal__band .hatch-project-chooser__tile:has(input:checked) {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+  font-weight: 700;
+}
+
+.hatch-modal__band .hatch-project-chooser__tile:has(input:checked)::after {
+  content: '\2713';
+  margin-left: var(--sp-1);
+}
+
+.hatch-modal__band .hatch-project-chooser__tile:has(input:focus-visible) {
+  outline: 2px solid var(--band-ink);
+  outline-offset: 4px;
+}
+
+/* File it in the project's own colour. A project with no colour sets neither
+   property and keeps the plain primary button. */
+.hatch-btn.hatch-newissue-file {
+  background: var(--mark-color, var(--primary));
+  color: var(--mark-ink, var(--on-accent));
+}
+
+.hatch-btn.hatch-newissue-file:hover:not(:disabled) {
+  background: var(--mark-color, var(--primary));
+  filter: brightness(0.92);
 }
 
 /* ---- Bulk edit ---- */
@@ -10910,6 +11156,13 @@ input.hatch-inline-title-input {
   margin: 0;
 }
 
+/* The design line, read-only like the declared reason above. */
+.hatch-peek-design {
+  font-size: var(--t-label);
+  color: var(--muted);
+  margin: 0;
+}
+
 /* The band under the pill: the same wash, leading edge and radius as the
    status picker's (.hatch-status-band, App.css:1044) and the issue page's
    status bar (.hatch-status-bar, App.css:1458), coloured by the effective
@@ -11376,10 +11629,38 @@ input.hatch-inline-title-input {
   line-height: 1.6;
 }
 
+/* Design, beside Human work and drawn the same way, in --success so the two
+   marks do not read as one fact. Present only on a card marked for design. */
+.hatch-card-design {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: var(--success);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  line-height: 1.6;
+}
+
 /* Dangerous, beside Express and Pre-approved and drawn the same way. --danger
    rather than --warn: --warn is the open question's own, and a card that is
    both dangerous and owed an answer needs the two marks to read as different
    facts, not one tint twice. */
+.hatch-card-trunkfix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  line-height: 1.6;
+}
+
+.hatch-card-trunkfix svg {
+  display: block;
+}
+
 .hatch-card-dangerous {
   display: inline-flex;
   align-items: center;
@@ -11892,6 +12173,154 @@ input.hatch-inline-title-input {
 
 .hatch-humanwork-step.human {
   border-color: var(--flow-person);
+}
+
+/* The design pill, on the issue page: `.hatch-humanwork-pill` in the same
+   shape and the same button chrome, coloured --success rather than
+   --flow-person so a design mark and a human-work mark never read as one
+   fact. Off is the bare, neutral rule; only on is coloured. */
+.hatch-design-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid color-mix(in srgb, var(--ink) 40%, var(--card));
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ink) 14%, var(--card));
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hatch-design-pill:hover:not(:disabled, .on) {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.hatch-design-pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.hatch-design-pill.on {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--on-accent);
+}
+
+/* The pill's button chrome and caret. */
+.hatch-design-pill-press {
+  transition:
+    box-shadow var(--transition),
+    opacity var(--transition);
+}
+
+.hatch-design-pill-press:focus-visible {
+  outline: 2px solid var(--success);
+  outline-offset: 2px;
+}
+
+.hatch-design-pill-press[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hatch-design-pill-caret {
+  transition: transform var(--transition);
+}
+
+.hatch-design-pill-press[aria-expanded='true'] .hatch-design-pill-caret {
+  transform: rotate(180deg);
+}
+
+/* The status bar's size. */
+.hatch-design-pill-lg {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--t-section);
+}
+
+.hatch-design-pill-lg .hatch-design-pill-caret {
+  width: 16px;
+  height: 16px;
+}
+
+/* What a reader who may not press it sees instead: the state as a word. */
+.hatch-design-said {
+  color: var(--muted);
+  font-size: var(--t-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.hatch-design-said.on {
+  color: var(--success);
+}
+
+/* The band under the pill, coloured when design is on. */
+.hatch-design-band {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--r);
+  animation: hatch-peek-status-in var(--transition) both;
+}
+
+.hatch-design-band.on {
+  background: color-mix(in srgb, var(--success) 10%, var(--card));
+  border-left-color: var(--success);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatch-design-band {
+    animation: none;
+  }
+}
+
+/* One button per step. */
+.hatch-design-steps {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.hatch-design-step {
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-label);
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.hatch-design-step:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--line-strong) 18%, transparent);
+}
+
+.hatch-design-step.on {
+  border-color: var(--success);
+}
+
+/* The step this issue already carries. Disabled rather than merely marked -
+   pressing it would write an event saying design moved from on to on. */
+.hatch-design-step.here {
+  background: var(--line-strong);
+  color: var(--ink);
+  cursor: default;
+  opacity: 1;
 }
 
 /* The level this issue's own row already carries. Disabled rather than merely
@@ -14930,6 +15359,15 @@ button.hatch-option.chosen {
      .hatch-confirmations - the two are never open together in practice. */
   z-index: 90;
   pointer-events: none;
+}
+
+/* At phone width the bar is stuck at 95 (see "The bar stays on screen" above),
+   so the pill goes over it, still under Modal's 100. After the base rule so
+   source order lets it win. */
+@media (max-width: 40rem) {
+  .hatch-pull-indicator {
+    z-index: 96;
+  }
 }
 
 /* The two phases read differently by colour alone, so the distinction

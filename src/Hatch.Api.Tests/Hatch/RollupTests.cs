@@ -326,13 +326,12 @@ public class RollupTests
     }
 
     /// <summary>
-    /// A question is waiting on a person wherever its issue happens to stand -
-    /// the rule AttentionController states, unchanged by the shelf. Somebody is
-    /// still owed an answer, and a count that quietly dropped would be a
-    /// question nobody ever sees again.
+    /// A deferred ticket is asked nothing more (HA-3265): a question on a shelved
+    /// task leaves the rollup's waiting count, the same as the Ballot and the
+    /// attention panel, and comes back when the task moves out of the shelf.
     /// </summary>
     [Fact]
-    public async Task AQuestionOnAShelvedIssue_IsStillWaiting()
+    public async Task AQuestionOnAShelvedIssue_StopsWaiting_AndComesBackOnceItMovesOut()
     {
         var h = await NewAsync();
         var story = await h.FileAsync("story", "shelved mid-question", h.Todo);
@@ -342,7 +341,12 @@ public class RollupTests
         var plan = Value(await h.Plan.GetIssuePlan(Key(story), default));
 
         Assert.Equal(0, plan.Rollup.Leaves);
-        Assert.Equal(1, plan.Rollup.Waiting);
+        Assert.Equal(0, plan.Rollup.Waiting);
+
+        task.StatusId = h.Todo;
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal(1, Value(await h.Plan.GetIssuePlan(Key(story), default)).Rollup.Waiting);
     }
 
     [Fact]

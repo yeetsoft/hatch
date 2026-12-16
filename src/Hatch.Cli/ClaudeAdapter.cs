@@ -23,6 +23,22 @@ public sealed class ClaudeAdapter(
 
     private const string ToolsFlag = "--tools";
 
+    /// <summary>
+    /// The variable that turns off the connectors signed in on the account.
+    /// </summary>
+    internal const string ConnectorsVariable = "ENABLE_CLAUDEAI_MCP_SERVERS";
+
+    /// <summary>
+    /// The variable that sets how long Claude Code's prompt cache is written for.
+    /// </summary>
+    internal const string PromptCacheTtlVariable = "CLAUDE_CODE_PROMPT_CACHE_TTL";
+
+    /// <summary>
+    /// The other two ways an operator asks for a cache lifetime. Either one
+    /// exported means the choice is the operator's, so Hatch sets nothing.
+    /// </summary>
+    internal static readonly string[] OtherPromptCacheVariables = ["FORCE_PROMPT_CACHING_5M", "ENABLE_PROMPT_CACHING_1H"];
+
     private const string StableSystemPromptFlag = "--exclude-dynamic-system-prompt-sections";
 
     /// <summary>How long a probe is given before it is killed the way a lost lease is.</summary>
@@ -177,7 +193,23 @@ public sealed class ClaudeAdapter(
         {
             start.ArgumentList.Add(ToolsFlag);
             start.ArgumentList.Add(toolList);
+
+            // Without ToolSearch in the list Claude Code cannot defer connector
+            // tools, so it loads every definition in full. The connectors finish
+            // connecting after the first request, the tool list changes on turn
+            // 2, and the prompt cache is written again from near the start. A
+            // value the operator exported is left alone. With the full set,
+            // ToolSearch defers them, so nothing is set.
+            if (string.IsNullOrEmpty(start.Environment.TryGetValue(ConnectorsVariable, out var exported) ? exported : null))
+                start.Environment[ConnectorsVariable] = "false";
         }
+
+        // Nobody is waiting on an unattended session, and each cache read restarts
+        // the clock, so a pause over five minutes is rare and the hour's higher
+        // write price rarely pays. Outside the tools block: the full tool set gets
+        // it too. Not in Base: a person at BuildAttached may step away. A value
+        // the operator exported, under any of the three names, is left alone.
+        if (!ExportsCacheLifetime(start.Environment)) start.Environment[PromptCacheTtlVariable] = "5m";
 
         // Keeps the system prompt identical from one session to the next, so it
         // is read from cache rather than written again.
@@ -208,6 +240,10 @@ public sealed class ClaudeAdapter(
 
         return start;
     }
+
+    private static bool ExportsCacheLifetime(IDictionary<string, string?> environment) =>
+        OtherPromptCacheVariables.Prepend(PromptCacheTtlVariable).Any(name =>
+            !string.IsNullOrEmpty(environment.TryGetValue(name, out var value) ? value : null));
 
     public ProcessStartInfo BuildAttached(SessionRequest request)
     {

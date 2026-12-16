@@ -1328,6 +1328,26 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_ListsAnApprovedIssueBehindTheTrunkAsReadyToMerge_WhereItsProjectMergesWithoutUpdating()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        (await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId)).UpdateBeforeMerge = false;
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "behind", merges.Id, pullRequestUrl: "https://forge.example/pulls/1");
+        await h.CheckAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        var row = Assert.Single(attention.ApprovedWaiting!);
+        Assert.Equal(Key(issue), row.Key);
+        Assert.Equal("merge", row.Kind);
+        Assert.Equal("its branch merges cleanly with main and its build passes", row.Sentence);
+    }
+
+    [Fact]
     public async Task Attention_AnswersEmptyApprovedListsOnABoardWithNoMergesColumn()
     {
         var h = await NewAsync();
@@ -1556,6 +1576,43 @@ public class AttentionControllerTests : IDisposable
         Assert.Empty(Value(await h.Attention.GetAttention(default)).Questions);
     }
 
+    /// <summary>
+    /// HA-3265: once a ticket stands in a terminal or a deferred column, no section
+    /// of the panel that names a ticket carries it - whatever it still has on it
+    /// from before (a pull request, a conflict verdict, a no-code reason, a hold, a
+    /// stall, a pre-approval). The goose's own findings close on their check's next
+    /// sweep, which the check tests pin.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Attention_NamesNoTicketInATerminalOrDeferredColumn_InAnySection(bool deferred)
+    {
+        var h = await NewAsync();
+        var column = deferred ? await h.ShelfAsync(37) : h.Done;
+        var pr = await h.FileAsync("story", "had a pull request", column, pullRequestUrl: "https://forge.example/pulls/1");
+        pr.PreApproval = PreApprovalLevels.PreApproved;
+        pr.Held = true;
+        pr.StalledAt = Now.AddMinutes(-5);
+        var noCode = await h.FileAsync("task", "needed no change", column);
+        noCode.NoCode = "the setting was already right";
+        noCode.NoCodeAt = Now;
+        await h.Db.SaveChangesAsync();
+        await h.CheckAsync(pr, MergeVerdicts.Conflicted, ["a.cs"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.Reviews);
+        Assert.Empty(attention.Conflicts);
+        Assert.Empty(attention.Questions);
+        Assert.Empty(attention.NoCodeHeld!);
+        Assert.Empty(attention.LandingHeld!);
+        Assert.Empty(attention.ApprovedHeld!);
+        Assert.Empty(attention.ApprovedWaiting!);
+        Assert.Empty(attention.Stalled!);
+        Assert.Equal(0, attention.InReviewWithoutPullRequest);
+    }
+
     [Fact]
     public async Task Attention_LeavesOutAQuestionOnAnIssueInATerminalColumn()
     {
@@ -1567,12 +1624,17 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Attention_StillListsAQuestionOnADeferredIssue()
+    public async Task Attention_LeavesOutAQuestionOnADeferredIssue_AndListsItAgainOnceMovedBack()
     {
         var h = await NewAsync();
         var shelf = await h.ShelfAsync(37);
         var issue = await h.FileAsync("story", "parked", shelf);
         await h.AskAsync(issue, "per-node or global?");
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).Questions);
+
+        issue.StatusId = h.Todo;
+        await h.Db.SaveChangesAsync();
 
         Assert.Single(Value(await h.Attention.GetAttention(default)).Questions);
     }
@@ -4066,7 +4128,7 @@ public class AttentionControllerTests : IDisposable
                 CheckedAt = Now,
                 Runner = "box:/work/repo",
                 CheckedBy = "runner",
-                BugIssueId = bugIssueId,
+                FixIssueId = bugIssueId,
             };
 
             Db.TrunkBuilds.Add(row);

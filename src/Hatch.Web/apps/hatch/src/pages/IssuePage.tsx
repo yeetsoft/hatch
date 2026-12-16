@@ -35,6 +35,7 @@ import {
   setLocalModel,
   setTitleLevel,
   setHumanWork,
+  setDesign,
   setPreApproval,
   setHold,
   setOnePr,
@@ -141,6 +142,8 @@ import { canMoveDown, canMoveUp, implementationNote, reordered, writeCapabilityO
 import { CapabilityAddForm, CapabilityEditForm, CapabilityRemoveDialog } from '../components/CapabilityEditor';
 import { homeCardApplies } from '../lib/homeScreen';
 import { useMe } from '../lib/useMe';
+import { issueTitle } from '../lib/scope';
+import { usePageTitle } from '../lib/usePageTitle';
 import { useScope } from '../lib/useScope';
 import { findAmbitionAbove, sameSet, servedIds, toggleId, writeServes } from '../lib/serves';
 import { writeNoCode } from '../lib/noCode';
@@ -202,6 +205,7 @@ export function IssuePage() {
   const navigate = useNavigate();
   const { me } = useMe();
   const scope = useScope();
+  const { setTitle: setPageTitle } = usePageTitle();
 
   const [issue, setIssue] = useState<Issue | null>(null);
   const [board, setBoard] = useState<Board | null>(null);
@@ -270,6 +274,8 @@ export function IssuePage() {
   const [titleLevelBusy, setTitleLevelBusy] = useState(false);
   /* A human-work save is already out - the same shape as `preApprovalBusy`. */
   const [humanWorkBusy, setHumanWorkBusy] = useState(false);
+  /* A design save is already out - the same shape as `humanWorkBusy`. */
+  const [designBusy, setDesignBusy] = useState(false);
   /* A runner-tags save is already out - the same shape as `preApprovalBusy`. */
   const [runnerTagsBusy, setRunnerTagsBusy] = useState(false);
   /* A dangerous-reason save is already out - the same shape as `runnerTagsBusy`. */
@@ -818,6 +824,23 @@ export function IssuePage() {
     [key, load],
   );
 
+  /* Whether a person marked the issue for a design session. Its own call for
+     the reason `saveHumanWork` is, and otherwise exactly it. */
+  const saveDesign = useCallback(
+    async (on: boolean) => {
+      setDesignBusy(true);
+      try {
+        await setDesign(key, on);
+        await load();
+      } catch (err) {
+        setError(message(err));
+      } finally {
+        setDesignBusy(false);
+      }
+    },
+    [key, load],
+  );
+
   /* The own-tags save, the same shape savePreApproval is. */
   const saveRunnerTags = useCallback(
     async (tags: string[]) => {
@@ -1007,6 +1030,15 @@ export function IssuePage() {
 
   // The page's own issue, as the console's one card: it has no board read of
   // its own to find it on, and an issue closed long ago is not on the board's.
+  /* The tab reads the issue's key and title; the key from the address stands
+     in while it loads or when it is not found. Cleared on the way out, so
+     AppShell puts the scope's title back. */
+  const loadedTitle = issue?.title;
+  useEffect(() => {
+    setPageTitle(issueTitle(key, loadedTitle));
+    return () => setPageTitle(null);
+  }, [key, loadedTitle, setPageTitle]);
+
   const consoleCard = useMemo(() => (issue ? cardFromIssue(issue, 0) : null), [issue]);
 
   useConsoleMoves({
@@ -1043,10 +1075,10 @@ export function IssuePage() {
   const stopped = isSettled(board.statuses.find((s) => s.id === issue.statusId));
 
   // Whether an open question on this issue is a record rather than a request:
-  // true once the ticket has shipped, in a terminal column. Narrower than
-  // `stopped` on purpose - a deferred ticket is parked, not done, and a
-  // question on it still holds the ticket up.
-  const obviated = isObviated(board.statuses.find((s) => s.id === issue.statusId));
+  // true once the ticket has shipped, in a terminal column, or been deferred.
+  // The card tells the two apart by `status.isDeferred`.
+  const questionStatus = board.statuses.find((s) => s.id === issue.statusId);
+  const obviated = isObviated(questionStatus);
 
   async function remove() {
     if (!confirm(deleteQuestion(key))) return;
@@ -1080,7 +1112,7 @@ export function IssuePage() {
           until this card is empty the ticket does not move. And deliberately
           not an IssueSection: collapsing this would let a reader hide the
           thing that's stopping the ticket. */}
-      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} obviated={obviated} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
+      <Waiting issueKey={key} questions={openQuestions(comments).map((t) => fromComment(t.question))} obviated={obviated} deferred={questionStatus?.isDeferred} onAnswered={() => void load()} onLeveled={() => void load()} onError={setError} />
 
       {/* Beside Waiting and for the same reason: something else is acting on
           this ticket right now, and that is worth knowing before pressing
@@ -1128,6 +1160,7 @@ export function IssuePage() {
         preApprovalBusy={preApprovalBusy}
         localModelBusy={localModelBusy}
         humanWorkBusy={humanWorkBusy}
+        designBusy={designBusy}
         titleLevelBusy={titleLevelBusy}
         onMove={(statusId) => void moveStatus(statusId)}
         onRemand={(statusId) => remanding.ask(remandOffer(board, key, statusId))}
@@ -1136,6 +1169,7 @@ export function IssuePage() {
         onPreApproval={(level) => void savePreApproval(level)}
         onLocalModel={(level) => void saveLocalModel(level)}
         onHumanWork={(value) => void saveHumanWork(value)}
+        onDesign={(on) => void saveDesign(on)}
         onTitleLevel={(level) => void saveTitleLevel(level)}
       />
 

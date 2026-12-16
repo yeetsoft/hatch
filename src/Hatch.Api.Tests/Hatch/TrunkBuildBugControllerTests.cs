@@ -69,7 +69,34 @@ public class TrunkBuildBugControllerTests
         var dto = Value(await h.Bug.PostBug(row.Id, null, default));
 
         var stored = await h.Db.TrunkBuilds.SingleAsync(t => t.Id == row.Id);
-        Assert.Equal(dto.Key, IssueKey.Format("AER", (await h.Db.Issues.SingleAsync(i => i.Id == stored.BugIssueId)).Number));
+        Assert.Equal(dto.Key, IssueKey.Format("AER", (await h.Db.Issues.SingleAsync(i => i.Id == stored.FixIssueId)).Number));
+    }
+
+    [Fact]
+    public async Task TheBugFiled_ReadsWhichTrunkItFixes_AndCarriesTheEventThatSaysSo()
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api", "CI"]);
+        row.OutageChecks = EfHatchTrunkBuild.WriteOutageChecks(["api", "CI"]);
+        await h.Db.SaveChangesAsync();
+
+        var dto = Value(await h.Bug.PostBug(row.Id, null, default));
+
+        var fix = Assert.Single(dto.TrunkFix!);
+        Assert.Equal((Canonical, "main", row.Sha), (fix.Canonical, fix.Trunk, fix.Sha));
+        Assert.Equal(["CI", "api"], fix.Checks);
+
+        var trail = await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).ToListAsync();
+        var written = Assert.Single(trail);
+        var payload = IssueEventPayload.Parse(written.Payload)!.Value;
+        Assert.Equal("filed", payload.GetProperty("why").GetString());
+        Assert.Equal(dto.Key, payload.GetProperty("to").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, payload.GetProperty("from").ValueKind);
+        Assert.Equal(Canonical, payload.GetProperty("repository").GetString());
+        Assert.Equal("main", payload.GetProperty("trunk").GetString());
+        Assert.Equal(row.Sha, payload.GetProperty("sha").GetString());
+        Assert.Equal(await h.Db.Issues.Select(i => i.Id).SingleAsync(), written.IssueId);
     }
 
     [Fact]
@@ -583,6 +610,322 @@ public class TrunkBuildBugControllerTests
         Assert.False(dto.Express);
         var inbox = await h.Db.Statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).FirstAsync();
         Assert.Equal(inbox.Id, dto.StatusId);
+    }
+
+    // ---- A key's call: an issue in flight carries the fix ----
+
+    private sealed record Flight(
+        Harness H, EfHatchStatus Doing, EfHatchStatus Review, EfHatchTrunkBuild Row);
+
+    private static async Task<Flight> FlightAsync(bool autoFiling = true)
+    {
+        var h = await NewAsync();
+        await h.BindRepositoryAsync(h.ProjectId, Canonical);
+        var doing = await h.AddStatusAsync("doing", sortOrder: 15);
+        var review = await h.AddStatusAsync("review", sortOrder: 17);
+        await h.ConfigureAutoHealAsync(autoFiling, priority: PriorityLevels.Low, preApproval: PreApprovalLevels.PreApproved);
+        var row = await h.TrunkAsync(BuildVerdicts.Failed, failing: ["api", "CI"]);
+        h.Caller.Person = null;
+        h.Caller.Key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+        return new Flight(h, doing, review, row);
+    }
+
+    private static async Task<EfHatchIssue> IssueAsync(
+        Harness h, EfHatchStatus status, long rank = 1, string type = "story", int preApproval = PreApprovalLevels.PreApproved,
+        long? parentId = null)
+    {
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        var number = project.NextIssueNumber++;
+        var issue = new EfHatchIssue
+        {
+            ProjectId = h.ProjectId, Number = number, Type = type, Title = $"issue {number}", StatusId = status.Id, Rank = rank,
+            PreApproval = preApproval, ParentId = parentId, CreatedBy = "t", CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Issues.Add(issue);
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    /// <summary>A review row whose branch merges cleanly, with its build at <paramref name="build"/>, or unread when null.</summary>
+    private static async Task<EfHatchIssue> ReviewRowAsync(
+        Harness h, EfHatchStatus review, string? build, long rank = 1, string merge = MergeVerdicts.Clean)
+    {
+        var issue = await IssueAsync(h, review, rank);
+        var sha = new string('b', 40);
+        h.Db.MergeChecks.Add(new EfHatchMergeCheck
+        {
+            IssueId = issue.Id, Remote = Canonical, Canonical = Canonical, Trunk = "main", TrunkSha = new string('1', 40),
+            Verdict = merge, Branch = "aer-1-thing", BranchSha = sha, HoldsTrunk = true, Files = EfHatchMergeCheck.JoinFiles([]),
+            CheckedAt = Now, Runner = "box:/work/repo", CheckedBy = "runner",
+        });
+        if (build is not null)
+            h.Db.BuildChecks.Add(new EfHatchBuildCheck
+            {
+                IssueId = issue.Id, Remote = Canonical, Canonical = Canonical, Branch = "aer-1-thing", Sha = sha, ShaSince = Now,
+                Verdict = build, CheckedAt = Now, Runner = "box:/work/repo", CheckedBy = "runner",
+            });
+        await h.Db.SaveChangesAsync();
+        return issue;
+    }
+
+    private static async Task<IssueDto> PressAsync(Flight f) => Value(await f.H.Bug.PostBug(f.Row.Id, null, default));
+
+    private static async Task AssertFiledAsync(Flight f, int expectedBugs = 1)
+    {
+        var dto = await PressAsync(f);
+        Assert.Equal("filed", dto.TrunkFixWhy);
+        Assert.Equal(expectedBugs, await f.H.Db.Issues.CountAsync(i => i.Type == "bug" && i.Title == "Build failing on main"));
+        Assert.Equal(dto.Key, await KeyOfAsync(f.H, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId!.Value));
+    }
+
+    private static async Task<string> KeyOfAsync(Harness h, long id) =>
+        IssueKey.Format("AER", (await h.Db.Issues.SingleAsync(i => i.Id == id)).Number);
+
+    [Fact]
+    public async Task AKey_ElectsAPreApprovedReviewRowWithAFailedBuild_AndFilesNothing()
+    {
+        var f = await FlightAsync();
+        var carrier = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
+
+        var dto = await PressAsync(f);
+
+        Assert.Equal("elected", dto.TrunkFixWhy);
+        Assert.Equal(await KeyOfAsync(f.H, carrier.Id), dto.Key);
+        Assert.Equal(1, await f.H.Db.Issues.CountAsync());
+        Assert.Equal(carrier.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+
+        var fix = Assert.Single(dto.TrunkFix!);
+        Assert.Equal((Canonical, "main", f.Row.Sha), (fix.Canonical, fix.Trunk, fix.Sha));
+
+        var comment = Assert.Single(await f.H.Db.Comments.ToListAsync());
+        Assert.Equal(carrier.Id, comment.IssueId);
+        Assert.Equal("a key", comment.Author);
+        Assert.Contains("carries the fix", comment.Body);
+        Assert.Contains("no bug was filed", comment.Body);
+        Assert.Contains("2222222", comment.Body);
+        Assert.Contains("api", comment.Body);
+        Assert.Contains("CI", comment.Body);
+        Assert.DoesNotContain("own pull request merges", comment.Body);
+
+        var written = Assert.Single(await f.H.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).ToListAsync());
+        Assert.Equal(carrier.Id, written.IssueId);
+        var payload = IssueEventPayload.Parse(written.Payload)!.Value;
+        Assert.Equal("elected", payload.GetProperty("why").GetString());
+        Assert.Equal(dto.Key, payload.GetProperty("to").GetString());
+    }
+
+    [Fact]
+    public async Task AKey_ElectsAConflictedReviewRow()
+    {
+        var f = await FlightAsync();
+        var carrier = await ReviewRowAsync(f.H, f.Review, null, merge: MergeVerdicts.Conflicted);
+
+        Assert.Equal("elected", (await PressAsync(f)).TrunkFixWhy);
+        Assert.Equal(carrier.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+    }
+
+    [Fact]
+    public async Task AReviewRow_BeatsACodeColumnRow_WhateverTheirRanks()
+    {
+        var f = await FlightAsync();
+        await IssueAsync(f.H, f.Doing, rank: 1);
+        var inReview = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, rank: 9);
+
+        await PressAsync(f);
+
+        Assert.Equal(inReview.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+    }
+
+    [Fact]
+    public async Task TwoReviewRows_ElectTheFirstInBoardOrder()
+    {
+        var f = await FlightAsync();
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, rank: 5);
+        var first = await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed, rank: 2);
+
+        await PressAsync(f);
+
+        Assert.Equal(first.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+    }
+
+    [Fact]
+    public async Task ARowInACodeColumn_IsElected_AndTheCommentSaysItCarriesTheFixOnceItsPullRequestMerges()
+    {
+        var f = await FlightAsync();
+        var building = await IssueAsync(f.H, f.Doing);
+
+        var dto = await PressAsync(f);
+
+        Assert.Equal("elected", dto.TrunkFixWhy);
+        Assert.Equal(building.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+        Assert.Contains("own pull request merges", (await f.H.Db.Comments.SingleAsync()).Body);
+    }
+
+    [Fact]
+    public async Task ACleanGreenReviewRow_IsNotElected_AndABugIsFiled()
+    {
+        var f = await FlightAsync();
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Passed);
+
+        await AssertFiledAsync(f);
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(BuildVerdicts.Pending)]
+    [InlineData(null)]
+    public async Task AReviewRowWhoseBuildIsStillRunningOrUnread_IsNotElected(string? build)
+    {
+        var f = await FlightAsync();
+        await ReviewRowAsync(f.H, f.Review, build);
+
+        await AssertFiledAsync(f);
+    }
+
+    public enum Passed
+    {
+        OpenQuestion, Person, Express, Held, Paused, HumanWork, Stopgap, ReadyLater, OnePrTask, Dangerous,
+    }
+
+    [Theory]
+    [InlineData(Passed.OpenQuestion)]
+    [InlineData(Passed.Person)]
+    [InlineData(Passed.Express)]
+    [InlineData(Passed.Held)]
+    [InlineData(Passed.Paused)]
+    [InlineData(Passed.HumanWork)]
+    [InlineData(Passed.Stopgap)]
+    [InlineData(Passed.ReadyLater)]
+    [InlineData(Passed.OnePrTask)]
+    [InlineData(Passed.Dangerous)]
+    public async Task AnIssue_IsPassedOver_AndABugIsFiled(Passed why)
+    {
+        var f = await FlightAsync();
+        // The story the task rides stands in the inbox, left of where code is written, so it is no candidate itself.
+        var inbox = await f.H.Db.Statuses.SingleAsync(s => s.Name == "inbox");
+        var parent = why == Passed.OnePrTask ? await IssueAsync(f.H, inbox, rank: 1) : null;
+        if (parent is not null) parent.OnePullRequest = true;
+        var issue = await IssueAsync(
+            f.H, f.Doing, type: why == Passed.OnePrTask ? "task" : "story",
+            preApproval: why == Passed.Express ? PreApprovalLevels.Express : PreApprovalLevels.PreApproved,
+            parentId: parent?.Id);
+
+        switch (why)
+        {
+            case Passed.OpenQuestion:
+                f.H.Db.Comments.Add(new EfHatchComment
+                {
+                    IssueId = issue.Id, Author = "agent", Body = "which?", Kind = EfHatchComment.Question, CreatedAt = Now,
+                });
+                break;
+            case Passed.Person:
+                issue.AssigneePersonId = f.H.Caller.Person?.Id ?? Guid.NewGuid();
+                break;
+            case Passed.Held: issue.Held = true; break;
+            case Passed.Paused: issue.Priority = PriorityLevels.Paused; break;
+            case Passed.HumanWork: issue.HumanWork = true; break;
+            case Passed.Stopgap: issue.Stopgap = "a plan that buys time"; break;
+            case Passed.ReadyLater: issue.ReadyAt = Now.AddDays(3); break;
+            case Passed.Dangerous: issue.Dangerous = "crashes the machine on purpose"; break;
+        }
+
+        await f.H.Db.SaveChangesAsync();
+
+        await AssertFiledAsync(f);
+        Assert.Empty(await f.H.Db.Comments.Where(c => c.Kind != EfHatchComment.Question).ToListAsync());
+    }
+
+    [Fact]
+    public async Task APassedOverIssue_DoesNotStopALaterOneBeingElected()
+    {
+        var f = await FlightAsync();
+        await IssueAsync(f.H, f.Doing, rank: 1, preApproval: PreApprovalLevels.Express);
+        var next = await IssueAsync(f.H, f.Doing, rank: 2);
+
+        await PressAsync(f);
+
+        Assert.Equal(next.Id, (await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+    }
+
+    [Fact]
+    public async Task AnIssueInAnotherProject_IsNotElected()
+    {
+        var f = await FlightAsync();
+        var otherId = await f.H.NewProjectAsync("OTH");
+        f.H.Db.Issues.Add(new EfHatchIssue
+        {
+            ProjectId = otherId, Number = 1, Type = "story", Title = "elsewhere", StatusId = f.Doing.Id, Rank = 1,
+            PreApproval = PreApprovalLevels.PreApproved, CreatedBy = "t", CreatedAt = Now, UpdatedAt = Now,
+        });
+        await f.H.Db.SaveChangesAsync();
+
+        await AssertFiledAsync(f);
+    }
+
+    [Fact]
+    public async Task WithNoCandidate_ABugIsFiled_AtTheProjectsPriorityAndPreApproval()
+    {
+        var f = await FlightAsync();
+
+        var dto = await PressAsync(f);
+
+        Assert.Equal("filed", dto.TrunkFixWhy);
+        Assert.Equal(PriorityLevels.LowName, dto.Priority);
+        Assert.Equal(PreApprovalLevels.PreApprovedName, dto.PreApproval);
+        Assert.Equal("bug", dto.Type);
+    }
+
+    [Fact]
+    public async Task AKeyWithAutoFilingOff_IsRefusedWithTodaysSentence_EvenWhereACandidateStands()
+    {
+        var f = await FlightAsync(autoFiling: false);
+        await IssueAsync(f.H, f.Doing);
+
+        var reason = Assert.IsType<BadRequestObjectResult>((await f.H.Bug.PostBug(f.Row.Id, null, default)).Result).Value!.ToString();
+
+        Assert.Equal("AER has auto-filing off - turn it on from the Projects page", reason);
+        Assert.Null((await f.H.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task APersonsPress_FilesABug_EvenWhereACandidateStands()
+    {
+        var f = await FlightAsync();
+        f.H.Caller.Key = null;
+        f.H.Caller.Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now };
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
+
+        var dto = await PressAsync(f);
+
+        Assert.Equal("filed", dto.TrunkFixWhy);
+        Assert.Equal(1, await f.H.Db.Issues.CountAsync(i => i.Type == "bug"));
+        Assert.Empty(await f.H.Db.Comments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AProjectThatLandsOnTheTrunk_ElectsNothing_AndFilesTheBug()
+    {
+        var f = await FlightAsync();
+        (await f.H.Db.Projects.SingleAsync(p => p.Id == f.H.ProjectId)).Landing = Landings.Trunk;
+        await f.H.Db.SaveChangesAsync();
+        await IssueAsync(f.H, f.Doing);
+
+        await AssertFiledAsync(f);
+    }
+
+    [Fact]
+    public async Task ASecondKeyCall_AnswersTheElectedIssue_AndWritesNoSecondComment()
+    {
+        var f = await FlightAsync();
+        await ReviewRowAsync(f.H, f.Review, BuildVerdicts.Failed);
+
+        var first = await PressAsync(f);
+        var second = await PressAsync(f);
+
+        Assert.Equal(first.Key, second.Key);
+        Assert.Single(await f.H.Db.Comments.ToListAsync());
+        Assert.Single(await f.H.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).ToListAsync());
     }
 
     // ---- Harness ----

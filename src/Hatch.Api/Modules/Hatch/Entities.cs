@@ -126,6 +126,19 @@ public class EfHatchProject
     public bool ChecksRequired { get; set; } = true;
 
     /// <summary>
+    /// Whether the merge train brings a pull request's branch current with the
+    /// trunk before merging it. On by default, which is the train as it has
+    /// always been: a branch that does not hold the trunk is updated, its build
+    /// runs again, and only then is it merged. Off, a branch that merges cleanly
+    /// with the trunk and whose build passes is merged as it stands, behind or
+    /// not - the trunk is built after the merge instead, and a break there is
+    /// fixed forward. A person's call, made per project, written by
+    /// <see cref="ProjectsController.PutLanding"/> and nowhere else; read by
+    /// <see cref="MergeWork.Judge"/>.
+    /// </summary>
+    public bool UpdateBeforeMerge { get; set; } = true;
+
+    /// <summary>
     /// Whether a story's or bug's tasks share its branch and one pull request
     /// - the project default, which a story's own
     /// <see cref="EfHatchIssue.OnePullRequest"/> overrides. Off unless a
@@ -1998,6 +2011,25 @@ public class EfHatchIssue
     public int LocalModel { get; set; }
 
     /// <summary>
+    /// Whether a person has marked this issue for design - an idea they want
+    /// designed before it is broken down. False until they do.
+    /// </summary>
+    /// <remarks>
+    /// The issue's own and never inherited: a child under a designed parent
+    /// reads false, so there is no effective value and no ancestor to name.
+    /// Only a person sets it, through <see cref="IssueDesignController"/> or by
+    /// naming it at filing. Nothing in dispatch reads it yet: it is stored and
+    /// served.
+    /// </remarks>
+    public bool Design { get; set; }
+
+    /// <summary>
+    /// When <see cref="Design"/> was last turned on; null exactly when it is
+    /// off.
+    /// </summary>
+    public DateTimeOffset? DesignedAt { get; set; }
+
+    /// <summary>
     /// How far a session may change this issue's title - a
     /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
     /// Tidy is zero, so every row that exists, and every row a filing that
@@ -3104,11 +3136,16 @@ public class EfHatchBuildCheck
 /// <remarks>
 /// The sha is what makes a verdict comparable, for the reason
 /// <see cref="EfHatchBuildCheck"/>'s is - a verdict about any other sha says
-/// nothing about the trunk as it stands now. <see cref="BugIssueId"/> is the
-/// bug filed while this trunk was failing (HA-95): it stays attached across new
-/// failing shas, because a fix that fails again is the same outage, and is let
-/// go the moment a build on this trunk passes, so the next failure offers the
-/// button again.
+/// nothing about the trunk as it stands now. <see cref="FixIssueId"/> is the
+/// issue fixing this trunk - the bug filed while it was failing (HA-95): it
+/// stays attached across new failing shas, because a fix that fails again is
+/// the same outage. It is let go the moment a build on this trunk passes, so
+/// the next failure offers the button again; when the issue moves to a deferred
+/// column; and when a failing verdict arrives for a sha first heard after the
+/// issue reached a terminal column. A merged fix stays named while the sha that
+/// follows it is still building. Every change writes
+/// <see cref="EfHatchIssueEvent.TrunkFixChanged"/> on the issue named and on the
+/// issue let go.
 /// </remarks>
 [Table("TrunkBuilds")]
 [Index(nameof(Canonical), nameof(Trunk), IsUnique = true)]
@@ -3161,9 +3198,41 @@ public class EfHatchTrunkBuild
     [MaxLength(Common.PersonName.MaxChars)]
     public required string CheckedBy { get; set; }
 
-    /// <summary>The bug filed while this trunk was failing, or null when none is attached - see this type's own summary.</summary>
-    public long? BugIssueId { get; set; }
-    public EfHatchIssue? BugIssue { get; set; }
+    /// <summary>The issue fixing this trunk, or null when none is named - see this type's own summary.</summary>
+    public long? FixIssueId { get; set; }
+    public EfHatchIssue? FixIssue { get; set; }
+
+    /// <summary>
+    /// The names of every check that has failed since <see cref="FailingSince"/>,
+    /// as a JSON array sorted ordinally - added to on each failing verdict
+    /// (<see cref="TrunkBuildFailing.Is"/>) and null when a verdict passes.
+    /// jsonb, as <see cref="Failing"/> is. Read it with <see cref="ReadOutageChecks"/>.
+    /// </summary>
+    public string? OutageChecks { get; set; }
+
+    private static readonly JsonSerializerOptions OutageJson = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The stored names, or empty. A row that will not parse reads as empty.</summary>
+    public static IReadOnlyList<string> ReadOutageChecks(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(stored, OutageJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The names as stored: deduplicated and sorted ordinally, or null where there are none.</summary>
+    public static string? WriteOutageChecks(IEnumerable<string> names)
+    {
+        var sorted = names.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        return sorted.Count == 0 ? null : JsonSerializer.Serialize(sorted, OutageJson);
+    }
 
     /// <summary>
     /// How many times a runner has taken a re-run of <see cref="Sha"/>'s failing
@@ -3835,6 +3904,14 @@ public class EfHatchIssueEvent
     public const string LocalModelChanged = "local_model_changed";
 
     /// <summary>
+    /// The issue was marked for design, or the mark was taken off - see
+    /// <see cref="EfHatchIssue.Design"/>. The payload carries both sides as
+    /// booleans, <c>from</c> and <c>to</c>. Written once at filing as well,
+    /// when the issue is born marked.
+    /// </summary>
+    public const string DesignChanged = "design_changed";
+
+    /// <summary>
     /// The issue's title level changed - see <see cref="EfHatchIssue.TitleLevel"/>.
     /// The payload carries both sides by name as <c>from</c> and <c>to</c>, the
     /// same as <see cref="LocalModelChanged"/>.
@@ -4149,6 +4226,17 @@ public class EfHatchIssueEvent
     /// only sets whether an increment pushed the sha, write none.
     /// </summary>
     public const string BuildCheckChanged = "build_check_changed";
+
+    /// <summary>
+    /// The issue fixing a failing trunk changed - see <see cref="EfHatchTrunkBuild"/>.
+    /// Written on the issue named and on the issue let go. The payload is
+    /// <c>{ trunk, repository, sha, from, to, why }</c>: <c>repository</c> is the
+    /// canonical remote, <c>from</c> and <c>to</c> are issue keys or null (the
+    /// issue named reads <c>from</c> null, the issue let go reads <c>to</c> null),
+    /// and <c>why</c> is one of <see cref="TrunkFixReasons"/>. The actor is the
+    /// caller, or <c>Hatch</c> where a verdict let the issue go.
+    /// </summary>
+    public const string TrunkFixChanged = "trunk_fix_changed";
 
     /// <summary>
     /// A runner recorded that the issue came from outside - see
@@ -4486,6 +4574,14 @@ public class EfHatchPlaybook
     /// returns it: only a dispatch aimed at it by name reaches it.
     /// </summary>
     public bool ShapesAmbition { get; set; }
+
+    /// <summary>
+    /// Whether this row designs a ticket before it is broken down: the flows,
+    /// the pictures and the direction, written into the Specification. It is
+    /// never a check, and the ordinary match never returns it: only a dispatch
+    /// aimed at it by name reaches it.
+    /// </summary>
+    public bool Designs { get; set; }
 
     public required DateTimeOffset CreatedAt { get; set; }
     public required DateTimeOffset UpdatedAt { get; set; }

@@ -50,6 +50,8 @@ public class BoardController(
         int? Priority,
         int? PreApproval,
         int LocalModel,
+        bool Design,
+        DateTimeOffset? DesignedAt,
         bool? HumanWork,
         string? Dangerous,
         DateTimeOffset? StalledAt,
@@ -87,6 +89,8 @@ public class BoardController(
         i.Priority,
         i.PreApproval,
         i.LocalModel,
+        i.Design,
+        i.DesignedAt,
         i.HumanWork,
         i.Dangerous,
         i.StalledAt,
@@ -177,9 +181,15 @@ public class BoardController(
 
         var priorities = await PriorityTree.ForReaderAsync(db, actors, ct);
 
+        // The trunks each card is fixing, read once for the whole board and
+        // before the sort: the issue a failing trunk names goes first among
+        // its own priority in its column. The priority itself is untouched.
+        var trunkFixes = await TrunkOutages.FixesAsync(db, issues.Concat(pastRows).Select(i => i.Id).ToList(), ct);
+
         List<CardRow> Sort(List<CardRow> rows) => rows
             .OrderBy(r => r.StatusId)
             .ThenBy(r => Dispatch.TierRank(priorities.Effective(r.Id).Level, priorities.ProjectLevel(r.Id)))
+            .ThenBy(r => trunkFixes.ContainsKey(r.Id) ? 0 : 1)
             .ThenBy(r => r.Rank)
             .ThenBy(r => r.Id)
             .ToList();
@@ -282,13 +292,16 @@ public class BoardController(
                 DangerousFrom: disclosed.Key(DisclosedValues.Dangerous, dangerousFrom),
                 NoCode: NoCode.OnCard(i.NoCode, i.Id, priorities),
                 Contribution: contributions.GetValueOrDefault(i.Id),
+                TrunkFix: trunkFixes.GetValueOrDefault(i.Id),
                 CreatedBy: i.CreatedBy,
                 ParentBeyondScope: disclosed.ParentBeyondScope,
                 ChildBeyondScope: disclosed.ChildBeyondScope,
                 FromBeyondScope: disclosed.FromBeyondScope,
                 ProjectPriority: priorities.ProjectLevel(i.Id),
                 EnteredColumnAt: EnteredAt(i),
-                Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses));
+                Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses),
+                Design: i.Design,
+                DesignedAt: i.DesignedAt);
         }
 
         var cards = issues.Select(Card).ToList();

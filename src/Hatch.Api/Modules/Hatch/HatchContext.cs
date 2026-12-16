@@ -476,6 +476,10 @@ public class HatchContext : DbContext, IModuleContext
             // same reason as WorksOutChanges above.
             e.Property(p => p.ShapesAmbition).HasDefaultValue(false);
 
+            // Matches AddPlaybookDesigns' own defaultValue, for the same
+            // reason as ShapesAmbition above.
+            e.Property(p => p.Designs).HasDefaultValue(false);
+
             // jsonb rather than text, the same reason EfHatchComment.Options is:
             // the stored shape is a list, not a scalar, and the day somebody
             // asks "which rows deny Bash" that is a query against this column
@@ -718,6 +722,7 @@ public class HatchContext : DbContext, IModuleContext
         {
             e.Property(p => p.Landing).HasDefaultValue(global::Hatch.Contracts.Landings.PullRequest);
             e.Property(p => p.ChecksRequired).HasDefaultValue(true);
+            e.Property(p => p.UpdateBeforeMerge).HasDefaultValue(true);
             e.Property(p => p.OnePullRequest).HasDefaultValue(false);
             e.Property(p => p.OnePullRequestPolicy).HasDefaultValue(global::Hatch.Contracts.OnePullRequestPolicies.Optional);
             e.Property(p => p.Priority).HasDefaultValue(global::Hatch.Contracts.ProjectPriorities.Normal);
@@ -1039,12 +1044,13 @@ public class HatchContext : DbContext, IModuleContext
         // that attached it.
         modelBuilder.Entity<EfHatchTrunkBuild>(e =>
         {
-            e.HasOne(t => t.BugIssue)
+            e.HasOne(t => t.FixIssue)
                 .WithMany()
-                .HasForeignKey(t => t.BugIssueId)
+                .HasForeignKey(t => t.FixIssueId)
                 .OnDelete(DeleteBehavior.SetNull);
 
             e.Property(t => t.Failing).HasColumnType("jsonb");
+            e.Property(t => t.OutageChecks).HasColumnType("jsonb");
         });
 
         // The record goes with the task, but outlives the issue that filed it:
@@ -1063,7 +1069,7 @@ public class HatchContext : DbContext, IModuleContext
         });
 
         // A dream outlives the project it leaned toward - SetNull, the same
-        // shape as EfHatchTrunkBuild.BugIssueId above.
+        // shape as EfHatchTrunkBuild.FixIssueId above.
         modelBuilder.Entity<EfHatchDream>(e =>
         {
             e.HasOne(d => d.Project)
@@ -1085,7 +1091,7 @@ public class HatchContext : DbContext, IModuleContext
 
         // A finding outlives the project its condition was about, the same
         // shape as EfHatchDream.ProjectId above, and outlives the bug filed
-        // from it too - SetNull, the same shape as EfHatchTrunkBuild.BugIssueId.
+        // from it too - SetNull, the same shape as EfHatchTrunkBuild.FixIssueId.
         // At most one finding is open (ClosedAt null) for a given Check and
         // Subject: a filtered unique index, the same shape as EfHatchProject's
         // own BindsTracker above.

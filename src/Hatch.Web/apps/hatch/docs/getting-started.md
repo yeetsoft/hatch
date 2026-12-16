@@ -196,9 +196,11 @@ not drawn. Anyone who is not an owner reads it as a sentence, *Expedited.* or
 
 ## Your first epic
 
-Press **+** (New issue) on the board, leave **Type** on *epic*, which is what
-it opens on, and set **Project** to the one you just made, give it a **Title**, and press **File
-it**. The server puts it in the leftmost column, **Draft**, and it crosses three
+Press **New issue** in the top bar. The dialog's title bar reads *New epic in*
+and the project, so you can see where it will land before you type. Under it,
+a band in the project's own colour holds **Project**: set it to the one you just
+made. **Type** is the first field below the band: leave it on *epic*, which is
+what it opens on. Then give it a **Title** and press **File it**, or **File and open** to land on the new epic. It starts in the column the dialog's **Starts in** shows, **Draft** by default, and it crosses three
 columns before anything is chosen to be built:
 
 - **Draft** is yours, and nothing reads it. Write what you want in the

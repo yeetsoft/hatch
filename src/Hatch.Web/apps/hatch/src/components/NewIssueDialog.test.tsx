@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NewIssueDialog, OnePrField, omitDefault } from './NewIssueDialog';
+import { NewIssueDialog, OnePrField, WhoWorksItField, omitDefault } from './NewIssueDialog';
 import { REMEMBERED_PROJECT_STORAGE_KEY } from '../lib/defaultProject';
+import { PROBABLE_KEY_HINT } from '../lib/newIssueHeader';
 import { parentHint } from '../lib/parents';
 import { IssueConfirmationsContext, type IssueConfirmations } from '../lib/useIssueConfirmations';
-import type { AssigneeDirectory, Project } from '../types';
+import type { AssigneeDirectory, Project, Status } from '../types';
 
 const directory = (kind: 'person' | 'key' = 'person'): AssigneeDirectory => ({
   me: { kind, id: 'ada', name: 'Ada' },
@@ -47,6 +48,33 @@ const CONFIRMATIONS: IssueConfirmations = {
   undoNewest: () => false,
   onUndone: () => () => undefined,
 };
+
+const status = (id: number, sortOrder: number, opts: Partial<Status> = {}): Status => ({
+  id,
+  name: `column-${id}`,
+  sortOrder,
+  isTerminal: false,
+  isDeferred: false,
+  isWip: false,
+  expressSkips: false,
+  parentPulls: false,
+  agentFiles: false,
+  isImplementation: false,
+  isProtected: false,
+  mergesPullRequest: false,
+  runnerTags: [],
+  color: '#6b7280',
+  ...opts,
+});
+
+// Out of board order on purpose: the leftmost is the lowest sortOrder, not the first listed.
+const STATUSES: Status[] = [
+  status(3, 2, { isProtected: true }),
+  status(1, 0),
+  status(2, 1),
+  status(4, 3, { isTerminal: true }),
+  status(5, 4, { isDeferred: true }),
+];
 
 function dialog(props: Parameters<typeof NewIssueDialog>[0]) {
   return (
@@ -189,7 +217,44 @@ const OTHER: Project = {
 
 const noop = () => undefined;
 
+/** The footer's key preview span alone - the dialog's title now names the project too. */
+const keyPreview = (html: string) => /<span class="hatch-key-preview"[^>]*>[^<]*<\/span>/.exec(html)![0];
+
 describe('NewIssueDialog', () => {
+  const open = () =>
+    renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        statuses: STATUSES,
+        defaultProjectKey: '',
+        directory: null,
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+
+  it('leaves Title unfocused under a coarse pointer, so no keyboard rises', () => {
+    stubStorage();
+    vi.stubGlobal('window', {
+      matchMedia: (q: string) => ({
+        matches: q === '(pointer: coarse)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }),
+      localStorage: { getItem: () => null, setItem: () => undefined },
+    });
+
+    expect(open()).not.toContain('autofocus');
+  });
+
+  it('focuses Title on a desk with a mouse', () => {
+    stubStorage();
+
+    expect(open()).toMatch(/<input[^>]*autofocus/);
+  });
+
   it('defaults to the project named by defaultProjectKey', () => {
     stubStorage();
 
@@ -198,6 +263,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'AER',
         directory: null,
         onClose: noop,
@@ -205,7 +271,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('AER-…');
+    expect(keyPreview(html)).toContain('AER-1<');
     const fileIt = /<button[^>]*>File it<\/button>/.exec(html)![0];
     expect(fileIt).not.toContain('disabled=""');
   });
@@ -218,6 +284,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -225,7 +292,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('AER-…');
+    expect(keyPreview(html)).toContain('AER-1<');
   });
 
   it('falls back to the first project with neither a filter nor a memory', () => {
@@ -236,6 +303,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -243,7 +311,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('HATCH-…');
+    expect(keyPreview(html)).toContain('HATCH-1<');
   });
 
   it('opens on the first offered project when the filter and the memory name projects not offered', () => {
@@ -257,6 +325,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [OTHER, third],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'HATCH',
         directory: null,
         onClose: noop,
@@ -264,7 +333,8 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('AER-…');
+    expect(keyPreview(html)).toContain('AER-1<');
+    expect(keyPreview(html)).not.toContain('HATCH');
     expect(html).not.toContain('HATCH');
   });
 
@@ -277,6 +347,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [third],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -284,7 +355,7 @@ describe('NewIssueDialog', () => {
       }),
     );
 
-    expect(html).toContain('ZED-…');
+    expect(keyPreview(html)).toContain('ZED-1<');
   });
 
   it('opens on Epic, and draws the Parent field an epic takes', () => {
@@ -295,6 +366,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -314,6 +386,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: null,
         onClose: noop,
@@ -329,11 +402,12 @@ describe('NewIssueDialog', () => {
     stubStorage();
 
     const html = renderToStaticMarkup(
-      dialog({ open: true, projects: [], candidates: [], defaultProjectKey: '', directory: null, onClose: noop, onCreated: noop }),
+      dialog({ open: true, projects: [], candidates: [], statuses: STATUSES, defaultProjectKey: '', directory: null, onClose: noop, onCreated: noop }),
     );
 
     expect(html).toContain('No projects yet. Make one on the Projects page first.');
     expect(html).not.toContain('File it');
+    expect(html).not.toContain('File and open');
     expect(html).not.toContain('hatch-key-preview');
   });
 
@@ -345,6 +419,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -366,6 +441,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -386,6 +462,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory('key'),
         onClose: noop,
@@ -407,6 +484,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -428,6 +506,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory('key'),
         onClose: noop,
@@ -447,6 +526,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'HATCH',
         directory: null,
         onClose: noop,
@@ -462,6 +542,7 @@ describe('NewIssueDialog', () => {
         open: true,
         projects: [PROJECT, OTHER],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: 'AER',
         directory: null,
         onClose: noop,
@@ -482,6 +563,7 @@ describe('NewIssueDialog field order', () => {
         open: true,
         projects: [PROJECT],
         candidates: [],
+        statuses: STATUSES,
         defaultProjectKey: '',
         directory: directory(),
         onClose: noop,
@@ -492,10 +574,10 @@ describe('NewIssueDialog field order', () => {
 
   const label = (text: string) => `hatch-field__label">${text}<`;
 
-  it('runs Type, Priority, Pre-approval, Title, Parent, Description, Ready, Due', () => {
+  it('runs Type, Title, Description, Parent, Who works it, Starts in, Ready to start, Due, Priority, Pre-approval', () => {
     const html = opened();
 
-    const at = ['Type', 'Priority', 'Pre-approval', 'Title', 'Parent', 'Description', 'Ready', 'Due'].map((text) =>
+    const at = ['Type', 'Title', 'Description', 'Parent', 'Who works it', 'Starts in', 'Ready to start', 'Due', 'Priority', 'Pre-approval'].map((text) =>
       html.indexOf(label(text)),
     );
 
@@ -503,33 +585,146 @@ describe('NewIssueDialog field order', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 
-  it('puts Priority and Pre-approval in one paired row, ahead of Title', () => {
+  it('labels the two dates by what they do', () => {
+    const html = opened();
+
+    expect(html).toContain(label('Ready to start'));
+    expect(html).toContain(label('Due'));
+    expect(html).toContain('The card is folded off the board until this day.');
+  });
+
+  it('puts Priority and Pre-approval in one paired row, after Due and before the end', () => {
     const html = opened();
 
     const pair = html.indexOf('hatch-field-pair"');
-    const between = html.slice(pair, html.indexOf(label('Title')));
+    const after = html.slice(pair);
 
-    expect(pair).toBeGreaterThan(html.indexOf(label('Type')));
+    expect(pair).toBeGreaterThan(html.indexOf(label('Due')));
     expect(pair).toBeLessThan(html.indexOf(label('Priority')));
-    expect(between).toContain(label('Priority'));
-    expect(between).toContain(label('Pre-approval'));
+    expect(after).toContain(label('Priority'));
+    expect(after).toContain(label('Pre-approval'));
+    expect(after.indexOf(label('Priority'))).toBeLessThan(after.indexOf(label('Pre-approval')));
   });
 
-  it('gains no new labelled row for the title-level pill', () => {
+  it('gains no new labelled row for the title-level pill - ten rows, Who works it and Starts in the only additions', () => {
     const html = opened();
 
-    expect(html.match(/hatch-field__label/g)).toHaveLength(8);
+    expect(html.match(/hatch-field__label/g)).toHaveLength(10);
   });
 
   it('puts the title-level pill beside the Title field, in one row', () => {
     const html = opened();
 
     const row = html.indexOf('hatch-newissue-title-row');
-    const between = html.slice(row, html.indexOf(label('Parent')));
+    const between = html.slice(row, html.indexOf(label('Description')));
 
     expect(row).toBeGreaterThan(0);
     expect(between).toContain(label('Title'));
     expect(between).toContain('hatch-titlelevel-pill-press');
+  });
+});
+
+const label = (text: string) => `hatch-field__label">${text}<`;
+
+describe('NewIssueDialog header band', () => {
+  const COLOURED: Project = { ...OTHER, color: '#1f6feb', lastIssueNumber: 12 };
+
+  const render = (projects: Project[], defaultProjectKey = '') => {
+    stubStorage();
+    return renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects,
+        candidates: [],
+        statuses: STATUSES,
+        defaultProjectKey,
+        directory: directory(),
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+  };
+
+  /** The band's slice of the markup: from its strip to the dialog's own body. */
+  const bandOf = (html: string) => {
+    const from = html.indexOf('hatch-modal__band"');
+    return html.slice(from, html.indexOf('hatch-form', from));
+  };
+
+  /** The band wrapper's own opening tag, where the project's colour is set. */
+  const bandTag = (html: string) => /<div class="hatch-modal__band"[^>]*>/.exec(html)![0];
+
+  it('titles the dialog by type and project, and previews the probable next key', () => {
+    const html = render([PROJECT, COLOURED], 'AER');
+
+    expect(html).toContain('<h3');
+    expect(html).toContain('New epic in AER Aerie');
+    expect(keyPreview(html)).toContain('AER-13<');
+    expect(keyPreview(html)).toContain(`title="${PROBABLE_KEY_HINT}"`);
+  });
+
+  it('follows the chosen project in the title and the key preview', () => {
+    const a = render([PROJECT, COLOURED], 'AER');
+    const b = render([PROJECT, COLOURED], 'HATCH');
+
+    expect(a).toContain('New epic in AER Aerie');
+    expect(b).toContain('New epic in HATCH Hatch');
+    expect(keyPreview(b)).toContain('HATCH-1<');
+  });
+
+  it('paints the band with the project colour, and File it with it', () => {
+    const html = render([PROJECT, COLOURED], 'AER');
+
+    expect(bandTag(html)).toContain('--mark-color:#1f6feb');
+    expect(bandTag(html)).toContain('--mark-ink:');
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File it/.test(html)).toBe(true);
+  });
+
+  it('draws File it and File and open side by side in the footer, both in the project colour', () => {
+    const html = render([PROJECT, COLOURED], 'AER');
+    const footer = html.slice(html.indexOf('hatch-newissue-actions__buttons'));
+
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File it<\/button>/.test(footer)).toBe(true);
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File and open<\/button>/.test(footer)).toBe(true);
+    expect(footer.indexOf('>File it<')).toBeLessThan(footer.indexOf('>File and open<'));
+    // E2E selectors match has-text("File it"): the second press must not.
+    expect('File and open'.includes('File it')).toBe(false);
+  });
+
+  it('leaves a project with no colour to the muted ground, and File it to primary', () => {
+    const html = render([PROJECT, COLOURED], 'HATCH');
+
+    expect(bandTag(html)).not.toContain('--mark-color');
+    expect(/<button[^>]*hatch-newissue-file[^>]*>File it/.exec(html)![0]).not.toContain('--mark-color');
+  });
+
+  it('draws the band with one checked tile for a single project', () => {
+    const html = render([COLOURED]);
+    const band = bandOf(html);
+
+    expect(band).toContain('hatch-project-chooser__tile');
+    expect(band.match(/type="radio"/g)).toHaveLength(1);
+    expect(band.match(/checked=""/g)).toHaveLength(1);
+    // Type is the first field of the body, not part of the band.
+    expect(band).not.toContain(label('Type'));
+  });
+
+  it('draws the plain title bar before the band, and Type between the band and Title', () => {
+    const html = render([COLOURED]);
+    const band = html.indexOf('hatch-modal__band"');
+
+    expect(html.indexOf('<h3')).toBeGreaterThan(-1);
+    expect(html.indexOf('<h3')).toBeLessThan(band);
+    expect(html.indexOf(label('Type'))).toBeGreaterThan(band);
+    expect(html.indexOf(label('Type'))).toBeLessThan(html.indexOf(label('Title')));
+  });
+
+  it('draws no band when there are no projects, and titles the dialog plainly', () => {
+    const html = render([]);
+
+    expect(html).not.toContain('hatch-modal__band');
+    expect(html).toContain('New issue');
+    expect(html).toContain('No projects yet.');
   });
 });
 
@@ -593,6 +788,122 @@ describe('the title level a fresh dialog files', () => {
     expect(omitDefault('tidy', 'tidy')).toBeUndefined();
     expect(omitDefault('rewrite', 'tidy')).toBe('rewrite');
     expect(omitDefault('locked', 'tidy')).toBe('locked');
+  });
+});
+
+describe('NewIssueDialog: Starts in', () => {
+  const opened = (project: Project) => {
+    stubStorage();
+    return renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [project],
+        candidates: [],
+        statuses: STATUSES,
+        defaultProjectKey: '',
+        directory: null,
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+  };
+
+  // The one button the steps draw for a column, by the name it is given.
+  const step = (html: string, name: string) => html.match(new RegExp(`<button[^>]*>${name}</button>`))?.[0];
+
+  it('names the group for what it chooses', () => {
+    expect(opened(PROJECT)).toContain('aria-label="Choose the column the new issue starts in"');
+  });
+
+  it('presses the leftmost column, whatever order the columns arrive in', () => {
+    const html = opened(PROJECT);
+
+    expect(step(html, 'column-1')).toContain('aria-pressed="true"');
+    expect(step(html, 'column-2')).toContain('aria-pressed="false"');
+  });
+
+  it('draws no deferred and no terminal column, and no shelf', () => {
+    const html = opened(PROJECT);
+
+    expect(step(html, 'column-4')).toBeUndefined();
+    expect(step(html, 'column-5')).toBeUndefined();
+    expect(html).not.toContain('or park it');
+  });
+
+  it('blocks a protected column, with a reason, where the project may not approve', () => {
+    const blocked = step(opened({ ...PROJECT, canApprove: false }), 'column-3');
+
+    expect(blocked).toContain('disabled');
+    expect(blocked).toContain('title="Only an owner or approver may move work in here"');
+  });
+
+  it('offers a protected column to an owner or approver', () => {
+    const open = step(opened({ ...PROJECT, canApprove: true }), 'column-3');
+
+    expect(open).not.toContain('disabled');
+    expect(open).not.toContain('title=');
+  });
+
+  it('draws no field where there is no column to start in', () => {
+    stubStorage();
+    const html = renderToStaticMarkup(
+      dialog({
+        open: true,
+        projects: [PROJECT],
+        candidates: [],
+        statuses: [],
+        defaultProjectKey: '',
+        directory: null,
+        onClose: noop,
+        onCreated: noop,
+      }),
+    );
+
+    expect(html).not.toContain('Starts in');
+  });
+});
+
+describe('the human work a fresh dialog files', () => {
+  it('sends no humanWork property for Inherit, the starting step', () => {
+    // The request the dialog builds spreads this value in as `humanWork`, and
+    // an undefined one is dropped by JSON - the server refuses the field's raw
+    // presence from a key, so an untouched filing must not carry it.
+    const request = { title: 'a thing', humanWork: omitDefault('inherit', 'inherit') };
+    expect(JSON.parse(JSON.stringify(request))).not.toHaveProperty('humanWork');
+  });
+
+  it('sends the value for Human and for Agent, and none again once Inherit is pressed back', () => {
+    expect(omitDefault('human', 'inherit')).toBe('human');
+    expect(omitDefault('agent', 'inherit')).toBe('agent');
+    expect(omitDefault('inherit', 'inherit')).toBeUndefined();
+  });
+});
+
+describe('WhoWorksItField', () => {
+  const noop = () => undefined;
+
+  it('offers a person Inherit, Human and Agent, the own value marked', () => {
+    const html = renderToStaticMarkup(<WhoWorksItField value="human" directory={directory('person')} onChange={noop} />);
+
+    expect(html).toContain('Who works it');
+    expect(html.match(/<button/g)).toHaveLength(3);
+    for (const word of ['Inherit', 'Human', 'Agent']) expect(html).toContain(word);
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*disabled=""[^>]*>[^<]*<span[^>]*>◆/);
+  });
+
+  it('shows a key holder the word and no button', () => {
+    const html = renderToStaticMarkup(<WhoWorksItField value="inherit" directory={directory('key')} onChange={noop} />);
+
+    expect(html).toContain('Who works it');
+    expect(html).toContain('hatch-humanwork-said');
+    expect(html).toContain('Inherit');
+    expect(html).not.toContain('<button');
+  });
+
+  it('shows no button while the directory is still loading', () => {
+    const html = renderToStaticMarkup(<WhoWorksItField value="inherit" directory={null} onChange={noop} />);
+
+    expect(html).not.toContain('<button');
   });
 });
 

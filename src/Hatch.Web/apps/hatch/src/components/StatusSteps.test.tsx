@@ -25,6 +25,17 @@ const HERE = status(1, 0);
 const OPEN = status(2, 1);
 
 describe('StatusSteps', () => {
+  it('names the group "Move this issue" unless it is given a label', () => {
+    const plain = renderToStaticMarkup(<StatusSteps statuses={[HERE, OPEN]} statusId={HERE.id} onMove={() => {}} />);
+    const named = renderToStaticMarkup(
+      <StatusSteps statuses={[HERE, OPEN]} statusId={HERE.id} onMove={() => {}} label="Choose the column" />,
+    );
+
+    expect(plain).toContain('aria-label="Move this issue"');
+    expect(named).toContain('aria-label="Choose the column"');
+    expect(named).not.toContain('Move this issue');
+  });
+
   it('disables a blocked column and carries the reason as its title', () => {
     const html = renderToStaticMarkup(
       <StatusSteps

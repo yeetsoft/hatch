@@ -27,11 +27,11 @@ namespace Hatch.Api.Tests.E2e;
 /// the deadline, the base address and the violation list, with the phone's own
 /// steps beside them.</para>
 ///
-/// <para><see cref="Trigger"/> is not prefixed with the top bar because the
-/// control is not always in it: on the desk it leads the bar, on a phone
-/// <c>App.tsx</c> draws it in <c>.hatch-scope-strip</c>, a sibling after the bar.
-/// Only <see cref="NavSelector"/> keeps the prefix, and on a phone it must match
-/// nothing.</para>
+/// <para>The control leads the bar on both: after the primary nav on the desk, and
+/// on a phone, where there is no nav, right after the logo, as the compact
+/// trigger (HA-3305). Only <see cref="NavSelector"/> keeps the bar's prefix, and on
+/// a phone it must match nothing. <see cref="phone"/> says which of the two a case
+/// is, for the steps the two share.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ScopeControlRendersTests(ITestOutputHelper output)
@@ -50,14 +50,8 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     /// <summary>How far the board's height arithmetic may be off, in CSS pixels.</summary>
     private const double BoardFitsTolerance = 1;
 
-    /// <summary>The strip's <c>min-height</c> in <c>App.css</c>, in CSS pixels.</summary>
-    private const double StripHeight = 44;
-
-    /// <summary>The trigger in either state, in the bar on the desk and in the strip on the phone: <c>ScopeControl.tsx</c> gives both states the Menu's label as its accessible name (scoped, that is "Projects in scope: " and the names), and no other trigger starts with it.</summary>
+    /// <summary>The trigger in either state, in the bar on the desk and on the phone: <c>ScopeControl.tsx</c> gives both states the Menu's label as its accessible name (scoped, that is "Projects in scope: " and the names), and no other trigger starts with it.</summary>
     private const string Trigger = "button.hatch-menu__trigger[aria-label^=\"Projects in scope\"]";
-
-    /// <summary>The phone's strip, a sibling after the top bar in <c>App.tsx</c>, mounted only with two or more projects.</summary>
-    private const string Strip = ".hatch-scope-strip";
 
     /// <summary>The board page, which exists once the board has loaded.</summary>
     private const string Board = ".hatch-board-page";
@@ -74,6 +68,9 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     private const string NavSelector = E2eHarness.TopBar + " .hatch-primary-nav";
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Whether this case runs at the phone profile: set first thing by each phone fact, one instance to a fact.</summary>
+    private bool phone;
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task TheScopeControl_RendersOnTheDesk()
@@ -123,8 +120,8 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The same script on the phone (393x660): the strip under the bar rather than
-    /// the control in it, and the board's height arithmetic. Every shared step
+    /// The same script on the phone (393x660): the compact trigger in the bar, no
+    /// strip under it, and the board's height arithmetic. Every shared step
     /// runs unchanged; the phone's own steps sit between them.
     /// </summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -133,6 +130,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
 
+        phone = true;
         var harness = new E2eHarness("ScopeControlPhone");
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
         try
@@ -150,12 +148,11 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
             await deadline.BoundAsync("filing the first project", () => FileProjectsAsync(baseUrl, ("AAA", null)));
             await OneProjectDrawsNoControlAsync(harness, deadline, baseUrl, violations);
-            await NoStripOnOneProjectAsync(harness, deadline, baseUrl, violations);
 
             await deadline.BoundAsync("filing two more projects", () => FileProjectsAsync(baseUrl, ("BBB", "#2f9e44"), ("CCC", "#d6336c")));
             await UnscopedOnThePhoneAsync(harness, deadline, baseUrl, violations);
             await OpenThePanelAsync(harness, deadline, baseUrl, violations);
-            await PanelBelowTheStripAsync(harness, deadline, baseUrl, violations);
+            await PanelFitsTheScreenAsync(harness, deadline, baseUrl, violations);
             await WalkTheScopeDownAsync(harness, deadline, baseUrl, violations);
             await ScopedOnThePhoneAsync(harness, deadline, baseUrl, violations);
             await DarkAsync(harness, deadline, baseUrl, violations);
@@ -232,13 +229,14 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The same script on the phone (393x660), through the strip rather than the bar.</summary>
+    /// <summary>The same script on the phone (393x660): the compact trigger carries the glyphs, and no cluster is drawn.</summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task TheScopeControl_ExpeditesAndPausesOnThePhone()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
 
+        phone = true;
         var harness = new E2eHarness("ScopeControlLevelsPhone");
         var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
         try
@@ -286,25 +284,33 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     /// HA-2359: the cluster beside the trigger. Filed as AAA normal, BBB
     /// expedited, CCC paused, so one pill leads each run. Reads the trigger and
     /// the cluster and checks the cluster is the trigger's sibling, beside it on
-    /// the desk and under it on the phone, that each run is titled and led by
-    /// its glyph, that the pills carry their project's colour, that each pill is
-    /// 44px high on the phone, that the trigger carries the glyphs before its
-    /// caret, and that pressing one opens the panel. On the phone the board
-    /// must still fit under the taller strip.
+    /// the desk, that each run is titled and led by its glyph, that the pills
+    /// carry their project's colour, that the trigger carries the glyphs before
+    /// its caret, and that pressing one opens the panel. The phone draws no
+    /// cluster at all (<see cref="CompactTriggerAsync"/>), and the board must
+    /// still fit under the bar alone.
     /// </summary>
     private async Task ClusterAsync(
         E2eHarness harness, Deadline deadline, List<string> violations, string profile, string theme, bool scoped)
     {
         var state = $"{profile}, {theme}, {(scoped ? "scoped" : "unscoped")}";
         await harness.WaitForVisibleAsync(deadline, Trigger);
+
+        if (profile == "phone")
+        {
+            await CompactTriggerAsync(harness, deadline, violations, state);
+            output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"cluster-{profile}-{theme}-{(scoped ? "scoped" : "unscoped")}")}");
+            await BoardFitsAsync(harness, deadline, $"cluster, {state}", violations);
+            await PressTheTriggerGlyphAsync(harness, deadline, state);
+            return;
+        }
+
         await harness.WaitForVisibleAsync(deadline, Cluster);
 
         var m = await ReadClusterAsync(harness, deadline);
         output.WriteLine($"--- cluster, {state}: {m}");
-        CheckCluster(m, ["BBB"], ["CCC"], profile == "phone", violations, state);
+        CheckCluster(m, ["BBB"], ["CCC"], violations, state);
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"cluster-{profile}-{theme}-{(scoped ? "scoped" : "unscoped")}")}");
-
-        if (profile == "phone") await BoardFitsAsync(harness, deadline, $"cluster, {state}", violations);
 
         await PressTheTriggerGlyphAsync(harness, deadline, state);
     }
@@ -317,11 +323,22 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     private async Task DarkClusterAsync(E2eHarness harness, Deadline deadline, List<string> violations, string profile)
     {
         var state = $"{profile}, dark";
+
+        // The x on a pill is the desk's: the phone draws no pill, and its way back to normal is the
+        // panel's own row, which OwnerLevelsAsync already pressed.
+        if (profile == "phone")
+        {
+            await harness.WaitForVisibleAsync(deadline, Trigger);
+            await CompactTriggerAsync(harness, deadline, violations, state);
+            output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"cluster-{profile}-dark")}");
+            return;
+        }
+
         await harness.WaitForVisibleAsync(deadline, Cluster);
 
         var m = await ReadClusterAsync(harness, deadline);
         output.WriteLine($"--- cluster, {state}: {m}");
-        CheckCluster(m, ["AAA", "BBB"], ["CCC"], profile == "phone", violations, state);
+        CheckCluster(m, ["AAA", "BBB"], ["CCC"], violations, state);
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, $"cluster-{profile}-dark")}");
 
         var pills = m.GetProperty("groups")[0].GetProperty("pills");
@@ -346,7 +363,50 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var after = await ReadClusterAsync(harness, deadline);
         output.WriteLine($"--- cluster, {state}, after the x: {after}");
-        CheckCluster(after, ["AAA"], ["CCC"], profile == "phone", violations, $"{state}, after the x");
+        CheckCluster(after, ["AAA"], ["CCC"], violations, $"{state}, after the x");
+    }
+
+    /// <summary>
+    /// HA-3305: the phone's trigger sits in the bar, draws no cluster anywhere on
+    /// the page, still carries both glyphs inside it before its caret, keeps the
+    /// name that says it is the scope control, and does not wrap or leave the
+    /// screen.
+    /// </summary>
+    private async Task CompactTriggerAsync(E2eHarness harness, Deadline deadline, List<string> violations, string state)
+    {
+        var m = await harness.EvaluateAsync<JsonElement>(
+            deadline,
+            "reading the compact trigger",
+            $$"""
+            () => {
+              const trigger = document.querySelector('{{Trigger}}');
+              const glyphs = [...trigger.querySelectorAll('.hatch-scope-control__trigger-glyph')];
+              const caret = trigger.querySelector('.hatch-menu__caret');
+              const r = trigger.getBoundingClientRect();
+              return {
+                clusters: document.querySelectorAll('{{Cluster}}').length,
+                pills: document.querySelectorAll('.hatch-scope-cluster__pill').length,
+                inBar: trigger.closest('{{E2eHarness.TopBar}}') !== null,
+                triggerGlyphs: glyphs.length,
+                glyphsBeforeCaret: glyphs.every(g => !!(g.compareDocumentPosition(caret) & Node.DOCUMENT_POSITION_FOLLOWING)),
+                label: trigger.getAttribute('aria-label'),
+                left: r.left,
+                right: r.right,
+                innerWidth: window.innerWidth,
+              };
+            }
+            """);
+        output.WriteLine($"--- compact trigger, {state}: {m}");
+
+        if (m.GetProperty("clusters").GetInt32() != 0 || m.GetProperty("pills").GetInt32() != 0)
+            violations.Add($"{state}: the phone draws the cluster of pills");
+        if (!m.GetProperty("inBar").GetBoolean()) violations.Add($"{state}: the trigger is not in the top bar");
+        if (m.GetProperty("triggerGlyphs").GetInt32() != 2) violations.Add($"{state}: the trigger holds {m.GetProperty("triggerGlyphs").GetInt32()} glyphs, not 2");
+        if (!m.GetProperty("glyphsBeforeCaret").GetBoolean()) violations.Add($"{state}: a glyph in the trigger sits after the caret");
+        if (!(m.GetProperty("label").GetString() ?? "").StartsWith("Projects in scope", StringComparison.Ordinal))
+            violations.Add($"{state}: the trigger's label is \"{m.GetProperty("label").GetString()}\"");
+        if (m.GetProperty("left").GetDouble() < -Tolerance || m.GetProperty("right").GetDouble() > m.GetProperty("innerWidth").GetDouble() + Tolerance)
+            violations.Add($"{state}: the trigger lies outside the screen");
     }
 
     /// <summary>A press on the glyph inside the trigger opens the panel like the rest of the button; a second press closes it.</summary>
@@ -395,7 +455,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             """);
 
     private static void CheckCluster(
-        JsonElement m, string[] expedited, string[] paused, bool phone, List<string> violations, string state)
+        JsonElement m, string[] expedited, string[] paused, List<string> violations, string state)
     {
         if (m.GetProperty("insideTrigger").GetBoolean()) violations.Add($"{state}: the cluster is inside the trigger button");
         if (!m.GetProperty("siblings").GetBoolean()) violations.Add($"{state}: the cluster is not beside the trigger in the same wrapper");
@@ -406,20 +466,12 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var trigger = m.GetProperty("trigger");
         var cluster = m.GetProperty("cluster");
-        if (phone)
-        {
-            if (cluster.GetProperty("top").GetDouble() < trigger.GetProperty("bottom").GetDouble() - Tolerance)
-                violations.Add($"{state}: the cluster does not wrap under the trigger");
-        }
-        else
-        {
-            if (cluster.GetProperty("left").GetDouble() < trigger.GetProperty("right").GetDouble() - Tolerance)
-                violations.Add($"{state}: the cluster does not sit beside the trigger");
-            var gap = Math.Abs(
-                (cluster.GetProperty("top").GetDouble() + cluster.GetProperty("bottom").GetDouble()) / 2
-                - (trigger.GetProperty("top").GetDouble() + trigger.GetProperty("bottom").GetDouble()) / 2);
-            if (gap > CentreTolerance) violations.Add($"{state}: the cluster's centre is {gap}px off the trigger's");
-        }
+        if (cluster.GetProperty("left").GetDouble() < trigger.GetProperty("right").GetDouble() - Tolerance)
+            violations.Add($"{state}: the cluster does not sit beside the trigger");
+        var gap = Math.Abs(
+            (cluster.GetProperty("top").GetDouble() + cluster.GetProperty("bottom").GetDouble()) / 2
+            - (trigger.GetProperty("top").GetDouble() + trigger.GetProperty("bottom").GetDouble()) / 2);
+        if (gap > CentreTolerance) violations.Add($"{state}: the cluster's centre is {gap}px off the trigger's");
 
         var groups = m.GetProperty("groups");
         if (groups.GetArrayLength() != 2)
@@ -428,11 +480,11 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             return;
         }
 
-        CheckRun(groups[0], "Expedited projects: ", expedited, phone, violations, state);
-        CheckRun(groups[1], "Paused projects: ", paused, phone, violations, state);
+        CheckRun(groups[0], "Expedited projects: ", expedited, violations, state);
+        CheckRun(groups[1], "Paused projects: ", paused, violations, state);
     }
 
-    private static void CheckRun(JsonElement group, string title, string[] keys, bool phone, List<string> violations, string state)
+    private static void CheckRun(JsonElement group, string title, string[] keys, List<string> violations, string state)
     {
         var want = title + string.Join(", ", keys);
         var actual = group.GetProperty("title").GetString();
@@ -452,8 +504,6 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
                 violations.Add($"{state}: {key}'s pill has no colour");
             if (pill.GetProperty("clear").GetString() != $"Set {key} back to normal")
                 violations.Add($"{state}: {key}'s pill has the x labelled \"{pill.GetProperty("clear").GetString()}\"");
-            if (phone && pill.GetProperty("height").GetDouble() < 44 - Tolerance)
-                violations.Add($"{state}: {key}'s pill is {pill.GetProperty("height").GetDouble()}px high, under 44");
             if (i > 0 && int.Parse(pills[i - 1].GetProperty("z").GetString()!) <= int.Parse(pill.GetProperty("z").GetString()!))
                 violations.Add($"{state}: the pill before {key} does not lie on top of it");
         }
@@ -675,22 +725,9 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// One project draws no strip. Called straight after
-    /// <see cref="OneProjectDrawsNoControlAsync"/>, whose waits have already
-    /// outrun the project fetch, so the absence is not an early look.
-    /// </summary>
-    private async Task NoStripOnOneProjectAsync(E2eHarness harness, Deadline deadline, string baseUrl, List<string> violations)
-    {
-        var visible = await harness.IsVisibleAsync(deadline, Strip);
-        output.WriteLine($"--- one project: strip visible {visible}");
-
-        if (visible) violations.Add("one project: the scope strip is drawn on a one-project install");
-    }
-
-    /// <summary>
-    /// Looks 1 and 3 unscoped, on the phone: no nav in the bar, the strip flush
-    /// under the bar and 44px tall with the trigger inside it, quiet, no chip,
-    /// the plain title, and the board filling what the bar and strip leave.
+    /// Looks 1 and 3 unscoped, on the phone: no nav in the bar, the trigger in the
+    /// bar right after the logo and reading All, no strip anywhere, no chip, the
+    /// plain title, and the board filling what the bar leaves.
     /// </summary>
     private async Task UnscopedOnThePhoneAsync(E2eHarness harness, Deadline deadline, string baseUrl, List<string> violations)
     {
@@ -700,18 +737,18 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
 
         var m = await harness.EvaluateAsync<JsonElement>(
             deadline,
-            "measuring the unscoped strip",
+            "measuring the unscoped trigger",
             $$"""
             () => {
-              const box = el => {
-                const r = el.getBoundingClientRect();
-                return { top: r.top, left: r.left, right: r.right, bottom: r.bottom, height: r.height };
-              };
               const trigger = document.querySelector('{{Trigger}}');
+              const brand = document.querySelector('{{E2eHarness.BrandSelector}}').getBoundingClientRect();
+              const t = trigger.getBoundingClientRect();
               return {
-                barBottom: document.querySelector('{{E2eHarness.TopBar}}').getBoundingClientRect().bottom,
-                strip: box(document.querySelector('{{Strip}}')),
-                trigger: box(trigger),
+                inBar: trigger.closest('{{E2eHarness.TopBar}}') !== null,
+                strips: document.querySelectorAll('.hatch-scope-strip').length,
+                brandRight: brand.right,
+                triggerLeft: t.left,
+                triggerHeight: t.height,
                 text: trigger.textContent.trim(),
                 scoped: trigger.classList.contains('hatch-scope-control--scoped'),
                 chips: document.querySelectorAll('{{Chip}}').length,
@@ -723,21 +760,18 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         var title = await TitleAsync(harness, deadline);
         output.WriteLine($"--- three projects, unscoped, phone: {m}, title \"{title}\"");
 
-        var barBottom = m.GetProperty("barBottom").GetDouble();
-        var strip = m.GetProperty("strip");
-        var stripTop = strip.GetProperty("top").GetDouble();
-        var stripHeight = strip.GetProperty("height").GetDouble();
-
         if (m.GetProperty("nav").GetInt32() != 0)
             violations.Add($"unscoped: {m.GetProperty("nav").GetInt32()} primary nav(s) in the bar on a phone");
-        if (Math.Abs(stripTop - barBottom) > Tolerance)
-            violations.Add($"unscoped: the strip starts at {stripTop}, not at the bar's bottom {barBottom}");
-        if (Math.Abs(stripHeight - StripHeight) > Tolerance)
-            violations.Add($"unscoped: the strip is {stripHeight}px tall, not {StripHeight}");
-        if (!Inside(m.GetProperty("trigger"), strip))
-            violations.Add($"unscoped: the trigger {m.GetProperty("trigger")} is not inside the strip {strip}");
-        if (m.GetProperty("text").GetString() != "All projects" || m.GetProperty("scoped").GetBoolean())
-            violations.Add($"unscoped: the trigger reads \"{m.GetProperty("text").GetString()}\" and is not the unscoped one");
+        if (m.GetProperty("strips").GetInt32() != 0)
+            violations.Add("unscoped: a strip is drawn under the bar");
+        if (!m.GetProperty("inBar").GetBoolean())
+            violations.Add("unscoped: the trigger is not in the top bar");
+        if (m.GetProperty("triggerLeft").GetDouble() < m.GetProperty("brandRight").GetDouble() - Tolerance)
+            violations.Add($"unscoped: the trigger starts at {m.GetProperty("triggerLeft")}, left of the logo's right edge {m.GetProperty("brandRight")}");
+        if (m.GetProperty("triggerHeight").GetDouble() < 44 - Tolerance)
+            violations.Add($"unscoped: the trigger is {m.GetProperty("triggerHeight")}px high, under 44");
+        if (m.GetProperty("text").GetString() != "All" || m.GetProperty("scoped").GetBoolean())
+            violations.Add($"unscoped: the trigger reads \"{m.GetProperty("text").GetString()}\" and is not the compact unscoped one");
         if (m.GetProperty("chips").GetInt32() != 0)
             violations.Add($"unscoped: {m.GetProperty("chips").GetInt32()} chip(s) drawn with nothing scoped");
         if (m.GetProperty("caret").GetInt32() == 0)
@@ -749,24 +783,42 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         output.WriteLine($"screenshot: {await harness.ScreenshotAsync(deadline, "unscoped-light")}");
     }
 
-    /// <summary>The open panel hangs below the strip, not over it. Called straight after <see cref="OpenThePanelAsync"/>, with the panel still open.</summary>
-    private async Task PanelBelowTheStripAsync(E2eHarness harness, Deadline deadline, string baseUrl, List<string> violations)
+    /// <summary>
+    /// The open panel is wholly on the screen, under the bar, and its rows and Only buttons are a
+    /// finger's height. Called straight after <see cref="OpenThePanelAsync"/>, with the panel still open.
+    /// </summary>
+    private async Task PanelFitsTheScreenAsync(E2eHarness harness, Deadline deadline, string baseUrl, List<string> violations)
     {
         var m = await harness.EvaluateAsync<JsonElement>(
             deadline,
-            "measuring the panel against the strip",
+            "measuring the panel against the screen",
             $$"""
-            () => ({
-              panelTop: document.querySelector('{{Panel}}').getBoundingClientRect().top,
-              stripBottom: document.querySelector('{{Strip}}').getBoundingClientRect().bottom,
-            })
+            () => {
+              const panel = document.querySelector('{{Panel}}').getBoundingClientRect();
+              return {
+                left: panel.left,
+                right: panel.right,
+                top: panel.top,
+                bottom: panel.bottom,
+                barBottom: document.querySelector('{{E2eHarness.TopBar}}').getBoundingClientRect().bottom,
+                innerWidth: window.innerWidth,
+                innerHeight: window.innerHeight,
+                rows: [...document.querySelectorAll('{{Panel}} {{Row}}')].map(r => r.getBoundingClientRect().height),
+                only: [...document.querySelectorAll('{{Panel}} .hatch-types-only')].map(b => b.getBoundingClientRect().height),
+              };
+            }
             """);
-        output.WriteLine($"--- panel against the strip: {m}");
+        output.WriteLine($"--- panel against the screen: {m}");
 
-        var panelTop = m.GetProperty("panelTop").GetDouble();
-        var stripBottom = m.GetProperty("stripBottom").GetDouble();
-        if (panelTop < stripBottom - Tolerance)
-            violations.Add($"panel: starts at {panelTop}, above the strip's bottom {stripBottom}");
+        if (m.GetProperty("left").GetDouble() < -Tolerance || m.GetProperty("right").GetDouble() > m.GetProperty("innerWidth").GetDouble() + Tolerance)
+            violations.Add($"panel: lies at [{m.GetProperty("left")}, {m.GetProperty("right")}], outside [0, {m.GetProperty("innerWidth")}]");
+        if (m.GetProperty("top").GetDouble() < m.GetProperty("barBottom").GetDouble() - Tolerance)
+            violations.Add($"panel: starts at {m.GetProperty("top")}, above the bar's bottom {m.GetProperty("barBottom")}");
+        if (m.GetProperty("bottom").GetDouble() > m.GetProperty("innerHeight").GetDouble() + Tolerance)
+            violations.Add($"panel: ends at {m.GetProperty("bottom")}, below the screen's {m.GetProperty("innerHeight")}");
+        foreach (var height in m.GetProperty("rows").EnumerateArray().Concat(m.GetProperty("only").EnumerateArray()))
+            if (height.GetDouble() < 44 - Tolerance)
+                violations.Add($"panel: a row or Only button is {height}px high, under 44");
     }
 
     /// <summary>
@@ -802,9 +854,8 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The board's <c>min-height</c> is <c>100dvh - 48px</c>, less the strip's 44px
-    /// when it is drawn (<c>App.css</c>): the bar, the strip and the board must
-    /// add up to the viewport. scrollHeight and clientHeight are logged and not
+    /// The board's <c>min-height</c> is <c>100dvh - 48px</c> (<c>App.css</c>): the
+    /// bar and the board must add up to the viewport. scrollHeight and clientHeight are logged and not
     /// asserted, since a stacked board can legitimately scroll.
     /// </summary>
     private async Task BoardFitsAsync(E2eHarness harness, Deadline deadline, string state, List<string> violations)
@@ -820,7 +871,6 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
               const px = parseFloat(raw);
               return {
                 barBottom: document.querySelector('{{E2eHarness.TopBar}}').getBoundingClientRect().bottom,
-                stripHeight: document.querySelector('{{Strip}}').getBoundingClientRect().height,
                 minHeightRaw: raw,
                 minHeight: Number.isFinite(px) ? px : null,
                 innerHeight: window.innerHeight,
@@ -839,21 +889,13 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         }
 
         var barBottom = m.GetProperty("barBottom").GetDouble();
-        var stripHeight = m.GetProperty("stripHeight").GetDouble();
         var minHeight = m.GetProperty("minHeight").GetDouble();
         var innerHeight = m.GetProperty("innerHeight").GetDouble();
-        if (Math.Abs(barBottom + stripHeight + minHeight - innerHeight) > BoardFitsTolerance)
+        if (Math.Abs(barBottom + minHeight - innerHeight) > BoardFitsTolerance)
             violations.Add(
-                $"board {state}: bar bottom {barBottom} + strip {stripHeight} + board min-height {minHeight} (\"{minHeightRaw}\") " +
-                $"is {barBottom + stripHeight + minHeight}, not the viewport's {innerHeight}");
+                $"board {state}: bar bottom {barBottom} + board min-height {minHeight} (\"{minHeightRaw}\") " +
+                $"is {barBottom + minHeight}, not the viewport's {innerHeight}");
     }
-
-    /// <summary>Whether <paramref name="inner"/> lies within <paramref name="outer"/>, both <c>{ top, left, right, bottom }</c> boxes, to <see cref="Tolerance"/>.</summary>
-    private static bool Inside(JsonElement inner, JsonElement outer) =>
-        inner.GetProperty("left").GetDouble() >= outer.GetProperty("left").GetDouble() - Tolerance
-        && inner.GetProperty("right").GetDouble() <= outer.GetProperty("right").GetDouble() + Tolerance
-        && inner.GetProperty("top").GetDouble() >= outer.GetProperty("top").GetDouble() - Tolerance
-        && inner.GetProperty("bottom").GetDouble() <= outer.GetProperty("bottom").GetDouble() + Tolerance;
 
     /// <summary>Look 2, the opening: a row per project, all ticked, the footer All button disabled, the panel on screen.</summary>
     private async Task OpenThePanelAsync(E2eHarness harness, Deadline deadline, string baseUrl, List<string> violations)
@@ -982,8 +1024,9 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
         output.WriteLine($"--- back to All: {m}");
 
         if (m.GetProperty("hasScope").GetBoolean()) violations.Add("walk: unticking the last project left a scope in the address");
-        if (m.GetProperty("text").GetString() != "All projects")
-            violations.Add($"walk: unticking the last project left the trigger reading \"{m.GetProperty("text").GetString()}\", not \"All projects\"");
+        var allWords = phone ? "All" : "All projects";
+        if (m.GetProperty("text").GetString() != allWords)
+            violations.Add($"walk: unticking the last project left the trigger reading \"{m.GetProperty("text").GetString()}\", not \"{allWords}\"");
         if (m.GetProperty("chips").GetInt32() != 0)
             violations.Add($"walk: {m.GetProperty("chips").GetInt32()} chip(s) remain after unticking the last project");
         if (m.GetProperty("reload").ValueKind != JsonValueKind.Number || m.GetProperty("reload").GetInt32() != 1)
@@ -1045,6 +1088,7 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             () => ({
               title: document.title,
               chips: [...document.querySelectorAll('{{Chip}}')].map(c => ({ text: c.textContent.trim(), hasMark: c.querySelector('.hatch-project-mark') !== null })),
+              more: [...document.querySelectorAll('.hatch-scope-control__more')].map(e => e.textContent.trim()),
               triggerScoped: document.querySelector('{{Trigger}}').classList.contains('hatch-scope-control--scoped'),
               reload: window.__noReload ?? null,
               history: history.length,
@@ -1052,17 +1096,24 @@ public class ScopeControlRendersTests(ITestOutputHelper output)
             """);
         output.WriteLine($"--- scoped {step}: {m}");
 
+        // The phone's trigger draws the first project in scope as a chip and the others as +N.
+        var drawn = phone ? keys.Take(1).ToArray() : keys;
+        var more = m.GetProperty("more").EnumerateArray().Select(e => e.GetString()).ToList();
+        var wantMore = phone && keys.Length > 1 ? new[] { $"+{keys.Length - 1}" } : [];
+        if (!more.SequenceEqual(wantMore))
+            violations.Add($"scoped {step}: the +N reads [{string.Join(", ", more)}], not [{string.Join(", ", wantMore)}]");
+
         var chips = m.GetProperty("chips").EnumerateArray().ToList();
-        if (chips.Count != keys.Length)
-            violations.Add($"scoped {step}: {chips.Count} chip(s), not {keys.Length}");
+        if (chips.Count != drawn.Length)
+            violations.Add($"scoped {step}: {chips.Count} chip(s), not {drawn.Length}");
         else
-            for (var i = 0; i < keys.Length; i++)
+            for (var i = 0; i < drawn.Length; i++)
             {
                 var text = chips[i].GetProperty("text").GetString() ?? "";
-                if (text != keys[i])
-                    violations.Add($"scoped {step}: chip {i} reads \"{text}\", not exactly {keys[i]}");
+                if (text != drawn[i])
+                    violations.Add($"scoped {step}: chip {i} reads \"{text}\", not exactly {drawn[i]}");
                 if (chips[i].GetProperty("hasMark").GetBoolean())
-                    violations.Add($"scoped {step}: chip {i} ({keys[i]}) draws a project mark inside a same-colour chip");
+                    violations.Add($"scoped {step}: chip {i} ({drawn[i]}) draws a project mark inside a same-colour chip");
             }
 
         if (!m.GetProperty("triggerScoped").GetBoolean())

@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Assignee, IssueCard, Project } from '../types';
 import { DEFAULT_FILTER, filedByFacets, isFiltering, toggleBlocked, toggleWaiting, typeCounts } from '../lib/filter';
@@ -36,9 +37,8 @@ export function BoardFilters({
   total,
   scoped = false,
   collapsed = false,
-  leading,
   trailing,
-  inFilters,
+  inSection,
 }: {
   filter: CardFilter;
   onChange: (next: CardFilter) => void;
@@ -57,25 +57,29 @@ export function BoardFilters({
   /** A scope is narrowing `projects` already, so the picker's empty choice
       reads "All in scope" rather than "All projects". */
   scoped?: boolean;
-  /** Folds everything past the search box behind a "Filters" disclosure - the
-      phone row (BoardPage, AC1): the search box and the toggle are what a
-      phone user reaches for first, and the rest is one press away rather
-      than a row that wraps four or five lines deep. */
+  /** Folds everything past the search box behind a "Filters" button - the
+      phone row (BoardPage): the line holds the search box and the button and
+      never wraps, and the rest is a section under it, one press away. */
   collapsed?: boolean;
-  /** Placed right after the search box, on whichever line it lands on - the
-      phone row (BoardPage, AC1): a compact New issue beside the search box
-      it was passed in next to. */
-  leading?: ReactNode;
-  /** Placed at the right end of the row, on whichever line it wraps to; the row does not learn what it is. */
+  /** Placed at the right end of the row, on whichever line it wraps to; the row does not learn what it is.
+      Not drawn when `collapsed`: the phone has `inSection` instead. */
   trailing?: ReactNode;
-  /** Drawn at the end of what the Filters disclosure holds, so a control can
-      live there instead of in the header row - the phone's health strip hide
-      button (BoardPage), which keeps that row to one line. Off the phone there
-      is no disclosure and it follows the other facets. */
-  inFilters?: ReactNode;
+  /** Drawn in the collapsed section after the filters, each child a group of
+      its own - Go to Work and its status, then the work queue and the view
+      switch (BoardPage). Not drawn off the phone, which has no section. */
+  inSection?: ReactNode;
 }) {
   const filtering = isFiltering(filter);
+  /* Closed on every open and never stored: a phone's header starts as one line. */
+  const [open, setOpen] = useState(false);
+  const sectionId = useId();
   const filers = filedByFacets(cards);
+
+  const count = filtering ? (
+    <span className="hatch-filter-count">
+      {showing} of {total}
+    </span>
+  ) : null;
 
   const rest = (
     <>
@@ -144,7 +148,7 @@ export function BoardFilters({
 
       {/* Assignee and Filed by are the rarely used filters, so on the desktop row
           they sit behind "…" (MoreFilters) to keep the row on one line. The
-          phone row has the room inside its Filters disclosure and keeps them
+          phone row has the room inside its Filters section and keeps them
           inline. */}
       {collapsed ? (
         <>
@@ -161,11 +165,7 @@ export function BoardFilters({
         <MoreFilters filter={filter} assignees={assignees} filedBy={filers} onChange={onChange} />
       )}
 
-      {filtering && (
-        <span className="hatch-filter-count">
-          {showing} of {total}
-        </span>
-      )}
+      {!collapsed && count}
       {filtering && (
         <button
           type="button"
@@ -179,35 +179,53 @@ export function BoardFilters({
           </svg>
         </button>
       )}
-
-      {inFilters}
     </>
+  );
+
+  /* type="search" on purpose; base.css says why. */
+  const search = (
+    <input
+      type="search"
+      className={`hatch-board-search${filter.query.trim() !== '' ? ' hatch-board-search--lit' : ''}`}
+      value={filter.query}
+      placeholder="Search…"
+      aria-label="Search the board"
+      onChange={(e) => onChange({ ...filter, query: e.target.value })}
+    />
   );
 
   return (
     <div className="hatch-board-filters">
-      {/* type="search" on purpose; base.css says why. */}
-      <input
-        type="search"
-        className={`hatch-board-search${filter.query.trim() !== '' ? ' hatch-board-search--lit' : ''}`}
-        value={filter.query}
-        placeholder="Search…"
-        aria-label="Search the board"
-        onChange={(e) => onChange({ ...filter, query: e.target.value })}
-      />
-
-      {leading}
-
       {collapsed ? (
-        <details className="hatch-board-filters-more">
-          <summary className="hatch-section-title">Filters</summary>
-          {rest}
-        </details>
+        <>
+          {/* The closed line says a filter is set by tinting the button and
+              drawing the count beside it; Reset stays inside the section. */}
+          <div className="hatch-board-filters-line">
+            {search}
+            {count}
+            <button
+              type="button"
+              className={`${facetClass(filtering)} hatch-board-filters-toggle`}
+              aria-expanded={open}
+              aria-controls={sectionId}
+              onClick={() => setOpen((v) => !v)}
+            >
+              Filters
+            </button>
+          </div>
+          {/* Kept mounted, only hidden: what it holds keeps its state. */}
+          <div id={sectionId} className="hatch-board-filters-more" hidden={!open}>
+            <div className="hatch-board-filters-group">{rest}</div>
+            {inSection}
+          </div>
+        </>
       ) : (
-        rest
+        <>
+          {search}
+          {rest}
+          {trailing && <div className="hatch-filter-trailing">{trailing}</div>}
+        </>
       )}
-
-      {trailing && <div className="hatch-filter-trailing">{trailing}</div>}
     </div>
   );
 }

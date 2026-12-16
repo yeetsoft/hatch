@@ -59,6 +59,7 @@ namespace Hatch.Contracts;
 /// <param name="LastIssueNumber">The highest issue number this project has handed out, or 0 for none. Never lowered when an issue is deleted - see <see cref="EfHatchProject.NextIssueNumber"/>.</param>
 /// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
 /// <param name="Kind">What the project is - see <see cref="ProjectKinds"/> and <see cref="EfHatchProject.Kind"/>. A board by default.</param>
+/// <param name="UpdateBeforeMerge">Whether the merge train brings a branch current with the trunk before merging it - see <see cref="EfHatchProject.UpdateBeforeMerge"/>. On by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -81,7 +82,8 @@ public record ProjectDto(
     bool AllowsUnsignedCommits = true, string? AllowsUnsignedCommitsBy = null, DateTimeOffset? AllowsUnsignedCommitsAt = null,
     int LastIssueNumber = 0,
     ProjectTrainActDto? TrainDriver = null,
-    string Kind = ProjectKinds.Board)
+    string Kind = ProjectKinds.Board,
+    bool UpdateBeforeMerge = true)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -359,11 +361,13 @@ public record MeChatConfirmRequest(string? Secret);
 /// <param name="AutoHealBugStatusId">Null leaves it alone; <c>""</c> clears it back to automatic; a column id sets it - see <see cref="EfHatchProject.AutoHealBugStatusId"/>.</param>
 /// <param name="AutoHealBugModel">A model a playbook accepts. Null leaves it alone; <c>""</c> puts the default back - see <see cref="EfHatchProject.AutoHealBugModel"/>.</param>
 /// <param name="AutoHealBugEffort">An effort a playbook accepts. Null leaves it alone; <c>""</c> puts the default back - see <see cref="EfHatchProject.AutoHealBugEffort"/>.</param>
+/// <param name="UpdateBeforeMerge">Whether the merge train brings a branch current with the trunk before merging it - see <see cref="EfHatchProject.UpdateBeforeMerge"/>. Null leaves it alone.</param>
 public record ProjectLandingWriteRequest(
     string? Landing, bool? ChecksRequired, bool? OnePullRequest = null,
     bool? AutoHealBugEnabled = null, string? AutoHealBugPriority = null,
     string? AutoHealBugPreApproval = null, string? AutoHealBugStatusId = null,
-    string? AutoHealBugModel = null, string? AutoHealBugEffort = null);
+    string? AutoHealBugModel = null, string? AutoHealBugEffort = null,
+    bool? UpdateBeforeMerge = null);
 
 /// <summary>A write to a project's reflection cadence - see <see cref="EfHatchProject.ReflectionCadenceDays"/>.</summary>
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>
@@ -794,6 +798,8 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// (<see cref="ColumnNormalDto"/>) and has no open child. Set only on the
 /// board read; false elsewhere.
 /// </param>
+/// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
+/// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -856,7 +862,10 @@ public record IssueCardDto(
     string? State = null,
     DateTimeOffset? InboxAt = null,
     bool Today = false,
-    GivenDto? Given = null)
+    GivenDto? Given = null,
+    bool Design = false,
+    DateTimeOffset? DesignedAt = null,
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1219,6 +1228,8 @@ public record IssueClaimDto(
 /// The todos tied to this ticket, one for each in a list the reader is a member of: empty for every other reader, for a todo's own read, with Peck off, and on
 /// every read that is not the single issue read. Last and defaulted, null read as empty, for the reason <paramref name="FiledKeys"/> is. See <see cref="LinkedTodoDto"/>.
 /// </param>
+/// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
+/// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1320,7 +1331,11 @@ public record IssueDto(
     GivenDto? Given = null,
     bool? NeedsTicket = null,
     bool? LeftOutOfReport = null,
-    IReadOnlyList<LinkedTodoDto> Todos = null!)
+    IReadOnlyList<LinkedTodoDto> Todos = null!,
+    bool Design = false,
+    DateTimeOffset? DesignedAt = null,
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    string? TrunkFixWhy = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1623,6 +1638,37 @@ public static class TrunkBugDefaults
 {
     public const string Model = "fable";
     public const string Effort = "max";
+}
+
+/// <summary>
+/// What the bug filed from a failing trunk build asks of whoever works it:
+/// find the cause, show the evidence, fix that cause - and say so out loud
+/// where all that is out of reach and only a stopgap is.
+/// </summary>
+/// <remarks>
+/// One string, so the filing route, the prompt that tells the fixing session
+/// and their tests read the same words. It holds nothing about any one
+/// installation: the ticket key to run <c>hatch stopgap</c> against is the
+/// bug's own, left for the reader.
+/// </remarks>
+public static class TrunkBugBrief
+{
+    /// <summary>The ask. The bug has no key until it is filed, so the stopgap command says <c>&lt;this key&gt;</c>.</summary>
+    public static readonly string Ask = string.Join("\n\n",
+    [
+        "## What this asks for",
+        "Find out why the build fails, not just how to make it pass. The work is done when it delivers all three:",
+        "- **The cause.** Name what actually broke, in a sentence a reviewer can check.\n" +
+        "- **The evidence.** Show it: a log line, a before-and-after timing, or a profile. A guess is not evidence.\n" +
+        "- **A fix for that cause.** The change removes the cause, and the build then passes for the reason named.",
+        "## Stopgaps",
+        "A stopgap is a fix that only raises a limit or timeout, adds a retry or rerun, or skips or quarantines a test. " +
+        "It hides the failure and leaves the cause where it was. A plan may use one only alongside a filed issue for the cause, " +
+        "at the same priority as this one.",
+        "A plan that uses a stopgap then runs " +
+        "`hatch stopgap <this key> \"why\" --cause <cause key>`, " +
+        "after which a person approves it.",
+    ]);
 }
 
 /// <summary>
@@ -2294,12 +2340,35 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// may name any of the three; there is no approver question. Born in the one
 /// save, with no <c>title_level_changed</c> event.
 /// </param>
+/// <param name="Design">
+/// Whether the issue is born marked for design - see <see cref="EfHatchIssue.Design"/>.
+/// Absent (or null) is not marked. A person's call: a key that names it, even
+/// as <c>false</c>, is refused before anything else is read. Unlike the two
+/// levels above, a mark born <c>true</c> writes one <c>design_changed</c> event
+/// in the same save as <c>created</c>.
+/// </param>
 /// <param name="Specification">
 /// The issue's Specification, born with it. Absent (or null) is none. A key's
 /// text is always its Specification, so a key may send this or
 /// <paramref name="Description"/> but not both: the one text it sends is stored
 /// as the Specification and the description is left empty. A person's two
 /// texts go into their own fields as sent.
+/// </param>
+/// <param name="StatusId">
+/// The column the issue is born in. Absent (or null) is the leftmost column,
+/// or a program's agent-files column, exactly as before. Named, it goes
+/// through the gates a move into that column meets: a deferred or terminal
+/// column is a 400, a protected one is a 403 (never a key, and a person only
+/// as an owner or approver), and a full WIP section is a 409 with the
+/// <c>WipRefusalDto</c> body.
+/// </param>
+/// <param name="HumanWork">
+/// Who works the issue - <c>human</c>, <c>agent</c> or <c>inherit</c>, the
+/// names <c>PUT .../human-work</c> takes (<see cref="HumanWorkValues"/>). Absent
+/// (or null) is <c>inherit</c>. A key may send <c>human</c> and nothing else, so a
+/// breakdown can file a story only a person can do; any other name from a key is
+/// refused before anything else is read. Born in the one
+/// save, with no <c>human_work_changed</c> event.
 /// </param>
 public record IssueCreateRequest(
     int ProjectId,
@@ -2315,7 +2384,10 @@ public record IssueCreateRequest(
     string? FiledFromKey = null,
     string? LocalModel = null,
     string? Specification = null,
-    string? TitleLevel = null);
+    string? TitleLevel = null,
+    string? HumanWork = null,
+    bool? Design = null,
+    int? StatusId = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -2691,8 +2763,9 @@ public record CommentCreateRequest(
 /// <param name="Answers">Oldest first. Empty is what "open" means; there is no second flag saying so.</param>
 /// <param name="Options">The answers it offers, or null if it was asked in prose.</param>
 /// <param name="Obviated">
-/// Whether the issue this question is on has reached a terminal column - left
-/// out of the list a person answers from, kept in the record.
+/// Whether the issue this question is on has reached a terminal or a deferred
+/// column - left out of the list a person answers from, kept in the record.
+/// Moving the issue back out of a deferred column clears it.
 /// </param>
 /// <param name="Level">
 /// How far work may go on the issue before this is answered - one of
@@ -3600,6 +3673,11 @@ public static class ClaudeTools
 /// A row a session runs on to shape a draft ambition: its title, its description and its capabilities. The ordinary
 /// match never returns it, and it is never also a check, a row that answers questions or a row that works out changes.
 /// </param>
+/// <param name="Designs">
+/// A row a session runs on to design a ticket before it is broken down: the flows, the pictures and the direction,
+/// written into its Specification. The ordinary match never returns it, and it is never also a check, a row that
+/// answers questions, a row that works out changes or a row that shapes an ambition.
+/// </param>
 /// <param name="Source">
 /// Which layer the row that matched came from: <c>"board"</c>, <c>"project"</c>
 /// (today's own-project-row case) or <c>"file"</c>, a row read off a repo-sourced
@@ -3632,7 +3710,8 @@ public record PlaybookDto(
     string? LocalModel = null,
     bool AnswersQuestions = false,
     bool WorksOutChanges = false,
-    bool ShapesAmbition = false);
+    bool ShapesAmbition = false,
+    bool Designs = false);
 
 /// <summary>
 /// The repo copy a dispatch was judged against - <see cref="Path"/> is always
@@ -3691,15 +3770,19 @@ public record LocalModelCreateRequest(
 /// <param name="IsCheck">Null means false (on create) or leaves it alone (on patch).</param>
 /// <param name="AnswersQuestions">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="WorksOutChanges">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="ShapesAmbition">
 /// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
-/// changes or shapes an ambition - never more than one.
+/// changes, shapes an ambition or designs - never more than one.
+/// </param>
+/// <param name="Designs">
+/// Null means false (on create) or leaves it alone (on patch). A row is a check, answers questions, works out
+/// changes, shapes an ambition or designs - never more than one.
 /// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
@@ -3730,7 +3813,8 @@ public record PlaybookCreateRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null);
+    bool? ShapesAmbition = null,
+    bool? Designs = null);
 
 /// <summary>Null leaves a field alone, as everywhere else in Hatch.</summary>
 /// <param name="Prompt">
@@ -3759,16 +3843,20 @@ public record PlaybookCreateRequest(
 /// </param>
 /// <param name="IsCheck">Null leaves it alone.</param>
 /// <param name="AnswersQuestions">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs - never more
 /// than one.
 /// </param>
 /// <param name="WorksOutChanges">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs - never more
 /// than one.
 /// </param>
 /// <param name="ShapesAmbition">
-/// Null leaves it alone. A row is a check, answers questions, works out changes or shapes an ambition - never more
-/// than one.
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
+/// never more than one.
+/// </param>
+/// <param name="Designs">
+/// Null leaves it alone. A row is a check, answers questions, works out changes, shapes an ambition or designs -
+/// never more than one.
 /// </param>
 /// <param name="MaxRunSeconds">
 /// The seconds a session under this row may run before it is cut off. Null
@@ -3798,7 +3886,8 @@ public record PlaybookPatchRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null);
+    bool? ShapesAmbition = null,
+    bool? Designs = null);
 
 /// <summary>
 /// One change in a proposal submission: the playbook, then every field
@@ -3821,7 +3910,8 @@ public record PlaybookProposalChangeRequest(
     string? LocalModel = null,
     bool? AnswersQuestions = null,
     bool? WorksOutChanges = null,
-    bool? ShapesAmbition = null)
+    bool? ShapesAmbition = null,
+    bool? Designs = null)
 {
     /// <summary>The fields alone, in <see cref="PlaybookPatchRequest"/>'s own shape.</summary>
     public PlaybookPatchRequest ToPatch() => new(
@@ -3840,15 +3930,16 @@ public record PlaybookProposalChangeRequest(
         LocalModel: LocalModel,
         AnswersQuestions: AnswersQuestions,
         WorksOutChanges: WorksOutChanges,
-        ShapesAmbition: ShapesAmbition);
+        ShapesAmbition: ShapesAmbition,
+        Designs: Designs);
 
-    /// <summary>Whether any of the sixteen patch fields is present - <c>""</c> and an empty list count.</summary>
+    /// <summary>Whether any of the seventeen patch fields is present - <c>""</c> and an empty list count.</summary>
     public bool NamesAField =>
         FromStatusId is not null || ToStatusId is not null || Types is not null || Prompt is not null ||
         Model is not null || Effort is not null || Budget is not null || BriefLimit is not null ||
         Shape is not null || DeniedTools is not null || ProjectId is not null || IsCheck is not null ||
         LocalModel is not null || AnswersQuestions is not null || WorksOutChanges is not null ||
-        ShapesAmbition is not null;
+        ShapesAmbition is not null || Designs is not null;
 }
 
 /// <summary>A session's proposal: why, the ticket it was working, and the changes.</summary>
@@ -3861,7 +3952,7 @@ public record PlaybookProposalRequest(
 /// <param name="ChangedFields">
 /// Which fields differ between <paramref name="Before"/> and <paramref name="After"/>, from a fixed vocabulary
 /// in this order: <c>fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit,
-/// deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, projectId</c>.
+/// deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs, projectId</c>.
 /// </param>
 /// <param name="OutOfDate">Whether the playbook has changed since the proposal was made.</param>
 public record PlaybookProposalChangeDto(
@@ -4245,6 +4336,12 @@ public record PreApprovalRequest(string Level);
 /// for the same reason <see cref="PreApprovalRequest"/> is.
 /// </summary>
 public record LocalModelRequest(string Level);
+
+/// <summary>
+/// Whether the issue is marked for design. A plain bool: there is nothing to
+/// parse, so no value of it is refused.
+/// </summary>
+public record DesignRequest(bool On);
 
 /// <summary>
 /// The level to set, by name - <c>"rewrite"</c>, <c>"tidy"</c> or
@@ -4928,9 +5025,9 @@ public record DreamRemandResultDto(
 /// </param>
 /// <param name="Shaping">
 /// What the person gave a draft ambition that a shaping dispatch is for: the dreams
-/// recorded on it and the files its description links. Null on every other
-/// dispatch, and on an older board's answer. Present with two empty lists where
-/// the dispatch is for shaping and nothing was given.
+/// recorded on it. Null on every other dispatch, and on an older board's answer.
+/// Present with an empty list where the dispatch is for shaping and no dream was
+/// recorded.
 /// </param>
 /// <param name="SinceBreakdown">
 /// The earlier text of the description, and of the Specification, where a person
@@ -4943,6 +5040,16 @@ public record DreamRemandResultDto(
 /// The issue's project's active known failures, newest confirmed first and at most
 /// 25: checks that fail on the trunk and are not the fault of a change. Null where
 /// the project has none, and on an older board's answer; never an empty list.
+/// </param>
+/// <param name="Files">
+/// The files the ticket's description and Specification link, each once, in the
+/// order the links first appear. Null where they link none, on a hop, and on an
+/// older board's answer; never an empty list.
+/// </param>
+/// <param name="TrunkOutages">
+/// Every failing trunk among the issue's project's repositories, whoever is fixing it;
+/// <c>IsThisIssue</c> marks the ones this issue fixes. Null where no trunk is failing,
+/// and on an older board's answer; never an empty list. Read on a hop too.
 /// </param>
 public record WorkDto(
     IssueDto Issue,
@@ -4985,7 +5092,9 @@ public record WorkDto(
     WorkChangeDto? Changing = null,
     WorkShapingDto? Shaping = null,
     WorkSinceBreakdownDto? SinceBreakdown = null,
-    IReadOnlyList<KnownFailureDto>? KnownFailures = null);
+    IReadOnlyList<KnownFailureDto>? KnownFailures = null,
+    IReadOnlyList<WorkFileDto>? Files = null,
+    IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -5023,14 +5132,11 @@ public record WorkChangeDto(
 
 /// <summary>
 /// What a shaping dispatch was given: the dreams recorded on the draft, newest
-/// first, and the files its description links, in the order the links first
-/// appear. Read when the answer is built; nothing is stored for it.
+/// first. Read when the answer is built; nothing is stored for it. The files the
+/// draft links are on <see cref="WorkDto.Files"/>, as on every other dispatch.
 /// </summary>
 /// <param name="Dreams">The dreams <c>GET /api/issues/{key}/dreams</c> lists.</param>
-/// <param name="Files">Every <c>/api/attachments/{id}</c> and <c>/api/images/{id}</c> link in the description, once each.</param>
-public record WorkShapingDto(
-    IReadOnlyList<WorkDreamDto> Dreams,
-    IReadOnlyList<WorkFileDto> Files);
+public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
 
 /// <summary>
 /// What a person changed since the issue was last broken down: each text as it
@@ -5054,7 +5160,10 @@ public record WorkSinceBreakdownDto(string? DescriptionWas, string? Specificatio
 /// <param name="Source">Where it came from, or null.</param>
 public record WorkDreamDto(long Id, string Body, string? Source);
 
-/// <summary>One file a draft's description links.</summary>
+/// <summary>
+/// One file a ticket's description or Specification links, through
+/// <c>/api/attachments/{id}</c> or <c>/api/images/{id}</c>.
+/// </summary>
 /// <param name="Id">The file's id, which <c>hatch attachment get</c> takes.</param>
 /// <param name="FileName">The name it was stored under. Null where <paramref name="Deleted"/>.</param>
 /// <param name="ContentType">Its content type. Null where <paramref name="Deleted"/>.</param>
@@ -5193,7 +5302,7 @@ public static class StalledKinds
 /// <summary>Which of the seven kinds folded a row - see QueueEntryDto.BlockedKind.</summary>
 public static class BlockedKinds
 {
-    /// <summary>The issue's own live claim.</summary>
+    /// <summary>The issue's own live claim, or the head of a merge train that a live runner drives (the board reads it as Building).</summary>
     public const string Working = "working";
 
     /// <summary>A full WIP section, or an epic at its own limit.</summary>
@@ -5208,7 +5317,7 @@ public static class BlockedKinds
     /// <summary>Waiting on a parent, a child, a sibling in flight, or a relative's claim.</summary>
     public const string Family = "family";
 
-    /// <summary>An unanswered question, a person's assignment, a hold, a pause, or a next column only a person moves work into.</summary>
+    /// <summary>An unanswered question, a person's assignment, a hold, a pause, a next column only a person moves work into, a review that is finished with no code and waits for a person to close it, or a clean review that waits for an owner or approver to approve it.</summary>
     public const string Person = "person";
 
     /// <summary>Every other fold.</summary>
@@ -6964,7 +7073,7 @@ public record TrunkBuildRequest(
 /// <param name="ShaSince">When the board first heard about <paramref name="Sha"/>. What ten minutes of asking again about <c>none</c> is counted from.</param>
 /// <param name="CheckedAt">When the board took it.</param>
 /// <param name="CheckedBy">The name of the credential it arrived under.</param>
-/// <param name="BugIssueKey">The bug filed while this trunk was failing, or null when none is attached yet - see HA-95.</param>
+/// <param name="BugIssueKey">The same key as <paramref name="FixIssueKey"/>, kept so a runner built before it was renamed still reads it.</param>
 /// <param name="ProjectKey">
 /// The project that binds this repository - the one that names it primary,
 /// lowest project id first, else the lowest-id project that binds it at all.
@@ -6974,6 +7083,11 @@ public record TrunkBuildRequest(
 /// How many times a runner has taken a re-run of <paramref name="Sha"/>'s
 /// failing checks. Reset whenever the sha changes or the verdict passes - see
 /// <see cref="EfHatchTrunkBuild.RerunCount"/>.
+/// </param>
+/// <param name="FixIssueKey">The issue fixing this trunk, or null when none is named - the bug filed from it, see HA-95.</param>
+/// <param name="OutageChecks">
+/// Every check name that has failed since the trunk began failing, sorted. Null
+/// while the trunk is not in an outage.
 /// </param>
 public record TrunkBuildDto(
     long Id,
@@ -6989,7 +7103,41 @@ public record TrunkBuildDto(
     string CheckedBy,
     string? BugIssueKey,
     string? ProjectKey = null,
-    int RerunCount = 0);
+    int RerunCount = 0,
+    string? FixIssueKey = null,
+    IReadOnlyList<string>? OutageChecks = null);
+
+/// <summary>One trunk an issue is fixing, as an issue's read carries it.</summary>
+/// <param name="Canonical">The repository, in its canonical form.</param>
+/// <param name="Trunk">The trunk's name.</param>
+/// <param name="Sha">The trunk's tip that the verdict is about.</param>
+/// <param name="Since">When the trunk began failing, or null where that was not kept.</param>
+/// <param name="Checks">Every check name that has failed since then - <see cref="TrunkBuildDto.OutageChecks"/>.</param>
+public record TrunkFixDto(
+    string Canonical,
+    string Trunk,
+    string Sha,
+    DateTimeOffset? Since,
+    IReadOnlyList<string> Checks);
+
+/// <summary>One failing trunk in the project's repositories, as a work item carries it.</summary>
+/// <param name="Remote">The repository's remote, as the board holds it.</param>
+/// <param name="Canonical">The repository, in its canonical form.</param>
+/// <param name="Trunk">The trunk's name.</param>
+/// <param name="Sha">The trunk's tip that the verdict is about.</param>
+/// <param name="Failing">The checks failing at that sha, each with its link where it has one.</param>
+/// <param name="Since">When the trunk began failing, or null where that was not kept.</param>
+/// <param name="FixIssueKey">The issue fixing it, or null when none is named.</param>
+/// <param name="IsThisIssue">Whether the issue the work item is for is the one fixing it.</param>
+public record WorkTrunkOutageDto(
+    string Remote,
+    string Canonical,
+    string Trunk,
+    string Sha,
+    IReadOnlyList<FailingCheckDto> Failing,
+    DateTimeOffset? Since,
+    string? FixIssueKey,
+    bool IsThisIssue);
 
 /// <summary>
 /// The optional body of <c>POST .../trunk-builds/{id}/bug</c>. All four

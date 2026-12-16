@@ -615,6 +615,7 @@ public class PlaybookFileTests
     [InlineData("answersQuestions")]
     [InlineData("worksOutChanges")]
     [InlineData("shapesAmbition")]
+    [InlineData("designs")]
     public void AKindFlag_IsRefused_TheFileNeverFlagsARow(string key)
     {
         var yaml = $"""

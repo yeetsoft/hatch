@@ -99,11 +99,14 @@ public class DispatchReadCostTests
         // keeping it, and the row picked here is one no peer can take - every peer
         // is asked, from the one load the asker's own scan already read, so asking
         // more of them costs nothing further. One statement more since HA-3274:
-        // the project's active known failures, which the work item carries.
-        [(Next, 100, 1)] = 69,
-        [(Next, 100, 4)] = 69,
-        [(Next, 1000, 1)] = 69,
-        [(Next, 1000, 4)] = 69,
+        // the project's active known failures, which the work item carries. One statement more
+        // since HA-3321: the trunks each returned issue is fixing, read once for the batch.
+        // One statement more since HA-3324: the issues a failing trunk names as its fix,
+        // read once for the request, whatever the board or the fleet. Every read below rises by that one.
+        [(Next, 100, 1)] = 71,
+        [(Next, 100, 4)] = 71,
+        [(Next, 1000, 1)] = 71,
+        [(Next, 1000, 4)] = 71,
 
         // queue: its own scan, then the projection of every row it returns -
         // issues, comments, claims, the merge-train notes, and (descriptions=true,
@@ -112,18 +115,19 @@ public class DispatchReadCostTests
         // more than before HA-2797: the load now carries every runner's own
         // config too, the same one RunnerConfigs read Runner.JoinAsync always
         // made, so a name any fold asks about - the queue's own deadlock
-        // marking included - answers from memory rather than a query.
-        [(Queue, 100, 1)] = 39,
-        [(Queue, 100, 4)] = 39,
-        [(Queue, 1000, 1)] = 39,
-        [(Queue, 1000, 4)] = 39,
+        // marking included - answers from memory rather than a query. One statement more
+        // since HA-3321: the trunks each row is fixing, read once for the batch.
+        [(Queue, 100, 1)] = 41,
+        [(Queue, 100, 4)] = 41,
+        [(Queue, 1000, 1)] = 41,
+        [(Queue, 1000, 4)] = 41,
 
-        // queue?takers=true: the queue (39), and every live runner's own fold
+        // queue?takers=true: the queue (40), and every live runner's own fold
         // from the one load - no further statement, whatever the fleet.
-        [(Takers, 100, 1)] = 41,
-        [(Takers, 100, 4)] = 41,
-        [(Takers, 1000, 1)] = 41,
-        [(Takers, 1000, 4)] = 41,
+        [(Takers, 100, 1)] = 43,
+        [(Takers, 100, 4)] = 43,
+        [(Takers, 1000, 1)] = 43,
+        [(Takers, 1000, 4)] = 43,
 
         // attention: one load for the whole request, and every fold that draws
         // on it - deadlocks, the project line, runner capacity, who is waiting
@@ -132,10 +136,12 @@ public class DispatchReadCostTests
         // Projects read that finds a train an unelected runner is driving. It
         // is one read whatever the board or the fleet; a project it lists adds
         // the elected-driver and ticket-key reads, which this board has none of.
-        [(Attention, 100, 1)] = 51,
-        [(Attention, 100, 4)] = 51,
-        [(Attention, 1000, 1)] = 166,
-        [(Attention, 1000, 4)] = 166,
+        // Eleven statements fewer on the large board since HA-3265: a question on a
+        // deferred ticket is no longer waiting, so the ambition walk skips its issue.
+        [(Attention, 100, 1)] = 52,
+        [(Attention, 100, 4)] = 52,
+        [(Attention, 1000, 1)] = 156,
+        [(Attention, 1000, 4)] = 156,
     };
 
     // ---- The shape ----
@@ -150,7 +156,7 @@ public class DispatchReadCostTests
     /// <para><c>/api/attention</c>: <c>Questions.ProjectAsync</c> asks which ambition each waiting
     /// question hangs under, and <c>IssueServesController.AmbitionAboveAsync</c> does it by
     /// walking up the parents of the question's issue, one statement a level. A board of 100 sends 12
-    /// of those statements and a board of 1,000 sends 127, because a question in twenty is open on
+    /// of those statements and a board of 1,000 sends 116, because a question in twenty is open on
     /// both. It is the only statement that differs between the two boards.</para>
     /// </summary>
     private static readonly string[] GrowsWithBoardSize = [Attention];

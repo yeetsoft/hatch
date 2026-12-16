@@ -42,6 +42,7 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       preApprovalBusy={false}
       localModelBusy={false}
       humanWorkBusy={false}
+      designBusy={false}
       titleLevelBusy={false}
       onMove={() => {}}
       blocked={() => null}
@@ -49,26 +50,29 @@ const render = (i: Issue, d: AssigneeDirectory) =>
       onPreApproval={() => {}}
       onLocalModel={() => {}}
       onHumanWork={() => {}}
+      onDesign={() => {}}
       onTitleLevel={() => {}}
     />,
   );
 
 describe('IssueStatusBar', () => {
-  it('reads Status, Priority, Pre-approval, Local model, Human work, Title level left to right, each a closed pill of the large size', () => {
+  it('reads Status, Priority, Pre-approval, Local model, Human work, Design, Title level left to right, each a closed pill of the large size', () => {
     const html = render(issue(), directory());
 
-    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Title level<'].map((label) =>
+    const at = ['>Status<', '>Priority<', '>Pre-approval<', '>Local model<', '>Human work<', '>Design<', '>Title level<'].map((label) =>
       html.indexOf(label),
     );
     expect(at.every((i) => i >= 0)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
 
-    expect(html.match(/aria-expanded="false"/g)).toHaveLength(6);
+    expect(html.match(/aria-expanded="false"/g)).toHaveLength(7);
     expect(html).toContain('hatch-status-pill-lg');
     expect(html).toContain('hatch-priority-pill-lg');
     expect(html).toContain('hatch-preapproval-pill-lg');
     expect(html).toContain('hatch-localmodel-pill-lg');
     expect(html).toContain('hatch-humanwork-pill-lg');
+    expect(html).toContain('hatch-design-pill-lg');
+    expect(html).toContain('No design');
     expect(html).toContain('hatch-titlelevel-pill-lg');
     expect(html).toContain('Title level: Tidy. Set HA-14&#x27;s title level');
   });

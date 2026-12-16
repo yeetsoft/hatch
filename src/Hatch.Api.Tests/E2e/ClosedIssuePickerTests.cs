@@ -40,6 +40,7 @@ public class ClosedIssuePickerTests(ITestOutputHelper output)
     private const string Prompt = ".hatch-omni-input";
     private const string Panel = ".hatch-modal__panel";
     private const string DialogTitle = ".hatch-modal__panel .hatch-field:has(> .hatch-field__control > .hatch-field__label:text-is(\"Title\")) input";
+    private const string FileAndOpen = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File and open\")";
     private const string FileIt = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File it\")";
     private const string DialogParentButton = ".hatch-modal__panel button[role=combobox][aria-label=Parent]";
     private const string DialogParentOptions = ".hatch-modal__panel [role=listbox][aria-label=Parent] [role=option]";
@@ -158,7 +159,7 @@ public class ClosedIssuePickerTests(ITestOutputHelper output)
                 "taking the closed epic as parent",
                 () => page.Locator(DialogParentOptions, new() { HasTextString = "CLO-2" }).First.ClickAsync());
             await deadline.BoundAsync("typing the title", () => page.Locator(DialogTitle).FillAsync("Filed from the console under the closed epic"));
-            await harness.ClickAsync(deadline, FileIt);
+            await harness.ClickAsync(deadline, FileAndOpen);
             await deadline.BoundAsync("waiting for the new issue's page", () => page.WaitForURLAsync("**/issues/CLO-*"));
             Assert.Equal("/issues/CLO-4", new Uri(page.Url).AbsolutePath);
 
@@ -168,7 +169,7 @@ public class ClosedIssuePickerTests(ITestOutputHelper output)
             // The same dialog, opened from the board.
             await harness.GoToAsync(deadline, "/?project=CLO");
             await harness.WaitForFirstColumnAsync(deadline);
-            await harness.ClickAsync(deadline, "button[aria-label=\"New issue\"]");
+            await harness.ClickAsync(deadline, ".hatch-topbar-new");
             await harness.WaitForVisibleAsync(deadline, Panel);
             await harness.ClickAsync(deadline, DialogParentButton);
             await deadline.BoundAsync("typing title words", () => page.Locator(PickerSearch).FillAsync(TitleWords));

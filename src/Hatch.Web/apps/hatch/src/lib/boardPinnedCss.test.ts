@@ -48,14 +48,29 @@ function declarationsWithin(css: string, mediaQuery: string, selector: string): 
 }
 
 describe('the pinned board page at phone width', () => {
-  it('gives the app shell a 100dvh height', () => {
-    expect(declarationsWithin(appCss, 'max-width: 40rem', '.hatch-app:has(.hatch-board-page--pinned)')['height']).toBe('100dvh');
+  it('gives the app shell a 100dvh height, clipped so the window cannot scroll past it', () => {
+    const props = declarationsWithin(appCss, 'max-width: 40rem', '.hatch-app:has(.hatch-board-page--pinned)');
+    expect(props['height']).toBe('100dvh');
+    expect(props['overflow']).toBe('hidden');
   });
 
-  it('gives the document chain a 100dvh height', () => {
+  it('gives the document chain a 100dvh height, clipped so the window cannot scroll past it', () => {
     for (const root of ['html', 'body', '#root']) {
-      expect(declarationsWithin(themeCss, 'max-width: 40rem', `${root}:has(.hatch-board-page--pinned)`)['height']).toBe('100dvh');
+      const props = declarationsWithin(themeCss, 'max-width: 40rem', `${root}:has(.hatch-board-page--pinned)`);
+      expect(props['height']).toBe('100dvh');
+      expect(props['overflow']).toBe('hidden');
     }
+  });
+
+  it('leaves the unpinned board page a document-scroll floor, not a magic number pinned would spill past', () => {
+    expect(declarationsWithin(appCss, 'max-width: 40rem', '.hatch-board-page:not(.hatch-board-page--pinned)')['min-height']).toBe(
+      'calc(100dvh - 48px)',
+    );
+  });
+
+  it('allows for no strip under the bar: the scope control is in the bar, so the one floor is the bar alone', () => {
+    expect(readFileSync(new URL('../App.css', import.meta.url), 'utf8')).not.toContain('hatch-scope-strip');
+    expect(appCss.match(/min-height:\s*calc\(100dvh[^;]*/g)).toEqual(['min-height: calc(100dvh - 48px)']);
   });
 });
 

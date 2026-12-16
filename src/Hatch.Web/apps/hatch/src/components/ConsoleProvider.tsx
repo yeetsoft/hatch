@@ -13,6 +13,7 @@ import {
   isGoToShortcut,
   isHelpShortcut,
   isMacCaretChord,
+  isNewIssueShortcut,
   isPrintShortcut,
   isTypingTarget,
 } from '../lib/shortcuts';
@@ -22,7 +23,7 @@ import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useMe } from '../lib/useMe';
 import { useScope } from '../lib/useScope';
 import type { CloseOffer } from '../lib/closeSubtree';
-import type { AssigneeDirectory, IssueCard } from '../types';
+import type { AssigneeDirectory, IssueCard, Status } from '../types';
 import { NewIssueDialog } from './NewIssueDialog';
 import { OmniBar } from './OmniBar';
 import type { MoveOutcome, SetChange } from './OmniBar';
@@ -61,6 +62,9 @@ function dialogOpen(): boolean {
  * offers to close under it is asked inline, by the console, rather than in the
  * dialog the page would have opened.
  *
+ * `c` opens the New issue dialog from every page, and the top bar's button does
+ * the same: the board's own dialog where the board is the host, else this one.
+ *
  * `?` opens the same console with `?` already in the prompt, which is its help
  * list. Backspace then empties the prompt, as it would had `?` been typed.
  *
@@ -87,6 +91,8 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const [host, setHostState] = useState<ConsoleHost | null>(null);
   /** The issues the New issue dialog offers as parents, read off the board. */
   const [candidates, setCandidates] = useState<IssueCard[]>([]);
+  // The columns from the same read, for the dialog's "Starts in" off the board.
+  const [filingStatuses, setFilingStatuses] = useState<Status[]>([]);
   const [moves, setMoves] = useState<HeldMoves | null>(null);
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -95,7 +101,14 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const [directory, setDirectory] = useState<AssigneeDirectory | null>(null);
   const directoryRead = useRef(false);
 
-  const control = useMemo<ConsoleControl>(() => ({ setHost: setHostState, setMoves }), []);
+  /* What the top bar's button and `c` call. It reads the latest `fileNew`
+     through a ref, so `control` never changes and the pages that hold it do not
+     render again when the host does. */
+  const filer = useRef<() => void>(() => {});
+  const control = useMemo<ConsoleControl>(
+    () => ({ setHost: setHostState, setMoves, newIssue: () => filer.current() }),
+    [],
+  );
   const paused = host?.paused ?? false;
   const hosted = host !== null;
 
@@ -125,6 +138,28 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [paused]);
 
+  // `c` opens the New issue dialog from every page, on the same terms as Undo
+  // on the board: not while somebody types, not with a modifier (the shortcut
+  // test), not mid-drag, and not under any dialog - the peek and the console
+  // included, which is why this is not `dialogOpen()`. It prevents the key's
+  // default so the letter does not land in the title box, which is autofocused
+  // on a desk with a mouse.
+  useEffect(() => {
+    if (paused) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isNewIssueShortcut(e) || e.defaultPrevented) return;
+      if (isTypingTarget(document.activeElement as HTMLElement | null)) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+
+      e.preventDefault();
+      filer.current();
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [paused]);
+
   // The page that offered its issues went away while the console was open - the
   // board was left by the browser's Back, say: close rather than list a board
   // that is no longer there.
@@ -143,8 +178,16 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
     let live = true;
     getBoard().then(
-      (board) => live && setCandidates(board.issues),
-      () => live && setCandidates([]),
+      (board) => {
+        if (!live) return;
+        setCandidates(board.issues);
+        setFilingStatuses(board.statuses);
+      },
+      () => {
+        if (!live) return;
+        setCandidates([]);
+        setFilingStatuses([]);
+      },
     );
     return () => {
       live = false;
@@ -252,6 +295,19 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     [isAdmin, pathname, view, canSet, filters],
   );
 
+  // New issue: the board's own dialog where the board is the host, else this one. The
+  // top bar's button and `c` reach it through `filer`, the console's `>new` directly.
+  const fileNew = () => {
+    if (host) return host.onNewIssue();
+    // A second filing must not show the first one's parents while this read lands.
+    setCandidates([]);
+    setFilingStatuses([]);
+    setFiling(true);
+  };
+  useEffect(() => {
+    filer.current = fileNew;
+  });
+
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
@@ -267,12 +323,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         ? host.openQueue()
         : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_QUEUE]: true } }),
     changeFilter: (next) => host?.filters.onChange(next),
-    newIssue: () => {
-      if (host) return host.onNewIssue();
-      // A second filing must not show the first one's parents while this read lands.
-      setCandidates([]);
-      setFiling(true);
-    },
+    newIssue: fileNew,
   };
 
   return (
@@ -304,10 +355,13 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         open={filing}
         projects={scope.projects}
         candidates={candidates}
+        statuses={hosted ? statuses : filingStatuses}
         defaultProjectKey={scope.keys[0] ?? ''}
         directory={directory}
         onClose={() => setFiling(false)}
-        onCreated={(created) => navigate(scopedPath(`/issues/${created.key}`, scope.keys))}
+        onCreated={(created, andOpen) => {
+          if (andOpen) navigate(scopedPath(`/issues/${created.key}`, scope.keys));
+        }}
       />
     </ConsoleContext.Provider>
   );

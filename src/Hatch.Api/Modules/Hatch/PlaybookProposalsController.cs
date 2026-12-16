@@ -263,6 +263,7 @@ public class PlaybookProposalsController(
             row.AnswersQuestions = next.AnswersQuestions;
             row.WorksOutChanges = next.WorksOutChanges;
             row.ShapesAmbition = next.ShapesAmbition;
+            row.Designs = next.Designs;
             row.ProjectId = next.ProjectId;
             row.UpdatedAt = now;
         }

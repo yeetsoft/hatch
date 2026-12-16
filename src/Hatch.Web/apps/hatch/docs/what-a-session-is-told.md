@@ -170,28 +170,38 @@ stands after the principles and the change to work out, and ahead of the
 repositories. It says what the person gave the draft, read when the dispatch is
 built and stored nowhere.
 
-- Each dream recorded on the draft, newest first, as `Dream <id>` with
-  `(source: ...)` where it has one, and its words in full, each line quoted
-  with `> `.
-- Each file the ticket links, in the order the links first appear and once
-  each: its name, its content type and its size in bytes, then the command that
-  fetches it, `hatch attachment get <id>`. A link to a file that is no longer
-  stored is listed by its id as deleted, with no command, and the session is told
-  to say so on the ticket and not describe it.
+Each dream recorded on the draft, newest first, as `Dream <id>` with
+`(source: ...)` where it has one, and its words in full, each line quoted
+with `> `. With no dreams it is one line: the person recorded none on this
+draft. The same field, `shaping.dreams`, is on the `GET /work/{key}` answer. The
+files the draft links are not here: they have their own section, below, as on
+every other dispatch.
+
+### The files the ticket links
+
+On any dispatch that spawns a session, when the ticket's description or its
+Specification links a file through `/api/attachments/{id}` or `/api/images/{id}`.
+A ticket linking nothing has no section, and a hop carries none. It stands after
+*What you were given* where there is one, and ahead of the repositories. A
+shaping prompt lists each file here once, and nowhere else.
+
+Each file is a line, in the order the links first appear and once each, with the
+description's links before any the Specification adds: its name, its content
+type and its size in bytes, then the command that fetches it,
+`hatch attachment get <id>`. A link to a file that is no longer stored is listed
+by its id as deleted, with no command, and the session is told to say so on the
+ticket and not describe it.
 
 It then says how to read a file, one paragraph for each kind that is listed. An
 image: fetch it and open it with the file-reading tool. A video: the session may
 not be able to open one, so it tries what the machine has for pulling still
 frames out of it. Where nothing can, it writes in the Specification that the video
 was not read, and asks the person what it shows with `hatch ask`. Any other
-file: open it if it is text, and say it was not read if it is not. Whenever any
-file is listed, the section ends by saying never to describe a file the session
-did not open.
+file: open it if it is text, and say it was not read if it is not. The section
+ends by saying never to describe a file the session did not open.
 
-With no dreams and no files it is one line: the person gave neither, so shape
-the draft from the person's words alone. The same field, `shaping`, is on the
-`GET /work/{key}` answer; an older `hatch` that does not know it still has the
-description, which carries the words and the links.
+The list is `files` on the `GET /work/{key}` answer, read when the dispatch is
+built and stored nowhere.
 
 ### Repositories
 
@@ -199,6 +209,21 @@ When the dispatch has any. A line for each repository the ticket's project
 binds: the checkout's path, its remote, and `(primary)` on the one the session
 starts in. A repository with no checkout on this machine says so instead of a
 path.
+
+### This ticket fixes the trunk
+
+On a dispatch for the ticket the board names as the fix for a failing trunk - one
+filed from the failure, or one elected or ticked to it. For each such trunk: the
+trunk and its repository, the sha it fails at, since when, and each failing check
+with its link. Then the same ask a filed trunk bug carries in its Specification:
+find the cause, show the evidence, and fix that cause rather than hide it. A
+failing trunk some other ticket fixes is not here.
+
+The section is built from `trunkOutages` on the `GET /work/{key}` answer, so it
+stays current as the trunk moves to a new sha. While the ticket is the named fix,
+the session also runs on the project's trunk-bug model and effort, unless the
+ticket has its own; once the trunk passes the section goes and the playbook's
+values come back.
 
 ### The conflict
 
@@ -595,6 +620,21 @@ The prompt is one half of it; the other is how the agent CLI is started. For
   one, since every request re-reads its starting context from cache and the
   unused tool definitions were most of it; `HATCH_CLAUDE_TOOLS` widens it. A
   `claude` CLI too old to know the flag is spawned without it, with one warning.
+- The connectors signed in on the runner's Claude account are off for it:
+  Hatch sets `ENABLE_CLAUDEAI_MCP_SERVERS=false` whenever it passes `--tools`,
+  because without `ToolSearch` every connector definition is loaded in full and
+  rewrites the prompt cache on turn 2. Export `ENABLE_CLAUDEAI_MCP_SERVERS=true`
+  on the runner to bring them back, or set `HATCH_CLAUDE_TOOLS=default`, which
+  sets nothing. An attended session is never changed, and neither are MCP
+  servers a repository configures itself.
+- An unattended `claude` session writes its prompt cache at the five-minute
+  rate: Hatch sets `CLAUDE_CODE_PROMPT_CACHE_TTL=5m`, whatever
+  `HATCH_CLAUDE_TOOLS` says, because a pause over five minutes between turns is
+  rare and the hour's write costs more. Hatch sets nothing when
+  `CLAUDE_CODE_PROMPT_CACHE_TTL`, `FORCE_PROMPT_CACHING_5M` or
+  `ENABLE_PROMPT_CACHING_1H` is already exported on the runner, so exporting
+  `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` brings the hour back. An attended session
+  is never changed.
 - `hatch` is first on its `PATH`, is the same binary that spawned it, and
   inherits `HATCH_BASE` and `HATCH_KEY` from it - already
   pointed at the same board, with the key it holds.

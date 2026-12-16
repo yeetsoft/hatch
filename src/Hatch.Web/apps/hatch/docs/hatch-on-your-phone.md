@@ -32,16 +32,43 @@ returns to exactly where you were.
 
 At phone width the board draws **stacked**: each column is a collapsible
 section, one under another, with the shipped and shelved columns starting
-collapsed, and a **New** button leads the filter bar. A toggle at the right of
-the bar reads **Full board** while the board is stacked, and **Stacked view**
+collapsed. A toggle inside **Filters**
+(below) reads **Full board** while the board is stacked, and **Stacked view**
 while it is the full board; it brings back the usual side-by-side columns. The
 choice is remembered per browser (in `localStorage`, under `hatch.board.view`),
 and stacked is the default. Off the phone the board is always the full one.
 
-On a phone the board opens on what is waiting on you and a **New issue**
-button, with the columns stacked one under another instead of side by side. A
-**Full board** toggle, remembered per browser, brings the columns back side by
-side.
+Under the top bar the board draws one line: the search box, which takes the
+spare width, and a **Filters** button at its right end. The line never wraps.
+Press **Filters** and a section opens under it, as wide as the page; press it
+again and it closes. The button says whether it is open, and while a filter is
+set it is tinted and the count (*N of M*) sits beside it. The section starts
+closed every time the board opens, and the choice is not remembered. It holds
+three groups, in this order:
+
+1. The filters, with **×** (Reset filters) while one is set.
+2. **Go to Work** or **Pause**, with the line saying what your runners are
+   doing, and the **Start one at login** link when you have no runner. Neither
+   is drawn while the section is closed.
+3. **Work queue**, **Flow view** (on the full board only), **Health strip**
+   and **Stacked view** or **Full board**. The three named buttons carry their
+   names in words, because a phone has no hover to show a tooltip.
+
+The work queue still opens with the section closed: `>queue` in
+[the console](the-board-and-its-columns#the-console), and arriving from
+another page's `>queue`, both open it.
+
+On a phone the top bar stays at the top of the screen as a page scrolls, so
+New issue, the projects in scope and what is waiting on you are always one
+press away. The projects in scope are in the bar right after the logo: **All**,
+or the first project's key and a **+N** for the rest. Press it for the list. The one exception is the board in the installed app, whose page
+does not scroll: its columns do, under the bar.
+
+On a phone the board opens on what is waiting on you, with the columns stacked
+one under another instead of side by side. A **Full board** toggle, remembered
+per browser, brings the columns back side by side. The plus in the top bar
+opens New issue, on every page; the dialog opens with no field focused on a
+touch screen, so the keyboard stays down until you tap a field.
 
 The health strip above the board is one row of five numbers on a phone: moved,
 in flight, oldest, waiting and runners, each with a short line under it and no

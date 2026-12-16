@@ -7,6 +7,7 @@ import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
 import { NavAttention } from './components/NavAttention';
 import { NavBuild } from './components/NavBuild';
+import { NewIssueButton } from './components/NewIssueButton';
 import { NavLocalPerson } from './components/NavLocalPerson';
 import { NavSetupPrompt } from './components/NavSetupPrompt';
 import { NavUtilization } from './components/NavUtilization';
@@ -50,8 +51,8 @@ import { PeckProvider, usePeck } from './lib/usePeck';
 import { ClockedInProvider } from './lib/useClockedIn';
 import { ClockedInRow } from './components/ClockedInMark';
 import { scopedPath, scopeTitle } from './lib/scope';
+import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
-import { hasMultipleProjects } from './lib/useProjects';
 import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
@@ -77,7 +78,9 @@ export function App() {
         <ClockedInProvider>
           <AttentionProvider>
             <ScopeProvider>
-              <AppShell />
+              <PageTitleProvider>
+                <AppShell />
+              </PageTitleProvider>
             </ScopeProvider>
           </AttentionProvider>
         </ClockedInProvider>
@@ -96,11 +99,14 @@ function AppShell() {
   // here would be a second fetch.
   const { keys, allProjects, setScope, applyProject } = useScope();
 
-  // The only document.title write in the app. `keys` keeps its identity until
-  // the scope changes, so this runs on a change of scope and not on a render.
+  const { title: pageTitle } = usePageTitle();
+
+  // The only document.title write in the app: the title a page has given
+  // (an issue's), else the scope's. `keys` keeps its identity until the scope
+  // changes, so this runs on a change of scope or page title, not on a render.
   useEffect(() => {
-    document.title = scopeTitle(keys);
-  }, [keys]);
+    document.title = pageTitle ?? scopeTitle(keys);
+  }, [keys, pageTitle]);
 
   return (
     /* Above <Routes> and inside the router: a confirmation chicklet is raised
@@ -123,10 +129,12 @@ function AppShell() {
             /* Below the phone breakpoint PrimaryNav is absent rather than
                hidden by CSS - its triggers must not sit in the tab order when
                the same pages are reached from the gear's panel instead. The
-               scope control goes with it: on a phone it is the strip under
-               the bar, below. */
+               scope control stays, compact, right after the logo: it is the
+               one control in the bar that gives way for room. */
             leading={
-              isPhone ? undefined : (
+              isPhone ? (
+                <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
+              ) : (
                 <>
                   <PrimaryNav tone="accent" />
                   <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
@@ -135,6 +143,9 @@ function AppShell() {
             }
             trailing={
               <>
+                {/* First, so it is where the eye lands on the right of every
+                    page: New issue, here and on `c`. */}
+                <NewIssueButton />
                 {/* What the bar says about this session rather than about the
                     board. Draws nothing until a runner of mine has reported a
                     reading - a fresh install, and anybody who has never run
@@ -203,14 +214,6 @@ function AppShell() {
               </>
             }
           />
-  
-          {/* Gated here as well as inside ScopeControl: the strip has padding, so
-              ungated it would draw an empty band on a one-project install. */}
-          {isPhone && hasMultipleProjects(allProjects) && (
-            <div className="hatch-scope-strip">
-              <ScopeControl projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
-            </div>
-          )}
   
           <main className="hatch-content">
             <Routes>

@@ -49,6 +49,10 @@ if (command == "version") return new VersionCommand(say, new CliRevision()).Run(
 // no key and no board, so it answers before anything is read, like version.
 if (command == "readme") return new ReadmeCommand(say).Run(rest);
 
+// A page rendered to a picture needs a browser and nothing from the board, so it
+// answers before settings are read, like readme.
+if (command == "render") return await new RenderCommand(say, Environment.GetEnvironmentVariable).RunAsync(rest, default);
+
 var environment = Environment.GetEnvironmentVariables()
     .Cast<System.Collections.DictionaryEntry>()
     .ToDictionary(e => (string)e.Key, e => e.Value as string);
@@ -725,7 +729,7 @@ internal partial class Program
     /// </summary>
     public static readonly string[] Commands =
     [
-        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
+        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed",
         "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
@@ -792,6 +796,8 @@ internal partial class Program
         "  hatch changelog --file       write .hatch/changelog.yml, and say whether it changed",
         "  hatch readme                 print the short readme for an agent new to Hatch",
         "  hatch readme --file          write it to .hatch/README.md, and say whether it changed",
+        "  hatch render page.html       render a page to a PNG with the Playwright Chromium, and print its path",
+        "  hatch render <url> --out shot.png --width 600 --height 300 --full-page",
         "  hatch activity               one actor's rundown, as markdown - the key's owner, the last 14 days",
         "  hatch activity --actor <name> --days 7 --before 2026-09-12T17:00:00Z --project AER --json",
         "  hatch runners                one line per runner that has spoken lately, most recently heard from first",
@@ -896,7 +902,9 @@ internal partial class Program
         "                     the reading commands go without against a Hatch with its wall off",
         "  HATCH_CLAUDE_BIN   the claude CLI, if it is not on PATH",
         "  HATCH_CLAUDE_TOOLS the tools an unattended claude session starts with (default: Bash,Read,",
-        "                     Edit,Write,Grep,Glob,Monitor,TaskStop; `default` is claude's full set)",
+        "                     Edit,Write,Grep,Glob,Monitor,TaskStop; `default` is claude's full set).",
+        "                     With a list, account connectors are off for the session",
+        "                     (ENABLE_CLAUDEAI_MCP_SERVERS=false); export it as true to restore them",
         "  HATCH_CODEX_BIN    the codex CLI, if it is not on PATH",
         "  HATCH_GROK_BIN     the grok CLI, if it is not on PATH",
         "  HATCH_AGENT        which agent spawns a session: claude, codex, grok or ollama (default: claude)",

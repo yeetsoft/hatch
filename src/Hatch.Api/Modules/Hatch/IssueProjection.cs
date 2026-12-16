@@ -66,7 +66,7 @@ public static class IssueProjection
         var projectIds = issues.Select(i => i.ProjectId).Distinct().ToList();
         var projects = await db.Projects.AsNoTracking()
             .Where(p => projectIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy), ct);
+            .ToDictionaryAsync(p => p.Id, p => (p.Key, p.ChecksRequired, p.OnePullRequestPolicy, p.UpdateBeforeMerge), ct);
 
         // What the merges column is, so the judgement below is only asked of a
         // row actually sitting there - the same column AttentionController
@@ -171,6 +171,7 @@ public static class IssueProjection
             .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchMergeCheck>)g.ToList());
 
         var contributions = await IssueContributions.ForIssuesAsync(db, ids, ct);
+        var trunkFixes = await TrunkOutages.FixesAsync(db, ids, ct);
 
         // What each repository holds for the batch, one query for all of it -
         // the same reasoning the verdicts above get. Ordered by canonical
@@ -268,7 +269,7 @@ public static class IssueProjection
                     issue.PullRequestClosedAt, issue.Project?.ChecksRequired ?? projects[issue.ProjectId].ChecksRequired,
                     issue.PullRequestMergeState, issue.PullRequestHeadSha, now, reviewName,
                     pullRequestHeadSince: issue.PullRequestHeadSince,
-                    recordedBranch: RecordedBranchOf(contributions.GetValueOrDefault(issue.Id), issue));
+                    recordedBranch: RecordedBranchOf(contributions.GetValueOrDefault(issue.Id), issue), updateBeforeMerge: issue.Project?.UpdateBeforeMerge ?? projects[issue.ProjectId].UpdateBeforeMerge);
                 mergeWork = new MergeWorkDto(j.Kind, j.Sentence);
             }
 
@@ -335,6 +336,7 @@ public static class IssueProjection
                 FiledFromKey: issue.FiledFromId is { } filedFromId && parentKeys.TryGetValue(filedFromId, out var filedFromKey) ? filedFromKey : null,
                 FiledKeys: filedKeys.TryGetValue(issue.Id, out var filed) ? filed : [],
                 Contribution: contributions.GetValueOrDefault(issue.Id),
+                TrunkFix: trunkFixes.GetValueOrDefault(issue.Id),
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(issue.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
@@ -374,7 +376,9 @@ public static class IssueProjection
                 InboxAt: issue.InboxAt,
                 Given: given[issue.Id],
                 NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null,
-                LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null);
+                LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null,
+                Design: issue.Design,
+                DesignedAt: issue.DesignedAt);
         });
     }
 

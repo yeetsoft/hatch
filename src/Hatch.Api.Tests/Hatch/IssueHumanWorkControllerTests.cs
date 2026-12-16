@@ -306,6 +306,133 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(HumanWorkValues.Human, board.Issues.Single(c => c.Key == issue.Key).HumanWork);
     }
 
+    // ---- Filing with it ----
+
+    private const string CombinedCreateRefusal = "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's";
+
+    private static IssueCreateRequest Filing(int projectId, string? humanWork, string? priority = null) =>
+        new(projectId, "task", "a thing", null, null, null, null, Priority: priority, HumanWork: humanWork);
+
+    private static async Task<int> NextNumberAsync(Harness h) =>
+        (await h.Db.Projects.AsNoTracking().FirstAsync(p => p.Id == h.ProjectId)).NextIssueNumber;
+
+    /// <summary>The key a test files as, when it wants the caller to be a program rather than a person.</summary>
+    private static EfApiKey AProgram() => new()
+    {
+        Name = "a-runner",
+        Hash = [1],
+        Prefix = "hatch_ak_x",
+        CreatedAt = Now,
+    };
+
+    /// <summary>Every event the database holds, by kind - a filing writes <c>created</c> and nothing else.</summary>
+    private static async Task<List<string>> AllEventKindsAsync(Harness h) =>
+        await h.Db.IssueEvents.AsNoTracking().Select(e => e.Kind).ToListAsync();
+
+    [Fact]
+    public async Task FilingWithNoHumanWork_BirthsItInherit_WithCreatedAlone()
+    {
+        var h = await NewAsync();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, null), default));
+
+        Assert.Equal(HumanWorkValues.Inherit, filed.HumanWorkOwn);
+        Assert.Null((await h.RowAsync(filed.Key)).HumanWork);
+        Assert.Equal([EfHatchIssueEvent.Created], await AllEventKindsAsync(h));
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Human, true)]
+    [InlineData(HumanWorkValues.Agent, false)]
+    [InlineData(HumanWorkValues.Inherit, null)]
+    public async Task FilingWithAValue_StoresItOwn_WithCreatedAlone(string name, bool? value)
+    {
+        var h = await NewAsync();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, name), default));
+
+        Assert.Equal(name, filed.HumanWorkOwn);
+        Assert.Equal(name, (await h.ReadAsync(filed.Key)).HumanWorkOwn);
+        Assert.Equal(value, (await h.RowAsync(filed.Key)).HumanWork);
+        Assert.Equal([EfHatchIssueEvent.Created], await AllEventKindsAsync(h));
+    }
+
+    [Fact]
+    public async Task FilingWithAnUnknownName_Is400WithTheRoutesSentence_AndUsesNoNumber()
+    {
+        var h = await NewAsync();
+        var before = await NextNumberAsync(h);
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, "sometimes"), default);
+
+        var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(IssueHumanWorkController.UnknownValue("sometimes"), bad.Value);
+        Assert.Empty(h.Db.Issues);
+        Assert.Equal(before, await NextNumberAsync(h));
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Agent)]
+    [InlineData(HumanWorkValues.Inherit)]
+    [InlineData("sometimes")]
+    [InlineData("Human")]
+    public async Task AKeyNamingHumanWorkAtFiling_Gets403WithTheRoutesSentence_AndNothingIsFiled(string name)
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+        var before = await NextNumberAsync(h);
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, name), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(IssueHumanWorkController.NotAPersonSentence, obj.Value);
+        Assert.Empty(h.Db.Issues);
+        Assert.Equal(before, await NextNumberAsync(h));
+    }
+
+    [Fact]
+    public async Task AKeyFilingHumanWork_Gets201_StoresItOwn_WithCreatedAlone()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, HumanWorkValues.Human), default));
+
+        Assert.Equal(HumanWorkValues.Human, filed.HumanWorkOwn);
+        Assert.True((await h.RowAsync(filed.Key)).HumanWork);
+        Assert.Equal([EfHatchIssueEvent.Created], await AllEventKindsAsync(h));
+    }
+
+    [Fact]
+    public async Task AKeyNamingHumanWorkWithAnotherLevel_Gets403WithTheCombinedSentence()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, HumanWorkValues.Human, priority: "expedited"), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(CombinedCreateRefusal, obj.Value);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task AKeyFilingWithNoHumanWork_IsNotRefused()
+    {
+        var h = await NewAsync();
+        h.Caller.Person = null;
+        h.Caller.Key = AProgram();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, null), default));
+
+        Assert.Equal(HumanWorkValues.Inherit, filed.HumanWorkOwn);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);

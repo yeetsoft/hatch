@@ -36,6 +36,11 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// <summary>The bar's controls, named by <see cref="BarMeasurement.Controls"/> and in bar order: <c>TopBar.tsx</c>, <c>UtilizationBattery.tsx</c>, <c>NavAttention.tsx</c>, and the gear <c>Menu</c> trigger.</summary>
     public const string BrandSelector = ".hatch-topbar__brand";
 
+    public const string NewIssueSelector = ".hatch-topbar-new";
+
+    /// <summary>The scope control's trigger, <c>ScopeControl.tsx</c>: drawn only with two or more projects.</summary>
+    public const string ScopeSelector = "button.hatch-menu__trigger[aria-label^=\"Projects in scope\"]";
+
     public const string BatterySelector = ".hatch-battery";
 
     public const string AttentionSelector = ".hatch-attention-control";
@@ -85,7 +90,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
     /// Runs in the page and reads the board's filter bar trailing group: every
     /// element child, named by its <c>aria-label</c> or text. The Go to Work
     /// button is drawn inside a wrapper, so it is read as the wrapper: a span
-    /// named for its visible label, <c>Go</c> on a phone.
+    /// named for its visible label.
     /// </summary>
     private const string MeasureBoardBarScript = """
         (trailingSelector) => {
@@ -565,6 +570,8 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         (string Name, string Selector)[] controls =
         [
             ("brand", BrandSelector),
+            ("scope", ScopeSelector),
+            ("new", NewIssueSelector),
             ("battery", BatterySelector),
             ("attention", AttentionSelector),
             ("gear", GearSelector),
@@ -585,11 +592,15 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
                 pair => pair[1].ValueKind == JsonValueKind.Null ? null : ReadBox(pair[1])));
     }
 
-    /// <summary>The board filter bar's trailing group as the page stands; the board must be drawn first.</summary>
-    public async Task<BoardBarMeasurement> MeasureBoardBarAsync(Deadline deadline)
+    /// <summary>
+    /// The board filter bar's trailing group as the page stands; the board must be drawn first. A phone has no
+    /// trailing group: <paramref name="groupSelector"/> names the Filters section's group to read instead,
+    /// which must be open.
+    /// </summary>
+    public async Task<BoardBarMeasurement> MeasureBoardBarAsync(Deadline deadline, string? groupSelector = null)
     {
         var read = await deadline.BoundAsync("measuring the board filter bar", () =>
-            page!.EvaluateAsync<JsonElement>(MeasureBoardBarScript, BoardTrailingSelector));
+            page!.EvaluateAsync<JsonElement>(MeasureBoardBarScript, groupSelector ?? BoardTrailingSelector));
 
         return new BoardBarMeasurement(
             read.GetProperty("innerWidth").GetInt32(),

@@ -10,7 +10,8 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-1047's acceptance, measured: the top bar in its widest state - a battery
 /// drawing a three-figure percentage beside all four attention pills with
-/// two-digit counts - fits an iPhone 14 Pro viewport on the board, the plan
+/// two-digit counts, and the scope control naming three projects, one of them
+/// paused (HA-3305) - fits an iPhone 14 Pro viewport on the board, the plan
 /// page and an issue page, and so does the bar at rest.
 ///
 /// <para>A scratch database draws the narrowest bar, so the widest state is
@@ -64,19 +65,22 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
             var baseUrl = await harness.StartHostAsync(deadline);
             var issueKey = await deadline.BoundAsync("filing an issue", () => FileAnIssueAsync(baseUrl));
 
+            // A reload drops a scope that is only in memory, so every page below names it in its own address.
+            const string scope = "?scope=ALP,BET,GAM";
+
             var violations = new List<string>();
 
             // The widest state: the two session reads are ours, everything else is real.
-            await harness.OpenAsync(deadline, baseUrl, "/", StubTheSessionReads);
+            await harness.OpenAsync(deadline, baseUrl, "/" + scope, StubTheSessionReads);
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             await MeasureAsync(harness, deadline, "board", "widest", widest: true, violations);
 
-            await harness.GoToAsync(deadline, "plan");
+            await harness.GoToAsync(deadline, "plan" + scope);
             await harness.WaitForVisibleAsync(deadline, ".hatch-page");
             await MeasureAsync(harness, deadline, "plan", "widest", widest: true, violations);
 
-            await harness.GoToAsync(deadline, $"issues/{issueKey}");
+            await harness.GoToAsync(deadline, $"issues/{issueKey}{scope}");
             await harness.WaitForVisibleAsync(deadline, ".hatch-issue-page");
             await MeasureAsync(harness, deadline, "issue", "widest", widest: true, violations);
 
@@ -113,6 +117,88 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// HA-3304 AC8: at 1150px, on a desktop window, the bar is one line with
+    /// nothing off its right edge - with three of four projects in scope, so the scope
+    /// control is at its fullest, a battery drawing three figures and every
+    /// attention pill.
+    /// </summary>
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task TheBar_IsOneLineAt1150Pixels()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("BarFits1150");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile: null);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            await deadline.BoundAsync("filing the projects", () => FileProjectsAsync(baseUrl, "ALP", "BET", "GAM", "DEL"));
+
+            await harness.OpenAsync(deadline, baseUrl, "/?scope=ALP,BET,GAM", StubTheSessionReads);
+            await harness.SetViewportAsync(deadline, 1150, 800);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-battery");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-attention-control.hatch-attention-asking");
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.NewIssueSelector);
+
+            output.WriteLine("1150px: " + await harness.ScreenshotAsync(deadline, "1150-bar"));
+            var bar = await harness.MeasureBarAsync(deadline);
+            output.WriteLine($"--- 1150px{Environment.NewLine}{bar}");
+            var found = new List<string>();
+            if (bar.InnerWidth != 1150) found.Add($"the window is {bar.InnerWidth}px, not 1150");
+            if (bar.ScrollWidth != bar.ClientWidth)
+                found.Add($"the document scrolls sideways (scrollWidth {bar.ScrollWidth} != clientWidth {bar.ClientWidth})");
+            if (!bar.PrimaryNavDrawn) found.Add("the primary nav is not drawn, so this is not the desktop bar");
+
+            foreach (var name in new[] { "brand", "new", "battery", "attention", "gear" })
+                if (bar.Controls[name] is null) found.Add($"{name} is absent");
+
+            if (found.Count == 0)
+            {
+                var brand = bar.Controls["brand"]!;
+                var gear = bar.Controls["gear"]!;
+                if (Math.Abs(brand.Y - gear.Y) > 1)
+                    found.Add($"the bar wraps: the brand ({brand}) and the gear ({gear}) do not share a top");
+                if (gear.Right > bar.InnerWidth + Tolerance)
+                    found.Add($"the gear ({gear}) ends outside the window ({bar.InnerWidth})");
+                foreach (var (name, box) in bar.Controls.Where(c => c.Value is not null).Select(c => (c.Key, c.Value!)))
+                    if (box.X < -Tolerance || box.Right > bar.InnerWidth + Tolerance)
+                        found.Add($"{name} ({box}) lies outside [0, {bar.InnerWidth}]");
+                var @new = bar.Controls["new"]!;
+                var battery = bar.Controls["battery"]!;
+                if (@new.X > battery.X) found.Add($"New issue ({@new}) is not before the battery ({battery})");
+            }
+
+            Assert.True(found.Count == 0, $"The bar does not fit 1150px:{Environment.NewLine}{string.Join(Environment.NewLine, found)}");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    private static async Task FileProjectsAsync(string baseUrl, params string[] keys)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+        foreach (var key in keys)
+            await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new(key, key));
+    }
+
+    /// <summary>
     /// Waits for the controls the state is about, measures, prints the
     /// measurement, and adds what is wrong with it. The widest state waits on
     /// the controls' <em>tone</em> classes, not on their pills' markup, so the
@@ -126,6 +212,7 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         {
             await harness.WaitForVisibleAsync(deadline, ".hatch-battery");
             await harness.WaitForVisibleAsync(deadline, ".hatch-attention-control.hatch-attention-asking");
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.ScopeSelector);
         }
         else
         {
@@ -148,6 +235,11 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
 
         if (widest && bar.Controls["battery"] is null)
             found.Add($"{where}: the battery is absent, so the bar never reached its widest state");
+
+        // There are four projects on this board, so the control is always drawn: a state that
+        // passes by drawing nothing has measured nothing.
+        if (bar.Controls["scope"] is null)
+            found.Add($"{where}: the scope control is absent, so the bar never held it");
 
         if (!bar.CoarsePointerMatches)
             found.Add($"{where}: (pointer: coarse) does not match under the device descriptor, so the 44px rule cannot be asserted in the browser");
@@ -183,12 +275,21 @@ public class BarFitsPhoneTests(ITestOutputHelper output)
         return found;
     }
 
-    /// <summary>A project and an issue under it, filed the way any caller files them with the wall off: the local person may file everything this test files.</summary>
+    /// <summary>
+    /// A project and an issue under it, filed the way any caller files them with the wall off: the local person may file everything this test files.
+    /// Three more projects ride beside it, so the scope control is drawn, and one of them is paused, so
+    /// its glyph rides inside the trigger.
+    /// </summary>
     private static async Task<string> FileAnIssueAsync(string baseUrl)
     {
         using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
         var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("E2E", "E2E"));
+        await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("ALP", "ALP"));
+        var paused = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("BET", "BET"));
+        await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("GAM", "GAM"));
+        using var put = await http.PutAsJsonAsync($"/api/projects/{paused.Id}/priority", new ProjectPriorityWriteRequest("paused"), Web);
+        Assert.True(put.IsSuccessStatusCode, $"PUT priority answered {(int)put.StatusCode}: {await put.Content.ReadAsStringAsync()}");
         var issue = await PostAsync<IssueCreateRequest, IssueDto>(
             http, "/api/issues", new(project.Id, "task", "A task", null, null, null, null));
         return issue.Key;

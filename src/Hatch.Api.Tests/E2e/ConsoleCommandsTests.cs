@@ -87,7 +87,8 @@ public class ConsoleCommandsTests(ITestOutputHelper output)
             // The flag is spent: a reload of the board does not open it again.
             await deadline.BoundAsync("reloading the board", () => page.ReloadAsync());
             await harness.WaitForVisibleAsync(deadline, E2eHarness.Column);
-            await harness.WaitForVisibleAsync(deadline, ".hatch-queue-control");
+            // The queue control is inside the Filters section on a phone, so the bar itself is what is waited for.
+            await harness.WaitForVisibleAsync(deadline, ".hatch-board-filters");
             Assert.Equal(0, await Count(harness, deadline, QueueDialog));
 
             // On the board, `>work` opens the same queue in place.

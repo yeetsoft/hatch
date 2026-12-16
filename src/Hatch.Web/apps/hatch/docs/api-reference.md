@@ -61,7 +61,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/members/{personId}` | **person** | Sets one member's role, adding them if new |
 | DELETE | `/projects/{id}/members/{personId}` | **person** | Removes a member |
 | POST | `/projects/{id}/claim` | **person** | Takes ownership of a project with none |
-| PUT | `/projects/{id}/landing` | **person** | Sets `landing`, `checksRequired`, `onePullRequest` default, and the six `autoHealBug*` fields |
+| PUT | `/projects/{id}/landing` | **person** | Sets `landing`, `checksRequired`, `updateBeforeMerge`, `onePullRequest` default, and the six `autoHealBug*` fields |
 | PUT | `/projects/{id}/playbooks-source` | **person** | Toggles `repoSourced` |
 | PUT | `/projects/{id}/reflection` | **person** | Sets `reflectionCadenceDays` |
 | POST | `/projects/{id}/reflect` | **person** | Files one reflection on the spot - the reflect-now control; its text is the issue's Specification, naming no writer, with an empty description |
@@ -117,10 +117,11 @@ file. A members PUT body is
 body is `ProjectLandingWriteRequest`: `Landing?`, `ChecksRequired?`,
 `OnePullRequest?`, `AutoHealBugEnabled?`, `AutoHealBugPriority?`,
 `AutoHealBugPreApproval?`, `AutoHealBugStatusId?`, `AutoHealBugModel?`,
-`AutoHealBugEffort?` - `AutoHealBugStatusId` clears with `""`, and the model and
+`AutoHealBugEffort?`, `UpdateBeforeMerge?` - `AutoHealBugStatusId` clears with `""`, and the model and
 effort put their defaults (`fable` and `max`) back with `""`; a model or effort
 the playbooks would refuse is a `400` in the playbook's own words. `ProjectDto`
-returns `autoHealBugModel` and `autoHealBugEffort`. The playbooks-source PUT body is
+returns `autoHealBugModel` and `autoHealBugEffort`, and `updateBeforeMerge`
+(true unless an owner turned it off). The playbooks-source PUT body is
 `ProjectRepoSourcedWriteRequest(RepoSourced)`. The reflection PUT body is
 `ProjectReflectionWriteRequest(CadenceDays)` - a positive number of days, or
 null to turn reflection off; it never writes `reflectionLastPeriodStart`,
@@ -993,9 +994,9 @@ an `IssueCardDto` carries it, not just this one.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them |
+| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
-| POST | `/issues` | Files one; lands leftmost/bottom unless a program's agent-files column exists. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is last on `IssueCreateRequest` and is limited as the edit's is. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
+| POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
 | POST | `/issues/bulk` | One edit applied to many issues by key; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
@@ -1111,12 +1112,12 @@ request URL. A column change that would overflow the WIP section 409s with a
 and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program
-that names `priority`, `preApproval`, `localModel` or `titleLevel`, even as `normal`, `none` or `tidy`, is 403'd
-before the project is looked up or a number is minted. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
+that names `priority`, `preApproval`, `localModel`, `titleLevel` or `design`, even as `normal`, `none`, `tidy` or `false`, is 403'd
+before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human`: a key may mark what it files as a person's, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
 `preapproved` must be an owner or approver of the project, and one who names
 `express` must be allowed to move work into the board's send-back column - the
 two questions `PUT /issues/{key}/pre-approval` asks - and a refusal files
-nothing; `localModel` needs no approver, and neither does `titleLevel`. An unknown level name 400s, naming the levels. A project move 409s if any issue in the moving set - the root,
+nothing; `localModel` needs no approver, and neither does `titleLevel` or `design`. An unknown level name 400s, naming the levels. A project move 409s if any issue in the moving set - the root,
 or the whole subtree unless `moveDescendants: false` - holds a live claim. It also 409s when
 it would leave a one-PR story's tasks in another project, and 400s a task moving away from
 such a story; a bulk batch reports that key as a failure and moves the rest.
@@ -1137,8 +1138,9 @@ not mint an issue number - try again".
 | pre-approval | PUT | `/issues/{key}/pre-approval` | **person** | `inherit` or one of three named levels, walked live to the nearest ancestor that sets one - a real `none` stops the walk the same as any other level. Records the caller as `PreApprovalSetBy` (cleared at `inherit`); a level crosses a project line only while that person could set it on the descendant - an owner or approver for `preapproved`, someone who may move work into the send-back column for `express`. A person may also set it on many issues with `POST /issues/bulk`, each issue asked this route's own gate |
 | express | PUT | `/issues/{key}/express` | **person** | Legacy two-level alias for pre-approval (`true` is `express`, `false` is `inherit`) |
 | local-model | PUT | `/issues/{key}/local-model` | **person** | One of three named levels |
+| design | PUT | `/issues/{key}/design` | **person** | A bool, `{ "on": true }` - marks the issue for design |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
-| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk` |
+| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
@@ -1265,6 +1267,16 @@ event naming both sides, and needs no approver - any person may set it, and a ke
 403'd. `IssueDto` and `IssueCardDto` carry `localModel`, `localModelOwn` and
 `localModelFrom`, read live from the nearest ancestor that is not `none`. An unknown
 name 400s, naming the levels. Nothing in dispatch reads the level yet.
+`design` takes a bool, `{ "on": true }` (`DesignRequest(On)`), and answers the issue read. A person's
+call, no approver needed, and a key is 403'd with `marking an issue for design is a person's call, not
+an agent's`. A change writes one `design_changed` event, `{ from, to }` with each side a boolean;
+setting the value the issue already holds writes nothing and leaves `UpdatedAt` alone. Turning it on
+sets `designedAt`, and turning it off clears it in the same write. `IssueDto` and `IssueCardDto`
+carry `design` and `designedAt`, the issue's own and never inherited - there is no effective or
+`designFrom` value. Unlike `local-model` and `title-level`, `design` also fires once at filing: a
+`POST /issues` naming `design: true` writes `design_changed` `{ from: false, to: true }` in the same
+save as `created`. Plan import and the bulk endpoint have no field for it. Nothing in dispatch reads
+it yet.
 `title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
 answers the issue read. Any person who may edit the issue may set it. A change writes
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
@@ -1321,7 +1333,10 @@ is a person's call, not an agent's". `IssueDto` and `IssueCardDto` carry
 ancestor - including the issue itself - whose own value is not `inherit`;
 `agent` with nothing set. Unlike `localModel`'s walk, an explicit `agent`
 stops it the same as an explicit `human` does, so a descendant can opt back
-out from under a human ancestor. An unknown value 400s, naming the three. A
+out from under a human ancestor. An unknown value 400s, naming the three. `POST /issues` takes
+the same three names as `humanWork`, born with the issue and with no event; there a key may send `human`
+and nothing else: any other name is 403'd with the same sentence when `humanWork` is the only level it
+names (the combined create sentence when it names another too), and an unknown name from a person 400s with the same words. A
 human issue - its own or the nearest ancestor's - is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with "human work - a
 person does this one, and no runner picks it up", or "human work from
@@ -1411,7 +1426,8 @@ one; `404` for no such key.
 
 Eight of the ten are a key's; the level and the promote are a person's. Both question routes take `?open=` (default `true`):
 open is unanswered and either not terminal or asked at `merge`, which stays
-open on a closed issue until it is answered; `open=false` is every question,
+open on a closed issue until it is answered; a deferred column leaves out every
+question, at every level, until the issue moves back out; `open=false` is every question,
 answered and obviated ones included.
 
 `GET /ballot` answers the waiting questions of `/questions` as a tree, in one
@@ -1459,7 +1475,7 @@ optional `Detail`, `Recommended` - at most eight options per question, at
 most one recommended, labels unique case-insensitively. `QuestionDto` is
 `Id`, `IssueKey`, `IssueTitle`, `Body`, `AskedBy`, `AskedAt`, an optional
 `Options`, `Answers` (oldest first - an empty list is what "open" means, no
-second flag), `Obviated`, `Level` (never null: `hold` unless a person set another), and
+second flag), `Obviated` (the issue stands in a terminal or deferred column), `Level` (never null: `hold` unless a person set another), and
 `LookBack` - true for an open `merge` question whose issue has reached a
 terminal column, derived when read - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,
@@ -2490,16 +2506,27 @@ capabilities the epic serves. The work-log row the runner posts carries the same
 `id` as `changeEventId`.
 The `WorkDto` also carries `shaping`, null on every dispatch that is not for
 shaping a draft ambition, and on an older board's answer. It holds `dreams`, the
-dreams `GET /issues/{key}/dreams` lists, each with `id`, `body` and `source`, and
-`files`, every `/api/attachments/{id}` and `/api/images/{id}` link in the
-description, once each, with `id`, `fileName`, `contentType`, `size` and `deleted`
-- true, with the rest null, for a file that is no longer stored. It is read when
-the answer is built and nothing is stored for it. With nothing given it is
-present with two empty lists.
+dreams `GET /issues/{key}/dreams` lists, each with `id`, `body` and `source`. It
+is read when the answer is built and nothing is stored for it. With no dream
+recorded it is present with an empty list.
+The `WorkDto` also carries `files`: every `/api/attachments/{id}` and
+`/api/images/{id}` link in the issue's description and Specification, once each,
+in the order the links first appear, with `id`, `fileName`, `contentType`, `size`
+and `deleted` - true, with the rest null, for a file that is no longer stored. It
+is null, not an empty list, where they link none, and on a hop, and on an older
+board's answer. `GET /work/queue` returns `QueueEntryDto`, which does not carry it.
 The `WorkDto` also carries `knownFailures`: the issue's project's active
 [known failures](#projects), newest confirmed first and at most 25, as
 `KnownFailureDto`. It is null, not an empty list, where the project has none, and
 it is read on a hop too. `GET /work/queue` does not carry it.
+The `WorkDto` also carries `trunkOutages`: every failing trunk among the issue's
+project's repositories, as `WorkTrunkOutageDto` - `remote`, `canonical`, `trunk`,
+`sha`, `failing` (each check's `name` and `url`), `since`, `fixIssueKey` and
+`isThisIssue`, true where this issue is the one named as the fix. It is null, not
+an empty list, where no trunk is failing, and it is read on a hop too. Where
+`isThisIssue` is true the playbook's `model` and `effort` are the issue's own
+overrides, else the project's trunk-bug settings. `GET /work/queue` does not carry
+it.
 The `WorkDto` also carries `sinceBreakdown`, which says what a person changed
 since the issue was last broken down. It holds `descriptionWas`, the description
 the Specification was written from, where the description the issue holds differs
@@ -2651,7 +2678,7 @@ not narrow the route, the action body does.
 | PUT | `/issues/{key}/brought-current` | Marks the issue as the one the train last brought current, and at which trunk sha; also records the project's [merge train act](#projects) |
 | GET | `/trunk-builds` | Every repository trunk's stored build verdict |
 | PUT | `/trunk-builds` | Replaces the verdict for one repository's trunk |
-| POST | `/trunk-builds/{id}/bug` | Files the bug the attention panel's *File a bug* button asks for, from a failing trunk |
+| POST | `/trunk-builds/{id}/bug` | Files the bug the attention panel's *File a bug* button asks for, from a failing trunk - or, for a key, names a pre-approved issue already in flight that can carry the fix, and files nothing |
 
 All seven are a key's. None of this group has a `GET` beside the issue
 routes - a verdict, a merge check and a build check all ride an `IssueDto`/
@@ -2684,7 +2711,11 @@ not one of the three is a 400. A key filing one gets none of the fields - they
 come off the project's own auto-heal settings, and only where a project has
 turned auto-filing on.
 
+**A key's call elects first.** Where a pre-approved issue in the same project can carry the fix - in review with a conflict or a failed build, or in a code column, with no open question, no person assigned and no hold - the route files no bug. It names that issue on the trunk build (`fixIssueKey`), comments on it once, writes a `trunk_fix_changed` event with `why` `elected`, and answers the issue with `trunkFixWhy` set to `elected`. Otherwise it files as above and answers the bug with `trunkFixWhy` `filed`. `trunkFixWhy` is last on `IssueDto`, is set by this route alone, and is null on every other read; a runner built before it ignores the field, and one reading a board older than it takes null as `filed`. A person's call never elects, and neither does a project that lands on the trunk. A key against a project with auto-filing off is refused first, as above.
+
 The bug's text, which names the repository, the sha and the failing checks, is the board's own: it is stored as the bug's Specification, names no writer, and leaves the description empty.
+
+**The issue fixing a trunk.** A trunk build names the issue fixing it - the bug this route files - and `GET /trunk-builds` reads it as `fixIssueKey`; `bugIssueKey` answers the same key, for a runner built before the rename. It also reads `outageChecks`: every check name failed since the trunk began failing, sorted, and null while it is not failing. A `passed` verdict lets the issue go and clears the checks; so does the issue moving to a deferred column, and so does a `failed` verdict for a sha first heard after the issue reached a terminal column. A `pending` verdict never does, so a merged fix stays named while the sha after it is still building. Each change writes a `trunk_fix_changed` event on the issue named and on the issue let go, as `Hatch` where a verdict let it go. The issue itself reads `trunkFix` (null where no trunk build names it, else `[{ canonical, trunk, sha, since, checks }]`) on `GET /issues/{key}` and on its card.
 
 **Refusals worth naming.** `verdicts` 400s a verdict that is not `pass`/
 `fail`, and refuses where the issue holds no live check-playbook claim.
@@ -2741,9 +2772,10 @@ beside the row's own `DefaultPrompt`, `Model`, `LocalModel` (the Ollama id a mov
 (millions of tokens), `BriefLimit` (characters), `QuietLimitSeconds` (seconds a
 claim may go without a word; null inherits the server's quiet lapse) and
 `MaxRunSeconds` (seconds a session may run before it is cut off; null means no
-limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a row a session runs on to answer one question; the match never returns it, and a row is never also a check, a row that works out changes or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
-`WorksOutChanges` (a row a session runs on to work out what a change to an ambition does to its epics in flight; the match never returns it, and a row is never also a check, a row that answers questions or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`),
-`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, Specification and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
+limit - stored, not yet read), `DeniedTools`, `IsCheck`, `AnswersQuestions` (a row a session runs on to answer one question; the match never returns it, and a row is never also a check, a row that works out changes or a row that shapes an ambition or a row that designs - a `POST` or `PATCH` that would make it more than one is a `400`),
+`WorksOutChanges` (a row a session runs on to work out what a change to an ambition does to its epics in flight; the match never returns it, and a row is never also a check, a row that answers questions or a row that shapes an ambition or a row that designs - a `POST` or `PATCH` that would make it more than one is a `400`),
+`ShapesAmbition` (a row a session runs on to shape a draft ambition - its title, Specification and capabilities; the match never returns it, and a row is never also a check, a row that answers questions or a row that works out changes or a row that designs - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
+`Designs` (a row a session runs on to design a ticket before it is broken down - flows, pictures and a direction written into its Specification; the match never returns it, and a row is never also a check, a row that answers questions, a row that works out changes or a row that shapes an ambition - a `POST` or `PATCH` that would make it more than one is a `400`; a file on a project's trunk cannot set it),
 `Source` - `"board"` or `"project"`, by whether `ProjectId` names one - and
 `UnreachableReason`.
 `UnreachableReason` is read-only and null wherever the dispatcher could pick
@@ -2880,7 +2912,7 @@ and the new task is filed from the newest entry with no open task of its own.
 | POST | `/playbook-proposals/reject-all` | **person, at the browser** | Marks every row named in `{ proposalIds }` rejected, naming an issue's events; `409` naming the reload where that set is not exactly what is pending |
 | POST | `/playbook-proposals/approve-all` | **person, at the browser** | Applies every row named in `{ proposalIds }` in one transaction; `409` naming the reload, the out-of-date change, or the live-board refusal, applying nothing |
 
-A session that found a playbook's prompt, model, effort or shape wrong can propose a fix without being handed the write a key is refused on `/playbooks` - the body is `{ reason, issueKey?, changes: [{ playbookId, ...PATCH's fields }] }`, each change naming a playbook and at least one field `PATCH /playbooks/{id}` takes - and the change sits for a person to decide on the Playbooks page, not anything live. Each `PlaybookProposalChangeDto` carries `before` and `after` as full `PlaybookDto`s, `changedFields` (the fixed vocabulary `fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit, deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, projectId` - `quietLimitSeconds` and `maxRunSeconds` are not in it), and `outOfDate`/`outOfDateReason` for whether the playbook has since been edited or deleted. `POST` 400s a blank reason, an empty `changes` list, a change naming no field, the same sentences `PATCH /playbooks/{id}` gives against the live board, and a change naming a project that reads its playbooks from its own repository rather than from rows here at all; a playbook already named by a pending proposal refuses a second, naming it - one pending change per row at a time. An `issueKey` naming no issue is `404`. A named issue gets a `playbook_proposed` event.
+A session that found a playbook's prompt, model, effort or shape wrong can propose a fix without being handed the write a key is refused on `/playbooks` - the body is `{ reason, issueKey?, changes: [{ playbookId, ...PATCH's fields }] }`, each change naming a playbook and at least one field `PATCH /playbooks/{id}` takes - and the change sits for a person to decide on the Playbooks page, not anything live. Each `PlaybookProposalChangeDto` carries `before` and `after` as full `PlaybookDto`s, `changedFields` (the fixed vocabulary `fromStatusId, toStatusId, types, shape, prompt, model, localModel, effort, budget, briefLimit, deniedTools, isCheck, answersQuestions, worksOutChanges, shapesAmbition, designs, projectId` - `quietLimitSeconds` and `maxRunSeconds` are not in it), and `outOfDate`/`outOfDateReason` for whether the playbook has since been edited or deleted. `POST` 400s a blank reason, an empty `changes` list, a change naming no field, the same sentences `PATCH /playbooks/{id}` gives against the live board, and a change naming a project that reads its playbooks from its own repository rather than from rows here at all; a playbook already named by a pending proposal refuses a second, naming it - one pending change per row at a time. An `issueKey` naming no issue is `404`. A named issue gets a `playbook_proposed` event.
 
 ### Runners and settings
 
@@ -3753,6 +3785,7 @@ PUT    /issues/{key}/expedite
 PUT    /issues/{key}/pre-approval
 PUT    /issues/{key}/express
 PUT    /issues/{key}/local-model
+PUT    /issues/{key}/design
 PUT    /issues/{key}/title-level
 PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold
@@ -3797,6 +3830,8 @@ reads `404` for a todo, and which the action then refuses with `403 key_not_acce
 would miss all three; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
+
+One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` only, so a breakdown can file a story a person must do. Any other name from a key is refused. No route changes its attribute.
 
 ## Refusals
 

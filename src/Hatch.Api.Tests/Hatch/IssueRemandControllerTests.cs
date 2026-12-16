@@ -300,6 +300,30 @@ public class IssueRemandControllerTests
         Assert.Single(told);
     }
 
+    [Fact]
+    public async Task AnIssueFixingATrunk_IsLetGo_AndTheHistoryNamesWhoShelvedIt()
+    {
+        var h = await NewAsync();
+        h.Db.TrunkBuilds.Add(new EfHatchTrunkBuild
+        {
+            Remote = "forge.example/owner/repo", Canonical = "forge.example/owner/repo", Trunk = "main", Sha = "abc",
+            ShaSince = Now, Verdict = BuildVerdicts.Failed, CheckedAt = Now, Runner = "box", CheckedBy = "runner",
+            FixIssueId = h.Root.Id,
+        });
+        await h.Db.SaveChangesAsync();
+
+        Created(await h.Controller.Remand(h.Root.Key, new DreamRemandRequest(h.Shelf.Id, [h.Story.Key]), default));
+
+        h.Db.ChangeTracker.Clear();
+        Assert.Null((await h.Db.TrunkBuilds.SingleAsync()).FixIssueId);
+        var written = Assert.Single(await h.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.TrunkFixChanged).ToListAsync());
+        Assert.Equal(h.Root.Id, written.IssueId);
+        Assert.Equal("a person", written.Actor);
+        var payload = IssueEventPayload.Parse(written.Payload)!.Value;
+        Assert.Equal("deferred", payload.GetProperty("why").GetString());
+        Assert.Equal(h.Root.Key, payload.GetProperty("from").GetString());
+    }
+
     // ---- What is refused ----
 
     [Fact]

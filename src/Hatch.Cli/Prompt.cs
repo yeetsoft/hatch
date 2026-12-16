@@ -76,7 +76,8 @@ public static class Prompt
 
         if (work.Answering is { } answering) lines.AddRange(QuestionToAnswer(answering, work.IssueUrl, key));
         if (work.Changing is { } changing) lines.AddRange(ChangeToWorkOut(changing, work.IssueUrl, key));
-        if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping, key));
+        if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping));
+        if (work.Files is { Count: > 0 } files) lines.AddRange(TheFilesTheTicketLinks(files, key));
 
         if (work.NextBriefLimit is { } limit)
         {
@@ -103,6 +104,7 @@ public static class Prompt
         // which says what state the tree is in and does not repeat this.
         if (isConflict) lines.AddRange(Conflict(Conflicts.Facts(work, conflict), trunk));
         if (isBuild) lines.AddRange(FailingBuilds(Builds.Facts(work, build)));
+        if (work.TrunkOutages?.Where(o => o.IsThisIssue).ToList() is { Count: > 0 } fixes) lines.AddRange(TrunkFix(fixes));
         if (work.LastCheckFindings is { Length: > 0 } findings) lines.AddRange(LastCheck(findings));
 
         var sharedStory = Branches.IsShared(work) ? work.BranchKey : null;
@@ -420,50 +422,79 @@ public static class Prompt
         yield return "";
     }
 
+    /// <summary>
+    /// The failing trunks this ticket is named as the fix for: where, at which sha, since
+    /// when, which checks, and what the fix is asked to deliver. Every free-text value is
+    /// folded to one line, so a check name cannot open a heading or a code fence.
+    /// </summary>
+    internal static IEnumerable<string> TrunkFix(IReadOnlyList<WorkTrunkOutageDto> outages)
+    {
+        yield return "## This ticket fixes the trunk";
+        yield return "";
+        yield return "The build on the trunk is failing, and this ticket is the one that fixes it.";
+        yield return "Fix that first, before anything else the ticket asks for.";
+        yield return "";
+
+        foreach (var outage in outages)
+        {
+            yield return $"- {Folded(outage.Trunk)} on {Folded(outage.Canonical)}, at {Folded(outage.Sha)}";
+            if (outage.Since is { } since)
+                yield return $"  failing since {since.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC";
+            foreach (var check in outage.Failing)
+                yield return check.Url is { Length: > 0 } url ? $"  - {Folded(check.Name)}: {Folded(url)}" : $"  - {Folded(check.Name)}";
+        }
+
+        yield return "";
+        foreach (var line in TrunkBugBrief.Ask.Split('\n')) yield return line;
+        yield return "";
+    }
+
     private static string Folded(string? text) => (text ?? "").ReplaceLineEndings(" ");
 
     /// <summary>
     /// What the person gave the draft a shaping session is shaping: each dream
-    /// in full, each file with the command that fetches it, and how to read
-    /// each kind. With nothing given it is one line. A rule for reading a kind
-    /// of file prints only where a stored file of that kind is listed.
+    /// in full. With none recorded it is one line. The files the draft links are
+    /// <see cref="TheFilesTheTicketLinks"/>, which every dispatch carries alike.
     /// </summary>
-    private static IEnumerable<string> WhatYouWereGiven(WorkShapingDto shaping, string key)
+    private static IEnumerable<string> WhatYouWereGiven(WorkShapingDto shaping)
     {
         yield return "## What you were given";
         yield return "";
 
-        if (shaping.Dreams.Count == 0 && shaping.Files.Count == 0)
+        if (shaping.Dreams.Count == 0)
         {
-            yield return "The person gave no dreams and no files. Shape the draft from the person's words alone.";
+            yield return "The person recorded no dreams on this draft.";
             yield return "";
             yield break;
         }
 
-        if (shaping.Dreams.Count > 0)
-        {
-            yield return "The dreams recorded on this draft, newest first, each as it was written:";
-            yield return "";
-
-            foreach (var dream in shaping.Dreams)
-            {
-                yield return dream.Source is { Length: > 0 } source
-                    ? $"Dream {dream.Id} (source: {Folded(source)})"
-                    : $"Dream {dream.Id}";
-
-                foreach (var line in dream.Body.ReplaceLineEndings("\n").Split('\n'))
-                    yield return line.Length == 0 ? ">" : $"> {line}";
-
-                yield return "";
-            }
-        }
-
-        if (shaping.Files.Count == 0) yield break;
-
-        yield return "The files the ticket links:";
+        yield return "The dreams recorded on this draft, newest first, each as it was written:";
         yield return "";
 
-        foreach (var file in shaping.Files)
+        foreach (var dream in shaping.Dreams)
+        {
+            yield return dream.Source is { Length: > 0 } source
+                ? $"Dream {dream.Id} (source: {Folded(source)})"
+                : $"Dream {dream.Id}";
+
+            foreach (var line in dream.Body.ReplaceLineEndings("\n").Split('\n'))
+                yield return line.Length == 0 ? ">" : $"> {line}";
+
+            yield return "";
+        }
+    }
+
+    /// <summary>
+    /// The files the ticket's description and Specification link: each with the
+    /// command that fetches it, and how to read each kind. A rule for reading a
+    /// kind of file prints only where a stored file of that kind is listed.
+    /// </summary>
+    private static IEnumerable<string> TheFilesTheTicketLinks(IReadOnlyList<WorkFileDto> files, string key)
+    {
+        yield return "## The files the ticket links";
+        yield return "";
+
+        foreach (var file in files)
         {
             yield return file.Deleted
                 ? $"- {file.Id}  deleted: the file is no longer stored. Say so on the ticket; do not describe it."
@@ -472,7 +503,7 @@ public static class Prompt
 
         yield return "";
 
-        var stored = shaping.Files.Where(f => !f.Deleted).ToList();
+        var stored = files.Where(f => !f.Deleted).ToList();
         static bool Is(WorkFileDto f, string prefix) =>
             f.ContentType?.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) == true;
 
