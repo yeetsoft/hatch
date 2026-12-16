@@ -97,6 +97,21 @@ public sealed class IssueClaims(IOptions<HatchOptions> options)
     };
 
     /// <summary>
+    /// How many claims of one ticket by one holder, unmoved, pause a runner
+    /// session - see <see cref="HatchOptions.RunnerPauseClaims"/>. Zero is kept
+    /// as "never pause", and only a negative value falls back.
+    /// </summary>
+    public int RunnerPauseClaims { get; } = options.Value.RunnerPauseClaims switch
+    {
+        0 => 0,
+        > 0 => options.Value.RunnerPauseClaims,
+        _ => new HatchOptions().RunnerPauseClaims,
+    };
+
+    /// <summary>How far back <see cref="RunnerPauseClaims"/> counts. A constant, not an option, as <see cref="RepeatClaimsCheck.Recent"/> is.</summary>
+    public static readonly TimeSpan RunnerPauseClaimsWindow = TimeSpan.FromHours(1);
+
+    /// <summary>
     /// How many runners recusing from one ticket make the board ask about human
     /// work - see <see cref="HatchOptions.HumanWorkAskAfterRecusals"/>. Zero is
     /// kept as "never ask", and only a negative value falls back.

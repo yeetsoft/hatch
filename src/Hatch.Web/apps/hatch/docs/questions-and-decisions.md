@@ -85,6 +85,17 @@ question.
 ask. It is `3` by default. `0` turns the question off. See
 [Deployment overview](deployment-overview).
 
+## When questions pile up
+
+A project may carry a decisions limit, set by an owner. A waiting question
+counts one decision owed, and so does a pull request waiting on an approver.
+While a project owes as many as its limit, no story or bug of it is started: it
+cannot enter the WIP section, and the loop does not dispatch it. The sentence
+names the questions and pull requests to deal with first, up to five. Answering
+a question, or approving a pull request, lowers the count; see [flow, WIP and
+the battery](flow-wip-and-the-battery#wip-limits) for the sentence and the
+override.
+
 ## What an open question blocks
 
 A question is open when no comment answers it. That is worked out on each read

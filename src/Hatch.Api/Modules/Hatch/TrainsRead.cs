@@ -310,13 +310,14 @@ internal static class TrainsRead
     /// What one runner's standing on one project's election comes to, in words: whether it drives and why, or why not.
     /// </summary>
     /// <param name="stalledDriver">The project's own <see cref="EfHatchProject.TrainStalledDriver"/>.</param>
-    /// <param name="driverCount">How many runners passed the walk's first six tests, driving or not.</param>
+    /// <param name="driverCount">How many runners passed the walk's first seven tests, driving or not.</param>
     /// <param name="goneAfterSeconds"><see cref="Runners.GoneAfterSeconds"/>, the bound the <c>not-heard</c> sentence names.</param>
     /// <param name="passedOverAt">When <paramref name="stalledDriver"/> was passed over on the watched head, for the one row that names it.</param>
     /// <param name="driverName">The name of the runner that drives the project today, if any.</param>
+    /// <param name="aside">Who set the runner aside and when, where a person has.</param>
     internal static string WordsOf(
         ElectedRunner runner, string projectKey, string? stalledDriver, int driverCount, int goneAfterSeconds,
-        DateTimeOffset? passedOverAt, string? driverName)
+        DateTimeOffset? passedOverAt, string? driverName, Runners.RunnerAside? aside = null)
     {
         if (runner.Drives)
         {
@@ -340,6 +341,9 @@ internal static class TrainsRead
                 $"Cannot drive. It holds no checkout of {projectKey}'s {(runner.Bound > 1 ? "repositories" : "repository")}.",
             DriverWalk.Sees => $"Cannot drive. Its key's owner cannot see {projectKey}.",
             DriverWalk.Owns => $"Cannot drive. Its key belongs to nobody who owns or approves {projectKey}.",
+            DriverWalk.SetAside when aside is not null =>
+                $"Set aside by {aside.By} at {When(aside.At)}. It cannot drive this project until somebody puts it back.",
+            DriverWalk.SetAside => "Set aside. It cannot drive this project until somebody puts it back.",
             DriverWalk.TrainStalled => $"{PassedOver(passedOverAt)} {driverName} drives instead.",
             _ => $"Can drive. {driverName} has run longer.",
         };
@@ -385,6 +389,9 @@ internal static class TrainsRead
     /// <summary>A time of day, as every sentence here says one: whole minutes, UTC.</summary>
     private static string TimeOf(DateTimeOffset at) => $"{at.UtcDateTime:HH:mm} UTC";
 
+    /// <summary>A date and time, for what outlives the day, such as a runner set aside: whole minutes, UTC.</summary>
+    private static string When(DateTimeOffset at) => $"{at.UtcDateTime:yyyy-MM-dd HH:mm} UTC";
+
     /// <summary>A window in the unit a person says it in: whole minutes where it is one, seconds otherwise.</summary>
     internal static string Minutes(int seconds) => seconds % 60 == 0
         ? seconds == 60 ? "1 minute" : $"{seconds / 60} minutes"
@@ -428,6 +435,7 @@ internal static class TrainsRead
         var election = await runners.ElectionAsync(db, keys, now, ct);
         var reach = await RunnerReach.OfAsync(auth.Value.Enabled, caller, actors, ct);
         var ownerByName = (await Runner.JoinAsync(db, keys, ct)).ToDictionary(r => r.Name, r => r.OwnerPersonId, StringComparer.Ordinal);
+        var asides = await runners.AsidesAsync(db, ct);
 
         var projects = walk.Trains.Select(t => t.Project).ToList();
         var canonicals = projects.SelectMany(p => p.Repositories.Select(r => r.Canonical)).Distinct(StringComparer.Ordinal).ToList();
@@ -553,7 +561,7 @@ internal static class TrainsRead
                 shown.Rows.Count + shown.Rides.Count, trunks,
                 new TrainDriverDto(driver?.Name, driver?.LastSeenAt, act, live.Count > 1 ? live[1].Name : null, head is null ? null : last, every),
                 rows, reviewRows, reviewRows.Count, BoardsOf(project),
-                ElectionOf(project, election, reach, ownerByName, runners, head, driver, stalls) with
+                ElectionOf(project, election, reach, ownerByName, runners, head, driver, stalls, asides.GetValueOrDefault(project.Id) ?? []) with
                 {
                     Restart = RestartOf(project, driver?.Name, act, head is null ? null : last, now, runners.GoneAfterSeconds, flips),
                     HearSeconds = runners.GoneAfterSeconds / 3,
@@ -590,10 +598,14 @@ internal static class TrainsRead
     private static TrainElectionDto ElectionOf(
         EfHatchProject project, IReadOnlyDictionary<int, IReadOnlyList<ElectedRunner>> election, (bool All, Guid? PersonId) reach,
         IReadOnlyDictionary<string, Guid?> ownerByName, Runners runners, Dispatch.TrainRow? head,
-        (string Name, DateTimeOffset LastSeenAt)? driver, IReadOnlyList<StallEvent> stalls)
+        (string Name, DateTimeOffset LastSeenAt)? driver, IReadOnlyList<StallEvent> stalls, IReadOnlyList<Runners.RunnerAside> asides)
     {
         var elected = election.GetValueOrDefault(project.Id, []);
         var eligibleCount = elected.Count(r => r.Tests.Take(DriverWalk.Tests.Count).All(s => s.Result == WalkResult.Passed));
+
+        // Those that pass every test now. A runner leaves nobody able to drive when it is the only one of these.
+        var able = elected.Where(r => r.Tests.All(s => s.Result == WalkResult.Passed)).Select(r => r.Name).ToList();
+        var asideOf = asides.ToDictionary(a => a.Name, StringComparer.Ordinal);
 
         var headStalls = project.TrainWatchedIssueId is { } watched
             ? stalls.Where(s => s.IssueId == watched).ToList()
@@ -607,12 +619,19 @@ internal static class TrainsRead
             .Where(r => reach.All || ownerByName.GetValueOrDefault(r.Name) == reach.PersonId)
             .Select(r => new TrainRunnerDto(
                 r.Name, r.RunningSince, r.LastHeardAt, [.. r.Tests.Select(t => CheckOf(t.Result))], r.Drives,
-                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name)))
+                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(r.Name)),
+                LeavesNone: able.Count == 1 && able[0] == r.Name))
             .ToList();
 
         var watch = WatchOf(project, head, driver is not null, runners.TrainStallSeconds, headStalls);
 
-        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null));
+        // A name is a key's name, so who may see the runner's row may see that it is set aside.
+        var listed = asides
+            .Where(a => reach.All || (ownerByName.TryGetValue(a.Name, out var owner) && owner == reach.PersonId))
+            .Select(a => new TrainAsideDto(a.Name, a.By, a.At))
+            .ToList();
+
+        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null), SetAside: listed);
     }
 
     /// <summary>

@@ -1825,11 +1825,14 @@ export interface WipSlice {
 
 /** The `409` body a move or a patch is refused with when the WIP section is
     full. Mirrors WipRefusalDto. `load` is the load *before* the move - what a
-    dialog quotes as "5 of 5" - not the load an accepted override would leave. */
+    dialog quotes as "5 of 5" - not the load an accepted override would leave.
+    `keys` is set only where a project's decisions limit held the move: the
+    issues whose questions or pull requests the sentence names. */
 export interface WipRefusal {
   error: string;
   load: number;
   limit: number;
+  keys?: string[];
 }
 
 export interface Board {
@@ -4912,6 +4915,53 @@ export interface TrainDriver {
   lastAct: ProjectTrainAct | null;
   nextInLine: string | null;
   lastWords: TrainWords | null;
+  /** The seconds the driver's loop waits between looks at the trains, or null where it never said. */
+  mergeIntervalSeconds?: number | null;
+}
+
+/** One test a runner must pass to drive a train. Mirrors TrainTestDto. */
+export interface TrainTest {
+  id: string;
+  name: string;
+}
+
+/** Where a runner stood on one test: `passed`, `failed` or `not-reached`. A word this build does not know is drawn as it came. */
+export type TrainCheck = string;
+
+/** One runner's standing on one project's train. Mirrors TrainRunnerDto. `checks` has one entry for each of `TrainsRead.tests`, in that order. */
+export interface TrainRunner {
+  name: string;
+  runningSince: string | null;
+  lastHeardAt: string | null;
+  checks: TrainCheck[];
+  drives: boolean;
+  result: string;
+}
+
+/** How the board watches a project's head, and when it passes the driver over. Mirrors TrainWatchDto. */
+export interface TrainWatch {
+  watching: boolean;
+  sentence: string;
+  headKey: string | null;
+  readySince: string | null;
+  lastPassedOver: string | null;
+  lastPassedOverAt: string | null;
+  nextPassOverAt: string | null;
+  passOvers: number;
+  boundSeconds: number;
+}
+
+/** Whether the caller may change who drives. Mirrors TrainPressDto. */
+export interface TrainPress {
+  may: boolean;
+  refusal: string | null;
+}
+
+/** Who may drive a project's train, how the board watches it, and who may change that. Mirrors TrainElectionDto. */
+export interface TrainElection {
+  runners: TrainRunner[];
+  watch: TrainWatch;
+  press: TrainPress;
 }
 
 /** One project's merge train. Mirrors TrainDto. `lamp` is one of `standing`, `waiting`, `moving`, `empty`. */
@@ -4927,6 +4977,7 @@ export interface Train {
   review: TrainRow[];
   reviewCount: number;
   boards: string[];
+  election: TrainElection;
 }
 
 /** The lengths of time the read was built with. Mirrors TrainBoundsDto. */
@@ -4940,4 +4991,6 @@ export interface TrainBounds {
 export interface TrainsRead {
   trains: Train[];
   bounds: TrainBounds;
+  /** The tests a runner is asked, in the order each runner's `checks` answers them. */
+  tests: TrainTest[];
 }

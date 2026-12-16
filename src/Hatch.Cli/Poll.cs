@@ -85,6 +85,12 @@ public sealed class Poll
     public static readonly TimeSpan HeldNoneInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// How often a trunk the board holds as <c>failed</c> is read again while its tip stays put, because
+    /// a check started again by hand can pass with no new commit and the board should hear of it.
+    /// </summary>
+    public static readonly TimeSpan FailedTrunkInterval = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// The most times one sha's failing checks are re-run before the row is left
     /// failing for a person - enough for a double transient blip (a flaky registry,
     /// a lost runner) to clear on its own, not enough to spend a broken build's CI
@@ -97,6 +103,7 @@ public sealed class Poll
     private readonly Dictionary<(string Path, string Key), (string Sha, DateTimeOffset At)> _noneAt = [];
     private readonly Dictionary<(string Path, string Key), string> _seenLanding = [];
     private readonly Dictionary<string, string> _seenTrunk = [];
+    private readonly Dictionary<string, (string Sha, DateTimeOffset At)> _failedAt = [];
     private readonly Dictionary<string, string> _seenPlaybookFile = [];
     private readonly Dictionary<string, string> _seenDependencyFile = [];
     private readonly Dictionary<string, string> _seenChangelogFile = [];
@@ -531,7 +538,12 @@ public sealed class Poll
     /// </summary>
     /// <remarks>
     /// Copies <see cref="ReadBuildsAsync"/>'s rules for when to ask again - see
-    /// <see cref="ConcludedTrunk"/> - and, like it, throws nothing out of the
+    /// <see cref="ConcludedTrunk"/> - except that a <c>failed</c> trunk is read
+    /// again every <see cref="FailedTrunkInterval"/> while its tip stays put, so a
+    /// check that passes when started again by hand clears it with no new commit.
+    /// Only a fresh failure is weighed for a re-run or a bug: a sha the board
+    /// already holds as <c>failed</c> fetches no log and files nothing. Like it,
+    /// it throws nothing out of the
     /// poll: a forge or a board that cannot answer is one line per checkout and
     /// the rest are left alone this interval.
     /// </remarks>
@@ -552,6 +564,8 @@ public sealed class Poll
             complain($"hatch: could not read the board's trunk builds - {e.Message}");
             return;
         }
+
+        var now = runtime.Clock.GetUtcNow();
 
         foreach (var checkout in checkouts)
         {
@@ -581,6 +595,11 @@ public sealed class Poll
 
                 if (_seenTrunk.TryGetValue(checkout.Path, out var seen) && seen == sha) continue;
 
+                // A failed trunk is read again once the interval has passed. A runner that
+                // was restarted holds nothing here, so it reads once and then waits.
+                if (_failedAt.TryGetValue(checkout.Path, out var failedRead) && failedRead.Sha == sha
+                    && now - failedRead.At < FailedTrunkInterval) continue;
+
                 var matched = stored.FirstOrDefault(t => t.Remote == checkout.Remote && t.Trunk == heads.Trunk);
 
                 if (VouchesTrunk(matched, sha))
@@ -596,8 +615,13 @@ public sealed class Poll
                     continue;
                 }
 
+                // A sha the board already holds as failed is not a fresh failure: its logs are
+                // not fetched, nothing is re-run and no bug is asked for. After Hatch's own
+                // re-run the row is stored pending, so that read is still fresh.
+                var alreadyFailed = matched is { Verdict: BuildVerdicts.Failed } && matched.Sha == sha;
+
                 var reran = false;
-                if (read.Verdict == BuildVerdicts.Failed && matched is not null
+                if (read.Verdict == BuildVerdicts.Failed && !alreadyFailed && matched is not null
                     && matched.ProjectKey is { } projectKey && runtime.Readout.Drives(projectKey)
                     && (matched.Sha == sha ? matched.RerunCount : 0) < RerunCap)
                 {
@@ -645,7 +669,13 @@ public sealed class Poll
                 var concluded = kept is not null
                     ? ConcludedTrunk(kept)
                     : read.Verdict is BuildVerdicts.Passed or BuildVerdicts.Failed;
-                if (concluded) _seenTrunk[checkout.Path] = sha;
+                if (!concluded) _failedAt.Remove(checkout.Path);
+                else if ((kept?.Verdict ?? read.Verdict) == BuildVerdicts.Failed) _failedAt[checkout.Path] = (sha, now);
+                else
+                {
+                    _seenTrunk[checkout.Path] = sha;
+                    _failedAt.Remove(checkout.Path);
+                }
 
                 if (reran)
                 {
@@ -656,7 +686,7 @@ public sealed class Poll
                     if (matched is null || matched.Sha != sha || matched.Verdict != read.Verdict)
                         runtime.Say.Line($"hatch: {TrunkWords(heads.Trunk, sha, read)}");
 
-                    if (read.Verdict == BuildVerdicts.Failed && kept is { BugIssueKey: null }
+                    if (read.Verdict == BuildVerdicts.Failed && !alreadyFailed && kept is { BugIssueKey: null }
                         && kept.ProjectKey is { } boundProjectKey && runtime.Readout.Drives(boundProjectKey))
                     {
                         try
@@ -1014,9 +1044,9 @@ public sealed class Poll
     /// <summary>The first 7 characters of a sha, for a terminal line - unchanged where it is shorter.</summary>
     private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 
-    /// <summary>The trunk equivalent of the build half's vouching.</summary>
+    /// <summary>The trunk equivalent of the build half's vouching: <c>passed</c>, and <c>none</c> past its window. A stored <c>failed</c> vouches for nothing, because it is read again every <see cref="FailedTrunkInterval"/>.</summary>
     private static bool VouchesTrunk(TrunkBuildDto? stored, string sha) =>
-        stored is not null && stored.Sha == sha && ConcludedTrunk(stored);
+        stored is not null && stored.Sha == sha && stored.Verdict != BuildVerdicts.Failed && ConcludedTrunk(stored);
 
     /// <summary>The trunk equivalent of <see cref="Concluded"/>.</summary>
     private static bool ConcludedTrunk(TrunkBuildDto check) => check.Verdict switch

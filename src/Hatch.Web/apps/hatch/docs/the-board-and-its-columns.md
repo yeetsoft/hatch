@@ -158,6 +158,7 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
 - The driver's box: who drives, when it was last heard from, its last act and who is
   next in line. On a *standing* line the box is red and carries the driver's last
   words on the head ticket. Where no runner can drive the project, the box says so.
+  The box ends in a **Driver** button, described below.
 - How many tickets are approved and how many are in review.
 - **Approved**, headed "3 tickets, in the order they merge": each approved ticket
   in the order the read gives, never sorted by the dialog. A priority that is not the
@@ -185,6 +186,34 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
   deciding, or greyed as not reached; the ticket's own recent events; and links to
   open the ticket, its pull request, and to close the dialog and bring the card up
   on the board.
+
+**Driver** opens a panel under the box, and pressing it again closes it; a screen
+reader is told whether it is open. A read landing while it is open leaves it open.
+A project folded into the foot row has no driver box, so no panel. The panel is headed
+"Who may drive OPS, and why Britta does", and shows:
+
+- A table with a row for each runner the read gives and a column for each test the
+  read names, in the read's order. The dialog keeps no list of tests: a test a
+  later release adds is drawn with no change to the dialog. Today they are *Heard
+  from*, *A loop*, *Agent up*, *Forge works*, *Has a checkout*, *May merge* and *Not
+  passed over*. A cell is a tick, a cross, or a dash for a test not reached (the
+  tests are asked left to right and stop at the first that fails), and reads
+  *passed*, *failed* or *not reached* to a screen reader.
+- Under each runner's name, *running since Monday* (or *today*, or a date from a
+  week ago), or *heard from 4 minutes ago* for a runner not heard from within the
+  read's `runnerGoneSeconds`. The driver's row is marked **Driver**, and the last
+  column is the read's own result in words.
+- One line under the table: of the runners with every tick, the one running longest
+  drives.
+- **The board's own watch**: one sentence saying since when the head has been ready,
+  when the driver was passed over, and when it will be passed over again, in UTC,
+  with a meter reading, for instance, *4 of 10 minutes* (the 10 is the read's
+  `boundSeconds`). Where the board watches no head the read's own sentence says so
+  and there is no meter. The meter is measured from when the read was made, so it
+  moves only when a read lands.
+- A project nobody can drive opens the same panel, every row saying why.
+
+On a phone, 720px and under, the table folds to each runner and its result.
 
 Projects with neither fold into one foot row, which names any no runner can drive.
 Where no project has either, one line says so and still names each project's driver

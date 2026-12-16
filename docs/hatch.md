@@ -641,7 +641,10 @@ approver (`WaitsOnApprover`, not a dead end). A pre-approved row adds nothing, a
 neither does a task riding its story's pull request or waiting on its driver to open
 one. The count is the house's, never the reader's. It is read where it is shown -
 `GET /api/board`'s `wip.projects` and `GET /api/projects`' `decisionsOwed` - and not
-in `Wip.LoadAsync`, which every scan calls.
+in `Wip.LoadAsync`, which every scan calls. The move gate and the dispatcher's
+fold read it beside the load, with `Wip.ReadDecisionsAsync`, and hold new work
+at the limit - see [a project's limit on decisions
+owed](#a-projects-limit-on-decisions-owed).
 
 `OnePullRequestPolicy` is written through its own route too, `PUT
 /projects/{id}/one-pr-policy` (`ProjectsController.PutOnePrPolicy`), guarded
@@ -3422,6 +3425,41 @@ because the refusal that raised it was. A story an epic refuses spends no
 section slot at all: within one bulk batch, the section's free slot a
 refused story would have taken is still there for the next one.
 
+#### A project's limit on decisions owed
+
+**A third limit, judged last.** A project with a [decisions
+limit](#project) that owes as many decisions as it allows (`owed >= limit`,
+as `DecisionsOwed` counts them) holds back its own stories and bugs: one moving
+from outside the section to inside it is refused with `409`, by
+`POST /issues/{key}/move`, `PATCH /issues/{key}`, `POST /issues/bulk` and a
+create into the section alike. A task, an epic, a move within the section or out
+of it, an issue the section already counts, and any project with no limit are
+never held. It is judged after the section's limit and the epic's own, and
+where either is full their sentence is the one sent, with no `keys`.
+
+**The refusal.** The body is `WipRefusalDto`: `error` is *`HA owes 6 of 6
+decisions - answer the questions on HA-12 and HA-30, or approve the pull
+requests on HA-40, first`*, `load` is what the project owes, `limit` its limit,
+and `keys` the issue keys the sentence names - at most five across both lists,
+each once, then *and N more* - written by `Wip.DecisionsSentence`, the one place
+the words are. A list with nothing in it is left out of the sentence. The
+count is read beside the load, by `Wip.ReadDecisionsAsync`, only for a story or
+a bug and only where neither of the other limits is full; the limits are lifted
+from the join the dispatcher's tree already makes, so the read adds no `Projects`
+statement. In a bulk batch a held story spends no section slot.
+
+**The override.** A person's `wipOverride: true` admits it and writes
+`wip_overridden` as `{ limit, owed, to, project }` - see [Issue
+event](#issue-event). A key sending it is `403`; bulk and create take no
+override, so they refuse. Where the section or the epic is full too, the
+override writes theirs and no third event.
+
+**The fold.** The dispatcher folds the same move with the same sentence and the
+tail *- nothing more is started until they are answered*, and `blockedKind`
+`person`: it waits on an answer, not on work leaving, so it has no holders and
+the loop leaves it alone. It is said after the section's and the epic's folds, so
+theirs wins, and `wip-holding` never reads it.
+
 ### Claim
 
 Seven nullable columns on the issue row — `ClaimToken`, `ClaimedBy`,
@@ -4907,7 +4945,9 @@ anyway* - payload `{ limit, load, to, epic? }`, `load` counting the card
 itself and `epic` present only when it was the epic's own limit that was
 stepped over, naming it; written beside `status_changed` only when the move
 would otherwise have been refused, and twice - the section's first, with no
-`epic`, then the epic's - where both limits were over at once),
+`epic`, then the epic's - where both limits were over at once; a project's
+[decisions limit](#a-projects-limit-on-decisions-owed) writes `{ limit, owed, to,
+project }`, `owed` the decisions it owes and `project` its key),
 `commented`, `messaged`, `message_delivered` (the payload
 names the comment and the runner), `asked`, `answered` (payload `{ questionId,
 via, lapsed }` - `via` only on an answer that came from outside the page and
@@ -9900,13 +9940,19 @@ live ones `EligibleNamesAsync` counts, so a key that never beat is listed too,
 failing the first test. `TrainsRead.ElectionOf` (`TrainsRead.cs`) narrows that
 list to the runners the caller may see - everyone with the wall off or signed
 in as a person, else only the runners whose owner, read off `Runner.JoinAsync`,
-is the caller's own key's owner - and turns each one's seven results into one
+is the caller's own key's owner - and turns each one's eight results into one
 sentence, `TrainsRead.WordsOf`: `Drives. It has run longest of the 3 that can
 drive.` for the one nothing outranks, naming the pass-over's own time instead
 where `TrainStalledDriver` names it and nobody else could drive, so the board
 handed the train back to it; and `Cannot drive. ...` for every cause a test can
 fail with, `Not heard from in 90 seconds.` carrying the board's own
-`Hatch:RunnerGoneAfterSeconds` in words rather than the literal number.
+`Hatch:RunnerGoneAfterSeconds` in words rather than the literal number. A
+runner a person has set aside reads `Set aside by {person} at {yyyy-MM-dd HH:mm}
+UTC. It cannot drive this project until somebody puts it back.`, with the date
+because a set-aside outlives the day; one that also fails an earlier test keeps
+that test's sentence. `election.setAside` lists each with who and when, and each
+runner's `leavesNone` says whether setting it aside would leave nobody able to
+drive.
 `election.watch` is `TrainWatch`'s own clock, answered rather than re-derived:
 `readySince` is `EfHatchProject.TrainReadySince`, set once with a new head and
 never reset by a pass-over the way `TrainWatchedSince` is, so it alone says how
@@ -9952,6 +9998,30 @@ is not in `heard` and `at` is twice `Hatch:RunnerGoneAfterSeconds` ago. `electio
 is a third of `Hatch:RunnerGoneAfterSeconds` - how long a loop is given to hear it - and
 is never typed.
 
+**Set aside** (`PUT` and `DELETE /api/trains/{projectKey}/aside/{runner}`,
+`TrainsController.SetAside` and `PutBack`) is a person's own way to take one
+runner off one project's train. The table `ProjectRunnerAsides` holds one row
+for each project and runner - `Runner`, `SetBy` (the person) and `SetAt` - and
+`DriverWalk`'s seventh test, `set-aside` ("Not set aside"), reads it: after
+`merge` and before `passed-over`, so a runner set aside is not eligible, and
+`Runners.EligibleNamesAsync`, the roster, the drivers and the attention panel's
+stalled-train row follow from the one walk without a line of their own. It
+differs from a pass-over in two ways. A person undoes it, where the board forgets
+a pass-over when the head changes; and it holds when nobody else can drive,
+where the board hands the train straight back - the project then has no driver
+and its lamp reads Standing while it has a ticket that is not held. The runner
+still drives its other projects and still takes work; the loop hears of it on
+its next beat, through `DrivesTold`. Only a person may press, by the rule of
+`DriverPress`: a signed-in owner of the project, an admin, or the local person
+with the wall off; a key is refused with a `403`, an unknown or out-of-scope
+project is a `404`, and a name no runner has (`Runner.JoinAsync`) is a `400`.
+Asking for what the board already holds writes nothing. A press writes one
+`runner_set_aside` or `runner_put_back` event, payload `{ runner }`, on the
+project's `TrainWatchedIssueId` with the person as its actor, in the one save
+that writes the row; with no head it writes no event, and the read still says
+who and when. `EfHatchProjectRunnerAside` is on `BoardVersion.Inputs`, so a
+press ends the shared `/api/trains` answer at once.
+
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of
 whether this one has passed anybody over.
@@ -9970,7 +10040,7 @@ is tested first (`:1842-1845`). The driver comes from
 `Runners.ProjectDriversAsync` (`Runners.cs:421-433`, read at
 `Dispatch.cs:270`), the same election the heartbeat uses, so the queue and
 `Drives` agree; a runner just passed over stops being named the moment it
-is passed over, through the driver walk's `passed-over` test. It is a pure read: a driver
+is passed over, through the driver walk's `passed-over` test, and one set aside stops being named through its `set-aside` test. It is a pure read: a driver
 past `Hatch:RunnerGoneAfterSeconds` turns the head's sentence into the
 no-driver one on the next scan, with no beat needed. The sentence reaches
 `hatch queue` and `GET /api/work/queue` as the row's ordinary blocked
@@ -12205,7 +12275,9 @@ API budget:
   minutes after the board first heard about the sha (`ShaSince`), because a
   push's checks take a few seconds to appear and a `none` straight after one is
   usually premature; past that a repository with no CI costs nothing more. A
-  moved tip is a new sha and is asked afresh.
+  moved tip is a new sha and is asked afresh. A trunk is the one exception for
+  `failed`: it is asked again every five minutes while its tip stays put (see
+  below), because a check started again by hand can pass with no new commit.
 - **A runner that cannot read builds says so once and reads nothing.** A `gh`
   that is not installed, is not signed in, or cannot reach the host is one line
   — `hatch: could not read builds in <checkout> - <why>`, naming the checkout
@@ -12245,9 +12317,14 @@ without its trunk read at all. A repository's trunk is nobody's issue, so once
 per checkout that has an origin, the poll reads the build on its tip the same
 way — reusing the `ls-remote` heads a checkout's review issues already took,
 where there were any, so a checkout with something in review costs no second
-one. It follows the same rules asking `gh` again: `passed` and `failed` are
-asked once, `pending` every interval, `none` until ten minutes after
-`ShaSince`, and a forge or a board that cannot answer is one line per checkout.
+one. It follows the same rules asking `gh` again: `passed` is asked once,
+`failed` again every five minutes while the tip stays put (`FailedTrunkInterval`,
+remembered in memory per checkout, so a restarted runner reads a stored `failed`
+once at start and then waits the interval), `pending` every interval, `none`
+until ten minutes after `ShaSince`, and a forge or a board that cannot answer is
+one line per checkout. A trunk that failed and then reads `passed` is put to the
+board as `passed` with no new commit, which is how a check started again by
+hand clears it.
 
 **The playbook file, read the same way.** For the same reason and on the same
 schedule — once per checkout that has an origin, whether or not anything of
@@ -12271,7 +12348,11 @@ and puts it to the board with the trunk's sha, the bytes it found — or none,
 where the trunk has none — this runner's name, and the forge link `gh browse
 --no-browser` gives for the path on that trunk, where it has one.
 
-**A fresh `failed` read branches before it is ever put to the board.** Where
+**A fresh `failed` read branches before it is ever put to the board.** A read of
+a sha the board already holds as `failed` is not fresh: it fetches no log,
+re-runs nothing and files nothing, so the five-minute read costs no CI minutes
+and `RerunCap` still means what it says. After Hatch's own re-run the row is
+stored `pending`, so the read that follows is fresh. Where
 the stored row's `ProjectKey` is one `runtime.Readout.Drives` says this runner
 drives, and that sha's `RerunCount` is under the cap — three, enough for a
 double transient blip (a flaky registry, a lost runner) to clear on its own,
@@ -13846,7 +13927,11 @@ zeroes it, and one with no row since the claim leaves it. The `spentNothing`
 marker on the release event, and what `LetGo` counts, stay `dropped`-only. While the pause is ahead of now a
 heartbeat cannot clear, shorten or reword it (`TouchSession`), and a session row
 seeded at the same checkout inherits it. Nothing sweeps it; it ends when
-`agentDownUntil` passes. It is out of the peer set and the election like any
+`agentDownUntil` passes. The same pause, through the same method, is written by
+`TakeClaim` when one key at one checkout has claimed one ticket
+`Hatch:RunnerPauseClaims` times (default 20, `0` is off) in the last hour with the
+ticket not moving, counted by `RepeatClaimsCheck.Streak.Read`: that claim is refused
+and writes no event, so the count restarts at the newest board pause. It is out of the peer set and the election like any
 other agent-down session. The Runners page and `hatch runners` word it as the
 board's pause, on the session's line and the runner's row, in the viewer's zone
 and ranked as any agent-down row; an older `hatch` prints *agent not starting*

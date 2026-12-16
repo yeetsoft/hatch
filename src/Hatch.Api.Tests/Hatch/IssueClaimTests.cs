@@ -4081,6 +4081,199 @@ public class IssueClaimTests
         Assert.NotNull(Value(await h.Claims.TakeClaim(issue, new ClaimRequest(PauseWhere), default)));
     }
 
+    // ---- One ticket claimed again and again pauses the session (HA-3440) ----
+
+    private const string SecondCheckout = "host-two:/work/other";
+
+    /// <summary>A session whose only way to be paused is the repeated claim: the spent-nothing pause is off.</summary>
+    private static async Task<(Harness H, int SessionId)> RepeatingAsync(int pauseClaims = 20)
+    {
+        var h = await NewAsync();
+        h.Rule = TestClaims.With(runnerPauseAfter: 0, runnerPauseClaims: pauseClaims);
+        h.Caller.Person = null;
+        h.Caller.Key = KeyOf("runner-one");
+        return (h, await h.AddSessionAsync(h.Caller.Key.Id, PauseWhere, Now));
+    }
+
+    /// <summary>Claims and releases one ticket this many times, with no work-log row, a second apart.</summary>
+    private static async Task ReclaimAsync(Harness h, string issue, int times, string where = PauseWhere)
+    {
+        for (var i = 0; i < times; i++) await DropAsync(h, issue, where, tokens: null);
+    }
+
+    private static async Task InsertEventAsync(Harness h, string issue, string kind, string? payload = null)
+    {
+        var row = await h.RowAsync(issue);
+        var db = h.Connect();
+        db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = row.Id, Actor = "ann", Kind = kind, Payload = payload, At = h.Time.GetUtcNow(),
+        });
+        await db.SaveChangesAsync();
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+    }
+
+    [SkippableFact]
+    public async Task TheTwentiethClaimOfOneTicketInAnHour_IsRefusedAndPausesTheSession()
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        await ReclaimAsync(h, issue, 19);
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+
+        var events = (await h.EventsAllAsync(issue)).Count;
+        var at = h.Time.GetUtcNow();
+        var refusal = Conflict(await h.Claims.TakeClaim(issue, new ClaimRequest(PauseWhere), default));
+
+        var line = $"20 claims on {issue} in the last hour, and it has not moved";
+        Assert.Contains("the board paused this runner", refusal);
+        Assert.Contains(line, refusal);
+
+        var session = await h.SessionAsync(id);
+        Assert.Equal(RunnerAgentDownKinds.BoardPaused, session.AgentDownKind);
+        Assert.Equal(line, session.AgentDownLine);
+        Assert.Equal(at.AddMinutes(60), session.AgentDownUntil);
+
+        var failure = Assert.Single(await h.Connect().RunnerFailures.AsNoTracking().ToListAsync());
+        Assert.Equal(RunnerFailureKinds.BoardPaused, failure.Kind);
+        Assert.Equal(line, failure.Why);
+
+        Assert.Null((await h.RowAsync(issue)).ClaimToken);
+        Assert.Equal(events, (await h.EventsAllAsync(issue)).Count);
+    }
+
+    [Theory]
+    [InlineData(EfHatchIssueEvent.StatusChanged, """{"from":"To Do","to":"In Progress"}""")]
+    [InlineData(EfHatchIssueEvent.PullRequestStateChanged, """{"from":{"headSha":"a"},"to":{"headSha":"b"}}""")]
+    [InlineData(EfHatchIssueEvent.BuildCheckChanged, """{"to":{"sha":"b"}}""")]
+    public async Task MovementBetweenClaims_StartsTheCountAgain(string kind, string payload)
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        await ReclaimAsync(h, issue, 10);
+        await InsertEventAsync(h, issue, kind, payload);
+        await ReclaimAsync(h, issue, 19);
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+
+        Conflict(await h.Claims.TakeClaim(issue, new ClaimRequest(PauseWhere), default));
+        Assert.Equal(RunnerAgentDownKinds.BoardPaused, (await h.SessionAsync(id)).AgentDownKind);
+    }
+
+    [SkippableFact]
+    public async Task ClaimsMoreThanAnHourOld_DoNotCount()
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        await ReclaimAsync(h, issue, 19);
+        h.Time.Advance(TimeSpan.FromMinutes(61));
+        await ReclaimAsync(h, issue, 1);
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+    }
+
+    [SkippableFact]
+    public async Task TheCount_SlidesWithTheHour()
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        // 10, then 9 half an hour on, then the first 10 age out before 10 more.
+        await ReclaimAsync(h, issue, 10);
+        h.Time.Advance(TimeSpan.FromMinutes(31));
+        await ReclaimAsync(h, issue, 9);
+        h.Time.Advance(TimeSpan.FromMinutes(31));
+        await ReclaimAsync(h, issue, 10);
+
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+    }
+
+    [SkippableFact]
+    public async Task TwoCheckoutsTakingTurns_AreEachCountedOnTheirOwn()
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var other = await h.AddSessionAsync(h.Caller.Key!.Id, SecondCheckout, Now);
+        var issue = await h.FileAsync();
+
+        for (var i = 0; i < 25; i++)
+        {
+            await ReclaimAsync(h, issue, 1, PauseWhere);
+            await ReclaimAsync(h, issue, 1, SecondCheckout);
+        }
+
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+        Assert.Null((await h.SessionAsync(other)).AgentDownUntil);
+        Assert.Empty(await h.Connect().RunnerFailures.AsNoTracking().ToListAsync());
+    }
+
+    [SkippableFact]
+    public async Task ZeroRunnerPauseClaims_TurnsTheRuleOff()
+    {
+        var (h, id) = await RepeatingAsync(pauseClaims: 0);
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        await ReclaimAsync(h, issue, 25);
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+    }
+
+    [SkippableFact]
+    public async Task LiftingTheRepeatedClaimPause_TakesTheNextClaimAndRestartsTheCount()
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        await ReclaimAsync(h, issue, 19);
+        Conflict(await h.Claims.TakeClaim(issue, new ClaimRequest(PauseWhere), default));
+
+        await h.Connect().RunnerSessions.Where(s => s.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.AgentDownUntil, (DateTimeOffset?)null)
+            .SetProperty(r => r.AgentDownKind, (string?)null)
+            .SetProperty(r => r.AgentDownLine, (string?)null));
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.NotNull(Value(await h.Claims.TakeClaim(issue, new ClaimRequest(PauseWhere), default)));
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+    }
+
+    [SkippableFact]
+    public async Task AfterALift_ClaimsAreCountedFromTheNextOne()
+    {
+        var (h, id) = await RepeatingAsync();
+        await using var _ = h;
+        var issue = await h.FileAsync();
+
+        await ReclaimAsync(h, issue, 19);
+        Conflict(await h.Claims.TakeClaim(issue, new ClaimRequest(PauseWhere), default));
+
+        await h.Connect().RunnerSessions.Where(s => s.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.AgentDownUntil, (DateTimeOffset?)null)
+            .SetProperty(r => r.AgentDownKind, (string?)null)
+            .SetProperty(r => r.AgentDownLine, (string?)null));
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+
+        await ReclaimAsync(h, issue, 19);
+        Assert.Null((await h.SessionAsync(id)).AgentDownUntil);
+    }
+
+    [Theory]
+    [InlineData(-1, 20)]
+    [InlineData(0, 0)]
+    [InlineData(7, 7)]
+    public void TheRunnerPauseClaimsSetting_IsGuardedInOnePlace(int setting, int want) =>
+        Assert.Equal(want, TestClaims.With(runnerPauseClaims: setting).RunnerPauseClaims);
+
+    [Fact]
+    public void TheRunnerPauseClaimsDefault_IsTwenty() =>
+        Assert.Equal(20, new HatchOptions().RunnerPauseClaims);
+
     // ---- A no-code declaration is the review column's (HA-2198) ----
     //
     // The take and the release are conditional UPDATEs, so this lives here and
