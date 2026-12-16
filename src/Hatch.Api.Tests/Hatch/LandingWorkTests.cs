@@ -34,6 +34,15 @@ public class LandingWorkTests
         EfHatchLanding[] landings, EfHatchTrunkBuild[] builds, bool checksRequired = true, EfHatchProjectRepository[]? bound = null) =>
         LandingWork.Judge(bound ?? [Repo(Remote)], landings, builds, checksRequired, Now);
 
+    /// <summary>The question that decided, and that the walk passed exactly the questions before it - all six, where none decided.</summary>
+    static void AssertQuestion(MergeWork.Judgement j, string question)
+    {
+        Assert.Equal(question, j.Question);
+
+        var passed = question == "" ? LandingQuestions.Order : LandingQuestions.Order.TakeWhile(q => q != question).ToArray();
+        Assert.Equal(passed, j.Asked);
+    }
+
     [Fact]
     public void NoLanding_Pending()
     {
@@ -41,6 +50,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no landing is recorded for it yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.LandingRecorded);
     }
 
     [Fact]
@@ -50,6 +60,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no runner has seen aaaaaaa on main yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.SeenOnTrunk);
     }
 
     [Fact]
@@ -59,6 +70,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no runner has read main's build on aaaaaaa yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildRead);
     }
 
     [Fact]
@@ -68,6 +80,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no runner has read main's build on aaaaaaa yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildRead);
     }
 
     [Fact]
@@ -77,6 +90,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Hold, j.Kind);
         Assert.Equal("main's build on aaaaaaa failed after it landed", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildFailed);
     }
 
     [Fact]
@@ -86,6 +100,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("main's build on aaaaaaa is still running", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildFinished);
     }
 
     [Fact]
@@ -95,6 +110,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Land, j.Kind);
         Assert.Equal("it is on main at aaaaaaa and the trunk's build passes", j.Sentence);
+        AssertQuestion(j, "");
     }
 
     [Theory]
@@ -106,6 +122,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no checks have run on main at aaaaaaa yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildFinished);
     }
 
     [Fact]
@@ -115,6 +132,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Hold, j.Kind);
         Assert.Equal("it is on main at aaaaaaa and no checks ran there", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildFinished);
     }
 
     [Fact]
@@ -124,6 +142,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Land, j.Kind);
         Assert.Equal("it is on main at aaaaaaa, and this project requires no checks", j.Sentence);
+        AssertQuestion(j, "");
     }
 
     [Fact]
@@ -133,6 +152,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no landing is recorded for it yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.LandingRecorded);
     }
 
     [Fact]
@@ -142,6 +162,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Pending, j.Kind);
         Assert.Equal("no runner has seen aaaaaaa on main yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.SeenOnTrunk);
     }
 
     [Fact]
@@ -155,6 +176,7 @@ public class LandingWorkTests
 
         Assert.Equal(WorkKinds.Hold, j.Kind);
         Assert.Equal("main's build on bbbbbbb failed after it landed", j.Sentence);
+        AssertQuestion(j, LandingQuestions.BuildFailed);
     }
 
     [Fact]
@@ -165,6 +187,7 @@ public class LandingWorkTests
             bound: [Repo(Remote), Repo(Other)]);
 
         Assert.Equal("no runner has seen aaaaaaa on main yet", j.Sentence);
+        AssertQuestion(j, LandingQuestions.SeenOnTrunk);
     }
 
     [Theory]

@@ -9732,7 +9732,7 @@ completed merge changes the head and so restarts it. The bound is
 default (`Runners.cs:59-62`; the reason is at `HatchOptions.cs:96-100`).
 Past it, the beat sets `EfHatchProject.TrainStalledDriver` to the runner
 and gives the project a fresh window (`Entities.cs:211`, written at
-`RunnersController.cs:612-613`). `Runners.EligibleCandidates` then leaves
+`RunnersController.cs:612-613`). The driver walk's last test (`passed-over`, `DriverWalk.cs`) then leaves
 out `project.TrainStalledDriver` while any other capable candidate is live, so
 the election skips that runner on this project only; it stays eligible on every
 other. With nobody else live it is the one elected again, on that same read,
@@ -9783,7 +9783,7 @@ is tested first (`:1842-1845`). The driver comes from
 `Runners.ProjectDriversAsync` (`Runners.cs:421-433`, read at
 `Dispatch.cs:270`), the same election the heartbeat uses, so the queue and
 `Drives` agree; a runner just passed over stops being named the moment it
-is passed over, through `EligibleCandidates`. It is a pure read: a driver
+is passed over, through the driver walk's `passed-over` test. It is a pure read: a driver
 past `Hatch:RunnerGoneAfterSeconds` turns the head's sentence into the
 no-driver one on the next scan, with no beat needed. The sentence reaches
 `hatch queue` and `GET /api/work/queue` as the row's ordinary blocked
@@ -13619,7 +13619,7 @@ board's line after a dash, and `hatch runners` prints `paused by the board` and
 problem, which outranks the account having no usage left. Unlike exhaustion, a
 runner down this way is left out of `Dispatch`'s own peer set
 (`Dispatch.IsLiveBeat`/`IsLiveSession`) and out of the election
-`Runners.LiveCandidatesAsync` runs for `DriversAsync` and
+the driver walk (`DriverWalk.cs`) runs for `DriversAsync` and
 `ProjectDriversAsync`: a paused agent cannot answer a claim or a merge train's
 own heartbeat, so it is never offered either. `go-to-work` writes the tri-state
 on every beat except a `once` one, which sends none of it so a single
