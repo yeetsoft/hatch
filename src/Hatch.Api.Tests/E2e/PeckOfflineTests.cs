@@ -23,11 +23,10 @@ namespace Hatch.Api.Tests.E2e;
 /// counts the requests it receives under <c>/peck/</c>, and none may arrive
 /// once the case is offline, bar the browser's own check of the worker script
 /// for a new version, which the offline switch does not stop (see
-/// <c>PeckRequestCounter</c>). That count is also what decides WebKit. If its
-/// offline emulation lets the worker through, the case is skipped, and says so
-/// with the number it saw. Playwright's WebKit has so far not got that far: it
-/// raises an internal error on the first offline navigation, and the case is
-/// skipped on that exact error, saying so.</para>
+/// <c>PeckRequestCounter</c>). Both profiles run in Chromium, since Playwright's
+/// WebKit raises "WebKit encountered an internal error" on the first offline
+/// navigation (HA-3389), so the phone profile is the iPhone 14 Pro's viewport,
+/// touch and scale in Chromium.</para>
 ///
 /// <para>The person's name is not asserted offline: the page reads
 /// <c>/api/me</c>, which fails with no signal, and shows its error state.</para>
@@ -53,9 +52,6 @@ public class PeckOfflineTests(ITestOutputHelper output)
 
     /// <summary>A key that is no list on the phone.</summary>
     private const string NoSuchList = ".peck-list-notice";
-
-    /// <summary>What Playwright's WebKit answers a navigation made with the context offline.</summary>
-    private const string WebKitCannotGoOffline = "WebKit encountered an internal error";
 
     private static readonly string Name =$".peck-name:text-is(\"{LocalCaller.DefaultName}\")";
 
@@ -113,11 +109,7 @@ public class PeckOfflineTests(ITestOutputHelper output)
     public Task Peck_OpensWithNoSignal_AtTheDesktopProfile() => OfflineAsync("PeckOfflineDesktop", "desktop", null);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
-    public Task Peck_OpensWithNoSignal_AtThePhoneProfile()
-    {
-        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
-        return OfflineAsync("PeckOfflinePhone", "phone", DeviceProfile.IPhone14Pro);
-    }
+    public Task Peck_OpensWithNoSignal_AtThePhoneProfile() => OfflineAsync("PeckOfflinePhone", "phone", DeviceProfile.IPhone14ProChromium);
 
     /// <summary>Chromium only: Peck is registered, then turned off, and takes its worker and its files with it.</summary>
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -256,19 +248,7 @@ public class PeckOfflineTests(ITestOutputHelper output)
             // worker is not the test: Chromium does not take that reload to a worker that never claimed the
             // page, so it fails with no signal however good the worker is. The page this navigation draws
             // is the worker's, and reloading it is.
-            try
-            {
-                await harness.GoToAsync(deadline, "/peck/");
-            }
-            catch (PlaywrightException e) when (engine == "webkit" && e.Message.Contains(WebKitCannotGoOffline, StringComparison.Ordinal))
-            {
-                // The one skip this case allows besides a missing worker API, and only for this engine and this
-                // error: any other failure, and any failure in Chromium, is a failure.
-                Skip.If(
-                    true,
-                    $"Playwright's WebKit cannot take a page offline here: navigating to /peck/ with the context offline raises \"{WebKitCannotGoOffline}\", " +
-                    "after Peck's worker registered and kept its files. Chromium runs this case.");
-            }
+            await harness.GoToAsync(deadline, "/peck/");
 
             output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"peck-offline-{profileName}")}");
             await harness.WaitForVisibleAsync(deadline, Heading);
@@ -315,15 +295,7 @@ public class PeckOfflineTests(ITestOutputHelper output)
 
             harness.AssertNoPageErrors();
 
-            // Last, so that what this engine could still show is shown before a skip ends the case.
             output.WriteLine($"{profileName}: the host received {whileOffline} request(s) under /peck/ while the case was offline");
-            if (engine == "webkit")
-            {
-                Skip.If(
-                    whileOffline != 0,
-                    $"WebKit's offline emulation does not reach the worker's own fetch: the host received {whileOffline} request(s) under /peck/ while offline, so the pages above could have come from the network");
-            }
-
             Assert.True(
                 whileOffline == 0,
                 $"the host received {whileOffline} request(s) under /peck/ while the case was offline, so it was not offline for the worker's own fetch");
