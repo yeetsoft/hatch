@@ -1931,6 +1931,41 @@ public sealed class Dispatch(
         string Sentence = "", int Behind = 0);
 
     /// <summary>
+    /// One row of a project's merges column as the train walk read it: the issue,
+    /// where it sits, the judge's answer, and the two facts that put it where it is.
+    /// </summary>
+    /// <param name="Level">The row's effective pre-approval level, which orders it.</param>
+    /// <param name="FromKey">The ancestor that level came from, or null where it is the row's own.</param>
+    /// <param name="FixesTrunk">Whether a failing trunk names this row as its fix.</param>
+    /// <param name="PreApproved">Whether the row's effective pre-approval is <see cref="PreApprovalLevels.PreApproved"/>.</param>
+    public sealed record TrainRow(
+        EfHatchIssue Issue, TrainSlot Slot, MergeWork.Judgement Judgement, int Level, string? FromKey, bool FixesTrunk, bool PreApproved);
+
+    /// <summary>A task in the merges column that rides its story's pull request: it has no place in the train, and waits on the story.</summary>
+    public sealed record TrainRide(long IssueId, string StoryKey);
+
+    /// <summary>One project's train: its rows in <see cref="Train"/>'s order, then the tasks riding a story.</summary>
+    public sealed record ProjectTrain(EfHatchProject Project, IReadOnlyList<TrainRow> Rows, IReadOnlyList<TrainRide> Rides);
+
+    /// <summary>
+    /// What one walk of the merges column read, for every project that has anything
+    /// in it - <see cref="TrainHeadsAsync"/> takes its heads from it, and
+    /// <see cref="ReadTrainsAsync"/> answers it whole.
+    /// </summary>
+    /// <param name="Verdicts">The merge checks read for the rows, by issue id.</param>
+    /// <param name="Builds">The build checks read for the rows, by issue id.</param>
+    /// <param name="Outages">The trunks' open fixes, as the judge read them.</param>
+    public sealed record TrainWalk(
+        IReadOnlyList<ProjectTrain> Trains,
+        IReadOnlyDictionary<long, IReadOnlyList<EfHatchMergeCheck>> Verdicts,
+        IReadOnlyDictionary<long, IReadOnlyList<EfHatchBuildCheck>> Builds,
+        TrunkOutageMap Outages)
+    {
+        public static readonly TrainWalk Empty = new([], new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>(),
+            new Dictionary<long, IReadOnlyList<EfHatchBuildCheck>>(), TrunkOutageMap.Empty);
+    }
+
+    /// <summary>
     /// Every project whose merges column has a head, judged and ordered the
     /// same way <see cref="ScanAsync"/> judges its own walk - read-only, and
     /// asked on every heartbeat, so it pays for nothing a scan already would
@@ -1938,8 +1973,50 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<IReadOnlyList<TrainHead>> TrainHeadsAsync(DateTimeOffset now, CancellationToken ct)
     {
+        var walk = await TrainWalkAsync(now, ct);
+
+        return walk.Trains
+            .SelectMany(t => t.Rows.Where(r => r.Slot.IsHead).Select(r =>
+            {
+                var issue = r.Issue;
+                var kind = r.Judgement.Kind;
+                var key = IssueKey.Format(issue.Project!.Key, issue.Number);
+                var sentence = kind is WorkKinds.Merge or WorkKinds.Update
+                    ? $"{issue.Project!.Key}'s merge train is standing: {key} is ready to merge and has not"
+                    : "";
+
+                return new TrainHead(issue.ProjectId, issue.Id, key, kind, issue.BroughtCurrentAt, sentence, t.Rows.Count - 1);
+            }))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Every project the caller sees and its train: <see cref="TrainHeadsAsync"/>'s own
+    /// walk, plus the projects with nothing in their merges column, each with no
+    /// rows and no rides. Only this read lists the projects, so the heartbeat that
+    /// asks for the heads pays nothing more.
+    /// </summary>
+    public async Task<TrainWalk> ReadTrainsAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var walk = await TrainWalkAsync(now, ct);
+
+        var seen = walk.Trains.Select(t => t.Project.Id).ToHashSet();
+        var idle = (await db.Projects.AsNoTracking().OrderBy(p => p.Id).ToListAsync(ct))
+            .Where(p => !seen.Contains(p.Id))
+            .Select(p => new ProjectTrain(p, [], []));
+
+        return walk with { Trains = walk.Trains.Concat(idle).OrderBy(t => t.Project.Id).ToList() };
+    }
+
+    /// <summary>
+    /// The one walk of every project's merges column: the rows judged and ordered the
+    /// way <see cref="ScanAsync"/> does, with the tasks riding a story kept apart. A board
+    /// with no merges column, or nothing in it, answers <see cref="TrainWalk.Empty"/>.
+    /// </summary>
+    private async Task<TrainWalk> TrainWalkAsync(DateTimeOffset now, CancellationToken ct)
+    {
         var statuses = await OrderedStatusesAsync(ct);
-        if (Columns.Merges(statuses) is not { } merges) return [];
+        if (Columns.Merges(statuses) is not { } merges) return TrainWalk.Empty;
 
         var inTrain = await db.Issues.BoardsOnly().AsNoTracking()
             .Where(i => i.StatusId == merges.Id)
@@ -1947,43 +2024,65 @@ public sealed class Dispatch(
             .Include(i => i.Project).ThenInclude(p => p!.Repositories)
             .Include(i => i.Contribution)
             .ToListAsync(ct);
-        if (inTrain.Count == 0) return [];
+        if (inTrain.Count == 0) return TrainWalk.Empty;
 
         var tree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
 
         // The same fold ScanAsync's own FamilyGate wraps as IsWaiting, read
         // directly rather than through it: a merges column is a handful of
         // rows, and FamilyGate.ForAsync reads the whole board to answer the
-        // same question this already has the tree for.
-        var waiting = tree.WaitingIds(statuses).Keys.ToHashSet();
-        var merging = inTrain.Where(i => !waiting.Contains(i.Id)).ToList();
-        if (merging.Count == 0) return [];
+        // same question this already has the tree for. WaitingIds also holds
+        // tasks in other columns at or past review; only this column's are its.
+        var waiting = tree.WaitingIds(statuses);
+        var merging = inTrain.Where(i => !waiting.ContainsKey(i.Id)).ToList();
 
-        var effective = merging.ToDictionary(i => i.Id, i => tree.Effective(i.Id));
+        var verdicts = new Dictionary<long, IReadOnlyList<EfHatchMergeCheck>>();
+        var builds = new Dictionary<long, IReadOnlyList<EfHatchBuildCheck>>();
+        var fixOutages = TrunkOutageMap.Empty;
+        var rowsByProject = new Dictionary<int, List<TrainRow>>();
 
-        var ids = merging.Select(i => i.Id).ToList();
-        var verdicts = await MergeChecksAsync(ids, ct);
-        var builds = await BuildChecksAsync(ids, ct);
+        // Nothing to judge when every row rides a story: no check, outage or order is read.
+        if (merging.Count > 0)
+        {
+            var effective = merging.ToDictionary(i => i.Id, i => tree.Effective(i.Id));
 
-        var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
-        var (judged, slots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixOutages.FixIssueIds, now, ct);
+            var ids = merging.Select(i => i.Id).ToList();
+            foreach (var (id, read) in await MergeChecksAsync(ids, ct)) verdicts[id] = read;
+            foreach (var (id, read) in await BuildChecksAsync(ids, ct)) builds[id] = read;
 
-        var byId = merging.ToDictionary(i => i.Id);
-        return slots
-            .Where(s => s.Value.IsHead)
-            .Select(s =>
+            fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
+            var fixes = fixOutages.FixIssueIds;
+            var (judged, slots) = await ReadTrainAsync(merging, effective, verdicts, builds, fixOutages, fixes, now, ct);
+
+            foreach (var issue in merging)
             {
-                var issue = byId[s.Key];
-                var kind = judged[s.Key].Kind;
-                var key = IssueKey.Format(issue.Project!.Key, issue.Number);
-                var sentence = kind is WorkKinds.Merge or WorkKinds.Update
-                    ? $"{issue.Project!.Key}'s merge train is standing: {key} is ready to merge and has not"
-                    : "";
-                var behind = merging.Count(i => i.ProjectId == issue.ProjectId) - 1;
+                var (level, fromKey) = effective[issue.Id];
+                if (!rowsByProject.TryGetValue(issue.ProjectId, out var rows)) rowsByProject[issue.ProjectId] = rows = [];
 
-                return new TrainHead(issue.ProjectId, issue.Id, key, kind, issue.BroughtCurrentAt, sentence, behind);
-            })
+                rows.Add(new TrainRow(
+                    issue, slots[issue.Id], judged[issue.Id], level, fromKey, fixes.Contains(issue.Id),
+                    tree.EffectivePreApproval(issue.Id).Level == PreApprovalLevels.PreApproved));
+            }
+        }
+
+        var ridesByProject = inTrain
+            .Where(i => waiting.ContainsKey(i.Id))
+            .OrderBy(i => i.Id)
+            .GroupBy(i => i.ProjectId)
+            .ToDictionary(g => g.Key, g => g.Select(i => new TrainRide(i.Id, waiting[i.Id])).ToList());
+
+        // Projects in the order their first judged row appears, as the heads have always come;
+        // a project with only riders follows them.
+        var trains = inTrain
+            .OrderBy(i => waiting.ContainsKey(i.Id) ? 1 : 0)
+            .GroupBy(i => i.ProjectId)
+            .Select(g => new ProjectTrain(
+                g.First().Project!,
+                rowsByProject.TryGetValue(g.Key, out var rows) ? rows.OrderBy(r => r.Slot.Position).ToList() : [],
+                ridesByProject.TryGetValue(g.Key, out var rides) ? rides : []))
             .ToList();
+
+        return new TrainWalk(trains, verdicts, builds, fixOutages);
     }
 
     // ---- The loop's own policy ----
@@ -3176,6 +3275,50 @@ public sealed class Dispatch(
             : null;
 
     /// <summary>
+    /// What a task that rides its story's pull request says while it waits: the
+    /// one sentence <see cref="BlockedWithKind"/> and the train read both give for it.
+    /// </summary>
+    internal static string RidesSentence(string storyKey) =>
+        $"waiting on {storyKey}'s pull request - its work is pushed to its parent's branch, and the parent opens the one pull request";
+
+    /// <summary>
+    /// What a row in the merges column says, given <see cref="MergeWork.Judge"/>'s
+    /// judgement of it: the judge's sentence, with the turn it is waiting for or the
+    /// driver acting on it where those apply, and the kind that goes with it. The one
+    /// place the queue and the train read both take it from.
+    /// </summary>
+    internal static Blocking MergesRowBlocking(
+        MergeWork.Judgement judgement,
+        TrainSlot? train,
+        (string Name, DateTimeOffset LastSeenAt)? driver,
+        EfHatchProject project,
+        DateTimeOffset now)
+    {
+        // A held or pushed-back row already explains itself, and so does
+        // the head's own row - its kind word (merge/update/pending) says
+        // it is the one being acted on. Only a row that would otherwise
+        // read as actionable but is not the head gains the clause.
+        if (train is { IsHead: false } slot
+            && judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
+            return new Blocking($"{judgement.Sentence} - waiting its turn behind {slot.HeadKey}, " +
+                   $"position {slot.Position} in the train", BlockedKinds.Turn);
+
+        // A held or pushed-back row already explains itself - held,
+        // conflicted, a closed pull request, a catch-up timeout - the
+        // same reason the rides sentence is not repeated here. Only
+        // a row that reads as actionable names who is acting on it.
+        // With a live runner driving the train, the head is being worked: the
+        // board reads it as Building. With none, nothing carries it, so it
+        // stays blocked.
+        if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
+            return new Blocking(
+                MergesDriverSentence(judgement.Sentence, driver, project, now),
+                driver is null ? BlockedKinds.Other : BlockedKinds.Working);
+
+        return new Blocking(judgement.Sentence, BlockedKinds.Other);
+    }
+
+    /// <summary>
     /// <see cref="Blocked"/>'s own answer, plus which of <see cref="BlockedKinds"/>
     /// it is - null exactly where the sentence is. Every return point tags a
     /// kind from HA-937's table: <see cref="BlockedKinds.Person"/> and
@@ -3246,7 +3389,7 @@ public sealed class Dispatch(
         // for this issue's own key and would find none.
         if (gate.WaitingOn(issue.Id, statuses) is { } storyKey)
             return new Blocking(
-                $"waiting on {storyKey}'s pull request - its work is pushed to its parent's branch, and the parent opens the one pull request",
+                RidesSentence(storyKey),
                 BlockedKinds.Family,
                 gate.SharedStoryOf(issue.Id) is { } storyId ? [storyId] : null);
 
@@ -3259,28 +3402,7 @@ public sealed class Dispatch(
                 recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
                 outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number));
 
-            // A held or pushed-back row already explains itself, and so does
-            // the head's own row - its kind word (merge/update/pending) says
-            // it is the one being acted on. Only a row that would otherwise
-            // read as actionable but is not the head gains the clause.
-            if (train is { IsHead: false } slot
-                && judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
-                return new Blocking($"{judgement.Sentence} - waiting its turn behind {slot.HeadKey}, " +
-                       $"position {slot.Position} in the train", BlockedKinds.Turn);
-
-            // A held or pushed-back row already explains itself - held,
-            // conflicted, a closed pull request, a catch-up timeout - the
-            // same reason the waiting clause above is not repeated here. Only
-            // a row that reads as actionable names who is acting on it.
-            // With a live runner driving the train, the head is being worked: the
-            // board reads it as Building. With none, nothing carries it, so it
-            // stays blocked.
-            if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
-                return new Blocking(
-                    MergesDriverSentence(judgement.Sentence, driver, issue.Project!, claimed.Now),
-                    driver is null ? BlockedKinds.Other : BlockedKinds.Working);
-
-            return new Blocking(judgement.Sentence, BlockedKinds.Other);
+            return MergesRowBlocking(judgement, train, driver, issue.Project!, claimed.Now);
         }
 
         // A trunk-landing review row has no branch, so it is never conflict or
