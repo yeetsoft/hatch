@@ -27,10 +27,23 @@ namespace Hatch.Api.Modules.Hatch;
 public static class Questions
 {
     /// <summary>Every unanswered question in the house.</summary>
-    public static IQueryable<EfHatchComment> Open(HatchContext db) =>
-        db.Comments.AsNoTracking()
+    public static IQueryable<EfHatchComment> Open(HatchContext db) => Open(db, ignoreFilters: false);
+
+    /// <summary>
+    /// Every unanswered question in the house. <paramref name="ignoreFilters"/> reads every
+    /// project's, boards only, and looks answers up the same way: query-wide, so an answer
+    /// in a project the reader cannot see still answers.
+    /// </summary>
+    private static IQueryable<EfHatchComment> Open(HatchContext db, bool ignoreFilters)
+    {
+        var comments = Comments(db, ignoreFilters);
+        return comments.AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question)
-            .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id));
+            .Where(c => !comments.Any(a => a.AnswersId == c.Id));
+    }
+
+    private static IQueryable<EfHatchComment> Comments(HatchContext db, bool ignoreFilters) =>
+        ignoreFilters ? db.Comments.IgnoreQueryFilters().BoardsOnly() : db.Comments;
 
     /// <summary>
     /// Every unanswered question outside a terminal or deferred column, every unanswered <c>merge</c> question on a terminal (not deferred) issue, and every <c>build</c> or <c>merge</c> question a key alone has answered on an issue outside a deferred column - the one a person is actually still owed. An operator who defers a ticket is asked nothing more about it; moving it back out brings its questions back.
@@ -38,11 +51,15 @@ public static class Questions
     /// <remarks>
     /// A look back on a terminal issue a person moved there is dropped too: the operator who moves a ticket to Done has said they are finished with it. When the board carried it there - a merged pull request, a close hop - the look back stays until a person answers it. See <see cref="PersonClosed"/>. Moving the issue back out of the terminal column brings the question back, and the issue's own page lists it throughout, since <see cref="ForIssueAsync"/> never reads this. Async because who closed an issue is read from its events, not from the question's row.
     /// </remarks>
-    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(HatchContext db, CancellationToken ct)
+    /// <param name="ignoreFilters">
+    /// Reads every project's questions, boards only, as <see cref="WaitingLevelsAsync"/> does -
+    /// for a count that is the house's and not the reader's.
+    /// </param>
+    public static async Task<IQueryable<EfHatchComment>> WaitingAsync(HatchContext db, CancellationToken ct, bool ignoreFilters = false)
     {
-        var waiting = Open(db).Where(c => !c.Issue!.Status!.IsDeferred)
+        var waiting = Open(db, ignoreFilters).Where(c => !c.Issue!.Status!.IsDeferred)
             .Where(c => !c.Issue!.Status!.IsTerminal || c.Level == QuestionLevels.MergeName)
-            .Union(ProgramAnswered(db).Where(c => !c.Issue!.Status!.IsDeferred));
+            .Union(ProgramAnswered(db, ignoreFilters).Where(c => !c.Issue!.Status!.IsDeferred));
 
         // Only a terminal issue can be person-closed, and few of them hold a look back.
         var terminal = await waiting
@@ -51,7 +68,7 @@ public static class Questions
             .Distinct()
             .ToListAsync(ct);
 
-        var personClosed = await PersonClosed.IdsAsync(db, terminal, ct);
+        var personClosed = await PersonClosed.IdsAsync(db, terminal, ct, ignoreFilters);
         return personClosed.Count == 0 ? waiting : waiting.Where(c => !personClosed.Contains(c.IssueId));
     }
 
@@ -66,12 +83,15 @@ public static class Questions
     /// row answered before the column existed stays answered rather than reopening as a look
     /// back.
     /// </summary>
-    private static IQueryable<EfHatchComment> ProgramAnswered(HatchContext db) =>
-        db.Comments.AsNoTracking()
+    private static IQueryable<EfHatchComment> ProgramAnswered(HatchContext db, bool ignoreFilters = false)
+    {
+        var comments = Comments(db, ignoreFilters);
+        return comments.AsNoTracking()
             .Where(c => c.Kind == EfHatchComment.Question)
             .Where(c => c.Level == QuestionLevels.BuildName || c.Level == QuestionLevels.MergeName)
-            .Where(c => db.Comments.Any(a => a.AnswersId == c.Id))
-            .Where(c => !db.Comments.Any(a => a.AnswersId == c.Id && a.AuthorKind != ActorKind.Key));
+            .Where(c => comments.Any(a => a.AnswersId == c.Id))
+            .Where(c => !comments.Any(a => a.AnswersId == c.Id && a.AuthorKind != ActorKind.Key));
+    }
 
     /// <summary>
     /// Whether a question is a look back: the work already went ahead on it, and what is left

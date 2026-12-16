@@ -155,7 +155,9 @@ public sealed class BoardCommands(Cli cli)
     /// says the parts (HA-91): the count, then how much of it is only claimed
     /// and not yet in, then which columns, then whether it is full or over. A
     /// slice with no limit prints nothing, and a board where no slice has a
-    /// limit prints no WIP line at all.
+    /// limit prints no WIP line at all. After them, one line per project at or
+    /// over its decisions limit, naming what it owes; a project under its limit
+    /// prints nothing.
     /// </summary>
     public static IReadOnlyList<string> WipLines(BoardDto board, WipDto wip)
     {
@@ -164,7 +166,7 @@ public sealed class BoardCommands(Cli cli)
             .OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
             .Select(s => s.Name));
 
-        return wip.Slices
+        var lines = wip.Slices
             .Where(s => s.Limit is not null)
             .Select(slice =>
             {
@@ -174,6 +176,22 @@ public sealed class BoardCommands(Cli cli)
                 return $"WIP: {slice.Load} of {limit} {TypeWords.Plural(slice.Types)}{claimed} across {names}{state}";
             })
             .ToList();
+
+        foreach (var project in wip.Projects ?? [])
+        {
+            if (project.Owed < project.Limit) continue;
+
+            var asks = new List<string>();
+            if (project.Questions.Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } questions)
+                asks.Add($"answer {string.Join(", ", questions)}");
+            if (project.PullRequests.Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } pullRequests)
+                asks.Add($"approve {string.Join(", ", pullRequests)}");
+
+            lines.Add($"DECISIONS: {project.ProjectKey} owes {project.Owed} of {project.Limit}"
+                + (asks.Count > 0 ? $" - {string.Join("; ", asks)}" : ""));
+        }
+
+        return lines;
     }
 
     /// <summary>

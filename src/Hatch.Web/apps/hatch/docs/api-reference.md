@@ -73,6 +73,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/runners-work-contributions` | **person** | Sets `runnersWorkContributions` |
 | PUT | `/projects/{id}/files-contributions` | **person** | Sets `filesContributions` |
 | PUT | `/projects/{id}/allows-unsigned-commits` | **person** | Sets `allowsUnsignedCommits` |
+| PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited` |
 
@@ -151,7 +152,13 @@ and off, the default, the project is left alone; resending the value a project a
 `ProjectAllowsUnsignedCommitsWriteRequest(AllowsUnsignedCommits)`; a project allows unsigned commits (`true`) until an
 owner says otherwise, every dispatch carries the value in `WorkDto.AllowsUnsignedCommits`, and resending the value a
 project already holds writes nothing, the audit fields included (`allowsUnsignedCommitsBy`, `allowsUnsignedCommitsAt`
-on the `ProjectDto`). The one-pr-policy PUT body is
+on the `ProjectDto`). The decisions-limit PUT body is
+`ProjectDecisionsLimitWriteRequest(DecisionsLimit)`, a whole number of one or more or `null` to clear the limit (anything
+below one is a `400`), owner only; a change, a clear included, stamps `decisionsLimitBy` and `decisionsLimitAt` on the
+`ProjectDto`, and resending the value a project already holds writes nothing. Nothing is held by the limit yet: `GET /projects`
+carries `decisionsOwed` (null unless the project has a limit), and `GET /board` carries `wip.projects`, one
+`{ projectKey, owed, limit, questions, pullRequests }` row for each limited project the reader may see, even where no column
+is flagged WIP. The one-pr-policy PUT body is
 `ProjectOnePrPolicyWriteRequest(Policy)`, `optional` or `enforced` and nothing else (a `400` names
 the bad value), owner only, and resending the value a project already holds writes nothing, the audit
 fields included. The priority PUT body is
@@ -193,7 +200,7 @@ caller is not an owner, and 400s naming the Playbooks page the same way if no
 playbook row covers it. The
 runner-tags PUT 403s if the caller is not an owner, and 400s on a tag that
 breaks its format rule or a list over the count limit. The binds-tracker PUT 403s if the caller is not
-an owner, and 400s if the project binds no repository.  The stories-on-epics PUT 403s if the caller is not an owner.  The check-approves-merge PUT 403s if the caller is not an owner.  The no-code-closes PUT 403s if the caller is not an owner. The runners-work-contributions PUT 403s if the caller is not an owner. The files-contributions PUT 403s if the caller is not an owner. The allows-unsigned-commits PUT 403s if the caller is not an owner, a key included. The one-pr-policy PUT 403s if the caller is not an owner, and 400s on anything but `optional` or `enforced`. The priority PUT 403s if the caller is not an owner, and 400s on anything but `paused`, `low`, `normal` or `expedited`.
+an owner, and 400s if the project binds no repository.  The stories-on-epics PUT 403s if the caller is not an owner.  The check-approves-merge PUT 403s if the caller is not an owner.  The no-code-closes PUT 403s if the caller is not an owner. The runners-work-contributions PUT 403s if the caller is not an owner. The files-contributions PUT 403s if the caller is not an owner. The allows-unsigned-commits PUT 403s if the caller is not an owner, a key included.  The decisions-limit PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project and 400s on a limit below one. The one-pr-policy PUT 403s if the caller is not an owner, and 400s on anything but `optional` or `enforced`. The priority PUT 403s if the caller is not an owner, and 400s on anything but `paused`, `low`, `normal` or `expedited`.
 
 ## Scopes
 
@@ -948,7 +955,7 @@ The per-issue PATCH 400s if the issue is not an `epic`.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/board` | key | Every column and every card in the house, in one request - the WIP meter alongside it, read from the same instant |
+| GET | `/board` | key | Every column and every card in the house, in one request - the WIP meter alongside it, read from the same instant, and in `wip.projects` what each project with a decisions limit owes |
 | GET | `/board/health` | key | The board's health over a window in one read: twenty-four bars of moves right (by the board, a runner or a person), what waited, flew and finished, and what waited on a person. `window` is one of `2h`, `4h`, `8h` (default), `12h`, `24h`; `project` repeats. `400` for any other window or an unknown project |
 
 The answer is a `BoardDto`: `Statuses`, `Issues` (each an `IssueCardDto`), an
@@ -3786,6 +3793,7 @@ PUT    /projects/{id}/no-code-closes
 PUT    /projects/{id}/runners-work-contributions
 PUT    /projects/{id}/files-contributions
 PUT    /projects/{id}/allows-unsigned-commits
+PUT    /projects/{id}/decisions-limit
 PUT    /projects/{id}/one-pr-policy
 PUT    /projects/{id}/priority
 PUT    /projects/{id}/reflection

@@ -89,6 +89,15 @@ export interface Project {
   /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
       server that predates it, which reads as on. See ProjectDto.UpdateBeforeMerge. */
   updateBeforeMerge?: boolean;
+  /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
+      server that predates it. See ProjectDto.DecisionsLimit. */
+  decisionsLimit?: number | null;
+  /** Who last changed decisionsLimit, a clear included, or null until the first write. See ProjectDto.DecisionsLimitBy. */
+  decisionsLimitBy?: string | null;
+  /** When decisionsLimit was last changed on this project, or null until the first write. See ProjectDto.DecisionsLimitAt. */
+  decisionsLimitAt?: string | null;
+  /** How many decisions the project owes right now. Null unless it has a limit; only the project list fills it. See ProjectDto.DecisionsOwed. */
+  decisionsOwed?: number | null;
   /** The project's default for whether a story's tasks share the story's branch
       and one pull request. See ProjectDto.OnePullRequest. */
   onePullRequest: boolean;
@@ -1786,6 +1795,20 @@ export interface Wip {
   statusIds: number[];
   /** Always two entries, `story,bug` then `epic`. */
   slices: WipSlice[];
+  /** What each project with a decisions limit owes, owing nothing included. Absent where no project has a limit. */
+  projects?: WipProject[];
+}
+
+/** What one project with a decisions limit owes a person, against that limit. Mirrors WipProjectDto. */
+export interface WipProject {
+  projectKey: string;
+  /** Waiting questions plus pull requests waiting on an approver. */
+  owed: number;
+  limit: number;
+  /** The issue key of each waiting question, one entry per question, so a key may repeat. */
+  questions: string[];
+  /** The issue key of each pull request waiting on an approver. */
+  pullRequests: string[];
 }
 
 /** One slice's load against its limit, or against no limit at all. Mirrors WipSliceLoadDto. */
