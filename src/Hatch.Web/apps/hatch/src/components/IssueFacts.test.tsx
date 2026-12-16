@@ -232,13 +232,20 @@ describe('IssueFacts', () => {
   });
 
   it('draws a Design field for a marked issue, and not for an unmarked one', () => {
-    const waiting = render(issue({ design: true, designedAt: null }));
+    const waiting = render(issue({ design: true, designedAt: '2026-12-01T00:00:00Z', designDoneAt: null }));
     expect(waiting).toContain('Design');
-    expect(waiting).toContain('a design session runs before this is broken down');
+    expect(waiting).toContain('Waiting for design');
 
-    expect(render(issue({ design: true, designedAt: '2026-12-01T00:00:00Z' }))).toContain('Designed ');
-    expect(render(issue({ design: false }))).not.toContain('a design session');
-    expect(render(issue())).not.toContain('a design session');
+    const done = render(
+      issue({ design: true, designedAt: '2026-12-01T00:00:00Z', designDoneAt: '2026-12-05T00:00:00Z' }),
+    );
+    expect(done).toContain('Designed ');
+    expect(done).not.toContain('Waiting for design');
+
+    for (const unmarked of [render(issue({ design: false })), render(issue())]) {
+      expect(unmarked).not.toContain('Waiting for design');
+      expect(unmarked).not.toContain('Designed ');
+    }
   });
 
   it('draws a Runner tags field with the union sentence when runnerTags is non-empty', () => {

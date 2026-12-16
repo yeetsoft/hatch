@@ -61,6 +61,7 @@ export function cardOf(state: DemoState, issue: Issue): IssueCard {
     humanWorkFrom: issue.humanWorkFrom,
     design: issue.design,
     designedAt: issue.designedAt,
+    designDoneAt: issue.designDoneAt,
     runnerTags: issue.runnerTags,
     runnerTagsOwn: issue.runnerTagsOwn,
     runnerTagsFrom: issue.runnerTagsFrom,

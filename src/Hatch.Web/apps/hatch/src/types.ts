@@ -518,9 +518,12 @@ export interface IssueCard {
   /** Whether a person marked this issue for a design session before it is
       broken down. Absent reads as false. See IssueCardDto.Design. */
   design?: boolean;
-  /** When the design was done, or null while it still waits. Not when the
-      mark was ticked. See IssueCardDto.DesignedAt. */
+  /** When the mark was turned on, or null while it is off. Not when the
+      design was done; see designDoneAt. See IssueCardDto.DesignedAt. */
   designedAt?: string | null;
+  /** When the design was finished, or null while it waits. See
+      IssueCardDto.DesignDoneAt. */
+  designDoneAt?: string | null;
   /** Who filed this issue - a person's or an API key's name, never a person
       id. See IssueCardDto.CreatedBy. */
   createdBy: string;
@@ -1051,6 +1054,8 @@ export interface Issue {
   design?: boolean;
   /** See IssueCard.designedAt. See IssueDto.DesignedAt. */
   designedAt?: string | null;
+  /** See IssueCard.designDoneAt. See IssueDto.DesignDoneAt. */
+  designDoneAt?: string | null;
   /** A pull request written and waiting to be opened, or absent. See IssueDto.WaitingPullRequest. */
   waitingPullRequest?: WaitingPullRequest | null;
   /** See IssueCard.onePr and IssueDto.OnePr. */

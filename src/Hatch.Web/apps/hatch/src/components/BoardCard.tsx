@@ -425,7 +425,7 @@ function CardFace({
             </span>
           )}
           {card.design && (
-            <span className="hatch-card-design" title={designMarkTitle(card.designedAt)}>
+            <span className="hatch-card-design" title={designMarkTitle(card.designedAt, card.designDoneAt)}>
               ✎
             </span>
           )}
