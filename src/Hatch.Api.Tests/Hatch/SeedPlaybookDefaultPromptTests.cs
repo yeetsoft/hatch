@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// proved equal to the constant it was copied from, and the SQL is read for its
 /// shape. The database facts at the end run that SQL against a real Postgres.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedPlaybookDefaultPromptTests
 {
     [Fact]

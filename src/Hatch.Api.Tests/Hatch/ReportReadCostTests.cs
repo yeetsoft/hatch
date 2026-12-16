@@ -54,7 +54,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>It points at <c>HATCH_TEST_DATABASE_URL</c>, which is dropped and
 /// recreated, so it must never name a database anybody uses.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ReportReadCostTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);

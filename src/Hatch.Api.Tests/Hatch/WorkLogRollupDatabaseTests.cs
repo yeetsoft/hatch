@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// provider has no <c>jsonb_array_elements</c>, no collation and no
 /// <c>numeric</c>. Run <c>make test-api-db</c>.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class WorkLogRollupDatabaseTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 10, 0, 0, 0, TimeSpan.Zero);

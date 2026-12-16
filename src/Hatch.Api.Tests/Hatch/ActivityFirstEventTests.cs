@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// scope reaches it as a parameter EF's in-memory provider does not treat the same way. Skipped
 /// without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c> sets it.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ActivityFirstEventTests
 {
     private static readonly DateTimeOffset Base = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// nothing without the lock; this proves the lock is the one that keeps two
 /// real jobs on two contexts apart.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class GooseJobLockTests
 {
     private static readonly DateTimeOffset Now = new(2026, 10, 18, 12, 0, 0, TimeSpan.Zero);

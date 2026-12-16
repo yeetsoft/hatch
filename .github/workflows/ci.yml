@@ -78,6 +78,21 @@ jobs:
           pg_dump --version
           psql --version
 
+      # A test server holding nothing that outlives the job, so it does not need
+      # to survive a crash: Postgres is told not to wait for the disk. Every test
+      # class makes its own scratch database and drops it, and every DROP
+      # DATABASE forces a checkpoint - 155 of them cost 23.8 s in the failing job
+      # (HA-3292). All three settings take effect on a reload, with no restart.
+      # `make db` is an operator's own database, and keeps its defaults.
+      - name: Let the test database skip the disk
+        timeout-minutes: 1
+        run: >-
+          psql "$HATCH_TEST_DATABASE_URL"
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "SELECT pg_reload_conf()"
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:

@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <c>HATCH_TEST_DATABASE_URL</c>, which is emptied by each test, so it must
 /// never name a database anybody uses.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SearchIndexPlanTests
 {
     private const string Word = "sprocket";

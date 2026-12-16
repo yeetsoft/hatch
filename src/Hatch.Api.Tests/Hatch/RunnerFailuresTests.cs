@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// Every case but the pure ones needs Postgres: a session beat calls
 /// <c>MarkGoneAsync</c> and the unique index is the database's own.
 /// </remarks>
-[Collection(HatchDatabaseCollection.Name)]
 public partial class RunnerFailuresTests
 {
     private const string Name = "here:/checkouts/one";

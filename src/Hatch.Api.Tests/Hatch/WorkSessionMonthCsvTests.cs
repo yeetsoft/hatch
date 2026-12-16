@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// file's window, whose sessions are in it, and the refusals. What the rows say is
 /// <see cref="WorkSessionCsvTests"/>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class WorkSessionMonthCsvTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);

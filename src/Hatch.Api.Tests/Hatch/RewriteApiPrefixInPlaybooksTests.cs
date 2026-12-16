@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// this one is semantically neutral, so an edited <c>Prompt</c> is rewritten
 /// along with <c>DefaultPrompt</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RewriteApiPrefixInPlaybooksTests
 {
     private const string Old =

@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// pass row and the question-answering row on the same edge do not stand in
 /// its way.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedWorksOutChangesPlaybookTests
 {
     /// <summary>

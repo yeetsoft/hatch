@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c>
 /// sets it.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SearchHqlDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);

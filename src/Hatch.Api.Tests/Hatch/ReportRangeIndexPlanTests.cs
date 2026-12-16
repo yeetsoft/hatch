@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// A test proves the index is usable, no more. A read that did not use its
 /// index would have the index removed, not the test weakened.
 /// </remarks>
-[Collection(HatchDatabaseCollection.Name)]
 public class ReportRangeIndexPlanTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);

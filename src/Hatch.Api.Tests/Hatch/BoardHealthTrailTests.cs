@@ -10,7 +10,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// sort of the whole set. It points at <c>HATCH_TEST_DATABASE_URL</c>, which is
 /// emptied by each test, so it must never name a database anybody uses.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class BoardHealthTrailTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 31, 12, 0, 0, TimeSpan.Zero);

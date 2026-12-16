@@ -331,7 +331,6 @@ public class ProjectReportNoteControllerTests
 /// On Postgres: the cascade is the database's, so deleting a project row takes its note with
 /// nothing in the application having loaded it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ProjectReportNoteDatabaseTests
 {
     [SkippableFact]

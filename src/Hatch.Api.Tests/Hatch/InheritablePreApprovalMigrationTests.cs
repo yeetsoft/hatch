@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// does after (reading the real null it leaves behind). The trail is rewritten
 /// beside it, because the board health report rebuilds history from the events.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class InheritablePreApprovalMigrationTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);

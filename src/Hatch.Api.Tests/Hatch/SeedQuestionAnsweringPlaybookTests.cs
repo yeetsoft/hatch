@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// ambition, and takes nothing back that somebody has written. The ambition
 /// pass row on the same edge does not stand in its way.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedQuestionAnsweringPlaybookTests
 {
     /// <summary>

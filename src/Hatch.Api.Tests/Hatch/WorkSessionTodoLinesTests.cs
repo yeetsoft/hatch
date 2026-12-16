@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// session carries it (HA-3280). The writes go through the two routes the queue's changes also reach; the reads
 /// go through <see cref="MeWorkSessionsController"/>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class WorkSessionTodoLinesTests
 {
     private static readonly DateTimeOffset Now = TodoTestClock.Now;

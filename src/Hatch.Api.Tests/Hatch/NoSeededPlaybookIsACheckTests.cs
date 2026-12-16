@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// never seeded, and so would one that named <c>DeniedTools</c> on any row but
 /// those five.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class NoSeededPlaybookIsACheckTests
 {
     /// <summary>

@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Chat;
 /// schedule and its remembered posts with it. Skips without a Postgres; run it with
 /// <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ChatReportJobDatabaseTests
 {
     private static readonly DateTimeOffset Slot = new(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);

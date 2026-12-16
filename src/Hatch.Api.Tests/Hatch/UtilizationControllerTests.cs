@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// test in this file uses it now, rather than a stub HTTP client standing in
 /// for an account nothing reaches any more.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class UtilizationControllerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 8, 12, 0, 0, TimeSpan.Zero);

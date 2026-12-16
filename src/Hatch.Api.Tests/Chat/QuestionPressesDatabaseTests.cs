@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Chat;
 /// so only a real one can show it. Skips without a Postgres; run it with
 /// <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class QuestionPressesDatabaseTests
 {
     [SkippableFact]
