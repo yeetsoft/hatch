@@ -263,6 +263,92 @@ public class IssueRunnerOmissionsControllerTests
         Assert.Empty(await h.EventsAsync(issue.Key));
     }
 
+    // ---- A move ends a recusal ----
+
+    [Fact]
+    public async Task AMoveToAnotherColumn_EndsARecusal_ThroughMoveAndThroughPatch_AndKeepsAnotherKeysOmission()
+    {
+        foreach (var viaPatch in new[] { false, true })
+        {
+            var h = await NewAsync();
+            var issue = await h.FileAsync("task", "a thing");
+            await h.AddRowAsync(issue.Key, "zim", "zim", "no model key, and a long reason that a sixty character cut would lose");
+            await h.AddRowAsync(issue.Key, "gir", "a person", "not for gir");
+            await h.AddRowAsync(issue.Key, "dib", "Other-key", null);
+
+            await h.MoveAsync(issue.Key, h.Review, viaPatch);
+
+            var kept = await h.Db.RunnerOmissions.AsNoTracking().OrderBy(o => o.RunnerName).ToListAsync();
+            Assert.Equal(["dib", "gir"], kept.Select(o => o.RunnerName));
+            var lifted = Assert.Single(await h.EventsAsync(issue.Key), e => e.Kind == EfHatchIssueEvent.RunnerOmissionLifted);
+            Assert.Equal("zim", lifted.Payload!.Value.GetProperty("runner").GetString());
+            Assert.Equal("review", lifted.Payload!.Value.GetProperty("moved").GetString());
+            Assert.Equal("a person", lifted.Actor);
+            Assert.Equal(["dib", "gir"], (await h.ReadAsync(issue.Key)).OmittedRunnersOwn.Select(o => o.Runner).Order());
+        }
+    }
+
+    [Fact]
+    public async Task AnOmissionDifferingFromTheRunnerOnlyInCase_IsNotARecusal()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "a thing");
+        await h.AddRowAsync(issue.Key, "zim", "ZIM", "another key's, whatever its case");
+
+        await h.MoveAsync(issue.Key, h.Review);
+
+        Assert.Single(await h.Db.RunnerOmissions.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task AMoveIntoATerminalColumn_AndBackOut_EndsARecusalEachTime()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "a thing");
+        await h.AddRowAsync(issue.Key, "zim", "zim", "first");
+        await h.MoveAsync(issue.Key, h.Done);
+        Assert.Empty(await h.Db.RunnerOmissions.AsNoTracking().ToListAsync());
+
+        await h.AddRowAsync(issue.Key, "zim", "zim", "second");
+        await h.MoveAsync(issue.Key, h.Review);
+        Assert.Empty(await h.Db.RunnerOmissions.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task AReorderInsideAColumn_KeepsARecusal_WhateverTheCallerGuards()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "a thing");
+        await h.AddRowAsync(issue.Key, "zim", "zim", "stays");
+
+        await h.MoveAsync(issue.Key, h.Inbox);
+        var statuses = await h.Db.Statuses.AsNoTracking().ToListAsync();
+        var row = await h.Db.Issues.SingleAsync(i => i.Number == 1);
+        var inbox = statuses.Single(st => st.Id == h.Inbox);
+        var ended = await Recusals.EndOnMoveAsync(h.Db, row, inbox, inbox, "a person", Now, default);
+
+        Assert.Empty(ended);
+        await h.Db.SaveChangesAsync();
+        Assert.Single(await h.Db.RunnerOmissions.AsNoTracking().ToListAsync());
+        Assert.DoesNotContain(await h.EventsAsync(issue.Key), e => e.Kind == EfHatchIssueEvent.RunnerOmissionLifted);
+    }
+
+    [Fact]
+    public async Task OnlyTheMovedTicketsOwnRecusalsEnd_AndATasksInheritedOneEndsWithItsStory()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story");
+        var task = Created(await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "task", "a task", null, story.Key, null, null), default));
+        await h.AddRowAsync(story.Key, "zim", "zim", "for the story");
+
+        await h.MoveAsync(task.Key, h.Review);
+        Assert.Equal("zim", Assert.Single((await h.ReadAsync(task.Key)).OmittedRunners).Runner);
+
+        await h.MoveAsync(story.Key, h.Review);
+        Assert.Empty((await h.ReadAsync(task.Key)).OmittedRunners);
+    }
+
     // ---- Projection ----
 
     [Fact]
@@ -357,6 +443,29 @@ public class IssueRunnerOmissionsControllerTests
         public required IssueThreadController Thread { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required int ProjectId { get; init; }
+        public required int Inbox { get; init; }
+        public required int Review { get; init; }
+        public required int Done { get; init; }
+
+        /// <summary>An omission row as it stood, written by <paramref name="by"/> - a recusal where that is the runner itself.</summary>
+        public async Task AddRowAsync(string key, string runner, string by, string? reason)
+        {
+            var number = int.Parse(key[(key.IndexOf('-') + 1)..]);
+            var issue = await Db.Issues.AsNoTracking().SingleAsync(i => i.Number == number);
+            Db.RunnerOmissions.Add(new EfHatchIssueRunnerOmission { IssueId = issue.Id, RunnerName = runner, By = by, Reason = reason, At = Now });
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+        }
+
+        public async Task MoveAsync(string key, int statusId, bool viaPatch = false)
+        {
+            if (viaPatch)
+                Value(await Issues.PatchIssue(
+                    key, new IssuePatchRequest(null, null, null, statusId, null, null, null, null, null, null), default));
+            else
+                Value(await Issues.MoveIssue(key, new IssueMoveRequest(statusId, null, null), default));
+            Db.ChangeTracker.Clear();
+        }
 
         public async Task<IssueDto> FileAsync(string type, string title) =>
             Created(await Issues.CreateIssue(new IssueCreateRequest(ProjectId, type, title, null, null, null, null), default));
@@ -384,7 +493,10 @@ public class IssueRunnerOmissionsControllerTests
 
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         db.Add(project);
-        db.Add(new EfHatchStatus { Name = "inbox", SortOrder = 10 });
+        var inbox = new EfHatchStatus { Name = "inbox", SortOrder = 10, IsImplementation = true };
+        var review = new EfHatchStatus { Name = "review", SortOrder = 20 };
+        var done = new EfHatchStatus { Name = "done", SortOrder = 30, IsTerminal = true };
+        db.AddRange(inbox, review, done);
         await db.SaveChangesAsync();
 
         var time = new FakeTimeProvider(Now);
@@ -400,6 +512,9 @@ public class IssueRunnerOmissionsControllerTests
             Thread = new IssueThreadController(db, caller, time),
             Time = time,
             ProjectId = project.Id,
+            Inbox = inbox.Id,
+            Review = review.Id,
+            Done = done.Id,
         };
     }
 

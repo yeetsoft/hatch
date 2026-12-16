@@ -921,8 +921,14 @@ child cannot widen what its parent said. An omission a ticket only inherits is
 therefore lifted on the ancestor that holds it, never on the child, and the
 issue page names that ancestor beside each inherited name.
 
-An omission stays until somebody lifts it; moving the ticket between columns
-does not remove it. A name that is no longer a live runner (see [the
+An omission a person or another key made stays until somebody lifts it. A
+runner's own omission of itself - a recusal - lasts only as long as the ticket
+stays in the column where it was made: when the ticket changes column, by any
+route and in either direction, every recusal on it ends, so a runner that
+recused in In Progress is offered the ticket again in In Review. History names
+the runner and the whole reason for each recusal, and says when a move ended
+it. A task inherits its story's recusals, and those end when the story moves,
+not when the task does. A name that is no longer a live runner (see [the
 runner](the-runner#the-runners-name)) stays listed, marked *not a runner on
 this board*, so a runner that comes back under the same name finds the
 omission still standing.

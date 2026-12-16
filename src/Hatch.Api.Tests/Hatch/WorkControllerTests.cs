@@ -3979,6 +3979,176 @@ public class WorkControllerTests
         Assert.Null(Only(await h.Work.GetQueue()).Blocked);
     }
 
+    // A recusal lasts as long as the ticket stays in its column: every route here that moves a ticket ends it.
+
+    private const string Recuser = "the-recuser";
+    private const string OmittedByAnotherKey = "the-omitted";
+
+    private static async Task RecuseAndOmitAsync(Harness h, EfHatchIssue issue)
+    {
+        await OmitAsync(h, issue, Recuser, by: Recuser, reason: "no model key, and a reason long enough that a sixty character cut would lose its end");
+        await OmitAsync(h, issue, OmittedByAnotherKey, by: "operator");
+    }
+
+    private static async Task AssertRecusalEndedAsync(Harness h, EfHatchIssue issue, int movedTo)
+    {
+        var name = (await h.Db.Statuses.AsNoTracking().SingleAsync(s => s.Id == movedTo)).Name;
+
+        var kept = await h.Db.RunnerOmissions.AsNoTracking().Where(o => o.IssueId == issue.Id).ToListAsync();
+        Assert.Equal(OmittedByAnotherKey, Assert.Single(kept).RunnerName);
+
+        var lifted = Assert.Single(await h.Db.IssueEvents.AsNoTracking()
+            .Where(e => e.IssueId == issue.Id && e.Kind == EfHatchIssueEvent.RunnerOmissionLifted).ToListAsync());
+        var payload = JsonDocument.Parse(lifted.Payload!).RootElement;
+        Assert.Equal(Recuser, payload.GetProperty("runner").GetString());
+        Assert.Equal(name, payload.GetProperty("moved").GetString());
+    }
+
+    [Fact]
+    public async Task Hop_EndsARecusal_AndKeepsAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        var (approved, issue) = await ApproveEligibleAsync(h);
+        await RecuseAndOmitAsync(h, issue);
+
+        Value(await h.Work.HopWork(Key(issue), null, null, null, default));
+
+        await AssertRecusalEndedAsync(h, issue, approved.Id);
+    }
+
+    [Fact]
+    public async Task VerdictWork_Pass_EndsARecusal_AndKeepsAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        var playbookId = await ReviewCheckAsync(h);
+        var approved = await AddApprovedColumnAsync(h);
+        await h.SetCheckApprovesMergeAsync();
+        var issue = await h.FileAsync("task", "being checked", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/pr/1");
+        await RecuseAndOmitAsync(h, issue);
+        var token = await h.ClaimAsync(issue, playbookId: playbookId);
+        await h.RecordVerdictAsync(issue, playbookId, token, CheckVerdicts.Pass, findings: "looks right");
+
+        Value(await h.Work.VerdictWork(Key(issue), token, ct: default));
+
+        await AssertRecusalEndedAsync(h, issue, approved.Id);
+    }
+
+    [Fact]
+    public async Task VerdictWork_Fail_EndsARecusal_AndKeepsAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        var playbookId = await h.CheckingAsync();
+        var issue = await h.FileAsync("task", "being checked", h.Checking);
+        await RecuseAndOmitAsync(h, issue);
+        var token = await h.ClaimAsync(issue, playbookId: playbookId);
+        await h.RecordVerdictAsync(issue, playbookId, token, CheckVerdicts.Fail, findings: "the build broke");
+
+        Value(await h.Work.VerdictWork(Key(issue), token, ct: default));
+
+        await AssertRecusalEndedAsync(h, issue, h.InProgress);
+    }
+
+    [Fact]
+    public async Task MergedWork_EndsARecusal_AndKeepsAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("task", "waiting for a merge", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await RecuseAndOmitAsync(h, issue);
+
+        Value(await h.Work.MergedWork(
+            Key(issue), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        await AssertRecusalEndedAsync(h, issue, h.Done);
+    }
+
+    [Fact]
+    public async Task MergedWork_EndsTheRecusalsOfTheStoryAndOfTheTasksItCarries()
+    {
+        var h = await NewAsync();
+        var (story, task) = await OnePrParentAsync(h, "story");
+        story.StatusId = h.Review;
+        await h.SetPullRequestAsync(story, "https://example.com/o/r/pull/1");
+        await RecuseAndOmitAsync(h, task);
+        await OmitAsync(h, story, "the-storys-own", by: "the-storys-own");
+
+        Value(await h.Work.MergedWork(
+            Key(story), new PullRequestMergedRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        Assert.Equal(h.Done, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == task.Id)).StatusId);
+        await AssertRecusalEndedAsync(h, task, h.Done);
+        Assert.Empty(await h.Db.RunnerOmissions.AsNoTracking().Where(o => o.IssueId == story.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task PushbackWork_EndsARecusal_AndKeepsAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("task", "its branch conflicts", approved.Id);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/1");
+        await h.VerdictAsync(issue, MergeVerdicts.Conflicted);
+        await RecuseAndOmitAsync(h, issue);
+
+        Value(await h.Work.PushbackWork(
+            Key(issue), new PullRequestPushbackRequest("https://example.com/o/r/pull/1", "somewhere:/checkouts/one"), default));
+
+        await AssertRecusalEndedAsync(h, issue, h.Review);
+    }
+
+    [Fact]
+    public async Task LandedWork_EndsARecusal_AndKeepsAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        await h.SetLandingAsync(Landings.Trunk);
+        var issue = await h.FileAsync("story", "direct", h.Review);
+        await h.LandingAsync(issue, Landed, containedBy: Landed);
+        await h.TrunkBuildAsync("main", Landed, BuildVerdicts.Passed);
+        await RecuseAndOmitAsync(h, issue);
+
+        Value(await h.Work.LandedWork(Key(issue), default));
+
+        await AssertRecusalEndedAsync(h, issue, h.Done);
+    }
+
+    /// <summary>
+    /// The ticket that was locked in review: two runners in In Progress, one that recused itself and one another key
+    /// omitted. The ticket moves to review through the issue route, with a pull request recorded, a clean merge check
+    /// and a passing build, and each runner then reads the queue.
+    /// </summary>
+    [Fact]
+    public async Task Queue_AfterTheMoveToReview_OffersARecusedRunnerTheTicket_AndStillRefusesAnotherKeysOmission()
+    {
+        var h = await NewAsync();
+        var approved = new EfHatchStatus { Name = "approved", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(approved);
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("story", "carried into the merge column", h.InProgress);
+        await h.PreApproveAsync(issue);
+        await AddLoopRunnerAsync(h, Recuser);
+        await AddLoopRunnerAsync(h, OmittedByAnotherKey);
+        await RecuseAndOmitAsync(h, issue);
+
+        Assert.StartsWith(OmissionSentence(issue, Recuser, "it recused itself"), Only(await h.Work.GetQueue(asRunner: Recuser)).Blocked);
+
+        await h.SetPullRequestAsync(issue, "https://example.com/pr/1");
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(issue, BuildVerdicts.Passed);
+        var issues = new IssuesController(h.Db, new RankService(h.Db), h.Actors, TestClaims.With(), h.Caller, h.Time, new ProjectAccess(h.Db, h.Actors));
+        Value(await issues.MoveIssue(Key(issue), new IssueMoveRequest(h.Review, null, null), default));
+        h.Db.ChangeTracker.Clear();
+
+        var forRecuser = Only(await h.Work.GetQueue(asRunner: Recuser));
+        Assert.Null(forRecuser.Blocked);
+        Assert.True(forRecuser.Hop);
+
+        var forOmitted = Only(await h.Work.GetQueue(asRunner: OmittedByAnotherKey));
+        Assert.Equal(OmissionSentence(issue, OmittedByAnotherKey), forOmitted.Blocked);
+    }
+
     // ---- HA-395: whether the last move was a send-back, carried to the next session ----
 
     [Fact]

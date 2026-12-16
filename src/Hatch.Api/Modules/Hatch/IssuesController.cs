@@ -1190,6 +1190,7 @@ public class IssuesController(
             if (ChangelogTasks.JustClosed(from, status, issue)) justClosed.Add(issue);
             if (NoCode.ClearOnMove(issue, status, statuses, actor, now) is { } cleared)
                 events.Add(cleared);
+            events.AddRange(await Recusals.EndOnMoveAsync(db, issue, from, status, actor, now, ct));
             // A column change through PATCH has no neighbours to sit between,
             // so the card goes to the bottom of the new column. The board sends
             // its drops to `move`, which does have them.
@@ -1553,6 +1554,8 @@ public class IssuesController(
             if (ChangelogTasks.JustClosed(from, status, issue)) justClosed.Add(issue);
             if (NoCode.ClearOnMove(issue, status, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);
+            foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, status, actor, now, ct))
+                issue.Events.Add(ended);
 
             // The board has no deferred column to drop onto, so this endpoint
             // is not how a ticket is usually shelved - but it is an endpoint,
