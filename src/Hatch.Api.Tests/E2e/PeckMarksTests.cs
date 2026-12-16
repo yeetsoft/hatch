@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// name so the chips are seen to wrap. The wall is up and the person signed in, so
 /// they own the list; a second person is added to it for <c>→</c> to name.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckMarksTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

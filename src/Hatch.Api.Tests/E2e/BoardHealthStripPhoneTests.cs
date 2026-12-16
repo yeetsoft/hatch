@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// Filters, so the header row keeps its one line. Screenshots of the row closed and open are left in the artifact
 /// directory. Skipped where WebKit is not installed, and on macOS 14, where it does not open a page.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardHealthStripPhoneTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

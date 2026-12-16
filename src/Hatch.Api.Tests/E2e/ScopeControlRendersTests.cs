@@ -33,7 +33,6 @@ namespace Hatch.Api.Tests.E2e;
 /// a phone it must match nothing. <see cref="phone"/> says which of the two a case
 /// is, for the steps the two share.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ScopeControlRendersTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

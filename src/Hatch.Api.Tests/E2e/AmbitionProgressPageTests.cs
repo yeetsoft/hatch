@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.E2e;
 /// holds, their tooltips from the keyboard, its colours, and that it fits the
 /// width with no label over another.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionProgressPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

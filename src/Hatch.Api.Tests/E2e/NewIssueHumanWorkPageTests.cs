@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// second after pressing Human first; each is then read back, and the second
 /// must hold <c>humanWorkOwn: human</c> with <c>created</c> as its only event.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueHumanWorkPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

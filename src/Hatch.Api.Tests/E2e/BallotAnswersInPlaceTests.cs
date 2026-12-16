@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// refusal is a stubbed answer, since the API refuses nothing an operator
 /// could do here. Each look is saved as a PNG beside the case's artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BallotAnswersInPlaceTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

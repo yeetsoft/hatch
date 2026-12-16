@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// left in the case's artifact directory, so the three lights can be told apart
 /// by eye. The document must not scroll sideways with the band open.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TitleLevelPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

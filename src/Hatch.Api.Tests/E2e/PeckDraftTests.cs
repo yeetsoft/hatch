@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// again with no signal. The clipboard is stood in for, since a headless browser has none to read back.
 /// On <see cref="DeviceProfile.IPhone14ProChromium"/> as <see cref="PeckSortTests"/> explains.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckDraftTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

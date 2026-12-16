@@ -2,7 +2,6 @@ using Hatch.Api.Tests.Hatch;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests;
 
@@ -18,7 +17,6 @@ namespace Hatch.Api.Tests;
 /// case: a temp content root is cheap, but a real host is not, and nothing
 /// below mutates what it serves.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RootMountTests(RootMountFixture fixture) : IClassFixture<RootMountFixture>
 {
     [SkippableTheory]
@@ -284,11 +282,6 @@ public sealed class RootMountFixture : IAsyncLifetime
         (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
         contentRoot = WriteContentRoot();
 
-        // Quartz keeps its logging provider in a static bound to whichever
-        // host built a scheduler first - see MinimalStartupTests for why this
-        // is cleared on the way in as well as on the way out.
-        QuartzLogProvider.SetCurrentLogProvider(null);
-
         factory = new RootMountFactory(hatch, quartz, contentRoot);
         Client = factory.CreateClient();
         NoRedirectClient = factory.CreateDefaultClient(new NoRedirectHandler());
@@ -299,7 +292,6 @@ public sealed class RootMountFixture : IAsyncLifetime
         Client?.Dispose();
         NoRedirectClient?.Dispose();
         if (factory is not null) await factory.DisposeAsync();
-        QuartzLogProvider.SetCurrentLogProvider(null);
 
         if (hatch is not null && quartz is not null) await MinimalDatabases.DropAsync(hatch, quartz);
         if (contentRoot is not null)
@@ -351,6 +343,7 @@ public sealed class RootMountFixture : IAsyncLifetime
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseQuartzSafeLogging();
             builder.UseContentRoot(contentRoot);
 
             builder.UseSetting("ConnectionStrings:Hatch", hatch);

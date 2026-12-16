@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>CreatedAt</c> as now rather than taking one, so neither can place a row
 /// at a chosen moment in the past over HTTP.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionPassesPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

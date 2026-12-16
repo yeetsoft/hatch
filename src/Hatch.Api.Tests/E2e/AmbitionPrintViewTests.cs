@@ -25,7 +25,6 @@ namespace Hatch.Api.Tests.E2e;
 /// asked for are read. Each run saves a screenshot, one in grayscale, and the
 /// PDF Chromium prints from the page.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionPrintViewTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

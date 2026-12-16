@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// The second person has no name in the directory, so their share reads as someone who has left.
 /// Runs on <see cref="DeviceProfile.IPhone14ProChromium"/> (the iPhone 14 Pro descriptor, which the no-signal reload needs Chromium for), at 390px wide, in light and in dark.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTodoTimeTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// dark one. Run at the desktop viewport in Chromium and at the
 /// <c>iPhone 14 Pro</c> profile in WebKit.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionByStagePageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

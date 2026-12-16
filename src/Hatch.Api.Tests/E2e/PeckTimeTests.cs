@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Seeded through the API on an unwalled host, as <see cref="PeckNoteTests"/> does. The past sessions are made
 /// by clocking in and out and then moving them with <c>PATCH</c>, which has no limit on how far back a session may be.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTimeTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 100;

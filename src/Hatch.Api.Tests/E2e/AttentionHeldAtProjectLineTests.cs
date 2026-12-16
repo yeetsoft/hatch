@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// breaks this build rather than the panel. Every other route, and the bundle, is
 /// real. Each look is saved as a PNG beside the case's other artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AttentionHeldAtProjectLineTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// profile, since the offline check after it needs Chromium's own switch. The
 /// wall is off, so the person is the one at the machine.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckListTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

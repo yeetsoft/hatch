@@ -125,10 +125,23 @@ jobs:
       - name: Test
         timeout-minutes: 16
         run: |
+          # The step says so when it passed more than half of its own cap, while
+          # it is still green, rather than the first anyone hears of it being a
+          # step killed at the ceiling. 960 is this step's timeout-minutes times
+          # 60 and half of it, 480, is the warning line - the same number, not a
+          # second one: change timeout-minutes and change both.
+          start=$SECONDS
+          set +e
           dotnet test src/Hatch.slnx --no-build --configuration Release \
             --blame-hang-timeout 2m \
             --blame-hang-dump-type mini \
             --results-directory "${{ runner.temp }}/test-results"
+          code=$?
+          took=$((SECONDS - start))
+          if [ "$took" -gt 480 ]; then
+            echo "::warning title=Test step passed half its cap::${took} s of 960 s"
+          fi
+          exit $code
 
       # Only on failure, and only if there is anything: a green run leaves no
       # dump, and a red one that did not hang leaves nothing worth keeping.

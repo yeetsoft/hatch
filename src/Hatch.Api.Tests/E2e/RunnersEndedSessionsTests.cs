@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// sessions. A Pause then refreshes both reads. The component tests prove what is
 /// drawn from a stubbed hook; only a browser proves what goes over the wire.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersEndedSessionsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

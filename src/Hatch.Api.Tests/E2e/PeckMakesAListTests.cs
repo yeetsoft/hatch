@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="DeviceProfile.IPhone14ProChromium"/> profile, since the offline check needs Chromium's own
 /// switch. The wall is up, so each person signs in, as <see cref="PeckChoosesAClashTests"/> does.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckMakesAListTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 240;

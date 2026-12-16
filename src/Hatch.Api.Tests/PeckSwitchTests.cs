@@ -9,7 +9,6 @@ using Quartz;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests;
 
@@ -38,7 +37,6 @@ public class PeckProbeController : ControllerBase
 /// <para>No npm build needed: each case writes placeholder bundles into a web
 /// root of its own.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSwitchTests
 {
     private const int CaseBudgetSeconds = 90;
@@ -81,9 +79,6 @@ public class PeckSwitchTests
         var webRoot = WriteWebRoot();
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);
 
-        // Quartz keeps its logging provider in a static bound to whichever host
-        // built a scheduler first; see MinimalStartupTests.
-        QuartzLogProvider.SetCurrentLogProvider(null);
         var factory = new MinimalFactory(hatch, quartz, logs, webRoot, services: AddProbe);
         try
         {
@@ -137,7 +132,6 @@ public class PeckSwitchTests
             // top of whatever assertion brought the case here.
             await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
-            QuartzLogProvider.SetCurrentLogProvider(null);
             await MinimalDatabases.DropAsync(hatch, quartz);
             Delete(webRoot);
         }

@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.E2e;
 /// statuses have loaded, so the page is held until the fetch has answered and
 /// two frames have been drawn after it.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ProjectDialogReadOutTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

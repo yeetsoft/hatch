@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// viewport in Chromium, with each look saved as a PNG beside the case's other
 /// artifacts.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PlaybooksProjectFirstTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

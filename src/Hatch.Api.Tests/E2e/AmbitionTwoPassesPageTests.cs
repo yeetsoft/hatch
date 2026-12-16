@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// work-log rows - the one route here only a key may post to - rather than
 /// anything read from or written straight to the database.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionTwoPassesPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

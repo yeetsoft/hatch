@@ -6,7 +6,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Quartz;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -17,11 +16,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// opens what it sealed. Keys are made at run time; none is written in a
 /// tracked file.
 ///
-/// <para>Skippable on the same variable as <see cref="MinimalStartupTests"/>,
-/// and in the same collection, because Quartz keeps its logging provider in a
-/// static that two hosts running at once would fight over.</para>
+/// <para>Skippable on the same variable as <see cref="MinimalStartupTests"/>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SecretKeyStartupTests
 {
     private const int CaseBudgetSeconds = 60;
@@ -259,10 +255,6 @@ public class SecretKeyStartupTests
         var (made, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
         var hatch = existingHatch ?? made;
 
-        // See MinimalStartupTests: Quartz binds its logging to the first host
-        // that builds a scheduler, so it is cleared on the way in and out.
-        QuartzLogProvider.SetCurrentLogProvider(null);
-
         var factory = new MinimalFactory(hatch, quartz, logs);
         WebApplicationFactory<Program>? derived = null;
         Exception? failure = null;
@@ -301,7 +293,6 @@ public class SecretKeyStartupTests
         {
             if (derived is not null) await deadline.BoundAsync("stopping the derived host", () => derived.DisposeAsync().AsTask());
             await deadline.BoundAsync("stopping the host", () => factory.DisposeAsync().AsTask());
-            QuartzLogProvider.SetCurrentLogProvider(null);
 
             await deadline.BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(made, quartz));
         }

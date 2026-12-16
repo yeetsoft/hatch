@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// already Pre-approved (the caller made the project, so the server calls them
 /// its owner).</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BulkLevelsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

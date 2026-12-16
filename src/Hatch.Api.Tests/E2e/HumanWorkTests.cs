@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Run on both profiles. The wall-off caller this host serves is a
 /// person, so the key-holder's read-only word is held by the unit suite.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class HumanWorkTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

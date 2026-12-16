@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// their keys at the role gate without touching them.
 /// Needs Postgres; run it with `make test-api-db`.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public sealed class KeyOwnerLifecycleTests
 {
     [SkippableFact(Timeout = 120_000)]

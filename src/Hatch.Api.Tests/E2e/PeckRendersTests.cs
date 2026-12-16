@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// every one of them is served under <c>/peck/</c>. Whether a browser then
 /// offers the install is not something a headless one shows.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckRendersTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

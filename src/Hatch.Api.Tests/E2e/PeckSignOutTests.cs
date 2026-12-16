@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// person has anything to sign out of. Chromium at the desktop viewport and at
 /// the phone profile.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckSignOutTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

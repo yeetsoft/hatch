@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// key. Driven on the issue page's Description editor and on the board peek's.
 /// Both fail in Chromium without the fix.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ConsoleSlashInEditorTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

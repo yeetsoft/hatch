@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// bundle, is real. Each look is saved as a PNG beside the case's other
 /// artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AttentionFindingsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

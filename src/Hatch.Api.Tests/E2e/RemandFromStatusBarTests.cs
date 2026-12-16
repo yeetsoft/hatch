@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>A screenshot of each state is left in the case's artifact
 /// directory.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RemandFromStatusBarTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

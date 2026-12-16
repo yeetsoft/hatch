@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Seeded through the API on an unwalled host, as <see cref="PeckClockTests"/> does, and runs on the
 /// same <see cref="DeviceProfile.IPhone14ProChromium"/> profile.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckClockOffTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

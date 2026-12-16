@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// and a screenshot of each profile is left in the case's artifact directory. The phone
 /// profile is WebKit, skipped where that build is frozen, as <see cref="TypesOnlyFitsPhoneTests"/> is.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardFiledByTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

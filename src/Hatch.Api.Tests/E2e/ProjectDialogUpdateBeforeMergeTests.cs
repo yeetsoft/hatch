@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// Chromium at 1280x800 against the real API serving the built bundle. Set up the
 /// way <see cref="ProjectDialogOnePrPolicyTests"/> sets up the same two callers.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ProjectDialogUpdateBeforeMergeTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

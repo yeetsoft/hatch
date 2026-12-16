@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>failure=agent-signed-out</c>. Nothing is stubbed. Each look is saved as a
 /// PNG beside the case's other artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ReleaseFailureTrailTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

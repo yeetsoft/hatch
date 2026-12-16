@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 ///
 /// <para>Seeded through the API: project TCK with four open tasks.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BulkTicksTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

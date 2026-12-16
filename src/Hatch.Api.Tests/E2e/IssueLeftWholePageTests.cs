@@ -25,7 +25,6 @@ namespace Hatch.Api.Tests.E2e;
 /// page and, at a desk, on the board's peek - a phone opens a card as a page.
 /// A screenshot of each is left in the case's artifact directory.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class IssueLeftWholePageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;
