@@ -133,6 +133,11 @@ export function place(
  * own order: emergency in an unpaused project; then, for an expedited project
  * and then a normal one, expedited, normal, low and economy; then paused -
  * an issue's own level or its project's, either one.
+ *
+ * Inside each tier the card a failing trunk names goes first (`fixFirst`), the
+ * server's own "fix issue first" between the tier and the rank. The priority
+ * is untouched; a card dropped above that card rests below it, as the refetch
+ * would have it.
  */
 function reorder(
   all: IssueCard[],
@@ -164,16 +169,16 @@ function reorder(
   // (rank, id) within each tier, mirroring the server's
   // (Dispatch.TierRank, Rank, Id).
   const ordered = [
-    ...ranked.filter((i) => i.priority === 'emergency' && i.projectPriority !== 'paused'),
-    ...ranked.filter((i) => i.priority === 'expedited' && i.projectPriority === 'expedited'),
-    ...ranked.filter((i) => i.priority === 'normal' && i.projectPriority === 'expedited'),
-    ...ranked.filter((i) => i.priority === 'low' && i.projectPriority === 'expedited'),
-    ...ranked.filter((i) => i.priority === 'economy' && i.projectPriority === 'expedited'),
-    ...ranked.filter((i) => i.priority === 'expedited' && i.projectPriority === 'normal'),
-    ...ranked.filter((i) => i.priority === 'normal' && i.projectPriority === 'normal'),
-    ...ranked.filter((i) => i.priority === 'low' && i.projectPriority === 'normal'),
-    ...ranked.filter((i) => i.priority === 'economy' && i.projectPriority === 'normal'),
-    ...ranked.filter((i) => i.priority === 'paused' || i.projectPriority === 'paused'),
+    ...fixFirst(ranked.filter((i) => i.priority === 'emergency' && i.projectPriority !== 'paused')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'expedited' && i.projectPriority === 'expedited')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'normal' && i.projectPriority === 'expedited')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'low' && i.projectPriority === 'expedited')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'economy' && i.projectPriority === 'expedited')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'expedited' && i.projectPriority === 'normal')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'normal' && i.projectPriority === 'normal')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'low' && i.projectPriority === 'normal')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'economy' && i.projectPriority === 'normal')),
+    ...fixFirst(ranked.filter((i) => i.priority === 'paused' || i.projectPriority === 'paused')),
   ];
 
   /* Written back into the slots the column already occupies, so the array stays
@@ -190,6 +195,18 @@ function reorder(
   });
 
   return out;
+}
+
+/** Whether a failing trunk names this card as its fix. */
+const hasFix = (i: IssueCard): boolean => (i.trunkFix?.length ?? 0) > 0;
+
+/**
+ * One tier's cards with the ones a failing trunk names first, each group still
+ * in the order it came in - the server's stable sort on "is a fix issue". It
+ * computes no rank and decides nothing the server does not.
+ */
+function fixFirst(tier: IssueCard[]): IssueCard[] {
+  return [...tier.filter(hasFix), ...tier.filter((i) => !hasFix(i))];
 }
 
 /**

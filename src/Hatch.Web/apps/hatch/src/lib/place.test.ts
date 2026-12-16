@@ -275,6 +275,60 @@ describe('place, with something expedited in the column', () => {
   });
 });
 
+/* The fix issue of a failing trunk goes first among its own priority in its own
+   column - ahead of rank, behind a higher priority - and a drop above it
+   rests below it, as the refetch will have it. The priority itself is
+   untouched, so an expedited card still goes before it. */
+describe('place, with a card fixing the trunk in the column', () => {
+  const fixing = (key: string, statusId: number, rank: number): IssueCard => ({
+    ...card(key, statusId, rank),
+    trunkFix: [{ canonical: 'example.test/repo', trunk: 'main', sha: 'abc123', since: null, checks: ['build'] }],
+  });
+
+  const outage = [
+    card('AER-1', INBOX, 1024),
+    card('AER-2', INBOX, 2048),
+    fixing('AER-3', INBOX, 3072),
+    card('AER-9', TODO, 1024),
+  ];
+
+  it('rests a card dropped above the fix card below it, in the same tier', () => {
+    // The column is drawn AER-3, AER-1, AER-2: dropped at the very top.
+    const drawn = [outage[2], outage[0], outage[1], outage[3]];
+    const placed = place(outage, drawn, 'AER-2', 'AER-3')!;
+
+    // Ranked between AER-1 and AER-3, it is painted where the rank puts it,
+    // and the fix card stays on top - no jump when the refetch arrives.
+    expect(placed.beforeKey).toBe('AER-3');
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-3', 'AER-1', 'AER-2']);
+  });
+
+  it('leaves the fix card first when a card lands among the others', () => {
+    const placed = place(outage, outage, 'AER-2', 'AER-1')!;
+
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-3', 'AER-2', 'AER-1']);
+  });
+
+  it('keeps an expedited card ahead of the fix card, and rank among several fix cards', () => {
+    const mixed = [
+      card('AER-1', INBOX, 1024),
+      fixing('AER-4', INBOX, 4096),
+      fixing('AER-3', INBOX, 3072),
+      card('AER-7', INBOX, 8192, 'expedited'),
+      card('AER-5', INBOX, 5120),
+    ];
+    const placed = place(mixed, mixed, 'AER-5', 'AER-1')!;
+
+    expect(keysIn(placed.issues, INBOX)).toEqual(['AER-7', 'AER-3', 'AER-4', 'AER-5', 'AER-1']);
+  });
+
+  it('floats a fix card dropped into another column to the top of its tier there', () => {
+    const placed = place(outage, outage, 'AER-3', columnDroppableId(TODO))!;
+
+    expect(keysIn(placed.issues, TODO)).toEqual(['AER-3', 'AER-9']);
+  });
+});
+
 /* The same float, one level up: emergency above expedited above the rest -
    the browser-side mirror of WorkControllerTests' three-level ordering. */
 describe('place, with an emergency card above an expedited one', () => {

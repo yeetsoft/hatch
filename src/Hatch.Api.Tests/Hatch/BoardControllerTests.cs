@@ -420,6 +420,48 @@ public class BoardControllerTests
         Assert.Equal(ProjectPriorities.Paused, Assert.Single(inColumn, i => i.Key == IssueKey.Format("PSD", inPausedProject.Number)).ProjectPriority);
     }
 
+    /// <summary>HA-3324: the issue a failing trunk names goes first among its own priority, behind a higher one, and not once the trunk passes.</summary>
+    [Fact]
+    public async Task TheIssueFixingTheTrunk_GoesFirstAmongItsPriority_AndRankDecidesAgainOnceItPasses()
+    {
+        var h = await NewAsync();
+        var first = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var second = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var fix = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        var expedited = await h.IssueAsync("bug", h.InProgress, closedAt: null);
+        first.Rank = 1000;
+        second.Rank = 2000;
+        fix.Rank = 3000;
+        expedited.Rank = 4000;
+        expedited.Priority = PriorityLevels.Expedited;
+        var trunk = new EfHatchTrunkBuild
+        {
+            Remote = "git@forge.example:owner/repo.git", Canonical = "forge.example/owner/repo", Trunk = "main",
+            Sha = new string('2', 40), ShaSince = Now, Verdict = BuildVerdicts.Failed, CheckedAt = Now,
+            Runner = "box:/work/repo", CheckedBy = "runner", FixIssueId = fix.Id,
+        };
+        h.Db.TrunkBuilds.Add(trunk);
+        await h.Db.SaveChangesAsync();
+
+        string Key(EfHatchIssue i) => IssueKey.Format(h.ProjectKey, i.Number);
+
+        var during = Value(await h.Board.GetBoard(default)).Issues.Where(i => i.StatusId == h.InProgress).ToList();
+
+        // The expedited card still goes first; the fix card leads the normal ones.
+        Assert.Equal(new[] { Key(expedited), Key(fix), Key(first), Key(second) }, during.Select(i => i.Key));
+        // Its priority is not changed or shown differently.
+        Assert.Equal(PriorityLevels.Name(PriorityLevels.Normal), Assert.Single(during, i => i.Key == Key(fix)).Priority);
+        Assert.False(Assert.Single(during, i => i.Key == Key(fix)).Expedited);
+        Assert.NotEmpty(Assert.Single(during, i => i.Key == Key(fix)).TrunkFix!);
+
+        trunk.FixIssueId = null;
+        await h.Db.SaveChangesAsync();
+
+        var after = Value(await h.Board.GetBoard(default)).Issues.Where(i => i.StatusId == h.InProgress).ToList();
+
+        Assert.Equal(new[] { Key(expedited), Key(first), Key(second), Key(fix) }, after.Select(i => i.Key));
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 10, 18, 12, 0, 0, TimeSpan.Zero);

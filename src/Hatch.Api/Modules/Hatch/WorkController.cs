@@ -695,7 +695,8 @@ public class WorkController(
                 pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge));
             var marked = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
             var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, marked, ct);
-            trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges);
+            var fixes = await TrunkOutages.FixIssueIdsAsync(db, ct);
+            trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges, fixes);
         }
 
         // The windows in the two judges that run out on their own, taken over

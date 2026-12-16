@@ -287,7 +287,9 @@ renumbers the column first, without the client ever seeing a rank.
 Within a column, the dispatcher reads cards in rank order, so dragging a card
 up in its column is what gets it worked sooner. The float that reads a card's
 own level ahead of rank — see [Priority](#priority) — carries its project's
-level too, in the order that section already names.
+level too, in the order that section already names. Inside one level, the
+issue that fixes a failing trunk goes first, ahead of rank; the level itself is
+untouched, and once the trunk passes rank decides again.
 
 ## Ready and due dates
 
