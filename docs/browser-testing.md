@@ -43,6 +43,37 @@ Chromium smoke passes there; the two `iPhone 14 Pro` cases time out inside
 warning says to update the OS; the builds for newer macOS releases are the ones
 it still updates.
 
+**WebKit on macOS runs one case at a time, on a browser replaced every ten.**
+On macOS, WebKit's GPU process draws into IOSurfaces, graphics buffers the
+kernel counts across the whole machine and caps. A full run once spent the cap:
+the kernel logged `IOSurface: init error - failed to alloc surface id`, then
+WindowServer aborted, which closes every app the person has open (HA-3392). So
+`SharedBrowsers.WebKit` (`WebKitGate`) lets one WebKit case use the shared
+browser at a time on macOS, because the cases would otherwise overlap once
+nothing else keeps them in turn, and `SharedBrowsers` closes the shared WebKit
+browser and launches a new one every `WebKitCasesPerBrowser` (10) cases,
+because the surfaces its GPU process held after each case closed its context
+climbed over a 65-case batch and stayed level with the relaunch. Linux has
+neither: it runs as before. Trace screenshots stay on; measured, they were not
+what held the surfaces.
+
+An unfiltered `make test-e2e`, or `make test-api` (which runs these cases too),
+has not been measured past that 65-case batch, so on a Mac somebody is using,
+run a small batch with a fragment (`make test-e2e E2E_FILTER=<fragment>`) and
+watch the kernel beside it, and stop the tests if it prints:
+
+```
+/usr/bin/log stream --predicate 'eventMessage CONTAINS "failed to alloc surface"' | grep --line-buffered 'kernel\['
+```
+
+Write `/usr/bin/log`: zsh has a builtin called `log` that takes no such
+arguments. The grep is for `kernel[` because `log stream` prints its own
+predicate as a header line. To count surfaces during a batch, run
+`vmmap -summary <pid>` on the WebKit GPU process (`pgrep -f
+'ms-playwright/webkit.*com.apple.WebKit.GPU'`) and read the `IOSurface` row's
+last column; `ioreg -r -c IOSurfaceRoot -l` lists only each client's creator,
+with no count.
+
 ## Where a case lives
 
 `src/Hatch.Api.Tests/E2e/`, built on `E2eHarness.cs`, which starts the API on
