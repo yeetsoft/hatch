@@ -41,7 +41,7 @@ public class GooseNeverFilesTests
         Assert.Equal(before.Issues, after.Issues);
 
         // Every finding the sweeps opened or held, of every check, still has no bug.
-        Assert.Equal(7, after.Checks.Count);
+        Assert.Equal(8, after.Checks.Count);
         Assert.All(after.Bugs.Values, bug => Assert.Null(bug));
 
         // The sweeps really did read and refresh them: no check threw, and the
@@ -88,6 +88,7 @@ public class GooseNeverFilesTests
                 new RepeatClaimsCheck(Db, options, Time),
                 new QuestionsWaitingCheck(Db, options, Time),
                 new StandingStillCheck(Db, work, options, Time),
+                new HopWaitingCheck(Db, work, options, Time),
                 new ChatSendsFailingCheck(Db, options, Time),
                 new ChatListenFailingCheck(Db, options, Time),
             ];
@@ -97,7 +98,7 @@ public class GooseNeverFilesTests
         /// <summary>
         /// A board the two cheap checks have something to say about for real (an old
         /// question, a ticket claimed again and again), and a hand-written open
-        /// finding for each of the other four, so every check has one open.
+        /// finding for each of the others, so every check has one open.
         /// </summary>
         public async Task SeedAsync()
         {
@@ -125,7 +126,7 @@ public class GooseNeverFilesTests
                 Db.IssueEvents.Add(Event(claimed.Id, EfHatchIssueEvent.ClaimReleased, new { from = holder, to = (string?)null }, at));
             }
 
-            foreach (var check in new[] { "train-ready", "ready-unclaimed", "ready-no-runner", "wip-holding", "standing-still" })
+            foreach (var check in new[] { "train-ready", "ready-unclaimed", "ready-no-runner", "wip-holding", "standing-still", "hop-waiting" })
             {
                 Db.GooseFindings.Add(new EfHatchGooseFinding
                 {
