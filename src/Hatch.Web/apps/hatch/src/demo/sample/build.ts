@@ -68,6 +68,7 @@ const ISSUE_DEFAULTS: Omit<Issue, IssueAlways> = {
   humanWorkFrom: null,
   design: false,
   designedAt: null,
+  designDoneAt: null,
   runnerTags: [],
   runnerTagsOwn: [],
   runnerTagsFrom: [],

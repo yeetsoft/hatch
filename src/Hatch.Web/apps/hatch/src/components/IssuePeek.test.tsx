@@ -228,9 +228,16 @@ describe('IssuePeek', () => {
       location: { pathname: '/' },
     });
 
-    const marked = render(noop, { design: true, designedAt: null });
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+    const marked = render(noop, { design: true, designedAt: daysAgo(3), designDoneAt: null });
     expect(marked).toContain('hatch-peek-design');
-    expect(marked).toContain('a design session runs before this is broken down');
+    expect(marked).toContain('Marked for design 3 days ago');
+
+    const designed = render(noop, { design: true, designedAt: daysAgo(3), designDoneAt: daysAgo(1) });
+    expect(designed).toContain('hatch-peek-design');
+    expect(designed).toContain('Designed 1 day ago');
+    expect(designed).not.toContain('Marked for design');
 
     expect(render(noop, { design: false })).not.toContain('hatch-peek-design');
     expect(render()).not.toContain('hatch-peek-design');

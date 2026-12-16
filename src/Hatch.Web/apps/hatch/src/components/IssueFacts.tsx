@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Field, ProjectMark } from '@hatch/ui';
 import { assigneeFact, effortFact, modelFact, wipLimitFact } from '../lib/issueFacts';
 import { dangerousFact } from '../lib/dangerous';
-import { designMarkTitle } from '../lib/design';
+import { designStateFact } from '../lib/design';
 import { humanWorkFact } from '../lib/humanWork';
 import { inheritedSentences } from '../lib/inherited';
 import { localModelFact } from '../lib/localModel';
@@ -130,7 +130,7 @@ export function IssueFacts({ issue, project, stopped }: { issue: Issue; project:
 
       {issue.design && (
         <Field label="Design" as="div">
-          {designMarkTitle(issue.designedAt)}
+          {designStateFact(issue.designDoneAt)}
         </Field>
       )}
 
