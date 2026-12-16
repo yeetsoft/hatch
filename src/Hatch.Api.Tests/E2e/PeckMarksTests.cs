@@ -175,7 +175,7 @@ public class PeckMarksTests(ITestOutputHelper output)
             // With ! and nobody given it: placed, not in the inbox. Without: in the inbox.
             await page.Keyboard.TypeAsync("water the herbs !");
             await page.Keyboard.PressAsync("Enter");
-            await ExpectHatchHasAsync(harness, deadline, "water the herbs", todo => Assert.False(todo.GetProperty("inInbox").GetBoolean()));
+            await ExpectHatchHasAsync(harness, deadline, "water the herbs", todo => Assert.False(todo.GetProperty("inInbox").GetBoolean()), retryCheck: true);
             await SenderIsDoneAsync(harness, deadline);
             await page.Keyboard.TypeAsync("book the plumber ^tomorrow");
             await page.Keyboard.PressAsync("Enter");
@@ -217,18 +217,56 @@ public class PeckMarksTests(ITestOutputHelper output)
         await Task.Delay(1500);
     }
 
-    private async Task ExpectHatchHasAsync(E2eHarness harness, Deadline deadline, string title, Action<JsonElement> check)
+    /// <summary>
+    /// Waits for Hatch to have the todo, then for the phone to be done sending, then
+    /// reads again and runs <paramref name="check"/>. A line typed with ! sends a make
+    /// and, a moment later, the place that follows it, so the first read that finds the
+    /// todo can be between the two. With <paramref name="retryCheck"/> the check is
+    /// retried (40 attempts, 250ms apart) and the last attempt's failure is thrown.
+    /// </summary>
+    private async Task ExpectHatchHasAsync(E2eHarness harness, Deadline deadline, string title, Action<JsonElement> check, bool retryCheck = false)
+    {
+        var made = await ReadTodoAsync(harness, deadline, title, waitForIt: true);
+        Assert.Equal(JsonValueKind.Object, made.ValueKind);
+
+        await SenderIsDoneAsync(harness, deadline);
+        made = await ReadTodoAsync(harness, deadline, title, waitForIt: false);
+        Assert.Equal(JsonValueKind.Object, made.ValueKind);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                check(made);
+                return;
+            }
+            catch (Xunit.Sdk.XunitException) when (retryCheck && attempt < 40)
+            {
+                await Task.Delay(250);
+                made = await ReadTodoAsync(harness, deadline, title, waitForIt: false);
+                Assert.Equal(JsonValueKind.Object, made.ValueKind);
+            }
+            catch (Xunit.Sdk.XunitException)
+            {
+                // A place that never landed shows as a queue that is not empty or a row set aside.
+                var queue = await harness.EvaluateAsync<JsonElement>(deadline, "reading the queue", PeckSendsQueueTests.ReadQueueScript);
+                output.WriteLine($"the check failed; the phone's queue: {queue}");
+                throw;
+            }
+        }
+    }
+
+    private async Task<JsonElement> ReadTodoAsync(E2eHarness harness, Deadline deadline, string title, bool waitForIt)
     {
         JsonElement made = default;
         for (var attempt = 0; attempt < 40; attempt++)
         {
             made = await harness.EvaluateAsync<JsonElement>(deadline, "reading Hatch", ReadHatchScript, new object[] { ListKey, title });
-            if (made.ValueKind == JsonValueKind.Object) break;
+            if (made.ValueKind == JsonValueKind.Object || !waitForIt) break;
             await Task.Delay(250);
         }
 
         output.WriteLine($"hatch, {title}: {made}");
-        Assert.Equal(JsonValueKind.Object, made.ValueKind);
-        check(made);
+        return made;
     }
 }
