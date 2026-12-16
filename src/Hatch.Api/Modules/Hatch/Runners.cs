@@ -172,7 +172,8 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
             Pulling: runner.Pulling,
             LauncherVersion: runner.LauncherVersion,
             // The board makes the comparison; the page only reads the answer.
-            LauncherBehind: runner.LauncherVersion is { } launcher && launcher < LauncherVersion.Current);
+            LauncherBehind: runner.LauncherVersion is { } launcher && launcher < LauncherVersion.Current,
+            MergeIntervalSeconds: runner.MergeIntervalSeconds);
     }
 
     /// <summary>
@@ -269,6 +270,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         SourceRevision = beat.SourceRevision,
         SourceSequence = beat.SourceSequence,
         LauncherVersion = beat.LauncherVersion,
+        MergeIntervalSeconds = beat.MergeIntervalSeconds,
         Tags = beat.Tags,
         Models = beat.Models,
         Has = beat.Has,

@@ -238,6 +238,7 @@ public sealed class RunnerSessions(Runners runners)
             AcceleratorDeviceCount: session.AcceleratorDeviceCount,
             AcceleratorBackend: session.AcceleratorBackend,
             Pulling: session.Pulling,
+            MergeIntervalSeconds: session.MergeIntervalSeconds,
             Forge: session.Forge,
             ForgeWhy: session.ForgeWhy);
     }

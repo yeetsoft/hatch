@@ -5545,8 +5545,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/reports/activity` | GET | One actor's events in a range, as counts by kind, a per-issue rundown and the newest 500 rows. `actor` (required, matched exactly), `from`, `to` (default: the 14 days ending now), `projectId` (repeatable), `offsetMinutes`, `gap`, `lead`, `window`, `includeKeys` — also the rate of work as a `series`, the bracketed `sessions` and their `estimate`. Open to a key. `400` for a blank `actor`, an unparseable or inverted bound, an out-of-range `offsetMinutes`, `gap`, `lead` or `window`, or an unknown `projectId` — see [the activity report](#the-activity-report) |
 | `/reports/consumption` | GET | What each issue matching the filter — and everything beneath it — consumed in a window: tokens, notional USD and runner time, plus a time series for a graph. `from`, `to` (default: the 90 days ending now), `type` (one of the issue types, or `all`; default `epic`), `sort` (`activity`, `tokens`, `cost` or `time`; default `activity`), `limit` (1-500, default 100, caps the rows only), `offsetMinutes`, `statusId` (repeatable), `projectId` (repeatable). Open to a key. `400`s in order: bound, offset, type, sort, limit, an unknown `statusId` or `projectId` — see [the consumption report](#the-consumption-report) |
 | `/reports/consumption.csv` | GET | The same filter, with no `limit` at all — every matching row as a CSV a spreadsheet opens. Same `from`, `to`, `type`, `sort`, `offsetMinutes`, `statusId`, `projectId`; the same `400`s, in the same order, minus the limit step. Open to a key — see [the consumption report](#the-consumption-report) |
-| `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board) |
-| `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409` |
+| `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board); each runner and each of its `sessions` answers `mergeIntervalSeconds`, the seconds its loop waits between looks at the merge trains |
+| `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409`; a loop beat's `mergeIntervalSeconds` is stored when sent and left alone when absent, and a `once` beat never writes it |
 | `/runners/{name}` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ state?, under?, maxRuns?, maxSpend?, maxTokens?, maxTokensPerHour?, untilAt? }`, all strings, the bulk rule throughout. An agent that could raise its own `--max-spend` could raise its own budget |
 
 Two of the filters are worth knowing: `ancestorKey` returns everything below an
@@ -12680,6 +12680,13 @@ The page only reads that answer, as a **Launcher behind** badge beside **Behind*
 and **Rebuild**. The version rises only when the launcher learns something, so a
 deploy alone never lights it; a child that finds its launcher older than its own
 build says so once on its first start of the night.
+
+A loop also says how long it waits between looks at the merge trains: its
+`--merge-interval`, as `mergeIntervalSeconds` on every loop beat. The board keeps
+it on the row the beat reached and answers it on `GET /api/runners`, on the
+runner and on each of its `sessions`. Unlike the launcher's version, a beat that
+omits it (an older CLI) leaves the stored number alone, and a `once` beat never
+writes it.
 
 A launcher also replaces its own file, so the `hatch` on a `PATH` is downloaded
 once ([`LauncherSelf.cs`](../src/Hatch.Cli/LauncherSelf.cs)). At every start,

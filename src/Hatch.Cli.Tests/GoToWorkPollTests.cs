@@ -208,6 +208,32 @@ public sealed class GoToWorkPollTests
         await running;
     }
 
+    /// <summary>The board is told the loop's own number, so what it later says about the merge trains is true.</summary>
+    [Fact]
+    public async Task Every_beat_carries_the_merge_interval_the_loop_was_started_with()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once", "--merge-interval", "20"], default);
+
+        var beats = h.Wire.To("POST", Beat).Select(c => c.Read<RunnerHeartbeatRequest>()).ToList();
+        Assert.NotEmpty(beats);
+        Assert.All(beats, b => Assert.Equal(20, b.MergeIntervalSeconds));
+    }
+
+    [Fact]
+    public async Task Without_the_flag_the_beat_carries_the_default_merge_interval()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        var beat = h.Wire.To("POST", Beat).Select(c => c.Read<RunnerHeartbeatRequest>()).First();
+        Assert.Equal(5, beat.MergeIntervalSeconds);
+    }
+
     /// <summary>Stopping the loop - here, by --once finishing - stops the train's own clock with it.</summary>
     [Fact]
     public async Task Stopping_the_loop_leaves_no_further_train_call_observable()

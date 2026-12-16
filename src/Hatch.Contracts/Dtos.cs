@@ -7821,6 +7821,12 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// The board makes the comparison; the page only reads it. False where no
 /// version was reported.
 /// </param>
+/// <param name="MergeIntervalSeconds">
+/// The seconds this runner's loop waits between looks at the merge trains, as
+/// its last loop beat said (<see cref="RunnerHeartbeatRequest.MergeIntervalSeconds"/>).
+/// On a keyed runner with no legacy row, the newest live loop session's. Null
+/// where no loop has reported one.
+/// </param>
 /// <param name="Signing">
 /// Whether this runner's commits are signed - one of <see cref="RunnerSigning.Words"/>,
 /// the worst over the checkouts it serves, read off its live sessions as
@@ -7910,6 +7916,7 @@ public record RunnerDto(
     bool Pulling = false,
     int? LauncherVersion = null,
     bool LauncherBehind = false,
+    int? MergeIntervalSeconds = null,
     bool Preferred = false,
     string? Signing = null,
     string? SigningWhy = null,
@@ -8012,6 +8019,7 @@ public record RunnerSessionDto(
     string? AcceleratorBackend = null,
     bool Pulling = false,
     int? LauncherVersion = null,
+    int? MergeIntervalSeconds = null,
     string? Forge = null,
     string? ForgeWhy = null)
 {
@@ -8273,6 +8281,11 @@ public enum RunnerBoardDrift
 /// means it still fails. Absent leaves a stored row alone.
 /// </param>
 /// <param name="InstallWhy">The tool's last line, where it still fails. Present only then.</param>
+/// <param name="MergeIntervalSeconds">
+/// The seconds the loop waits between looks at the merge trains, reported on
+/// every loop beat. Absent (an older CLI, or any <c>once</c> beat) leaves the
+/// stored value alone.
+/// </param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -8334,7 +8347,8 @@ public record RunnerHeartbeatRequest(
     string? Forge = null,
     string? ForgeWhy = null,
     string? Install = null,
-    string? InstallWhy = null);
+    string? InstallWhy = null,
+    int? MergeIntervalSeconds = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's
