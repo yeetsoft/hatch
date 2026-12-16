@@ -587,6 +587,7 @@
 
   .hatch-queue-control,
   .hatch-flow-viz-control,
+  .hatch-trains-control,
   .hatch-go-to-work > button {
     height: var(--facet-h);
   }
@@ -14844,7 +14845,8 @@ button.hatch-option.chosen {
 
    The control in the board's header, and the modal it opens. */
 
-.hatch-queue-control {
+.hatch-queue-control,
+.hatch-trains-control {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -14856,14 +14858,16 @@ button.hatch-option.chosen {
   cursor: pointer;
 }
 
-.hatch-queue-control:hover {
+.hatch-queue-control:hover,
+.hatch-trains-control:hover {
   filter: brightness(0.97);
 }
 
 /* --primary, not --chrome-glow: this control sits on the page itself, on
    --card, the way every other button here does (Button.css, Modal.css) -
    --chrome-glow is for a control drawn on the chrome bar, which this is not. */
-.hatch-queue-control:focus-visible {
+.hatch-queue-control:focus-visible,
+.hatch-trains-control:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -14872,6 +14876,353 @@ button.hatch-option.chosen {
   width: 18px;
   height: 18px;
   fill: currentColor;
+}
+
+/* The train glyph is drawn in strokes, not fills: one colour, a 24 by 24 box, 2 pixel strokes. The lamps are
+   dots, a stroke wider than the rest. */
+.hatch-trains-glyph,
+.hatch-trains-title-glyph,
+.hatch-trains-driver-glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hatch-trains-glyph {
+  width: 18px;
+  height: 18px;
+}
+
+.hatch-trains-glyph-lamps {
+  stroke-width: 2.6;
+}
+
+/* ---- The merge trains ----
+
+   The dialog the train button opens: one line for each project with something approved or in review. Every
+   colour is one the flow view already uses; the lamp's word carries the meaning, the colour only helps. */
+
+.hatch-trains-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-title-glyph {
+  width: 26px;
+  height: 26px;
+}
+
+.hatch-trains {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.hatch-trains-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+}
+
+.hatch-trains-tally {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-read {
+  margin-left: auto;
+  font-size: var(--t-label);
+}
+
+.hatch-trains-reading {
+  margin: 0;
+  color: var(--muted);
+}
+
+.hatch-trains-failed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--r);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.hatch-trains-failed-why {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.hatch-trains-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.hatch-trains-line {
+  --hue: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
+}
+
+.hatch-trains-line-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: color-mix(in srgb, var(--hue) 7%, var(--card));
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-trains-line-name {
+  font-size: var(--t-section);
+  font-weight: 700;
+}
+
+.hatch-trains-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2-5) var(--sp-1) var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.hatch-trains-lamp {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.hatch-trains-lamp--moving {
+  color: var(--success-fill);
+}
+
+.hatch-trains-lamp--waiting {
+  color: var(--flow-turn);
+}
+
+.hatch-trains-lamp--standing {
+  color: var(--danger);
+}
+
+.hatch-trains-lamp--empty {
+  color: var(--line-strong);
+}
+
+.hatch-trains-next {
+  flex: 1;
+  min-width: 0;
+}
+
+.hatch-trains-next-label {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hatch-trains-next-say {
+  font-weight: 600;
+}
+
+.hatch-trains-track {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.hatch-trains-trunk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+}
+
+.hatch-trains-trunk-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-trains-repo {
+  color: var(--muted);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-trains-trunk-name {
+  font-family: var(--mono);
+  font-weight: 800;
+}
+
+.hatch-trains-trunk-at,
+.hatch-trains-arrival {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-trunk-failing {
+  font-weight: 600;
+}
+
+.hatch-trains-sha {
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-in);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-driver {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-trains-driver--standing {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 5%, var(--card));
+}
+
+.hatch-trains-driver-glyph {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: var(--r-ctl);
+  background: var(--ink);
+  color: var(--card);
+}
+
+.hatch-trains-driver-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-driver-facts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-driver-name {
+  color: var(--ink);
+  font-size: var(--t-section);
+}
+
+.hatch-trains-driver-words {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border-left: 3px solid var(--line-strong);
+  border-radius: 0 var(--r-in) var(--r-in) 0;
+  background: var(--bg);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-trains-driver-lead {
+  color: var(--muted);
+}
+
+.hatch-trains-counts {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-counts strong {
+  color: var(--ink);
+}
+
+.hatch-trains-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  color: var(--muted);
+}
+
+.hatch-trains-foot-grow {
+  flex: 1;
+}
+
+.hatch-trains-foot-drivers {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-foot-drivers li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* A phone: the line is already a column, so the head and the top only fold. */
+@media (max-width: 720px) {
+  .hatch-trains-line-head {
+    flex-wrap: wrap;
+  }
+
+  .hatch-trains-next {
+    flex-basis: 100%;
+  }
+
+  .hatch-trains-read {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .hatch-trains-driver-facts {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 
 /* ---- Flow viz ----
