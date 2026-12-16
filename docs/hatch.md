@@ -13857,7 +13857,11 @@ zeroes it, and one with no row since the claim leaves it. The `spentNothing`
 marker on the release event, and what `LetGo` counts, stay `dropped`-only. While the pause is ahead of now a
 heartbeat cannot clear, shorten or reword it (`TouchSession`), and a session row
 seeded at the same checkout inherits it. Nothing sweeps it; it ends when
-`agentDownUntil` passes. It is out of the peer set and the election like any
+`agentDownUntil` passes. The same pause, through the same method, is written by
+`TakeClaim` when one key at one checkout has claimed one ticket
+`Hatch:RunnerPauseClaims` times (default 20, `0` is off) in the last hour with the
+ticket not moving, counted by `RepeatClaimsCheck.Streak.Read`: that claim is refused
+and writes no event, so the count restarts at the newest board pause. It is out of the peer set and the election like any
 other agent-down session. The Runners page and `hatch runners` word it as the
 board's pause, on the session's line and the runner's row, in the viewer's zone
 and ranked as any agent-down row; an older `hatch` prints *agent not starting*

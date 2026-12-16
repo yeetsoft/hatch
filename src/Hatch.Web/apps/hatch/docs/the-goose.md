@@ -276,7 +276,12 @@ it, and a runner that pushes every time without opening a pull request can
 still read as a streak.
 
 The check only says what it saw. It does not pause the runner, stall-mark the
-ticket or change what is counted against it. If you see one, see [a runner
+ticket or change what is counted against it. The board acts on the same count
+at a higher threshold: when one key at one checkout has claimed a ticket
+`Hatch__RunnerPauseClaims` times (twenty) in the last hour without it moving,
+it refuses the next claim and pauses the session - see [when the board pauses
+a session](the-runner#when-the-board-pauses-a-session). The finding opens at
+five and is unchanged. If you see one, see [a runner
 keeps claiming one ticket](troubleshooting#a-runner-keeps-claiming-one-ticket).
 
 ### `questions-waiting`

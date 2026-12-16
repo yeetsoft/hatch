@@ -143,6 +143,17 @@ public class HatchOptions
     /// </remarks>
     public int RunnerPauseAfter { get; set; } = 3;
 
+    /// <summary>
+    /// How many claims of one ticket by one holder in the last hour, with the
+    /// ticket not moving, pause a runner session: the claim that makes the
+    /// count reach this is refused. Zero turns the pause off.
+    /// </summary>
+    /// <remarks>
+    /// Read through <see cref="IssueClaims.RunnerPauseClaims"/> and nowhere
+    /// else.
+    /// </remarks>
+    public int RunnerPauseClaims { get; set; } = 20;
+
     /// <summary>How long a paused session stands down, in minutes.</summary>
     /// <remarks>
     /// Read through <see cref="IssueClaims.RunnerPauseMinutes"/> and nowhere
