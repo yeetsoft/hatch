@@ -114,6 +114,18 @@ describe('IssueSubheader', () => {
     expect(html).toContain('AER-9');
   });
 
+  it('wears the trunk-fix mark, with the same title as the card, when a failing trunk names the issue', () => {
+    const html = render({ trunkFix: [{ canonical: 'github.com/o/r', trunk: 'main', sha: 'abc', since: null, checks: ['api', 'CI'] }] });
+
+    expect(html).toContain('hatch-card-trunkfix');
+    expect(html).toContain('title="Fixes the trunk - main is failing (api, CI)"');
+  });
+
+  it('wears no trunk-fix mark when no trunk names the issue', () => {
+    expect(render({ trunkFix: null })).not.toContain('hatch-card-trunkfix');
+    expect(render()).not.toContain('hatch-card-trunkfix');
+  });
+
   it('draws no parent slot at all when the issue has none', () => {
     const html = render({ parentKey: null });
 

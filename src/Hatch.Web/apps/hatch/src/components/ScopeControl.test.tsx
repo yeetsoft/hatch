@@ -11,8 +11,10 @@ const three = [
   { key: 'GL', name: 'glasshole', priority: 'normal' },
 ] as Project[];
 
-function render(projects: Project[], keys: string[]) {
-  return renderToStaticMarkup(<ScopeControl projects={projects} keys={keys} onChange={noop} onApply={noop} />);
+function render(projects: Project[], keys: string[], compact = false) {
+  return renderToStaticMarkup(
+    <ScopeControl projects={projects} keys={keys} onChange={noop} onApply={noop} compact={compact} />,
+  );
 }
 
 /** Just the trigger, ahead of the panel - so a check for a key's chip markup
@@ -275,5 +277,71 @@ describe('ScopeControl', () => {
       expect(ahead).toContain('trigger-glyph--pause');
       expect(ahead).not.toContain('trigger-glyph--expedite');
     });
+  });
+});
+
+describe('ScopeControl, compact (the phone)', () => {
+  const levelled = [
+    { key: 'HA', name: 'Hatch', priority: 'expedited', canAdminister: true },
+    { key: 'AER', name: 'Aerie', priority: 'paused', canAdminister: true },
+    { key: 'GL', name: 'glasshole', priority: 'normal' },
+  ] as Project[];
+
+  it('renders nothing for a single-project install', () => {
+    expect(render(one, [], true)).toBe('');
+  });
+
+  it('reads All, not All projects, when unscoped', () => {
+    const html = trigger(render(three, [], true));
+    expect(html).toContain('>All<');
+    expect(html).not.toContain('All projects');
+    expect(html).not.toContain('hatch-scope-control__chip');
+    expect(html).not.toContain('hatch-scope-control__more');
+  });
+
+  it('shows the first project in scope as one chip, then +N for the others', () => {
+    const html = trigger(render(three, ['GL', 'HA', 'AER'], true));
+    expect([...html.matchAll(/hatch-scope-control__chip/g)]).toHaveLength(1);
+    expect(html).toMatch(/<span class="hatch-scope-control__chip"[^>]*>HA<\/span>/);
+    expect(html).toContain('<span class="hatch-scope-control__more">+2</span>');
+  });
+
+  it('draws no +N when only one project is in scope', () => {
+    const html = trigger(render(three, ['AER'], true));
+    expect([...html.matchAll(/hatch-scope-control__chip/g)]).toHaveLength(1);
+    expect(html).not.toContain('hatch-scope-control__more');
+  });
+
+  it('still names every project in the label and the hint', () => {
+    const button = trigger(render(three, ['HA', 'AER', 'GL'], true)).match(/<button[^>]*>/)?.[0] ?? '';
+    expect(button).toContain('aria-label="Projects in scope: Hatch, Aerie, glasshole"');
+    expect(button).toContain('title="Projects in scope: Hatch, Aerie, glasshole"');
+  });
+
+  it('keeps the expedite and pause glyphs inside the trigger, before the caret', () => {
+    for (const keys of [[], ['HA', 'AER']]) {
+      const html = trigger(render(levelled, keys, true));
+      const expedite = html.indexOf('hatch-scope-control__trigger-glyph--expedite');
+      const pause = html.indexOf('hatch-scope-control__trigger-glyph--pause');
+      const caret = html.indexOf('hatch-menu__caret');
+      expect(expedite).toBeGreaterThan(-1);
+      expect(pause).toBeGreaterThan(expedite);
+      expect(caret).toBeGreaterThan(pause);
+    }
+  });
+
+  it('draws no cluster of pills, and an owner can still set a project back to normal from its row', () => {
+    const html = render(levelled, [], true);
+    expect(html).not.toContain('hatch-scope-cluster');
+    expect(html).toContain('aria-label="Stop expediting HA — Hatch"');
+    expect(html).toContain('aria-label="Resume AER — Aerie"');
+  });
+
+  it('on the desk still draws every chip and the cluster, and no +N', () => {
+    const html = render(levelled, ['HA', 'AER', 'GL']);
+    expect([...trigger(html).matchAll(/hatch-scope-control__chip/g)]).toHaveLength(3);
+    expect(html).not.toContain('hatch-scope-control__more');
+    expect(html).toContain('hatch-scope-cluster');
+    expect(trigger(render(levelled, [])).includes('All projects')).toBe(true);
   });
 });

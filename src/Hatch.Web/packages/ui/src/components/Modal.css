@@ -75,12 +75,13 @@
 /* ---- A header band ----
 
    Given `band`, the head and the band sit in one wrapper that bleeds to the
-   panel's edges by the .hatch-card padding (--sp-4) and is painted from
-   --mark-color and --mark-ink, which the caller sets on it. The panel's own
+   panel's edges by the .hatch-card padding, read from --card-pad-y and
+   --card-pad-x (the card declares them) so the two cannot drift, and is
+   painted from --mark-color and --mark-ink, which the caller sets on it. The panel's own
    radius and overflow clip the corners. Unset, the muted ground and the
    on-accent ink apply. */
 .hatch-modal__band {
-  margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) var(--sp-4);
+  margin: calc(-1 * var(--card-pad-y, var(--sp-2))) calc(-1 * var(--card-pad-x, var(--sp-2-5))) var(--sp-4);
   padding: var(--sp-4);
   background: var(--mark-color, var(--muted));
   color: var(--mark-ink, var(--on-accent));
