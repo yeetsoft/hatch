@@ -7045,8 +7045,13 @@ public record TrainArrivalDto(string Key, string? MergedBy, DateTimeOffset At);
 /// <param name="LastAct">The project's stored last act on this train.</param>
 /// <param name="NextInLine">The runner that would drive next.</param>
 /// <param name="LastWords">The driver's newest comment on the head ticket.</param>
+/// <param name="MergeIntervalSeconds">
+/// The seconds the driver's loop waits between looks at the trains, as <c>GET /api/runners</c> answers it for that
+/// runner, or null where it never said.
+/// </param>
 public record TrainDriverDto(
-    string? Name, DateTimeOffset? LastHeardAt, ProjectTrainActDto? LastAct, string? NextInLine, TrainWordsDto? LastWords);
+    string? Name, DateTimeOffset? LastHeardAt, ProjectTrainActDto? LastAct, string? NextInLine, TrainWordsDto? LastWords,
+    int? MergeIntervalSeconds = null);
 
 /// <summary>A comment, cut short.</summary>
 public record TrainWordsDto(string Text, DateTimeOffset At);
