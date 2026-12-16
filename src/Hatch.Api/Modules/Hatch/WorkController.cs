@@ -937,7 +937,10 @@ public class WorkController(
 
         // A marked issue not yet designed, standing in the design column, takes the
         // designing row instead - after the draft row, as the scan orders them.
-        var designingColumn = await _dispatch.DesigningColumnAsync(issue.Project!, statuses, ct);
+        // Read only for an issue that is marked and undesigned: every other issue pays no statement.
+        var designingColumn = Dispatch.DesignPending(issue, from, statuses)
+            ? await _dispatch.DesigningColumnAsync(issue.Project!, statuses, ct)
+            : null;
         var designStands = Dispatch.DesignStands(issue, from, statuses, designingColumn);
         (hopMatch, _) = await _dispatch.SettleDesignAsync(hopMatch, issue, from, to, statuses, family.Children(issue.Id).Count > 0, designingColumn, ct);
         var playbook = hopMatch?.Playbook;
@@ -1919,7 +1922,10 @@ public class WorkController(
 
         // A marked issue not yet designed, standing in the design column, is briefed by
         // the row that designs - after the draft row, the order the scan applies.
-        var designingColumn = await _dispatch.DesigningColumnAsync(issue.Project!, statuses, ct);
+        // Read only for an issue that is marked and undesigned: every other issue pays no statement.
+        var designingColumn = Dispatch.DesignPending(issue, from, statuses)
+            ? await _dispatch.DesigningColumnAsync(issue.Project!, statuses, ct)
+            : null;
         var designStands = Dispatch.DesignStands(issue, from, statuses, designingColumn);
         (match, _) = await _dispatch.SettleDesignAsync(match, issue, from, to, statuses, children.Count > 0, designingColumn, ct);
         playbook = match?.Playbook;
