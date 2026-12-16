@@ -206,6 +206,12 @@ public class QueryFilterAuditTests
             + "the fix's id and key; the judge asks only about the trunks of a row's own repositories, and only an "
             + "issue the caller can already see is ever ordered by an id."
             + " List: ids alone are read, no list content, and a list is ordered by the same set without any of it leaving."),
+        ["MergedTrunk.MarkBehindAsync"] = (1, ListRule.Reads,
+            "The other clean merge checks on the repository and trunk a reported merge moved, so every project that "
+            + "binds the repository sees its next ticket as behind the trunk, and not only the projects the caller can "
+            + "see (HA-3413). The one write is HoldsTrunk set false on a row that said true: no key, title or column of "
+            + "the hidden issue is read or leaves, and the route answers only the merged issue the caller already holds."
+            + " List: a list has no repository of its own, so a check on one is only ever marked, and nothing of it leaves."),
         ["PlaybookFileController.PutPlaybookFile"] = (1, ListRule.Reads,
             "Whether a row for this repository and trunk is stored, so a put naming a repository only a hidden "
             + "project binds is answered as a fresh row and not by the unique index failing. What is read is an "
