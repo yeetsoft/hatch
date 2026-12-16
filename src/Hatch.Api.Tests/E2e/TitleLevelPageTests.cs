@@ -73,12 +73,13 @@ public class TitleLevelPageTests(ITestOutputHelper output)
             var p = harness.Page!;
             var pill = p.Locator("button.hatch-titlelevel-pill");
 
-            // 1. The pill is in the status band, after Human work, and wears the default level.
+            // 1. The pill is in the status band, after Human work and Design, and wears the default level.
             await deadline.BoundAsync("waiting for the pill", () => pill.WaitForAsync());
             Assert.Contains("Tidy", await deadline.BoundAsync("reading the pill", () => pill.InnerTextAsync()));
             var labels = await deadline.BoundAsync("reading the labels", () => p.Locator(".hatch-status-bar > .hatch-status-bar-label").AllInnerTextsAsync());
             Assert.Equal("TITLE LEVEL", labels[^1].ToUpperInvariant());
-            Assert.Equal("HUMAN WORK", labels[^2].ToUpperInvariant());
+            Assert.Equal("DESIGN", labels[^2].ToUpperInvariant());
+            Assert.Equal("HUMAN WORK", labels[^3].ToUpperInvariant());
 
             // 2. Pressed, it opens three steps: the held one marked and disabled, each with its sentence.
             await deadline.BoundAsync("opening the band", () => pill.ClickAsync());

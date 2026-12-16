@@ -49,6 +49,7 @@ without the flag.
 | `comment` | No | Yes: adds a comment |
 | `pr` | Only with `--title` | Only with a `<url>`, `--clear`, `--none "reason"` or `--title` |
 | `landed` | No: reads git where it stands, or where `--repo` says | Yes: records a sha |
+| `designed` | No | Yes: says the design is done |
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
@@ -62,6 +63,7 @@ without the flag.
 | `recuse` | No | Yes: omits this runner's own name |
 | `dream` | No | Yes: adds a dream |
 | `known-failure` | No | Only with `add` or `retire` |
+| `trunk` | No | No |
 | `ask` | No | Yes: adds a question |
 | `questions` | No | No |
 | `answer` | No | Yes: answers a question |
@@ -559,6 +561,12 @@ An ambition that would be sent to work out a change shows it as `works out what
 a change does to 3 epics`, with the count of epics it will weigh, in place of the
 usual arrow. A change goes ahead of a question
 ([changing an ambition](ambitions#changing-an-ambition)).
+
+A marked ticket that is still to be designed shows as `designs it first, then
+stays in "<column>"`, naming the column it stands in, in place of the usual
+arrow: the session designs it and does not move it. Once it is designed it shows
+its ordinary move with `(designed)` after it
+([designing a ticket](issues#design)).
 
 A row's marker says where the pass puts it:
 
@@ -1102,6 +1110,24 @@ it; no branch can be named as the trunk there, which `HATCH_BASE_BRANCH`
 settles; the sha does not resolve to a commit; or it resolves and is not on the
 trunk, in which case land it first. The write is an event under the key's name.
 
+### designed
+
+```
+hatch designed AER-12
+```
+
+Says the design of a marked ticket is done, and prints `AER-12: designed`. It is
+how a design session ends: the design is on the ticket, in its Specification or
+as an attachment, and no question about it is open. The ticket stays in its
+column, and the next pass reads it as designed and takes its ordinary row. It
+needs no checkout and reads no git.
+
+It calls `POST /api/issues/{key}/designed`, which a key may call. A second call
+prints the same line and the board writes nothing. A ticket that is not marked
+for design is refused: the command prints the board's own sentence, `AER-12 is not
+marked for design`, and exits 1. More or fewer than one key is refused before
+anything is sent. The write is an event under the key's name.
+
 ### verdict
 
 ```
@@ -1443,6 +1469,35 @@ Every field is trimmed first, and a name over 200 characters, a summary over
 1000, a where over 100, evidence over 500 or a note over 300 is refused before
 any call, saying the limit and the length. A flag the command does not take, a
 multi-line name and a second bare argument are refused too. Open to a key.
+
+### trunk
+
+```
+hatch trunk [--project AER] [--json]
+```
+
+The project's trunk builds, and who is fixing a failing one. One line per
+build of a trunk in the project's repositories, ordered by repository then
+trunk: `<trunk> on <repository>  <first seven of the sha>  <verdict>`. A failing
+build - `failed`, or `pending` with a check already failed - adds the check
+names (every one failed since the outage began, else the ones failing now),
+`since <UTC time>` where the board kept it, and `fixed by <KEY>` or `nobody is
+fixing it`. A `pending` build with nothing failed reads `still running`. With
+no trunk failing the last line is `no trunk is failing` and the exit is zero; a
+project with no builds prints only that line.
+
+`--project` names the project by key. Without it the command uses the only
+project the key can see, and where there are several it refuses and says to pass
+`--project`. Builds are kept by the project's repositories, not by the project
+key on the build, because a repository two projects share is bound to only one.
+`--json` prints the same builds as the board serves them from `GET
+/trunk-builds`, as a JSON array, and nothing else. A flag the command does not
+take is refused. It sets nothing, and is open to a key: naming the issue that
+fixes a trunk is a person's or the board's.
+
+A session that finds the trunk failing under its own work runs it before fixing a
+failure its change did not cause. Where it names an issue, that failure is the
+issue's to fix; see [*The trunk is failing*](what-a-session-is-told#the-trunk-is-failing).
 
 ### ask
 

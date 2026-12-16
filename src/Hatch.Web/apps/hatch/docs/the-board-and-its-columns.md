@@ -379,9 +379,14 @@ page.
 
 Press `c` on any page and the New issue dialog opens, with its title box
 empty and ready to type in. It is the same dialog the top bar's **New issue**
-button opens, and the button's tooltip says `c`. On the board it is the board's
-own dialog; on any other page it opens over that page, on the tab's first
-project and offering only the tab's projects. The dialog opens with a plain title bar, which
+button opens, and the button's tooltip says `c`. There is one dialog, and it
+serves every page. On the board it opens on the project the board's filter
+names, offers the projects the filter offers, lists the board's own cards as
+parents and its own columns for **Starts in**, with no read of its own. On any
+other page it opens over that page, on the tab's first project and offering
+only the tab's projects, and reads the board for its parents and columns.
+What you typed and closed is still there when you open it on another page, in
+either direction. The dialog opens with a plain title bar, which
 titles the dialog by project and type, as in *New epic in AER Aerie*. Under it
 a band in the chosen project's colour holds **Project** and nothing else, and
 **Type** is the first field below the band. Picking
@@ -401,7 +406,8 @@ in a text box, a description editor or the board's search box, `c` types `c`.
 It opens nothing with Ctrl, Cmd or Alt held, so Ctrl+C and Cmd+C still copy,
 and nothing while a dialog, the peek or the console is open, or while a card
 is being dragged. The dialog opens on *epic*; a
-type you pick and file carries to the next filing on the same page.
+type you pick and file carries to the next filing for as long as the tab is open,
+whatever the page.
 
 The dialog's **Starts in** field sits between **Parent** and **Who works it**. It
 draws the columns a new issue may be born in, in board order, with the leftmost
@@ -444,10 +450,12 @@ The commands are:
 - **Go to** each page the primary nav lists, plus **Board** and **Settings**.
   The tab's scope is kept. **Go to Users** is there for an Admin only, as it is
   in the nav.
-- **New issue** opens the same dialog the top bar's **New issue** does. On the board it
-  is the board's own, on the project the board's filter names. On any other
+- **New issue** opens the same dialog the top bar's **New issue** does. It is the
+  one dialog every page shares. On the board it takes the board's cards,
+  columns and projects, on the project the board's filter names. On any other
   page it opens over that page, on the tab's first project and offering only
-  the tab's projects. There **File it** stays on the page and leaves the
+  the tab's projects. A draft and the type last filed are kept from one page
+  to the next. There **File it** stays on the page and leaves the
   chicklet, **File and open** opens the new issue's page, with the scope
   kept, and **File and open in new tab** opens it in a second tab and stays.
 - **Open the work queue**, found by `>queue` or `>work`. On the board it opens

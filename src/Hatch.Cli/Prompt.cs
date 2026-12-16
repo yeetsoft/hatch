@@ -104,12 +104,20 @@ public static class Prompt
         // which says what state the tree is in and does not repeat this.
         if (isConflict) lines.AddRange(Conflict(Conflicts.Facts(work, conflict), trunk));
         if (isBuild) lines.AddRange(FailingBuilds(Builds.Facts(work, build)));
+        // A marked issue on the design row is designed on the ticket: the design
+        // is a Specification or an attachment, never a commit.
+        var designs = work.Playbook?.Designs == true;
+        var deniesGitWrites = DeniesGitWrites(work.Playbook?.DeniedTools) || work.Kind == WorkKinds.Answer
+            || work.Changing is not null || designs;
+        var writesCode = WritesCode(work, deniesGitWrites);
         if (work.TrunkOutages?.Where(o => o.IsThisIssue).ToList() is { Count: > 0 } fixes) lines.AddRange(TrunkFix(fixes));
+        // After the section for the ticket that fixes the trunk, which it does not
+        // repeat, and before the last check, so it is read ahead of "Reaching Hatch".
+        if (writesCode && work.TrunkOutages?.Where(o => !o.IsThisIssue).ToList() is { Count: > 0 } failing)
+            lines.AddRange(TrunkFailing(failing));
         if (work.LastCheckFindings is { Length: > 0 } findings) lines.AddRange(LastCheck(findings));
 
         var sharedStory = Branches.IsShared(work) ? work.BranchKey : null;
-        var deniesGitWrites = DeniesGitWrites(work.Playbook?.DeniedTools) || work.Kind == WorkKinds.Answer
-            || work.Changing is not null;
         if (branches is { Count: > 0 }) lines.AddRange(Branch(branches, sharedStory, deniesGitWrites, signing));
 
         // After the branch, which says where the work goes, and before the
@@ -288,9 +296,11 @@ public static class Prompt
             staysPut: issue.Type == "ambition" && work.FromStatus.Id == work.ToStatus?.Id && work.Answering is null
                 && work.Changing is null,
             answering: work.Answering, changing: work.Changing, shaping: work.Shaping is not null,
+            designs: designs,
             readmeAt: branches?.Where(b => b.TrunkLanding && b.AsksReadme).Select(b => b.Path).ToList(),
             briefIsSpecification: briefIsSpecification, projectKey: issue.ProjectKey,
-            titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true));
+            titleLevel: issue.TitleLevel, titleStandIn: issue.TitleStandIn == true,
+            writesCode: writesCode));
         return string.Join('\n', lines);
     }
 
@@ -447,6 +457,71 @@ public static class Prompt
         yield return "";
         foreach (var line in TrunkBugBrief.Ask.Split('\n')) yield return line;
         yield return "";
+    }
+
+    /// <summary>
+    /// Whether this increment writes code on a branch: not a check, which only
+    /// records a verdict, not one denied git writes, and not a shaping session.
+    /// The trunk's failure is this session's to leave alone only where it would
+    /// otherwise be tempted to fix it.
+    /// </summary>
+    internal static bool WritesCode(WorkDto work, bool deniesGitWrites) =>
+        work.Playbook?.IsCheck != true && !deniesGitWrites && work.Shaping is null;
+
+    /// <summary>
+    /// The checks an outage names: those failing at its sha joined with every one
+    /// that has failed since it began, sorted and without repeats - the set the
+    /// review rule compares a branch's failing checks against.
+    /// </summary>
+    private static IReadOnlyList<string> OutageCheckNames(WorkTrunkOutageDto outage) =>
+        outage.Failing.Select(f => f.Name).Concat(outage.OutageChecks ?? [])
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// The failing trunks that other tickets are fixing, or that nobody is: where, at
+    /// which sha, which checks, and who. Said to an increment that writes code, so that
+    /// where another ticket is fixing the trunk it leaves the failure alone, rather
+    /// than every session fixing it again. Every free-text value is folded to one line.
+    /// </summary>
+    internal static IEnumerable<string> TrunkFailing(IReadOnlyList<WorkTrunkOutageDto> outages)
+    {
+        yield return "## The trunk is failing";
+        yield return "";
+        yield return "The build on the trunk fails, and the trunk is merged into this branch, so the";
+        yield return "failure is here too. It is not necessarily yours.";
+        yield return "";
+
+        foreach (var outage in outages)
+        {
+            yield return $"- {Folded(outage.Trunk)} on {Folded(outage.Canonical)}, at {Folded(outage.Sha)}";
+            yield return $"  failing: {string.Join(", ", OutageCheckNames(outage).Select(Folded))}";
+            yield return outage.FixIssueKey is { Length: > 0 } fixer
+                ? $"  fixed by {Folded(fixer)}"
+                : "  nobody is fixing it";
+        }
+
+        yield return "";
+
+        if (outages.Any(o => o.FixIssueKey is { Length: > 0 }))
+        {
+            yield return "Where an issue is named above, it is fixing that failure. For the checks it names, and";
+            yield return "those alone:";
+            yield return "";
+            yield return "- Do not fix that failure on this branch.";
+            yield return "- A check that fails for the trunk's reason is a check that cannot run here. Do your";
+            yield return "  own work, push, open the pull request and move the ticket as the playbook says.";
+            yield return "- Say in the ticket comment which check was left red and which issue is fixing it.";
+            yield return "- The board holds the ticket in review until the trunk passes.";
+            yield return "- A failure of any other check is yours.";
+            yield return "- This overrides the playbook's \"green before pushed\" for those checks alone.";
+            yield return "";
+        }
+
+        if (outages.Any(o => o.FixIssueKey is not { Length: > 0 }))
+        {
+            yield return "Where nobody is fixing it, the playbook's rule stands for that trunk's checks.";
+            yield return "";
+        }
     }
 
     private static string Folded(string? text) => (text ?? "").ReplaceLineEndings(" ");
@@ -1186,7 +1261,7 @@ public static class Prompt
         bool buildsPast = false, bool staysPut = false, WorkQuestionDto? answering = null,
         WorkChangeDto? changing = null, IReadOnlyList<string>? readmeAt = null, bool shaping = false,
         bool briefIsSpecification = false, string? titleLevel = null, bool titleStandIn = false,
-        string? projectKey = null) =>
+        string? projectKey = null, bool writesCode = false, bool designs = false) =>
     [
         "## Reaching Hatch",
         "",
@@ -1212,6 +1287,11 @@ public static class Prompt
         $"hatch ask {key} \"...\"         ask for a decision, and stop",
         $"hatch recuse {key} \"...\"      this runner cannot do this work - say why, and stop",
         "hatch install <id>[@version]   put a missing tool on this machine",
+        ..(designs ? new[]
+        {
+            $"hatch designed {key}          the design is on the ticket and no question is open - end with this",
+            $"hatch attachment add <file> --issue {key}   put a diagram or a longer document on the ticket",
+        } : Array.Empty<string>()),
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             $"hatch depends {key} <waited-on>   {key} cannot start until <waited-on> lands",
@@ -1220,9 +1300,21 @@ public static class Prompt
         ..(isCheck || projectKey is not { Length: > 0 }
             ? Array.Empty<string>()
             : new[] { $"hatch known-failure --project {projectKey}   list, add or retire this project's known failures" }),
+        ..(!writesCode
+            ? Array.Empty<string>()
+            : new[] { projectKey is { Length: > 0 }
+                ? $"hatch trunk --project {projectKey}   the trunk's builds, and who is fixing a failure"
+                : "hatch trunk   the trunk's builds, and who is fixing a failure" }),
         $"hatch api GET /api/issues?parentKey={key}",
         "```",
         "",
+        ..(!writesCode ? Array.Empty<string>() : new[]
+        {
+            "Before fixing a failure your change did not cause, run `hatch trunk`. Where it names an",
+            "issue, leave the failure to that issue. Where the trunk's build is still running, ask",
+            "again in a few minutes before starting a fix.",
+            "",
+        }),
         ..(isCheck ? Array.Empty<string>() : new[]
         {
             "Flag an issue with `hatch dangerous` when running its work is security testing,",
@@ -1231,7 +1323,7 @@ public static class Prompt
             "(200 characters at most).",
             "",
         }),
-        ..(isCheck || startsHere || answering is not null || changing is not null ? Array.Empty<string>() : new[]
+        ..(isCheck || startsHere || answering is not null || changing is not null || designs ? Array.Empty<string>() : new[]
         {
             "Claiming is the marker that you have started. The ticket moves once, at the end,",
             "to the column under \"Where this increment ends\".",
@@ -1256,7 +1348,7 @@ public static class Prompt
             "",
         }),
         ..HowItShouldRead,
-        ..(deniesGitWrites ? NoPullRequest(key)
+        ..(deniesGitWrites ? NoPullRequest(key, designs)
             : trunkLanding ? Landing(key, readmeAt)
             : sharedStory is null ? PullRequest(key, issueUrl, sharesPullRequest ? issueType ?? "story" : null, offersNoCode)
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
@@ -1297,6 +1389,7 @@ public static class Prompt
         "",
         ..(answering is not null ? AnsweringEnd(answering)
         : changing is not null ? ChangingEnd(key, changing)
+        : designs ? DesignEnd(key, to)
         : shaping ? ShapingEnd(key, to)
         : staysPut ? new[]
         {
@@ -1371,6 +1464,28 @@ public static class Prompt
         "",
         "Move nothing, cut no branch, and open no pull request. Only the operator moves work",
         "into a terminal column.",
+    ];
+
+    /// <summary>
+    /// How a design increment ends. The ticket stays in its column: the design
+    /// goes on the ticket, <c>hatch designed</c> says it is done, and the next
+    /// pass takes the issue's ordinary row. No move and no pull request.
+    /// </summary>
+    private static string[] DesignEnd(string key, string to) =>
+    [
+        $"{key} stays in \"{to}\" when you stop: this increment designs it, and does not move it.",
+        "",
+        "Put the design on the ticket - in the Specification, or as an attachment for",
+        "anything longer. Once it is there and no question about it is open, end with:",
+        "",
+        "```",
+        $"hatch designed {key}",
+        "```",
+        "",
+        $"If a decision is not yours to make, ask it with `hatch ask {key}` and stop without",
+        "running `hatch designed`: the board sends the ticket back to a design session",
+        "once the question is answered.",
+        "Only the operator moves work into a terminal column.",
     ];
 
     /// <summary>
@@ -1738,15 +1853,27 @@ public static class Prompt
     /// pull request section: there is nothing to push, so nothing to open one
     /// on, and the playbook above already says not to try.
     /// </summary>
-    private static string[] NoPullRequest(string key) =>
-    [
-        "## No pull request from this row",
-        "",
-        $"This row's playbook denies git writes, so there is nothing for {key} to push and nothing",
-        "to open a pull request on. Judge and file, the way the playbook above says: do not cut a",
-        $"branch, do not push, and do not run `hatch pr {key}`.",
-        "",
-    ];
+    private static string[] NoPullRequest(string key, bool designing = false) =>
+        designing
+            ?
+            [
+                "## No pull request from this row",
+                "",
+                $"This row designs {key}, so there is nothing for it to push and nothing to open a pull",
+                "request on. The design goes on the ticket, not in a commit: write it into the",
+                $"Specification, or put a longer document there with `hatch attachment add <file> --issue {key}`.",
+                $"Do not cut a branch, do not push, and do not run `hatch pr {key}`.",
+                "",
+            ]
+            :
+            [
+                "## No pull request from this row",
+                "",
+                $"This row's playbook denies git writes, so there is nothing for {key} to push and nothing",
+                "to open a pull request on. Judge and file, the way the playbook above says: do not cut a",
+                $"branch, do not push, and do not run `hatch pr {key}`.",
+                "",
+            ];
 
     /// <summary>
     /// What to write into a pull request, if this increment opens one. The link

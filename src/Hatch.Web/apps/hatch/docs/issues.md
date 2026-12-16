@@ -10,7 +10,7 @@ page is about the fields that travel with it along the way.
 
 ## Types, and what may hang under what
 
-Six types: ambition, epic, reflection, story, task, bug. On the issue page the type is a pill in the Details card's edit mode; pressing it opens the six types under it, each as its tile and its word. The tile is a coloured outline with a picture on it, a rounded square for ambition, epic, story and task and a disc for reflection and bug, so the type reads without the colour. The ambition wears the Hatch egg on the brand gradient, where the other five wear a picture on a colour of their own. A list that mixes columns - an issue's children, a search, the bulk page - draws the tile as an outline before work starts, solid while it is under way, and with a small tick once it has landed; the board keeps it solid, since its column already says so. The type badge, the pill and every step wear the page's own plain face, and only the tile carries the colour. Picking one sets it and folds the band, as the Priority and Pre-approval sections say of theirs. The New issue dialog's Type field is the same pill. The Progress card's composer (titled Epics on an ambition's page, where the Progress name belongs to the forecast section), where a child is filed under an ambition, epic, reflection, story or bug, picks the child's type the same way, and its band offers only what that parent may take: under an ambition it offers `epic` alone. Any type but an ambition may have no parent at all —
+Six types: ambition, epic, reflection, story, task, bug. On the issue page the type is a pill in the Details card's edit mode; pressing it opens the six types under it, each as its tile and its word. The tile is a coloured outline with a picture on it, a rounded square for ambition, epic, story and task and a disc for reflection and bug, so the type reads without the colour. The ambition wears the Hatch egg on the brand gradient, where the other five wear a picture on a colour of their own. A list that mixes columns - an issue's children, a search, the bulk page - draws the tile as an outline before work starts, solid while it is under way, and with a small tick once it has landed; the board keeps it solid, since its column already says so. The type badge, the pill and every step wear the page's own plain face, and only the tile carries the colour. Picking one sets it and folds the band, as the Priority and Pre-approval sections say of theirs. The New issue dialog's Type field is the same pill, drawn a size larger, as are that dialog's Priority and Pre-approval pills, its steps, its Parent picker and its project tiles. The Progress card's composer (titled Epics on an ambition's page, where the Progress name belongs to the forecast section), where a child is filed under an ambition, epic, reflection, story or bug, picks the child's type the same way, and its band offers only what that parent may take: under an ambition it offers `epic` alone. Any type but an ambition may have no parent at all —
 the ordinary state of a freshly captured bug, or an epic with nothing broken
 out of it yet. Where one does have a parent, the model allows exactly this:
 an epic hangs under an epic, a reflection or an ambition, a story hangs under an epic, a task hangs under
@@ -350,7 +350,9 @@ On a board card the level reads off the type's tile and the card's left edge.
 Emergency is a flame behind the tile and an amber stripe; expedited is a
 smaller ember and a blue stripe; economy is a faded tile and a grey stripe;
 low is a `↓` in the row beneath and a grey stripe; paused is a `⏸` there and
-a faded card. Red on a card means a bug and nothing else, so emergency is
+a faded card. A card at normal in a low project wears the same `↓`, and its hover
+text says the project is low; one at normal in a paused project wears the `⏸`
+the same way. Red on a card means a bug and nothing else, so emergency is
 amber, not red. Hovering the tile gives the type, then what its priority and
 pre-approval say, in words.
 
@@ -589,8 +591,8 @@ it; the pill opens no gate and has no approver lock. A key holder sees the word 
 with no button. The board's peek has no Title level pill. The history says the change
 in words, `Tidy → Locked: a session may not change it`, under a `title level` badge.
 
-The New issue dialog carries the same pill, drawn smaller, beside the title box. It
-starts at Tidy and files no level; choosing Rewrite or Locked files it in the one
+The New issue dialog carries the same pill, drawn at the ordinary size, beside the
+title box. It starts at Tidy and files no level; choosing Rewrite or Locked files it in the one
 save, so the issue is born at that level and the history holds no `title_level_changed`
 for it. A key holder sees the word, with no button.
 

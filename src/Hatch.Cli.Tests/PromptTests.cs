@@ -555,6 +555,63 @@ public sealed class PromptTests
         Assert.Contains("## No pull request from this row", prompt, StringComparison.Ordinal);
     }
 
+    /// <summary>A marked issue on the design row: it stays in its column, and the board says so by the playbook's flag.</summary>
+    private static WorkDto DesignWork() =>
+        Fixtures.Work("AER-12", from: "Backlog", to: "Backlog", issue: Fixtures.Issue("AER-12", type: "story")) with
+        {
+            Playbook = Fixtures.Playbook() with { Designs = true },
+        };
+
+    [Fact]
+    public void A_design_dispatch_ends_with_hatch_designed_and_moves_nothing()
+    {
+        var prompt = Prompt.Compose(DesignWork());
+
+        var closing = prompt[prompt.IndexOf("## Where this increment ends", StringComparison.Ordinal)..];
+        Assert.Contains("AER-12 stays in \"Backlog\" when you stop", closing, StringComparison.Ordinal);
+        Assert.Contains("hatch designed AER-12", closing, StringComparison.Ordinal);
+        Assert.Contains("no question about it is open", closing, StringComparison.Ordinal);
+        Assert.Contains("hatch ask AER-12", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("should be in", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch move", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("so move it", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("Claiming is the marker", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_design_dispatch_opens_no_pull_request_and_cuts_no_branch_and_says_where_the_design_goes()
+    {
+        var branches = new[] { new BranchEntry { Path = "/checkouts/repo", Kind = BranchKind.None, Cut = "aer-12-x" } };
+        var prompt = Prompt.Compose(DesignWork(), branches: branches);
+
+        Assert.DoesNotContain("## Opening a pull request", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch pr AER-12 --title", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("cut `aer-12-x`", prompt, StringComparison.Ordinal);
+        Assert.Contains("## No pull request from this row", prompt, StringComparison.Ordinal);
+        Assert.Contains("hatch attachment add <file> --issue AER-12", prompt, StringComparison.Ordinal);
+        Assert.Contains("do not run `hatch pr AER-12`", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_design_dispatch_lists_the_two_calls_a_design_session_makes()
+    {
+        var reaching = Prompt.Compose(DesignWork());
+
+        Assert.Contains("hatch designed AER-12   ", reaching, StringComparison.Ordinal);
+        Assert.Contains("hatch attachment add <file> --issue AER-12   ", reaching, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_ordinary_dispatch_says_nothing_of_designing()
+    {
+        var prompt = Prompt.Compose(StoryWork(null));
+
+        Assert.DoesNotContain("hatch designed", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("hatch attachment add", prompt, StringComparison.Ordinal);
+        Assert.Contains("## Opening a pull request", prompt, StringComparison.Ordinal);
+        Assert.Contains("should be in \"In Review\" when you stop", prompt, StringComparison.Ordinal);
+    }
+
     private static readonly Guid PictureId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid ClipId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid NotesId = Guid.Parse("33333333-3333-3333-3333-333333333333");
@@ -1450,17 +1507,32 @@ public sealed class PromptTests
 
     private static WorkTrunkOutageDto AnOutage(
         bool isThisIssue = true, string trunk = "main", string sha = "abc123",
-        IReadOnlyList<FailingCheckDto>? failing = null, DateTimeOffset? since = null) =>
+        IReadOnlyList<FailingCheckDto>? failing = null, DateTimeOffset? since = null,
+        IReadOnlyList<string>? outageChecks = null, string? fixer = null) =>
         new("git@example.test:o/r.git", "example.test/o/r", trunk, sha,
             failing ?? [new FailingCheckDto("build", "https://example.test/checks/1"), new FailingCheckDto("unit tests")],
             since ?? new DateTimeOffset(2026, 12, 14, 23, 30, 0, TimeSpan.FromHours(-5)),
-            isThisIssue ? "AER-12" : "AER-9", isThisIssue);
+            isThisIssue ? "AER-12" : fixer ?? "AER-9", isThisIssue, outageChecks);
 
+    /// <summary>From its heading to the next section of the prompt - the ask it carries has headings of its own.</summary>
     private static string TrunkFixSection(string prompt)
     {
         var start = prompt.IndexOf("## This ticket fixes the trunk", StringComparison.Ordinal);
         Assert.True(start >= 0, "the section is present");
-        return prompt[start..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
+        var ends = new[] { "\n## The trunk is failing", "\n## Reaching Hatch" }
+            .Select(h => prompt.IndexOf(h, start, StringComparison.Ordinal)).Where(i => i >= 0);
+        return prompt[start..ends.Min()];
+    }
+
+    private static string TrunkFailingSection(string prompt) => SectionOf(prompt, "## The trunk is failing");
+
+    /// <summary>A section, from its heading to the next heading.</summary>
+    private static string SectionOf(string prompt, string heading)
+    {
+        var start = prompt.IndexOf(heading, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"{heading} is present");
+        var next = prompt.IndexOf("\n## ", start + heading.Length, StringComparison.Ordinal);
+        return prompt[start..(next < 0 ? prompt.Length : next)];
     }
 
     [Fact]
@@ -1502,7 +1574,7 @@ public sealed class PromptTests
 
         var section = TrunkFixSection(prompt);
         Assert.Contains("abc123", section, StringComparison.Ordinal);
-        Assert.DoesNotContain("def456", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("def456", section, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1539,6 +1611,187 @@ public sealed class PromptTests
         Assert.DoesNotContain("\n## Heading", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("\n## Sha", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("\n## Url", prompt, StringComparison.Ordinal);
+    }
+
+    // ---- The trunk is failing, and somebody else is fixing it ----
+
+    private const string TrunkLine = "hatch trunk";
+
+    [Fact]
+    public void A_code_ticket_is_told_which_trunk_fails_at_which_sha_and_who_is_fixing_it()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(isThisIssue: false, failing: [new FailingCheckDto("api")], fixer: "AER-9")],
+        });
+
+        var section = TrunkFailingSection(prompt);
+        Assert.Contains("- main on example.test/o/r, at abc123", section, StringComparison.Ordinal);
+        Assert.Contains("failing: api", section, StringComparison.Ordinal);
+        Assert.Contains("fixed by AER-9", section, StringComparison.Ordinal);
+        Assert.Contains("Do not fix that failure on this branch.", section, StringComparison.Ordinal);
+        Assert.Contains("a check that cannot run here", section, StringComparison.Ordinal);
+        Assert.Contains("which check was left red and which issue is fixing it", section, StringComparison.Ordinal);
+        Assert.Contains("holds the ticket in review until the trunk passes", section, StringComparison.Ordinal);
+        Assert.Contains("A failure of any other check is yours.", section, StringComparison.Ordinal);
+        Assert.Contains("overrides the playbook's \"green before pushed\" for those checks alone", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("## This ticket fixes the trunk", prompt, StringComparison.Ordinal);
+        Assert.True(
+            prompt.IndexOf("## The trunk is failing", StringComparison.Ordinal) < prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_review_item_sent_to_fix_a_check_the_trunk_passes_is_told_to_leave_the_failing_one_alone()
+    {
+        var prompt = Prompt.Compose(Fixtures.BuildWork("AER-12") with
+        {
+            TrunkOutages = [AnOutage(isThisIssue: false, failing: [new FailingCheckDto("api")], fixer: "AER-9")],
+        });
+
+        var section = TrunkFailingSection(prompt);
+        Assert.Contains("failing: api", section, StringComparison.Ordinal);
+        Assert.Contains("fixed by AER-9", section, StringComparison.Ordinal);
+        Assert.Contains("Do not fix that failure on this branch.", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_checks_are_the_failing_ones_and_every_one_since_the_outage_began_sorted_and_once()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(
+                isThisIssue: false, failing: [new FailingCheckDto("web"), new FailingCheckDto("api")],
+                outageChecks: ["lint", "api"], fixer: "AER-9")],
+        });
+
+        Assert.Contains("failing: api, lint, web", TrunkFailingSection(prompt), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Where_nobody_is_fixing_the_trunk_the_section_says_so_and_does_not_say_to_leave_it()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(isThisIssue: false, failing: [new FailingCheckDto("api")]) with { FixIssueKey = null }],
+        });
+
+        var section = TrunkFailingSection(prompt);
+        Assert.Contains("nobody is fixing it", section, StringComparison.Ordinal);
+        Assert.Contains("the playbook's rule stands", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("leave", section, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Do not fix", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void With_several_outages_each_says_its_own_fixer_and_the_instructions_name_the_fixed_ones_only()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages =
+            [
+                AnOutage(isThisIssue: false, trunk: "main", failing: [new FailingCheckDto("api")], fixer: "AER-9"),
+                AnOutage(isThisIssue: false, trunk: "release", failing: [new FailingCheckDto("web")]) with { FixIssueKey = null },
+            ],
+        });
+
+        var section = TrunkFailingSection(prompt);
+        Assert.Contains("- main on example.test/o/r, at abc123\n  failing: api\n  fixed by AER-9", section, StringComparison.Ordinal);
+        Assert.Contains("- release on example.test/o/r, at abc123\n  failing: web\n  nobody is fixing it", section, StringComparison.Ordinal);
+        Assert.Contains("For the checks it names, and\nthose alone", section, StringComparison.Ordinal);
+        Assert.Contains("the playbook's rule stands", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_a_failing_trunk_there_is_no_section_and_the_standing_line_is_still_there()
+    {
+        foreach (var work in new[] { Fixtures.Work("AER-12"), Fixtures.Work("AER-12") with { TrunkOutages = [] } })
+        {
+            var prompt = Prompt.Compose(work);
+
+            Assert.DoesNotContain("## The trunk is failing", prompt, StringComparison.Ordinal);
+            Assert.Contains("hatch trunk --project AER   the trunk's builds, and who is fixing a failure", prompt, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Where_the_project_key_is_not_known_the_standing_line_is_the_bare_command()
+    {
+        var tail = string.Join('\n', Prompt.Tail(
+            "AER-12", "In Review", "https://hatch.example.test/issues/AER-12", null, preApproval: PreApprovalLevels.NoneName,
+            writesCode: true));
+
+        Assert.Contains("\nhatch trunk   the trunk's builds, and who is fixing a failure\n", tail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_standing_line_names_the_project_and_says_what_to_do_with_the_answer()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12"));
+
+        var reaching = SectionOf(prompt, "## Reaching Hatch");
+        Assert.Contains("hatch trunk --project AER   the trunk's builds, and who is fixing a failure", reaching, StringComparison.Ordinal);
+        Assert.Contains("Before fixing a failure your change did not cause, run `hatch trunk`.", reaching, StringComparison.Ordinal);
+        Assert.Contains("Where it names an", reaching, StringComparison.Ordinal);
+        Assert.Contains("ask\nagain in a few minutes before starting a fix.", reaching, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_ticket_that_fixes_the_trunk_gets_only_its_own_section_for_that_outage()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with { TrunkOutages = [AnOutage()] });
+
+        Assert.Contains("## This ticket fixes the trunk", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("## The trunk is failing", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_ticket_that_fixes_one_trunk_is_still_told_of_another_that_somebody_else_fixes()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(), AnOutage(isThisIssue: false, trunk: "release", sha: "def456", fixer: "AER-9")],
+        });
+
+        Assert.DoesNotContain("def456", TrunkFixSection(prompt), StringComparison.Ordinal);
+        var section = TrunkFailingSection(prompt);
+        Assert.Contains("release on example.test/o/r, at def456", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("abc123", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_check_and_a_ticket_denied_git_writes_get_neither_the_section_nor_the_line()
+    {
+        var outages = new[] { AnOutage(isThisIssue: false, failing: [new FailingCheckDto("api")], fixer: "AER-9") };
+        var check = Prompt.Compose(Fixtures.Work("AER-12", isCheck: true) with { TrunkOutages = outages });
+        var denied = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            Playbook = Fixtures.Playbook(deniedTools: ["Bash(git push *)"]), TrunkOutages = outages,
+        });
+
+        foreach (var prompt in new[] { check, denied })
+        {
+            Assert.DoesNotContain("## The trunk is failing", prompt, StringComparison.Ordinal);
+            Assert.DoesNotContain(TrunkLine, prompt, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_name_cannot_open_a_heading_or_a_fence_in_the_trunk_failing_section()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            TrunkOutages = [AnOutage(
+                isThisIssue: false, trunk: "ma\nin", sha: "abc\r\n## Sha",
+                failing: [new FailingCheckDto("test\n## Heading\n```")], outageChecks: ["x\n## Other"], fixer: "AER\n## Key")],
+        });
+
+        var section = TrunkFailingSection(prompt);
+        Assert.Contains("- ma in on example.test/o/r, at abc ## Sha", section, StringComparison.Ordinal);
+        Assert.Contains("fixed by AER ## Key", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Heading", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Sha", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Other", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Key", prompt, StringComparison.Ordinal);
     }
 
     // ---- Known failures ----

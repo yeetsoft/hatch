@@ -141,6 +141,26 @@ under it. It ends with the level in one sentence: at `build`, the work built
 past the question is built but not merged until the question is answered; at
 `merge`, it is merged, and a person looks over the answer after.
 
+### The design to leave
+
+Only when the dispatch is a design one: a ticket marked for design, in the
+column where the row that designs stands, before its design is done
+([designing a ticket](issues#design)). There is no section of its
+own ahead of the repositories; what it adds is in three places further down. In
+*Reaching Hatch* it lists `hatch designed <key>` and `hatch attachment add <file>
+--issue <key>`. *No pull request from this row* says the design goes on the
+ticket, in its Specification or as an attachment, and not in a commit, and that
+no branch is cut and `hatch pr` is not run. *Where this increment ends* says the
+ticket stays in its column, that the session ends with `hatch designed <key>`
+once the design is on the ticket and no question about it is open, and that
+otherwise it asks and stops. It names no move and no pull request.
+
+The sentence in *Reaching Hatch* about claiming being the marker, and the ticket
+moving once at the end, is left out, since a design session moves nothing.
+
+A session that records `designed` and leaves the ticket where it stands is not a
+stall, and its claim is released as worked.
+
 ### The change to work out
 
 Only when the dispatch carries a change: an ambition whose capabilities were
@@ -224,6 +244,32 @@ stays current as the trunk moves to a new sha. While the ticket is the named fix
 the session also runs on the project's trunk-bug model and effort, unless the
 ticket has its own; once the trunk passes the section goes and the playbook's
 values come back.
+
+### The trunk is failing
+
+On a dispatch that writes code, where a trunk of the project's repositories
+fails and the ticket is not the one fixing it. One bullet for each such trunk:
+the trunk and its repository, the sha it fails at, the checks, and `fixed by
+<KEY>` or `nobody is fixing it`. The checks are those failing at the sha joined
+with every one that has failed since the outage began, sorted and without
+repeats - the same set review compares a branch's failing checks against. Every
+name is folded to one line.
+
+Where a trunk names a fixing issue, the section says, for that trunk's checks
+alone: do not fix that failure on this branch; a check that fails for the trunk's
+reason is a check that cannot run here, so do your own work, push, open the pull
+request and move the ticket as the playbook says; say in the ticket comment which
+check was left red and which issue is fixing it; the board holds the ticket in
+review until the trunk passes; a failure of any other check is the session's own.
+It overrides *green before pushed* for those checks alone. Where nobody is fixing
+a trunk, the section says so, and the playbook's rule stands. A review item sent
+to fix a check the trunk passes gets the same section.
+
+A check's prompt, one denied git writes, and a shaping session get neither this
+section nor the standing line under *Reaching Hatch*. A ticket that fixes a trunk
+has *This ticket fixes the trunk* for that trunk instead. It is built from
+`trunkOutages`, comes after *This ticket fixes the trunk* and before *Reaching
+Hatch*, and is absent where no trunk is failing.
 
 ### The conflict
 
@@ -414,7 +460,7 @@ section. It follows *Said to you since the last session* and comes before
 ### Reaching Hatch
 
 Always. The `hatch` commands a session makes, to be run from the repository
-root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `install`, `depends`, `dangerous`, `known-failure`, and `api` for
+root: `comments`, `start`, `move`, `comment`, `ask`, `recuse`, `install`, `depends`, `dangerous`, `known-failure`, `trunk`, and `api` for
 everything else. The key is already in the environment, and the brief above is already
 current, so there is no `show`: the prompt says `hatch show` would only print it
 again. Where the brief is the Specification that sentence is left off, because
@@ -430,6 +476,12 @@ again. Where the brief is the Specification that sentence is left off, because
 - Beside the paragraph on filing through `api`, a sentence says that work which
   cannot start until another issue lands is declared with `hatch depends`, one
   call per edge, because filing issues in order does not order them.
+- On an increment that writes code, a `hatch trunk` line follows the `known-failure` one: the
+  trunk's builds, and who is fixing a failure. A paragraph after the block says to run it
+  before fixing a failure the session's change did not cause; where it names an issue, to
+  leave the failure to that issue; and where the trunk's build is still running, to ask
+  again in a few minutes before starting a fix. A check's prompt, one denied git writes and
+  a shaping session carry neither. The line names the project key where it is known.
 - On a check's prompt, the `hatch dangerous`, `hatch known-failure` and `hatch depends` lines and the
   sentences on them are absent: a check records a verdict and does not flag or
   file work.
@@ -581,6 +633,14 @@ moves nothing, files nothing, cuts no branch and opens no pull request, so
 claiming are left out as they are for an answering dispatch. How the runner
 tells that such a session finished is in [a change
 increment](one-increment-and-the-loop#a-change-increment).
+
+A design dispatch ends differently too, because it moves nothing. It says the
+ticket stays in its column, and to put the design on the ticket and then run
+`hatch designed <key>` once no question about it is open. Where a decision is
+not the session's, it asks with `hatch ask` and stops without running it. It
+names no `hatch move` and no pull request. How the runner tells that such a
+session finished is in [a design
+increment](one-increment-and-the-loop#a-design-increment).
 
 A shaping dispatch ends with the calls it makes, in this order: `hatch capability
 add <key> "<statement>" --how "<how to tell>" --name "<short name>"` for each

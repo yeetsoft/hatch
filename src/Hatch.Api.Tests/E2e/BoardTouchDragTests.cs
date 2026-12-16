@@ -87,7 +87,14 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             }
 
             // dnd-kit names what is under the finger a frame after it arrives; a person's finger rests longer than a driver's.
-            await Task.Delay(400);
+            // A few more moves in place, so the board names the card under the finger from more than one frame, then a rest.
+            for (var i = 0; i < 3; i++)
+            {
+                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", destination);
+                await Task.Delay(100);
+            }
+
+            await Task.Delay(800);
             await harness.ScreenshotAsync(deadline, "2-over-column");
             await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", destination);
             await Task.Delay(1500);
@@ -140,15 +147,17 @@ public class BoardTouchDragTests(ITestOutputHelper output)
             var card = page.Locator(".hatch-card", new() { HasText = "Held card" }).First;
             var from = Centre((await card.BoundingBoxAsync())!);
             await E2eHarness.TouchAsync(deadline, cdp, "touchStart", from);
-            for (var i = 1; i <= 5; i++)
+            // The very first move is already past the 8px tolerance: on a slow runner each driver call takes
+            // a good part of the 300ms lift delay, and a move that only reaches the tolerance cancels nothing.
+            for (var i = 1; i <= 10; i++)
             {
-                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 8 * i));
-                await Task.Delay(20);
+                await E2eHarness.TouchAsync(deadline, cdp, "touchMove", (from.X, from.Y - 12 * i));
+                await Task.Delay(10);
             }
 
             await Task.Delay(HoldMs);
             Assert.Equal(0, await page.Locator(".hatch-card-preview").CountAsync());
-            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", (from.X, from.Y - 40));
+            await E2eHarness.TouchAsync(deadline, cdp, "touchEnd", (from.X, from.Y - 120));
             await Task.Delay(300);
             Assert.DoesNotContain("/issues/", page.Url);
 
