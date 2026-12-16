@@ -689,6 +689,34 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Attention_ListsAConflictedReplacementPullRequestInConflicts_WhenTheSettingIsOff()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "from outside, replaced", h.Review, pullRequestUrl: "https://forge.example/pulls/2");
+        await h.ContributionAsync(issue, "https://forge.example/pulls/1");
+        await h.CheckAsync(issue, MergeVerdicts.Conflicted, ["a.cs"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Empty(attention.ContributionsHeld!);
+        Assert.Equal(Key(issue), Assert.Single(attention.Conflicts).Key);
+    }
+
+    [Fact]
+    public async Task Attention_KeepsAContributionHeld_WhenItsPullRequestDiffersOnlyInCaseOrASlash()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "from outside", h.Review, pullRequestUrl: "HTTPS://FORGE.EXAMPLE/pulls/1/");
+        await h.ContributionAsync(issue, "https://forge.example/pulls/1");
+        await h.CheckAsync(issue, MergeVerdicts.Conflicted, ["a.cs"]);
+
+        var attention = Value(await h.Attention.GetAttention(default));
+
+        Assert.Equal(Key(issue), Assert.Single(attention.ContributionsHeld!).Key);
+        Assert.Empty(attention.Conflicts);
+    }
+
+    [Fact]
     public async Task Attention_ListsAContributionWithAFailedBuildInContributionsHeld_WhenTheSettingIsOff()
     {
         var h = await NewAsync();

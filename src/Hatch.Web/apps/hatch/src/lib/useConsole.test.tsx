@@ -60,6 +60,7 @@ function pageHost(onFiled: ConsoleHost['onFiled']): ConsoleHost {
     onTake: vi.fn(),
     onFiled,
     openQueue: vi.fn(),
+    openTrains: vi.fn(),
     filters: { filter, projects, onChange: vi.fn() },
   };
 }

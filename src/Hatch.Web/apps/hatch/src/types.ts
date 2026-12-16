@@ -4774,3 +4774,88 @@ export interface LocalModelCreateRequest {
   contextLengthTokens: number;
   memoryFootprintBytes: number;
 }
+
+// ---- Merge trains: GET /api/trains ----
+
+/** One who moves a ticket next. Mirrors TrainMoverDto. */
+export interface TrainMover {
+  kind: string;
+  words: string;
+}
+
+/** One ticket in a merge train, or in review. Mirrors TrainRowDto. */
+export interface TrainRow {
+  place: number | null;
+  key: string;
+  title: string;
+  type: string;
+  priority: string;
+  priorityFrom: string | null;
+  tags: string[];
+  pullRequestUrl: string | null;
+  state: string;
+  sentence: string;
+  next: TrainMover[];
+  landed?: string | null;
+}
+
+/** The last ticket to reach a trunk. Mirrors TrainArrivalDto. */
+export interface TrainArrival {
+  key: string;
+  mergedBy: string | null;
+  at: string;
+}
+
+/** One repository's trunk. Mirrors TrainTrunkDto. `build` is one of `passes`, `fails`, `runs`, `unknown`. */
+export interface TrainTrunk {
+  repository: string;
+  trunk: string;
+  build: string;
+  sha: string | null;
+  failing: string[];
+  fixKey: string | null;
+  arrival: TrainArrival | null;
+}
+
+/** A comment, cut short. Mirrors TrainWordsDto. */
+export interface TrainWords {
+  text: string;
+  at: string;
+}
+
+/** A merge train's driver. Mirrors TrainDriverDto. */
+export interface TrainDriver {
+  name: string | null;
+  lastHeardAt: string | null;
+  lastAct: ProjectTrainAct | null;
+  nextInLine: string | null;
+  lastWords: TrainWords | null;
+}
+
+/** One project's merge train. Mirrors TrainDto. `lamp` is one of `standing`, `waiting`, `moving`, `empty`. */
+export interface Train {
+  project: string;
+  lamp: string;
+  next: string;
+  landsOnTrunk: boolean;
+  approvedCount: number;
+  trunks: TrainTrunk[];
+  driver: TrainDriver;
+  approved: TrainRow[];
+  review: TrainRow[];
+  reviewCount: number;
+  boards: string[];
+}
+
+/** The lengths of time the read was built with. Mirrors TrainBoundsDto. */
+export interface TrainBounds {
+  runnerGoneSeconds: number;
+  watchSeconds: number;
+  shareSeconds: number;
+}
+
+/** Every merge train the caller may see. Mirrors TrainsDto. */
+export interface TrainsRead {
+  trains: Train[];
+  bounds: TrainBounds;
+}

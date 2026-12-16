@@ -455,6 +455,13 @@ public sealed class Tally
     public long? MaxTokensPerHour { get; set; }
     public string? Until { get; set; }
     public DateTimeOffset? UntilAt { get; set; }
+
+    /// <summary>
+    /// The seconds the loop waits between looks at the merge trains, as
+    /// <c>--merge-interval</c> said. Reported on every beat; not carried in
+    /// <see cref="ToState"/>, since a flag is re-read on every start.
+    /// </summary>
+    public int MergeIntervalSeconds { get; set; }
     public string? StopFile { get; init; }
 
     /// <summary>
@@ -1484,6 +1491,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 // restarted at 00:01 re-reads as 23:59 tomorrow, and adds a day
                 // to the night.
                 UntilAt = carried?.UntilAt ?? untilAt,
+                MergeIntervalSeconds = mergeInterval,
                 StopFile = stopFile,
                 SetDir = runtime.SetDir,
                 Slot = runtime.Slot,
@@ -2497,6 +2505,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 MaxTokens: tally.MaxTokens,
                 MaxTokensPerHour: tally.MaxTokensPerHour,
                 UntilAt: tally.UntilAt,
+                MergeIntervalSeconds: tally.MergeIntervalSeconds,
                 Remotes: runtime.Checkouts.Where(c => c.Remote is not null).Select(c => c.Remote!).ToList(),
                 Has: runtime.AdvertisedHas,
                 Models: runtime.AdvertisedModels(),

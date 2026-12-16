@@ -978,53 +978,53 @@ public class MergeWorkTests
             builds, null, checksRequired, mergeState, mergeStateSha, Now + (after ?? TimeSpan.Zero), outages: outages, issueKey: "AER-21");
 
     /// <summary>One way to reach each reason, the kind it answers with and words its sentence has always had.</summary>
-    static readonly Dictionary<string, (Func<MergeWork.Judgement> Judge, string Kind, string Words)> ReasonCases = new()
+    internal static readonly Dictionary<string, (Func<MergeWork.Judgement> Judge, string Kind, string Words, string Question)> ReasonCases = new()
     {
-        [MergeReasons.Ready] = (() => Clean([Build(Remote, BuildVerdicts.Passed)]), WorkKinds.Merge, "its build passes"),
+        [MergeReasons.Ready] = (() => Clean([Build(Remote, BuildVerdicts.Passed)]), WorkKinds.Merge, "its build passes", ""),
         [MergeReasons.TrunkPassed] = (
             () => Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [FailedBuild("api")], Ended(checks: ["api"])),
-            WorkKinds.Update, "failed as main did"),
-        [MergeReasons.BehindTrunk] = (() => Clean([], holdsTrunk: false), WorkKinds.Update, "bringing its branch current from"),
+            WorkKinds.Update, "failed as main did", MergeQuestions.BuildFailed),
+        [MergeReasons.BehindTrunk] = (() => Clean([], holdsTrunk: false), WorkKinds.Update, "bringing its branch current from", MergeQuestions.HoldsTrunk),
         [MergeReasons.Conflict] = (
             () => MergeWork.Judge([Repo(Remote)], [Merge(Remote, MergeVerdicts.Conflicted)], [], null, true, null, null, Now),
-            WorkKinds.Pushback, "conflicts"),
-        [MergeReasons.BuildFailed] = (() => Clean([Build(Remote, BuildVerdicts.Failed)]), WorkKinds.Pushback, "failed"),
+            WorkKinds.Pushback, "conflicts", MergeQuestions.Conflict),
+        [MergeReasons.BuildFailed] = (() => Clean([Build(Remote, BuildVerdicts.Failed)]), WorkKinds.Pushback, "failed", MergeQuestions.BuildFailed),
         [MergeReasons.Closed] = (
-            () => MergeWork.Judge([Repo(Remote)], [], [], Now, true, null, null, Now), WorkKinds.Hold, "closed without merging"),
+            () => MergeWork.Judge([Repo(Remote)], [], [], Now, true, null, null, Now), WorkKinds.Hold, "closed without merging", MergeQuestions.PrOpen),
         [MergeReasons.Draft] = (
-            () => MergeWork.Judge([Repo(Remote)], [], [], null, true, MergeStates.Draft, null, Now), WorkKinds.Hold, "a draft"),
+            () => MergeWork.Judge([Repo(Remote)], [], [], null, true, MergeStates.Draft, null, Now), WorkKinds.Hold, "a draft", MergeQuestions.PrOpen),
         [MergeReasons.Ambiguous] = (
             () => MergeWork.Judge([Repo(Remote)], [Merge(Remote, MergeVerdicts.Ambiguous)], [], null, true, null, null, Now),
-            WorkKinds.Hold, "more than one branch"),
+            WorkKinds.Hold, "more than one branch", MergeQuestions.OneBranch),
         [MergeReasons.NoBranch] = (
             () => MergeWork.Judge([Repo(Remote)], [Merge(Remote, MergeVerdicts.None)], [], null, true, null, null, Now),
-            WorkKinds.Hold, "no branch"),
+            WorkKinds.Hold, "no branch", MergeQuestions.OneBranch),
         [MergeReasons.PlaybookFile] = (
-            () => Clean([Build(Remote, BuildVerdicts.Passed)], playbook: ".hatch/playbooks.yaml"), WorkKinds.Hold, ".hatch/playbooks.yaml"),
+            () => Clean([Build(Remote, BuildVerdicts.Passed)], playbook: ".hatch/playbooks.yaml"), WorkKinds.Hold, ".hatch/playbooks.yaml", MergeQuestions.ProtectedFile),
         [MergeReasons.DependencyFile] = (
             () => Clean([Build(Remote, BuildVerdicts.Passed)], dependency: ".hatch/dependencies.json"), WorkKinds.Hold,
-            ".hatch/dependencies.json"),
+            ".hatch/dependencies.json", MergeQuestions.ProtectedFile),
         [MergeReasons.ForgeStalled] = (
             () => Clean([Build(Remote, BuildVerdicts.None)], after: MergeWork.ForgeCatchUpWindow, mergeState: MergeStates.Clean, mergeStateSha: OtherHead),
-            WorkKinds.Hold, "has not caught up with its branch"),
+            WorkKinds.Hold, "has not caught up with its branch", MergeQuestions.ForgeCaughtUp),
         [MergeReasons.ChecksMissing] = (
-            () => Clean([Build(Remote, BuildVerdicts.None)], after: MergeWork.SettleWindow), WorkKinds.Hold, "no checks ran on it"),
+            () => Clean([Build(Remote, BuildVerdicts.None)], after: MergeWork.SettleWindow), WorkKinds.Hold, "no checks ran on it", MergeQuestions.BuildFinished),
         [MergeReasons.TrunkBuild] = (
             () => Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: true), [FailedBuild("api")], Outage(checks: ["api"])),
-            WorkKinds.Hold, "fails as main does"),
+            WorkKinds.Hold, "fails as main does", MergeQuestions.BuildFailed),
         [MergeReasons.TrunkFailing] = (
             () => Judged(Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false), [], Outage(checks: ["api"])),
-            WorkKinds.Hold, "main is failing"),
+            WorkKinds.Hold, "main is failing", MergeQuestions.HoldsTrunk),
         [MergeReasons.Unchecked] = (
-            () => MergeWork.Judge([Repo(Remote)], [], [], null, true, null, null, Now), WorkKinds.Pending, "no runner has checked its branch"),
+            () => MergeWork.Judge([Repo(Remote)], [], [], null, true, null, null, Now), WorkKinds.Pending, "no runner has checked its branch", MergeQuestions.Checked),
         [MergeReasons.BuildUnread] = (
-            () => Clean([Build(Remote, BuildVerdicts.Passed, sha: OtherHead)]), WorkKinds.Pending, "no runner has read its build on"),
+            () => Clean([Build(Remote, BuildVerdicts.Passed, sha: OtherHead)]), WorkKinds.Pending, "no runner has read its build on", MergeQuestions.BuildFinished),
         [MergeReasons.ForgeCatchingUp] = (
             () => Clean([Build(Remote, BuildVerdicts.None)], mergeState: MergeStates.Clean, mergeStateSha: OtherHead),
-            WorkKinds.Pending, "waiting for the forge to catch up"),
-        [MergeReasons.BuildRunning] = (() => Clean([Build(Remote, BuildVerdicts.Pending)]), WorkKinds.Pending, "still running"),
-        [MergeReasons.NoChecksYet] = (() => Clean([]), WorkKinds.Pending, "no checks have run on it yet"),
-        [MergeReasons.NoChecksRan] = (() => Clean([Build(Remote, BuildVerdicts.None)]), WorkKinds.Pending, "no checks ran on it"),
+            WorkKinds.Pending, "waiting for the forge to catch up", MergeQuestions.ForgeCaughtUp),
+        [MergeReasons.BuildRunning] = (() => Clean([Build(Remote, BuildVerdicts.Pending)]), WorkKinds.Pending, "still running", MergeQuestions.BuildFinished),
+        [MergeReasons.NoChecksYet] = (() => Clean([]), WorkKinds.Pending, "no checks have run on it yet", MergeQuestions.BuildFinished),
+        [MergeReasons.NoChecksRan] = (() => Clean([Build(Remote, BuildVerdicts.None)]), WorkKinds.Pending, "no checks ran on it", MergeQuestions.BuildFinished),
     };
 
     public static TheoryData<string> EveryReason() => new(ReasonCases.Keys);
@@ -1033,11 +1033,15 @@ public class MergeWorkTests
     [MemberData(nameof(EveryReason))]
     public void EveryReturn_CarriesItsReason_WithItsKindAndItsSentence(string reason)
     {
-        var (judge, kind, words) = ReasonCases[reason];
+        var (judge, kind, words, question) = ReasonCases[reason];
 
         var judgement = judge();
 
         Assert.Equal(reason, judgement.Reason);
+        Assert.Equal(question, judgement.Question);
+        Assert.DoesNotContain(judgement.Question, judgement.Asked!);
+        Assert.Empty(judgement.Asked!.Except(MergeQuestions.Order));
+        Assert.Equal(judgement.Asked.Count, judgement.Asked.Distinct().Count());
         Assert.Equal(kind, judgement.Kind);
         Assert.Contains(words, judgement.Sentence);
     }
@@ -1055,6 +1059,42 @@ public class MergeWorkTests
         Assert.Equal(all.Count, all.Distinct().Count());
         Assert.Empty(all.Except(ReasonCases.Keys));
         Assert.Empty(ReasonCases.Keys.Except(all));
+    }
+
+    [Fact]
+    public void Ready_HasNoQuestion_AndHasAskedAllTen()
+    {
+        var ready = Clean([Build(Remote, BuildVerdicts.Passed)]);
+
+        Assert.Equal("", ready.Question);
+        Assert.Equal(MergeQuestions.Order, ready.Asked);
+        Assert.Equal(10, ready.Asked!.Count);
+    }
+
+    [Fact]
+    public void Ready_WithTheUpdateOff_HasNotAskedWhetherTheBranchHoldsTheTrunk()
+    {
+        var ready = MergeWork.Judge(
+            [Repo(Remote)], [Merge(Remote, MergeVerdicts.Clean, holdsTrunk: false)], [Build(Remote, BuildVerdicts.Passed)],
+            null, true, null, null, Now, updateBeforeMerge: false);
+
+        Assert.Equal(MergeReasons.Ready, ready.Reason);
+        Assert.Equal("", ready.Question);
+        Assert.Equal(9, ready.Asked!.Count);
+        Assert.DoesNotContain(MergeQuestions.HoldsTrunk, ready.Asked);
+        Assert.Empty(ready.Asked.Except(MergeQuestions.Order));
+    }
+
+    [Fact]
+    public void ABuildStillRunning_IsDecidedByBuildFinished_AndHasNotAskedItYet()
+    {
+        var running = Clean([Build(Remote, BuildVerdicts.Pending)]);
+
+        Assert.Equal(MergeQuestions.BuildFinished, running.Question);
+        Assert.Equal(
+            [MergeQuestions.PrOpen, MergeQuestions.Checked, MergeQuestions.Conflict, MergeQuestions.OneBranch,
+             MergeQuestions.BuildFailed, MergeQuestions.ForgeCaughtUp, MergeQuestions.HoldsTrunk],
+            running.Asked);
     }
 
     [Fact]

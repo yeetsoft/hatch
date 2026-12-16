@@ -50,6 +50,32 @@ public class RecordedBranchesTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void NoRecordedUrl_TheContributionsPullRequestIsItsOwn(string? recorded) =>
+        Assert.Equal(One, RecordedBranches.OwnPullRequest(recorded, One));
+
+    [Theory]
+    [InlineData("https://example.com/o/r/pull/1")]
+    [InlineData("HTTPS://EXAMPLE.COM/o/r/pull/1/")]
+    public void TheSamePullRequestRecorded_IsTheContributionsOwn(string recorded) =>
+        Assert.Equal(One, RecordedBranches.OwnPullRequest(recorded, One));
+
+    [Fact]
+    public void AnotherPullRequestRecorded_IsNotTheContributionsOwn() =>
+        Assert.Null(RecordedBranches.OwnPullRequest(Two, One));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ABlankContributionUrl_IsNull_WhateverIsRecorded(string? contributed)
+    {
+        Assert.Null(RecordedBranches.OwnPullRequest(Two, contributed));
+        Assert.Equal(contributed, RecordedBranches.OwnPullRequest(null, contributed));
+    }
+
+    [Theory]
     [InlineData(null, One)]
     [InlineData(One, null)]
     [InlineData("", "")]

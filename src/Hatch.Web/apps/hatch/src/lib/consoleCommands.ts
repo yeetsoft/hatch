@@ -72,6 +72,8 @@ export interface CommandEnv {
   openStep: (step: CommandStep) => void;
   /** Opens the work queue: on the board itself, or by landing on the board with it open. */
   openQueue: () => void;
+  /** Opens the merge trains: on the board itself, or by landing on the board with them open. */
+  openTrains: () => void;
   /** Asks for the New issue dialog: the board's own on the board, the
       console's elsewhere. */
   newIssue: () => void;
@@ -274,6 +276,7 @@ export function commandList(ctx: CommandContext): Command[] {
       goTo('/settings', 'Settings'),
       { id: 'new-issue', name: 'New issue', hint: 'issue', run: (env) => env.newIssue() },
       { id: 'queue', name: 'Open the work queue', hint: 'queue', run: (env) => env.openQueue() },
+      { id: 'trains', name: 'Open the merge trains', hint: 'trains', run: (env) => env.openTrains() },
       ...THEMES.map(({ choice, label }): Command => ({
         id: `theme:${choice}`,
         name: `Theme → ${label}`,
