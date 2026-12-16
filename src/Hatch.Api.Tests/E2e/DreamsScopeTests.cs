@@ -43,8 +43,8 @@ public class DreamsScopeTests(ITestOutputHelper output)
     /// <summary>The picker's tiles, how many choosers and Project facets the page draws, the caption, Weave's state and hint, and the listed dreams, read in one script so they are one moment.</summary>
     private const string ReadScript = """
         () => {
-          const weave = document.querySelector('.hatch-dream-weave__actions button');
-          const hint = document.querySelector('.hatch-dream-weave__actions .text-muted');
+          const weave = document.querySelector('section[aria-labelledby="hatch-dream-weave-title"] .hatch-dream-weave__actions button');
+          const hint = document.querySelector('section[aria-labelledby="hatch-dream-weave-title"] .hatch-dream-weave__actions .text-muted');
           const title = document.querySelector('.hatch-dream-weave__title');
           return {
             tiles: [...document.querySelectorAll('.hatch-dream-project .hatch-project-chooser__tile')]
