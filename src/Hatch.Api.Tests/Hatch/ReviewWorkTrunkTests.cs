@@ -66,6 +66,7 @@ public class ReviewWorkTrunkTests
         Assert.Equal(Sentence, judged.Fold);
         Assert.Equal([Fixing], judged.WaitsOn);
         Assert.Null(judged.Work);
+        Assert.Equal(ReviewQuestions.BuildFailed, judged.Question);
         Assert.False(judged.DeadEnd);
         Assert.False(judged.WaitsOnApprover);
         Assert.Equal(WorkKinds.Conflicts, judged.Kind);
@@ -249,6 +250,7 @@ public class ReviewWorkTrunkTests
 
         Assert.Equal(BringSentence, judged.Fold);
         Assert.True(judged.BringCurrent);
+        Assert.Equal(ReviewQuestions.BuildFailed, judged.Question);
         Assert.Null(judged.WaitsOn);
         Assert.Null(judged.Work);
         Assert.False(judged.DeadEnd);
