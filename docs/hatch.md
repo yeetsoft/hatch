@@ -6779,7 +6779,7 @@ The file-a-bug button is `FindingBugDialog`, shared with the attention panel.
 A finding is a stored row a person can read and act on, with the evidence
 beside it - `train-ready` below is the first check that opens one, `ready-unclaimed`,
 `ready-no-runner`, `wip-holding`, `claim-repeating`, `questions-waiting`, `standing-still`,
-`chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
+`train-no-driver`, `chat-sends-failing` and `chat-listen-failing` follow it, and a person files a bug from one (**Filing a bug**, below). `FindingCheck` (`GooseFindings.cs`) is the one
 reconciler every such check shares, so none of them can disagree about when a
 clock starts, when a row opens, or when it closes: a subclass says only what it
 is watching (`ReadAsync`: a sentence for the run, the check's own bound, and
@@ -6892,7 +6892,8 @@ the board's own pass-over goes first); zero turns the check off, and a
 negative falls back to 30.
 
 It needs no driver: a ready head with no live, eligible one is the same
-standstill, and the finding opens either way. A head filed from a finding
+standstill, and the finding opens either way (`train-no-driver`, below, is the
+one that names the missing driver). A head filed from a finding
 opens no finding of its own. The sentence names the project and the head and
 says nothing has merged, for example `AER's merge train is standing: AER-12
 is ready to merge and has not` - it carries no duration, since whoever reads it
@@ -6902,6 +6903,29 @@ the driver last wrote an event on an issue in the project's merges column (or
 that it never has), how many other rows share the merges column, and how many
 times a driver has been passed over on this head since the condition began,
 with which runners.
+
+#### `train-no-driver`
+
+The goose's finding for a merge train nobody can drive (HA-3442), where
+`train-ready` covers a head with a driver that has not moved it. Its subject is
+the project's key and its token the head's key. It opens when the head
+(`Dispatch.TrainHeadsAsync`) is judged `merge` or `update` and the election
+(`Runners.ElectionAsync`, read once for the sweep) holds no runner with
+`Drives` for the project; a project absent from the election has none. Its
+bound is zero, so it opens on the first sweep that sees the condition, and it
+closes when a runner passes, the head changes or the project has no head. A head
+filed from a finding is skipped, as `train-ready` skips it.
+
+The sentence is `Nobody can drive AER's merge train, and AER-12 is ready to
+merge.` The evidence is the head, its judgement, and one row for each live
+runner - one whose first test, `heard`, passed - labelled with its name and
+worded by `TrainsRead.WordsOf`, the same words the trains read gives it. With no
+live runner, one `runners` row says none was heard from within
+`Hatch__RunnerGoneAfterSeconds`.
+
+It reads the election and writes nothing to it: it never chooses a driver, sets
+a runner aside or restarts a train. It has no setting of its own, and
+`Hatch__GooseTrainReadyMinutes=0` turns it off with `train-ready`.
 
 #### `ready-unclaimed` and `ready-no-runner`
 
