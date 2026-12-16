@@ -99,9 +99,11 @@ public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
                 row.GetProperty("scrollWidth").GetDouble() <= row.GetProperty("innerWidth").GetDouble() + 1,
                 $"the page scrolls sideways with the title row drawn: {row}");
 
-            await SnapAsync(harness, deadline, $"{name}-1-title-row-light");
+            var webkit = profile?.Engine == "webkit";
+
+            await SnapAsync(harness, deadline, $"{name}-1-title-row-light", webkit);
             await deadline.BoundAsync("dark scheme", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
-            await SnapAsync(harness, deadline, $"{name}-1-title-row-dark");
+            await SnapAsync(harness, deadline, $"{name}-1-title-row-dark", webkit);
             await deadline.BoundAsync("light scheme", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
 
             // 2. Pressed, it opens a band of three steps under the row; no sideways scroll results.
@@ -109,9 +111,9 @@ public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Band);
             Assert.Equal(3, await deadline.BoundAsync("counting steps", () => page.Locator($"{Band} .hatch-titlelevel-step").CountAsync()));
             await AssertNoSidewaysScrollAsync(harness, deadline, "band open");
-            await SnapAsync(harness, deadline, $"{name}-2-band-open-light");
+            await SnapAsync(harness, deadline, $"{name}-2-band-open-light", webkit);
             await deadline.BoundAsync("dark scheme", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark }));
-            await SnapAsync(harness, deadline, $"{name}-2-band-open-dark");
+            await SnapAsync(harness, deadline, $"{name}-2-band-open-dark", webkit);
             await deadline.BoundAsync("light scheme", () => page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
 
             // 3. Escape closes only the band: TitleLevelControl.onEscape stops the keydown before
@@ -190,11 +192,14 @@ public class NewIssueTitleLevelPageTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>The whole page, once the band and the caret have stopped moving, so the band is in the picture on a phone too.</summary>
-    private static async Task SnapAsync(E2eHarness harness, Deadline deadline, string label)
+    /// <summary>The whole page, once the band and the caret have stopped moving, so the band is in the picture on a phone too - except on WebKit, where a full-page capture at the phone's device scale can crash the page (HA-3394); there the dialog already fills the phone viewport, so the plain screenshot still has the band in it.</summary>
+    private static async Task SnapAsync(E2eHarness harness, Deadline deadline, string label, bool webkit)
     {
         await deadline.BoundAsync("letting the band settle", () => harness.Page!.WaitForTimeoutAsync(400));
-        await harness.FullPageScreenshotAsync(deadline, label);
+        if (webkit)
+            await harness.ScreenshotAsync(deadline, label);
+        else
+            await harness.FullPageScreenshotAsync(deadline, label);
     }
 
     private static async Task AssertNoSidewaysScrollAsync(E2eHarness harness, Deadline deadline, string when)
