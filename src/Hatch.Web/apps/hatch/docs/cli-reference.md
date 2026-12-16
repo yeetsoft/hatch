@@ -1418,9 +1418,14 @@ does, and says what it recorded: `recused <runner> from AER-12: <reason>`.
 The reason is required, and is at most 200 characters, measured after
 trimming; a missing, blank or overlong one is refused and calls nothing, and
 so is a call with no key (`recuse needs a key - a runner's name is its key's`).
-The dispatcher never hands the issue to
-this runner again, and neither does it hand it any task below the issue. Lift
-it with `hatch omit AER-12 --lift <runner>`. Open to a key.
+The dispatcher does not hand the issue to
+this runner again while the issue stays in its column, and neither does it hand
+it any task below the issue. **A recusal ends when the issue changes column**,
+by any route and in either direction: the runner is offered the ticket again
+in the next column, review included. An omission made by another key or by a
+person stays until somebody lifts it, and a task's inherited recusal ends when
+the story it came from moves, not when the task does. Lift one sooner with
+`hatch omit AER-12 --lift <runner>`. Open to a key.
 
 ### dream
 

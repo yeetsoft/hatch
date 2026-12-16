@@ -2333,11 +2333,26 @@ carries it, since lifting it is that ancestor's to do. A repeat `PUT` with
 the same runner and the same reason writes nothing and leaves `UpdatedAt`
 alone; a changed reason rewrites `Reason`, `By` and `At`.
 
+**A recusal ends when the ticket changes column.** A recusal is a row whose
+`By` equals its `RunnerName`, compared ordinally - the same test
+`Dispatch.OmissionFold` reads as "it recused itself". `Recusals.EndOnMoveAsync`
+removes each such row on the moved ticket, in the caller's own save, and
+writes one `runner_omission_lifted` with `{ runner, moved }` for each, `moved`
+the column's name and the actor whoever moved the ticket. It is called beside
+every `NoCode.ClearOnMove`, so every route that writes `StatusId` on a board
+ticket runs it, in either direction and into a terminal or deferred column
+too; a write that leaves the column the same does nothing. An omission by
+another key or a person stays until somebody lifts it, and only the moved
+ticket's own rows end: a task inherits its story's recusals, and those end
+when the story moves. The reason it was recused for survives only in the
+`runner_omitted` event, which the issue page's History says whole. A runner
+that recuses in To Do is offered the ticket again in In Progress.
+
 **Written or lifted, the change is carried as an event, and the runners
 actually closed are a union, not an override.** A write lands
 `runner_omitted` with `{ runner, reason, from }` - `from` the previous
 reason, null on a first omission - and a lift lands
-`runner_omission_lifted` with `{ runner }`; both set `UpdatedAt` and name
+`runner_omission_lifted` with `{ runner }` - `{ runner, moved }` where a move ended a recusal; both set `UpdatedAt` and name
 the caller as actor. `PriorityTree.EffectiveOmittedRunners` walks ancestors
 root-most first, then the issue's own, deduplicating by runner name so the
 root-most contributor wins - the same shape as

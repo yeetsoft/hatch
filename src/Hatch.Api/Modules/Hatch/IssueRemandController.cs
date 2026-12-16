@@ -131,6 +131,8 @@ public class IssueRemandController(HatchContext db, IActorDirectory actors, Rank
             if (ChangelogTasks.JustClosed(from, target, issue)) closed.Add(issue);
             if (NoCode.ClearOnMove(issue, target, statuses, actor, now) is { } cleared)
                 issue.Events.Add(cleared);
+            foreach (var ended in await Recusals.EndOnMoveAsync(db, issue, from, target, actor, now, ct))
+                issue.Events.Add(ended);
             issue.Rank = await bottoms.NextAsync(target.Id, ct);
 
             if (from?.IsDeferred != true) shelved.Add(issue.Id);

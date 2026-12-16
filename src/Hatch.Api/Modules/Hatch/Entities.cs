@@ -4009,7 +4009,10 @@ public class EfHatchIssueEvent
 
     /// <summary>
     /// An issue's own omission of a runner was lifted - see <see
-    /// cref="EfHatchIssueRunnerOmission"/>. The payload is <c>{ runner }</c>.
+    /// cref="EfHatchIssueRunnerOmission"/>. The payload is <c>{ runner, moved? }</c>:
+    /// <c>moved</c> is the name of the column the ticket moved into, present when
+    /// the move ended a runner's own recusal (see <c>Recusals</c>) and absent for
+    /// a lift by hand.
     /// </summary>
     public const string RunnerOmissionLifted = "runner_omission_lifted";
 

@@ -1231,7 +1231,7 @@ it already holds writes nothing. `omitted-runners` 400s a blank runner name,
 one over the runner-name limit, and a reason over 200 characters after
 trimming; `404` for no such key, and on DELETE for an omission the ticket
 does not carry itself, naming the ancestor when one does; re-sending the
-reason it already holds writes nothing. `no-code` 400s an absent reason (send `""` to
+reason it already holds writes nothing. A runner's own omission of itself ends when the ticket changes column, by any route, writing `runner_omission_lifted` with `{ runner, moved }`; an omission by another key or a person stays. `no-code` 400s an absent reason (send `""` to
 clear) and one over 200 characters after trimming, 409s while a pull request is
 recorded or a counted merge check found a branch, and `404` for no such key;
 re-sending the reason it already holds writes nothing. A later branch-finding
