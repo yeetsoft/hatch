@@ -212,7 +212,7 @@ public sealed class Dispatch(
         var frame = ScanFrame.Push(caller);
         try
         {
-            var load = await ScanLoad.ReadAsync(db, actors, claims, now, ct);
+            var load = await ScanLoad.ReadAsync(this, db, actors, claims, now, ct);
             ScanMetrics.LoadFinished(caller);
             ScanTally.Current?.RecordLoad(caller);
             return load;
@@ -1066,12 +1066,28 @@ public sealed class Dispatch(
     /// <see cref="Runner.IsLive"/>'s own reading of the two, carried into who
     /// counts as a peer.
     /// </summary>
-    private async Task<List<Peer>> LivePeersAsync(DateTimeOffset now, DateTimeOffset liveSince, string? excludeName, CancellationToken ct, ScanLoad? load = null)
-    {
-        var joined = keys is not null
-            ? await Runner.JoinAsync(db, keys, ct, load?.RunnerConfigsByKeyId)
+    private async Task<List<Peer>> LivePeersAsync(DateTimeOffset now, DateTimeOffset liveSince, string? excludeName, CancellationToken ct, ScanLoad? load = null) =>
+        await PeersOfAsync(load?.Joined ?? await JoinRunnersAsync(load?.RunnerConfigsByKeyId, ct), now, liveSince, excludeName, ct);
+
+    /// <summary>
+    /// Every runner <see cref="Runner.JoinAsync"/> knows of - keys, beats, sessions
+    /// and configs, four reads - or, with no key store, the bare heartbeat table.
+    /// <paramref name="configs"/> is every key's config where the caller already
+    /// read them. One join per scan: a <see cref="ScanLoad"/> holds it.
+    /// </summary>
+    private async Task<List<Runner>> JoinRunnersAsync(IReadOnlyDictionary<Guid, EfHatchRunnerConfig>? configs, CancellationToken ct) =>
+        keys is not null
+            ? await Runner.JoinAsync(db, keys, ct, configs)
             : (await db.LegacyRunners.AsNoTracking().ToListAsync(ct)).Select(r => new Runner(null, null, r)).ToList();
 
+    /// <summary>
+    /// <see cref="LivePeersAsync"/>'s fold over a join already read: who is live
+    /// at <paramref name="now"/>, and what each declares. No database read of its
+    /// own beyond resolving an owner a declaration names.
+    /// </summary>
+    private async Task<List<Peer>> PeersOfAsync(
+        IReadOnlyList<Runner> joined, DateTimeOffset now, DateTimeOffset liveSince, string? excludeName, CancellationToken ct)
+    {
         var peers = new List<Peer>();
         foreach (var runner in joined)
         {
@@ -1555,9 +1571,7 @@ public sealed class Dispatch(
     /// </summary>
     private async Task<IReadOnlyList<KnownRunner>> KnownRunnersAsync(CancellationToken ct, ScanLoad? load = null)
     {
-        var joined = keys is not null
-            ? await Runner.JoinAsync(db, keys, ct, load?.RunnerConfigsByKeyId)
-            : (await db.LegacyRunners.AsNoTracking().ToListAsync(ct)).Select(r => new Runner(null, null, r)).ToList();
+        var joined = load?.Joined ?? await JoinRunnersAsync(load?.RunnerConfigsByKeyId, ct);
 
         return joined.Select(r => new KnownRunner(r.Name, r.LastSeenAt)).ToList();
     }
@@ -1680,6 +1694,32 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<IReadOnlyList<RunnerDeclaration>> FleetDeclarationsAsync(DateTimeOffset liveSince, CancellationToken ct) =>
         (await LivePeersAsync(time.GetUtcNow(), liveSince, null, ct)).Select(p => p.Declaration).ToList();
+
+    /// <summary>
+    /// The live fleet as <see cref="FleetDeclarationsAsync"/> reads it, at the
+    /// cutoff <see cref="Runners"/> draws now - for a caller that holds no
+    /// <see cref="ScanLoad"/> and so reads the fleet for itself, once. Empty with
+    /// no runner store, as the load's own reading is.
+    /// </summary>
+    public async Task<IReadOnlyList<RunnerDeclaration>> LiveFleetAsync(CancellationToken ct) =>
+        runners is null ? [] : await FleetDeclarationsAsync(runners.Cutoff(time.GetUtcNow()), ct);
+
+    /// <summary>
+    /// The one read of the fleet a <see cref="ScanLoad"/> makes: the join once, with
+    /// the configs the load has already read, and every live peer's declaration
+    /// at <paramref name="now"/>. Empty with no runner store. Returns the join as
+    /// well, so <see cref="LivePeersAsync"/> and <see cref="KnownRunnersAsync"/>
+    /// read it from the load rather than again.
+    /// </summary>
+    internal async Task<(IReadOnlyList<Runner>? Joined, IReadOnlyList<RunnerDeclaration> Fleet)> ReadFleetAsync(
+        DateTimeOffset now, IReadOnlyDictionary<Guid, EfHatchRunnerConfig> configs, CancellationToken ct)
+    {
+        if (runners is null) return (null, []);
+
+        var joined = await JoinRunnersAsync(configs, ct);
+        var peers = await PeersOfAsync(joined, now, runners.Cutoff(now), null, ct);
+        return (joined, peers.Select(p => p.Declaration).ToList());
+    }
 
     /// <summary>
     /// <see cref="FleetLacksAsync"/>'s judgement against declarations already in hand: no
@@ -2181,6 +2221,27 @@ public sealed class Dispatch(
                  || (to.Id == from.Id && ReviewWork.Judge(issue, verdicts, builds, trunks: trunks).Fold is null));
 
     /// <summary>
+    /// The tags a move out of <paramref name="from"/> asks of a runner: the issue's
+    /// effective tags, and the column's own after them. The one place the union is
+    /// made, so <see cref="TagFold"/> and the WIP load's runner test never differ.
+    /// </summary>
+    internal static List<string> RequiredTags(IReadOnlyList<string> effective, EfHatchStatus from)
+    {
+        var columnTags = RunnerTagColumn.Read(from.RunnerTags);
+        return columnTags.Count == 0
+            ? effective.ToList()
+            : effective.Concat(columnTags).Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Whether a runner that declared <paramref name="t"/> lacks a tag in
+    /// <paramref name="required"/>. A declaration that is not judged is never
+    /// counted as lacking what it did not declare.
+    /// </summary>
+    internal static bool LacksTags(IReadOnlyList<string> required, TagDeclaration t) =>
+        t.Judged && required.Count > 0 && !required.All(t.Has.Contains);
+
+    /// <summary>
     /// Why this caller's runner is not the one for the issue: the union of the
     /// project's, its ancestors', its own and <paramref name="from"/>'s own tags
     /// requires tags the caller did not declare. Asked of every move a runner
@@ -2191,15 +2252,13 @@ public sealed class Dispatch(
     /// column's own tags are part of why it folded, so a column with none of
     /// its own reads exactly as it did before this fold existed.
     /// </summary>
-    private static string? TagFold(EfHatchIssue issue, EfHatchStatus from, TagDeclaration tags, DependencyGate gate)
+    internal static string? TagFold(EfHatchIssue issue, EfHatchStatus from, TagDeclaration tags, DependencyGate gate)
     {
         if (!tags.Judged) return null;
 
         var columnTags = RunnerTagColumn.Read(from.RunnerTags);
-        var required = columnTags.Count == 0
-            ? gate.EffectiveRunnerTags(issue.Id).All
-            : gate.EffectiveRunnerTags(issue.Id).All.Concat(columnTags).Distinct(StringComparer.Ordinal).ToList();
-        if (required.Count == 0 || required.All(tags.Has.Contains)) return null;
+        var required = RequiredTags(gate.EffectiveRunnerTags(issue.Id).All, from);
+        if (!LacksTags(required, tags)) return null;
 
         var has = tags.Has.Count == 0 ? "none" : Listed(tags.Has);
         var key = IssueKey.Format(issue.Project!.Key, issue.Number);
@@ -2231,6 +2290,15 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// Whether an open question holds every move of the issue, whatever the column:
+    /// it is at <see cref="QuestionLevels.HoldName"/>, or the issue is flagged
+    /// dangerous, which holds at any level. <see cref="QuestionFold"/>'s own two
+    /// whole-issue tests, so the WIP load's reading of a question never differs.
+    /// </summary>
+    internal static bool QuestionParks((string Level, int Count, string? FromKey)? q, bool dangerous) =>
+        q is not null && (dangerous || q.Value.Level == QuestionLevels.HoldName);
+
+    /// <summary>
     /// Why an open question holds this move, or null where it does not. Read
     /// from the issue or its nearest strictest ancestor: at
     /// <see cref="QuestionLevels.HoldName"/> every move is held; at
@@ -2252,7 +2320,7 @@ public sealed class Dispatch(
         if (gate.EffectiveDangerous(issue.Id).Reason is { } reason)
             return $"{question.Count} unanswered question{plural} on {key}, and it is flagged dangerous ({reason}) - a person answers before any of it moves";
 
-        if (question.Level == QuestionLevels.HoldName)
+        if (QuestionParks(question, false))
             return question.FromKey is null
                 ? $"{question.Count} unanswered question{plural} - it is waiting on a person, not on an agent"
                 : $"{question.Count} unanswered question{plural} on {question.FromKey} - it is waiting on a person, not on an agent";
@@ -2291,6 +2359,18 @@ public sealed class Dispatch(
             ? $"{IssueKey.Format(issue.Project!.Key, issue.Number)} is flagged dangerous ({reason}) - this runner refuses dangerous work"
             : null;
 
+    /// <summary>
+    /// Whether a runner that declared <paramref name="has"/> cannot meet
+    /// <paramref name="r"/>: its project's file is invalid, or a need is
+    /// unmet by every version the runner lists. <see cref="DependencyFold"/>'s own
+    /// test, so the WIP load's runner test and the fold never differ. A runner
+    /// that is not judged never lacks anything.
+    /// </summary>
+    internal static bool LacksNeeds(HasDeclaration has, DependencyRequirement r) =>
+        has.Judged
+        && (r.Invalid is not null
+            || r.Needs.Any(n => !has.VersionsOf(n.Id).Any(v => DependencyVersion.Satisfies(n.Version, v))));
+
     /// <summary>A declared need as a sentence: a version is a minimum, so it reads <c>or newer</c>.</summary>
     private static string NeedPhrase(DependencyNeed need) =>
         need.Version is null ? need.Id : $"{need.Id} {need.Version} or newer";
@@ -2304,9 +2384,9 @@ public sealed class Dispatch(
     /// its id is at least the declared one; a declared version is a minimum,
     /// and a bare need is met by the id at any version.
     /// </summary>
-    private static string? DependencyFold(EfHatchIssue issue, HasDeclaration has, DependencyRequirement requirement)
+    internal static string? DependencyFold(EfHatchIssue issue, HasDeclaration has, DependencyRequirement requirement)
     {
-        if (!has.Judged) return null;
+        if (!LacksNeeds(has, requirement)) return null;
         if (requirement.Invalid is { } invalid) return invalid;
 
         var needed = new List<string>();
@@ -2683,7 +2763,7 @@ public sealed class Dispatch(
     /// section's sentence wins where both limits are over, the more general
     /// fact, said first.
     /// </param>
-    private static (string Sentence, IReadOnlyList<long> Holders)? WipFold(
+    internal static (string Sentence, IReadOnlyList<long> Holders)? WipFold(
         WipSection? wip, EfHatchIssue issue, EfHatchStatus from, EfHatchStatus to,
         IReadOnlyDictionary<long, EpicLimit> epics) =>
         WipFoldOf(wip, issue, from, to, epics) is { } fold ? (fold.Sentence, fold.Holders) : null;
@@ -4234,27 +4314,7 @@ public sealed class Dispatch(
             .Where(f => canonicals.Contains(f.Canonical))
             .ToListAsync(ct);
 
-        var needs = new List<DependencyNeed>();
-        foreach (var repo in repositories)
-        {
-            var held = files.Where(f => f.Canonical == repo.Canonical).ToList();
-            var trunks = held.Select(f => f.Trunk).Distinct().ToList();
-            var trunk = repo.BaseBranch is { Length: > 0 } baseBranch ? baseBranch : trunks.Count == 1 ? trunks[0] : null;
-            if (trunk is null) continue;
-
-            var file = held.FirstOrDefault(f => f.Trunk == trunk);
-            if (file is null || file.State == EfHatchDependencyFile.AbsentState) continue;
-
-            if (file.State == EfHatchDependencyFile.InvalidState)
-                return new DependencyRequirement(
-                    $"{repo.Canonical}'s {DependencyDeclaration.Path} is invalid at {file.Sha} ({file.Problem}) - fix it on the trunk", []);
-
-            foreach (var entry in EfHatchDependencyFile.ReadEntries(file.Entries))
-                if (!needs.Any(n => n.Id == entry.Id && n.Version == entry.Version))
-                    needs.Add(new DependencyNeed(entry.Id, entry.Version, repo.Canonical));
-        }
-
-        return new DependencyRequirement(null, needs);
+        return DependencyRequirement.From(repositories.Select(r => (r.Canonical, r.BaseBranch)).ToList(), files);
     }
 
     /// <summary>
@@ -4831,7 +4891,42 @@ public sealed record DependencyNeed(string Id, string? Version, string Canonical
 /// folds the move for any runner that sent <c>?has=</c>; otherwise
 /// <see cref="Needs"/> is every entry the parsed files declare.
 /// </summary>
-public sealed record DependencyRequirement(string? Invalid, IReadOnlyList<DependencyNeed> Needs);
+public sealed record DependencyRequirement(string? Invalid, IReadOnlyList<DependencyNeed> Needs)
+{
+    /// <summary>
+    /// What a project's repositories, taken in their sort order, ask of a runner,
+    /// from the dependency files already read for them - <see cref="Dispatch.DependencyRequirementAsync"/>'s
+    /// own loop, with no database, so the WIP load builds its requirements with the
+    /// same rules. A repository's trunk is its base branch, else the one trunk
+    /// the rows hold for it; none or several reads as unread and it is skipped, as
+    /// is one whose file is absent. The first invalid file answers at once.
+    /// </summary>
+    internal static DependencyRequirement From(
+        IReadOnlyList<(string Canonical, string? BaseBranch)> reposInSortOrder, IReadOnlyList<EfHatchDependencyFile> files)
+    {
+        var needs = new List<DependencyNeed>();
+        foreach (var repo in reposInSortOrder)
+        {
+            var held = files.Where(f => f.Canonical == repo.Canonical).ToList();
+            var trunks = held.Select(f => f.Trunk).Distinct().ToList();
+            var trunk = repo.BaseBranch is { Length: > 0 } baseBranch ? baseBranch : trunks.Count == 1 ? trunks[0] : null;
+            if (trunk is null) continue;
+
+            var file = held.FirstOrDefault(f => f.Trunk == trunk);
+            if (file is null || file.State == EfHatchDependencyFile.AbsentState) continue;
+
+            if (file.State == EfHatchDependencyFile.InvalidState)
+                return new DependencyRequirement(
+                    $"{repo.Canonical}'s {DependencyDeclaration.Path} is invalid at {file.Sha} ({file.Problem}) - fix it on the trunk", []);
+
+            foreach (var entry in EfHatchDependencyFile.ReadEntries(file.Entries))
+                if (!needs.Any(n => n.Id == entry.Id && n.Version == entry.Version))
+                    needs.Add(new DependencyNeed(entry.Id, entry.Version, repo.Canonical));
+        }
+
+        return new DependencyRequirement(null, needs);
+    }
+}
 
 /// <summary>One issue the pass looked at, and what it decided.</summary>
 public sealed record ScanRow(
@@ -5246,6 +5341,16 @@ public sealed class Disclosure
 /// <see cref="Dispatch.IsPreferredAsync"/> for any name from
 /// <see cref="RunnerConfigsByKeyId"/> rather than a fold of its own.
 /// </summary>
+/// <param name="Joined">
+/// Every runner <see cref="Runner.JoinAsync"/> knows of, read once with the load, so
+/// a peer read and the known-runners read never join the key, runner, session and
+/// config tables a second time in one scan. Null where there is no runner store.
+/// </param>
+/// <param name="Fleet">
+/// What every live runner declares, read once from <paramref name="Joined"/> at the
+/// cutoff <see cref="Runners"/> draws; empty where there is no runner store. The
+/// WIP load's runner test judges against it, and never runs a runner's scan.
+/// </param>
 public sealed record ScanLoad(
     DateTimeOffset Now,
     List<EfHatchStatus> Statuses,
@@ -5256,7 +5361,9 @@ public sealed record ScanLoad(
     WipSection? Wip,
     List<EfHatchPlaybook> Playbooks,
     IReadOnlyDictionary<Guid, EfHatchRunnerConfig> RunnerConfigsByKeyId,
-    TrunkOutageMap FixOutages)
+    TrunkOutageMap FixOutages,
+    IReadOnlyList<Runner>? Joined,
+    IReadOnlyList<RunnerDeclaration> Fleet)
 {
     /// <summary>Every issue a trunk names as its fix, from the one read of <see cref="FixOutages"/>.</summary>
     public IReadOnlySet<long> FixIssueIds => FixOutages.FixIssueIds;
@@ -5267,7 +5374,7 @@ public sealed record ScanLoad(
     /// already answer with, so a refused scan never pays for any of it.
     /// </summary>
     public static async Task<ScanLoad> ReadAsync(
-        HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, CancellationToken ct)
+        Dispatch dispatch, HatchContext db, IActorDirectory actors, IssueClaims claims, DateTimeOffset now, CancellationToken ct)
     {
         // One instant for the whole pass. A scan in which the clock moved
         // between two rows could fold one card and not its neighbour for a
@@ -5287,13 +5394,6 @@ public sealed record ScanLoad(
         var lineage = await claims.LineageAsync(db, actors, now, ct, tree);
         var gate = await DependencyGate.ForAsync(db, actors, statuses, ct, tree);
         var family = await FamilyGate.ForAsync(db, actors, statuses, ct, tree);
-        // Qualified: an unqualified Wip here would resolve to this record's own
-        // Wip property rather than the static class of the same name.
-        var wip = await global::Hatch.Api.Modules.Hatch.Wip.LoadAsync(db, actors, claims, statuses, now, ct, tree);
-        var playbooks = await db.Playbooks.AsNoTracking()
-            .Include(p => p.FromStatus)
-            .Include(p => p.ToStatus)
-            .ToListAsync(ct);
 
         // Every runner's own config, whole and unfiltered, the same one
         // statement Runner.JoinAsync reads for the fleet - tens of rows,
@@ -5301,12 +5401,25 @@ public sealed record ScanLoad(
         // any name from here rather than a query apiece.
         var runnerConfigs = await db.RunnerConfigs.AsNoTracking().ToDictionaryAsync(c => c.ApiKeyId, ct);
 
+        // The fleet, once, ahead of the WIP load that judges parked work
+        // against it: the join reads the key, runner and session tables here
+        // and nowhere else in this scan - a peer read takes it from the load.
+        var (joined, fleet) = await dispatch.ReadFleetAsync(now, runnerConfigs, ct);
+
+        // Qualified: an unqualified Wip here would resolve to this record's own
+        // Wip property rather than the static class of the same name.
+        var wip = await global::Hatch.Api.Modules.Hatch.Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, tree, family);
+        var playbooks = await db.Playbooks.AsNoTracking()
+            .Include(p => p.FromStatus)
+            .Include(p => p.ToStatus)
+            .ToListAsync(ct);
+
         // The issues a failing trunk names as its fix, in the one statement
         // the whole request shares: the walk, both listings and the train all
         // put these first among their own priority, so they read one answer.
         var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct, tree);
 
-        return new ScanLoad(now, statuses, tree, lineage, gate, family, wip, playbooks, runnerConfigs, fixOutages);
+        return new ScanLoad(now, statuses, tree, lineage, gate, family, wip, playbooks, runnerConfigs, fixOutages, joined, fleet);
     }
 }
 
@@ -5412,6 +5525,11 @@ public sealed class PriorityTree
     // _startedBy, which a key's crossing clears while still setting this.
     private readonly Dictionary<long, DateTimeOffset?> _startedAt;
 
+    // Whether each issue is held, and when and why it was stalled - lifted at
+    // the one read so the WIP load judges a hold or a stall off the tree, not
+    // from a second read of Issues. An id with no entry is neither.
+    private readonly Dictionary<long, (bool Held, DateTimeOffset? StalledAt, string? StalledWhy)> _stalls;
+
     // The statuses PullPassedOver and FamilyGate.PullHeld both read, to find
     // the issue's own row among them - read once here rather than per call.
     private readonly List<EfHatchStatus> _statuses;
@@ -5505,8 +5623,10 @@ public sealed class PriorityTree
         Dictionary<long, ClaimSnapshot>? claims = null,
         Dictionary<long, EpicLimit>? epics = null,
         Dictionary<long, HealthFacts>? health = null,
-        Dictionary<long, DateTimeOffset?>? startedAt = null)
+        Dictionary<long, DateTimeOffset?>? startedAt = null,
+        Dictionary<long, (bool Held, DateTimeOffset? StalledAt, string? StalledWhy)>? stalls = null)
     {
+        _stalls = stalls ?? new();
         _health = health ?? new();
         _startedAt = startedAt ?? new();
         _rows = rows;
@@ -5558,6 +5678,7 @@ public sealed class PriorityTree
         _parents = whole._parents;
         _startedBy = whole._startedBy;
         _startedAt = whole._startedAt;
+        _stalls = whole._stalls;
         _statuses = whole._statuses;
         _order = whole._order;
         _claims = whole._claims;
@@ -5640,6 +5761,7 @@ public sealed class PriorityTree
                 i.Rank, i.CreatedAt, i.CreatedBy, i.PullRequestUrl,
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
                 i.LocalModel, i.HumanWork, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
+                i.Held, i.StalledAt, i.StalledWhy,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -5685,7 +5807,8 @@ public sealed class PriorityTree
             rows.Where(r => runsChildren.Contains(r.Type) && r.WipLimit is not null)
                 .ToDictionary(r => r.Id, r => new EpicLimit(r.Id, IssueKey.Format(r.ProjectKey, r.Number), r.WipLimit!.Value)),
             rows.ToDictionary(r => r.Id, r => new HealthFacts(r.Rank, r.CreatedAt, r.CreatedBy, r.ProjectKey, r.Number, !string.IsNullOrWhiteSpace(r.PullRequestUrl))),
-            rows.ToDictionary(r => r.Id, r => r.StartedAt));
+            rows.ToDictionary(r => r.Id, r => r.StartedAt),
+            rows.ToDictionary(r => r.Id, r => (r.Held, r.StalledAt, r.StalledWhy)));
     }
 
     /// <summary>
@@ -5741,6 +5864,10 @@ public sealed class PriorityTree
         row = default;
         return false;
     }
+
+    /// <summary>Whether this issue is held by a person, and when and why it was stalled - what <see cref="StalledFold"/> reads. Neither for an id the tree has none for.</summary>
+    internal (bool Held, DateTimeOffset? StalledAt, string? StalledWhy) Stall(long id) =>
+        _stalls.GetValueOrDefault(id);
 
     /// <summary>When this issue was first started, or null where it never was or the tree has no row for it.</summary>
     internal DateTimeOffset? StartedAt(long id) => _startedAt.GetValueOrDefault(id);

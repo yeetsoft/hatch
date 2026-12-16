@@ -80,10 +80,16 @@ public static class LetGo
     /// run once a group. Issues absent from <paramref name="issueIds"/> cost
     /// nothing; a scan asks only for the ones it marked.
     /// </summary>
+    /// <param name="ignoreFilters">
+    /// Read the trail whatever the caller's scope hides, for a count that is the
+    /// house's rather than the reader's - the WIP load's, which judges every
+    /// project's stalled issues. Never part of anything a reader is shown.
+    /// </param>
     public static async Task<Dictionary<long, int>> CountsAsync(
-        HatchContext db, IReadOnlyList<long> issueIds, CancellationToken ct)
+        HatchContext db, IReadOnlyList<long> issueIds, CancellationToken ct, bool ignoreFilters = false)
     {
-        var events = await db.IssueEvents.AsNoTracking()
+        var trail = ignoreFilters ? db.IssueEvents.IgnoreQueryFilters().BoardsOnly() : db.IssueEvents;
+        var events = await trail.AsNoTracking()
             .Where(e => issueIds.Contains(e.IssueId))
             .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
             .Select(e => new { e.IssueId, e.Kind, e.Payload })
