@@ -1927,6 +1927,14 @@ each, pause it the same as one ticket three times.
   wait ends when that time passes, or at the window's own length, five hours
   for a session and seven days for a weekly limit, whichever comes first. One
   cheap check session then runs before the first claim.
+- **A runner out of usage reads `gone` for a while.** It should not: from the
+  release of its ticket to the reset, its record reads `exhausted`, then
+  `running`. A loop beats at least every thirty seconds all through the wait,
+  whatever the usage probe is doing. The probe runs after a beat and never
+  holds one back, since one that fails can take half a minute and the board
+  reads a runner as gone after ninety seconds without a beat. A `--once` run
+  beats on the same row but says nothing about the account, and cannot clear
+  a loop's wait.
 - **It picked up nothing.** `hatch queue` says why, per card: no playbook
   leads out of that column for that type, an open question, a person's name
   on it, a ready date not yet arrived, another runner's claim, or a project
