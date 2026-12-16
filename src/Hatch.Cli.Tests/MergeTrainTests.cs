@@ -1038,6 +1038,113 @@ public sealed partial class MergeTrainTests
         Assert.Equal(new BroughtCurrentRequest("main", Trunk, "test:/checkout"), mark);
     }
 
+    // ---- A review row the board marked BringCurrent ----
+
+    private static ReviewCheckDto MarkedReviewRow(string key = "AER-1") =>
+        UpdateRow(key, "aer-1-thing", kind: null) with { BringCurrent = true };
+
+    [Fact]
+    public async Task A_marked_review_row_is_updated_once_and_announced_without_a_brought_current_mark()
+    {
+        using var rig = new Rig().Board(MarkedReviewRow());
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.Updated, null);
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Equal([(rig.H.Root, 7L, Tip)], rig.H.Forge.UpdateCalls);
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Equal("Brought its branch current with main, as test:/checkout.", comment);
+        Assert.Empty(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1")));
+        Assert.Empty(rig.H.Say.Complained);
+    }
+
+    [Fact]
+    public async Task A_review_row_without_the_mark_is_left_alone()
+    {
+        using var rig = new Rig().Board(UpdateRow("AER-1", "aer-1-thing", kind: null));
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.Updated, null);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.UpdateCalls);
+        Assert.Empty(rig.H.Wire.To("POST", Comments("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_marked_review_row_in_a_project_this_runner_does_not_drive_is_left_alone()
+    {
+        using var rig = new Rig().Board(MarkedReviewRow());
+        rig.Runtime.Readout.SetDrives([]);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.Updated, null);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Forge.UpdateCalls);
+        Assert.Empty(rig.H.Wire.To("POST", Comments("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_marked_review_row_whose_head_moved_is_not_touched_and_says_so_once()
+    {
+        using var rig = new Rig().Board(MarkedReviewRow());
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Moved, Number: 7);
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Empty(rig.H.Forge.UpdateCalls);
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.StartsWith("Its pull request's head is now ", comment);
+    }
+
+    [Fact]
+    public async Task A_marked_review_row_that_will_not_merge_says_so_once_and_is_not_retried()
+    {
+        using var rig = new Rig().Board(MarkedReviewRow());
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.Conflicted, "merge conflict between base and head");
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+
+        Assert.Single(rig.H.Forge.UpdateCalls);
+        var comment = Assert.Single(rig.H.Wire.To("POST", Comments("AER-1"))).Read<CommentCreateRequest>().Body;
+        Assert.Equal("Its branch does not merge cleanly with main - nothing was pushed.", comment);
+        Assert.Empty(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_workflow_refusal_on_a_marked_review_row_falls_back_to_git_without_a_brought_current_mark()
+    {
+        using var rig = new Rig().Board(MarkedReviewRow());
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: ("aer-1-thing", Tip));
+        rig.H.Forge.PullRequestAnswer = new(PullRequestStates.Open, null, HeadSha: Tip, Number: 7);
+        rig.H.Forge.UpdateAnswer = new(UpdateOutcomes.WorkflowRefused, WorkflowRefusal);
+        rig.H.Workspace.SyncedFor[(rig.H.Root, "AER-1")] =
+            new Synced(SyncOutcome.Pushed, "main", "aer-1-thing", Sha: Updated, TrunkSha: NewTrunk);
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+
+        await rig.RunAsync();
+
+        Assert.Contains($"sync {rig.H.Root} AER-1 aer-1-thing", rig.H.Workspace.Calls);
+        Assert.Single(rig.H.Wire.To("POST", Comments("AER-1")));
+        Assert.Empty(rig.H.Wire.To("PUT", BroughtCurrentPath("AER-1")));
+        Assert.Single(rig.H.Wire.To("PUT", Put("AER-1")));
+        Assert.Empty(rig.H.Say.Complained);
+    }
+
     [Fact]
     public async Task A_row_held_behind_a_failing_trunk_makes_no_update_call_and_no_pushback()
     {
