@@ -11,13 +11,13 @@ public class ReviewWorkReasonTests
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private const string Remote = "https://example.com/o/r";
 
-    private static EfHatchMergeCheck Merge(string sha = "1")
+    private static EfHatchMergeCheck Merge(string sha = "1", string verdict = MergeVerdicts.Clean, string? branch = "a-branch")
     {
         var (canonical, _) = RemoteIdentity.Canonical(Remote);
         return new EfHatchMergeCheck
         {
             IssueId = 1, Remote = Remote, Canonical = canonical!, Trunk = "main", TrunkSha = new string('a', 40),
-            Verdict = MergeVerdicts.Clean, Branch = "a-branch", BranchSha = new string(sha[0], 40),
+            Verdict = verdict, Branch = branch, BranchSha = new string(sha[0], 40),
             CheckedAt = Now, Runner = "host:/checkout", CheckedBy = "runner",
         };
     }
@@ -70,5 +70,91 @@ public class ReviewWorkReasonTests
         Assert.Null(Judge([Merge()], [Build(BuildVerdicts.Failed)]).Reason);
         Assert.Null(Judge([Merge()], [Build(BuildVerdicts.None)]).Reason);
         Assert.Null(ReviewWork.Judge("nothing to change", [], [], []).Reason);
+    }
+
+    // ---- The question that decided, and the ones the walk passed (HA-3437) ----
+
+    private static readonly string[] Walk = ReviewQuestions.Order;
+
+    /// <summary>The question that decided, and that <see cref="ReviewWork.Judgement.Asked"/> holds exactly what the walk passed first.</summary>
+    private static void AssertQuestion(ReviewWork.Judgement judged, string question, params string[] passed)
+    {
+        Assert.Equal(question, judged.Question);
+        Assert.Equal(passed, judged.Asked);
+        Assert.DoesNotContain(question, judged.Asked!);
+        Assert.Empty(judged.Asked!.Except(Walk));
+    }
+
+    [Fact]
+    public void ANoCodeDeclaration_IsDecidedByNoCode()
+    {
+        AssertQuestion(ReviewWork.Judge("nothing to change", [], [], []), ReviewQuestions.NoCode);
+    }
+
+    [Fact]
+    public void AConflict_IsDecidedByConflict()
+    {
+        AssertQuestion(Judge([Merge(verdict: MergeVerdicts.Conflicted)], []), ReviewQuestions.Conflict, ReviewQuestions.NoCode);
+    }
+
+    [Fact]
+    public void NoMergeCheck_IsDecidedByChecked()
+    {
+        AssertQuestion(Judge([], []), ReviewQuestions.Checked, ReviewQuestions.NoCode, ReviewQuestions.Conflict);
+    }
+
+    [Fact]
+    public void MoreThanOneBranch_IsDecidedByOneBranch()
+    {
+        AssertQuestion(
+            Judge([Merge(verdict: MergeVerdicts.Ambiguous)], []), ReviewQuestions.OneBranch,
+            ReviewQuestions.NoCode, ReviewQuestions.Conflict, ReviewQuestions.Checked);
+    }
+
+    [Theory]
+    [InlineData("a-branch")]
+    [InlineData(null)]
+    public void NoBranchOnOrigin_IsDecidedByOneBranch(string? branch)
+    {
+        var judged = Judge([Merge(verdict: MergeVerdicts.None, branch: branch)], []);
+
+        AssertQuestion(judged, ReviewQuestions.OneBranch, ReviewQuestions.NoCode, ReviewQuestions.Conflict, ReviewQuestions.Checked);
+        Assert.Equal(branch is not null, judged.DeadEnd);
+    }
+
+    [Fact]
+    public void AFailedBuild_IsDecidedByBuildFailed()
+    {
+        AssertQuestion(
+            Judge([Merge()], [Build(BuildVerdicts.Failed)]), ReviewQuestions.BuildFailed,
+            ReviewQuestions.NoCode, ReviewQuestions.Conflict, ReviewQuestions.Checked, ReviewQuestions.OneBranch);
+    }
+
+    [Fact]
+    public void ARunningBuild_AndAnUnreadOne_AreDecidedByBuildFinished()
+    {
+        var passed = new[] { ReviewQuestions.NoCode, ReviewQuestions.Conflict, ReviewQuestions.Checked, ReviewQuestions.OneBranch, ReviewQuestions.BuildFailed };
+
+        AssertQuestion(Judge([Merge()], [Build(BuildVerdicts.Pending)]), ReviewQuestions.BuildFinished, passed);
+        AssertQuestion(Judge([Merge("1")], [Build(BuildVerdicts.Passed, "2")]), ReviewQuestions.BuildFinished, passed);
+    }
+
+    [Fact]
+    public void ACleanRow_NoChecksRan_AndADeadEnd_AreDecidedByBuildPassed()
+    {
+        var passed = new[]
+        {
+            ReviewQuestions.NoCode, ReviewQuestions.Conflict, ReviewQuestions.Checked, ReviewQuestions.OneBranch,
+            ReviewQuestions.BuildFailed, ReviewQuestions.BuildFinished,
+        };
+        var deadEnd = new ReviewWork.Carry("AER-1", HasPullRequest: false, HasChildren: false, MergeColumnAfterReview: true);
+
+        AssertQuestion(Judge([Merge()], [Build(BuildVerdicts.Passed)]), ReviewQuestions.BuildPassed, passed);
+        AssertQuestion(Judge([Merge()], []), ReviewQuestions.BuildPassed, passed);
+        AssertQuestion(Judge([Merge()], [Build(BuildVerdicts.None)]), ReviewQuestions.BuildPassed, passed);
+
+        var dead = ReviewWork.Judge(null, [], [Merge()], [Build(BuildVerdicts.Passed)], carry: deadEnd);
+        Assert.True(dead.DeadEnd);
+        AssertQuestion(dead, ReviewQuestions.BuildPassed, passed);
     }
 }

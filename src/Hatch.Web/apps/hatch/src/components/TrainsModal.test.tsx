@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { TrainsModal } from './TrainsModal';
+import type { Project, Train, TrainDriver, TrainTrunk, TrainsRead } from '../types';
+
+/* The dialog works out nothing: these feed it a read and check it drew that read, in that order. */
+
+const READ_AT = Date.parse('2026-12-16T12:00:00Z');
+const ago = (seconds: number) => new Date(READ_AT - seconds * 1000).toISOString();
+
+const trunk = (over: Partial<TrainTrunk> = {}): TrainTrunk => ({
+  repository: 'forge/ops',
+  trunk: 'main',
+  build: 'passes',
+  sha: '8c21d0e9aa11',
+  failing: [],
+  fixKey: null,
+  arrival: { key: 'OPS-3', mergedBy: 'Britta', at: ago(2 * 3600) },
+  ...over,
+});
+
+const driver = (over: Partial<TrainDriver> = {}): TrainDriver => ({
+  name: 'Jeff',
+  lastHeardAt: ago(8),
+  lastAct: { runner: 'Jeff', act: 'brought-current', issueKey: 'AER-12', at: ago(120), elected: true, offElectionSince: null },
+  nextInLine: 'Annie',
+  lastWords: null,
+  ...over,
+});
+
+const train = (project: string, over: Partial<Train> = {}): Train => ({
+  project,
+  lamp: 'waiting',
+  next: `Sentence for ${project}.`,
+  landsOnTrunk: false,
+  approvedCount: 2,
+  trunks: [trunk()],
+  driver: driver(),
+  approved: [],
+  review: [],
+  reviewCount: 1,
+  boards: [],
+  ...over,
+});
+
+const read = (trains: Train[], shareSeconds = 5): TrainsRead => ({
+  trains,
+  bounds: { runnerGoneSeconds: 90, watchSeconds: 600, shareSeconds },
+});
+
+const project = (key: string, name: string, color: string | null = '#0a97a8'): Project =>
+  ({ id: 1, key, name, color, icon: null, logoUpdatedAt: null }) as Project;
+
+const projects = new Map([
+  ['OPS', project('OPS', 'Operations', '#5b34d6')],
+  ['AER', project('AER', 'Aerie')],
+  ['WEB', project('WEB', 'Website')],
+  ['DOC', project('DOC', 'Docs')],
+  ['API', project('API', 'Interface')],
+]);
+
+function draw(over: Partial<Parameters<typeof TrainsModal>[0]> = {}) {
+  return renderToStaticMarkup(
+    <MemoryRouter>
+      <TrainsModal
+        open
+        onClose={() => {}}
+        read={read([])}
+        readAt={READ_AT}
+        failedAt={null}
+        error={null}
+        everySeconds={5}
+        onRetry={() => {}}
+        projects={projects}
+        now={READ_AT + 3000}
+        {...over}
+      />
+    </MemoryRouter>,
+  );
+}
+
+const at = (html: string, needle: string) => {
+  const i = html.indexOf(needle);
+  expect(i, `${needle} should be drawn`).toBeGreaterThan(-1);
+  return i;
+};
+
+describe('TrainsModal', () => {
+  it('is titled Merge trains, wide, and draws nothing while closed', () => {
+    const html = draw({ read: read([train('OPS')]) });
+    expect(html).toContain('Merge trains');
+    expect(html).toContain('hatch-modal__panel--wide');
+    expect(draw({ open: false })).toBe('');
+  });
+
+  it('draws the lines in the read\'s order, whatever the lamps', () => {
+    const html = draw({
+      read: read([
+        train('WEB', { lamp: 'moving' }),
+        train('OPS', { lamp: 'standing' }),
+        train('AER', { lamp: 'waiting' }),
+      ]),
+    });
+    expect(at(html, 'Website')).toBeLessThan(at(html, 'Operations'));
+    expect(at(html, 'Operations')).toBeLessThan(at(html, 'Aerie'));
+  });
+
+  it('counts the lines by lamp in chips with words, standing first', () => {
+    const html = draw({
+      read: read([
+        train('WEB', { lamp: 'waiting' }),
+        train('OPS', { lamp: 'standing' }),
+        train('AER', { lamp: 'waiting' }),
+        train('DOC', { lamp: 'empty', approvedCount: 0, reviewCount: 0 }),
+        train('API', { lamp: 'moving' }),
+      ]),
+    });
+    expect(at(html, '1 standing')).toBeLessThan(at(html, '2 waiting'));
+    expect(at(html, '2 waiting')).toBeLessThan(at(html, '1 moving'));
+    expect(at(html, '1 moving')).toBeLessThan(at(html, '1 empty'));
+  });
+
+  it('heads a line with the mark, the name, the lamp as a word, and the Next sentence as given', () => {
+    const html = draw({ read: read([train('OPS', { lamp: 'standing', next: 'OPS-7 has been ready for 14 minutes and Britta has not merged it.' })]) });
+    expect(html).toContain('title="Operations"');
+    expect(html).toContain('>Operations<');
+    expect(html).toContain('hatch-trains-lamp--standing');
+    expect(html).toContain('Standing');
+    expect(html).toContain('OPS-7 has been ready for 14 minutes and Britta has not merged it.');
+  });
+
+  it('falls back to the key for a project it does not know', () => {
+    const html = draw({ read: read([train('ZZZ')]) });
+    expect(html).toContain('>ZZZ<');
+    expect(html).toContain('ZZZ merge train');
+  });
+
+  it('draws each build as a word, the commit, and the last arrival with who and when', () => {
+    const cases: [string, string][] = [
+      ['passes', 'passing'],
+      ['fails', 'failing'],
+      ['runs', 'running'],
+      ['unknown', 'not known'],
+    ];
+    for (const [build, word] of cases) {
+      expect(draw({ read: read([train('OPS', { trunks: [trunk({ build })] })]) })).toContain(`>${word}<`);
+    }
+    const html = draw({ read: read([train('OPS')]) });
+    expect(html).toContain('>main<');
+    expect(html).toContain('8c21d0e');
+    expect(html).not.toContain('8c21d0e9');
+    expect(html).toContain('Last in:');
+    expect(html).toContain('OPS-3');
+    expect(html).toContain('merged by Britta 2 hours ago');
+  });
+
+  it('names a failing trunk\'s checks and the ticket that fixes it', () => {
+    const html = draw({
+      read: read([train('WEB', { trunks: [trunk({ build: 'fails', failing: ['api', 'web'], fixKey: 'WEB-41' })] })]),
+    });
+    expect(html).toContain('api, web');
+    expect(html).toContain('WEB-41');
+    expect(html).toContain('is fixing it.');
+  });
+
+  it('draws a trunk for each repository of a multi-repository project, naming each', () => {
+    const html = draw({
+      read: read([
+        train('OPS', {
+          trunks: [trunk({ repository: 'forge/ops', trunk: 'main' }), trunk({ repository: 'forge/ops-docs', trunk: 'trunk', build: 'runs', sha: 'abcdef123456', arrival: null })],
+        }),
+      ]),
+    });
+    expect(html.split('hatch-trains-trunk-name').length - 1).toBe(2);
+    expect(html).toContain('forge/ops-docs');
+    expect(html).toContain('>trunk<');
+    expect(html).toContain('abcdef1');
+  });
+
+  it('draws the driver box: who drives, last heard, last act, who is next', () => {
+    const html = draw({ read: read([train('AER')]) });
+    expect(html).toContain('Jeff drives');
+    expect(html).toContain('heard from 8 seconds ago');
+    expect(html).toContain('last acted 2 minutes ago: brought AER-12 current');
+    expect(html).toContain('next in line: Annie');
+    expect(html).not.toContain('hatch-trains-driver--standing');
+  });
+
+  it('draws a standing line\'s box red, with the driver\'s last words', () => {
+    const html = draw({
+      read: read([
+        train('OPS', {
+          lamp: 'standing',
+          driver: driver({ name: 'Britta', lastWords: { text: 'gh would not merge its pull request', at: ago(660) } }),
+          approved: [{ place: 1, key: 'OPS-7', title: 't', type: 'task', priority: 'normal', priorityFrom: null, tags: [], pullRequestUrl: null, state: 'ready', sentence: 's', next: [] }],
+        }),
+      ]),
+    });
+    expect(html).toContain('hatch-trains-driver--standing');
+    expect(html).toContain('Britta&#x27;s last word on OPS-7, 11 minutes ago:');
+    expect(html).toContain('gh would not merge its pull request');
+  });
+
+  it('keeps the last words off a line that is not standing', () => {
+    const html = draw({ read: read([train('AER', { driver: driver({ lastWords: { text: 'quiet words', at: ago(5) } }) })]) });
+    expect(html).not.toContain('quiet words');
+  });
+
+  it('says so in the box where nobody can drive', () => {
+    const html = draw({ read: read([train('AER', { lamp: 'standing', driver: driver({ name: null, lastHeardAt: null, lastAct: null, nextInLine: null }) })]) });
+    expect(html).toContain('Nobody can drive Aerie');
+  });
+
+  it('says how many are approved and how many in review, and draws no ticket rows', () => {
+    const html = draw({ read: read([train('AER', { approvedCount: 5, reviewCount: 6 })]) });
+    expect(html).toContain('<strong>5</strong> approved, <strong>6</strong> in review');
+    expect(html).not.toContain('hatch-trains-stop');
+  });
+
+  it('folds projects with neither approved nor in review into one foot row, naming any no runner can drive', () => {
+    const html = draw({
+      read: read([
+        train('OPS'),
+        train('DOC', { lamp: 'empty', approvedCount: 0, reviewCount: 0 }),
+        train('API', { lamp: 'empty', approvedCount: 0, reviewCount: 0, driver: driver({ name: null }) }),
+      ]),
+    });
+    expect(html.split('hatch-trains-line"').length - 1).toBe(1);
+    expect(html).toContain('Nothing in review or approved:');
+    expect(html).toContain('title="Docs"');
+    expect(html).toContain('title="Interface"');
+    expect(html).toContain('No runner can drive Interface');
+  });
+
+  it('says every folded project has a driver where each does', () => {
+    const html = draw({
+      read: read([train('OPS'), train('DOC', { lamp: 'empty', approvedCount: 0, reviewCount: 0 })]),
+    });
+    expect(html).toContain('1 project, each with a driver');
+  });
+
+  it('says in one line that nothing is approved or in review, still naming each driver and any undrivable project', () => {
+    const html = draw({
+      read: read([
+        train('DOC', { lamp: 'empty', approvedCount: 0, reviewCount: 0, driver: driver({ name: 'Jeff' }) }),
+        train('API', { lamp: 'empty', approvedCount: 0, reviewCount: 0, driver: driver({ name: null }) }),
+      ]),
+    });
+    expect(html).toContain('Nothing is approved or in review in any project.');
+    expect(html).not.toContain('hatch-trains-line"');
+    expect(html).toContain('driven by Jeff');
+    expect(html).toContain('no driver');
+    expect(html).toContain('No runner can drive Interface');
+  });
+
+  it('says when it was read and how often it reads again, from the read\'s own bounds', () => {
+    expect(draw({ read: read([train('OPS')]), everySeconds: 5 })).toContain('Read 3 seconds ago. Reads again every 5 seconds while this is open.');
+    expect(draw({ read: read([train('OPS')], 10), everySeconds: 10 })).toContain('Reads again every 10 seconds while this is open.');
+  });
+
+  it('keeps the picture on a failed read, and says it failed and how old the picture is', () => {
+    const html = draw({ read: read([train('OPS')]), failedAt: READ_AT + 2000, error: 'The connection dropped.', now: READ_AT + 40_000 });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('The last read failed. This picture is from 40 seconds ago.');
+    expect(html).toContain('The connection dropped.');
+    expect(html).toContain('Operations');
+    expect(html).toContain('Try again');
+  });
+
+  it('says a failed first read failed, and offers to try again', () => {
+    const html = draw({ read: null, readAt: null, failedAt: READ_AT, error: 'Not reachable.' });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('The merge trains could not be read: Not reachable.');
+    expect(html).toContain('Try again');
+    expect(html).not.toContain('hatch-trains-lines');
+  });
+
+  it('says it is reading before the first read lands', () => {
+    const html = draw({ read: null, readAt: null });
+    expect(html).toContain('Reading the merge trains');
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it('draws no ticket rows and none of the buttons a later ticket adds', () => {
+    const html = draw({ read: read([train('OPS')]) });
+    expect(html).not.toContain('Restart the train');
+    expect(html).not.toContain('How a train runs');
+  });
+});
