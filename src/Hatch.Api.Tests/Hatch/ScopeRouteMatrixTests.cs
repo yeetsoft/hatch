@@ -475,6 +475,7 @@ public class ScopeRouteMatrixTests
         ("IssueWaitingPullRequestController.PutWaitingPullRequest", Lookup(t => Put($"/api/issues/{t.Key}/waiting-pull-request", new { title = "t", body = "b", branch = "ha-1-x", sha = "abc", remote = "r", why = "w" }))),
         ("IssueWaitingPullRequestController.DeleteWaitingPullRequest", Lookup(t => Delete($"/api/issues/{t.Key}/waiting-pull-request")) with { Destructive = true }),
         ("IssueDangerousController.PutIssueDangerous", Lookup(t => Put($"/api/issues/{t.Key}/dangerous", new { reason = "" }))),
+        ("IssueDesignController.PostIssueDesigned", Lookup(t => Post($"/api/issues/{t.Key}/designed", new { }))),
         ("IssueReleaseNoteController.PutIssueReleaseNote", Lookup(t => Put($"/api/issues/{t.Key}/release-note", new { note = "" }))),
         ("IssuePlaybookController.PatchIssuePlaybook", Lookup(t => Patch($"/api/issues/{t.Key}/playbook", new { model = (string?)null, effort = (string?)null }))),
         ("IssueWipLimitController.PatchIssueWipLimit", Lookup(t => Patch($"/api/issues/{t.Key}/wip", new { limit = (string?)null }))),

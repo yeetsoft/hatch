@@ -462,6 +462,14 @@ public sealed class Dispatch(
                     // "waits for a person to start it" in Blocked.
                     playbook = DraftRow(playbook, candidatePlaybooks, issue, status, rowTarget.Id, statuses, family.Children(issue.Id).Count > 0);
 
+                    // A marked issue not yet designed, standing in the design column, is
+                    // aimed at the row that designs: after the draft row, so a marked
+                    // draft ambition is designed first and shaped after. Once it is
+                    // designed, or where it stands elsewhere, it keeps the row above.
+                    var designingColumn = DesigningColumn(candidatePlaybooks, statuses, issue.ProjectId);
+                    var designStands = DesignStands(issue, status, statuses, designingColumn);
+                    playbook = DesignRow(playbook, candidatePlaybooks, issue, status, rowTarget.Id, statuses, family.Children(issue.Id).Count > 0, designingColumn);
+
                     // An ambition with a change that qualifies is aimed at the row that
                     // works it out, ahead of a question and ahead of its pass. A board
                     // with no such row carries on as it always has.
@@ -492,7 +500,8 @@ public sealed class Dispatch(
                     var shapingColumn = ShapingColumn(candidatePlaybooks, statuses, issue.ProjectId);
                     var hopKind = HopKind(issue, status, rowTarget, family, statuses, wip, parent, playbook, sendBackStreak, claimed.Claims!.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
                         status.ParentPulls ? ImplementationPlaybook(candidatePlaybooks, statuses, issue, family) : null,
-                        answering is not null || changing is not null ? null : shapingColumn, fixOutages);
+                        answering is not null || changing is not null ? null : shapingColumn,
+                        designing: designStands, fixOutages: fixOutages);
                     var hop = hopKind is not null;
                     var hopUnder = hopKind == HopKinds.Under ? parent?.Key : null;
                     var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, status)
@@ -529,7 +538,9 @@ public sealed class Dispatch(
                         drivers.TryGetValue(issue.ProjectId, out var driver) ? driver : null,
                         landing, projectRepoSourced, tags: tags, projects: projects, asking: asking, models: models,
                         has: has, requirement: requirement, refusal: refusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-                        signing: signing, forge: forge, shaping: shapingColumn, trunks: outages, fixOutages: fixOutages);
+                        signing: signing, forge: forge, shaping: shapingColumn,
+                        designMissing: DesignPending(issue, status, statuses) && designingColumn is null,
+                        trunks: outages, fixOutages: fixOutages);
                     if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
                                   || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
@@ -628,7 +639,10 @@ public sealed class Dispatch(
                         Answering: answering,
                         DeadEnd: blocking.DeadEnd,
                         WaitsOnApprover: sentence is not null && blocking.WaitsOnApprover,
-                        Changing: changing));
+                        Changing: changing,
+                        Design: sentence is null && designStands ? DesignStages.Designing
+                            : issue.Design && issue.DesignDoneAt is not null ? DesignStages.Designed
+                            : null));
                 }
             }
 
@@ -2805,6 +2819,28 @@ public sealed class Dispatch(
         && !Columns.AtOrPastImplementation(statuses, from.Id);
 
     /// <summary>
+    /// Whether an issue is marked for design, not yet designed, and stands in a
+    /// column left of the implementation column: the one question the design
+    /// row, the design fold and a named dispatch all ask. A deferred column is
+    /// nobody's to design in.
+    /// </summary>
+    public static bool DesignPending(EfHatchIssue issue, EfHatchStatus from, List<EfHatchStatus> statuses) =>
+        issue.Design
+        && issue.DesignDoneAt is null
+        && !from.IsDeferred
+        && Columns.Implementation(statuses) is not null
+        && !Columns.AtOrPastImplementation(statuses, from.Id);
+
+    /// <summary>
+    /// Whether the issue is to be designed where it stands: <see cref="DesignPending"/>,
+    /// and the column it stands in is the one <paramref name="designing"/> names -
+    /// the design column. A marked issue in any other column waits there on the
+    /// ordinary row, and a board with no design row has no column to stand in.
+    /// </summary>
+    public static bool DesignStands(EfHatchIssue issue, EfHatchStatus from, List<EfHatchStatus> statuses, EfHatchStatus? designing) =>
+        DesignPending(issue, from, statuses) && designing?.Id == from.Id;
+
+    /// <summary>
     /// What a person does to start a draft ambition. The waiting fold and the
     /// Ambitions page's sentence both end on it.
     /// </summary>
@@ -3063,12 +3099,14 @@ public sealed class Dispatch(
         SigningDeclaration? signing = null,
         ForgeDeclaration? forge = null,
         EfHatchStatus? shaping = null,
+        bool designMissing = false,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null,
         TrunkOutageMap? fixOutages = null) =>
         BlockedWithKind(
             issue, from, to, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed,
             implementation, assignee, repos, verdicts, builds, hopKind, statuses, wip, epics, train, driver, landing,
-            repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge, shaping, trunks, fixOutages).Sentence;
+            repoSourced, tags, projects, asking, models, has, requirement, refusal, leftFor, answering, signing, forge, shaping,
+            designMissing, trunks, fixOutages).Sentence;
 
     /// <summary>
     /// The hold for a child whose parent is in progress in another project but may not pull
@@ -3106,7 +3144,8 @@ public sealed class Dispatch(
         // No shaping column handed over: only a child under a parent asks this, never an
         // ambition's pass, which is the one thing the send-back of HA-3168 reads it for.
         HopKind(issue, from, to, family.WithPullsHonoured(), statuses, wip, parent, playbook, sendBackStreak,
-            claimed.Claims!.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, verdicts, builds, claimed.Now, fixOutages: fixOutages) is not null
+            claimed.Claims!.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, verdicts, builds, claimed.Now,
+            designing: playbook is { Designs: true }, fixOutages: fixOutages) is not null
             ? new AcrossLine(parent.Key, false, null)
             : null;
 
@@ -3154,6 +3193,7 @@ public sealed class Dispatch(
         SigningDeclaration? signing = null,
         ForgeDeclaration? forge = null,
         EfHatchStatus? shaping = null,
+        bool designMissing = false,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null,
         TrunkOutageMap? fixOutages = null)
     {
@@ -3240,7 +3280,8 @@ public sealed class Dispatch(
             && !(issue.Type is "story" or "bug" or "task"
                  && family.ParentOf(issue.Id) is { } pullParent && FamilyGate.PullHeld(pullParent, issue.ProjectId, from, statuses, family.Authority))
             && HopKind(issue, from, to, family, statuses, wip, family.ParentOf(issue.Id), playbook, sendBackStreak,
-                claimed.Claims!.StallResumeLimit, passedOver.Level, verdicts, builds, claimed.Now, fixOutages: fixOutages) is HopKinds.Express or HopKinds.Approve or HopKinds.Close)
+                claimed.Claims!.StallResumeLimit, passedOver.Level, verdicts, builds, claimed.Now,
+                designing: playbook is { Designs: true }, fixOutages: fixOutages) is HopKinds.Express or HopKinds.Approve or HopKinds.Close)
         {
             var across = new AcrossLine(passedOver.Key, true, passedOver.Level);
             return new Blocking(AcrossSentence(across, issue.Project!.Key, false), BlockedKinds.Person, Across: across);
@@ -3328,6 +3369,15 @@ public sealed class Dispatch(
 
         if (QuestionFold(issue, from, to, gate, statuses, implementation) is { } questionBlock)
             return new Blocking(questionBlock, BlockedKinds.Person);
+
+        // A marked issue that is not yet designed, on a board with no row that
+        // designs: nothing would design it, and the ordinary breakdown must not
+        // run on it unseen. Said by the person who marked it, who can add the row
+        // or take the mark off.
+        if (designMissing)
+            return new Blocking(
+                $"{IssueKey.Format(issue.Project!.Key, issue.Number)} is marked for design, and no row designs here - add one on the Playbooks page, or untick Design",
+                BlockedKinds.Other);
 
         // Ahead of the repository and tag folds, both of which speak about a
         // project this runner drives - a sentence naming either would mislead
@@ -3591,7 +3641,10 @@ public sealed class Dispatch(
         // Not a draft ambition: it has no epics under it yet because its pass
         // carves them once a person starts it, so "nothing is filed under it"
         // would be the wrong sentence. The waiting fold below speaks for it.
-        if (IssueTypeKinds.RunsChildren(issue.Type) && !ShapeStands(issue, from, statuses) && wip is not null && !Columns.AtOrPastImplementation(statuses, from.Id)
+        //
+        // Nor an epic on the design row: that session designs it where it stands, and
+        // the epic's own breakdown runs once it is designed.
+        if (IssueTypeKinds.RunsChildren(issue.Type) && !ShapeStands(issue, from, statuses) && playbook is not { Designs: true } && wip is not null && !Columns.AtOrPastImplementation(statuses, from.Id)
             && to is not null && Columns.AtOrPastImplementation(statuses, to.Id))
         {
             var epicParent = family.ParentOf(issue.Id);
@@ -3694,9 +3747,13 @@ public sealed class Dispatch(
         List<EfHatchStatus> statuses, WipSection? wip, FamilyGate.Parent? parent,
         EfHatchPlaybook? playbook, int sendBackStreak, int sendBackStreakLimit, int effectivePreApproval,
         IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds, DateTimeOffset now,
-        EfHatchPlaybook? implementationPlaybook = null, EfHatchStatus? shaping = null,
+        EfHatchPlaybook? implementationPlaybook = null, EfHatchStatus? shaping = null, bool designing = false,
         TrunkOutageMap? fixOutages = null)
     {
+        // A marked issue waiting to be designed is a session on the design row,
+        // never a hop: no arm below may carry it, and no send-back either.
+        if (designing) return null;
+
         // The one carry an ambition's pass allows: a pass that did nothing sends
         // it back to be shaped again (HA-3168). Asked before the pass is ruled out
         // below, and only where the caller says the ambition is not aimed at a
@@ -4090,6 +4147,17 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// <see cref="MatchShapingAsync"/>'s twin for the row that designs a marked
+    /// issue: the flagged row on the edge from one column to the next.
+    /// </summary>
+    public async Task<PlaybookMatch?> MatchDesigningAsync(int from, int to, string type, bool isParent, int projectId, CancellationToken ct)
+    {
+        var (rows, file) = await ReadRowsAsync(from, to, projectId, ct);
+        var playbook = MatchDesigning(rows, from, to, type, isParent, projectId);
+        return new PlaybookMatch(playbook, SourceOf(playbook), file);
+    }
+
+    /// <summary>
     /// The rows <see cref="MatchAsync"/>, <see cref="MatchAnsweringAsync"/>,
     /// <see cref="MatchWorkingOutAsync"/> and <see cref="MatchShapingAsync"/>
     /// choose among: the project's file rows, then the table's rows for the edge.
@@ -4285,6 +4353,35 @@ public sealed class Dispatch(
             : matched;
 
     /// <summary>
+    /// The row a marked, undesigned issue takes in the design column, where
+    /// <see cref="DesignStands"/> is true: the designing row for its move. The
+    /// ordinary row sits on the same edge, and <see cref="Match"/> never returns
+    /// a designing row, so this is the only way one is aimed at an issue. Any
+    /// other issue keeps <paramref name="matched"/>. The one rule the scan, a
+    /// named dispatch and the hop write all apply.
+    /// </summary>
+    public static EfHatchPlaybook? DesignRow(
+        EfHatchPlaybook? matched, List<EfHatchPlaybook> playbooks, EfHatchIssue issue,
+        EfHatchStatus from, int to, List<EfHatchStatus> statuses, bool isParent, EfHatchStatus? designing) =>
+        DesignStands(issue, from, statuses, designing)
+            ? MatchDesigning(playbooks, from.Id, to, issue.Type, isParent, issue.ProjectId)
+            : matched;
+
+    /// <summary>
+    /// <see cref="DesignRow"/> for a caller holding a <see cref="PlaybookMatch"/>
+    /// rather than the rows: <paramref name="designing"/> says the design row
+    /// stands, and the match is its own lookup's.
+    /// </summary>
+    public async Task<(PlaybookMatch? Match, bool Designing)> SettleDesignAsync(
+        PlaybookMatch? matched, EfHatchIssue issue, EfHatchStatus from, EfHatchStatus? to,
+        List<EfHatchStatus> statuses, bool isParent, EfHatchStatus? designingColumn, CancellationToken ct)
+    {
+        if (to is null || !DesignStands(issue, from, statuses, designingColumn)) return (matched, false);
+        var designingMatch = await MatchDesigningAsync(from.Id, to.Id, issue.Type, isParent, issue.ProjectId, ct);
+        return (designingMatch, designingMatch?.Playbook is not null);
+    }
+
+    /// <summary>
     /// <see cref="DraftRow"/> for a caller holding a <see cref="PlaybookMatch"/>
     /// rather than the rows: a draft is matched by the shaping row's own lookup
     /// or by none, and <paramref name="shaping"/> says it was the shaping row.
@@ -4375,6 +4472,42 @@ public sealed class Dispatch(
         if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
 
         return ShapingColumn(fileRows.Concat(await query.ToListAsync(ct)).ToList(), statuses, project.Id);
+    }
+
+    /// <summary>
+    /// The row that designs, as <see cref="MatchShapingPress"/> finds the row that
+    /// shapes: the rows that <see cref="EfHatchPlaybook.Designs"/> on this project
+    /// or the board, a project's own first, then the more specific, then the
+    /// lower id. No edge and no type is pinned, since any ticket may be marked.
+    /// Null where none.
+    /// </summary>
+    public static EfHatchPlaybook? MatchDesigningPress(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => p.Designs && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// The column a marked issue is designed in: the from-column of the row
+    /// <see cref="MatchDesigningPress"/> picks. Null where no row designs.
+    /// </summary>
+    public static EfHatchStatus? DesigningColumn(List<EfHatchPlaybook> playbooks, List<EfHatchStatus> statuses, int projectId) =>
+        MatchDesigningPress(playbooks, projectId) is { } row ? statuses.FirstOrDefault(s => s.Id == row.FromStatusId) : null;
+
+    /// <summary>
+    /// <see cref="DesigningColumn"/> for a caller holding no rows, read as
+    /// <see cref="ShapingColumnAsync"/> reads its own.
+    /// </summary>
+    public async Task<EfHatchStatus?> DesigningColumnAsync(EfHatchProject project, List<EfHatchStatus> statuses, CancellationToken ct)
+    {
+        var (repoSourced, fileRows, _) = await ResolveRepoSourcedAsync(project, ct);
+
+        var query = db.Playbooks.AsNoTracking().Where(p => p.Designs);
+        if (repoSourced is not null) query = query.Where(p => p.ProjectId == null);
+
+        return DesigningColumn(fileRows.Concat(await query.ToListAsync(ct)).ToList(), statuses, project.Id);
     }
 
     // ---- Dates ----
@@ -4503,7 +4636,7 @@ public sealed record ScanRow(
     IReadOnlyList<long>? WaitsOn = null, bool AnyOf = false, bool Deadlocked = false,
     string? ProjectLevel = null, bool ModelIsLocal = false, AcrossLine? Across = null,
     AnswerQuestions.Candidate? Answering = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-    WorkOutChanges.Candidate? Changing = null);
+    WorkOutChanges.Candidate? Changing = null, string? Design = null);
 
 /// <summary>A row <see cref="Dispatch.HeldAtProjectLineAsync"/> lists, and the line it stands at.</summary>
 public sealed record AcrossHold(ScanRow Row, AcrossLine Line);

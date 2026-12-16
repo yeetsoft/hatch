@@ -4096,6 +4096,161 @@ public class DispatchTests
         Assert.Same(shaping, Dispatch.DraftRow(generic, [generic, shaping], draft, todo, h.InProgress, statuses, isParent: false));
     }
 
+    // ---- A marked issue is designed before it is broken down ----
+
+    private const string NoDesignRow = "AER-{0} is marked for design, and no row designs here - add one on the Playbooks page, or untick Design";
+
+    /// <summary>
+    /// A board whose design row and ordinary row share the todo to in-progress edge, so the
+    /// design column is todo. The implementation column is in progress.
+    /// </summary>
+    private static async Task<Harness> DesigningAsync(bool designRow = true)
+    {
+        var (h, _) = await PassAsync(null, 0);
+        if (designRow) await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "opus", designs: true);
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "haiku");
+        return h;
+    }
+
+    [Fact]
+    public async Task ScanAsync_AMarkedIssueInTheDesignColumn_IsAimedAtTheDesigningRow_AnUnmarkedOneAtTheOrdinaryRow_AndADesignedOneAtTheOrdinaryRowAgain()
+    {
+        var h = await DesigningAsync();
+        var marked = await h.FileAsync("story", "marked", h.Todo);
+        var plain = await h.FileAsync("story", "plain", h.Todo);
+        var designed = await h.FileAsync("story", "designed", h.Todo);
+        await h.MarkForDesignAsync(marked);
+        await h.MarkForDesignAsync(designed, designed: true);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, marked).Blocked);
+        Assert.Equal("opus", RowFor(scan, marked).Model);
+        Assert.Equal(DesignStages.Designing, RowFor(scan, marked).Design);
+        Assert.False(RowFor(scan, marked).Hop);
+        Assert.Equal("haiku", RowFor(scan, plain).Model);
+        Assert.Null(RowFor(scan, plain).Design);
+        Assert.Equal("haiku", RowFor(scan, designed).Model);
+        Assert.Equal(DesignStages.Designed, RowFor(scan, designed).Design);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AMarkedIssueInADraftColumn_KeepsTheOrdinaryRowAndDoesNotFold()
+    {
+        var h = await DesigningAsync();
+        await h.AddPlaybookAsync(h.Inbox, h.Todo, model: "sonnet");
+        var story = await h.FileAsync("story", "early", h.Inbox);
+        await h.MarkForDesignAsync(story);
+
+        var row = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), story);
+
+        Assert.Null(row.Blocked);
+        Assert.Equal("sonnet", row.Model);
+        Assert.Null(row.Design);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AMarkedSubEpicWithChildrenInTheDesignColumn_IsCarriedByNoHop()
+    {
+        var h = await DesigningAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        var ambition = await h.FileAsync("ambition", "running above it", h.InProgress);
+        var epic = await h.FileAsync("epic", "E", h.Todo, parentId: ambition.Id);
+        await h.FileAsync("story", "under E", h.Todo, parentId: epic.Id);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+        Assert.Equal(HopKinds.Epic, RowFor(scan, epic).HopKind);
+
+        await h.MarkForDesignAsync(epic);
+        scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        var row = RowFor(scan, epic);
+        Assert.False(row.Hop);
+        Assert.Null(row.HopKind);
+        Assert.Null(row.Blocked);
+        Assert.Equal("opus", row.Model);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AMarkedIssueOnABoardWithNoDesigningRow_FoldsWithTheSentence_ButAnUnmarkedOneDoesNot()
+    {
+        var h = await DesigningAsync(designRow: false);
+        var marked = await h.FileAsync("story", "marked", h.Todo);
+        var plain = await h.FileAsync("story", "plain", h.Todo);
+        await h.MarkForDesignAsync(marked);
+
+        var scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Equal(string.Format(NoDesignRow, marked.Number), RowFor(scan, marked).Blocked);
+        Assert.Equal(BlockedKinds.Other, RowFor(scan, marked).BlockedKind);
+        Assert.Null(RowFor(scan, marked).Design);
+        Assert.Null(RowFor(scan, plain).Blocked);
+
+        await h.MarkForDesignAsync(marked, designed: true);
+        scan = await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+        Assert.Null(RowFor(scan, marked).Blocked);
+        Assert.Equal(DesignStages.Designed, RowFor(scan, marked).Design);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AMarkedAmbitionInTheDesignColumn_IsDesignedFirstAndShapedAfter()
+    {
+        var (h, _) = await PassAsync(null, 0);
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, types: "ambition", model: "sonnet", shapes: true);
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "opus", designs: true);
+        var draft = await h.FileAsync("ambition", "D", h.Todo);
+        await h.MarkForDesignAsync(draft);
+
+        var designing = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), draft);
+        Assert.Equal("opus", designing.Model);
+        Assert.Equal(DesignStages.Designing, designing.Design);
+
+        await h.MarkForDesignAsync(draft, designed: true);
+        var shaping = RowFor(await h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default), draft);
+        Assert.Equal("sonnet", shaping.Model);
+        Assert.Equal(DesignStages.Designed, shaping.Design);
+    }
+
+    [Fact]
+    public async Task DesignRow_KeepsTheMatchForAnythingButAMarkedUndesignedIssueInTheDesignColumn()
+    {
+        var h = await DesigningAsync();
+        var statuses = await h.Db.Statuses.OrderBy(s => s.SortOrder).ToListAsync();
+        var todo = statuses.Single(s => s.Id == h.Todo);
+        var inbox = statuses.Single(s => s.Id == h.Inbox);
+        var generic = ShapesAmbitionRow(7, "", shapesAmbition: false, fromSort: h.Todo, toSort: h.InProgress);
+        var designing = DesignsRow(8, "", designs: true, fromSort: h.Todo, toSort: h.InProgress);
+        var rows = new List<EfHatchPlaybook> { generic, designing };
+        var column = Dispatch.DesigningColumn(rows, statuses, 1);
+        Assert.Equal(h.Todo, column!.Id);
+
+        var plain = await h.FileAsync("story", "P", h.Todo);
+        var marked = await h.FileAsync("story", "M", h.Todo);
+        var designed = await h.FileAsync("story", "Done", h.Todo);
+        await h.MarkForDesignAsync(marked);
+        await h.MarkForDesignAsync(designed, designed: true);
+
+        Assert.Same(generic, Dispatch.DesignRow(generic, rows, plain, todo, h.InProgress, statuses, false, column));
+        Assert.Same(generic, Dispatch.DesignRow(generic, rows, designed, todo, h.InProgress, statuses, false, column));
+        Assert.Same(generic, Dispatch.DesignRow(generic, rows, marked, inbox, h.InProgress, statuses, false, column));
+        Assert.Same(generic, Dispatch.DesignRow(generic, rows, marked, todo, h.InProgress, statuses, false, null));
+        Assert.Same(designing, Dispatch.DesignRow(generic, rows, marked, todo, h.InProgress, statuses, false, column));
+    }
+
+    [Fact]
+    public async Task DesigningColumn_IsNullWhereNoRowDesigns()
+    {
+        var h = await DesigningAsync(designRow: false);
+        var statuses = await h.Db.Statuses.OrderBy(s => s.SortOrder).ToListAsync();
+
+        Assert.Null(await h.Dispatch.DesigningColumnAsync(await h.Db.Projects.SingleAsync(), statuses, default));
+
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "opus", designs: true);
+
+        Assert.Equal(h.Todo, (await h.Dispatch.DesigningColumnAsync(await h.Db.Projects.SingleAsync(), statuses, default))!.Id);
+    }
+
     // ---- An ambition's pass runs once on the same room ----
 
     private const string Settled = "a pass ran on it 2 hours ago and nothing has opened room since - the next runs when an epic under it closes or a person changes it";
@@ -5568,7 +5723,7 @@ public class DispatchTests
 
         public async Task AddPlaybookAsync(
             int from, int to, string types = "", string model = "sonnet", string shape = "any",
-            int? briefLimit = null, int? projectId = null, bool isCheck = false, bool answers = false, bool worksOut = false, bool shapes = false)
+            int? briefLimit = null, int? projectId = null, bool isCheck = false, bool answers = false, bool worksOut = false, bool shapes = false, bool designs = false)
         {
             Db.Playbooks.Add(new EfHatchPlaybook
             {
@@ -5585,9 +5740,19 @@ public class DispatchTests
                 AnswersQuestions = answers,
                 WorksOutChanges = worksOut,
                 ShapesAmbition = shapes,
+                Designs = designs,
                 CreatedAt = Now,
                 UpdatedAt = Now,
             });
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>Marks an issue for design, and optionally says its design is done - straight to the row.</summary>
+        public async Task MarkForDesignAsync(EfHatchIssue issue, bool designed = false)
+        {
+            issue.Design = true;
+            issue.DesignedAt = Now;
+            issue.DesignDoneAt = designed ? Now : null;
             await Db.SaveChangesAsync();
         }
 

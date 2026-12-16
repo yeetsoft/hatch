@@ -74,6 +74,12 @@ There are three answers to who moves a ticket out of a column:
 - **The board, with no session.** This is a hop: the board carries the ticket
   one step on by itself.
 
+A ticket a person has marked for **Design** gets one more session first, in the
+column the row marked *designs* stands in (Breakdown, on the stock board). While
+it is marked and not yet designed, that row runs and no hop carries the ticket;
+once somebody says the design is done, the ordinary breakdown runs. A board with
+no row that designs holds a marked ticket instead, and says so.
+
 Which of these a column is comes from the playbook matrix, never from the
 column's name. A column no playbook names as its `from` is a person's. One
 column can be a session's for a story and a person's for an epic, because a
@@ -374,15 +380,17 @@ titles the dialog by project and type, as in *New epic in AER Aerie*. Under it
 a band in the chosen project's colour holds **Project** and nothing else, and
 **Type** is the first field below the band. Picking
 another project or type changes the title and the key in the footer, and
-another project changes the band's colour; the two presses in the footer, **File it** and **File and open**, wear the
-project's colour too.
+another project changes the band's colour; the three presses in the footer, **File it**, **File and open** and **File
+and open in new tab**, wear the project's colour too.
 **File it** files the issue and leaves you where you are, with a chicklet
 in the corner; **File and open** files it and goes to the new issue's page, with
 the tab's scope kept. On the board it reloads the board first, so Back returns
-to a board with the new card drawn. The same two presses are on the keyboard,
+to a board with the new card drawn. **File and open in new tab** files it and
+opens the new issue's page in a second tab, with the scope kept, while this tab
+stays on the page it was on, as **File it** leaves it. The first two presses are on the keyboard,
 from any field in the dialog, the description editor included: **⌘↵** or
 **Ctrl+Enter** presses **File it**, and the same with Shift held presses **File
-and open**. On a phone the two presses stack in the footer. Like `/`, it is a letter while you are typing:
+and open**; the third has no chord. On a phone the three presses stack in the footer. Like `/`, it is a letter while you are typing:
 in a text box, a description editor or the board's search box, `c` types `c`.
 It opens nothing with Ctrl, Cmd or Alt held, so Ctrl+C and Cmd+C still copy,
 and nothing while a dialog, the peek or the console is open, or while a card
@@ -434,8 +442,8 @@ The commands are:
   is the board's own, on the project the board's filter names. On any other
   page it opens over that page, on the tab's first project and offering only
   the tab's projects. There **File it** stays on the page and leaves the
-  chicklet, and **File and open** opens the new issue's page, with the scope
-  kept.
+  chicklet, **File and open** opens the new issue's page, with the scope
+  kept, and **File and open in new tab** opens it in a second tab and stays.
 - **Open the work queue**, found by `>queue` or `>work`. On the board it opens
   the same queue the header button does. On any other page it lands on the
   board, with the tab's scope kept, and the queue open; reloading the board or

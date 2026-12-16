@@ -737,6 +737,11 @@ public class AdminSurfaceTests
         // IssueDangerousController.
         "IssueDangerousController.PutIssueDangerous",
 
+        // That the design for a marked issue is done - a statement of fact about
+        // the work, said by the session on the row that designs, so open to a key
+        // where marking the issue is not. IssueDesignController.
+        "IssueDesignController.PostIssueDesigned",
+
         // That an issue finished with no code, and why - a statement of fact
         // about the work with the reach of recording a pull request through
         // PATCH, which is key-open too. IssueNoCodeController.
@@ -1171,6 +1176,7 @@ public class AdminSurfaceTests
         "IssueDangerousController.PutIssueDangerous",
         "IssueDependenciesController.AddDependency",
         "IssueDependenciesController.RemoveDependency",
+        "IssueDesignController.PostIssueDesigned",
         "IssueDreamsController.GetIssueDreams",
         "IssueDreamsController.PutIssueDreams",
         "IssueAttachmentsController.PostIssueAttachment",

@@ -19,6 +19,9 @@ In order, left to right:
 - **Draft** — an idea being written; nothing reads it. A person moves it on.
 - **Breakdown** — a session turns the draft into a specification, with
   acceptance criteria on the issue and children under it, and moves it on.
+  A ticket marked for **Design** is designed here first: a session on the row
+  that designs writes the design into the Specification and says it is done,
+  and only then does the ordinary breakdown run.
 - **Backlog** — specified work awaiting selection. It is the gate between
   "somebody wrote a paragraph" and "a pull request is open". A person moves it
   on.

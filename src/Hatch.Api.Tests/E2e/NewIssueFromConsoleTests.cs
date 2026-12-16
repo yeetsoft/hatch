@@ -33,7 +33,7 @@ public class NewIssueFromConsoleTests(ITestOutputHelper output)
     private const string CheckedTile = ".hatch-modal__panel .hatch-project-chooser__tile:has(input:checked)";
     private const string Title = ".hatch-modal__panel .hatch-field:has(> .hatch-field__control > .hatch-field__label:text-is(\"Title\")) input";
     private const string FileIt = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File it\")";
-    private const string FileAndOpen = ".hatch-modal__panel .hatch-newissue-actions button:has-text(\"File and open\")";
+    private const string FileAndOpen = ".hatch-modal__panel .hatch-newissue-actions button:text-is(\"File and open\")";
     private const string DescriptionBox = ".hatch-modal__panel .hatch-md-editor textarea";
     private const string DescriptionText = ".hatch-modal__panel .hatch-md-editor .view-lines";
     private const string ParentButton = ".hatch-modal__panel button[role=combobox][aria-label=Parent]";

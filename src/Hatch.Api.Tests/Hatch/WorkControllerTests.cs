@@ -823,6 +823,46 @@ public class WorkControllerTests
         Assert.Equal(BlockedKinds.Person, queue.BlockedKind);
     }
 
+    [Theory]
+    [InlineData("marked", true, DesignStages.Designing, true)]
+    [InlineData("unmarked", false, null, true)]
+    [InlineData("designed", false, DesignStages.Designed, true)]
+    [InlineData("marked", false, null, false)]
+    public async Task Work_AMarkedIssueInTheDesignColumn_AnswersAsTheQueueDoes(string state, bool onTheDesignRow, string? stage, bool designRow)
+    {
+        var h = await NewAsync();
+        await h.TickWipAsync(h.InProgress, h.Review);
+        if (designRow)
+        {
+            var designing = Playbook(h.Todo, h.InProgress, "", "opus");
+            designing.Designs = true;
+            h.Db.Playbooks.Add(designing);
+        }
+        h.Db.Playbooks.Add(Playbook(h.Todo, h.InProgress, "", "haiku"));
+        await h.Db.SaveChangesAsync();
+        var issue = await h.FileAsync("story", "S", h.Todo);
+        if (state != "unmarked")
+        {
+            issue.Design = true;
+            issue.DesignedAt = Now;
+            issue.DesignDoneAt = state == "designed" ? Now : null;
+            await h.Db.SaveChangesAsync();
+        }
+
+        var named = Value(await h.Work.GetWork(Key(issue), null, default));
+        var queue = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(issue));
+
+        Assert.Equal(queue.Blocked, named.Blocked);
+        Assert.Equal(queue.Hop, named.Hop);
+        Assert.Equal(queue.Model, named.Playbook?.Model);
+        Assert.Equal(onTheDesignRow, named.Playbook?.Designs ?? false);
+        Assert.Equal(stage, queue.Design);
+        if (!designRow)
+            Assert.Equal($"{Key(issue)} is marked for design, and no row designs here - add one on the Playbooks page, or untick Design", queue.Blocked);
+        else
+            Assert.Null(queue.Blocked);
+    }
+
     /// <summary>An ambition in the implementation column whose pass ended two hours ago having done nothing, and a row that shapes it.</summary>
     private static async Task<(Harness H, EfHatchIssue Ambition)> IdleAmbitionAsync(int open = 1)
     {

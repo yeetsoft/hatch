@@ -2030,6 +2030,19 @@ public class EfHatchIssue
     public DateTimeOffset? DesignedAt { get; set; }
 
     /// <summary>
+    /// When the design for a <see cref="Design"/>-marked issue was finished;
+    /// null while it is still to be designed. <see cref="DesignedAt"/> is when
+    /// the issue was <em>marked</em>, so it cannot also say this.
+    /// </summary>
+    /// <remarks>
+    /// Set by <c>POST /api/issues/{key}/designed</c>. Cleared when the mark is
+    /// turned off, so a re-marked issue is designed again, and when a person
+    /// changes the description, since the design answered the old one. A
+    /// session's write to the Specification leaves it alone.
+    /// </remarks>
+    public DateTimeOffset? DesignDoneAt { get; set; }
+
+    /// <summary>
     /// How far a session may change this issue's title - a
     /// <see cref="Hatch.Contracts.TitleLevels"/> value: Tidy, Rewrite or Locked.
     /// Tidy is zero, so every row that exists, and every row a filing that
@@ -3910,6 +3923,13 @@ public class EfHatchIssueEvent
     /// when the issue is born marked.
     /// </summary>
     public const string DesignChanged = "design_changed";
+
+    /// <summary>
+    /// The design for a marked issue was finished - see
+    /// <see cref="EfHatchIssue.DesignDoneAt"/>. Written once, by whoever said
+    /// so; saying it again writes nothing.
+    /// </summary>
+    public const string Designed = "designed";
 
     /// <summary>
     /// The issue's title level changed - see <see cref="EfHatchIssue.TitleLevel"/>.

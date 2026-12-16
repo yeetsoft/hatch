@@ -478,7 +478,8 @@ public class WorkController(
             notes.GetValueOrDefault(r.Issue.Id),
             r.ProjectLevel,
             r.Answering?.Sentence(),
-            r.Changing?.Sentence());
+            r.Changing?.Sentence(),
+            r.Design);
 
         if (!idle) return scan.Rows.Select(Entry).ToList();
 
@@ -940,6 +941,15 @@ public class WorkController(
         // A draft ambition takes the shaping row or none, as the scan and a named
         // dispatch read it, so the move agrees with the queue.
         var (hopMatch, _) = await _dispatch.SettleDraftAsync(route.Match, issue, from, to, statuses, family.Children(issue.Id).Count > 0, ct);
+
+        // A marked issue not yet designed, standing in the design column, takes the
+        // designing row instead - after the draft row, as the scan orders them.
+        // Read only for an issue that is marked and undesigned: every other issue pays no statement.
+        var designingColumn = Dispatch.DesignPending(issue, from, statuses)
+            ? await _dispatch.DesigningColumnAsync(issue.Project!, statuses, ct)
+            : null;
+        var designStands = Dispatch.DesignStands(issue, from, statuses, designingColumn);
+        (hopMatch, _) = await _dispatch.SettleDesignAsync(hopMatch, issue, from, to, statuses, family.Children(issue.Id).Count > 0, designingColumn, ct);
         var playbook = hopMatch?.Playbook;
 
         var landing = inReview && (await _dispatch.LandedAsync([issue], now, ct)).TryGetValue(issue.Id, out var landed) ? landed : (MergeWork.Judgement?)null;
@@ -959,7 +969,8 @@ public class WorkController(
         var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, parent, playbook, sendBackStreak, claims.StallResumeLimit, preApprovalLevel, merged, built, now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
-            aimed ? null : idleShaping, fixOutages);
+            aimed ? null : idleShaping,
+            designing: designStands, fixOutages: fixOutages);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
@@ -987,6 +998,7 @@ public class WorkController(
             tags: tags,
             asking: Asking(runner),
             shaping: idleShaping,
+            designMissing: Dispatch.DesignPending(issue, from, statuses) && designingColumn is null,
             trunks: outages,
             fixOutages: fixOutages);
 
@@ -1920,6 +1932,15 @@ public class WorkController(
         // an unflagged row, whatever its types. The same rule the scan applies, from
         // the same finder, so `hatch work <key>` agrees with the queue.
         (match, var shaping) = await _dispatch.SettleDraftAsync(match, issue, from, to, statuses, children.Count > 0, ct);
+
+        // A marked issue not yet designed, standing in the design column, is briefed by
+        // the row that designs - after the draft row, the order the scan applies.
+        // Read only for an issue that is marked and undesigned: every other issue pays no statement.
+        var designingColumn = Dispatch.DesignPending(issue, from, statuses)
+            ? await _dispatch.DesigningColumnAsync(issue.Project!, statuses, ct)
+            : null;
+        var designStands = Dispatch.DesignStands(issue, from, statuses, designingColumn);
+        (match, _) = await _dispatch.SettleDesignAsync(match, issue, from, to, statuses, children.Count > 0, designingColumn, ct);
         playbook = match?.Playbook;
 
         // An ambition with a change that qualifies is aimed at the row that works it
@@ -2000,7 +2021,8 @@ public class WorkController(
         var fixOutages = await TrunkOutages.OpenFixesAsync(db, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
-            answering is not null || changing is not null ? null : idleShaping, fixOutages);
+            answering is not null || changing is not null ? null : idleShaping,
+            designing: designStands, fixOutages: fixOutages);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
@@ -2025,7 +2047,9 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge, shaping: idleShaping, trunks: trunkOutages, fixOutages: fixOutages);
+            signing: signing, forge: forge, shaping: idleShaping,
+            designMissing: Dispatch.DesignPending(issue, from, statuses) && designingColumn is null,
+            trunks: trunkOutages, fixOutages: fixOutages);
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.
