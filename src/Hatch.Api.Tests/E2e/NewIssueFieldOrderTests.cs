@@ -10,9 +10,10 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// The New issue dialog's header band, field order and paired row, rendered. The
 /// band across the top holds Project and Type and wears the project's colour;
-/// under it the form runs Title, Description, Parent, Who works it, Starts in, Ready to start, Due, then Priority
-/// and Pre-approval on one <c>.hatch-field-pair</c> row, and One pull request
-/// last (a story or a bug). Pressing another project's tile changes the band's
+/// under it the form runs Title, then Priority
+/// and Pre-approval on one <c>.hatch-field-pair</c> row, Description, Parent, Starts in,
+/// Who works it, One pull request (a story or a bug), and last a Dates section, folded
+/// on opening, holding Ready to start and Due. Pressing another project's tile changes the band's
 /// colour, the dialog's title and the key preview together. At a desktop width
 /// the two levels share a row at half the form's width each; at
 /// <c>iPhone 14 Pro</c> they stack, one per row, and the band wraps with no
@@ -153,15 +154,17 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var task = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a task", MeasureScript);
             output.WriteLine(task.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-task");
-            AssertOrder(task, "task", ["Type", "Title", "Description", "Parent", "Who works it", "Starts in", "Ready to start", "Due", "Priority", "Pre-approval"]);
+            AssertOrder(task, "task", ["Type", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "Ready to start", "Due"]);
             Assert.DoesNotContain("One pull request", Labels(task));
             AssertPair(task, stacked);
+
+            await AssertDatesFoldAsync(harness, deadline, name);
 
             // The band wears the project: pressing another project's tile changes its colour, the title's words and the key preview together.
             await SwitchProjectAsync(harness, deadline, name, "BLU", "New epic in BLU Blue Works", "BLU-1", BlueGround);
             await SwitchProjectAsync(harness, deadline, name, "ORD", "New epic in ORD Order", "ORD-1", null);
 
-            // A story: One pull request sits last, after the levels.
+            // A story: One pull request sits after Who works it and above the folded dates.
             var page = harness.Page!;
             await harness.ClickAsync(deadline, TypePill);
             await harness.WaitForVisibleAsync(deadline, TypeBand);
@@ -173,7 +176,7 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
             output.WriteLine(story.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-story");
-            AssertOrder(story, "story", ["Type", "Title", "Description", "Parent", "Who works it", "Starts in", "Ready to start", "Due", "Priority", "Pre-approval", "One pull request"]);
+            AssertOrder(story, "story", ["Type", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "One pull request", "Ready to start", "Due"]);
             AssertPair(story, stacked);
 
             // Back to a task: One pull request goes again.
@@ -210,6 +213,73 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
         }
     }
 
+    private const string DatesSummary = ".hatch-modal__panel .hatch-dates > summary";
+
+    /// <summary>
+    /// The Dates section: folded as the dialog opens with both date fields hidden, shown by a
+    /// press and again by Enter and by Space, and a date set then folded is named on the
+    /// heading line with its day - and still there, unchanged, when unfolded.
+    /// </summary>
+    private async Task AssertDatesFoldAsync(E2eHarness harness, Deadline deadline, string name)
+    {
+        var page = harness.Page!;
+        var dates = page.Locator(".hatch-modal__panel .hatch-dates input[type=date]");
+
+        Assert.Equal(2, await deadline.BoundAsync("counting date fields", () => dates.CountAsync()));
+        Assert.False(await deadline.BoundAsync("reading the fold", () => page.Locator(".hatch-modal__panel .hatch-dates").EvaluateAsync<bool>("el => el.open")), "Dates is open as the dialog opens");
+        Assert.False(await deadline.BoundAsync("reading Ready to start", () => dates.Nth(0).IsVisibleAsync()), "Ready to start shows while Dates is folded");
+        Assert.False(await deadline.BoundAsync("reading Due", () => dates.Nth(1).IsVisibleAsync()), "Due shows while Dates is folded");
+        await harness.ScreenshotAsync(deadline, $"{name}-dates-folded");
+
+        // A press shows both.
+        await harness.ClickAsync(deadline, DatesSummary);
+        await harness.WaitForVisibleAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+        Assert.True(await deadline.BoundAsync("reading Due", () => dates.Nth(1).IsVisibleAsync()), "Due is hidden with Dates open");
+        await harness.ScreenshotAsync(deadline, $"{name}-dates-open");
+
+        // Enter and Space do the same from the keyboard.
+        var summary = page.Locator(DatesSummary);
+        await deadline.BoundAsync("focusing Dates", () => summary.FocusAsync());
+        await deadline.BoundAsync("pressing Enter", () => page.Keyboard.PressAsync("Enter"));
+        await harness.WaitForHiddenAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+        await deadline.BoundAsync("pressing Space", () => page.Keyboard.PressAsync("Space"));
+        await harness.WaitForVisibleAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+
+        // A date set, then folded, is named on the heading, and kept.
+        await deadline.BoundAsync("setting Ready to start", () => dates.Nth(0).FillAsync("2026-12-15"));
+        await harness.ClickAsync(deadline, DatesSummary);
+        await harness.WaitForHiddenAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+        // The heading learns of the fold from the details' own toggle event, a task later than the fold itself.
+        await harness.WaitForVisibleAsync(deadline, $"{DatesSummary} .hatch-dates__set");
+        var folded = await deadline.BoundAsync("reading the heading", () => summary.InnerTextAsync());
+        output.WriteLine(folded);
+        Assert.Contains("Ready to start", folded);
+        Assert.Contains("Tuesday", folded);
+        Assert.Contains("2026", folded);
+        await harness.ScreenshotAsync(deadline, $"{name}-dates-folded-set");
+
+        await harness.ClickAsync(deadline, DatesSummary);
+        await harness.WaitForVisibleAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+        Assert.Equal("2026-12-15", await deadline.BoundAsync("reading the kept date", () => dates.Nth(0).InputValueAsync()));
+
+        // The same for Due, then cleared and folded so the rest of the case starts as it did.
+        await deadline.BoundAsync("setting Due", () => dates.Nth(1).FillAsync("2026-12-16"));
+        await deadline.BoundAsync("clearing Ready to start", () => dates.Nth(0).FillAsync(""));
+        await harness.ClickAsync(deadline, DatesSummary);
+        await harness.WaitForHiddenAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+        await harness.WaitForVisibleAsync(deadline, $"{DatesSummary} .hatch-dates__set");
+        var due = await deadline.BoundAsync("reading the heading", () => summary.InnerTextAsync());
+        Assert.Contains("Due", due);
+        Assert.Contains("Wednesday", due);
+        Assert.DoesNotContain("Ready to start", due);
+
+        await harness.ClickAsync(deadline, DatesSummary);
+        await harness.WaitForVisibleAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+        await deadline.BoundAsync("clearing Due", () => dates.Nth(1).FillAsync(""));
+        await harness.ClickAsync(deadline, DatesSummary);
+        await harness.WaitForHiddenAsync(deadline, ".hatch-modal__panel .hatch-dates input[type=date]");
+    }
+
     /// <summary>The computed <c>background-color</c> of <c>#1f6feb</c>, the second project's colour.</summary>
     private const string BlueGround = "rgb(31, 111, 235)";
 
@@ -236,8 +306,6 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
         var at = expected.Select(l => labels.IndexOf(l)).ToArray();
         Assert.True(at.All(i => i >= 0), $"a {type}'s dialog lacks one of {string.Join(", ", expected)}: {string.Join(", ", labels)}");
         Assert.True(at.SequenceEqual(at.Order()), $"a {type}'s fields are out of order: {string.Join(", ", labels)}");
-        if (expected.Contains("One pull request"))
-            Assert.Equal(labels.Count - 1, labels.IndexOf("One pull request"));
     }
 
     /// <summary>

@@ -4879,6 +4879,33 @@ button.hatch-chip {
   }
 }
 
+/* The New issue dialog's folded Dates section (components/DatesSection.tsx).
+   The summary keeps its native triangle, as .hatch-issue-section's does, and
+   the same 44px touch floor. The heading line naming a set date is muted and
+   may wrap on a phone rather than widen the dialog. */
+.hatch-dates > summary {
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .hatch-dates > summary {
+    min-height: 44px;
+  }
+}
+
+.hatch-dates__set {
+  font-weight: 400;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.hatch-dates__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
+}
+
 /* The New issue dialog's Title field and its title-level pill, one row: the
    pill sits at the input's right end, bottom-aligned with it since the
    Field's own label sits above. flex-wrap, so the pill's band (itself
