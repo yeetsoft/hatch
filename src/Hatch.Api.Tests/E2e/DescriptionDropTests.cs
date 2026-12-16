@@ -26,13 +26,6 @@ public partial class DescriptionDropTests
 
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    /// <summary>
-    /// <see cref="DescriptionPasteTests"/>'s own: <c>#description</c> is a storage
-    /// key and never an element id (<c>IssueSection.tsx</c>), so it is found by
-    /// its heading.
-    /// </summary>
-    private const string DescriptionSection = "details.hatch-issue-section:has(> summary:text-is(\"Description\"))";
-
     private const string EditorHost = ".hatch-md-editor";
 
     /// <summary><c>AttachmentDropZone.tsx</c>'s own element - the host its listeners are bound to, an ancestor of <see cref="EditorHost"/> and of Preview's rendered markdown alike.</summary>
@@ -151,14 +144,14 @@ public partial class DescriptionDropTests
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}");
             await harness.WaitForTopBarAsync(deadline);
 
-            await harness.ClickAsync(deadline, $"{DescriptionSection} button:text-is(\"Edit\")");
-            await harness.WaitForVisibleAsync(deadline, $"{DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} button:text-is(\"Edit\")");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
 
-            var editorSelector = $"{DescriptionSection} {EditorHost}";
-            var dropZoneSelector = $"{DescriptionSection} {DropZone}";
-            var overlaySelector = $"{DescriptionSection} {Overlay}";
-            var failedSelector = $"{DescriptionSection} {FailedNote}";
-            var saveSelector = $"{DescriptionSection} .hatch-section-actions button:text-is(\"Save\")";
+            var editorSelector = $"{E2eHarness.DescriptionSection} {EditorHost}";
+            var dropZoneSelector = $"{E2eHarness.DescriptionSection} {DropZone}";
+            var overlaySelector = $"{E2eHarness.DescriptionSection} {Overlay}";
+            var failedSelector = $"{E2eHarness.DescriptionSection} {FailedNote}";
+            var saveSelector = $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Save\")";
 
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
@@ -226,7 +219,7 @@ public partial class DescriptionDropTests
 
             await harness.ClickAsync(deadline, saveSelector);
 
-            await harness.WaitForVisibleAsync(deadline, $"{DescriptionSection} {Picture}");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {Picture}");
             await harness.WaitForFunctionAsync(deadline, "waiting for the image to render", RenderedScript, Picture);
 
             // Case 3: a text drag carries no file, so the zone must leave it

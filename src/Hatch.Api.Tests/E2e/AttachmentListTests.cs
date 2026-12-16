@@ -24,13 +24,6 @@ public class AttachmentListTests
 
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    /// <summary>
-    /// <see cref="DescriptionPasteTests"/>'s own: <c>#description</c> is a
-    /// storage key and never an element id (<c>IssueSection.tsx</c>), so it is
-    /// found by its heading.
-    /// </summary>
-    private const string DescriptionSection = "details.hatch-issue-section:has(> summary:text-is(\"Description\"))";
-
     private const string EditorHost = ".hatch-md-editor";
 
     /// <summary>A real 1x1 PNG: <see cref="DescriptionPasteTests"/>'s own constant.</summary>
@@ -87,7 +80,7 @@ public class AttachmentListTests
 
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}");
             await harness.WaitForTopBarAsync(deadline);
-            await harness.WaitForVisibleAsync(deadline, DescriptionSection);
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.DescriptionSection);
             await harness.WaitForFunctionAsync(deadline, "waiting for the four attachment rows", RowCountScript, 4);
 
             var rows = await harness.EvaluateAsync<JsonElement>(deadline, "reading the attachment rows", RowsScript);
@@ -106,9 +99,9 @@ public class AttachmentListTests
             Assert.Equal(JsonValueKind.Null, rowList[3].GetProperty("anchorText").ValueKind);
             Assert.Equal("(deleted)", rowList[3].GetProperty("liText").GetString());
 
-            await harness.ClickAsync(deadline, $"{DescriptionSection} button:text-is(\"Edit\")");
-            await harness.WaitForVisibleAsync(deadline, $"{DescriptionSection} {EditorHost}");
-            await harness.ClickAsync(deadline, $"{DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} button:text-is(\"Edit\")");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
 
             await harness.SelectAllAsync(deadline);
             await harness.InsertTextAsync(
@@ -158,7 +151,7 @@ public class AttachmentListTests
 
             await harness.OpenAsync(deadline, baseUrl, $"/issues/{key}");
             await harness.WaitForTopBarAsync(deadline);
-            await harness.WaitForVisibleAsync(deadline, DescriptionSection);
+            await harness.WaitForVisibleAsync(deadline, E2eHarness.DescriptionSection);
             await harness.WaitForFunctionAsync(deadline, "waiting for the four attachment rows", RowCountScript, 4);
 
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
@@ -187,9 +180,9 @@ public class AttachmentListTests
             var deletedAttachment = await http.GetAsync($"/api/attachments/{pdfId}");
             Assert.Equal(HttpStatusCode.NotFound, deletedAttachment.StatusCode);
 
-            await harness.ClickAsync(deadline, $"{DescriptionSection} button:text-is(\"Edit\")");
-            await harness.WaitForVisibleAsync(deadline, $"{DescriptionSection} {EditorHost}");
-            await harness.ClickAsync(deadline, $"{DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} button:text-is(\"Edit\")");
+            await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
+            await harness.ClickAsync(deadline, $"{E2eHarness.DescriptionSection} {EditorHost}");
 
             var textAfterDelete = await harness.EvaluateOnAsync<string>(
                 deadline, "reading the draft after the pdf's link was stripped", EditorHost, EditorTextScript);
@@ -198,7 +191,7 @@ public class AttachmentListTests
             await harness.SelectAllAsync(deadline);
             await harness.InsertTextAsync(deadline, noted);
 
-            var saveSelector = $"{DescriptionSection} .hatch-section-actions button:text-is(\"Save\")";
+            var saveSelector = $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Save\")";
             await harness.WaitForVisibleAsync(deadline, saveSelector);
 
             const string imageDeleteSelector = ".hatch-attachments li:has-text(\"image.png\") button:text-is(\"Delete\")";

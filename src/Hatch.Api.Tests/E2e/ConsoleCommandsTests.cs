@@ -81,7 +81,7 @@ public class ConsoleCommandsTests(ITestOutputHelper output)
             await deadline.BoundAsync("running Open the work queue", () => page.Keyboard.PressAsync("Enter"));
             await harness.WaitForVisibleAsync(deadline, QueueDialog);
             Assert.Equal(0, await Count(harness, deadline, ".hatch-omni"));
-            Assert.Equal("/", new Uri(page.Url).AbsolutePath);
+            Assert.Equal("/board", new Uri(page.Url).AbsolutePath);
             output.WriteLine("queue from the plan: " + await harness.ScreenshotAsync(deadline, "queue-from-plan"));
 
             // The flag is spent: a reload of the board does not open it again.
@@ -136,7 +136,7 @@ public class ConsoleCommandsTests(ITestOutputHelper output)
             await deadline.BoundAsync("running Go to Board", () => page.Keyboard.PressAsync("Enter"));
             await harness.WaitForVisibleAsync(deadline, E2eHarness.Column);
             Assert.Equal(0, await Count(harness, deadline, ".hatch-omni"));
-            Assert.Equal("/", new Uri(page.Url).AbsolutePath);
+            Assert.Equal("/board", new Uri(page.Url).AbsolutePath);
 
             // The themes.
             foreach (var choice in new[] { "dark", "auto", "light" })
@@ -156,10 +156,12 @@ public class ConsoleCommandsTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, Prompt);
             await Type(harness, deadline, "?");
             Assert.Equal("help", await Text(harness, deadline, Verb));
-            // Three prefixes, then the two keys (HA-3210).
-            Assert.Equal(5, await Count(harness, deadline, ".hatch-omni-row--help"));
+            // Three prefixes, then the two keys (HA-3210) and the two print rows, whose chord is the platform's.
+            Assert.Equal(7, await Count(harness, deadline, ".hatch-omni-row--help"));
             Assert.Equal(0, await Count(harness, deadline, Options));
-            Assert.Equal(["/", ">", "?", "/", "?"], await Texts(harness, deadline, ".hatch-omni-prefix"));
+            var prefixes = await Texts(harness, deadline, ".hatch-omni-prefix");
+            Assert.Equal(["/", ">", "?", "/", "?"], prefixes.Take(5));
+            Assert.All(prefixes.Skip(5), chord => Assert.Matches("^(⌘P|Ctrl\\+P)$", chord));
             output.WriteLine("help: " + await harness.ScreenshotAsync(deadline, "help"));
             await deadline.BoundAsync("pressing Enter on help", () => page.Keyboard.PressAsync("Enter"));
             Assert.Equal(1, await Count(harness, deadline, ".hatch-omni"));
