@@ -9,7 +9,7 @@ import { filingSource } from '../lib/filingSource';
 import { focusedIssueKey, issueInView } from '../lib/issueInView';
 import { closeSlot, openAnother, openFirst, slotOrder } from '../lib/newIssueSlots';
 import { BOARD, HOME } from '../lib/nav';
-import { OPEN_QUEUE, scopedPath } from '../lib/scope';
+import { OPEN_QUEUE, OPEN_TRAINS, scopedPath } from '../lib/scope';
 import {
   currentPlatform,
   isGoToShortcut,
@@ -335,7 +335,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
-  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'print'> = {
+  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print'> = {
     print: () => setPrinting(true),
     go: (path) => navigate(scopedPath(path, scope.keys)),
     setTheme: setChoice,
@@ -346,6 +346,10 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       host
         ? host.openQueue()
         : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_QUEUE]: true } }),
+    openTrains: () =>
+      host
+        ? host.openTrains()
+        : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_TRAINS]: true } }),
     changeFilter: (next) => host?.filters.onChange(next),
     newIssue: fileNew,
   };

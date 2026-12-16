@@ -4,7 +4,7 @@ import { modalAnswersKey, panelTakesFocus } from './modalFocus';
 import { modalViewport } from './modalViewport';
 import './Modal.css';
 
-export type ModalWidth = 'default' | 'narrow';
+export type ModalWidth = 'default' | 'narrow' | 'wide';
 
 /** The ground the panel is painted on. `card` is the house dialog; `console` is the dark instrument ground the
     palette configurator is drawn for (`--console`, with its `--console-*` siblings). */
@@ -22,7 +22,8 @@ export interface ModalProps {
   footer?: ReactNode;
   /** The house width every caller gets unless it asks otherwise. `narrow` is
       for a dialog whose content is a reading measure of its own, not the
-      house's 720px. */
+      house's 720px. `wide` is for a dialog that lays out several things side by side: 1120px at
+      most, and the full width of a screen narrower than that. */
   width?: ModalWidth;
   /** `console` paints the panel on `--console` with `--on-console` ink, for a dialog whose content is drawn for
       that ground. Left off, the card it has always been. */
@@ -180,7 +181,7 @@ export function Modal({ open, onClose, title, children, footer, width = 'default
       aria-modal="true"
       aria-labelledby={titleId}
       tabIndex={-1}
-      className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}${row ? ' hatch-modal__panel--in-row' : ''}`}
+      className={`hatch-card hatch-modal__panel${framed ? ' hatch-modal__panel--framed' : ''}${width === 'narrow' ? ' hatch-modal__panel--narrow' : ''}${width === 'wide' ? ' hatch-modal__panel--wide' : ''}${tone === 'console' ? ' hatch-modal__panel--console' : ''}${row ? ' hatch-modal__panel--in-row' : ''}`}
     >
       {head}
       {band ? (

@@ -40,6 +40,7 @@ function env() {
   const steps: string[] = [];
   const filed = { count: 0 };
   const queue = { opened: 0 };
+  const trains = { opened: 0 };
   const printed = { count: 0 };
   const fake: CommandEnv = {
     go: (p) => went.push(p),
@@ -51,9 +52,10 @@ function env() {
     openStep: (step) => steps.push(step),
     newIssue: () => filed.count++,
     openQueue: () => queue.opened++,
+    openTrains: () => trains.opened++,
     print: () => printed.count++,
   };
-  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, printed };
+  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, trains, printed };
 }
 
 const made = (name: string, over: Partial<Command> = {}): Command => ({
@@ -72,15 +74,16 @@ describe('squash', () => {
 });
 
 describe('commandList', () => {
-  it('opens on Board, then the nav rows, then Settings, then New issue, then the queue, then the themes, then Print this page', () => {
+  it('opens on Board, then the nav rows, then Settings, then New issue, then the queue, then the trains, then the themes, then Print this page', () => {
     const list = names(commandList(admin));
     expect(list[0]).toBe('Go to Board');
     expect(list[1]).toBe('Go to Ballot');
     expect(list[2]).toBe('Go to Search');
-    expect(list.slice(-7)).toEqual([
+    expect(list.slice(-8)).toEqual([
       'Go to Settings',
       'New issue',
       'Open the work queue',
+      'Open the merge trains',
       'Theme → Auto',
       'Theme → Light',
       'Theme → Dark',
@@ -149,6 +152,20 @@ describe('commandList', () => {
     expect(themes).toEqual([]);
   });
 
+  it('offers Open the merge trains to an admin and to everybody else', () => {
+    expect(names(commandList(admin))).toContain('Open the merge trains');
+    expect(names(commandList(person))).toContain('Open the merge trains');
+  });
+
+  it('runs Open the merge trains once, and nothing else', () => {
+    const { fake, went, themes, queue, trains } = env();
+    find(commandList(person), 'Open the merge trains').run(fake);
+    expect(trains.opened).toBe(1);
+    expect(queue.opened).toBe(0);
+    expect(went).toEqual([]);
+    expect(themes).toEqual([]);
+  });
+
   it('runs Print this page once, and nothing else', () => {
     const { fake, went, themes, printed } = env();
     const print = find(commandList(person), 'Print this page');
@@ -195,6 +212,10 @@ describe('commandRows', () => {
 
   it.each(['queue', 'work', 'Work Queue', 'open queue'])('reaches only Open the work queue for %j', (query) => {
     expect(names(commandRows(all, query).rows)).toEqual(['Open the work queue']);
+  });
+
+  it.each(['trains', 'merge', 'Merge Trains', 'open trains'])('reaches only Open the merge trains for %j', (query) => {
+    expect(names(commandRows(all, query).rows)).toEqual(['Open the merge trains']);
   });
 
   it('finds Users for an admin and nothing for anybody else', () => {
