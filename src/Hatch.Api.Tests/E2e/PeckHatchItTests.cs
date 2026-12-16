@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// offline case runs on <see cref="DeviceProfile.IPhone14ProChromium"/>, since
 /// <c>SetOfflineAsync</c> is Chromium's.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckHatchItTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

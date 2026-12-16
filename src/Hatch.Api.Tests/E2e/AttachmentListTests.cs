@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// follows, down to the budget. Unlike that case, the attachments and the
 /// links are seeded straight into the description - nothing here uploads.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AttachmentListTests
 {
     private const int CaseBudgetSeconds = 90;

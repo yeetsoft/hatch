@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.E2e;
 /// own for the choice, and both are drawn in the light theme and the dark one.
 /// Run at the desktop viewport in Chromium.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReaderWordsPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

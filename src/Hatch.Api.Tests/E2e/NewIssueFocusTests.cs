@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the opener there would not be the button. A second case, on a touch profile in
 /// Chromium, holds that no field takes focus and the dialog sits at its top.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueFocusTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

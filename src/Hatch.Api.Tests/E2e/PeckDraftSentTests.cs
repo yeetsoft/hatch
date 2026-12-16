@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the mark waits on the phone until the signal is back. Measured at 390px wide in light and in dark.
 /// On <see cref="DeviceProfile.IPhone14ProChromium"/> as <see cref="PeckSortTests"/> explains.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckDraftSentTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 170;

@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// leaves: Chromium runs the real host unthrottled fast enough that the race
 /// rarely lands without it.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class DescriptionCaretTests
 {
     private const int CaseBudgetSeconds = 90;

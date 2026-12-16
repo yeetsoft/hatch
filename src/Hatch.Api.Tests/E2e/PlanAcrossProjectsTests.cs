@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// is hidden from them. Those are pinned by <c>PlanTests</c> and by
 /// <c>PlanPage.test.tsx</c>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PlanAcrossProjectsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

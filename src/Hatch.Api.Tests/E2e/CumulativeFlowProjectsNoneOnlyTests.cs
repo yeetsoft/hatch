@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// scope control, which keeps a closed panel of its own in the markup, so
 /// every selector below is scoped to the report's own <c>Filters</c> group.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class CumulativeFlowProjectsNoneOnlyTests
 {
     private const int CaseBudgetSeconds = 60;

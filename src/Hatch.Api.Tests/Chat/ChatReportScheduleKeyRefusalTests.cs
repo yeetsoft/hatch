@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.Chat;
 /// first test needs no database and names every action with its role, so a
 /// route cannot be added open to a key unnoticed; the second asks the real wall.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class ChatReportScheduleKeyRefusalTests
 {
     /// <summary>Each action, the lowest role it asks for, and whether it accepts a key.</summary>

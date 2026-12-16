@@ -16,8 +16,9 @@ public sealed class RecuseCommand(Cli cli)
         "",
         "  Omits this runner's own name from the issue, with that reason.",
         "",
-        $"  The reason is required, and is at most {OmitRunnerRequest.MaxLength} characters. The dispatcher then never",
-        "  hands AER-12 to this runner again.",
+        $"  The reason is required, and is at most {OmitRunnerRequest.MaxLength} characters. The dispatcher then does not",
+        "  hand AER-12 to this runner again while the ticket stays in its column: the recusal",
+        "  ends when AER-12 changes column, by any route. An omission by another key or a person stays.",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)

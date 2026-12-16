@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// outline (HA-2511), so each tile has no fill and strokes in its type's colour. Screenshots are left in the case's
 /// artifact directory.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TypeBadgeFaceTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

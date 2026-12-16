@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>iPhone 14 Pro</c> profile in WebKit, and the document must not scroll
 /// sideways on either.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersSigningTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

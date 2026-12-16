@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// follows, down to the budget: Monaco is a chunk fetched on first Edit, and a
 /// drop is an upload and a save besides.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public partial class DescriptionDropTests
 {
     private const int CaseBudgetSeconds = 90;

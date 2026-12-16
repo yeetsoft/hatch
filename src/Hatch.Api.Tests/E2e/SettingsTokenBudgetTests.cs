@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// with no one signed in. The screenshot is taken before the assertions, so a
 /// failing case still leaves its picture.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SettingsTokenBudgetTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

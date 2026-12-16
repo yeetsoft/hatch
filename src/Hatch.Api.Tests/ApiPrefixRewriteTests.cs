@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests;
 /// the cases that go through the real pipeline share
 /// <see cref="RootMountFixture"/>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ApiPrefixRewriteTests(RootMountFixture fixture) : IClassFixture<RootMountFixture>
 {
     private static (RuleResult Result, HttpContext Http) Apply(string method, string path, string query = "", string pathBase = "")

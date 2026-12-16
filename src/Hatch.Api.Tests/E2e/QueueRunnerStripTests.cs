@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// so the fold the runner row takes from its live sessions is what is drawn.
 /// Desktop Chromium only.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class QueueRunnerStripTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

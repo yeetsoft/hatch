@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>The setting needs no column, so nothing here waits for the statuses
 /// to load.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ProjectDialogNoCodeClosesTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// mouse cannot make. A screenshot of each state is left in the case's artifact
 /// directory.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardDreamCloudTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

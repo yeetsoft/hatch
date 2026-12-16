@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// reply, since the API refuses nothing a person could do here that the page
 /// offers. Each look is saved as a PNG beside the case's artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class QuestionLevelTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

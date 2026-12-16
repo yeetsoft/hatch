@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// other artifacts, at the desktop viewport in Chromium and at the
 /// <c>iPhone 14 Pro</c> profile in WebKit.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class RunnersLauncherBehindTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

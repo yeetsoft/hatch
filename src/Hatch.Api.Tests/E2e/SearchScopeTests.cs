@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// titles are the assert, and each look is saved as a PNG beside the case's
 /// other artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SearchScopeTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;
@@ -42,7 +41,7 @@ public class SearchScopeTests(ITestOutputHelper output)
           return {
             options: select ? [...select.options].map((o) => o.value) : null,
             empty: select ? select.options[0].textContent : null,
-            hits: [...document.querySelectorAll('tbody tr td:nth-child(3)')].map((e) => e.textContent).sort(),
+            hits: [...document.querySelectorAll('tbody tr td:nth-child(4)')].map((e) => e.textContent).sort(),
             search: location.search,
             scrollWidth: document.documentElement.scrollWidth,
             innerWidth: window.innerWidth,

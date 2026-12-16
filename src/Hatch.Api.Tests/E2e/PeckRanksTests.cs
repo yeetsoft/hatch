@@ -30,7 +30,6 @@ namespace Hatch.Api.Tests.E2e;
 /// iPhone shows, and the operator's look is the last word. Chromium only, since
 /// the offline case needs Chromium's own switch, as <see cref="PeckOfflineTests"/>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckRanksTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 100;

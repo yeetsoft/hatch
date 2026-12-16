@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Chromium only: the phone profile's fit is measured by the bar cases,
 /// and WebKit does not open a page on macOS 14.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ThemePickerTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

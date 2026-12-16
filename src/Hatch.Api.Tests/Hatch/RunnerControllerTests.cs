@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// build, and a whole one all have to produce a page that is true rather than a
 /// list of links that 404.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public sealed class RunnerControllerTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("hatch-runner-").FullName;

@@ -22,7 +22,6 @@ namespace Hatch.Api.Tests.E2e;
 /// no list says so. Runs on <see cref="DeviceProfile.IPhone14ProChromium"/> on a walled host,
 /// as <see cref="PeckSortTests"/> explains.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckReportTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 110;

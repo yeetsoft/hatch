@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// footer names the chord. The installed app has no second tab and cannot be
 /// driven here.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ConsoleNewTabTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

@@ -240,6 +240,11 @@ public class AdminSurfaceTests
         // issues do: the verdicts already ride IssueDto.
         "WorkController.GetReview",
 
+        // Every merge train in one read, for the merge trains dialog and for a program that wants
+        // the same facts. A read, shared between callers of one scope, that says strictly less
+        // than the issues and the runners do: each fact already rides one of them.
+        "TrainsController.Get",
+
         // The read a meter is drawn from, key-accepting like the rest of the
         // module: it says how far along a subtree is, which is exactly what a
         // key holder asking "what is left under this epic" is entitled to.
@@ -1293,6 +1298,7 @@ public class AdminSurfaceTests
         "TrunkBuildBugController.PostBug",
         "TrunkBuildController.GetTrunkBuilds",
         "TrunkBuildController.PutTrunkBuild",
+        "TrainsController.Get",
         "UtilizationController.Get",
         "DiagnosticsController.GetRequests",
         "DiagnosticsController.GetProcess",

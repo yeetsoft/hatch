@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// the whole answer of each read is searched for a todo's key, its title, and the list's key and name. Skipped out loud without a
 /// database; <c>make test-api-db</c> runs it.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class LinkedTodosHostTests
 {
     private const int BudgetSeconds = 120;

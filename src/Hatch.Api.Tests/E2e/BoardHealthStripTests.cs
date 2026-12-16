@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// before it saw no read of the health route. A screenshot of the strip is left in the artifact directory in
 /// the light and the dark theme, and with a hover.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardHealthStripTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

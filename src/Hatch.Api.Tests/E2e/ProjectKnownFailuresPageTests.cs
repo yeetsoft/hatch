@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// and at the <c>iPhone 14 Pro</c> profile emulated in Chromium, where nothing may scroll
 /// sideways.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ProjectKnownFailuresPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

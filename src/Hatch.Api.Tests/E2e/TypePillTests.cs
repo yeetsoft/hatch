@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// folds the band. A screenshot with the band open is left in the case's artifact
 /// directory, and the pill's and each step's tile fill and background are in the output the case writes.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TypePillTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

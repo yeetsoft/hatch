@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// profile, as <see cref="AmbitionReportDownloadTests"/> presses the board's two ways. The words are
 /// read with PdfPig, as <see cref="ReportPrinterTests"/> reads a stub page.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckReportPdfTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

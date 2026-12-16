@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>iPhone 14 Pro</c> profile in WebKit, with each look saved as a PNG beside
 /// the case's other artifacts.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PlaybooksWorksOutChangesTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

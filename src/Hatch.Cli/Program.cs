@@ -839,7 +839,7 @@ internal partial class Program
         "  hatch stopgap AER-12 --clear  ...remove the mark (no argument reads it)",
         "  hatch omit AER-12              the runners omitted from it, and where each came from",
         "  hatch omit AER-12 <runner> \"why\"  ...omit one; --lift <runner> lifts it",
-        "  hatch recuse AER-12 \"why\"    this runner is wrong for it: the board never hands it here again",
+        "  hatch recuse AER-12 \"why\"    this runner is wrong for it: not handed it again until it changes column",
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
         "  hatch known-failure          the project's known failures: checks already failing before any change",

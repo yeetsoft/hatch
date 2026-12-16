@@ -8,8 +8,8 @@ namespace Hatch.Api.Tests.E2e;
 /// counts across the whole machine and caps. A full run once spent the cap, the kernel logged
 /// <c>IOSurface: init error - failed to alloc surface id</c>, and WindowServer aborted, which closes
 /// every app the person has open. Two WebKit cases side by side double what the browser holds at its
-/// peak, and the cases were only ever serial because they share the Quartz collection, which is going
-/// away. Linux has no such cap and keeps its parallelism.</para>
+/// peak, and the cases were only ever serial because they shared one collection, which HA-3360
+/// took away. Linux has no such cap and keeps its parallelism.</para>
 ///
 /// <para>The decision whether this host is macOS is a parameter, so a test can run the macOS branch on
 /// any host.</para>

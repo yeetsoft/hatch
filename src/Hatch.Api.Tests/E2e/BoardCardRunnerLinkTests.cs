@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>RunnersSessionControlsTests</c> drives a press rather than asserting a
 /// prop.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardCardRunnerLinkTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;
