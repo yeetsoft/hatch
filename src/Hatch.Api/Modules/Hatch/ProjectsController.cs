@@ -1186,10 +1186,12 @@ public class ProjectsController(
     }
 
     /// <summary>
-    /// Sets <see cref="EfHatchProject.Priority"/> to paused, normal or expedited.
+    /// Sets <see cref="EfHatchProject.Priority"/> to paused, low, normal or expedited.
     /// Only an owner may call this; a key, an approver and a plain member are
     /// refused. Writing the level a project already has changes nothing, the
-    /// audit columns included. Nothing dispatches on the level yet.
+    /// audit columns included. The dispatcher walks an expedited project's work
+    /// first, a normal project's next and a low project's last; a paused
+    /// project's is not picked up.
     /// </summary>
     [HttpPut("{id:int}/priority")]
     [RequireRole(PersonRole.User)]
@@ -1204,7 +1206,7 @@ public class ProjectsController(
             return new ObjectResult($"only an owner of {project.Key} may set its level") { StatusCode = StatusCodes.Status403Forbidden };
 
         if (!ProjectPriorities.All.Contains(request.Priority))
-            return BadRequest($"\"{request.Priority}\" is not a project level - {ProjectPriorities.Paused}, {ProjectPriorities.Normal} or {ProjectPriorities.Expedited}");
+            return BadRequest($"\"{request.Priority}\" is not a project level - {string.Join(", ", ProjectPriorities.All.SkipLast(1))} or {ProjectPriorities.All[^1]}");
 
         if (request.Priority != project.Priority)
         {

@@ -48,6 +48,33 @@ public sealed record TrunkOutage(
     bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey, long? FixIssueId = null);
 
 /// <summary>
+/// Every trunk's open fix, keyed by repository and trunk branch, loaded once per
+/// pass so the merge judge can ask about a trunk without a query of its own.
+/// </summary>
+public sealed class TrunkOutageMap
+{
+    /// <summary>A map that names no outage: every answer is as it was without one.</summary>
+    public static readonly TrunkOutageMap Empty = new([]);
+
+    private readonly Dictionary<(string Canonical, string Trunk), TrunkOutage> _outages;
+
+    public TrunkOutageMap(Dictionary<(string Canonical, string Trunk), TrunkOutage> outages) => _outages = outages;
+
+    /// <summary>
+    /// Every issue a trunk names as its fix, failing or not: the order of the board, the walk
+    /// and the merge train puts these first.
+    /// </summary>
+    public IReadOnlySet<long> FixIssueIds =>
+        _outages.Values.Where(o => o.FixIssueId is not null).Select(o => o.FixIssueId!.Value).ToHashSet();
+
+    /// <summary>The outage on one trunk, only while it is failing and an issue is named as its fix.</summary>
+    public TrunkOutage? For(string canonical, string trunk) =>
+        _outages.TryGetValue((canonical, trunk), out var outage) && outage.Open && outage.FixIssueKey is not null
+            ? outage
+            : null;
+}
+
+/// <summary>
 /// The one reader of a trunk's outage. A row's fix issue is read through
 /// <c>Include(FixIssue).ThenInclude(Project)</c> where a key is needed.
 /// </summary>
@@ -73,6 +100,51 @@ public static class TrunkOutages
             .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .FirstOrDefaultAsync(t => t.Canonical == canonical && t.Trunk == trunk, ct);
         return row is null ? null : Of(row);
+    }
+
+    /// <summary>
+    /// Every trunk that names an issue as its fix, in one query. It reads the
+    /// columns of the outage and the fix's key, never the fix issue's own row:
+    /// a scan that loads no description must not load one here. The order of the
+    /// board may not depend on which repositories the caller can see, so the trunk
+    /// query filter is off: only a trunk's own columns and the fix's id are read, and
+    /// the merge judge asks only about the trunks of a row's own repositories. The
+    /// fix's key comes from <paramref name="tree"/> where the caller holds one, and
+    /// otherwise from one read of the issues by id, which the caller's own scope
+    /// filters: a fix the caller cannot see has no key, so no row waits for it.
+    /// </summary>
+    public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct, PriorityTree? tree = null)
+    {
+        var rows = await db.TrunkBuilds.AsNoTracking().IgnoreQueryFilters()
+            .Where(t => t.FixIssueId != null)
+            .Select(t => new { t.Canonical, t.Trunk, t.Verdict, t.Failing, t.OutageChecks, t.Sha, t.FailingSince, FixIssueId = t.FixIssueId!.Value })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return TrunkOutageMap.Empty;
+
+        Dictionary<long, string> keys = [];
+        if (tree is not null)
+        {
+            foreach (var id in rows.Select(r => r.FixIssueId).Distinct())
+                if (tree.TryGet(id, out var row)) keys[id] = row.Key;
+        }
+        else
+        {
+            var ids = rows.Select(r => r.FixIssueId).Distinct().ToList();
+            keys = (await db.Issues.AsNoTracking().Where(i => ids.Contains(i.Id))
+                    .Select(i => new { i.Id, ProjectKey = i.Project!.Key, i.Number })
+                    .ToListAsync(ct))
+                .ToDictionary(i => i.Id, i => IssueKey.Format(i.ProjectKey, i.Number));
+        }
+
+        return new TrunkOutageMap(rows.ToDictionary(
+            r => (r.Canonical, r.Trunk),
+            r => new TrunkOutage(
+                TrunkBuildFailing.Is(r.Verdict, r.Failing),
+                EfHatchTrunkBuild.ReadOutageChecks(r.OutageChecks),
+                r.Sha,
+                r.FailingSince,
+                keys.GetValueOrDefault(r.FixIssueId),
+                r.FixIssueId)));
     }
 
     /// <summary>
@@ -119,15 +191,6 @@ public static class TrunkOutages
     /// <summary>The trunk an issue's read carries for one stored row.</summary>
     public static TrunkFixDto FixDto(EfHatchTrunkBuild row) => new(
         row.Canonical, row.Trunk, row.Sha, row.FailingSince, EfHatchTrunkBuild.ReadOutageChecks(row.OutageChecks));
-
-    /// <summary>
-    /// Every issue a failing trunk names as its fix, in one query. The order may not
-    /// depend on which repositories the caller can see, so the query filter is off:
-    /// only ids are read, and only issues the caller can already see are ordered by them.
-    /// </summary>
-    public static async Task<HashSet<long>> FixIssueIdsAsync(HatchContext db, CancellationToken ct) =>
-        (await db.TrunkBuilds.AsNoTracking().IgnoreQueryFilters()
-            .Where(t => t.FixIssueId != null).Select(t => t.FixIssueId!.Value).ToListAsync(ct)).ToHashSet();
 
     /// <summary>
     /// The trunks each of <paramref name="issueIds"/> is fixing, in one query.
