@@ -62,6 +62,7 @@ public sealed class Tally
         ExhaustedKnown = carried?.ExhaustedKnown ?? true;
         ExhaustedAt = carried?.ExhaustedAt ?? (carried?.ExhaustedUntil is not null ? clock.GetUtcNow() : null);
         ExhaustedWindow = carried?.ExhaustedWindow;
+        ExhaustedReported = carried?.ExhaustedReported ?? false;
         UnstartedStreak = carried?.UnstartedStreak ?? 0;
         UnstartedRuns = carried?.UnstartedRuns ?? 0;
         AgentDownUntil = carried?.AgentDownUntil;
@@ -126,6 +127,16 @@ public sealed class Tally
     public string? ExhaustedWindow { get; private set; }
 
     /// <summary>
+    /// Whether <see cref="ExhaustedUntil"/> is the reset a session, or a check
+    /// the account refused, reported in its own words - rather than one a probe
+    /// read before any claim. A probe reading room in the named window
+    /// does not end such a wait: the limit may bind only what the probe does
+    /// not read, a model the cheap check does not run on, and the claim that
+    /// follows would hit it again within a minute. Only the clamp does.
+    /// </summary>
+    public bool ExhaustedReported { get; private set; }
+
+    /// <summary>
     /// A usage wait has ended - however it did - and the one cheap check
     /// session that proves the account answers has not yet passed. Set by
     /// <see cref="ClearExhausted"/> when a wait was set; cleared by
@@ -149,6 +160,7 @@ public sealed class Tally
         ExhaustedKnown = hit.ResetKnown;
         ExhaustedAt = now;
         ExhaustedWindow = hit.Window;
+        ExhaustedReported = true;
     }
 
     /// <summary>The <see cref="AgentDownKind"/> of a runner whose agent starts no session.</summary>
@@ -286,6 +298,7 @@ public sealed class Tally
         ExhaustedKnown = true;
         ExhaustedAt = null;
         ExhaustedWindow = null;
+        ExhaustedReported = false;
     }
 
     /// <summary>
@@ -297,9 +310,19 @@ public sealed class Tally
     /// reset instant replaces the carried one; no such window at all touches
     /// nothing. A weekly limit is not ended by a session window with room.
     /// </summary>
+    /// <remarks>
+    /// A wait that a session or a refused check reported
+    /// (<see cref="ExhaustedReported"/>) is the exception while its reset is
+    /// still ahead: the account said it is out, and a window the probe reads
+    /// with room may not be the one that binds. The probe never ends such a
+    /// wait and never moves it earlier - only later - and
+    /// <see cref="ClampExhausted"/> still bounds a wrong reset.
+    /// </remarks>
     public void CorrectExhausted(IEnumerable<UsageWindow>? windows)
     {
         if (ExhaustedUntil is not { } current || windows is null) return;
+
+        var held = ExhaustedReported && _clock.GetUtcNow() < current;
 
         var name = ExhaustedWindow ?? "session";
         var window = windows.FirstOrDefault(w => w.Window == name);
@@ -311,6 +334,12 @@ public sealed class Tally
 
         if (window.Utilization < 1)
         {
+            if (held)
+            {
+                _log?.Invoke($"hatch: Tally.CorrectExhausted kept the wait - ExhaustedUntil {current:O} was reported by the account, {name}.Utilization {window.Utilization} < 1 does not end it");
+                return;
+            }
+
             _log?.Invoke($"hatch: Tally.CorrectExhausted clearing - ExhaustedUntil was {current:O}, {name}.Utilization {window.Utilization} < 1");
             ClearExhausted();
             return;
@@ -318,6 +347,12 @@ public sealed class Tally
 
         if (window.ResetsAt is { } resetsAt && resetsAt != ExhaustedUntil)
         {
+            if (held && resetsAt < current)
+            {
+                _log?.Invoke($"hatch: Tally.CorrectExhausted kept ExhaustedUntil {current:O} - the account reported it, and the probe's {name} reset {resetsAt:O} is earlier");
+                return;
+            }
+
             _log?.Invoke($"hatch: Tally.CorrectExhausted correcting ExhaustedUntil {current:O} -> {resetsAt:O}, {name}.Utilization {window.Utilization}");
             ExhaustedUntil = TimeZoneInfo.ConvertTime(resetsAt, _clock.LocalTimeZone);
             ExhaustedKnown = true;
@@ -358,6 +393,7 @@ public sealed class Tally
         ExhaustedKnown = true;
         ExhaustedAt = now;
         ExhaustedWindow = full.Window;
+        ExhaustedReported = false;
     }
 
     /// <summary>
@@ -626,6 +662,7 @@ public sealed class Tally
         ExhaustedKnown = report.UsageLimitResetKnown;
         ExhaustedAt = report.UsageLimited ? _clock.GetUtcNow() : null;
         ExhaustedWindow = report.UsageLimited ? report.UsageLimitWindow : null;
+        ExhaustedReported = report.UsageLimited;
 
         // An increment that ran is proof enough the account answers.
         UsageCheckPending = false;
@@ -813,6 +850,7 @@ public sealed class Tally
         ExhaustedKnown = ExhaustedKnown,
         ExhaustedAt = ExhaustedAt,
         ExhaustedWindow = ExhaustedWindow,
+        ExhaustedReported = ExhaustedReported,
         UnstartedStreak = UnstartedStreak,
         UnstartedRuns = UnstartedRuns,
         AgentDownUntil = AgentDownUntil,
@@ -2147,7 +2185,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                     runtime.Say.Line($"hatch: back within {runtime.Adapter.DisplayName} usage - taking tickets again");
                     printed.At = runtime.Clock.GetUtcNow();
                 }
-                else if (runtime.Adapter.RecogniseLimit(usageVerdict.Why, usageCheckedAt) is { } hit)
+                else if (runtime.Adapter.RecogniseLimit(usageVerdict.Why, usageCheckedAt, runtime.Clock.LocalTimeZone) is { } hit)
                 {
                     // Refused for usage: the wait starts again. Nothing was
                     // claimed, so nothing is released or commented on.

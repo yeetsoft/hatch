@@ -177,7 +177,7 @@ public sealed class RunnersCommand(Cli cli)
     private static IReadOnlyList<string> Render(IReadOnlyList<RunnerDto> rows, IReadOnlyList<StatusDto> statuses, DateTimeOffset now)
     {
         var table = new List<(string Runner, string State, string Ticket, string Heard)> { ("runner", "state", "ticket", "heard") };
-        table.AddRange(rows.Select(r => (r.Name, NotBeating(r, now) ? NotBeatingWords : State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", Heard(r, now) + Facts(r, now) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Drives(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
+        table.AddRange(rows.Select(r => (r.Name, NotBeating(r, now) ? NotBeatingWords : State(r.LastSeenAt, r.GoneAfterSeconds, r.ExhaustedUntil, r.State, r.ClaimKey, now, r.AgentDownUntil, r.AgentDownKind), r.ClaimKey ?? "none", Heard(r, now) + Facts(r, now) + Build(r) + Has(r) + Accelerator(r) + Signing(r) + Forge(r) + Bound(r) + Drives(r) + Models(r) + Refuses(r) + ColumnRule(r, statuses) + Preferred(r))));
 
         var runnerWidth = table.Max(r => r.Runner.Length);
         var stateWidth = table.Max(r => r.State.Length);
@@ -295,6 +295,28 @@ public sealed class RunnersCommand(Cli cli)
         if (row.AgentDownUntil is { } downUntil && downUntil > now && row.AgentDownLine is { Length: > 0 } said)
             parts.Add((row.AgentDownKind == RunnerAgentDownKinds.BoardPaused ? "board said: " : "agent said: ") + said);
         return parts.Count > 0 ? "  " + string.Join(" ", parts) : "";
+    }
+
+    /// <summary>
+    /// The build the runner's live loops are on, read as the one furthest
+    /// behind: the short revision, its commit count, and where it sits against
+    /// the board's - <c>build 6d2f2f0 #8264 behind the board</c>. Only the
+    /// revision where the drift is not known, and nothing where the runner has
+    /// reported no build, so a row from an older runner reads as it always has.
+    /// </summary>
+    private static string Build(RunnerDto row)
+    {
+        if (row.Revision is not { Length: > 0 } revision) return "";
+
+        var line = "  build " + (revision.Length > 7 ? revision[..7] : revision);
+        if (row.Sequence is { } sequence) line += $" #{sequence}";
+        return line + row.BoardDrift switch
+        {
+            RunnerBoardDrift.Behind => " behind the board",
+            RunnerBoardDrift.Current => " current",
+            RunnerBoardDrift.Ahead => " ahead of the board",
+            _ => "",
+        };
     }
 
     /// <summary>

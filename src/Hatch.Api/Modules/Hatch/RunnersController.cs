@@ -422,6 +422,20 @@ public class RunnersController(
         if (dto.Forge is null && RunnerDeclaration.ForgeOf(loop) is { } forge)
             dto = dto with { Forge = forge.State, ForgeWhy = forge.Why };
 
+        // The build this runner is on is a fact about each live loop, so the row
+        // reads as the one furthest behind: a runner with one loop on an old
+        // build is behind however current its other loops are. A runner with no
+        // live loop keeps what its own row said.
+        if (loop.Where(s => s.Revision is not null).OrderBy(s => s.Sequence ?? int.MaxValue).ThenByDescending(s => s.LastSeenAt).ThenByDescending(s => s.Id).FirstOrDefault() is { } behind)
+        {
+            var (boardDrift, sourceDrift) = runners.DriftOf(behind);
+            dto = dto with
+            {
+                Revision = behind.Revision, Sequence = behind.Sequence, BuiltAt = behind.BuiltAt,
+                BoardDrift = boardDrift, SourceDrift = sourceDrift,
+            };
+        }
+
         // What this runner cannot do right now: its open failure rows at a
         // checkout it is being heard from at, none for a runner gone quiet.
         dto = dto with { Failures = RunnerFailures.Current(openFailures.Rows, runner, sessions, now, openFailures.Tickets) };

@@ -375,7 +375,12 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
    nothing until it resets, obeying every bound and Ctrl-C meanwhile.
    However the wait ends - its reset time passing, the usage probe reading
    room, or the backstop - the runner runs one cheap check session before it
-   claims anything. A check refused for usage starts the wait again from the
+   claims anything. A reset that a session or a refused check reported is the
+   exception: the probe never ends that wait early, nor moves its reset
+   earlier, since the window the probe reads with room may not be the one that
+   binds. Only its reset time passing, or the backstop, ends it. A reset given
+   as a clock time is its next occurrence in the runner's own zone, and a time
+   the clocks skip on a spring-forward day is the hour they jump to. A check refused for usage starts the wait again from the
    reset it names, and releases or comments on nothing. A check that passes
    lets the next pass claim. The session and weekly windows are judged
    separately: a weekly limit is not ended by a session window with room.

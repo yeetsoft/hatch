@@ -363,8 +363,11 @@ public sealed class TallyTests
     public void A_weekly_wait_is_ended_by_a_weekly_window_with_room()
     {
         var start = DateTimeOffset.UtcNow;
-        var tally = new Tally(new FrozenClock(start));
-        tally.Exhaust(WeeklyHit(start.AddDays(2)), start);
+        // A wait the probe or a carried state set, not one a session reported (HA-3368).
+        var tally = new Tally(new FrozenClock(start), new NightState
+        {
+            ExhaustedUntil = start.AddDays(2), ExhaustedWindow = "weekly", ExhaustedAt = start,
+        });
 
         tally.CorrectExhausted([
             new UsageWindow("session", "Session", 1.0, start.AddHours(3)),
@@ -375,12 +378,64 @@ public sealed class TallyTests
         Assert.True(tally.UsageCheckPending);
     }
 
+    /// <summary>HA-3368: a reset the account reported is not ended early by a probe reading room.</summary>
+    [Fact]
+    public void A_reported_wait_is_not_ended_by_a_window_with_room()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: start.AddHours(3)));
+
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 0.2, start.AddHours(3))]);
+
+        Assert.Equal(start.AddHours(3), tally.ExhaustedUntil);
+        Assert.False(tally.UsageCheckPending);
+    }
+
+    [Fact]
+    public void A_wait_a_refused_check_reported_is_not_ended_by_a_window_with_room()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Exhaust(new UsageLimit.Recognised(start.AddHours(3), ResetKnown: true, "session"), start);
+
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 0.2, start.AddHours(3))]);
+
+        Assert.NotNull(tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void A_reported_wait_is_moved_later_by_a_probe_and_never_earlier()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: start.AddHours(3)));
+
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 1.0, start.AddHours(1))]);
+        Assert.Equal(start.AddHours(3), tally.ExhaustedUntil);
+
+        tally.CorrectExhausted([new UsageWindow("session", "Session", 1.0, start.AddHours(4))]);
+        Assert.Equal(start.AddHours(4), tally.ExhaustedUntil);
+    }
+
+    [Fact]
+    public void A_reported_wait_is_carried_across_a_restart()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var tally = new Tally(new FrozenClock(start));
+        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: start.AddHours(3)));
+
+        var restarted = new Tally(new FrozenClock(start), tally.ToState());
+        restarted.CorrectExhausted([new UsageWindow("session", "Session", 0.2, start.AddHours(3))]);
+
+        Assert.NotNull(restarted.ExhaustedUntil);
+    }
+
     [Fact]
     public void A_wait_with_no_named_window_is_read_against_the_session_window()
     {
         var start = DateTimeOffset.UtcNow;
-        var tally = new Tally(new FrozenClock(start));
-        tally.Record(Report("AER-1", moved: false, usageLimitResetAt: start.AddHours(1)));
+        var tally = new Tally(new FrozenClock(start), new NightState { ExhaustedUntil = start.AddHours(1), ExhaustedAt = start });
 
         tally.CorrectExhausted([
             new UsageWindow("session", "Session", 0.2, start.AddHours(3)),
