@@ -1832,14 +1832,18 @@ is read. See `GET /runners/{name}/states` in the API reference.
 
 ## When the board pauses a session
 
-A session that drops three tickets in a row without spending a token is stood
-down for an hour. The count is per session, not per ticket: three tickets, one
-each, pause it the same as one ticket three times.
+A session that releases three tickets in a row without spending a token is
+stood down for an hour. The count is per session, not per ticket: three
+tickets, one each, pause it the same as one ticket three times.
 
-- **What counts.** Only a release with outcome `dropped`. One the board marked
-  as having spent nothing adds one. One whose work-log rows spent tokens sets
-  the count back to zero. A drop with no work-log row since the claim, and any
-  other outcome, leave it alone.
+- **What counts.** Every release the runner makes with its claim token, with
+  any outcome or none, except `preempted`, which the board ordered itself. The
+  board reads the work-log rows posted since the claim. Rows that spent no
+  tokens and ended in error add one. Rows that spent tokens set the count back
+  to zero. No row since the claim leaves it alone. The board trusts the work
+  log over the runner's word, because an older build sends no outcome at all.
+  The `spentNothing` mark on the release, and the let-go count that reads it,
+  are unchanged and still follow `dropped` releases only.
 - **What the board writes.** On that session alone, `agentDownUntil` an hour
   ahead, `agentDownKind` `board-paused`, and `agentDownLine` saying how many
   sessions ended in error and the last ticket's key. Another session under the
@@ -1865,7 +1869,7 @@ each, pause it the same as one ticket three times.
   inherit the pause back from the row it replaced, and resets the failure
   streak to zero. The next heartbeat is answered with the session's own
   stored state, and its next claim is taken as normal - but three more
-  releases that spend nothing pause it again. It does not touch a pause the
+  releases after rows that spend nothing pause it again. It does not touch a pause the
   session set on itself (`not-starting` or `signed-out`); those are the
   runner's own to clear. See [watching the loop](watching-the-loop) for the
   button, and [troubleshooting](troubleshooting#a-session-keeps-getting-paused-by-the-board)

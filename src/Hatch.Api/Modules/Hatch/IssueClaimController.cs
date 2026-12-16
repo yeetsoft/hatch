@@ -364,13 +364,21 @@ public class IssueClaimController(
             row.Reason = why;
         }
 
-        // A dropped release by a claim that spent nothing is marked, so the
-        // let-go count neither counts it nor stops at it - see SpentNothing.
-        // The outcome is the runner's own and stays as sent.
-        var verdict = token is not null && given == ClaimOutcomes.Dropped
+        // The pause trusts the work log over the runner's word: every release made
+        // with a token is read, whatever outcome it carries and also when it carries
+        // none, since an older build sends none. Only a preempted release is left
+        // out, because the board itself ordered it.
+        var counts = token is not null && given != ClaimOutcomes.Preempted;
+        var verdict = counts
             ? await SpentNothing.ClaimVerdictAsync(db, issue.Id, claim.ClaimedAt, ct)
             : SpentNothing.Verdict.NoRows;
-        var spentNothing = verdict == SpentNothing.Verdict.Nothing;
+
+        // A dropped release by a claim that spent nothing is marked, so the
+        // let-go count neither counts it nor stops at it - see SpentNothing.
+        // The marker stays dropped-only: this change is which releases the pause
+        // counts, not what the let-go count reads. The outcome is the runner's own
+        // and stays as sent.
+        var spentNothing = given == ClaimOutcomes.Dropped && verdict == SpentNothing.Verdict.Nothing;
 
         await WithdrawDeclarationAsync(issue, actor, now, ct);
         Log(
@@ -391,7 +399,7 @@ public class IssueClaimController(
         if (failed is not null && await caller.ApiKeyAsync(ct) is { } releasing)
             await RunnerFailures.LinkIssueAsync(db, releasing.Id, claim.Runner, failed, issue.Id, now, ct);
 
-        var paused = token is not null && given == ClaimOutcomes.Dropped
+        var paused = counts
             ? await CountForPauseAsync(issue, claim, verdict, now, ct)
             : null;
 
@@ -424,7 +432,9 @@ public class IssueClaimController(
     /// <summary>
     /// Keeps the releasing session's count of releases in a row that spent
     /// nothing, and pauses the session at <see cref="IssueClaims.RunnerPauseAfter"/>.
-    /// Only a dropped release moves it: one that spent nothing adds one, one
+    /// Every release made with a token moves it, whatever outcome it carries and
+    /// also when it carries none, except a preempted one, which the board itself
+    /// ordered: one that spent nothing adds one, one
     /// whose rows spent tokens sets it to zero, and a release with no row since
     /// the claim says nothing either way and leaves it alone. The session is
     /// found the way <see cref="TouchRunnerAsync"/> finds it, and the count is
