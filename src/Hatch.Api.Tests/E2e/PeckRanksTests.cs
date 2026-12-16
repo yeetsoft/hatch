@@ -350,7 +350,10 @@ public class PeckRanksTests(ITestOutputHelper output)
             await Task.Delay(200);
             var said = (await c.ScreenAsync()).Said;
             output.WriteLine($"said on lifting: {said}");
-            Assert.Contains("Picked up Wash up, 1 of 12, before the line", said);
+            // A lift is cancelled by a window resize or a visibility change, so what the page saw goes in the message.
+            Assert.True(
+                said.Contains("Picked up Wash up, 1 of 12, before the line"),
+                $"after Space the page said '{said}'; window events seen: {await c.Page.EvaluateAsync<string>("() => JSON.stringify(window.__lifts ?? null)")}");
 
             for (var i = 0; i < 5; i++)
             {
@@ -629,6 +632,25 @@ public class PeckRanksTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>What cancels a keyboard lift - a window resize or a page visibility change - with the time it landed, for the failure message.</summary>
+    private const string RecordLiftCancellersScript = """
+        window.__lifts = [];
+        const note = (kind) => window.__lifts.push({ kind, at: Math.round(performance.now()), size: innerWidth + 'x' + innerHeight, state: document.visibilityState });
+        window.addEventListener('resize', () => note('resize'));
+        document.addEventListener('visibilitychange', () => note('visibilitychange'));
+        """;
+
+    /// <summary>Resolves, with the size the page reports, once the window is the size asked for and two frames have drawn after it - the resize event fires in the first.</summary>
+    private const string PageSawViewportScript = """
+        async ([width, height]) => {
+            for (let i = 0; i < 200 && (innerWidth !== width || innerHeight !== height); i++) await new Promise((r) => setTimeout(r, 25));
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return innerWidth + 'x' + innerHeight;
+        }
+        """;
+
+    private static Task RecordLiftCancellersAsync(IBrowserContext context) => context.AddInitScriptAsync(RecordLiftCancellersScript);
+
     private sealed record Screen(List<string> Before, List<string> Next, int Clicks, double ScrollY, int Lifted, bool Lifting, string? Focused, string Said);
 
     private sealed record Hatch(List<string> Open, string Anchor);
@@ -654,13 +676,13 @@ public class PeckRanksTests(ITestOutputHelper output)
             if (walled)
             {
                 var me = await SignedOut.AddPersonAsync(harness, deadline, "Alex", PersonRole.User);
-                await harness.OpenAsync(deadline, baseUrl, "/auth/");
+                await harness.OpenAsync(deadline, baseUrl, "/auth/", RecordLiftCancellersAsync);
                 await SignedOut.SignInAsync(harness, deadline, me, "the phone");
                 await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}");
             }
             else
             {
-                await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}");
+                await harness.OpenAsync(deadline, baseUrl, $"/peck/lists/{ListKey}", RecordLiftCancellersAsync);
             }
 
             await harness.WaitForVisibleAsync(deadline, Today);
@@ -678,7 +700,13 @@ public class PeckRanksTests(ITestOutputHelper output)
                 // The whole list in view, whatever the masthead above it grows to: the page's own height, and the fixed capture bar under the last row.
                 await harness.SetViewportAsync(deadline, 390, 1250);
                 var needed = await harness.EvaluateAsync<int>(deadline, "measuring the page", TallHeightScript);
-                await harness.SetViewportAsync(deadline, 390, Math.Max(1250, needed));
+                var height = Math.Max(1250, needed);
+                await harness.SetViewportAsync(deadline, 390, height);
+
+                // SetViewportSize returns before the page has seen it: the window's resize event fires on the page's next frame, and a resize cancels a lifted row.
+                // Wait until the page reports the size it was given and two frames have drawn, so the event is behind the body and not in front of its first key.
+                var seen = await harness.EvaluateAsync<string>(deadline, "waiting for the page to see the viewport", PageSawViewportScript, new object[] { 390, height });
+                Assert.Equal($"390x{height}", seen);
             }
 
             // Nothing may still be arriving from Hatch when the body starts: a refresh landing under a lifted row cancels the lift.

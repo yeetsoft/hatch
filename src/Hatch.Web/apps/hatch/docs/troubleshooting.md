@@ -484,6 +484,11 @@ run](the-runner#when-it-will-not-run).
   letting go of tickets:
   [when the board pauses a
   session](the-runner#when-the-board-pauses-a-session).
+- **One ticket claimed twenty times in an hour.** The same key at the same
+  checkout claimed one ticket `Hatch__RunnerPauseClaims` times in the last hour
+  and the ticket did not move. The board refuses the claim and pauses the
+  session; its line names the ticket and the count. See [a runner keeps
+  claiming one ticket](#a-runner-keeps-claiming-one-ticket) for what to read.
 - **Fix the cause first, not just the pause.** The usual causes are the same
   three as a session paused on its own agent - a signed-out agent, a full
   disk, or a bad or expired key - plus a model or binary that stopped

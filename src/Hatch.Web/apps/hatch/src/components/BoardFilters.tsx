@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Assignee, IssueCard, Project } from '../types';
 import { DEFAULT_FILTER, filedByFacets, isFiltering, toggleBlocked, toggleWaiting, typeCounts } from '../lib/filter';
@@ -9,6 +9,7 @@ import { TypesFacet } from './TypesFacet';
 import { FiledByFacet } from './FiledByFacet';
 import { MoreFilters, assigneeOptions } from './MoreFilters';
 import { hasMultipleProjects } from '../lib/useProjects';
+import { scrollOpenPanelIntoSection } from '../lib/scrollPanelIntoSection';
 
 /**
  * What the board is showing: a search box, a project, the types, two switches (Needs me, Blocked) and
@@ -73,7 +74,25 @@ export function BoardFilters({
   /* Closed on every open and never stored: a phone's header starts as one line. */
   const [open, setOpen] = useState(false);
   const sectionId = useId();
+  const sectionRef = useRef<HTMLDivElement>(null);
   const filers = filedByFacets(cards);
+
+  /* The pinned board caps the section and scrolls it (App.css), and a menu panel
+     opens under its trigger, so one can open below the visible edge: when a panel
+     opens, bring it into view inside the section. */
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || typeof MutationObserver === 'undefined') return;
+    const show = () => scrollOpenPanelIntoSection(section);
+    const watch = new MutationObserver(show);
+    watch.observe(section, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    /* The panel slides in, so the section only grows to hold it once that ends. */
+    section.addEventListener('transitionend', show);
+    return () => {
+      watch.disconnect();
+      section.removeEventListener('transitionend', show);
+    };
+  }, [collapsed]);
 
   const count = filtering ? (
     <span className="hatch-filter-count">
@@ -214,7 +233,7 @@ export function BoardFilters({
             </button>
           </div>
           {/* Kept mounted, only hidden: what it holds keeps its state. */}
-          <div id={sectionId} className="hatch-board-filters-more" hidden={!open}>
+          <div id={sectionId} ref={sectionRef} className="hatch-board-filters-more" hidden={!open}>
             <div className="hatch-board-filters-group">{rest}</div>
             {inSection}
           </div>

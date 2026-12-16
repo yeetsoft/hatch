@@ -2763,10 +2763,12 @@ public sealed class Dispatch(
     /// section's sentence wins where both limits are over, the more general
     /// fact, said first.
     /// </param>
-    internal static (string Sentence, IReadOnlyList<long> Holders)? WipFold(
+    internal static (string Sentence, IReadOnlyList<long> Holders, string Kind)? WipFold(
         WipSection? wip, EfHatchIssue issue, EfHatchStatus from, EfHatchStatus to,
         IReadOnlyDictionary<long, EpicLimit> epics) =>
-        WipFoldOf(wip, issue, from, to, epics) is { } fold ? (fold.Sentence, fold.Holders) : null;
+        WipFoldOf(wip, issue, from, to, epics) is { } fold
+            ? (fold.Sentence, fold.Holders, fold.Decisions ? BlockedKinds.Person : BlockedKinds.Wip)
+            : null;
 
     /// <summary>
     /// <see cref="WipFold"/>'s reading, with the limits it found over kept
@@ -2817,9 +2819,20 @@ public sealed class Dispatch(
             }
         }
 
+        // A project that owes as many decisions as its limit starts nothing
+        // more, whatever the section and the epic say: said last, so theirs
+        // is the sentence where more than one is over. It waits on a person's
+        // answer, not on work leaving, so it has no holders.
+        var decisions = false;
+        if (sentence is null && wip.HoldsForDecisions(issue.Type, issue.ProjectId, out var owing))
+        {
+            sentence = $"{Wip.DecisionsSentence(owing).Sentence} - nothing more is started until they are answered";
+            decisions = true;
+        }
+
         return sentence is null
             ? null
-            : new WipFoldReading(sentence, holders.Order().ToList(), overSlice, sliceHolders, overEpic, epicHolders);
+            : new WipFoldReading(sentence, holders.Order().ToList(), overSlice, sliceHolders, overEpic, epicHolders, decisions);
     }
 
     /// <summary>
@@ -3790,7 +3803,9 @@ public sealed class Dispatch(
         // land, and before a missing playbook, which needs the operator - see
         // Wip.LoadAsync.
         if (WipFold(wip, issue, from, to, epics) is { } full)
-            return Blocking.Waiting(full.Sentence, BlockedKinds.Wip, full.Holders, anyOf: true);
+            return full.Kind == BlockedKinds.Person
+                ? new Blocking(full.Sentence, BlockedKinds.Person)
+                : Blocking.Waiting(full.Sentence, BlockedKinds.Wip, full.Holders, anyOf: true);
 
         // Last before the playbook, and after the repository: a question needs a
         // person, a repository needs a clone, and a clean branch with a build
@@ -4944,12 +4959,14 @@ public sealed record ScanRow(
 /// any one of which leaving would clear it, and each limit that is over on its
 /// own - the section's <see cref="Slice"/> with <see cref="SliceHolders"/>, an
 /// epic's own <see cref="Epic"/> with <see cref="EpicHolders"/>. A limit that is
-/// not over is null, with no holders.
+/// not over is null, with no holders. <see cref="Decisions"/> is set only where
+/// a project's decisions limit is the whole reason: the sentence then waits on a
+/// person, and every other field is empty.
 /// </summary>
 internal sealed record WipFoldReading(
     string Sentence, IReadOnlyList<long> Holders,
     WipSlice? Slice, IReadOnlyList<long> SliceHolders,
-    EpicLimit? Epic, IReadOnlyList<long> EpicHolders);
+    EpicLimit? Epic, IReadOnlyList<long> EpicHolders, bool Decisions = false);
 
 /// <summary>A row <see cref="Dispatch.HeldAtProjectLineAsync"/> lists, and the line it stands at.</summary>
 public sealed record AcrossHold(ScanRow Row, AcrossLine Line);
@@ -5409,6 +5426,7 @@ public sealed record ScanLoad(
         // Qualified: an unqualified Wip here would resolve to this record's own
         // Wip property rather than the static class of the same name.
         var wip = await global::Hatch.Api.Modules.Hatch.Wip.LoadAsync(db, actors, claims, statuses, now, ct, fleet, tree, family);
+        if (wip is not null) await global::Hatch.Api.Modules.Hatch.Wip.ReadDecisionsAsync(db, wip, tree, ct);
         var playbooks = await db.Playbooks.AsNoTracking()
             .Include(p => p.FromStatus)
             .Include(p => p.ToStatus)
@@ -5597,6 +5615,19 @@ public sealed class PriorityTree
     internal sealed record HealthFacts(
         long Rank, DateTimeOffset CreatedAt, string CreatedBy, string ProjectKey, int Number, bool HasPullRequestUrl);
 
+    // The decisions limit of each project that has one and an issue in this tree,
+    // by project id - lifted from the join this tree's one Issues read already
+    // makes to Projects, so the scan and the move gate learn the limits without a
+    // second Projects statement. Null for a tree built by hand.
+    private readonly Dictionary<int, (string Key, int Limit)>? _decisionsLimits;
+
+    /// <summary>
+    /// Each project's decisions limit, for the projects that have one and an issue in this
+    /// tree; null where the tree was built by hand. A project with no issue owes nothing,
+    /// so it is not missed by the callers that read this - see <see cref="DecisionsOwed.ReadAsync"/>.
+    /// </summary>
+    internal IReadOnlyDictionary<int, (string Key, int Limit)>? DecisionsLimits => _decisionsLimits;
+
     // Each issue's health facts. An id with no entry (a tree built by hand) has none.
     private readonly Dictionary<long, HealthFacts> _health;
 
@@ -5624,8 +5655,10 @@ public sealed class PriorityTree
         Dictionary<long, EpicLimit>? epics = null,
         Dictionary<long, HealthFacts>? health = null,
         Dictionary<long, DateTimeOffset?>? startedAt = null,
-        Dictionary<long, (bool Held, DateTimeOffset? StalledAt, string? StalledWhy)>? stalls = null)
+        Dictionary<long, (bool Held, DateTimeOffset? StalledAt, string? StalledWhy)>? stalls = null,
+        Dictionary<int, (string Key, int Limit)>? decisionsLimits = null)
     {
+        _decisionsLimits = decisionsLimits;
         _stalls = stalls ?? new();
         _health = health ?? new();
         _startedAt = startedAt ?? new();
@@ -5664,6 +5697,7 @@ public sealed class PriorityTree
     private PriorityTree(PriorityTree whole, HashSet<long> visible)
     {
         _rows = whole._rows;
+        _decisionsLimits = whole._decisionsLimits;
         _onePr = whole._onePr;
         _runnerTags = whole._runnerTags;
         _dangerous = whole._dangerous;
@@ -5762,6 +5796,7 @@ public sealed class PriorityTree
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
                 i.LocalModel, i.HumanWork, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
                 i.Held, i.StalledAt, i.StalledWhy,
+                ProjectDecisionsLimit = i.Project!.DecisionsLimit,
                 Claim = new ClaimSnapshot(
                     i.ClaimToken, i.ClaimedBy, i.ClaimRunner,
                     i.ClaimedAt, i.ClaimHeartbeatAt, i.ClaimChatter, i.ClaimChatterAt,
@@ -5808,7 +5843,10 @@ public sealed class PriorityTree
                 .ToDictionary(r => r.Id, r => new EpicLimit(r.Id, IssueKey.Format(r.ProjectKey, r.Number), r.WipLimit!.Value)),
             rows.ToDictionary(r => r.Id, r => new HealthFacts(r.Rank, r.CreatedAt, r.CreatedBy, r.ProjectKey, r.Number, !string.IsNullOrWhiteSpace(r.PullRequestUrl))),
             rows.ToDictionary(r => r.Id, r => r.StartedAt),
-            rows.ToDictionary(r => r.Id, r => (r.Held, r.StalledAt, r.StalledWhy)));
+            rows.ToDictionary(r => r.Id, r => (r.Held, r.StalledAt, r.StalledWhy)),
+            rows.Where(r => r.ProjectDecisionsLimit is not null)
+                .GroupBy(r => r.ProjectId)
+                .ToDictionary(g => g.Key, g => (g.First().ProjectKey, g.First().ProjectDecisionsLimit!.Value)));
     }
 
     /// <summary>
