@@ -120,9 +120,9 @@ public class ConsoleHelpShortcutTests(ITestOutputHelper output)
             await Press(harness, deadline, "?");
             await harness.WaitForVisibleAsync(deadline, $"{E2eHarness.DescriptionSection} .hatch-section-actions button:text-is(\"Save\")");
             // Save appears on the content-change event; Monaco paints the line a frame later.
-            await harness.WaitForFunctionAsync(deadline, "waiting for the ? to be painted", """
-                (sel) => (document.querySelector(sel)?.innerText ?? '').includes('?')
-                """, $"{E2eHarness.DescriptionSection} {EditorText}");
+            await deadline.BoundAsync(
+                "waiting for the ? to be painted",
+                () => harness.Page!.Locator($"{E2eHarness.DescriptionSection} {EditorText}", new() { HasTextString = "?" }).WaitForAsync());
 
             var text = await deadline.BoundAsync("reading the editor", () => harness.Page!.Locator($"{E2eHarness.DescriptionSection} {EditorText}").InnerTextAsync());
             Assert.Contains("?", text);
