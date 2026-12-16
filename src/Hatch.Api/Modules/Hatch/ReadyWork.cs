@@ -17,10 +17,13 @@ public sealed record ReadyProject(
 /// A sweep's whole reading of the board's ready work - see <see cref="ReadyWork.ReadAsync"/>.
 /// <see cref="Board"/> is the scan it was read from, every row and not only the
 /// ready ones, for <see cref="StandingStillCheck"/>; null where the scan failed.
+/// <see cref="IdleRunners"/> is one live peer per runner name that holds no live
+/// claim anywhere, for <see cref="WipHoldingCheck"/>.
 /// </summary>
 public sealed record ReadySnapshot(
     IReadOnlyDictionary<string, ReadyProject> ByProject, IReadOnlyList<Dispatch.KnownRunner> KnownRunners,
-    int LiveRunnerCount, string Looked, Scan? Board = null);
+    int LiveRunnerCount, string Looked, Scan? Board = null,
+    IReadOnlyList<Dispatch.ReadyPeer>? IdleRunners = null);
 
 /// <summary>
 /// The one read <see cref="ReadyUnclaimedCheck"/> and <see cref="ReadyNoRunnerCheck"/>
@@ -78,7 +81,15 @@ public sealed class ReadyWork(Dispatch dispatch, HatchContext db, Runners runner
         var liveRunnerCount = board.LivePeers.Select(p => p.Name).Distinct(StringComparer.Ordinal).Count();
         var looked = $"{byProject.Count} projects, {ready.Count} steps ready, {liveRunnerCount} runners live";
 
-        snapshot = new ReadySnapshot(byProject, board.KnownRunners, liveRunnerCount, looked, board.Scan);
+        var holding = held.Select(h => h.Runner).ToHashSet(StringComparer.Ordinal);
+        var idleRunners = board.LivePeers
+            .Where(p => !holding.Contains(p.Name))
+            .GroupBy(p => p.Name, StringComparer.Ordinal)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => g.OrderBy(p => p.Where, StringComparer.Ordinal).First())
+            .ToList();
+
+        snapshot = new ReadySnapshot(byProject, board.KnownRunners, liveRunnerCount, looked, board.Scan, idleRunners);
         return snapshot;
     }
 
