@@ -1592,6 +1592,44 @@ public sealed class WorkCommandTests
     }
 
     [Fact]
+    public void A_normal_row_is_above_a_spawn_in_a_low_project()
+    {
+        var queue = new[] { Fixtures.Row("AER-1", "Blocked") };
+
+        Assert.Equal(["AER-1"], Digest.Above(queue, PriorityLevels.NormalName, ProjectPriorities.Low).Select(q => q.Issue.Key));
+    }
+
+    [Fact]
+    public void A_row_in_a_low_project_is_not_above_a_normal_spawn()
+    {
+        var queue = new[] { Fixtures.Row("AER-1", "Blocked", priority: PriorityLevels.ExpeditedName, projectPriority: ProjectPriorities.Low) };
+
+        // Every normal project's row, economy included, is taken before a low project's.
+        Assert.Empty(Digest.Above(queue, PriorityLevels.EconomyName, ProjectPriorities.Normal));
+    }
+
+    [Fact]
+    public void A_low_projects_row_is_not_above_a_spawn_in_a_low_project_at_its_own_level_or_below()
+    {
+        var queue = new[]
+        {
+            Fixtures.Row("AER-1", "Blocked", projectPriority: ProjectPriorities.Low),
+            Fixtures.Row("AER-2", "Blocked", priority: PriorityLevels.LowName, projectPriority: ProjectPriorities.Low),
+            Fixtures.Row("AER-3", "Blocked", priority: PriorityLevels.ExpeditedName, projectPriority: ProjectPriorities.Low),
+        };
+
+        Assert.Equal(["AER-3"], Digest.Above(queue, PriorityLevels.NormalName, ProjectPriorities.Low).Select(q => q.Issue.Key));
+    }
+
+    [Fact]
+    public void A_row_in_a_paused_project_is_never_above_a_spawn_in_a_low_project()
+    {
+        var queue = new[] { Fixtures.Row("AER-1", "Blocked", priority: PriorityLevels.EmergencyName, projectPriority: ProjectPriorities.Paused) };
+
+        Assert.Empty(Digest.Above(queue, PriorityLevels.EconomyName, ProjectPriorities.Low));
+    }
+
+    [Fact]
     public void A_row_in_a_paused_project_is_never_above()
     {
         var queue = new[] { Fixtures.Row("AER-1", "Blocked", priority: PriorityLevels.EmergencyName, projectPriority: ProjectPriorities.Paused) };

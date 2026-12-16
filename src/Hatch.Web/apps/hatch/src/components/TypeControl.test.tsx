@@ -23,6 +23,15 @@ describe('TypeControl', () => {
     expect(html).not.toContain('Set type');
   });
 
+  it("draws the New issue dialog's larger size only when asked for it", () => {
+    const pill = (size?: 'md' | 'lg') =>
+      renderToStaticMarkup(<TypeControl issueKey="HA-14" type="epic" size={size} onChange={() => {}} />);
+
+    expect(pill('lg')).toContain('hatch-type-pill-lg');
+    expect(pill('md')).not.toContain('hatch-type-pill-lg');
+    expect(pill()).not.toContain('hatch-type-pill-lg');
+  });
+
   it('names what it sets when it is given a label', () => {
     const html = renderToStaticMarkup(
       <TypeControl issueKey="HA-14" type="epic" label="Type of the new child" onChange={() => {}} />,

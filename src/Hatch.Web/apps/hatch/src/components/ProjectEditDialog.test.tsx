@@ -718,6 +718,14 @@ describe('ProjectEditDialog', () => {
       expect(button(expedited)).toHaveLength(0);
     });
 
+    it('reads a low project to a non-owner as Low priority, never as paused, with no button', () => {
+      const html = render(project({ canAdminister: false, priority: 'low' }));
+
+      expect(html).toContain('<p>Low priority.</p>');
+      expect(html).not.toContain('Paused.');
+      expect(button(html)).toHaveLength(0);
+    });
+
     it('shows a non-owner a normal project neither the heading nor a sentence', () => {
       const html = render(project({ canAdminister: false, priority: 'normal' }));
 

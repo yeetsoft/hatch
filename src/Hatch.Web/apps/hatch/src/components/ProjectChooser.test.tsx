@@ -162,4 +162,19 @@ describe('ProjectChooser', () => {
 
     expect(html).not.toContain('Keep');
   });
+
+  it('draws the small mark by default and the medium one when asked', () => {
+    const projects = [project({ id: 1, key: 'HA', name: 'Hatch' })];
+    const plain = renderToStaticMarkup(
+      <ProjectChooser projects={projects} value={null} onChange={noop} legend="Project" />,
+    );
+    const larger = renderToStaticMarkup(
+      <ProjectChooser projects={projects} value={null} onChange={noop} legend="Project" markSize="md" />,
+    );
+
+    expect(plain).toContain('hatch-project-mark--sm');
+    expect(plain).not.toContain('hatch-project-mark--md');
+    expect(larger).toContain('hatch-project-mark--md');
+    expect(larger).not.toContain('hatch-project-mark--sm');
+  });
 });
