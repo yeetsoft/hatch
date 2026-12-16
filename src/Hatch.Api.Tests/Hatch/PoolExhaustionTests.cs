@@ -18,9 +18,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// shows more connections than the cap under that application name.
 ///
 /// <para>Boots the real host, the same way <see cref="MinimalStartupTests"/>
-/// does, so it takes <see cref="Jobs.QuartzSchedulerCollection"/> rather than
-/// <see cref="HatchDatabaseCollection"/>: a class has one collection, and the
-/// Quartz static log provider needs the other.</para>
+/// does, so it takes <see cref="Jobs.QuartzSchedulerCollection"/>: the Quartz
+/// static log provider needs a collection to itself.</para>
 /// </summary>
 [Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PoolExhaustionTests

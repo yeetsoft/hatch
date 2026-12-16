@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// sets it. Three projects: <c>HA</c>, <c>HA3</c> (a key that holds a digit, so
 /// <c>ha34</c> is two readings) and <c>ZZ</c>.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class GoToControllerDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 7, 12, 0, 0, TimeSpan.Zero);

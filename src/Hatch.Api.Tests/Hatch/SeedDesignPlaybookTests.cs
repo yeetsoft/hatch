@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// back that somebody has written. Rows that do not design on the same edge do
 /// not stand in its way, and a board without either column gets nothing.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedDesignPlaybookTests
 {
     /// <summary>

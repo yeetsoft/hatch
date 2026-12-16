@@ -10,7 +10,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// The stock board's two WIP columns are flagged once, by name, and only where
 /// they are neither deferred nor terminal - and no limit row is written.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class StatusWipTests
 {
     [Fact]

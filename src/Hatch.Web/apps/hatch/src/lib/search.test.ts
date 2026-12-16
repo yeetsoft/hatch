@@ -7,6 +7,7 @@ import {
   bulkRedirectPath,
   countLine,
   hasMore,
+  headTick,
   isSearching,
   loadAllPages,
   matchedWords,
@@ -18,6 +19,7 @@ import {
   searchPath,
   searchRequest,
   statusPath,
+  tickedLine,
   withBulk,
   writeSearch,
   type SearchFilters,
@@ -259,6 +261,26 @@ describe('countLine', () => {
 
   it('reads "N of total" otherwise', () => {
     expect(countLine(3, 340)).toBe('3 of 340');
+  });
+});
+
+describe('tickedLine', () => {
+  it('counts the ticks after the results count', () => {
+    expect(tickedLine(50, 340, 3)).toBe('50 of 340 · 3 ticked');
+    expect(tickedLine(50, 340, 0)).toBe('50 of 340 · 0 ticked');
+    expect(tickedLine(5, 5, 5)).toBe('5 of 5 · 5 ticked');
+  });
+});
+
+describe('headTick', () => {
+  it('is clear with none ticked, including with nothing loaded', () => {
+    expect(headTick(4, 0)).toBe('clear');
+    expect(headTick(0, 0)).toBe('clear');
+  });
+
+  it('is mixed with some ticked and all with every loaded hit ticked', () => {
+    expect(headTick(4, 2)).toBe('mixed');
+    expect(headTick(4, 4)).toBe('all');
   });
 });
 

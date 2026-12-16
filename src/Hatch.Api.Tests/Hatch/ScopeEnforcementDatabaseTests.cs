@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// takes the bulk writes, which are where a filter that did not apply would
 /// quietly rewrite a hidden project's rows.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ScopeEnforcementDatabaseTests
 {
     [SkippableFact]

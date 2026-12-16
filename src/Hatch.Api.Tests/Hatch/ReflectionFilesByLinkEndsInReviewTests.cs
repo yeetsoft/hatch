@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <see cref="MoveReflectionChildrenToFiledFromTests"/> runs its one SQL
 /// operation straight.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ReflectionFilesByLinkEndsInReviewTests
 {
     [Fact]

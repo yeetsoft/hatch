@@ -10,7 +10,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// The stock implementation row gets a starting brief limit; every other row is
 /// left at <c>null</c>, and an edited copy of the stock row is left alone too.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedImplementationPlaybookBriefLimitTests
 {
     [Fact]

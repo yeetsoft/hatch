@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// index. It points at <c>HATCH_TEST_DATABASE_URL</c>, which is emptied by each
 /// test, so it must never name a database anybody uses.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class EventAndWorkLogIndexPlanTests
 {
     private const string Runner = "mr-blue";

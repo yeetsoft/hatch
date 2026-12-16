@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// nothing already covers a reflection, and takes nothing back that somebody
 /// has written.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedReflectionPlaybookTests
 {
     /// <summary>

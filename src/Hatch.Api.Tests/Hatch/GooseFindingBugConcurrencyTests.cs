@@ -23,7 +23,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// barrier on saves would only time out. Both calls are released from one
 /// signal instead, each on a context of its own.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class GooseFindingBugConcurrencyTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);

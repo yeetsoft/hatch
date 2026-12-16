@@ -289,6 +289,26 @@ public class AmbitionChangesControllerTests
     }
 
     [Fact]
+    public async Task ADecisionOnAnEpicAPersonMovedToDone_IsNotDecided_AndOneTheBoardClosedStays()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition", "a", At(1));
+        var byPerson = await h.FileAsync("epic", "closed by a person", At(2), parentId: ambition.Id);
+        var byBoard = await h.FileAsync("epic", "closed by the board", At(2), parentId: ambition.Id);
+        await h.AskAsync(byPerson, "which store?", At(7), level: QuestionLevels.MergeName);
+        await h.AskAsync(byBoard, "which store?", At(7), level: QuestionLevels.MergeName);
+        await h.CloseAsync(byPerson, At(9));
+        await h.CloseAsync(byBoard, At(9));
+        await h.MovedAsync(byPerson, At(9), new { from = "To Do", to = "Done", fromId = h.Todo, toId = h.Done });
+        await h.MovedAsync(byBoard, At(9), new { from = "To Do", to = "Done", fromId = h.Todo, toId = h.Done, merged = true });
+
+        var line = Assert.Single((await h.ReadAsync(Since)).Lines);
+
+        Assert.Equal("decided", line.Kind);
+        Assert.Equal("closed by the board", line.IssueTitle);
+    }
+
+    [Fact]
     public async Task ADecisionAPersonAnsweredAfterwards_DropsOut()
     {
         var h = await NewAsync();
@@ -673,6 +693,17 @@ public class AmbitionChangesControllerTests
                 CreatedAt = at,
             });
 
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>A <c>status_changed</c> event with exactly this payload, as the code that moved the issue wrote it.</summary>
+        public async Task MovedAsync(EfHatchIssue issue, DateTimeOffset at, object payload)
+        {
+            Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issue.Id, Actor = "operator", Kind = EfHatchIssueEvent.StatusChanged, At = at,
+                Payload = JsonSerializer.Serialize(payload),
+            });
             await Db.SaveChangesAsync();
         }
 

@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.Chat;
 /// from a workspace. The in-memory provider does not enforce an index, so these
 /// run on Postgres and skip without one; run them with <c>make test-api-db</c>.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class MeChatDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 24, 9, 0, 0, TimeSpan.Zero);

@@ -386,6 +386,12 @@ an `hqlHint`, that sentence follows on the same line, so a person who meant
 HQL sees what stopped it. A query the route refuses shows the route's
 sentence instead, and no table of hits.
 
+The box keeps what was typed, spaces at either end included, however long the
+person pauses. The address and the query carry it trimmed, since the route
+skips those spaces anyway, so a space typed at the end of the box writes
+nothing and runs no search. Back, and a link opened with its own `q`, still
+put that `q` in the box.
+
 Beside the box, a control named **Read the box as** offers three choices -
 **Auto**, **Text** and **HQL** - and Auto is the default. The choice lives in
 the address as `mode=text` or `mode=hql`; Auto writes nothing, a `mode` that
@@ -394,9 +400,9 @@ change of it, and **Reset** clears it along with everything else. The filters
 beside the box still apply, combined with the query by "and". An **About
 HQL** link beside the control opens this page.
 
-On the results line a **Bulk edit** button turns on a tick per hit and a
-**Change** form above them, so one edit can be applied to what the query found
-(see [Import and bulk edit](issues#import-and-bulk-edit)). It puts `bulk=1` in
+Every hit has a tick, and a **Bulk edit** button on the results line turns on
+the **Change** form above the table, so one edit can be applied to the ticked
+hits (see [Import and bulk edit](issues#import-and-bulk-edit)). It puts `bulk=1` in
 the address, which is not a filter and which **Reset** leaves alone. The
 Find filters the old Bulk edit page had are the box's now: `parent = KEY` finds
 what hangs directly under an issue, `under = KEY` everything below it at every

@@ -24,7 +24,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// Skipped without <c>HATCH_TEST_DATABASE_URL</c>; <c>make test-api-db</c>
 /// sets it.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class ReportTrailEquivalenceTests
 {
     private static readonly DateTimeOffset Base = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);

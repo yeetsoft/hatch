@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// alone - no row's own <c>Prompt</c> is read or written, and <c>UpdatedAt</c>
 /// never moves.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RewordFinalAnalysisPlaybookTests
 {
     [Fact]

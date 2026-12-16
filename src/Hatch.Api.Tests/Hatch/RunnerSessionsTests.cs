@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// single conditional <c>UPDATE</c> or <c>DELETE</c>, and EF's in-memory
 /// provider refuses both. Run <c>make test-api-db</c>.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RunnerSessionsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 9, 8, 12, 0, 0, TimeSpan.Zero);

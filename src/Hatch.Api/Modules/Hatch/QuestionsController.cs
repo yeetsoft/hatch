@@ -25,12 +25,12 @@ public class QuestionsController(HatchContext db) : ControllerBase
     /// </summary>
     /// <param name="open">
     /// True, the default, for the ones waiting on somebody - unanswered, and
-    /// outside a terminal or deferred column, or asked at <c>merge</c> on a terminal one. False for all of them, answers and obviated
+    /// outside a terminal or deferred column, or asked at <c>merge</c> on a terminal one the board closed (not one a person moved to Done). False for all of them, answers and obviated
     /// ones included, which is what a reader catching up on decisions wants.
     /// </param>
     [HttpGet("/api/questions")]
     public async Task<ActionResult<IReadOnlyList<QuestionDto>>> GetQuestions([FromQuery] bool open = true, CancellationToken ct = default) =>
-        await Questions.ProjectAsync(db, Source(open), ct);
+        await Questions.ProjectAsync(db, await SourceAsync(open, ct), ct);
 
     /// <summary>The same list, for one issue.</summary>
     [HttpGet("/api/issues/{key}/questions")]
@@ -41,11 +41,11 @@ public class QuestionsController(HatchContext db) : ControllerBase
         var issueId = await db.Issues.WithKey(projectKey, number).Select(i => (long?)i.Id).FirstOrDefaultAsync(ct);
         if (issueId is null) return NotFound();
 
-        return await Questions.ProjectAsync(db, Source(open).Where(c => c.IssueId == issueId), ct);
+        return await Questions.ProjectAsync(db, (await SourceAsync(open, ct)).Where(c => c.IssueId == issueId), ct);
     }
 
-    private IQueryable<EfHatchComment> Source(bool open) =>
+    private async Task<IQueryable<EfHatchComment>> SourceAsync(bool open, CancellationToken ct) =>
         open
-            ? Questions.Waiting(db)
+            ? await Questions.WaitingAsync(db, ct)
             : db.Comments.AsNoTracking().Where(c => c.Kind == EfHatchComment.Question);
 }

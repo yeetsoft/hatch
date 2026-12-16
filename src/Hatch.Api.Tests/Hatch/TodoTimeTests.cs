@@ -12,7 +12,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// the whole-list read. These run in memory; the one that needs two connections at once is skipped without Postgres, and
 /// <c>make test-api-db</c> runs it.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class TodoTimeTests
 {
     private static readonly DateTimeOffset Now = TodoTestClock.Now;

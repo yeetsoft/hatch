@@ -80,9 +80,12 @@ export function StatusPicker({
       return;
     }
     // detail is 0 for a keyboard-initiated click (Enter, Space), which is the
-    // one case that should land focus inside the band. A pointer click leaves
-    // focus on the pill, which already has it.
+    // one case that should land focus inside the band. A pointer click
+    // gets focus on the pill from the line below.
     setLanding(event.detail === 0 ? landingFocus(statuses, status.id) : undefined);
+    // Safari does not focus a button a pointer presses, so Escape would reach
+    // neither the pill nor the band. Put focus on the pill ourselves.
+    event.currentTarget.focus();
     setOpen(true);
   };
 

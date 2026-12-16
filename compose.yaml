@@ -80,10 +80,24 @@ services:
     pull_policy: build
     # Not `depends_on: db` - the API does not retry a schema that is not there
     # yet, it exits (AERIE-931). Waiting for the migration to *finish* is the
-    # difference between a stack that comes up and one that races.
+    # difference between a stack that comes up and one that races. That order
+    # holds on `docker compose up` only: when Docker itself brings the
+    # containers back, `api` can reach a Postgres that is still starting. So the
+    # API waits up to two minutes for both databases, then exits non-zero, which
+    # is what lets `restart` act (HA-3397).
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # Makes a stuck API visible in `docker compose ps`. Docker does not restart
+    # a container for being unhealthy, so this is a signal, not the fix. It asks
+    # only that the port accepts a connection, so it needs nothing but the bash
+    # the image already has, and a wall that answers 401 still counts as up.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
     volumes:
       - ./src/Hatch.Api/.env.json:/App/.env.json
       # The named volume is the fallback only so this line parses when

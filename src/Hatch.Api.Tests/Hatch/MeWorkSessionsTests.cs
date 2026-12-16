@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// so its cases at the bottom run on Postgres and skip without one
 /// (<c>make test-api-db</c>).
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class MeWorkSessionsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);

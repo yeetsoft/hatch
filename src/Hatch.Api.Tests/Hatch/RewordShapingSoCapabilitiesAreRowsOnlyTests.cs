@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// this guards and writes <c>DefaultPrompt</c> alone - no row's own
 /// <c>Prompt</c> is read or written, and <c>UpdatedAt</c> never moves.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class RewordShapingSoCapabilitiesAreRowsOnlyTests
 {
     /// <summary>A frozen copy of the new text, held here and not read off the migration, so a change to one alone fails this test.</summary>

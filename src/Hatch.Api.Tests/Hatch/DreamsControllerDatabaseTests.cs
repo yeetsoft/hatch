@@ -27,7 +27,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// <para>The words used survive the <c>english</c> configuration unchanged and
 /// are not stop words, so a bare word is a prefix that finds itself.</para>
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class DreamsControllerDatabaseTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);

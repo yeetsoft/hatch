@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// itself, where nothing already covers an ambition, and takes nothing back that
 /// somebody has written.
 /// </summary>
-[Collection(HatchDatabaseCollection.Name)]
 public class SeedAmbitionPassPlaybookTests
 {
     /// <summary>
