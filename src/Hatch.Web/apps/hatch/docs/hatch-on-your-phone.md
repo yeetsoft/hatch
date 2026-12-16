@@ -40,7 +40,8 @@ and stacked is the default. Off the phone the board is always the full one.
 
 On a phone the top bar stays at the top of the screen as a page scrolls, so
 New issue, the projects in scope and what is waiting on you are always one
-press away. The one exception is the board in the installed app, whose page
+press away. The projects in scope are in the bar right after the logo: **All**,
+or the first project's key and a **+N** for the rest. Press it for the list. The one exception is the board in the installed app, whose page
 does not scroll: its columns do, under the bar.
 
 On a phone the board opens on what is waiting on you, with the columns stacked
