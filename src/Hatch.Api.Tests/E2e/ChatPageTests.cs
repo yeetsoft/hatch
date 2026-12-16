@@ -454,6 +454,10 @@ public class ChatPageTests(ITestOutputHelper output)
         await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
         await harness.WaitForVisibleAsync(deadline, "td.hatch-chat-delivery-cell:has-text(\"2 waiting\")");
 
+        // The rooms are read after the workspaces, so wait for both cards before counting their switches.
+        await harness.WaitForVisibleAsync(deadline, "[aria-label=\"Rooms on Acme\"] section[aria-label=\"Room general\"]");
+        await harness.WaitForVisibleAsync(deadline, "[aria-label=\"Rooms on Globex\"] section[aria-label=\"Room lobby\"]");
+
         var acme = await TextAsync(harness, deadline, "main tbody tr:has-text(\"Acme\") td.hatch-chat-delivery-cell");
         Assert.Contains("2 waiting", acme);
         Assert.Contains("1 dropped", acme);
