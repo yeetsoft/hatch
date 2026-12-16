@@ -172,6 +172,7 @@ public static class IssueProjection
 
         var contributions = await IssueContributions.ForIssuesAsync(db, ids, ct);
         var trunkFixes = await TrunkOutages.FixesAsync(db, ids, ct);
+        var trunkOutages = mergeChecksByIssue.Count > 0 ? await TrunkOutages.OpenFixesAsync(db, ct) : TrunkOutageMap.Empty;
 
         // What each repository holds for the batch, one query for all of it -
         // the same reasoning the verdicts above get. Ordered by canonical
@@ -269,7 +270,8 @@ public static class IssueProjection
                     issue.PullRequestClosedAt, issue.Project?.ChecksRequired ?? projects[issue.ProjectId].ChecksRequired,
                     issue.PullRequestMergeState, issue.PullRequestHeadSha, now, reviewName,
                     pullRequestHeadSince: issue.PullRequestHeadSince,
-                    recordedBranch: RecordedBranchOf(contributions.GetValueOrDefault(issue.Id), issue), updateBeforeMerge: issue.Project?.UpdateBeforeMerge ?? projects[issue.ProjectId].UpdateBeforeMerge);
+                    recordedBranch: RecordedBranchOf(contributions.GetValueOrDefault(issue.Id), issue), updateBeforeMerge: issue.Project?.UpdateBeforeMerge ?? projects[issue.ProjectId].UpdateBeforeMerge,
+                    outages: trunkOutages, issueKey: IssueKey.Format(projectKey, issue.Number));
                 mergeWork = new MergeWorkDto(j.Kind, j.Sentence);
             }
 

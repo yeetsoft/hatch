@@ -1920,6 +1920,74 @@ public class DispatchTests
         Assert.Empty(await h.Dispatch.TrainHeadsAsync(Now, default));
     }
 
+    // ---- The merge train waits for the fix to a failing trunk (HA-3327) ----
+
+    [Fact]
+    public async Task TrainHeadsAsync_ARowBehindAFailingTrunk_IsSteppedOverAndTheFixIssueBecomesTheHead()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "merges", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        await h.Db.SaveChangesAsync();
+
+        var waiting = await h.FileAsync("story", "waiting", merges.Id, rank: 1);
+        waiting.PullRequestUrl = "https://example.com/o/r/pull/1";
+        var fix = await h.FileAsync("bug", "the fix", merges.Id, rank: 2);
+        fix.PullRequestUrl = "https://example.com/o/r/pull/2";
+        await h.Db.SaveChangesAsync();
+        await h.AddMergeCheckAsync(waiting, MergeVerdicts.Clean);
+        await h.AddMergeCheckAsync(fix, MergeVerdicts.Clean);
+        await h.AddFailingTrunkAsync(fix, "api");
+
+        var heads = await h.Dispatch.TrainHeadsAsync(Now, default);
+
+        var head = Assert.Single(heads);
+        Assert.Equal(IssueKey.Format(h.ProjectKey, fix.Number), head.Key);
+        Assert.Equal(WorkKinds.Update, head.Kind);
+    }
+
+    [Fact]
+    public async Task TrainHeadsAsync_AMergesColumnOfRowsHeldByAFailingTrunk_HasNoHead()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "merges", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        await h.Db.SaveChangesAsync();
+
+        var waiting = await h.FileAsync("story", "waiting", merges.Id);
+        waiting.PullRequestUrl = "https://example.com/o/r/pull/1";
+        var fix = await h.FileAsync("bug", "the fix", h.Todo);
+        await h.Db.SaveChangesAsync();
+        await h.AddMergeCheckAsync(waiting, MergeVerdicts.Clean);
+        await h.AddFailingTrunkAsync(fix, "api");
+
+        Assert.Empty(await h.Dispatch.TrainHeadsAsync(Now, default));
+    }
+
+    [Fact]
+    public async Task TrainHeadsAsync_WhenTheTrunkPasses_TheHeldRowIsTheHeadAgain()
+    {
+        var h = await NewAsync();
+        var merges = new EfHatchStatus { Name = "merges", SortOrder = 37, IsProtected = true, MergesPullRequest = true };
+        h.Db.Add(merges);
+        await h.Db.SaveChangesAsync();
+
+        var waiting = await h.FileAsync("story", "waiting", merges.Id);
+        waiting.PullRequestUrl = "https://example.com/o/r/pull/1";
+        var fix = await h.FileAsync("bug", "the fix", h.Todo);
+        await h.Db.SaveChangesAsync();
+        await h.AddMergeCheckAsync(waiting, MergeVerdicts.Clean);
+        var trunk = await h.AddFailingTrunkAsync(fix, "api");
+
+        trunk.Verdict = BuildVerdicts.Passed;
+        trunk.Failing = null;
+        await h.Db.SaveChangesAsync();
+
+        var head = Assert.Single(await h.Dispatch.TrainHeadsAsync(Now, default));
+        Assert.Equal(IssueKey.Format(h.ProjectKey, waiting.Number), head.Key);
+        Assert.Equal(WorkKinds.Update, head.Kind);
+    }
+
     // ---- The approve hop yields to the check (HA-1592) ----
 
     [Fact]
@@ -5220,6 +5288,32 @@ public class DispatchTests
             });
 
             await Db.SaveChangesAsync();
+        }
+
+        /// <summary>A failing trunk verdict on the repository <see cref="AddMergeCheckAsync"/> uses, naming <paramref name="fix"/> as its fix.</summary>
+        public async Task<EfHatchTrunkBuild> AddFailingTrunkAsync(EfHatchIssue fix, params string[] checks)
+        {
+            var remote = "https://example.com/o/r";
+            var (canonical, _) = RemoteIdentity.Canonical(remote);
+            var row = new EfHatchTrunkBuild
+            {
+                Remote = remote,
+                Canonical = canonical!,
+                Trunk = "main",
+                Sha = new string('1', 40),
+                ShaSince = Now,
+                Verdict = BuildVerdicts.Failed,
+                Failing = EfHatchBuildCheck.WriteFailing(checks.Select(c => new FailingCheckDto(c, null)).ToList()),
+                OutageChecks = EfHatchTrunkBuild.WriteOutageChecks(checks),
+                FailingSince = Now,
+                FixIssueId = fix.Id,
+                CheckedAt = Now,
+                Runner = "host:/checkout",
+                CheckedBy = "runner",
+            };
+            Db.TrunkBuilds.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
         }
 
         public async Task AddContributionAsync(EfHatchIssue issue, string? pullRequestUrl)

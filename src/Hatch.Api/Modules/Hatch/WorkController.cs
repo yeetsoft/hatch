@@ -687,12 +687,14 @@ public class WorkController(
         if (merging.Count > 0)
         {
             var effective = merging.ToDictionary(i => i.Id, i => chains.Effective(i.Id));
+            var outages = await TrunkOutages.OpenFixesAsync(db, ct);
             var judged = merging.ToDictionary(i => i.Id, i => MergeWork.Judge(
                 i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 verdicts.TryGetValue(i.Id, out var mv) ? mv : [],
                 builds.TryGetValue(i.Id, out var bv) ? bv : [],
                 i.PullRequestClosedAt, i.Project!.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, time.GetUtcNow(),
-                pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge));
+                pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge,
+                outages: outages, issueKey: IssueKey.Format(i.Project!.Key, i.Number)));
             var marked = merging.Where(i => i.BroughtCurrentAt is not null).Select(i => i.Id).ToList();
             var statusChanges = await BroughtCurrent.LatestStatusChangesAsync(db, marked, ct);
             trainSlots = Dispatch.Train(merging, judged, effective, verdicts, statusChanges);
@@ -707,6 +709,9 @@ public class WorkController(
             .Where(f => f is not null)
             .ToList();
 
+        var answerOutages = merging.Count > 0 || held.Any(i => merges is not null && i.StatusId == merges.Id)
+            ? await TrunkOutages.OpenFixesAsync(db, ct)
+            : TrunkOutageMap.Empty;
         var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
@@ -715,7 +720,8 @@ public class WorkController(
                 ? MergeWork.Judge(
                     i.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                     merged, built, i.PullRequestClosedAt, i.Project!.ChecksRequired, i.PullRequestMergeState, i.PullRequestHeadSha, time.GetUtcNow(), review.Name,
-                    pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge)
+                    pullRequestHeadSince: i.PullRequestHeadSince, recordedBranch: recordedBranches.GetValueOrDefault(i.Id), updateBeforeMerge: i.Project!.UpdateBeforeMerge,
+                    outages: answerOutages, issueKey: IssueKey.Format(i.Project!.Key, i.Number))
                 : (MergeWork.Judgement?)null;
             var landed = landing.Contains(i) ? landings.GetValueOrDefault(i.Id, []) : null;
             var landingWork = landed is null
@@ -949,9 +955,10 @@ public class WorkController(
         // so a stale runner cannot hop one the scan would answer.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
         var aimed = idleShaping is not null && await AimedAtQuestionOrChangeAsync(issue, from, family, gate, statuses, ct);
+        var outages = await TrunkOutages.OpenFixesAsync(db, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, parent, playbook, sendBackStreak, claims.StallResumeLimit, preApprovalLevel, merged, built, now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
-            aimed ? null : idleShaping);
+            aimed ? null : idleShaping, outages);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
@@ -978,7 +985,8 @@ public class WorkController(
             landing: landing,
             tags: tags,
             asking: Asking(runner),
-            shaping: idleShaping);
+            shaping: idleShaping,
+            outages: outages);
 
         if (blocked is not null) return Conflict(blocked);
         if (!hop) return Conflict($"{key} is not a hop - a session moves this issue, and a hop does not");
@@ -1025,7 +1033,8 @@ public class WorkController(
             var sentence = MergeWork.Judge(
                 issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                 merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
-                pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Sentence;
+                pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
+                outages: outages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Sentence;
             db.Comments.Add(new EfHatchComment
             {
                 IssueId = issue.Id,
@@ -1513,7 +1522,8 @@ public class WorkController(
         var judgement = MergeWork.Judge(
             issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
             merges, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now, review.Name,
-            pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge);
+            pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
+            outages: await TrunkOutages.OpenFixesAsync(db, ct), issueKey: IssueKey.Format(issue.Project!.Key, issue.Number));
 
         if (judgement.Kind != WorkKinds.Pushback) return Conflict(judgement.Sentence);
 
@@ -1980,9 +1990,10 @@ public class WorkController(
         // The column a pass that did nothing sends its ambition back to, handed to HopKind
         // only where the ambition is not aimed at a question or a change - as the scan does.
         var idleShaping = await IdleShapingColumnAsync(issue, family, statuses, ct);
+        var outages = await TrunkOutages.OpenFixesAsync(db, ct);
         var hopKind = to is null ? null : Dispatch.HopKind(issue, from, to, family, statuses, wip, hopParent, playbook, sendBackStreak, claims.StallResumeLimit, gate.EffectivePreApproval(issue.Id).Level, merged, built, claimed.Now,
             await _dispatch.ImplementationPlaybookAsync(statuses, from, issue, family, ct),
-            answering is not null || changing is not null ? null : idleShaping);
+            answering is not null || changing is not null ? null : idleShaping, outages);
         var hop = hopKind is not null;
         var rowTo = hopKind == HopKinds.Approve ? Columns.Advance(statuses, from)
             : hopKind == HopKinds.Close ? Columns.Closes(statuses, from)
@@ -2007,7 +2018,7 @@ public class WorkController(
             await IssueProjection.ToAssigneeAsync(actors, issue.AssigneePersonId, issue.AssigneeApiKeyId, ct),
             repos, merged, built, hopKind, statuses, wip, epics, driver: driver, landing: landing, tags: tags, asking: asking, models: models,
             has: has, requirement: requirement, refusal: runnerRefusal, leftFor: leftFor, answering: answering is not null || changing is not null,
-            signing: signing, forge: forge, shaping: idleShaping);
+            signing: signing, forge: forge, shaping: idleShaping, outages: outages);
 
         // The same deferral the scan makes, asked here for a named dispatch: a
         // row left for a runner marked preferred that is free to take it.
@@ -2016,7 +2027,7 @@ public class WorkController(
             blocked = ModelFamilies.LeftForPreferred(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, first);
 
         var hopped = hop && blocked is null;
-        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null);
+        var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, outages);
         var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
@@ -2079,7 +2090,8 @@ public class WorkController(
                 sentBack.Value.Length, sentBack.Value.Limit, EfHatchIssue.LegalParentTypes["task"].Contains(issue.Type)),
             statuses.Select(StatusesController.ToDto).ToList(),
             blocked is null && hopKind == HopKinds.Approve
-                ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge).Sentence
+                ? MergeWork.Judge(issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(), merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, claimed.Now, pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
+                    outages: outages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Sentence
                 : null,
             issue.Project!.Landing,
             issue.Project!.ChecksRequired,

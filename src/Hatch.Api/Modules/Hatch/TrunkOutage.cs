@@ -35,6 +35,26 @@ public sealed record TrunkOutage(
     bool Open, IReadOnlyList<string> Checks, string Sha, DateTimeOffset? Since, string? FixIssueKey);
 
 /// <summary>
+/// Every trunk's open fix, keyed by repository and trunk branch, loaded once per
+/// pass so the merge judge can ask about a trunk without a query of its own.
+/// </summary>
+public sealed class TrunkOutageMap
+{
+    /// <summary>A map that names no outage: every answer is as it was without one.</summary>
+    public static readonly TrunkOutageMap Empty = new([]);
+
+    private readonly Dictionary<(string Canonical, string Trunk), TrunkOutage> _outages;
+
+    public TrunkOutageMap(Dictionary<(string Canonical, string Trunk), TrunkOutage> outages) => _outages = outages;
+
+    /// <summary>The outage on one trunk, only while it is failing and an issue is named as its fix.</summary>
+    public TrunkOutage? For(string canonical, string trunk) =>
+        _outages.TryGetValue((canonical, trunk), out var outage) && outage.Open && outage.FixIssueKey is not null
+            ? outage
+            : null;
+}
+
+/// <summary>
 /// The one reader of a trunk's outage. A row's fix issue is read through
 /// <c>Include(FixIssue).ThenInclude(Project)</c> where a key is needed.
 /// </summary>
@@ -59,6 +79,17 @@ public static class TrunkOutages
             .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
             .FirstOrDefaultAsync(t => t.Canonical == canonical && t.Trunk == trunk, ct);
         return row is null ? null : Of(row);
+    }
+
+    /// <summary>Every trunk that names an issue as its fix, in one query.</summary>
+    public static async Task<TrunkOutageMap> OpenFixesAsync(HatchContext db, CancellationToken ct)
+    {
+        var rows = await db.TrunkBuilds.AsNoTracking()
+            .Where(t => t.FixIssueId != null)
+            .Include(t => t.FixIssue).ThenInclude(i => i!.Project)
+            .ToListAsync(ct);
+
+        return new TrunkOutageMap(rows.ToDictionary(r => (r.Canonical, r.Trunk), Of));
     }
 
     /// <summary>

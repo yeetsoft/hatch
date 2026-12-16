@@ -238,6 +238,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                 .ToListAsync(ct);
             var buildsByIssueForMerges = buildChecksForMerges.GroupBy(b => b.IssueId)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<EfHatchBuildCheck>)g.ToList());
+            var outagesForMerges = await TrunkOutages.OpenFixesAsync(db, ct);
 
             foreach (var issue in inMerges)
             {
@@ -247,7 +248,8 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
                 var j = MergeWork.Judge(
                     issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
                     merged, built, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, time.GetUtcNow(), review.Name,
-                    pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge);
+                    pullRequestHeadSince: issue.PullRequestHeadSince, recordedBranch: issue.RecordedBranch, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
+                    outages: outagesForMerges, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number));
 
                 var key = IssueKey.Format(issue.Project!.Key, issue.Number);
                 if (j.Kind is WorkKinds.Hold or WorkKinds.Pushback)
