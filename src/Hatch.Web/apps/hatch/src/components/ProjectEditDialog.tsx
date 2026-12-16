@@ -910,16 +910,22 @@ export function ProjectEditDialog({
                   <LevelButton
                     current={level}
                     name={`${project.key} — ${project.name}`}
+                    glyph="deprioritize"
+                    onPress={() => setLevel(levelAfterPress(level, 'deprioritize'))}
+                  />
+                  <LevelButton
+                    current={level}
+                    name={`${project.key} — ${project.name}`}
                     glyph="pause"
                     onPress={() => setLevel(levelAfterPress(level, 'pause'))}
                   />
                 </div>
                 <p className="hatch-section-hint text-muted">
-                  An expedited project's tickets are worked first; a paused one's are not worked at all.
+                  An expedited project's tickets are worked first; a low one's are worked when no other project has work; a paused one's are not worked at all.
                 </p>
               </>
             ) : (
-              <p>{project.priority === 'expedited' ? 'Expedited.' : 'Paused.'}</p>
+              <p>{{ expedited: 'Expedited.', low: 'Low priority.', normal: '', paused: 'Paused.' }[project.priority]}</p>
             )}
           </>
         )}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactElement } from 'react';
 import { Menu, MenuCaret, ProjectMark, markVars } from '@hatch/ui';
 import { hasMultipleProjects } from '../lib/useProjects';
 import { toggleChoice } from '../lib/checklist';
@@ -6,12 +7,23 @@ import { leveled, levelAfterPress, setLevel } from '../lib/projectLevel';
 import type { LevelGlyph } from '../lib/projectLevel';
 import { putProjectPriority } from '../api/client';
 import { message } from '../lib/errors';
+import { DeprioritizeGlyph } from './DeprioritizeGlyph';
 import { ExpediteGlyph } from './ExpediteGlyph';
 import { PauseGlyph } from './PauseGlyph';
 import { LevelButton } from './LevelButton';
 import type { Project, ProjectPriority } from '../types';
 
-const LEVEL_MARK: Record<'expedited' | 'paused', string> = { expedited: 'Expedited', paused: 'Paused' };
+type Marked = 'expedited' | 'low' | 'paused';
+
+const LEVEL_MARK: Record<Marked, string> = { expedited: 'Expedited', low: 'Low priority', paused: 'Paused' };
+
+/** The filled glyph a level is drawn with, in the cluster, the trigger and a
+    non-owner's row. Looked up, so a level never falls through to another's. */
+const LEVEL_GLYPH: Record<Marked, () => ReactElement> = {
+  expedited: () => <ExpediteGlyph state="filled" />,
+  low: () => <DeprioritizeGlyph state="filled" />,
+  paused: () => <PauseGlyph state="filled" />,
+};
 
 /** One run of the cluster: the level's glyph, then a pill per project, the
     first on top. An owner's pill carries an x that sets the project back to
@@ -22,7 +34,7 @@ function ClusterGroup({
   busyId,
   onClear,
 }: {
-  level: 'expedited' | 'paused';
+  level: Marked;
   projects: Project[];
   busyId: number | null;
   onClear: (project: Project) => void;
@@ -32,7 +44,7 @@ function ClusterGroup({
   return (
     <span className={`hatch-scope-cluster__group hatch-scope-cluster__group--${level}`} title={title}>
       <span className="hatch-scope-cluster__glyph" aria-hidden="true">
-        {level === 'expedited' ? <ExpediteGlyph state="filled" /> : <PauseGlyph state="filled" />}
+        {LEVEL_GLYPH[level]()}
       </span>
       {projects.map((project, index) =>
         project.canAdminister ? (
@@ -67,23 +79,26 @@ function ClusterGroup({
   );
 }
 
-/** Beside the scope trigger, never inside it: which projects are expedited and
-    which are paused. Draws nothing, not an empty box, when there are none. */
+/** Beside the scope trigger, never inside it: which projects are expedited, low
+    and paused. Draws nothing, not an empty box, when there are none. */
 function LevelCluster({
   expedited,
+  low,
   paused,
   busyId,
   onClear,
 }: {
   expedited: Project[];
+  low: Project[];
   paused: Project[];
   busyId: number | null;
   onClear: (project: Project) => void;
 }) {
-  if (expedited.length === 0 && paused.length === 0) return null;
+  if (expedited.length === 0 && low.length === 0 && paused.length === 0) return null;
   return (
     <div className="hatch-scope-cluster">
       <ClusterGroup level="expedited" projects={expedited} busyId={busyId} onClear={onClear} />
+      <ClusterGroup level="low" projects={low} busyId={busyId} onClear={onClear} />
       <ClusterGroup level="paused" projects={paused} busyId={busyId} onClear={onClear} />
     </div>
   );
@@ -99,15 +114,15 @@ function LevelCluster({
  * already means every project, so it would read as another All (HA-2201).
  *
  * Each row also carries the project's level: an owner (`canAdminister`) gets
- * an expedite arrow and a pause button, between the name and Only, that flip
- * the project's `priority` at once and write it to the server - reverted,
+ * an up arrow, a down arrow and a pause button, between the name and Only, that
+ * flip the project's `priority` at once and write it to the server - reverted,
  * with the refusal's sentence shown, if the write is refused. Everyone else
  * sees a plain mark for a project already at a level, and nothing for a
  * normal one.
  *
- * Beside the trigger, a cluster says which projects are expedited or paused:
- * the level's glyph, then a pill per project, with an x on an owner's pill
- * that sets it back to normal. The glyphs ride inside the trigger too.
+ * Beside the trigger, a cluster says which projects are expedited, low or
+ * paused: the level's glyph, then a pill per project, with an x on an owner's
+ * pill that sets it back to normal. The glyphs ride inside the trigger too.
  *
  * `compact` is the phone's: the bar has room for little more than a word, so
  * the trigger reads All, or shows the first project in scope as its chip and
@@ -153,14 +168,19 @@ export function ScopeControl({
   };
   const press = (project: Project, glyph: LevelGlyph) => change(project, levelAfterPress(project.priority, glyph));
 
-  const { expedited, paused } = leveled(projects);
-  // Pressing either glyph in the trigger opens the panel, so these ride inside
+  const { expedited, low, paused } = leveled(projects);
+  // Pressing any glyph in the trigger opens the panel, so these ride inside
   // it too: aria-hidden and untitled, leaving the trigger's own label alone.
-  const triggerGlyphs = (expedited.length > 0 || paused.length > 0) && (
+  const triggerGlyphs = (expedited.length > 0 || low.length > 0 || paused.length > 0) && (
     <>
       {expedited.length > 0 && (
         <span className="hatch-scope-control__trigger-glyph hatch-scope-control__trigger-glyph--expedite" aria-hidden="true">
           <ExpediteGlyph state="filled" />
+        </span>
+      )}
+      {low.length > 0 && (
+        <span className="hatch-scope-control__trigger-glyph hatch-scope-control__trigger-glyph--low" aria-hidden="true">
+          <DeprioritizeGlyph state="filled" />
         </span>
       )}
       {paused.length > 0 && (
@@ -240,6 +260,13 @@ export function ScopeControl({
                     <LevelButton
                       current={project.priority}
                       name={text}
+                      glyph="deprioritize"
+                      busy={busyId === project.id}
+                      onPress={() => void press(project, 'deprioritize')}
+                    />
+                    <LevelButton
+                      current={project.priority}
+                      name={text}
                       glyph="pause"
                       busy={busyId === project.id}
                       onPress={() => void press(project, 'pause')}
@@ -253,7 +280,7 @@ export function ScopeControl({
                       title={LEVEL_MARK[project.priority]}
                       aria-label={LEVEL_MARK[project.priority]}
                     >
-                      {project.priority === 'expedited' ? <ExpediteGlyph state="filled" /> : <PauseGlyph state="filled" />}
+                      {LEVEL_GLYPH[project.priority]()}
                     </span>
                   )
                 )}
@@ -278,6 +305,7 @@ export function ScopeControl({
       {!compact && (
         <LevelCluster
           expedited={expedited}
+          low={low}
           paused={paused}
           busyId={busyId}
           onClear={(project) => void change(project, 'normal')}

@@ -693,12 +693,30 @@ describe('ProjectEditDialog', () => {
     const button = (html: string) => html.match(/<button[^>]*hatch-scope-control__level[^>]*>/g) ?? [];
     const pressed = (html: string) => button(html).filter((b) => b.includes('aria-pressed="true"'));
 
-    it('gives an owner at normal both buttons under Level, neither pressed', () => {
+    it('gives an owner at normal three buttons under Level, none pressed, in order', () => {
       const html = render(project({ canAdminister: true, priority: 'normal' }));
 
       expect(html).toContain('>Level</h2>');
-      expect(button(html)).toHaveLength(2);
+      expect(button(html)).toHaveLength(3);
+      expect(button(html)[0]).toContain('--expedite');
+      expect(button(html)[1]).toContain('--deprioritize');
+      expect(button(html)[2]).toContain('--pause');
       expect(pressed(html)).toHaveLength(0);
+    });
+
+    it('presses the down arrow alone for an owner at low', () => {
+      const html = render(project({ canAdminister: true, priority: 'low' }));
+
+      expect(pressed(html)).toHaveLength(1);
+      expect(pressed(html)[0]).toContain('hatch-scope-control__level--deprioritize');
+    });
+
+    it('says what each level does under the buttons', () => {
+      const html = render(project({ canAdminister: true, priority: 'normal' }));
+
+      expect(html).toContain(
+        "An expedited project&#x27;s tickets are worked first; a low one&#x27;s are worked when no other project has work; a paused one&#x27;s are not worked at all.",
+      );
     });
 
     it('presses pause for an owner at paused', () => {
@@ -716,6 +734,14 @@ describe('ProjectEditDialog', () => {
       expect(expedited).toContain('<p>Expedited.</p>');
       expect(button(paused)).toHaveLength(0);
       expect(button(expedited)).toHaveLength(0);
+    });
+
+    it('reads a low project to a non-owner as Low priority, never as paused, with no button', () => {
+      const html = render(project({ canAdminister: false, priority: 'low' }));
+
+      expect(html).toContain('<p>Low priority.</p>');
+      expect(html).not.toContain('Paused.');
+      expect(button(html)).toHaveLength(0);
     });
 
     it('shows a non-owner a normal project neither the heading nor a sentence', () => {

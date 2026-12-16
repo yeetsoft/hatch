@@ -12,7 +12,7 @@ import type { PriorityOwn } from './lib/priority';
 export type OnePullRequestPolicy = 'optional' | 'enforced';
 
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
-export type ProjectPriority = 'paused' | 'normal' | 'expedited';
+export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
 export type IssueType = 'ambition' | 'epic' | 'reflection' | 'story' | 'task' | 'bug';
 
