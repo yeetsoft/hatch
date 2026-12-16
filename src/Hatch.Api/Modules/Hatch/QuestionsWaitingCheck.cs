@@ -6,7 +6,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// The goose's finding for questions a person has left unanswered too long: one
 /// <see cref="EfHatchGooseFinding"/>, about the board and no project, while at
-/// least one question in <see cref="Questions.Waiting"/> is
+/// least one question in <see cref="Questions.WaitingAsync"/> is
 /// <see cref="GooseSettings.QuestionBound"/> old or older - HA-2498.
 /// </summary>
 /// <remarks>
@@ -39,7 +39,7 @@ public sealed class QuestionsWaitingCheck(HatchContext db, IOptions<HatchOptions
         var hours = GooseSettings.QuestionBound(options.Value);
         pastBound = [];
 
-        var rows = await Questions.Waiting(Db)
+        var rows = await (await Questions.WaitingAsync(Db, ct))
             .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
             .Select(c => new
             {

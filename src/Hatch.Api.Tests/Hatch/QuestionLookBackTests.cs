@@ -94,7 +94,7 @@ public class QuestionLookBackTests
         await h.AnswerAsync(onOpen, Now.AddHours(1), ActorKind.Key);
         await h.AnswerAsync(onClosed, Now.AddHours(1), ActorKind.Key);
 
-        var waiting = await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync();
+        var waiting = await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync();
         Assert.Contains(onOpen.Id, waiting);
         Assert.Contains(onClosed.Id, waiting);
 
@@ -111,7 +111,7 @@ public class QuestionLookBackTests
         var question = await h.AskAsync(open, QuestionLevels.HoldName);
         await h.AnswerAsync(question, Now.AddHours(1), ActorKind.Key);
 
-        Assert.DoesNotContain(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.DoesNotContain(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
         var read = Assert.Single((await h.Controller.GetQuestions(false, default)).Value!);
         Assert.False(read.LookBack);
     }
@@ -125,7 +125,7 @@ public class QuestionLookBackTests
         await h.AnswerAsync(question, Now.AddHours(1), ActorKind.Key);
         await h.AnswerAsync(question, Now.AddHours(2), ActorKind.Person);
 
-        Assert.DoesNotContain(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.DoesNotContain(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
         var read = Assert.Single((await h.Controller.GetQuestions(false, default)).Value!);
         Assert.False(read.LookBack);
     }
@@ -142,7 +142,7 @@ public class QuestionLookBackTests
         var parked = await h.AskAsync(deferred, level);
         var owed = await h.AskAsync(live, level);
 
-        var waiting = await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync();
+        var waiting = await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync();
         Assert.DoesNotContain(parked.Id, waiting);
         Assert.Contains(owed.Id, waiting);
 
@@ -167,7 +167,7 @@ public class QuestionLookBackTests
         var question = await h.AskAsync(deferred, level);
         await h.AnswerAsync(question, Now.AddHours(1), ActorKind.Key);
 
-        Assert.DoesNotContain(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.DoesNotContain(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
         Assert.Empty((await h.Controller.GetQuestions(true, default)).Value!);
 
         // Still on the record, and still marked as a look back there.
@@ -185,13 +185,13 @@ public class QuestionLookBackTests
         var issue = await h.FileAsync(h.Deferred);
         var question = await h.AskAsync(issue, level);
 
-        Assert.DoesNotContain(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.DoesNotContain(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
         Assert.Contains(question.Id, await Questions.Holding(h.Db).Select(c => c.Id).ToListAsync());
 
         issue.StatusId = h.Open;
         await h.Db.SaveChangesAsync();
 
-        Assert.Contains(question.Id, await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync());
+        Assert.Contains(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
         Assert.Contains(question.Id, await Questions.Holding(h.Db).Select(c => c.Id).ToListAsync());
         var read = Assert.Single((await h.Controller.GetQuestions(true, default)).Value!);
         Assert.False(read.Obviated);
@@ -208,7 +208,7 @@ public class QuestionLookBackTests
         var keyAnswered = await h.AskAsync(closed, QuestionLevels.BuildName);
         await h.AnswerAsync(keyAnswered, Now.AddHours(1), ActorKind.Key);
 
-        var waiting = await Questions.Waiting(h.Db).Select(c => c.Id).ToListAsync();
+        var waiting = await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync();
 
         Assert.DoesNotContain(hold.Id, waiting);
         Assert.DoesNotContain(build.Id, waiting);
@@ -231,6 +231,130 @@ public class QuestionLookBackTests
         Assert.Null(tree.EffectiveQuestion(story.Id));
     }
 
+    private static object Plain(Harness h, int toId) => new { from = "in progress", to = "done", fromId = h.Open, toId };
+
+    [Fact]
+    public async Task AMergeQuestionOnAnIssueAPersonMovedToDone_IsNotWaiting_OnTheOpenListOrTheBallot()
+    {
+        var h = await NewAsync();
+        var closed = await h.FileAsync(h.Done, closedAt: Now);
+        var question = await h.AskAsync(closed, QuestionLevels.MergeName);
+        await h.MovedAsync(closed, Plain(h, h.Done));
+
+        Assert.DoesNotContain(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
+        Assert.Empty((await h.Controller.GetQuestions(true, default)).Value!);
+        Assert.Empty((await h.Ballot.GetBallot(null, default)).Value!.Roots);
+    }
+
+    [Theory]
+    [InlineData("merged")]
+    [InlineData("landed")]
+    [InlineData("approved")]
+    [InlineData("epic")]
+    public async Task AMergeQuestionOnAnIssueTheBoardClosed_StaysWaiting(string boardKey)
+    {
+        var h = await NewAsync();
+        var closed = await h.FileAsync(h.Done, closedAt: Now);
+        var question = await h.AskAsync(closed, QuestionLevels.MergeName);
+        await h.MovedAsync(closed, new Dictionary<string, object?>
+        {
+            ["from"] = "in progress", ["to"] = "done", ["fromId"] = h.Open, ["toId"] = h.Done, [boardKey] = true,
+        });
+
+        Assert.Contains(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
+        Assert.Equal(question.Id, Assert.Single((await h.Controller.GetQuestions(true, default)).Value!).Id);
+        Assert.Equal(question.Id, Assert.Single(Assert.Single((await h.Ballot.GetBallot(null, default)).Value!.Roots).Questions).Id);
+    }
+
+    [Theory]
+    [InlineData(QuestionLevels.BuildName)]
+    [InlineData(QuestionLevels.MergeName)]
+    public async Task AKeyAnsweredQuestion_FollowsWhoClosedTheIssue(string level)
+    {
+        var h = await NewAsync();
+        var byPerson = await h.FileAsync(h.Done, closedAt: Now);
+        var byBoard = await h.FileAsync(h.Done, closedAt: Now);
+        var personsQuestion = await h.AskAsync(byPerson, level);
+        var boardsQuestion = await h.AskAsync(byBoard, level);
+        await h.AnswerAsync(personsQuestion, Now.AddHours(1), ActorKind.Key);
+        await h.AnswerAsync(boardsQuestion, Now.AddHours(1), ActorKind.Key);
+        await h.MovedAsync(byPerson, Plain(h, h.Done));
+        await h.MovedAsync(byBoard, new { from = "in progress", to = "done", fromId = h.Open, toId = h.Done, merged = true });
+
+        var waiting = await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync();
+
+        Assert.DoesNotContain(personsQuestion.Id, waiting);
+        Assert.Contains(boardsQuestion.Id, waiting);
+    }
+
+    [Fact]
+    public async Task APlainMoveIntoAnotherColumn_IsNotThisIssuesClose_SoTheLookBackStays()
+    {
+        var h = await NewAsync();
+        var closed = await h.FileAsync(h.Done, closedAt: Now);
+        var question = await h.AskAsync(closed, QuestionLevels.MergeName);
+        await h.MovedAsync(closed, Plain(h, h.Open));
+
+        Assert.Contains(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task MovingAPersonClosedIssueBackOut_BringsTheLookBackBack()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync(h.Done, closedAt: Now);
+        var question = await h.AskAsync(issue, QuestionLevels.MergeName);
+        await h.MovedAsync(issue, Plain(h, h.Done));
+        Assert.DoesNotContain(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
+
+        issue.StatusId = h.Open;
+        issue.ClosedAt = null;
+        await h.Db.SaveChangesAsync();
+        await h.MovedAsync(issue, new { from = "done", to = "in progress", fromId = h.Done, toId = h.Open });
+
+        Assert.Contains(question.Id, await (await Questions.WaitingAsync(h.Db, default)).Select(c => c.Id).ToListAsync());
+        Assert.Equal(question.Id, Assert.Single((await h.Controller.GetQuestions(true, default)).Value!).Id);
+    }
+
+    [Fact]
+    public async Task ThePageOfAPersonClosedIssue_StillListsTheQuestion()
+    {
+        var h = await NewAsync();
+        var closed = await h.FileAsync(h.Done, closedAt: Now);
+        var question = await h.AskAsync(closed, QuestionLevels.MergeName);
+        await h.MovedAsync(closed, Plain(h, h.Done));
+
+        var asked = await Questions.ForIssueAsync(h.Db, closed.Id, default);
+
+        var read = Assert.Single(asked);
+        Assert.Equal(question.Id, read.Id);
+        Assert.True(read.LookBack);
+        Assert.Empty(read.Answers);
+    }
+
+    [Fact]
+    public void PersonClosed_ReadsTheNewestMoveOnly_AndAnythingUnclearIsNotAPersons()
+    {
+        const string plain = """{"from":"in progress","to":"done","fromId":3,"toId":9}""";
+        const string board = """{"from":"in progress","to":"done","fromId":3,"toId":9,"merged":true}""";
+
+        Assert.False(PersonClosed.Is(9, []));
+        Assert.False(PersonClosed.Is(9, [(EfHatchIssueEvent.Commented, plain)]));
+        Assert.False(PersonClosed.Is(9, [(EfHatchIssueEvent.StatusChanged, "not json")]));
+        Assert.False(PersonClosed.Is(9, [(EfHatchIssueEvent.StatusChanged, null)]));
+        Assert.False(PersonClosed.Is(9, [(EfHatchIssueEvent.StatusChanged, """{"from":"a","to":"b"}""")]));
+        Assert.False(PersonClosed.Is(8, [(EfHatchIssueEvent.StatusChanged, plain)]));
+
+        Assert.True(PersonClosed.Is(9, [(EfHatchIssueEvent.StatusChanged, plain)]));
+        // Events that are not moves are stepped over, as LastVerdict does.
+        Assert.True(PersonClosed.Is(9, [(EfHatchIssueEvent.Commented, null), (EfHatchIssueEvent.StatusChanged, plain)]));
+
+        // Newest first: an older plain move followed by a board move reads as the board's.
+        Assert.False(PersonClosed.Is(9, [(EfHatchIssueEvent.StatusChanged, board), (EfHatchIssueEvent.StatusChanged, plain)]));
+        // And the other way round, the person's later move wins.
+        Assert.True(PersonClosed.Is(9, [(EfHatchIssueEvent.StatusChanged, plain), (EfHatchIssueEvent.StatusChanged, board)]));
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
@@ -242,6 +366,7 @@ public class QuestionLookBackTests
         public required int Deferred { get; init; }
 
         private int next = 1;
+        private int events = 1;
 
         public async Task<EfHatchIssue> FileAsync(int statusId, DateTimeOffset? closedAt = null, long? parentId = null)
         {
@@ -254,6 +379,17 @@ public class QuestionLookBackTests
             Db.Issues.Add(issue);
             await Db.SaveChangesAsync();
             return issue;
+        }
+
+        /// <summary>A <c>status_changed</c> event with exactly this payload, as the code that moved the issue wrote it.</summary>
+        public async Task MovedAsync(EfHatchIssue issue, object payload)
+        {
+            Db.IssueEvents.Add(new EfHatchIssueEvent
+            {
+                IssueId = issue.Id, Actor = "someone", Kind = EfHatchIssueEvent.StatusChanged, At = Now.AddMinutes(events++),
+                Payload = System.Text.Json.JsonSerializer.Serialize(payload),
+            });
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>Set on the row, as the level route is for a person alone.</summary>

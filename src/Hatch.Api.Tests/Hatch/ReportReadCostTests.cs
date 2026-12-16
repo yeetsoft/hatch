@@ -207,14 +207,14 @@ public class ReportReadCostTests
         // not read QuestionTrail. It loads the priority tree for each entry's effective priority (HA-2984),
         // so the epic read costs a tree load more than it did.
         ["GET /api/reports/changelog (epic level)"] = (
-            new(20, 6, 636, 22, "Comments=956;Issues=1710;Projects=21;Statuses=55"),
-            new(20, 6, 636, 22, "Comments=2295;Issues=1710;Projects=21;Statuses=55")),
+            new(21, 6, 636, 22, "Comments=1466;Issues=2179;Projects=27;Statuses=68"),
+            new(21, 6, 636, 22, "Comments=3144;Issues=2179;Projects=27;Statuses=68")),
         ["GET /api/reports/changelog (story level)"] = (
-            new(22, 8, 843, 22, "Comments=956;Issues=1935;Projects=26;Statuses=61"),
-            new(22, 8, 843, 22, "Comments=2295;Issues=1935;Projects=26;Statuses=61")),
+            new(23, 8, 843, 22, "Comments=1466;Issues=2404;Projects=32;Statuses=74"),
+            new(23, 8, 843, 22, "Comments=3144;Issues=2404;Projects=32;Statuses=74")),
         ["GET /api/reports/changelog (loose=true)"] = (
-            new(22, 8, 640, 22, "Comments=956;Issues=1735;Projects=26;Statuses=61"),
-            new(22, 8, 640, 22, "Comments=2295;Issues=1735;Projects=26;Statuses=61")),
+            new(23, 8, 640, 22, "Comments=1466;Issues=2204;Projects=32;Statuses=74"),
+            new(23, 8, 640, 22, "Comments=3144;Issues=2204;Projects=32;Statuses=74")),
         // The actor's events in the range, and the first event for the start clamp, read off the index as
         // one row (HA-2817): IssueEvents is no longer what grows, and the large board reads fewer of it.
         // It stays here for the cards, which read Comments and Issues through the same waiting-question
@@ -234,15 +234,15 @@ public class ReportReadCostTests
         // kind (HA-3084). Neither comes from the trail's reads. Measured alone at the large size, the priority tree's read of the waiting
         // questions (Questions.WaitingLevelsAsync) has Postgres read 720 rows of Comments against 220,
         // and 400 of Issues against 201, because it joins Issues and Statuses with no index that
-        // answers it. The attention panel's Questions.Waiting also joins Issues through the query
+        // answers it. The attention panel's Questions.WaitingAsync also joins Issues through the query
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(57, 14, 5137, 2648, "Comments=1809;IssueEvents=2759;Issues=6621;LegacyRunners=3;Projects=56;RunnerStates=27;Statuses=31"),
-            new(57, 14, 5137, 2648, "Comments=1941;IssueEvents=2607;Issues=6621;LegacyRunners=3;Projects=204;RunnerStates=3;Statuses=31")),
+            new(58, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
+            new(58, 14, 5137, 2648, "Comments=2790;IssueEvents=2607;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(61, 15, 5101, 2598, "Comments=1809;IssueEvents=2803;Issues=6854;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=31"),
-            new(61, 15, 5101, 2598, "Comments=1941;IssueEvents=2651;Issues=6854;LegacyRunners=3;Projects=209;RunnerStates=3;Statuses=31")),
+            new(62, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(62, 15, 5101, 2598, "Comments=2790;IssueEvents=2651;Issues=7323;LegacyRunners=3;Projects=215;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -250,8 +250,8 @@ public class ReportReadCostTests
         // answer is one row per capability either way. Comments reads less at the large size, and is no growth.
         // Do not move it to Same unless it is measured the same at both sizes.
         ["GET /api/ambitions/changes"] = (
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=1849;IssueEvents=3;Issues=2107;Projects=41;Statuses=9"),
-            new(20, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=254;IssueEvents=3;Issues=2107;Projects=40;Statuses=4")),
+            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=47;Statuses=22"),
+            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=46;Statuses=17")),
     };
 
     private sealed record Read(string Name, Func<Harness, Task> Call);

@@ -266,7 +266,7 @@ public static class WhatChanged
         var ids = answered.Concat(closed.Keys).Distinct().ToList();
         if (ids.Count == 0) return [];
 
-        var questions = await Questions.ProjectAsync(db, Questions.Waiting(db).Where(c => ids.Contains(c.Id)), ct);
+        var questions = await Questions.ProjectAsync(db, (await Questions.WaitingAsync(db, ct)).Where(c => ids.Contains(c.Id)), ct);
 
         return questions
             .Where(q => q.LookBack && q.AmbitionKey is not null && byKey.ContainsKey(q.AmbitionKey))

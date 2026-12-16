@@ -9,7 +9,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// <see cref="QuestionsWaitingCheck"/> - the <c>questions-waiting</c> check,
 /// HA-2498's own <see cref="FindingCheck"/>. Pinned here: the bound on a
 /// question's age, that one row serves every question past it, that it reads
-/// <see cref="Questions.Waiting"/> and so never counts a question on a done
+/// <see cref="Questions.WaitingAsync"/> and so never counts a question on a done
 /// issue, that an issue filed from a finding is left out, the evidence and the
 /// sentence, and the three-way guard on its own setting. The reconciler itself
 /// is <c>GooseFindingsTests</c>'s. All of it runs on fake time.
