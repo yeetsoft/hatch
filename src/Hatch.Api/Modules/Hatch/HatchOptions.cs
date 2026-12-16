@@ -222,6 +222,23 @@ public class HatchOptions
     public int GooseNoRunnerMinutes { get; set; } = 15;
 
     /// <summary>
+    /// How many live runners must hold no claim, for <see cref="GooseWipIdleMinutes"/>,
+    /// while the WIP section folds ready work, before the <c>wip-holding</c>
+    /// check opens a finding - see <see cref="WipHoldingCheck"/>. Zero turns
+    /// the check off; a negative falls back to the default. The guard is
+    /// <see cref="GooseSettings.WipIdleRunners"/>.
+    /// </summary>
+    public int GooseWipIdleRunners { get; set; } = 3;
+
+    /// <summary>
+    /// How long that many live runners may hold no claim while the WIP section
+    /// folds ready work before the <c>wip-holding</c> check opens a finding -
+    /// see <see cref="WipHoldingCheck"/>. Zero turns the check off; a negative
+    /// falls back to the default. The guard is <see cref="GooseSettings.WipIdleBound"/>.
+    /// </summary>
+    public int GooseWipIdleMinutes { get; set; } = 15;
+
+    /// <summary>
     /// How many claims by one runner on one ticket, with nothing about the
     /// ticket moving between them, make the <c>claim-repeating</c> check open a
     /// finding - see <see cref="RepeatClaimsCheck"/>.
