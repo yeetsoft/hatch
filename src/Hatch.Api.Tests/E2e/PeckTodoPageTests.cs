@@ -234,7 +234,7 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             await harness.ClickAsync(deadline, ".peck-focus-button");
             await deadline.BoundAsync(
                 "waiting for Focus's address",
-                () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/todos/{richKey}"));
+                () => harness.Page!.WaitForURLAsync($"**/peck/lists/{ListKey}/focus"));
 
             // Fits at 390px, light and dark.
             var phone = harness.Page!.ViewportSize!;
@@ -246,6 +246,10 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
             output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, "peck-todo-light")}");
             await harness.SetViewportAsync(deadline, phone.Width, phone.Height);
+
+            // Focus is a screen of its own, with no trail or comment bar: the todo's page is where the comment goes.
+            await harness.GoToAsync(deadline, $"/peck/lists/{ListKey}/todos/{richKey}");
+            await harness.WaitForVisibleAsync(deadline, ".peck-todo-trail");
 
             // A comment made with no signal queues, shows at once, and reaches Hatch once signal returns.
             await deadline.BoundAsync("going offline", () => harness.Page!.Context.SetOfflineAsync(true));
@@ -780,11 +784,11 @@ public class PeckTodoPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".peck-todo-more");
             var page = harness.Page!;
 
-            // Split is in the menu, after Drop and before Copy link.
+            // Split is in the menu, after Drop, Hatch it and Wait on it, and before Copy link.
             await deadline.BoundAsync("opening the menu", () => page.Locator(".peck-todo-more").ClickAsync());
             await harness.WaitForVisibleAsync(deadline, "dialog.peck-sheet[open]");
             var choices = await deadline.BoundAsync("reading the menu", () => page.Locator("dialog.peck-sheet[open] button:not(.peck-sheet-close)").AllInnerTextsAsync());
-            Assert.Equal(new[] { "Drop", "Wait on it", "Split", "Copy link" }, choices.Take(4).ToArray());
+            Assert.Equal(new[] { "Drop", "Hatch it", "Wait on it", "Split" }, choices.Take(4).Select(c => c.Trim()).ToArray());
             await deadline.BoundAsync("choosing Split", () => page.Locator("dialog.peck-sheet[open]").GetByRole(AriaRole.Button, new() { Name = "Split", Exact = true }).ClickAsync());
 
             // The sheet holds the todo's title, and fits a phone.
