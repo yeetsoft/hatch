@@ -11586,6 +11586,20 @@ input.hatch-inline-title-input {
    rather than --warn: --warn is the open question's own, and a card that is
    both dangerous and owed an answer needs the two marks to read as different
    facts, not one tint twice. */
+.hatch-card-trunkfix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-pill);
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  line-height: 1.6;
+}
+
+.hatch-card-trunkfix svg {
+  display: block;
+}
+
 .hatch-card-dangerous {
   display: inline-flex;
   align-items: center;
