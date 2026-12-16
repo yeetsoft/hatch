@@ -731,7 +731,7 @@ public class WorkController(
             var bringCurrent = reviewHeld.Contains(i)
                 && ReviewWork.Judge(
                     i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
-                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, contributionPullRequests.GetValueOrDefault(i.Id)))
+                    mayBringCurrent: ReviewWork.MayWorkBranch(i.Project!.RunnersWorkContributions, RecordedBranches.OwnPullRequest(i.PullRequestUrl, contributionPullRequests.GetValueOrDefault(i.Id))))
                     is { BringCurrent: true };
             var mergeWork = merges is not null && i.StatusId == merges.Id
                 ? MergeWork.Judge(

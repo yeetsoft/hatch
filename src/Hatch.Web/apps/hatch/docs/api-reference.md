@@ -140,7 +140,7 @@ already holds writes nothing, the audit fields included. The no-code-closes PUT 
 `ProjectNoCodeClosesWriteRequest(NoCodeCloses)`, and resending the value a project
 already holds writes nothing, the audit fields included. The runners-work-contributions PUT body is
 `ProjectRunnersWorkContributionsWriteRequest(RunnersWorkContributions)`; off, the dispatcher holds a
-contribution's conflicted or failed-build branch for a person instead of handing it to a runner, and
+contribution's conflicted or failed-build branch for a person instead of handing it to a runner (while the ticket records the contribution's own pull request - a replacement is worked like any other), and
 resending the value a project already holds writes nothing, the audit fields included
 (`runnersWorkContributionsBy`, `runnersWorkContributionsAt` on the `ProjectDto`). The files-contributions PUT body is
 `ProjectFilesContributionsWriteRequest(FilesContributions)`; on, the project's elected driver files an open pull

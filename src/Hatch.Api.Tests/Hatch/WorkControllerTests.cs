@@ -14013,6 +14013,71 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task Trunk_AnEndedOutage_ForAReplacementPullRequest_IsMarked()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "a contribution, replaced", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/10");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/9", HeadBranch = "feature/thing",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(issue, MergeVerdicts.Clean, holdsTrunk: false);
+        await h.BuildAsync(issue, BuildVerdicts.Failed);
+        await EndedOutageAsync(h);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.NotEqual(ReviewWork.ContributionHeld, entry.Blocked);
+        Assert.StartsWith(BringCurrentSentence, entry.Blocked);
+        Assert.True(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
+    }
+
+    [Fact]
+    public async Task Review_AConflictedReplacementPullRequest_IsConflictWork_NotHeld()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "a contribution, replaced", h.Review);
+        await h.SetPullRequestAsync(issue, "https://example.com/o/r/pull/10");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/9", HeadBranch = "feature/thing",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(issue, MergeVerdicts.Conflicted, files: ["a.txt"]);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Null(entry.Blocked);
+        Assert.Equal(WorkKinds.Conflicts, entry.Kind);
+    }
+
+    [Fact]
+    public async Task Review_AConflictedContributionRecordedWithADifferentCaseAndSlash_IsStillHeld()
+    {
+        var h = await NewAsync();
+        await h.ConflictPlaybookAsync();
+        var issue = await h.FileAsync("story", "a contribution", h.Review);
+        await h.SetPullRequestAsync(issue, "HTTPS://EXAMPLE.COM/o/r/pull/9/");
+        h.Db.Contributions.Add(new EfHatchContribution
+        {
+            IssueId = issue.Id, PullRequestUrl = "https://example.com/o/r/pull/9", HeadBranch = "feature/thing",
+            AuthorLogin = "octocat", AuthorAssociation = "NONE", FiledAt = Now, FiledBy = "runner-1",
+        });
+        await h.Db.SaveChangesAsync();
+        await h.VerdictAsync(issue, MergeVerdicts.Conflicted, files: ["a.txt"]);
+
+        var entry = await EntryOfAsync(h, issue);
+
+        Assert.Equal(ReviewWork.ContributionHeld, entry.Blocked);
+    }
+
+    [Fact]
     public async Task Trunk_WithNoIssueNamed_TheBranchIsBuildWork()
     {
         var h = await NewAsync();

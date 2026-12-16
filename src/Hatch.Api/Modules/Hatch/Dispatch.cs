@@ -3553,6 +3553,7 @@ public sealed class Dispatch(
         // whether or not a session is spawned for it. The one exemption is a
         // review self-move the review judge already folds - nothing is handed
         // to any runner on that row, and its own sentence says why.
+        var ownContribution = RecordedBranches.OwnPullRequest(issue.PullRequestUrl, issue.Contribution?.PullRequestUrl);
         var judged = conflicts
             ? ReviewWork.Judge(
                 issue, verdicts, builds, issue.RecordedBranch, gate.EffectivePreApproval(issue.Id).Level,
@@ -3562,10 +3563,10 @@ public sealed class Dispatch(
                     family.Children(issue.Id).Count > 0,
                     Columns.Advance(statuses, from) is { MergesPullRequest: true }),
                 trunks,
-                mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project!.RunnersWorkContributions, issue.Contribution?.PullRequestUrl))
+                mayBringCurrent: ReviewWork.MayWorkBranch(issue.Project!.RunnersWorkContributions, ownContribution))
             : (ReviewWork.Judgement?)null;
         var contributionHeld = judged is { } reviewJudged
-            && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, issue.Contribution?.PullRequestUrl, reviewJudged);
+            && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, ownContribution, reviewJudged);
         var reviewIdle = judged is { Fold: not null } || contributionHeld;
         if (!reviewIdle && TagFold(issue, from, tags ?? TagDeclaration.Unjudged, gate) is { } tagBlock)
             return new Blocking(tagBlock, BlockedKinds.Other);
