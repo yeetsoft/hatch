@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { glyphState, levelAfterPress } from '../lib/projectLevel';
 import type { LevelGlyph } from '../lib/projectLevel';
+import { DeprioritizeGlyph } from './DeprioritizeGlyph';
 import { ExpediteGlyph } from './ExpediteGlyph';
 import { PauseGlyph } from './PauseGlyph';
 import type { ProjectPriority } from '../types';
 
-/** An expedite or pause button, for an owner alone - holds its own
+/** An expedite, deprioritize or pause button, for an owner alone - holds its own
     hover/focus state, since that is what half-fills the glyph before a
     level actually changes. `name` is the project's `KEY — Name` text. */
 export function LevelButton({
@@ -24,14 +25,12 @@ export function LevelButton({
   const [active, setActive] = useState(false);
   const state = glyphState(current, glyph, active);
   const next = levelAfterPress(current, glyph);
-  const label =
-    glyph === 'expedite'
-      ? next === 'expedited'
-        ? `Expedite ${name}`
-        : `Stop expediting ${name}`
-      : next === 'paused'
-        ? `Pause ${name}`
-        : `Resume ${name}`;
+  const label = {
+    expedite: next === 'expedited' ? `Expedite ${name}` : `Stop expediting ${name}`,
+    deprioritize: next === 'low' ? `Deprioritize ${name}` : `Stop deprioritizing ${name}`,
+    pause: next === 'paused' ? `Pause ${name}` : `Resume ${name}`,
+  }[glyph];
+  const Glyph = { expedite: ExpediteGlyph, deprioritize: DeprioritizeGlyph, pause: PauseGlyph }[glyph];
 
   return (
     <button
@@ -46,7 +45,7 @@ export function LevelButton({
       onBlur={() => setActive(false)}
       onClick={onPress}
     >
-      {glyph === 'expedite' ? <ExpediteGlyph state={state} /> : <PauseGlyph state={state} />}
+      <Glyph state={state} />
     </button>
   );
 }
