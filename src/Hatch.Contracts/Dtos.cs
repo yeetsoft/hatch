@@ -5302,7 +5302,7 @@ public static class StalledKinds
 /// <summary>Which of the seven kinds folded a row - see QueueEntryDto.BlockedKind.</summary>
 public static class BlockedKinds
 {
-    /// <summary>The issue's own live claim.</summary>
+    /// <summary>The issue's own live claim, or the head of a merge train that a live runner drives (the board reads it as Building).</summary>
     public const string Working = "working";
 
     /// <summary>A full WIP section, or an epic at its own limit.</summary>
@@ -5317,7 +5317,7 @@ public static class BlockedKinds
     /// <summary>Waiting on a parent, a child, a sibling in flight, or a relative's claim.</summary>
     public const string Family = "family";
 
-    /// <summary>An unanswered question, a person's assignment, a hold, a pause, or a next column only a person moves work into.</summary>
+    /// <summary>An unanswered question, a person's assignment, a hold, a pause, a next column only a person moves work into, a review that is finished with no code and waits for a person to close it, or a clean review that waits for an owner or approver to approve it.</summary>
     public const string Person = "person";
 
     /// <summary>Every other fold.</summary>

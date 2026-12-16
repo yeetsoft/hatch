@@ -80,7 +80,9 @@ export function flowBand(row: QueueEntry | undefined, card: IssueCard): { kind: 
   if (row.blocked === null) return { kind: 'clear', words: 'Clear' };
   switch (row.blockedKind) {
     case 'working':
-      return { kind: 'working', words: 'Working' };
+      // Only a row in the merge column carries `mergeWork`: there a live runner
+      // is driving the train's head, which reads Building.
+      return { kind: 'working', words: row.issue.mergeWork ? 'Building' : 'Working' };
     case 'wip':
       return { kind: 'wip', words: 'WIP full' };
     case 'dependency':

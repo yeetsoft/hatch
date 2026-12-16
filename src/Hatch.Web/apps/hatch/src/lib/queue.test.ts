@@ -697,6 +697,17 @@ describe('flowBand', () => {
     expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'working', words: 'Working' });
   });
 
+  it('says Building for a working block on a merge train row', () => {
+    const row = entry({
+      fromStatus: status({ id: 1 }),
+      issue: issue({ key: 'AER-1', mergeWork: { kind: 'merge', sentence: 'merging' } }),
+      blocked: 'a live runner drives this train',
+      blockedKind: 'working',
+    });
+
+    expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'working', words: 'Building' });
+  });
+
   it('says WIP full for a wip block', () => {
     const row = entry({ fromStatus: status({ id: 1 }), blocked: 'In Progress is full', blockedKind: 'wip' });
 
