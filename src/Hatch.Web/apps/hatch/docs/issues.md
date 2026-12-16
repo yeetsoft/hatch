@@ -673,6 +673,19 @@ with no second event.
 The ticket and its board card carry `design` and `designedAt`, and nothing else.
 There is no bulk edit for it.
 
+On the issue page the status bar has a **Design** pill, between Human work and
+Title level. It reads `Design` when the mark is on and `No design` when it is
+off. Pressing it opens a band with `No` and `Yes`, the current one marked and
+not pressable; pressing the other one changes the pill with no reload. A key
+holder sees the same words with no button, since the route is a person's.
+
+A marked card wears a small green pencil mark on the board, and no other card
+wears one. Hovering it reads the sentence for its state: while `designedAt` is
+empty, `Design - a design session runs before this is broken down, and asks
+before it chooses`; once it is set, `Designed` and how long ago. The peek of a
+marked card and the page's facts list carry the same sentence on a `Design`
+line.
+
 ## A pull request waiting to be opened
 
 Work can be written and pushed and still have no pull request, when the place
