@@ -232,6 +232,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -268,6 +269,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -289,6 +291,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -308,6 +311,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -330,6 +334,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -352,6 +357,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -371,6 +377,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -391,6 +398,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -402,12 +410,13 @@ describe('NewIssueDialog', () => {
     stubStorage();
 
     const html = renderToStaticMarkup(
-      dialog({ open: true, projects: [], candidates: [], statuses: STATUSES, defaultProjectKey: '', directory: null, onClose: noop, onCreated: noop }),
+      dialog({ open: true, projects: [], candidates: [], statuses: STATUSES, defaultProjectKey: '', directory: null, onClose: noop, onCreated: noop, scopeKeys: [] }),
     );
 
     expect(html).toContain('No projects yet. Make one on the Projects page first.');
     expect(html).not.toContain('File it');
     expect(html).not.toContain('File and open');
+    expect(html).not.toContain('File and open in new tab');
     expect(html).not.toContain('hatch-key-preview');
   });
 
@@ -424,6 +433,7 @@ describe('NewIssueDialog', () => {
         directory: directory(),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -446,6 +456,7 @@ describe('NewIssueDialog', () => {
         directory: directory(),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -467,6 +478,7 @@ describe('NewIssueDialog', () => {
         directory: directory('key'),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -489,6 +501,7 @@ describe('NewIssueDialog', () => {
         directory: directory(),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -511,6 +524,7 @@ describe('NewIssueDialog', () => {
         directory: directory('key'),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -531,6 +545,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -547,6 +562,7 @@ describe('NewIssueDialog', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
@@ -568,6 +584,7 @@ describe('NewIssueDialog field order', () => {
         directory: directory(),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
   }
@@ -641,6 +658,7 @@ describe('NewIssueDialog header band', () => {
         directory: directory(),
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
   };
@@ -687,6 +705,8 @@ describe('NewIssueDialog header band', () => {
     expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File it<\/button>/.test(footer)).toBe(true);
     expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File and open<\/button>/.test(footer)).toBe(true);
     expect(footer.indexOf('>File it<')).toBeLessThan(footer.indexOf('>File and open<'));
+    expect(/<button[^>]*hatch-newissue-file[^>]*--mark-color:#1f6feb[^>]*>File and open in new tab<\/button>/.test(footer)).toBe(true);
+    expect(footer.indexOf('>File and open<')).toBeLessThan(footer.indexOf('>File and open in new tab<'));
     // E2E selectors match has-text("File it"): the second press must not.
     expect('File and open'.includes('File it')).toBe(false);
   });
@@ -793,6 +813,7 @@ describe('NewIssueDialog: Starts in', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
   };
@@ -845,6 +866,7 @@ describe('NewIssueDialog: Starts in', () => {
         directory: null,
         onClose: noop,
         onCreated: noop,
+        scopeKeys: [],
       }),
     );
 
