@@ -5002,8 +5002,19 @@ public class EfHatchWipLimit
     [MaxLength(EfHatchPlaybook.MaxTypesLength)]
     public required string Types { get; set; }
 
-    /// <summary>How many issues of these types may sit across the WIP columns at once.</summary>
+    /// <summary>
+    /// How many issues of these types may sit across the WIP columns at once.
+    /// Where <see cref="PerRunner"/> is set this holds that multiple too, so
+    /// nothing that ignores <see cref="PerRunner"/> reads a zero.
+    /// </summary>
     public required int Limit { get; set; }
+
+    /// <summary>
+    /// Set where the limit is a whole multiple of the live runners - the
+    /// multiple, one or more - and resolved by <see cref="Wip"/> each time it
+    /// is read. Null for a fixed number.
+    /// </summary>
+    public int? PerRunner { get; set; }
 }
 
 /// <summary>

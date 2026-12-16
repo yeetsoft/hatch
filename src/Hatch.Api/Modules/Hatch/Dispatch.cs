@@ -2800,7 +2800,7 @@ public sealed class Dispatch(
             var room = slice.Load - (slice.Counted(issue) ? 1 : 0);
             if (room >= limit)
             {
-                sentence = $"{Wip.Sentence(room, limit, slice.Types)} - nothing more is pulled in until something leaves";
+                sentence = $"{Wip.Sentence(room, limit, slice.Types, slice.PerRunner, slice.Runners)} - nothing more is pulled in until something leaves";
                 sliceHolders = slice.Holders(issue);
                 holders.UnionWith(sliceHolders);
                 overSlice = slice;

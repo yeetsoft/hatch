@@ -1,4 +1,3 @@
-using System.Globalization;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -28,11 +27,13 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 [ApiController]
 [Route("api/wip")]
-public class WipController(HatchContext db, ICallerIdentity caller) : ControllerBase
+public class WipController(
+    HatchContext db, ICallerIdentity caller,
+    IActorDirectory? actors = null, IssueClaims? claims = null, Dispatch? dispatch = null, TimeProvider? time = null) : ControllerBase
 {
     [HttpGet]
     [RequireRole(PersonRole.User, AcceptKey = true)]
-    public async Task<ActionResult<WipSectionDto>> GetWip(CancellationToken ct) => await Wip.SectionAsync(db, ct);
+    public async Task<ActionResult<WipSectionDto>> GetWip(CancellationToken ct) => await SectionAsync(ct);
 
     /// <summary>
     /// Set the limit, the section, or both - under the bulk rule every other
@@ -53,10 +54,10 @@ public class WipController(HatchContext db, ICallerIdentity caller) : Controller
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
 
-        var (clearingLimit, limit, limitError) = ParseLimit(request.Limit, "a WIP limit");
-        if (limitError is not null) return BadRequest(limitError);
-        var (clearingEpicLimit, epicLimit, epicLimitError) = ParseLimit(request.EpicLimit, "an epic limit");
-        if (epicLimitError is not null) return BadRequest(epicLimitError);
+        var limit = WipLimitSpec.Parse(request.Limit, "a WIP limit");
+        if (limit.Error is not null) return BadRequest(limit.Error);
+        var epicLimit = WipLimitSpec.Parse(request.EpicLimit, "an epic limit");
+        if (epicLimit.Error is not null) return BadRequest(epicLimit.Error);
 
         var ids = request.StatusIds?.Distinct().ToList();
         if (ids is not null)
@@ -72,8 +73,8 @@ public class WipController(HatchContext db, ICallerIdentity caller) : Controller
 
         var changed = false;
 
-        if (await ApplyLimitAsync(EfHatchWipLimit.StoriesAndBugs, clearingLimit, limit, ct)) changed = true;
-        if (await ApplyLimitAsync(EfHatchWipLimit.Epics, clearingEpicLimit, epicLimit, ct)) changed = true;
+        if (await ApplyLimitAsync(EfHatchWipLimit.StoriesAndBugs, limit, ct)) changed = true;
+        if (await ApplyLimitAsync(EfHatchWipLimit.Epics, epicLimit, ct)) changed = true;
 
         if (ids is not null)
         {
@@ -91,34 +92,29 @@ public class WipController(HatchContext db, ICallerIdentity caller) : Controller
 
         if (changed) await db.SaveChangesAsync(ct);
 
-        return await Wip.SectionAsync(db, ct);
+        return await SectionAsync(ct);
     }
 
     /// <summary>
-    /// The string rule every clearable WIP limit follows: absent leaves it
-    /// alone, blank clears it, a whole number of one or more sets it, anything
-    /// else is refused with <paramref name="noun"/> naming which limit. Parsed
-    /// before anything is touched, so a good field beside a bad one changes
-    /// neither.
+    /// The section as the read says it. Where a slice holds a multiple of
+    /// runners, it is resolved against the live fleet, so the number read is the
+    /// number the gate holds the slice to.
     /// </summary>
-    private static (bool Clearing, int? Limit, string? Error) ParseLimit(string? field, string noun)
+    private async Task<WipSectionDto> SectionAsync(CancellationToken ct) =>
+        await Wip.SectionAsync(db, ct, actors, claims, dispatch, time?.GetUtcNow());
+
+    /// <summary>
+    /// Writes one slice's limit as <see cref="WipLimitSpec.Parse"/> read it. A
+    /// multiple of runners stores the multiple in both <c>Limit</c> and
+    /// <c>PerRunner</c>, so a reader that ignores <c>PerRunner</c> reads a real
+    /// number. True where anything changed.
+    /// </summary>
+    private async Task<bool> ApplyLimitAsync(string types, WipLimitSpec.Parsed spec, CancellationToken ct)
     {
-        if (field is null) return (false, null, null);
-
-        var trimmed = field.Trim();
-        if (trimmed.Length == 0) return (true, null, null);
-
-        return int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed >= 1
-            ? (false, parsed, null)
-            : (false, null, $"{noun} is a whole number of one or more - not \"{trimmed}\"");
-    }
-
-    private async Task<bool> ApplyLimitAsync(string types, bool clearing, int? limit, CancellationToken ct)
-    {
-        if (!clearing && limit is null) return false;
+        if (!spec.Clearing && !spec.Sets) return false;
 
         var row = await db.WipLimits.FirstOrDefaultAsync(w => w.Types == types, ct);
-        if (clearing)
+        if (spec.Clearing)
         {
             if (row is null) return false;
             db.WipLimits.Remove(row);
@@ -127,12 +123,13 @@ public class WipController(HatchContext db, ICallerIdentity caller) : Controller
 
         if (row is null)
         {
-            db.WipLimits.Add(new EfHatchWipLimit { Types = types, Limit = limit!.Value });
+            db.WipLimits.Add(new EfHatchWipLimit { Types = types, Limit = spec.Number, PerRunner = spec.PerRunner });
             return true;
         }
 
-        if (row.Limit == limit!.Value) return false;
-        row.Limit = limit.Value;
+        if (row.Limit == spec.Number && row.PerRunner == spec.PerRunner) return false;
+        row.Limit = spec.Number;
+        row.PerRunner = spec.PerRunner;
         return true;
     }
 
