@@ -657,7 +657,15 @@ A mark a person puts on a ticket to say: this idea wants designing before it is
 broken down. It is a plain on-or-off toggle, off by default. It does not
 inherit: a story under a designed epic is not designed, and there is no live
 value to read up a tree. It sits beside Local model and Human work in what a
-person decides about a ticket, and nothing in dispatch reads it yet.
+person decides about a ticket.
+
+A marked ticket is **designed** once somebody says the design is done. Until
+then, in the column where the row that designs stands (Breakdown, on the stock
+board), the board sends the row that designs and not the ordinary breakdown, and
+carries the ticket by no hop. Once it is designed, the ordinary breakdown runs.
+Where no row on the board designs, a marked ticket left of the column where code
+gets written is held, and says so. A ticket in any other column to the left is
+untouched until it reaches the design column.
 
 Set with `PUT /issues/{key}/design`, `{ "on": true|false }` - a person's call,
 never a key's. Turning it on records when (`designedAt`); turning it off clears
@@ -670,8 +678,15 @@ is the one flag with a trail at birth: the same save writes `design_changed`
 beside `created`, where a local-model or title level named at filing is born
 with no second event.
 
-The ticket and its board card carry `design` and `designedAt`, and nothing else.
-There is no bulk edit for it.
+Saying the design is done is `POST /issues/{key}/designed`, which a key or a
+person may call. It records when (`designDoneAt`) and writes one `designed` event;
+on a ticket that is not marked it is refused, and on one already designed it
+changes nothing. The design is done again from scratch when the mark is turned
+off and on, and when a person changes the description, since the design answered
+the old one. A session's write to the Specification leaves it alone.
+
+The ticket and its board card carry `design`, `designedAt` and `designDoneAt`,
+and nothing else. There is no bulk edit for it.
 
 ## A pull request waiting to be opened
 

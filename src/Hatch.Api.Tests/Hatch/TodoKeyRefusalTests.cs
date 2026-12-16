@@ -76,6 +76,7 @@ public class TodoKeyRefusalTests
         "IssueDangerousController.PutIssueDangerous",
         "IssueDependenciesController.AddDependency",
         "IssueDependenciesController.RemoveDependency",
+        "IssueDesignController.PostIssueDesigned",
         "IssueDreamsController.PutIssueDreams",
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",

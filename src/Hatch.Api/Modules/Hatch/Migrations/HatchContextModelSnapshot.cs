@@ -1478,6 +1478,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool>("Design")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("DesignDoneAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("DesignedAt")
                         .HasColumnType("timestamp with time zone");
 

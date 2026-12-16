@@ -66,6 +66,12 @@ There are three answers to who moves a ticket out of a column:
 - **The board, with no session.** This is a hop: the board carries the ticket
   one step on by itself.
 
+A ticket a person has marked for **Design** gets one more session first, in the
+column the row marked *designs* stands in (Breakdown, on the stock board). While
+it is marked and not yet designed, that row runs and no hop carries the ticket;
+once somebody says the design is done, the ordinary breakdown runs. A board with
+no row that designs holds a marked ticket instead, and says so.
+
 Which of these a column is comes from the playbook matrix, never from the
 column's name. A column no playbook names as its `from` is a person's. One
 column can be a session's for a story and a person's for an epic, because a
