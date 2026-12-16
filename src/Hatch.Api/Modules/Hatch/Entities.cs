@@ -175,9 +175,9 @@ public class EfHatchProject
     public DateTimeOffset? OnePullRequestPolicyAt { get; set; }
 
     /// <summary>
-    /// How much the project matters to the loop: paused, normal or
-    /// expedited. Normal for a project nobody has set it on. Nothing reads it
-    /// yet; later work does. Written only by <see cref="ProjectsController.PutPriority"/>.
+    /// How much the project matters to the loop: paused, low, normal or
+    /// expedited. Normal for a project nobody has set it on. The dispatcher and
+    /// the board's order read it. Written only by <see cref="ProjectsController.PutPriority"/>.
     /// </summary>
     public string Priority { get; set; } = ProjectPriorities.Normal;
 

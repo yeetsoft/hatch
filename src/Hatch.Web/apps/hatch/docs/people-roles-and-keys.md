@@ -117,7 +117,7 @@ project rather than globally.
   approver test, but only where that column is itself Protected.
 - **Owner alone.** A project's landing and auto-heal settings, whether its
   playbooks come from its repository or the board, and its one-pull-request
-  policy, and its level (paused, normal or expedited), are an owner's call; an
+  policy, and its level (paused, low, normal or expedited), are an owner's call; an
   approver has no say in either.
 - **Keys never count.** A program — an API key — is refused a Protected move
   regardless of membership. With the wall off, the one local person is a real

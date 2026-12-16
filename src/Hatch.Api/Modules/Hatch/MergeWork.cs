@@ -11,6 +11,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// own, named by this sentence. A project that turns
 /// <see cref="EfHatchProject.UpdateBeforeMerge"/> off skips the update: a
 /// branch that merges cleanly and whose build passes is merged as it stands.
+/// While a trunk is failing and an issue is named as its fix (HA-3293), a row
+/// that would be brought current from it, or whose build fails only checks the
+/// trunk has failed, is held rather than pushed or sent back: the fault is the
+/// trunk's, not the branch's. The fix issue itself is judged as it always was.
 /// </summary>
 public static class MergeWork
 {
@@ -23,6 +27,13 @@ public static class MergeWork
     /// <summary>How long the forge's pull request state may lag behind the branch it is about before the wait for it to catch up reads as stuck rather than settling.</summary>
     public static readonly TimeSpan ForgeCatchUpWindow = TimeSpan.FromMinutes(15);
 
+    /// <remarks>
+    /// <paramref name="outages"/> and <paramref name="issueKey"/> are the trunk
+    /// outage rule's inputs. Both are no-ops when <paramref name="outages"/> is
+    /// null, and for the row whose own key is the outage's fix issue, which is
+    /// judged as if the trunk were passing. A conflicted branch is pushed back
+    /// whatever the trunk is doing.
+    /// </remarks>
     public static Judgement Judge(
         IReadOnlyList<EfHatchProjectRepository> bound,
         IReadOnlyList<EfHatchMergeCheck> merges,
@@ -36,7 +47,9 @@ public static class MergeWork
         DateTimeOffset? pullRequestHeadSince = null,
         string? recordedBranch = null,
         string? fleetLacks = null,
-        bool updateBeforeMerge = true)
+        bool updateBeforeMerge = true,
+        TrunkOutageMap? outages = null,
+        string? issueKey = null)
     {
         if (pullRequestClosedAt is not null)
             return Hold("its pull request was closed without merging");
@@ -81,8 +94,33 @@ public static class MergeWork
         var builtAt = builds.Where(b => clean.Any(m => m.Canonical == b.Canonical)).ToList();
         var about = ReviewWork.AboutTheBranch(clean, builtAt);
 
-        if (about.FirstOrDefault(b => b.Verdict == BuildVerdicts.Failed) is { } failed)
-            return new Judgement(WorkKinds.Pushback, $"its build on {Short(failed.Sha)} failed - back to {reviewColumn ?? "review"} to fix it");
+        // A trunk's outage, where one names an issue other than this row's own as its fix.
+        TrunkOutage? OutageOn(string canonical, string trunkBranch) =>
+            outages?.For(canonical, trunkBranch) is { } outage
+            && !string.Equals(outage.FixIssueKey, issueKey, StringComparison.Ordinal)
+                ? outage
+                : null;
+
+        var failedBuilds = about.Where(b => b.Verdict == BuildVerdicts.Failed).ToList();
+        if (failedBuilds.Count > 0)
+        {
+            // Covered: every check it fails is one the trunk has failed, so the trunk is why.
+            var uncovered = failedBuilds.FirstOrDefault(b =>
+            {
+                var names = EfHatchBuildCheck.ReadFailing(b.Failing).Select(f => f.Name).ToList();
+                var outage = OutageOn(b.Canonical, clean.First(m => m.Canonical == b.Canonical).Trunk);
+                return names.Count == 0 || outage is null || !names.All(n => outage.Checks.Contains(n));
+            });
+
+            if (uncovered is not null)
+                return new Judgement(WorkKinds.Pushback, $"its build on {Short(uncovered.Sha)} failed - back to {reviewColumn ?? "review"} to fix it");
+
+            var first = failedBuilds[0];
+            var firstTrunk = clean.First(m => m.Canonical == first.Canonical).Trunk;
+            var heldBy = OutageOn(first.Canonical, firstTrunk)!;
+            var checks = string.Join(", ", EfHatchBuildCheck.ReadFailing(first.Failing).Select(f => f.Name).OrderBy(n => n, StringComparer.Ordinal));
+            return Hold($"its build on {Short(first.Sha)} fails as {firstTrunk} does ({checks}) - waiting for {heldBy.FixIssueKey} to fix the trunk");
+        }
 
         var tip = clean[0];
 
@@ -100,7 +138,13 @@ public static class MergeWork
         // that counts. The trunk's build after the merge catches what that misses.
         var holds = clean.All(m => m.HoldsTrunk == true);
         if (!holds && updateBeforeMerge)
+        {
+            var behind = clean.First(m => m.HoldsTrunk != true);
+            if (OutageOn(behind.Canonical, behind.Trunk) is { } outage)
+                return Hold($"{behind.Trunk} is failing and {outage.FixIssueKey} is fixing it - its branch is brought current once {behind.Trunk} passes");
+
             return new Judgement(WorkKinds.Update, $"bringing its branch current from {trunk}");
+        }
 
         var stands = holds ? $"its branch holds {trunk}" : $"its branch merges cleanly with {trunk}";
 
