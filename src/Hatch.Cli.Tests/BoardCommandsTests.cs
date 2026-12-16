@@ -120,6 +120,74 @@ public sealed class BoardCommandsTests
         Assert.DoesNotContain("WIP", h.Said);
     }
 
+    private static WipDto WithDecisions(params WipProjectDto[] projects) =>
+        new([], [new WipSliceLoadDto(["story", "bug"], null, 0, 0), new WipSliceLoadDto(["epic"], null, 0, 0)], projects);
+
+    /// <summary>A project at its limit says what it owes and what answers it; a repeated issue is named once.</summary>
+    [Fact]
+    public async Task AProjectAtItsDecisionsLimit_PrintsWhatItOwes()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WithDecisions(
+            new WipProjectDto("HA", 6, 6, ["HA-12", "HA-12", "HA-30", "HA-31", "HA-32"], ["HA-40"]))));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal("DECISIONS: HA owes 6 of 6 - answer HA-12, HA-30, HA-31, HA-32; approve HA-40", h.Said.Split('\n').Last());
+    }
+
+    /// <summary>Over the limit prints the same line, with the real count.</summary>
+    [Fact]
+    public async Task AProjectOverItsDecisionsLimit_PrintsTheLine()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WithDecisions(new WipProjectDto("HA", 3, 2, ["HA-1", "HA-2", "HA-3"], []))));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal("DECISIONS: HA owes 3 of 2 - answer HA-1, HA-2, HA-3", h.Said.Split('\n').Last());
+    }
+
+    /// <summary>A project under its limit prints nothing, and no slice limit means no WIP line either.</summary>
+    [Fact]
+    public async Task AProjectUnderItsDecisionsLimit_PrintsNothing()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WithDecisions(new WipProjectDto("HA", 1, 2, ["HA-1"], []))));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.DoesNotContain("DECISIONS", h.Said);
+        Assert.DoesNotContain("WIP", h.Said);
+    }
+
+    /// <summary>The slice lines come first, then one decisions line for each project at its limit, in the order served.</summary>
+    [Fact]
+    public async Task DecisionsLines_FollowTheSliceLines()
+    {
+        using var h = new CliHarness();
+        var wip = WipBoard(5, 3, 0) with
+        {
+            Projects =
+            [
+                new WipProjectDto("AA", 1, 1, [], ["AA-2"]),
+                new WipProjectDto("BB", 0, 4, [], []),
+                new WipProjectDto("CC", 2, 2, ["CC-1", "CC-5"], []),
+            ],
+        };
+        h.Wire.Json("GET", "/api/board", WithWip(wip));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(
+            [
+                "WIP: 3 of 5 stories and bugs across In Progress, In Review",
+                "DECISIONS: AA owes 1 of 1 - approve AA-2",
+                "DECISIONS: CC owes 2 of 2 - answer CC-1, CC-5",
+            ],
+            h.Said.Split('\n').TakeLast(3));
+    }
+
     /// <summary>
     /// The whole point of matching on letters and digits: statuses are rows and
     /// the operator renames them, so "todo" has to reach a column called

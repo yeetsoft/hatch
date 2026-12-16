@@ -94,6 +94,18 @@ public sealed class ChatLinkRoster(
     }
 
     /// <summary>
+    /// Whether the person may set an issue's human work: a person of role <see cref="PersonRole.User"/> or above, or the local
+    /// person where nobody else could sign in. The role the route's gate asks of a request, asked here of a press, which has none.
+    /// </summary>
+    public async Task<bool> MaySetHumanWorkAsync(Guid personId, CancellationToken ct)
+    {
+        var role = await appDb.People.AsNoTracking().Where(p => p.Id == personId).Select(p => (PersonRole?)p.Role).FirstOrDefaultAsync(ct);
+        if (role is { } found) return found >= PersonRole.User;
+
+        return personId == LocalCaller.PersonId && await LocalSpeaksAsync(ct);
+    }
+
+    /// <summary>
     /// The names of the live people among <paramref name="personIds"/>. The
     /// local person is named as the rest of the app names them.
     /// </summary>

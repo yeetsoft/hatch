@@ -72,6 +72,110 @@ public class BoardControllerTests
         Assert.Contains(board.Issues, i => i.Key == key);
     }
 
+    // ---- Decisions owed ----
+
+    private static async Task AskAsync(Harness h, EfHatchIssue issue)
+    {
+        h.Db.Comments.Add(new EfHatchComment
+        {
+            IssueId = issue.Id, Author = "hatch", AuthorKind = ActorKind.Key, Body = "which way?",
+            Kind = EfHatchComment.Question, CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+    }
+
+    private static async Task SetLimitAsync(Harness h, int limit, int? projectId = null)
+    {
+        (await h.Db.Projects.SingleAsync(p => p.Id == (projectId ?? h.ProjectId))).DecisionsLimit = limit;
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task WipProjects_IsAbsent_WhereNoProjectHasALimit()
+    {
+        var h = await NewAsync();
+        await AskAsync(h, await h.IssueAsync("story", h.InProgress, null));
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        Assert.Null(board.Wip);
+    }
+
+    [Fact]
+    public async Task WipProjects_HasARowPerLimitedProject_OwingNothingIncluded()
+    {
+        var h = await NewAsync();
+        var quiet = await h.AddProjectAsync("QTE");
+        await SetLimitAsync(h, 2);
+        await SetLimitAsync(h, 4, quiet);
+        var first = await h.IssueAsync("story", h.InProgress, null);
+        await AskAsync(h, first);
+        await AskAsync(h, first);
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        var projects = Assert.IsAssignableFrom<IReadOnlyList<WipProjectDto>>(board.Wip!.Projects);
+        Assert.Equal(["AER", "QTE"], projects.Select(p => p.ProjectKey));
+        var owing = projects[0];
+        Assert.Equal(2, owing.Owed);
+        Assert.Equal(2, owing.Limit);
+        Assert.Equal(["AER-1", "AER-1"], owing.Questions);
+        Assert.Empty(owing.PullRequests);
+        Assert.Equal(0, projects[1].Owed);
+        Assert.Equal(4, projects[1].Limit);
+    }
+
+    [Fact]
+    public async Task WipProjects_WithNoWipColumn_StillCarriesTheProjects_AndNoLimitOnEitherSlice()
+    {
+        // The harness flags no column WIP, so there is no section to load.
+        var h = await NewAsync();
+        await SetLimitAsync(h, 1);
+        await AskAsync(h, await h.IssueAsync("story", h.InProgress, null));
+
+        var wip = Value(await h.Board.GetBoard(default)).Wip!;
+
+        Assert.Empty(wip.StatusIds);
+        Assert.Equal([EfHatchWipLimit.StoriesAndBugs, EfHatchWipLimit.Epics], wip.Slices.Select(s => string.Join(",", s.Types)));
+        Assert.All(wip.Slices, s =>
+        {
+            Assert.Null(s.Limit);
+            Assert.Equal(0, s.Load);
+            Assert.Equal(0, s.ClaimedInbound);
+        });
+        Assert.Equal(1, Assert.Single(wip.Projects!).Owed);
+    }
+
+    [Fact]
+    public async Task WipProjects_LeavesOutAProjectTheReaderCannotSee()
+    {
+        var h = await NewAsync();
+        var hidden = await h.AddProjectAsync("HID");
+        await SetLimitAsync(h, 2);
+        await SetLimitAsync(h, 2, hidden);
+        await AskAsync(h, await h.IssueAsync("story", h.InProgress, null));
+        await AskAsync(h, await h.IssueAsync("story", h.InProgress, null, projectId: hidden));
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var board = new BoardController(scoped, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48));
+        var wip = Value(await board.GetBoard(default)).Wip!;
+
+        Assert.Equal("AER", Assert.Single(wip.Projects!).ProjectKey);
+    }
+
+    [Fact]
+    public async Task WipProjects_IsAbsent_WhenTheOnlyLimitedProjectIsHiddenAndNoColumnIsWip()
+    {
+        var h = await NewAsync();
+        var hidden = await h.AddProjectAsync("HID");
+        await SetLimitAsync(h, 2, hidden);
+
+        await using var scoped = ScopeSeed.Request(h.Options, ScopeSeed.Only(h.ProjectId));
+        var board = new BoardController(scoped, new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now), TestClaims.DoneHorizon(48));
+
+        Assert.Null(Value(await board.GetBoard(default)).Wip);
+    }
+
     [Fact]
     public async Task DoneHorizonHours_ReadsTheConfiguredValue_AndNullWhenOff()
     {
@@ -503,6 +607,7 @@ public class BoardControllerTests
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
+        public required DbContextOptions<HatchContext> Options { get; init; }
         public required BoardController Board { get; init; }
         public required int ProjectId { get; init; }
         public required string ProjectKey { get; init; }
@@ -557,8 +662,8 @@ public class BoardControllerTests
 
     private static async Task<Harness> NewAsync(int horizonHours = 48)
     {
-        var db = new HatchContext(
-            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
 
         var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
         var inProgress = new EfHatchStatus { Name = "in progress", SortOrder = 10 };
@@ -573,6 +678,7 @@ public class BoardControllerTests
         return new Harness
         {
             Db = db,
+            Options = options,
             Board = new BoardController(db, actors, TestClaims.With(), time, TestClaims.DoneHorizon(horizonHours)),
             ProjectId = project.Id,
             ProjectKey = project.Key,

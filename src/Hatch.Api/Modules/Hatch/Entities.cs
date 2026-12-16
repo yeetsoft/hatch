@@ -320,6 +320,16 @@ public class EfHatchProject
     public DateTimeOffset? TrainWatchedSince { get; set; }
 
     /// <summary>
+    /// When <see cref="TrainWatchedIssueId"/> was first seen acting, and never
+    /// given a fresh window: <see cref="TrainWatchedSince"/> is reset to the
+    /// moment of every pass-over, so it cannot say how long the head has been
+    /// ready. Set with a new head, left alone while no runner can drive it,
+    /// null exactly when <see cref="TrainWatchedIssueId"/> is. Written only by
+    /// <see cref="TrainWatch"/>.
+    /// </summary>
+    public DateTimeOffset? TrainReadySince { get; set; }
+
+    /// <summary>
     /// Whether a passing check on this project's pull request counts as the
     /// approval that lets it merge. Off by default. The close arm of
     /// <see cref="Dispatch.HopKind"/> reads it.
@@ -432,6 +442,29 @@ public class EfHatchProject
     /// first change. Written only by <see cref="ProjectsController.PutAllowsUnsignedCommits"/>.
     /// </summary>
     public DateTimeOffset? AllowsUnsignedCommitsAt { get; set; }
+
+    /// <summary>
+    /// How many decisions this project may owe a person at once, or null for no
+    /// limit. A decision is a question waiting on an answer, or a pull request
+    /// waiting on an approver. The board reads how many a limited project owes
+    /// (<c>DecisionsOwed</c>); nothing is held by it yet.
+    /// Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
+    /// </summary>
+    public int? DecisionsLimit { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="DecisionsLimit"/>, a clear included, as a name
+    /// rather than a foreign key - the same shape as <see cref="RepoSourcedBy"/>.
+    /// Null until the first change. Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? DecisionsLimitBy { get; set; }
+
+    /// <summary>
+    /// When <see cref="DecisionsLimit"/> was last changed. Null until the first
+    /// change. Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
+    /// </summary>
+    public DateTimeOffset? DecisionsLimitAt { get; set; }
 
     /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
@@ -2716,6 +2749,24 @@ public class EfHatchComment
     /// to disagree with the first.
     /// </remarks>
     public string? Options { get; set; }
+
+    /// <summary>The <see cref="OnAnswer"/> that sets the issue's own human work.</summary>
+    public const string OnAnswerHumanWork = "human-work";
+
+    public const int MaxOnAnswerLength = 16;
+
+    /// <summary>
+    /// What answering this question does besides saying so: <see cref="OnAnswerHumanWork"/>, or null. Written only by the board when it
+    /// asks - nothing in a request sets it - and read by <see cref="QuestionAnswers"/>.
+    /// </summary>
+    [MaxLength(MaxOnAnswerLength)]
+    public string? OnAnswer { get; set; }
+
+    /// <summary>
+    /// Which of <see cref="Options"/>, by place, is the answer that does <see cref="OnAnswer"/>. Stored rather than read from the
+    /// option's words, so rewording an option cannot make another answer act. Null where <see cref="OnAnswer"/> is.
+    /// </summary>
+    public int? OnAnswerOption { get; set; }
 
     public const int MaxLevelLength = 16;
 

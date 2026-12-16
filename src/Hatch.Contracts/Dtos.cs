@@ -60,6 +60,10 @@ namespace Hatch.Contracts;
 /// <param name="TrainDriver">This project's merge train's own last driver act, or null where nobody has acted - see <see cref="ProjectTrainActDto"/>.</param>
 /// <param name="Kind">What the project is - see <see cref="ProjectKinds"/> and <see cref="EfHatchProject.Kind"/>. A board by default.</param>
 /// <param name="UpdateBeforeMerge">Whether the merge train brings a branch current with the trunk before merging it - see <see cref="EfHatchProject.UpdateBeforeMerge"/>. On by default.</param>
+/// <param name="DecisionsLimit">How many decisions the project may owe a person at once, or null for no limit - see <see cref="EfHatchProject.DecisionsLimit"/>.</param>
+/// <param name="DecisionsLimitBy">Who last changed <paramref name="DecisionsLimit"/>, a clear included, or null until the first change - see <see cref="EfHatchProject.DecisionsLimitBy"/>.</param>
+/// <param name="DecisionsLimitAt">When <paramref name="DecisionsLimit"/> was last changed, or null until the first change - see <see cref="EfHatchProject.DecisionsLimitAt"/>.</param>
+/// <param name="DecisionsOwed">How many decisions the project owes right now: a waiting question counts one, and so does a pull request waiting on an approver. Null unless the project has a limit, and filled only by <c>GET /api/projects</c>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -83,7 +87,9 @@ public record ProjectDto(
     int LastIssueNumber = 0,
     ProjectTrainActDto? TrainDriver = null,
     string Kind = ProjectKinds.Board,
-    bool UpdateBeforeMerge = true)
+    bool UpdateBeforeMerge = true,
+    int? DecisionsLimit = null, string? DecisionsLimitBy = null, DateTimeOffset? DecisionsLimitAt = null,
+    int? DecisionsOwed = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -399,6 +405,9 @@ public record ProjectFilesContributionsWriteRequest(bool FilesContributions);
 
 /// <summary>A write to whether a project allows unsigned commits - see <see cref="EfHatchProject.AllowsUnsignedCommits"/>.</summary>
 public record ProjectAllowsUnsignedCommitsWriteRequest(bool AllowsUnsignedCommits);
+
+/// <summary>A write to a project's decisions limit, or null to clear it - see <see cref="EfHatchProject.DecisionsLimit"/>.</summary>
+public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
 
 /// <summary>A write to whether a project's one-PR default binds its stories - see <see cref="EfHatchProject.OnePullRequestPolicy"/>.</summary>
 public record ProjectOnePrPolicyWriteRequest(string Policy);
@@ -3573,7 +3582,16 @@ public record ColumnNormalDto(int StatusId, long? Seconds);
 /// </summary>
 /// <param name="StatusIds">The counted columns, in board order. Never includes a deferred or terminal column, whatever it is flagged.</param>
 /// <param name="Slices">Always two entries, <c>story,bug</c> then <c>epic</c>.</param>
-public record WipDto(IReadOnlyList<int> StatusIds, IReadOnlyList<WipSliceLoadDto> Slices);
+/// <param name="Projects">One row per project with a decisions limit that the reader may see, owing nothing included. Null where no project has a limit. Present even on a board with no WIP-flagged column, where <paramref name="StatusIds"/> is empty and both slices have no limit.</param>
+public record WipDto(IReadOnlyList<int> StatusIds, IReadOnlyList<WipSliceLoadDto> Slices, IReadOnlyList<WipProjectDto>? Projects = null);
+
+/// <summary>What one project with a decisions limit owes a person, against that limit.</summary>
+/// <param name="ProjectKey">The project's key.</param>
+/// <param name="Owed">How many decisions the project owes: <paramref name="Questions"/> plus <paramref name="PullRequests"/>.</param>
+/// <param name="Limit">The project's decisions limit.</param>
+/// <param name="Questions">The issue key of each waiting question, one entry per question, so a key may repeat.</param>
+/// <param name="PullRequests">The issue key of each pull request waiting on an approver.</param>
+public record WipProjectDto(string ProjectKey, int Owed, int Limit, IReadOnlyList<string> Questions, IReadOnlyList<string> PullRequests);
 
 /// <summary>One slice's load against its limit, or against no limit at all.</summary>
 /// <param name="Types">The issue types this slice counts.</param>
@@ -6997,7 +7015,13 @@ public record ProjectTrainActDto(
 /// </summary>
 /// <param name="Trains">One for each project the caller's scope shows: standing, then waiting, then moving, then empty, and by project key inside each.</param>
 /// <param name="Bounds">What the board used, so a client assumes none.</param>
-public record TrainsDto(IReadOnlyList<TrainDto> Trains, TrainBoundsDto Bounds);
+/// <param name="Tests">The tests a runner is asked to drive a train, in the order each runner's <c>Checks</c> answers them.</param>
+public record TrainsDto(IReadOnlyList<TrainDto> Trains, TrainBoundsDto Bounds, IReadOnlyList<TrainTestDto> Tests);
+
+/// <summary>One test a runner must pass to drive a merge train.</summary>
+/// <param name="Id">The test's id, stable across releases.</param>
+/// <param name="Name">What to call it.</param>
+public record TrainTestDto(string Id, string Name);
 
 /// <summary>The three lengths of time the answer was built with.</summary>
 /// <param name="RunnerGoneSeconds">How long a runner may go unheard from before it is not a driver.</param>
@@ -7017,10 +7041,11 @@ public record TrainBoundsDto(int RunnerGoneSeconds, int WatchSeconds, int ShareS
 /// <param name="Review">Every ticket in review the caller may see, blocked or not: by priority, then the ticket that fixes a failing trunk, then column order.</param>
 /// <param name="ReviewCount">How many tickets are in <paramref name="Review"/>.</param>
 /// <param name="Boards">How a ticket boards here: any of <see cref="TrainBoardings"/>. Empty for a project that lands on its trunk, which has no train to board.</param>
+/// <param name="Election">Every runner the caller may see, how long the board has watched the head, and whether the caller may change who drives.</param>
 public record TrainDto(
     string Project, string Lamp, string Next, bool LandsOnTrunk, int ApprovedCount,
     IReadOnlyList<TrainTrunkDto> Trunks, TrainDriverDto Driver, IReadOnlyList<TrainRowDto> Approved,
-    IReadOnlyList<TrainRowDto> Review, int ReviewCount, IReadOnlyList<string> Boards);
+    IReadOnlyList<TrainRowDto> Review, int ReviewCount, IReadOnlyList<string> Boards, TrainElectionDto Election);
 
 /// <summary>One repository's trunk.</summary>
 /// <param name="Repository">The repository's canonical name.</param>
@@ -7055,6 +7080,51 @@ public record TrainDriverDto(
 
 /// <summary>A comment, cut short.</summary>
 public record TrainWordsDto(string Text, DateTimeOffset At);
+
+/// <summary>Who may drive one project's train, how the board watches it, and who may change that.</summary>
+/// <param name="Runners">Every runner the caller may see: the driver first, then the others that can drive, then a runner the train passed over, then the rest by name.</param>
+/// <param name="Watch">How long the board has watched the head.</param>
+/// <param name="Press">Whether this caller may change who drives.</param>
+public record TrainElectionDto(IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press);
+
+/// <summary>One runner's standing on one project's train.</summary>
+/// <param name="Name">The runner's name.</param>
+/// <param name="RunningSince">The oldest first-seen time among the rows that survived the last test it passed; null where it has never been heard from.</param>
+/// <param name="LastHeardAt">When the board last heard from it, or null where it never has.</param>
+/// <param name="Checks">One of <see cref="TrainChecks"/> for each of <see cref="TrainsDto.Tests"/>, in that order.</param>
+/// <param name="Drives">Whether it is the elected driver.</param>
+/// <param name="Result">What the checks come to, in words.</param>
+public record TrainRunnerDto(
+    string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result);
+
+/// <summary>How the board is watching a project's head, and when it passes the driver over.</summary>
+/// <param name="Watching">Whether the board is watching a head on this project.</param>
+/// <param name="Sentence">One sentence saying so.</param>
+/// <param name="HeadKey">The ticket at the head being watched.</param>
+/// <param name="ReadySince">When the head was first seen ready to act on; it is not reset by a pass-over.</param>
+/// <param name="LastPassedOver">The runner the board last passed over on this head.</param>
+/// <param name="LastPassedOverAt">When it did.</param>
+/// <param name="NextPassOverAt">When the board passes the driver over, were nothing to move the head first.</param>
+/// <param name="PassOvers">How many times the board has passed a driver over on this head.</param>
+/// <param name="BoundSeconds">How long the board waits on a head before it passes the driver over.</param>
+public record TrainWatchDto(
+    bool Watching, string Sentence, string? HeadKey, DateTimeOffset? ReadySince, string? LastPassedOver,
+    DateTimeOffset? LastPassedOverAt, DateTimeOffset? NextPassOverAt, int PassOvers, int BoundSeconds);
+
+/// <summary>Whether the caller may change who drives a train.</summary>
+/// <param name="May">True for an owner of the project or an admin, signed in as a person; never for a key.</param>
+/// <param name="Refusal">The reason, where <paramref name="May"/> is false.</param>
+public record TrainPressDto(bool May, string? Refusal);
+
+/// <summary>Where a runner stood on one test. The values are the wire spellings.</summary>
+public static class TrainChecks
+{
+    public const string Passed = "passed";
+    public const string Failed = "failed";
+    public const string NotReached = "not-reached";
+
+    public static readonly IReadOnlyList<string> All = [Passed, Failed, NotReached];
+}
 
 /// <summary>One ticket in a merge train, or in review.</summary>
 /// <param name="Place">Its place in the train, or null for a ticket that rides a story.</param>

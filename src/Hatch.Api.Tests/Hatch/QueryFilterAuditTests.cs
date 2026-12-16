@@ -62,6 +62,28 @@ public class QueryFilterAuditTests
             + "honour no question there. What leaves is a level and a count, which the dispatcher folds into a "
             + "sentence naming the ancestor's key, as it does for a dangerous reason."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["Questions.Comments"] = (1, ListRule.LeftOut,
+            "The questions and answers of every board, read for a count that is the house's and not the reader's: what "
+            + "a limited project owes is the same whoever asks, and a question or its answer in a project the reader "
+            + "cannot see still stands. Nothing leaves but the issue key of each waiting question, and only for a "
+            + "project the reader may see."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["PersonClosed.IdsAsync"] = (2, ListRule.LeftOut,
+            "Which terminal issues a person moved into their column, read for the same house-wide count of waiting "
+            + "questions, so a look back on an issue a person closed in a project the reader cannot see is left out "
+            + "as it is for them. The reads take ids that came from a board and return a set of ids, never a row."
+            + " List: the reads are narrowed to boards, so a list's issue never leaves them."),
+        ["DecisionsOwed.ReadAsync"] = (1, ListRule.LeftOut,
+            "The projects that have a decisions limit, read past the filters so the count is the house's: a project "
+            + "the reader cannot see still owes what it owes, and a caller narrows what it shows to the projects the "
+            + "reader sees. What leaves is a key, a limit and the issue keys of what is owed, only for a visible project."
+            + " List: the read is narrowed to boards, so a list never leaves it."),
+        ["DecisionsOwed.WaitingOnApproverAsync"] = (3, ListRule.LeftOut,
+            "The tickets in review of the limited projects and the merge and build verdicts on them, judged as the "
+            + "merge train judges them, so the count of pull requests waiting on an approver is the house's and not "
+            + "the reader's. The verdicts are read by the ids of the board issues just read. What leaves is the key of "
+            + "each ticket waiting, only for a project the reader may see."
+            + " List: the issue read is narrowed to boards, so a list's issue never leaves it."),
         ["Questions.StandingAsync"] = (1, ListRule.LeftOut,
             "Where one question stands, read only when the caller asks it to. A caller that has already judged "
             + "who may answer by other means - the named person's own scope - must not have the question "

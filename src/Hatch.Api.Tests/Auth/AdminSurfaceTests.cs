@@ -855,6 +855,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 
@@ -1100,6 +1101,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
 

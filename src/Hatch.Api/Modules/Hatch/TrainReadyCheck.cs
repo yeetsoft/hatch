@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Hatch.Api.Services.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -90,7 +89,7 @@ public sealed class TrainReadyCheck(
             .Select(e => e.Payload)
             .ToListAsync(ct);
         var passedOverRunners = stalls
-            .Select(PassedOver)
+            .Select(payload => TrainWatch.StalledPayload(payload).PassedOver)
             .Where(name => name is not null)
             .Select(name => name!)
             .Distinct(StringComparer.Ordinal)
@@ -108,23 +107,5 @@ public sealed class TrainReadyCheck(
         };
 
         return (head.Sentence, evidence);
-    }
-
-    /// <summary>The runner a <c>driver_stalled</c> event's payload names as passed over, or null where the payload does not say.</summary>
-    private static string? PassedOver(string? payload)
-    {
-        if (string.IsNullOrWhiteSpace(payload)) return null;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(payload);
-            return doc.RootElement.TryGetProperty("passedOver", out var value) && value.ValueKind == JsonValueKind.String
-                ? value.GetString()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 }

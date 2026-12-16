@@ -42,6 +42,7 @@ public enum PressCase
 /// <param name="AnsweredByKind">For <see cref="PressCase.AlreadyAnswered"/>: an <see cref="ActorKind"/>.</param>
 /// <param name="AnswerBody">For <see cref="PressCase.AlreadyAnswered"/>: what the latest answer said.</param>
 /// <param name="LookBack">For <see cref="PressCase.AlreadyAnswered"/>: true when the question's message would say a program answered.</param>
+/// <param name="Effect">For <see cref="PressCase.Answered"/>: what the answer did besides saying so.</param>
 public sealed record PressOutcome(
     PressCase Case,
     string? IssueKey = null,
@@ -49,7 +50,8 @@ public sealed record PressOutcome(
     string? AnsweredBy = null,
     string? AnsweredByKind = null,
     string? AnswerBody = null,
-    bool LookBack = false);
+    bool LookBack = false,
+    AnswerEffect Effect = AnswerEffect.None);
 
 /// <summary>
 /// Answers a question from a press on its button in chat, as the person whose
@@ -173,12 +175,12 @@ public sealed class QuestionPresses(
 
         if (label is null) return Outcome(PressCase.NoSuchOption);
 
-        var written = await answers.WriteAsync(
-            question.IssueId, questionId, label, new AnsweringActor(personName, ActorKind.Person), AnswerVia.Slack, ct);
+        var by = new AnsweringActor(personName, ActorKind.Person, await roster.MaySetHumanWorkAsync(link.PersonId, ct));
+        var written = await answers.WriteWithEffectAsync(question.IssueId, questionId, label, by, AnswerVia.Slack, ct);
         if (written is null) return Outcome(PressCase.NotOurs);
 
         if (transaction is not null) await transaction.CommitAsync(ct);
 
-        return Outcome(PressCase.Answered);
+        return Outcome(PressCase.Answered) with { Effect = written.Effect };
     }
 }
