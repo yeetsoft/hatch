@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -45,26 +44,8 @@ public class IssueHumanWorkController(
         var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
-        if (value != issue.HumanWork)
-        {
-            var now = time.GetUtcNow();
-
-            issue.Events.Add(new EfHatchIssueEvent
-            {
-                Actor = await caller.ActorNameAsync(ct),
-                Kind = EfHatchIssueEvent.HumanWorkChanged,
-                Payload = JsonSerializer.Serialize(new
-                {
-                    from = HumanWorkValues.Name(issue.HumanWork),
-                    to = HumanWorkValues.Name(value),
-                }),
-                At = now,
-            });
-
-            issue.HumanWork = value;
-            issue.UpdatedAt = now;
+        if (HumanWorkWrites.Stage(issue, value, await caller.ActorNameAsync(ct), time.GetUtcNow()))
             await db.SaveChangesAsync(ct);
-        }
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
     }

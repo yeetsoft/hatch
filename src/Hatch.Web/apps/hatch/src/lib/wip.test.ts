@@ -433,3 +433,24 @@ describe('meterText', () => {
     expect(meterText(w, [3, 1])).toBe('WIP epics 1 of 2');
   });
 });
+
+describe('a section with no counted column, carrying only decisions', () => {
+  // What the board serves where no column is flagged WIP but a project has a
+  // decisions limit: BoardPage reads these functions and draws a band
+  // only from what they return.
+  const bare = wip({
+    statusIds: [],
+    slices: [wipSlice({ limit: null, load: 0 }), wipSlice({ types: ['epic'], limit: null, load: 0 })],
+    projects: [{ projectKey: 'AER', owed: 3, limit: 2, questions: ['AER-1', 'AER-1'], pullRequests: ['AER-4'] }],
+  });
+
+  it('draws no band, no lit column and no tint', () => {
+    expect(runs([TODO, DOING, REVIEW, DONE], bare)).toEqual([]);
+    expect(tightest(bare, preview(bare, null))).toBeNull();
+  });
+
+  it('draws no tint for a card dragged across it', () => {
+    // preview counts the card against a slice, but a slice with no limit never tints.
+    expect(tightest(bare, preview(bare, card({ statusId: TODO.id })))).toBeNull();
+  });
+});

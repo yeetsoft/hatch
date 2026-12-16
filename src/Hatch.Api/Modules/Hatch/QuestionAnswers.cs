@@ -10,7 +10,27 @@ namespace Hatch.Api.Modules.Hatch;
 /// can be written for someone who has no request behind them.
 /// </summary>
 /// <param name="Kind">An <see cref="ActorKind"/>.</param>
-public sealed record AnsweringActor(string Name, string Kind);
+/// <param name="MaySetHumanWork">
+/// Whether this answerer is a person who may set an issue's human work. A question whose answer sets it
+/// (<see cref="EfHatchComment.OnAnswer"/>) acts only for one; a key never may.
+/// </param>
+public sealed record AnsweringActor(string Name, string Kind, bool MaySetHumanWork = false);
+
+/// <summary>What writing an answer did besides saying so.</summary>
+public enum AnswerEffect
+{
+    /// <summary>Nothing more: an ordinary answer, or an answer that does not act.</summary>
+    None,
+
+    /// <summary>The answer set the issue's own human work, as the answerer.</summary>
+    HumanWorkSet,
+
+    /// <summary>It was the answer that sets human work, and the answerer may not set it. The answer is written and nothing else is.</summary>
+    NotPermitted,
+}
+
+/// <summary>An answer that was written, and what it did.</summary>
+public sealed record AnswerWritten(EfHatchComment Comment, AnswerEffect Effect);
 
 /// <summary>
 /// The one place an answer to a question is written: the comment, the
@@ -38,13 +58,23 @@ public sealed class QuestionAnswers(
     /// </summary>
     /// <param name="via">Where the answer came from when it was not the Ballot or a key; see <see cref="AnswerVia"/>.</param>
     public async Task<EfHatchComment?> WriteAsync(
+        long issueId, long questionId, string body, AnsweringActor by, string? via, CancellationToken ct) =>
+        (await WriteWithEffectAsync(issueId, questionId, body, by, via, ct))?.Comment;
+
+    /// <summary>
+    /// <see cref="WriteAsync"/>, saying also what the answer did. A question the board asked with a stored action
+    /// (<see cref="EfHatchComment.OnAnswer"/>) acts on its first answer, when that answer is the stored option's own
+    /// label and the answerer may. Which option acts is the stored place, never the words the question was asked in.
+    /// The action is staged beside the answer and saved with it.
+    /// </summary>
+    public async Task<AnswerWritten?> WriteWithEffectAsync(
         long issueId, long questionId, string body, AnsweringActor by, string? via, CancellationToken ct)
     {
         // Same issue, and actually a question. A cross-issue link would put
         // an answer on a thread nobody reading the question can see.
         var question = await db.Comments.AsNoTracking()
             .Where(c => c.Id == questionId && c.IssueId == issueId && c.Kind == EfHatchComment.Question)
-            .Select(c => new { c.Id, c.Body, c.Options, c.Level })
+            .Select(c => new { c.Id, c.Body, c.Options, c.Level, c.OnAnswer, c.OnAnswerOption })
             .FirstOrDefaultAsync(ct);
 
         if (question is null) return null;
@@ -62,6 +92,25 @@ public sealed class QuestionAnswers(
             CreatedAt = now,
         };
         db.Comments.Add(comment);
+
+        var effect = AnswerEffect.None;
+        if (question.OnAnswer == EfHatchComment.OnAnswerHumanWork
+            && question.OnAnswerOption is { } place
+            && Questions.ReadOptions(question.Options) is { } offered
+            && place >= 0 && place < offered.Count
+            && string.Equals(body, offered[place].Label, StringComparison.Ordinal)
+            && !await db.Comments.AsNoTracking().AnyAsync(a => a.AnswersId == question.Id, ct))
+        {
+            if (!by.MaySetHumanWork || by.Kind != ActorKind.Person)
+            {
+                effect = AnswerEffect.NotPermitted;
+            }
+            else
+            {
+                var issue = await db.Issues.FirstAsync(i => i.Id == issueId, ct);
+                if (HumanWorkWrites.Stage(issue, true, by.Name, now)) effect = AnswerEffect.HumanWorkSet;
+            }
+        }
 
         // The event carries no copy of the body - the comment row is the record,
         // and duplicating it here would mean an edit could make the two disagree.
@@ -93,6 +142,6 @@ public sealed class QuestionAnswers(
         }
 
         await db.SaveChangesAsync(ct);
-        return comment;
+        return new AnswerWritten(comment, effect);
     }
 }
