@@ -30,6 +30,7 @@ import {
   withBulk,
   writeSearch,
 } from '../lib/search';
+import { draftAfterAddress, draftIsWritten } from '../lib/typedDraft';
 import { useLoaded } from '../lib/useLoaded';
 import { useScope } from '../lib/useScope';
 import { hasMultipleProjects, useProjects } from '../lib/useProjects';
@@ -87,11 +88,14 @@ export function SearchPage() {
   // - adjusted during render, the way InlineTitle re-syncs its own draft.
   if (filters.q !== lastQ) {
     setLastQ(filters.q);
-    setDraft(filters.q);
+    // The page's own write comes back as the draft trimmed, and the box keeps
+    // what was typed; only another q replaces it.
+    const next = draftAfterAddress(draft, filters.q);
+    if (next !== draft) setDraft(next);
   }
 
   useEffect(() => {
-    if (draft === filters.q) return;
+    if (draftIsWritten(draft, filters.q)) return;
     const timer = setTimeout(() => {
       write(writeSearch({ ...filters, q: draft }), { replace: true });
     }, DEBOUNCE_MS);
@@ -331,8 +335,15 @@ export function SearchPage() {
           />
         </label>
 
-        {isSearching(filters) && (
-          <button type="button" className="hatch-filter-clear" onClick={() => write(writeSearch(EMPTY_SEARCH))}>
+        {(isSearching(filters) || draft !== '') && (
+          <button
+            type="button"
+            className="hatch-filter-clear"
+            onClick={() => {
+              setDraft('');
+              write(writeSearch(EMPTY_SEARCH));
+            }}
+          >
             Reset
           </button>
         )}
