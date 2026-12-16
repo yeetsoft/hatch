@@ -532,11 +532,23 @@
     overflow-y: auto;
   }
 
+  /* The pinned shell is clipped to 100dvh, so the open Filters section shares
+     the screen with the column box and with the Health strip, which loads in
+     below it: uncapped the section took about 395px of 660, and even at half the
+     screen the box was 149px once the strip showed. Two fifths at most,
+     scrolling inside itself, so the cards stay in view while a filter is
+     changed. */
+  .hatch-board-page--pinned .hatch-board-filters-more {
+    max-height: 40dvh;
+    overflow-y: auto;
+  }
+
   /* The phone's board line: the search box, the count while filtering, and
      the Filters button at the right end - nothing else, and never wrapped. The
      section under it is as wide as the page. display: flex on the section
      beats the hidden attribute, hence the [hidden] rule. No overflow on the
-     section: the Filed by panel is anchored to it (below) and would be clipped. */
+     section, except the pinned one (below), which scrolls inside itself: the Filed
+     by panel is anchored to it (below) and opens within that scroll height. */
   .hatch-board-filters-line {
     display: flex;
     flex: 1 1 100%;
@@ -2242,7 +2254,9 @@ button.hatch-card-stories:focus-visible {
 /* On the phone Filed by sits after Assignee, mid-row, and a panel anchored at
    its trigger would run off the right edge. Anchored to the Filters section it
    starts at the left gutter and opens under the last row, as wide as the menu's
-   own viewport cap allows. */
+   own viewport cap allows. The section has no overflow, so the panel is not
+   clipped; the pinned section is the one place that scrolls, and the panel
+   then opens within its scroll height. */
 .hatch-board-filters-more {
   position: relative;
 }
