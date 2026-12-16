@@ -378,7 +378,8 @@ public static class IssueProjection
                 NeedsTicket: issue.Type == EfHatchIssue.Todo ? issue.NeedsTicket : null,
                 LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null,
                 Design: issue.Design,
-                DesignedAt: issue.DesignedAt);
+                DesignedAt: issue.DesignedAt,
+                DesignDoneAt: issue.DesignDoneAt);
         });
     }
 
