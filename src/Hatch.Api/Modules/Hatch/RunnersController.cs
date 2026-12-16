@@ -2131,7 +2131,7 @@ public class RunnersController(
         // anything about the account it ran under), true sets it, false clears
         // it at once - the one way a loop overrides its own past heartbeat.
         if (request.Exhausted == true) row.ExhaustedUntil = request.ExhaustedUntil;
-        else if (request.Exhausted == false) row.ExhaustedUntil = null;
+        else if (request.Exhausted == false && kind == EfHatchRunner.LoopKind) row.ExhaustedUntil = null;
 
         // The same tri-state, for the agent rather than the account.
         if (request.AgentDown == true)
@@ -2398,8 +2398,11 @@ public class RunnersController(
             session.Projects = keys.Count > 0 ? string.Join('\n', keys) : null;
         }
 
+        // Only a loop's own beat says the account is back: a `once` beat shares
+        // the loop session's (key, where), carries a fresh tally's false, and
+        // must not clear the wait the loop is in. The set side stays open to both.
         if (request.Exhausted == true) session.ExhaustedUntil = request.ExhaustedUntil;
-        else if (request.Exhausted == false) session.ExhaustedUntil = null;
+        else if (request.Exhausted == false && kind == EfHatchRunner.LoopKind) session.ExhaustedUntil = null;
 
         // A pause the board wrote is the board's to lift: nothing a runner
         // sends clears, shortens or rewords it before it passes.

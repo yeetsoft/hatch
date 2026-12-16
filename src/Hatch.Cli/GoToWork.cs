@@ -1006,6 +1006,20 @@ public sealed class GoToWorkCommand(Runtime runtime)
     private static readonly TimeSpan StillNothing = TimeSpan.FromMinutes(10);
 
     /// <summary>
+    /// The longest a loop goes between beats while it is up. The board reads a
+    /// runner as gone after 90 seconds without one, and the loop does not know
+    /// that number, so it beats at a third of it. A nap and a pass's probe both
+    /// honour it: a probe that hangs or fails must never be what the beat waits on.
+    /// </summary>
+    private static readonly TimeSpan BeatEvery = TimeSpan.FromSeconds(30);
+
+    /// <summary>When this process last sent a heartbeat, on the runtime's clock. Null before the first.</summary>
+    private DateTimeOffset? lastBeatAt;
+
+    /// <summary>Whether the last beat is older than <see cref="BeatEvery"/>, or none was sent.</summary>
+    private bool BeatIsStale() => lastBeatAt is not { } at || runtime.Clock.GetUtcNow() - at >= BeatEvery;
+
+    /// <summary>
     /// What the runner exits with to ask the supervisor in <c>scripts/hatch.sh</c>
     /// or <c>scripts/hatch.ps1</c> to build the new source and run it again.
     /// </summary>
@@ -1814,6 +1828,10 @@ public sealed class GoToWorkCommand(Runtime runtime)
         // send that instead of the fuller account the CLI's own login reports.
         var workedSinceProbe = false;
 
+        bool ProbeIsDue(bool force) =>
+            runtime.Sessions is IUsageProbe
+            && (probedAt is not { } last || runtime.Clock.GetUtcNow() - last >= UsageReport.ProbeMaxAge || force);
+
         // One probe, when it is due or forced: the top of a pass asks, and so
         // does every slice of a nap. Answers whether it came back with windows.
         async Task<bool> ProbeAsync(bool force)
@@ -1821,8 +1839,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
             if (runtime.Sessions is not IUsageProbe probe) return false;
 
             var probeNow = runtime.Clock.GetUtcNow();
-            var due = probedAt is not { } last || probeNow - last >= UsageReport.ProbeMaxAge || force;
-            if (!due) return false;
+            if (!ProbeIsDue(force)) return false;
 
             probedAt = probeNow;
             var (probed, windows) = await UsageReport.ProbeAndSetUsageAsync(
@@ -1904,10 +1921,17 @@ public sealed class GoToWorkCommand(Runtime runtime)
         // here and re-sent at the next pass's beat. A probe that fails is said
         // and tried again - it must never end the nap. A HatchException from the
         // beat is the refusal that this name is live elsewhere, and propagates.
+        // The beat comes first when it is due on its own clock, and whenever a
+        // probe is about to run: a probe that fails can block for half a minute,
+        // and an exhausted runner's whole record is its beats, so a probe never
+        // starts on a beat that is already old, and a beat never waits on one.
         async Task IdleAsync(CancellationToken napCt)
         {
             try
             {
+                if (BeatIsStale() || ProbeIsDue(force: false))
+                    await BeatAsync(line, under, mine, tally, once, napCt);
+
                 if (await ProbeAsync(force: false))
                     await BeatAsync(line, under, mine, tally, once, napCt);
             }
@@ -1926,7 +1950,15 @@ public sealed class GoToWorkCommand(Runtime runtime)
 
             var forced = workedSinceProbe;
             workedSinceProbe = false;
-            await ProbeAsync(forced);
+
+            // The probe goes in front of the beat, so the beat carries its windows, only
+            // when the reading matters more than the beat's time: the first pass, and the
+            // pass after an increment, whose own session has just replaced the readout. A
+            // probe that fails can block for half a minute, and in every other pass that
+            // must not be what carries a waiting runner past the board's gone horizon:
+            // the beat goes first and the windows ride the next one.
+            var probeFirst = forced || probedAt is null;
+            if (probeFirst) await ProbeAsync(forced);
 
             // Once per iteration, at the top - which is the one moment in a
             // pass when no claim is held. That is what makes "picked up between
@@ -1941,6 +1973,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
             // a minute. A once beat sends none, and the start has already asked.
             if (!once) await runtime.AskForgesAsync(ct, passTop: true);
             var told = await BeatAsync(line, under, mine, tally, once, ct);
+            if (!probeFirst) await ProbeAsync(forced);
 
             if (told is { State: RunnerStates.Stopping })
             {
@@ -2533,12 +2566,14 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 // The launcher's own number, on every beat, once ones too: absent
                 // for a loop with no launcher. The board decides whether it is behind.
                 LauncherVersion: runtime.Launcher?.Version,
-                Exhausted: tally.ExhaustedUntil is not null,
-                ExhaustedUntil: tally.ExhaustedUntil,
+                // Null on a once beat, as AgentDown below: a once run shares the
+                // loop's row name, and a fresh tally's false would clear the
+                // loop's own wait out from under it. The API ignores it as well.
+                Exhausted: once ? null : tally.ExhaustedUntil is not null,
+                ExhaustedUntil: once ? null : tally.ExhaustedUntil,
                 // Which window ran out, while the wait stands; none when there is no wait.
-                ExhaustedWindow: tally.ExhaustedUntil is not null ? tally.ExhaustedWindow : null,
-                // Null on a once beat - the API has no kind guard on this one,
-                // so a once run (which shares the loop's own row name) sending
+                ExhaustedWindow: once ? null : tally.ExhaustedUntil is not null ? tally.ExhaustedWindow : null,
+                // Null on a once beat - same reason: a once run sending
                 // false would clear the loop's own pause out from under it.
                 AgentDown: once ? null : tally.AgentDownUntil is not null,
                 AgentDownUntil: once ? null : tally.AgentDownUntil,
@@ -2562,6 +2597,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 Install: install?.Id,
                 InstallWhy: install?.Why));
 
+        lastBeatAt = runtime.Clock.GetUtcNow();
         var beat = await runtime.Runners().BeatAsync(request, ct);
 
         // A fresh start that finds the checkout's session still live may be

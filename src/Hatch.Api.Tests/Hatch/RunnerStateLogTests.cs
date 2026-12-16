@@ -126,6 +126,18 @@ public class RunnerStateLogTests
     }
 
     [Fact]
+    public async Task AOnceBeatThatSaysNotExhausted_LeavesTheRunnersWaitAlone()
+    {
+        var h = await NewAsync();
+        await h.BeatAsync(Runner, exhaustedUntil: Now.AddMinutes(5));
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.Runners.Heartbeat(Runner, new RunnerHeartbeatRequest(Kind: "once", Exhausted: false), default);
+
+        Assert.Equal(["exhausted"], (await h.RowsAsync(Runner)).Select(r => r.State));
+    }
+
+    [Fact]
     public async Task AnExhaustedThatRanOut_WritesItsSuccessorAtTheUntilInstant_NotAtTheNextBeat()
     {
         var h = await NewAsync();
@@ -372,6 +384,69 @@ public class RunnerStateLogTests
         var rows = await h.RowsAsync(Runner);
         Assert.Equal(["running", "gone", "running"], rows.Select(r => r.State));
         Assert.Equal(Now.AddSeconds(20 + Horizon), rows[1].At);
+    }
+
+    /// <summary>
+    /// HA-3477: a runner out of usage reads <c>exhausted</c> from the release of its
+    /// ticket to the reset, then <c>running</c>, and never <c>gone</c> in between,
+    /// so long as a beat arrives inside the horizon. The release is a touch of the
+    /// session's last-seen time, the way the claim route makes it.
+    /// </summary>
+    [SkippableFact]
+    public async Task ARunnerThatReleasesOnALimitAndBeatsInsideTheHorizon_ReadsExhaustedThenRunning_NeverGone()
+    {
+        var h = await NewAsync(await ConnectAsync());
+        var key = await h.KeyAsync(Runner);
+        h.AsKey(key);
+        var reset = Now.AddMinutes(10);
+
+        await h.Runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: Runner), default);
+
+        // The ticket is released as usage-limited: the claim route touches the session.
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.KeepAliveAsync(await h.Db.RunnerSessions.SingleAsync());
+
+        // A beat every thirty seconds, each saying the account is out until the reset.
+        while (h.Time.GetUtcNow() + TimeSpan.FromSeconds(30) < reset)
+        {
+            h.Time.Advance(TimeSpan.FromSeconds(30));
+            await h.Runners.SessionHeartbeat(
+                new RunnerHeartbeatRequest(Kind: "loop", Where: Runner, Exhausted: true, ExhaustedUntil: reset), default);
+        }
+
+        h.Time.Advance(TimeSpan.FromSeconds(30));
+        await h.Runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "loop", Where: Runner, Exhausted: false), default);
+
+        var rows = await h.RowsAsync(Runner);
+        Assert.Equal(["running", "exhausted", "running"], rows.Select(r => r.State));
+        Assert.Equal(reset, rows[2].At);
+
+        var read = Assert.IsAssignableFrom<IReadOnlyList<RunnerStateStretchDto>>(
+            (await h.Runners.GetRunnerStates(Runner, default, from: Now.ToString("O"), to: h.Time.GetUtcNow().ToString("O"))).Value);
+        Assert.Equal(["running", "exhausted", "running"], read.Select(r => r.State));
+    }
+
+    /// <summary>
+    /// HA-3477: a <c>--once</c> run shares the loop session's key and place, and its
+    /// fresh tally says the account is fine. That is not the loop's to be told.
+    /// </summary>
+    [SkippableFact]
+    public async Task AOnceBeatThatSaysNotExhausted_LeavesTheLoopsWaitAlone()
+    {
+        var h = await NewAsync(await ConnectAsync());
+        var key = await h.KeyAsync(Runner);
+        h.AsKey(key);
+        var reset = Now.AddMinutes(10);
+
+        await h.Runners.SessionHeartbeat(
+            new RunnerHeartbeatRequest(Kind: "loop", Where: Runner, Exhausted: true, ExhaustedUntil: reset), default);
+
+        h.Time.Advance(TimeSpan.FromSeconds(10));
+        await h.Runners.SessionHeartbeat(new RunnerHeartbeatRequest(Kind: "once", Where: Runner, Exhausted: false), default);
+
+        var session = await h.Db.RunnerSessions.AsNoTracking().SingleAsync(s => s.Kind == "loop");
+        Assert.Equal(reset, session.ExhaustedUntil);
+        Assert.Equal(["exhausted"], (await h.RowsAsync(Runner)).Select(r => r.State));
     }
 
     [SkippableFact]
