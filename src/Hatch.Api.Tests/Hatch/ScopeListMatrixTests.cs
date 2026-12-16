@@ -215,6 +215,7 @@ public class ScopeListMatrixTests
         "DreamsController.EditDream",
         "DreamsController.GetDreams",
         "GoToController.GetGoTo",
+        "GooseActionsController.ListActions",
         "GooseController.GetRun",
         "GooseController.ListFindings",
         "GooseController.ListRuns",

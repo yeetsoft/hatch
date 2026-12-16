@@ -113,7 +113,20 @@ internal static class HumanWorkAsks
         await db.SaveChangesAsync(ct);
     }
 
-    private static string Body(IReadOnlyList<EfHatchIssueRunnerOmission> own)
+    /// <summary>
+    /// The runners <see cref="Body"/> quotes, read back from it: each line that starts <c>- </c>, cut at its first
+    /// <c>": "</c>. A line with no such cut is not a quoted runner and is left out.
+    /// </summary>
+    public static IReadOnlyList<string> QuotedRunners(string body) =>
+        body.Split('\n')
+            .Where(l => l.StartsWith("- ", StringComparison.Ordinal))
+            .Select(l => l[2..])
+            .Select(l => (Cut: l.IndexOf(": ", StringComparison.Ordinal), Line: l))
+            .Where(x => x.Cut > 0)
+            .Select(x => x.Line[..x.Cut])
+            .ToList();
+
+    internal static string Body(IReadOnlyList<EfHatchIssueRunnerOmission> own)
     {
         var text = new StringBuilder();
         text.Append(own.Count).Append(" runners have recused from this ticket since it last changed column. ")

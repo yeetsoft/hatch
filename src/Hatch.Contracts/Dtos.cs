@@ -9168,3 +9168,24 @@ public record GooseFindingDto(
     long Id, string Check, string Subject, string? ProjectKey, string Sentence,
     IReadOnlyList<GooseFindingEvidenceDto> Evidence,
     DateTimeOffset BeganAt, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, string? BugIssueKey);
+
+/// <summary>
+/// One row of <c>GET /api/goose/actions</c>: something the board did by itself
+/// that a person may want to look at - a pause it set on a runner, or a
+/// question it asked about a ticket. See HA-3444.
+/// </summary>
+/// <param name="Kind"><c>pause</c> or <c>question</c>.</param>
+/// <param name="At">When the pause began, or when the question was asked.</param>
+/// <param name="State"><c>standing</c> or <c>ended</c> for a pause; <c>open</c> or <c>answered</c> for a question.</param>
+/// <param name="Line">One line saying what it is: the pause's reason, or the question's first line.</param>
+/// <param name="Runner">The runner a pause is on, or null for a question.</param>
+/// <param name="Where">The checkout a pause is at, or null for a question.</param>
+/// <param name="EndedAt">When an ended pause was last seen standing, or null.</param>
+/// <param name="IssueKey">The ticket a question is about, or null for a pause.</param>
+/// <param name="IssueTitle">That ticket's title, or null for a pause.</param>
+/// <param name="Runners">The runners a question quotes, or null for a pause.</param>
+/// <param name="Answer">The latest answer to a question, or null while it is open.</param>
+/// <param name="AnsweredBy">Who gave that answer, or null while it is open.</param>
+public record GooseActionDto(
+    string Kind, DateTimeOffset At, string State, string Line, string? Runner, string? Where, DateTimeOffset? EndedAt,
+    string? IssueKey, string? IssueTitle, IReadOnlyList<string>? Runners, string? Answer, string? AnsweredBy);

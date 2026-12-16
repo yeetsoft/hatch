@@ -362,6 +362,7 @@ public class ScopeRouteMatrixTests
         // project: every way the lookup can name an issue of the hidden project.
         ("GoToController.GetGoTo", Rows(true, t => Get("/api/go-to?q=1"), t => Get("/api/go-to?q=bbb"), t => Get("/api/go-to?q=bbb-1"), t => Get($"/api/go-to?q=bbb-1&projectId={t.ProjectId}"), t => Get($"/api/go-to?q=aaa-1&projectId={t.ProjectId}"))),
         ("GooseController.ListFindings", Rows(false, t => Get("/api/goose/findings"))),
+        ("GooseActionsController.ListActions", Rows(false, t => Get("/api/goose/actions"))),
         ("PlanController.GetPlan", Rows(false, t => Get("/api/plan"), t => Get($"/api/plan?projectId={t.ProjectId}"))),
         ("QuestionsController.GetQuestions", Rows(false, t => Get("/api/questions?open=false"))),
         ("SearchController.GetSearch", Rows(false, t => Get("/api/search"), t => Get($"/api/search?projectId={t.ProjectId}"))),
