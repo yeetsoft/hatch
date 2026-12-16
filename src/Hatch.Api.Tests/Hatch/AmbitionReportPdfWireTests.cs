@@ -4,7 +4,6 @@ using Hatch.Api.Services.Printing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Quartz;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -16,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// so this is the one place the framework's negotiation is seen not to turn the sentence into a 406 or
 /// an empty body. The printer is a stub that cannot print, so it runs wherever there is a database.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPdfWireTests
 {
     private sealed class CannotPrint : IReportPrinter
@@ -44,7 +42,6 @@ public class AmbitionReportPdfWireTests
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
         var (hatch, quartz) = await MinimalDatabases.CreateMigratedAsync();
-        QuartzLogProvider.SetCurrentLogProvider(null);
 
         var factory = new MinimalFactory(hatch, quartz, new CapturedLogs(),
             services: s => s.Replace(ServiceDescriptor.Singleton<IReportPrinter, CannotPrint>()));
@@ -64,7 +61,6 @@ public class AmbitionReportPdfWireTests
         {
             await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
-            QuartzLogProvider.SetCurrentLogProvider(null);
             await MinimalDatabases.DropAsync(hatch, quartz);
         }
     }

@@ -51,7 +51,6 @@ namespace Hatch.Api.Tests.E2e;
 /// often the page reads again, and a reload - a second visit - reads the section
 /// empty.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionsPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

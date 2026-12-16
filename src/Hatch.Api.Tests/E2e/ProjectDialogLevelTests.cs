@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// filer, so the unowned ones are seeded straight into <see cref="HatchContext"/>
 /// with no member row, as <see cref="ProjectDialogChangelogTests"/> does.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ProjectDialogLevelTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

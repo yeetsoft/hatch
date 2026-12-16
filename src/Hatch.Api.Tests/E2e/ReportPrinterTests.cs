@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// remembered for a minute. Each render that prints saves the PDF and a
 /// screenshot of the page it was printed from.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ReportPrinterTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;
@@ -137,21 +136,31 @@ public class ReportPrinterTests(ITestOutputHelper output)
     /// <summary>
     /// A driver that looks for its browsers in <paramref name="directory"/>. The driver
     /// reads <c>PLAYWRIGHT_BROWSERS_PATH</c> from the process that starts it, once,
-    /// as it starts, so the variable is set for that moment alone. Every case that
-    /// starts a driver is in the one collection and so runs by itself.
+    /// as it starts, so the variable is set for that moment alone. Classes run at
+    /// the same time and the environment is the process's, so every start of a
+    /// driver - this one and <see cref="SharedBrowsers"/>'s - takes
+    /// <see cref="SharedBrowsers.DriverStart"/> first.
     /// </summary>
     private static async Task<IPlaywright> StartDriverWithBrowsersAtAsync(string directory)
     {
         const string name = "PLAYWRIGHT_BROWSERS_PATH";
-        var before = Environment.GetEnvironmentVariable(name);
-        Environment.SetEnvironmentVariable(name, directory);
+        await SharedBrowsers.DriverStart.WaitAsync();
         try
         {
-            return await Playwright.CreateAsync();
+            var before = Environment.GetEnvironmentVariable(name);
+            Environment.SetEnvironmentVariable(name, directory);
+            try
+            {
+                return await Playwright.CreateAsync();
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(name, before);
+            }
         }
         finally
         {
-            Environment.SetEnvironmentVariable(name, before);
+            SharedBrowsers.DriverStart.Release();
         }
     }
 

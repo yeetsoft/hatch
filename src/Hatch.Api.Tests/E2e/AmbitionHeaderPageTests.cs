@@ -21,7 +21,6 @@ namespace Hatch.Api.Tests.E2e;
 /// Run at the desktop viewport in Chromium and at the <c>iPhone 14 Pro</c>
 /// profile in WebKit, where nothing may scroll sideways.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionHeaderPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

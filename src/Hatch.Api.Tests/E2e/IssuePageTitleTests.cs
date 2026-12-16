@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>lib/scope.test.ts</c>; this is the one case for the context that carries
 /// it up to the shell.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class IssuePageTitleTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

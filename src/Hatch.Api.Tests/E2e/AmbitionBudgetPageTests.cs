@@ -25,7 +25,6 @@ namespace Hatch.Api.Tests.E2e;
 /// route only a key may post to (<see cref="IssueWorkLogController"/>), and a
 /// capability's verdict is stamped by the server as now.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionBudgetPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

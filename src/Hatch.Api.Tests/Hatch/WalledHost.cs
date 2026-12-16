@@ -10,7 +10,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Quartz;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -42,8 +41,7 @@ internal sealed record WalledIds(
 /// </summary>
 /// <remarks>
 /// Built the way <see cref="MinimalStartupTests"/> builds its host: two scratch
-/// databases, the factory, and Quartz's log provider cleared on the way in and
-/// on the way out. The databases arrive migrated, each a copy of the template
+/// databases and the factory. The databases arrive migrated, each a copy of the template
 /// the process migrates once (<see cref="MinimalDatabases.CreateMigratedAsync"/>):
 /// a case here is about the wall, and replaying every migration for each one
 /// is what ran the api job out of time in HA-3292. Nothing is mocked. A person
@@ -110,11 +108,6 @@ internal sealed class WalledHost : IAsyncDisposable
     {
         var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateMigratedAsync);
 
-        // Quartz keeps its logging provider in a static bound to whichever host
-        // built a scheduler first; see MinimalStartupTests for why it is cleared
-        // on the way in and again on the way out.
-        QuartzLogProvider.SetCurrentLogProvider(null);
-
         MinimalFactory? factory = null;
         try
         {
@@ -133,7 +126,6 @@ internal sealed class WalledHost : IAsyncDisposable
         catch
         {
             if (factory is not null) await factory.DisposeAsync();
-            QuartzLogProvider.SetCurrentLogProvider(null);
             await MinimalDatabases.DropAsync(hatch, quartz);
             throw;
         }
@@ -597,11 +589,7 @@ internal sealed class WalledHost : IAsyncDisposable
                 return FirstFirings.SettleAsync(scheduler);
             }, Diagnosis));
         phases.Add(new TeardownPhase("stopping the host", TimeSpan.FromSeconds(StopSeconds), () => factory.DisposeAsync().AsTask(), Diagnosis));
-        phases.Add(new TeardownPhase("dropping the scratch databases", TimeSpan.FromSeconds(DropSeconds), () =>
-        {
-            QuartzLogProvider.SetCurrentLogProvider(null);
-            return MinimalDatabases.DropAsync(hatch, quartz);
-        }));
+        phases.Add(new TeardownPhase("dropping the scratch databases", TimeSpan.FromSeconds(DropSeconds), () => MinimalDatabases.DropAsync(hatch, quartz)));
 
         await Teardown.RunAsync(phases, () => string.Join(Environment.NewLine, logs.Messages));
     }

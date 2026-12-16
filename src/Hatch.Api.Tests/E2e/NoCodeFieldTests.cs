@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>Done</c>. Each step is saved as a PNG beside the case's other artifacts,
 /// because a green assert is not a look.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NoCodeFieldTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

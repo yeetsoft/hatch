@@ -11,7 +11,6 @@ namespace Hatch.Api.Tests.E2e;
 /// grows to take them must still sit inside the viewport. Skipped where WebKit
 /// is not installed or is frozen, the same as <see cref="BoardRendersPhoneTests"/>.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TypesOnlyFitsPhoneTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

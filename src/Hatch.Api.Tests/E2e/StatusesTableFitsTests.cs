@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// The button is never pressed: Delete has no confirm step, so a press would
 /// delete the status.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class StatusesTableFitsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 60;

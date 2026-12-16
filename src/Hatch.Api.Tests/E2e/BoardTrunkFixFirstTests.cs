@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// headless Chromium, once while the trunk fails and once after it passes.
 /// A screenshot of each is left in the case's artifact directory.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardTrunkFixFirstTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

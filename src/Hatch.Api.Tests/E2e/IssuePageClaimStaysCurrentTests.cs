@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// opens. A page that read the claim once would go on saying the old time, and
 /// would call it quiet on its next render; this one reads again by itself.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class IssuePageClaimStaysCurrentTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

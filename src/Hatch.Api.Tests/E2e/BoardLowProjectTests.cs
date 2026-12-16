@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// expedited card there, and sits the low project's cards below the normal project's. A screenshot of the
 /// cards is left in the case's artifact directory.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardLowProjectTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

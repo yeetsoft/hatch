@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// follows. It seeds its own project, column and issue, since a scratch
 /// database holds none.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public partial class DescriptionPasteTests
 {
     /// <summary>

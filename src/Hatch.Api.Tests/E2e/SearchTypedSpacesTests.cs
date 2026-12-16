@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// whole, which never shows the fault. Run at the desktop viewport in Chromium
 /// and at the <c>iPhone 14 Pro</c> profile in WebKit.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class SearchTypedSpacesTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;
@@ -39,7 +38,7 @@ public class SearchTypedSpacesTests(ITestOutputHelper output)
           box: document.querySelector('input[aria-label="Search issues"]').value,
           search: location.search,
           q: new URLSearchParams(location.search).get('q'),
-          titles: [...document.querySelectorAll('tbody tr td:nth-child(3)')].map((e) => e.textContent).sort(),
+          titles: [...document.querySelectorAll('tbody tr td:nth-child(4)')].map((e) => e.textContent).sort(),
           searching: [...document.querySelectorAll('.hatch-page p')].some((p) => p.textContent === 'Searching…'),
           reset: document.querySelector('.hatch-search-filters button.hatch-filter-clear') !== null,
         })

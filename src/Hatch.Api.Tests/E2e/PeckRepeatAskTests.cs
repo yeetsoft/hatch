@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// reasons that case gives: WebKit does not get through Peck's sign-in on this
 /// machine, and the offline case needs Chromium for <c>SetOfflineAsync</c>.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckRepeatAskTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 150;

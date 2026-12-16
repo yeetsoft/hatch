@@ -17,7 +17,6 @@ namespace Hatch.Api.Tests.E2e;
 /// the case's artifact directory, with the band's place in the card's row written to the
 /// test output.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ChildComposerPillTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

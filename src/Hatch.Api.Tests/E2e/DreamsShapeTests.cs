@@ -14,7 +14,6 @@ namespace Hatch.Api.Tests.E2e;
 /// viewport in Chromium and at the <c>iPhone 14 Pro</c> profile in WebKit,
 /// where the pill spans the section and nothing scrolls sideways at 390 pixels.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class DreamsShapeTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -2334,11 +2334,26 @@ carries it, since lifting it is that ancestor's to do. A repeat `PUT` with
 the same runner and the same reason writes nothing and leaves `UpdatedAt`
 alone; a changed reason rewrites `Reason`, `By` and `At`.
 
+**A recusal ends when the ticket changes column.** A recusal is a row whose
+`By` equals its `RunnerName`, compared ordinally - the same test
+`Dispatch.OmissionFold` reads as "it recused itself". `Recusals.EndOnMoveAsync`
+removes each such row on the moved ticket, in the caller's own save, and
+writes one `runner_omission_lifted` with `{ runner, moved }` for each, `moved`
+the column's name and the actor whoever moved the ticket. It is called beside
+every `NoCode.ClearOnMove`, so every route that writes `StatusId` on a board
+ticket runs it, in either direction and into a terminal or deferred column
+too; a write that leaves the column the same does nothing. An omission by
+another key or a person stays until somebody lifts it, and only the moved
+ticket's own rows end: a task inherits its story's recusals, and those end
+when the story moves. The reason it was recused for survives only in the
+`runner_omitted` event, which the issue page's History says whole. A runner
+that recuses in To Do is offered the ticket again in In Progress.
+
 **Written or lifted, the change is carried as an event, and the runners
 actually closed are a union, not an override.** A write lands
 `runner_omitted` with `{ runner, reason, from }` - `from` the previous
 reason, null on a first omission - and a lift lands
-`runner_omission_lifted` with `{ runner }`; both set `UpdatedAt` and name
+`runner_omission_lifted` with `{ runner }` - `{ runner, moved }` where a move ended a recusal; both set `UpdatedAt` and name
 the caller as actor. `PriorityTree.EffectiveOmittedRunners` walks ancestors
 root-most first, then the issue's own, deduplicating by runner name so the
 root-most contributor wins - the same shape as
@@ -5506,6 +5521,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
+| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver and its approved tickets in merge order, each with its place, state, the board's own sentence and who moves it next, and the bounds the answer used. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
 | `/playbook-proposals` | GET | The queue for one [playbook proposal](#playbook-proposal) state, oldest first — pending by default, or `?state=approved`, `rejected` or `all` |
 | `/playbook-proposals/{id}` | GET | One proposal, with every change it carries |

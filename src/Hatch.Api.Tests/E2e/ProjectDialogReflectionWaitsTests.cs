@@ -13,7 +13,6 @@ namespace Hatch.Api.Tests.E2e;
 /// cadence typed with the setting off shows it, ticking the setting or blanking
 /// the box takes it away, and unticking brings it back.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class ProjectDialogReflectionWaitsTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

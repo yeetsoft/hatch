@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// wider than a phone, so the document must not scroll sideways at either.
 /// A screenshot of each stage is left in the case's artifact directory.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class WaitingPullRequestPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

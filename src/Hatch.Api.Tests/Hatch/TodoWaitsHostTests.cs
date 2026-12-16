@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.Hatch;
 /// a ticket's own page say before and after, to the list's member and to everybody who is not. Skipped out loud without a database;
 /// <c>make test-api-db</c> runs it.
 /// </summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class TodoWaitsHostTests
 {
     private const int BudgetSeconds = 90;

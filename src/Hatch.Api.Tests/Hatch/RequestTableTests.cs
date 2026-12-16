@@ -270,7 +270,6 @@ public class RequestTableTests
 }
 
 /// <summary>The route over the real host and the real wall (HA-3215): a key reads it, a signed-out browser does not.</summary>
-[Collection(global::Hatch.Api.Tests.Jobs.QuartzSchedulerCollection.Name)]
 public class RequestTableWallTests
 {
     [SkippableFact(Timeout = 120_000)]

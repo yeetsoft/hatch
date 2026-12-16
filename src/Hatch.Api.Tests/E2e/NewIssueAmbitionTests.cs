@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// has no Parent field; the epic's Parent picker lists the ambition. Both are
 /// filed through the page, not the API.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class NewIssueAmbitionTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

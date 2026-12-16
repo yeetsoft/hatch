@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// wide in light and in dark, on <see cref="DeviceProfile.IPhone14Pro"/> and on
 /// <see cref="DeviceProfile.IPhone14ProChromium"/>, the engine a machine whose WebKit will not open a page can run.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckLandedTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 170;

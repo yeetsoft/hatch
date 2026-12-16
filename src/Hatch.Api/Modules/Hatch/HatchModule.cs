@@ -77,6 +77,7 @@ public static class HatchModule
         // instance), and the one answer to the merge train's poll that callers with the same scope share (HA-3229).
         services.AddSingleton(BoardVersion.Instance);
         services.AddSingleton<ReviewShare>();
+        services.AddSingleton<TrainShare>();
         services.AddSingleton<ChatLinks>();
 
         // Singleton, because it is a pure function with a class around it: it

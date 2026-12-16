@@ -31,7 +31,6 @@ namespace Hatch.Api.Tests.E2e;
 /// What happens to a page frozen by a real phone is not something this case
 /// can see.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckNewVersionTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Quartz;
-using QuartzLogProvider = Quartz.Logging.LogProvider;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -18,10 +17,8 @@ namespace Hatch.Api.Tests.Hatch;
 /// shows more connections than the cap under that application name.
 ///
 /// <para>Boots the real host, the same way <see cref="MinimalStartupTests"/>
-/// does, so it takes <see cref="Jobs.QuartzSchedulerCollection"/>: the Quartz
-/// static log provider needs a collection to itself.</para>
+/// does.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PoolExhaustionTests
 {
     private const int PoolSize = 3;
@@ -34,10 +31,6 @@ public class PoolExhaustionTests
         var applicationName = $"ha-2802-{Guid.NewGuid():N}";
         var (hatchBase, quartz) = await MinimalDatabases.CreateMigratedAsync();
         var hatch = new NpgsqlConnectionStringBuilder(hatchBase) { ApplicationName = applicationName }.ConnectionString;
-
-        // Same reasoning as MinimalStartupTests: Quartz's logging provider is a
-        // static bound to whichever host builds a scheduler first.
-        QuartzLogProvider.SetCurrentLogProvider(null);
 
         var logs = new CapturedLogs();
         // Without the chat listener: it holds one pooled connection for as long as
@@ -123,7 +116,6 @@ public class PoolExhaustionTests
             // After the held slots are given back, so the jobs' firings are not waiting on them.
             await FirstFirings.SettleAsync(factory.Services.GetRequiredService<IScheduler>());
             await factory.DisposeAsync();
-            QuartzLogProvider.SetCurrentLogProvider(null);
 
             Assert.True(
                 await ActiveCountAsync(hatchBase, applicationName) <= PoolSize,

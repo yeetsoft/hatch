@@ -15,7 +15,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>The real API and bundle against the harness's own scratch databases,
 /// never a real board. Each look is saved as a PNG beside the case's artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class DeferredQuestionPageTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

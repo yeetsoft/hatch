@@ -16,7 +16,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>The soft keyboard (AC7) and a browser's own bar folding away are not
 /// something the driver has, so neither is asserted here.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TopBarStaysPhoneTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 120;

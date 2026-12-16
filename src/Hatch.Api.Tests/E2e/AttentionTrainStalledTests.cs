@@ -20,7 +20,6 @@ namespace Hatch.Api.Tests.E2e;
 /// Every other route, and the bundle, is real. Each look is saved as a PNG
 /// beside the case's other artifacts.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AttentionTrainStalledTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

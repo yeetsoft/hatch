@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="AmbitionReportPdfControllerTests"/>', and what the file holds with no request is
 /// <see cref="AmbitionReportPdfForProjectsTests"/>', which run everywhere.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class AmbitionReportPdfRouteTests
 {
     private const int CaseBudgetSeconds = 120;

@@ -19,7 +19,6 @@ namespace Hatch.Api.Tests.E2e;
 /// does, with one todo that waits on one ticket. The wall is off, so the person is the one at the machine.
 /// Runs on <see cref="DeviceProfile.IPhone14Pro"/>, at 390px wide, in light and in dark.
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class PeckTicketBarTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;

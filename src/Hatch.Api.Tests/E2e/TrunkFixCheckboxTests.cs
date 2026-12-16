@@ -24,7 +24,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <para>Run on both profiles; the phone case also asserts the status bar does
 /// not overflow the viewport.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class TrunkFixCheckboxTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 90;

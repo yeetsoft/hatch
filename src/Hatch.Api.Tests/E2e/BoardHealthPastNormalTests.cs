@@ -18,7 +18,6 @@ namespace Hatch.Api.Tests.E2e;
 /// <c>iPhone 14 Pro</c> in WebKit and again in Chromium, where the controls must be 44px tall and a long list must
 /// scroll inside the dialog. Each look is saved as a PNG in the light and the dark theme.</para>
 /// </summary>
-[Collection(Jobs.QuartzSchedulerCollection.Name)]
 public class BoardHealthPastNormalTests(ITestOutputHelper output)
 {
     private const int CaseBudgetSeconds = 180;
