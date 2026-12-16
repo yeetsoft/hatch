@@ -18,12 +18,16 @@ public sealed record ReadyProject(
 /// <see cref="Board"/> is the scan it was read from, every row and not only the
 /// ready ones, for <see cref="StandingStillCheck"/>; null where the scan failed.
 /// <see cref="IdleRunners"/> is one live peer per runner name that holds no live
-/// claim anywhere, for <see cref="WipHoldingCheck"/>.
+/// claim anywhere, for <see cref="WipHoldingCheck"/>. <see cref="LivePeers"/> and
+/// <see cref="Held"/> are every live peer and every live claim by runner and checkout,
+/// for <see cref="HopWaitingCheck"/>.
 /// </summary>
 public sealed record ReadySnapshot(
     IReadOnlyDictionary<string, ReadyProject> ByProject, IReadOnlyList<Dispatch.KnownRunner> KnownRunners,
     int LiveRunnerCount, string Looked, Scan? Board = null,
-    IReadOnlyList<Dispatch.ReadyPeer>? IdleRunners = null);
+    IReadOnlyList<Dispatch.ReadyPeer>? IdleRunners = null,
+    IReadOnlyList<Dispatch.ReadyPeer>? LivePeers = null,
+    IReadOnlyDictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)>? Held = null);
 
 /// <summary>
 /// The one read <see cref="ReadyUnclaimedCheck"/> and <see cref="ReadyNoRunnerCheck"/>
@@ -51,7 +55,8 @@ public sealed class ReadyWork(Dispatch dispatch, HatchContext db, Runners runner
 
         var ready = board.Steps.Where(s => !filed.Contains(s.IssueId)).ToList();
 
-        var held = (await runners.HeldAsync(db, claims, now, ct)).Keys.ToHashSet();
+        var heldClaims = await runners.HeldAsync(db, claims, now, ct);
+        var held = heldClaims.Keys.ToHashSet();
         var peersById = board.LivePeers.ToDictionary(p => p.Id);
 
         var newestClaims = await NewestClaimsAsync(ready.Select(s => s.ProjectId).Distinct().ToList(), ct);
@@ -89,7 +94,7 @@ public sealed class ReadyWork(Dispatch dispatch, HatchContext db, Runners runner
             .Select(g => g.OrderBy(p => p.Where, StringComparer.Ordinal).First())
             .ToList();
 
-        snapshot = new ReadySnapshot(byProject, board.KnownRunners, liveRunnerCount, looked, board.Scan, idleRunners);
+        snapshot = new ReadySnapshot(byProject, board.KnownRunners, liveRunnerCount, looked, board.Scan, idleRunners, board.LivePeers, heldClaims);
         return snapshot;
     }
 
