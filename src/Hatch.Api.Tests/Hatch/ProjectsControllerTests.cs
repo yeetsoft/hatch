@@ -2292,6 +2292,143 @@ public class ProjectsControllerTests
         Assert.Equal(Now, read.AllowsUnsignedCommitsAt);
     }
 
+    // ---- Decisions limit ----
+
+    private static ProjectDecisionsLimitWriteRequest Limit(int? limit) => new(limit);
+
+    [Fact]
+    public async Task AKey_Is403OnPutDecisionsLimit()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutDecisionsLimit(h.ProjectId, Limit(3), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Null((await h.Db.Projects.FindAsync(h.ProjectId))!.DecisionsLimit);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutDecisionsLimitNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutDecisionsLimit(created.Id, Limit(3), default);
+
+        Assert.Contains("403", Reason(result.Result));
+        Assert.Contains("only an owner of TST may change its decisions limit", Reason(result.Result));
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.Null(row.DecisionsLimit);
+        Assert.Null(row.DecisionsLimitBy);
+        Assert.Null(row.DecisionsLimitAt);
+    }
+
+    [Fact]
+    public async Task PutDecisionsLimit_OnAnUnknownProject_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Projects.PutDecisionsLimit(h.ProjectId + 1000, Limit(3), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task ALimitBelowOne_Is400AndWritesNothing(int limit)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var result = await h.Projects.PutDecisionsLimit(created.Id, Limit(limit), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.Null(row.DecisionsLimit);
+        Assert.Null(row.DecisionsLimitBy);
+    }
+
+    [Fact]
+    public async Task AnOwnerSettingALimit_StampsWhoAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        Assert.Null(created.DecisionsLimit);
+
+        var written = Value(await h.Projects.PutDecisionsLimit(created.Id, Limit(6), default));
+
+        Assert.Equal(6, written.DecisionsLimit);
+        Assert.Equal(h.Nathan.Name, written.DecisionsLimitBy);
+        Assert.Equal(Now, written.DecisionsLimitAt);
+        Assert.Null(written.DecisionsOwed);
+    }
+
+    [Fact]
+    public async Task AnOwnerClearingTheLimit_StampsWhoAndWhenToo()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await h.Projects.PutDecisionsLimit(created.Id, Limit(6), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.DecisionsLimitBy = "someone earlier";
+        row.DecisionsLimitAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var written = Value(await h.Projects.PutDecisionsLimit(created.Id, Limit(null), default));
+
+        Assert.Null(written.DecisionsLimit);
+        Assert.Equal(h.Nathan.Name, written.DecisionsLimitBy);
+        Assert.Equal(Now, written.DecisionsLimitAt);
+    }
+
+    [Fact]
+    public async Task ResendingTheLimitAProjectAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        // No limit is the held value of a fresh project, so a clear stamps nothing.
+        var fresh = Value(await h.Projects.PutDecisionsLimit(created.Id, Limit(null), default));
+        Assert.Null(fresh.DecisionsLimitBy);
+        Assert.Null(fresh.DecisionsLimitAt);
+
+        await h.Projects.PutDecisionsLimit(created.Id, Limit(6), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.DecisionsLimitBy = "someone earlier";
+        row.DecisionsLimitAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var result = Value(await h.Projects.PutDecisionsLimit(created.Id, Limit(6), default));
+
+        Assert.Equal(6, result.DecisionsLimit);
+        Assert.Equal("someone earlier", result.DecisionsLimitBy);
+        Assert.Equal(Now.AddDays(-1), result.DecisionsLimitAt);
+    }
+
+    [Fact]
+    public async Task TheProjectList_CarriesTheLimitAndWhatIsOwed_AndNullForAProjectWithNone()
+    {
+        var h = await NewAsync();
+        var limited = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var plain = Created(await h.Projects.CreateProject(new ProjectCreateRequest("PLN", "Plain"), default));
+        await h.Projects.PutDecisionsLimit(limited.Id, Limit(2), default);
+
+        var read = Value(await h.Projects.GetProjects(default));
+
+        var withLimit = read.Single(p => p.Id == limited.Id);
+        Assert.Equal(2, withLimit.DecisionsLimit);
+        Assert.Equal(h.Nathan.Name, withLimit.DecisionsLimitBy);
+        Assert.Equal(Now, withLimit.DecisionsLimitAt);
+        Assert.Equal(0, withLimit.DecisionsOwed);
+        var without = read.Single(p => p.Id == plain.Id);
+        Assert.Null(without.DecisionsLimit);
+        Assert.Null(without.DecisionsOwed);
+    }
+
     // ---- Reflection ----
 
     [Fact]

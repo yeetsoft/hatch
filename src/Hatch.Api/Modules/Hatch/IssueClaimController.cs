@@ -148,7 +148,7 @@ public class IssueClaimController(
     }
 
     /// <summary>The name an answer nobody pressed is written under.</summary>
-    private const string HatchActor = "Hatch";
+    internal const string HatchActor = "Hatch";
 
     /// <summary>
     /// Still here. Refreshes the lease and, optionally, replaces the line it is

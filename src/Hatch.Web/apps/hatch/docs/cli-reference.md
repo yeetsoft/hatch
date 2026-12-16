@@ -498,7 +498,8 @@ hatch board
 ```
 
 Prints the columns and how many cards each holds, then how full each WIP slice
-is, where a limit is set. Takes nothing and writes nothing.
+is, where a limit is set, then what each project at its decisions limit owes.
+Takes nothing and writes nothing.
 
 Each column is one line, `<Name>: <count>`, with ` (terminal)` or ` (deferred)`
 after the name on a column that is one. Past the count it marks the cards that
@@ -509,6 +510,12 @@ are not ordinary, and only the marks that have any: `(n emergency)`,
 advance. A stock board has none of these, so its lines are a name and a number.
 The project counts come from the project list; a Hatch that cannot give it
 prints the line without them.
+
+A project at or over its decisions limit gets one more line after the WIP lines,
+`DECISIONS: <KEY> owes <owed> of <limit> - answer <issue keys>; approve <issue keys>`:
+the issues with a question waiting, then the issues whose pull request waits on an
+approver. A project under its limit prints nothing, and so does a board where no
+project has one.
 
 Under a key whose scope reaches no project, it prints one sentence on the error
 stream and exits `0`, and reads nothing else: `hatch: no project is in this

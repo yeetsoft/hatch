@@ -62,16 +62,16 @@ public static class PersonClosed
     /// The subset of <paramref name="issueIds"/> a person moved into the column they
     /// stand in, in two queries however many there are.
     /// </summary>
-    public static async Task<HashSet<long>> IdsAsync(HatchContext db, IReadOnlyCollection<long> issueIds, CancellationToken ct)
+    public static async Task<HashSet<long>> IdsAsync(HatchContext db, IReadOnlyCollection<long> issueIds, CancellationToken ct, bool ignoreFilters = false)
     {
         if (issueIds.Count == 0) return [];
 
-        var statuses = await db.Issues.AsNoTracking()
+        var statuses = await (ignoreFilters ? db.Issues.IgnoreQueryFilters().BoardsOnly() : db.Issues).AsNoTracking()
             .Where(i => issueIds.Contains(i.Id))
             .Select(i => new { i.Id, i.StatusId })
             .ToListAsync(ct);
 
-        var events = (await db.IssueEvents.AsNoTracking()
+        var events = (await (ignoreFilters ? db.IssueEvents.IgnoreQueryFilters().BoardsOnly() : db.IssueEvents).AsNoTracking()
                 .Where(e => issueIds.Contains(e.IssueId) && e.Kind == EfHatchIssueEvent.StatusChanged)
                 .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
                 .Select(e => new { e.IssueId, e.Kind, e.Payload })

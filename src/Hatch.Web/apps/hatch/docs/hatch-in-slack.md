@@ -743,6 +743,14 @@ account that can see the issue's project. Anyone else in the room can see the
 buttons and press them, and gets a reply saying why it did not work: see
 [When a press is refused](#when-a-press-is-refused) for each one.
 
+One question does more than record the answer. When the board asks whether a
+ticket should become human work (see [the board's own
+question](questions-and-decisions#the-boards-own-question)), pressing **Make it
+human work** sets the ticket's human work, as the person who pressed, and the
+press's reply says so. That needs a Hatch account that may set human work. A
+press by one that may not still answers the question, sets nothing, and gets a
+reply saying so. **Leave it to runners** changes nothing but the hold.
+
 A message sent before its workspace held an app-level token has no buttons.
 Setting the token sends nothing again. The message gains its buttons the next
 time it is edited, which a change of its question's level does.
