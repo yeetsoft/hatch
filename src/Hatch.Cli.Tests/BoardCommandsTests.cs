@@ -969,6 +969,29 @@ public sealed class BoardCommandsTests
     }
 
     [Fact]
+    public async Task The_board_says_how_many_of_a_column_sit_in_low_projects_between_the_other_two()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/projects", new[]
+        {
+            AProjectAt("AER", ProjectPriorities.Expedited), AProjectAt("LOW", ProjectPriorities.Low), AProjectAt("OTH", ProjectPriorities.Paused),
+        });
+        h.Wire.Json("GET", "/api/board", ABoard(
+            Card("AER-1", 2), Card("LOW-1", 2, project: "LOW"), Card("LOW-2", 2, project: "LOW"), Card("OTH-1", 2, project: "OTH"), Card("AER-2", 3)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(
+            """
+            Backlog: 0
+            To Do: 4  (1 in expedited projects)  (2 in low projects)  (1 in paused projects)
+            In Progress: 1  (1 in expedited projects)
+            Done (terminal): 0
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
     public async Task The_board_prints_what_it_always_did_when_the_projects_cannot_be_read()
     {
         using var h = new CliHarness();
@@ -999,6 +1022,40 @@ public sealed class BoardCommandsTests
 
         Assert.Equal(0, await new BoardCommands(h.Cli).NextAsync([], default));
         Assert.Equal("AER-1  [task]  AER-1's title  (project expedited)", h.Said);
+    }
+
+    [Fact]
+    public async Task Next_endsALowProjectsCardWithItsLevel()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/projects", new[] { AProjectAt("AER", ProjectPriorities.Low) });
+        h.Wire.Json("GET", "/api/board", ABoard(Card("AER-1", 2)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).NextAsync([], default));
+        Assert.Equal("AER-1  [task]  AER-1's title  (project low)", h.Said);
+    }
+
+    [Fact]
+    public void The_queue_marks_a_low_projects_row_where_an_expedited_projects_stands()
+    {
+        var lines = BoardCommands.Draw(
+        [
+            Fixtures.Row("AER-1", projectPriority: ProjectPriorities.Low),
+            Fixtures.Row("AER-2", projectPriority: ProjectPriorities.Low, priority: PriorityLevels.EmergencyName),
+            Fixtures.Row("AER-3", projectPriority: ProjectPriorities.Low, priority: PriorityLevels.PausedName),
+            Fixtures.Row("AER-4", projectPriority: ProjectPriorities.Low, priority: PriorityLevels.ExpeditedName),
+            Fixtures.Row("AER-5", projectPriority: ProjectPriorities.Low, priority: PriorityLevels.LowName),
+        ]);
+
+        Assert.Equal(["-p", "!!", "||", "-p", "-p"], lines.Select(l => l[..2]));
+    }
+
+    [Fact]
+    public void The_marker_column_switches_on_for_a_low_project_alone()
+    {
+        var lines = BoardCommands.Draw([Fixtures.Row("AER-1", projectPriority: ProjectPriorities.Low), Fixtures.Row("AER-2")]);
+        Assert.StartsWith("-pAER-1", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("  AER-2", lines[1], StringComparison.Ordinal);
     }
 
     [Fact]

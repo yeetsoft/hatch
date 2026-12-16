@@ -491,6 +491,7 @@ public sealed class IssueCommandsTests
 
     [Theory]
     [InlineData(ProjectPriorities.Expedited, "priority:  project AER expedited - its tickets are taken before other projects'")]
+    [InlineData(ProjectPriorities.Low, "priority:  project AER low - its tickets are taken after other projects'")]
     [InlineData(ProjectPriorities.Paused, "priority:  project AER paused - set aside; the loop leaves it where it stands")]
     public async Task Show_says_the_level_of_a_project_off_normal(string level, string line)
     {
