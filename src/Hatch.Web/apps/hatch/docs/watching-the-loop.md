@@ -595,6 +595,7 @@ show twice: once as a row under **Stalled merge trains**, which is the board's
 own watch and clears when the head moves, and once as a finding, which is the
 goose's second clock and stays until a sweep stops seeing the condition. They
 are two watchers reporting one fact, and neither hides the other.
+**Trunk builds that fail** lists each failing trunk with a **File a bug** button, or the key of the issue that fixes it as a link. A runner whose project has auto-filing on does not always file: where a pre-approved issue is already in flight in review with a conflict or a failed build, or in a code column, that issue carries the fix instead and no bug is filed. The row then links to it, the issue carries a comment saying so, and the terminal reads `- AER-12 carries the fix` in place of `- filed AER-99`. Pressing the button yourself always files a bug.
 **Questions to answer** opens with one row,
 **Answer on the Ballot**, with the count of questions waiting, and it goes to
 the [Ballot](questions-and-decisions#how-the-operator-answers); each question
