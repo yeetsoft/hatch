@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TrainsDriverPanel } from './TrainsDriverPanel';
-import type { TrainElection, TrainRunner, TrainTest, TrainWatch } from '../types';
+import type { Train, TrainElection, TrainRestart, TrainRunner, TrainTest, TrainWatch } from '../types';
 
 /* The panel works out no state: these feed it a read and check it drew that read, in that order. */
 
@@ -65,11 +65,27 @@ const election = (over: Partial<TrainElection> = {}): TrainElection => ({
   ...over,
 });
 
+const trainOf = (el: TrainElection, driverName: string | null = 'Britta'): Train => ({
+  project: 'OPS',
+  lamp: 'standing',
+  next: 'Next.',
+  landsOnTrunk: false,
+  approvedCount: 0,
+  trunks: [],
+  driver: { name: driverName, lastHeardAt: ago(20), lastAct: null, nextInLine: null, lastWords: null },
+  approved: [],
+  review: [],
+  reviewCount: 0,
+  boards: [],
+  election: el,
+});
+
 function draw(
   props: Partial<{ election: TrainElection; tests: TrainTest[]; driverName: string | null; id: string }> = {},
 ) {
+  const { election: el = election(), driverName = 'Britta', ...rest } = props;
   return renderToStaticMarkup(
-    <TrainsDriverPanel election={election()} tests={TESTS} readAt={READ_AT} bounds={bounds} project="OPS" driverName="Britta" {...props} />,
+    <TrainsDriverPanel train={trainOf(el, driverName)} tests={TESTS} readAt={READ_AT} bounds={bounds} project="OPS" driverName={driverName} {...rest} />,
   );
 }
 
@@ -198,5 +214,94 @@ describe('TrainsDriverPanel', () => {
 
   it('carries the id the Driver button controls', () => {
     expect(draw({ id: 'panel-1' })).toContain('id="panel-1"');
+  });
+});
+
+/* The presses: what a person may do on a standing train, and what came of it. */
+const RESTART: TrainRestart = { sequence: 1, by: 'Dana', at: ago(6), heard: [], driverSilent: false, next: null };
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
+
+describe('TrainsDriverPanel presses', () => {
+  it('ends with What you can do: the three presses, each a button', () => {
+    const html = draw();
+    expect(html).toContain('What you can do');
+    expect(html).toContain('Restart the train</h5>');
+    expect(html).toContain('Set Britta aside</h5>');
+    expect(html).toContain('Choose the driver</h5>');
+    expect(html.indexOf('What you can do')).toBeGreaterThan(html.indexOf("The board&#x27;s own watch"));
+    expect(html).toContain('Restart the train</button>');
+    expect(html).toContain('Set Britta aside</button>');
+  });
+
+  it('says in red, before the press, where setting the driver aside would leave nobody', () => {
+    const quiet = draw();
+    expect(quiet).not.toContain('Nobody else can drive this project right now');
+    const loud = draw({ election: election({ runners: RUNNERS.map((r) => (r.drives ? { ...r, leavesNone: true } : r)) }) });
+    expect(loud).toContain('<strong class="hatch-trains-do-warn">Nobody else can drive this project right now, so its train would stand with no driver.</strong>');
+  });
+
+  it('greys Choose and names the one runner able, where only one is', () => {
+    const html = draw({ election: election({ runners: RUNNERS.map((r) => (r.drives ? { ...r, checks: [P, P, P, P, P, P, P] } : r)) }) });
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Britta is the only one able<\/button>/);
+  });
+
+  it('lists every runner to choose from, greyed with its own reason where one fails a test', () => {
+    const able = RUNNERS.map((r) => (r.name === 'Britta' || r.name === 'Jeff' ? { ...r, checks: [P, P, P, P, P, P, P] } : r));
+    const html = draw({ election: election({ runners: able }) });
+    expect(html).toContain('>Choose the driver</button>');
+    expect(html).not.toContain('is the only one able');
+  });
+
+  it('shows who chose a runner, and offers to clear it', () => {
+    const chosen = { runner: 'Jeff', by: 'Dana', at: ago(120), drives: true, failedTest: null, result: '', instead: null };
+    const html = draw({ election: election({ chosen, runners: RUNNERS.map((r) => (r.name === 'Jeff' ? { ...r, chosen: true } : r)) }) });
+    expect(text(html)).toContain('Jeff was chosen by Dana, 2 minutes ago.');
+    expect(html).toContain('Clear the choice</button>');
+    expect(html).toContain('Chosen</span>');
+  });
+
+  it('shows who set a runner aside and when, with Put back beside it, and Set aside on the rest', () => {
+    const html = draw({ election: election({ setAside: [{ runner: 'Troy', by: 'Dana', at: ago(180) }] }) });
+    expect(text(html)).toContain('Set aside by Dana, 3 minutes ago');
+    expect(html).toContain('aria-label="Put Troy back"');
+    expect(html).toContain('aria-label="Set Annie aside"');
+  });
+
+  it('draws asked, while the driver has not heard it', () => {
+    const html = text(draw({ election: election({ restart: RESTART, hearSeconds: 30 }) }));
+    expect(html).toContain("Restart asked 6 seconds ago, by Dana. Waiting for Britta's loop to hear it, within 30 seconds.");
+  });
+
+  it('draws heard, then what the driver did next', () => {
+    const heard = { ...RESTART, heard: [{ runner: 'Britta', at: ago(4) }] };
+    expect(text(draw({ election: election({ restart: heard, hearSeconds: 30 }) }))).toContain('Britta restarted its train 4 seconds ago.');
+    const next = { ...heard, next: { kind: 'act', text: 'Britta merged OPS-7', at: ago(2) } };
+    expect(text(draw({ election: election({ restart: next, hearSeconds: 30 }) }))).toContain('Britta merged OPS-7 2 seconds ago.');
+  });
+
+  it('says a silent driver plainly', () => {
+    const html = text(draw({ election: election({ restart: { ...RESTART, driverSilent: true } }) }));
+    expect(html).toContain('Britta has not heard it, and the board has stopped waiting.');
+  });
+
+  it('greys all three presses for a person who may not, and says why once', () => {
+    const refusal = 'Only an owner of OPS, or an admin, may change who drives its train.';
+    const html = draw({ election: election({ press: { may: false, refusal } }) });
+    expect(html.split(refusal)).toHaveLength(2);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Restart the train<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Set Britta aside<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby=/);
+    expect(html).not.toContain('<button hidden');
+  });
+
+  it('says who may press, and that each press is on the head ticket\'s trail', () => {
+    const html = text(draw());
+    expect(html).toContain('An owner of the project, or an admin, may press these.');
+    expect(html).toContain("Each press is written on the head ticket's trail, with who pressed it.");
+  });
+
+  it('draws no control that merges, approves or moves a ticket', () => {
+    const html = draw();
+    expect(html).not.toMatch(/>(Merge|Approve|Move)[^<]*<\/button>/i);
   });
 });

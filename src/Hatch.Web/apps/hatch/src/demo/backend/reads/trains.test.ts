@@ -31,6 +31,8 @@ describe('GET /api/trains', () => {
     expect(election.runners.map((runner) => runner.name)).toEqual(state.runners.map((runner) => runner.name));
     for (const runner of election.runners) expect(runner.checks).toHaveLength(body.tests.length);
     expect(election.watch.watching).toBe(false);
-    expect(election.press.may).toBe(true);
+    // The demo takes no writes, so it offers no press it would have to refuse.
+    expect(election.press.may).toBe(false);
+    expect(election.press.refusal).toBe('The demo takes no changes, so nothing here can be pressed.');
   });
 });

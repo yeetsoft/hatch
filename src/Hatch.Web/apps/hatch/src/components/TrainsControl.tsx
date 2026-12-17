@@ -1,10 +1,12 @@
-import { useContext, useImperativeHandle, useState } from 'react';
+import { useContext, useImperativeHandle, useMemo, useState } from 'react';
 import type { Ref } from 'react';
+import { chooseDriver, clearDriver, putRunnerBack, restartTrain, setRunnerAside } from '../api/client';
 import { AttentionContext } from '../lib/useAttentionContext';
 import { standingWords } from '../lib/trains';
 import { useTrains } from '../lib/useTrains';
 import { TrainGlyph } from './TrainGlyph';
 import { TrainsModal } from './TrainsModal';
+import type { TrainPresses } from './TrainsPresses';
 import type { IssueCard, Project } from '../types';
 
 /** What the board holds on to, to open the dialog without the button. */
@@ -53,6 +55,24 @@ export function TrainsControl({
     setAt(null);
   };
 
+  /* After any press, settled or refused, the dialog reads again at once. A refusal still reaches the press that asked. */
+  const presses = useMemo<TrainPresses>(() => {
+    const then = async (call: () => Promise<unknown>) => {
+      try {
+        await call();
+      } finally {
+        await retry();
+      }
+    };
+    return {
+      restart: (project) => then(() => restartTrain(project)),
+      setAside: (project, runner) => then(() => setRunnerAside(project, runner)),
+      putBack: (project, runner) => then(() => putRunnerBack(project, runner)),
+      choose: (project, runner) => then(() => chooseDriver(project, runner)),
+      clear: (project) => then(() => clearDriver(project)),
+    };
+  }, [retry]);
+
   return (
     <>
       {!bare && (
@@ -76,6 +96,7 @@ export function TrainsControl({
         at={at}
         cards={cards}
         onTake={onTake}
+        presses={presses}
       />
     </>
   );
