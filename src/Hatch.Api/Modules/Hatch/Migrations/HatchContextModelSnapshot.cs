@@ -2395,9 +2395,15 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<long?>("SameAsIssueId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PitchId");
+
+                    b.HasIndex("SameAsIssueId")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.ToTable("PitchVerdicts", "hatch");
                 });
@@ -4965,7 +4971,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchIssue", "SameAsIssue")
+                        .WithMany()
+                        .HasForeignKey("SameAsIssueId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Pitch");
+
+                    b.Navigation("SameAsIssue");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPlaybook", b =>

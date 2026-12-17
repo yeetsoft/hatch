@@ -847,6 +847,12 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(v => v.PitchId)
                 .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.SameAsIssue)
+                .WithMany()
+                .HasForeignKey(v => v.SameAsIssueId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // The table holds rows, so the index is built without blocking writes.
+            e.HasIndex(v => v.SameAsIssueId).IsCreatedConcurrently();
         });
 
         // A runner set aside goes with its project. One row per project and

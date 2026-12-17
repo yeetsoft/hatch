@@ -4846,15 +4846,25 @@ brainstorm's pitch loop.
   `filed` (`PitchStates`), and a verdict is what moves it. `UpdatedAt` stands
   for the time of the decision once there is one, so every verdict sets it.
 - **A verdict is its own row.** `EfHatchPitchVerdict` — `Id`, `PitchId`,
-  `Actor`, `ByKey`, `Call`, `Reason`, `At`, a cascade-delete FK to the pitch.
+  `Actor`, `ByKey`, `Call`, `Reason`, `SameAsIssueId`, `At`, a cascade-delete FK to the pitch.
   `Call` is `yes`, `yes_design` or `no` (`PitchCalls`). `IssueId` on the pitch
-  is the issue a yes filed, `SetNull` on delete.
+  is the issue a yes filed, `SetNull` on delete. `SameAsIssueId` is the issue the
+  verdict says the pitch repeats, also `SetNull` on delete; the request names it
+  by key (`sameAsKey`), and an unknown key, or one the caller cannot see, is a
+  `400` that writes nothing.
+- **The keys' lean is counted from each key's latest call.** `Agents` on a pitch
+  is how many keys' newest verdict, by `At` then `Id`, is each of the three
+  calls, so a key that went from no to yes counts once, as a yes. A person's
+  verdict is never counted. A key saying again what its latest verdict on the
+  pitch already says, the same call, reason and `SameAsIssueId`, leaves no row
+  and does not touch `UpdatedAt`; the check runs under the pitch's lock, so two
+  identical posts at once leave one. A person's verdict is always written.
 - **A verdict is given with `POST /pitches/{id}/verdicts`.** The state changes
   in the same transaction as the verdict, and two yeses at once file one epic.
 
   | Who | Call | Pitch was | What happens |
   | --- | --- | --- | --- |
-  | A key | any | any | The verdict is recorded. Nothing else changes. |
+  | A key | any | any | The verdict is recorded, unless the key's latest already says the same. Nothing else changes. |
   | A person who may pre-approve here | yes, or yes with design | waiting or turned down | The epic is filed. The pitch becomes `filed`. |
   | A person who may not pre-approve here | yes, or yes with design | any | The verdict is recorded, and the pitch waits for somebody who may. |
   | Any person | no | waiting | The pitch becomes `turned_down`. |
@@ -4874,8 +4884,13 @@ brainstorm's pitch loop.
 - **The title is capped at an issue's title, the body at a specification.**
   Both are trimmed and both are required; one over its cap is a `400` naming it.
 - `GET /pitches` filters by `projectId`, `state`, `sourceKind` and `source`
-  and pages; waiting pitches come first, oldest first, then the decided ones,
-  the most recently decided first. `GET /pitches/{id}` adds the verdicts,
+  and pages; with no `order`, waiting pitches come first, oldest first, then the
+  decided ones, the most recently decided first. `order=agents` puts the highest
+  lean first (yes plus yes-with-design minus no, over the keys' latest calls),
+  `order=asked` the most asked, ties oldest first; `order=oldest` is creation
+  order over every state; each ends on the id so paging is stable, and any other
+  `order` is a `400`. `unjudged=true` drops every pitch the caller, by name and
+  by person-or-key, has given a verdict on. `GET /pitches/{id}` adds the verdicts,
   newest first, and `CanFile`, which is true for a person who may approve in
   that project and false for a key.
 

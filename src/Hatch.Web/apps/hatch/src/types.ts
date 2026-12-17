@@ -2529,7 +2529,19 @@ export interface PitchVerdict {
   call: 'yes' | 'yes_design' | 'no';
   reason: string | null;
   at: string;
+  /** The issue the call says the pitch repeats, or null. */
+  sameAsKey: string | null;
 }
+
+/** How many keys' latest call on a pitch is each of the three. A person's call is never counted. Mirrors PitchAgentsDto. */
+export interface PitchAgents {
+  yes: number;
+  yesDesign: number;
+  no: number;
+}
+
+/** The orders the pitch list takes; none is waiting first, then the decided. */
+export type PitchOrder = 'oldest' | 'agents' | 'asked';
 
 /** An idea put to a project for a yes or a no. Mirrors PitchDto. */
 export interface Pitch {
@@ -2554,6 +2566,8 @@ export interface Pitch {
   verdicts: PitchVerdict[] | null;
   /** Whether the caller may make the call. Null on a list and on the create's 201. */
   canFile: boolean | null;
+  /** What the keys think; null only on an older read. */
+  agents: PitchAgents | null;
 }
 
 /** A page of pitches, and how many matched before paging. Mirrors PitchesPageDto. */
@@ -2566,6 +2580,8 @@ export interface PitchesPage {
 export interface PitchVerdictRequest {
   call: 'yes' | 'yes_design' | 'no';
   reason?: string | null;
+  /** The key of an issue the pitch repeats, if it does. */
+  sameAsKey?: string | null;
 }
 
 /** What it takes to file a pitch. Mirrors PitchCreateRequest. */

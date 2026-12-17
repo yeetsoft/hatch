@@ -130,6 +130,182 @@ public class PitchVerdictsControllerTests
     }
 
     [Fact]
+    public async Task AVerdictNamingAnIssue_ReadsBackWithIt()
+    {
+        var h = await NewAsync(program: true);
+        await h.SeedIssueAsync(1, "epic");
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.No, "we have it", sameAsKey: " aer-1 "));
+
+        Assert.Equal("AER-1", Assert.Single(pitch.Verdicts!).SameAsKey);
+        Assert.Equal("AER-1", Assert.Single(Value(await h.Read(id)).Verdicts!).SameAsKey);
+    }
+
+    [Fact]
+    public async Task AVerdictNamingNoIssue_ReadsBackWithNull()
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes, sameAsKey: "  "));
+
+        Assert.Null(Assert.Single(pitch.Verdicts!).SameAsKey);
+    }
+
+    [Theory]
+    [InlineData("AER-9", "there is no issue AER-9")]
+    [InlineData("nonsense", "\"nonsense\" is not an issue key")]
+    public async Task AnIssueThatIsNotThere_Is400NamingItAndNothingIsWritten(string key, string sentence)
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+
+        Assert.Equal(sentence, Refusal(await h.Verdict(id, PitchCalls.No, sameAsKey: key)));
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AnIssueOutsideTheCallersScope_Is400LikeAMissingOneAndNothingIsWritten()
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+        var other = new EfHatchProject { Key = "HID", Name = "Hidden", CreatedAt = Now, NextIssueNumber = 2 };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        var status = await h.Db.Statuses.OrderBy(s => s.SortOrder).FirstAsync();
+        h.Db.Issues.Add(new EfHatchIssue
+        {
+            ProjectId = other.Id, Number = 1, Type = "epic", Title = "t", Description = "", StatusId = status.Id, Rank = 1024,
+            CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        Assert.Equal("there is no issue HID-1", Refusal(await h.Verdict(id, PitchCalls.No, sameAsKey: "HID-1", scope: new VisibleProjects(false, new HashSet<int> { h.ProjectId }))));
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.Single(Value(await h.Verdict(id, PitchCalls.No, sameAsKey: "HID-1")).Verdicts!);
+    }
+
+    [Fact]
+    public async Task AKeySayingTheSameThingTwice_LeavesOneRowAndMovesNothing()
+    {
+        var h = await NewAsync(program: true);
+        await h.SeedIssueAsync(1, "epic");
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.No, "we have it", sameAsKey: "AER-1");
+        var updated = (await h.Db.Pitches.AsNoTracking().SingleAsync()).UpdatedAt;
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var pitch = Value(await h.Verdict(id, PitchCalls.No, "we have it", sameAsKey: "AER-1"));
+
+        Assert.Single(pitch.Verdicts!);
+        Assert.Single(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.Equal(updated, (await h.Db.Pitches.AsNoTracking().SingleAsync()).UpdatedAt);
+    }
+
+    [Theory]
+    [InlineData(PitchCalls.Yes, "a reason", "AER-1")]
+    [InlineData(PitchCalls.No, "a different reason", "AER-1")]
+    [InlineData(PitchCalls.No, "a reason", null)]
+    public async Task AKeyChangingTheCallTheReasonOrTheIssue_WritesASecondRow(string call, string reason, string? sameAs)
+    {
+        var h = await NewAsync(program: true);
+        await h.SeedIssueAsync(1, "epic");
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.No, "a reason", sameAsKey: "AER-1");
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var pitch = Value(await h.Verdict(id, call, reason, sameAsKey: sameAs));
+
+        Assert.Equal(2, pitch.Verdicts!.Count);
+    }
+
+    [Fact]
+    public async Task AKeyGoingBackToAnEarlierCall_WritesARow()
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.No);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.Verdict(id, PitchCalls.Yes);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var pitch = Value(await h.Verdict(id, PitchCalls.No));
+
+        Assert.Equal(3, pitch.Verdicts!.Count);
+    }
+
+    [Fact]
+    public async Task APersonsVerdict_IsAlwaysWrittenEvenWhenRepeated()
+    {
+        var h = await NewAsync(approves: false);
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.Yes, "same");
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes, "same"));
+
+        Assert.Equal(2, pitch.Verdicts!.Count);
+    }
+
+    [Fact]
+    public async Task Agents_CountsEachKeysLatestCallOnce()
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.Yes);
+        h.Caller.Key = h.KeyNamed("second");
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.Verdict(id, PitchCalls.Yes);
+        h.Caller.Key = h.KeyNamed("third");
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var pitch = Value(await h.Verdict(id, PitchCalls.No));
+
+        Assert.Equal(new PitchAgentsDto(2, 0, 1), pitch.Agents);
+    }
+
+    [Fact]
+    public async Task Agents_CountsAKeyThatWentFromNoToYesOnceAsAYes()
+    {
+        var h = await NewAsync(program: true);
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.No);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes, "changed my mind"));
+
+        Assert.Equal(2, pitch.Verdicts!.Count);
+        Assert.Equal(new PitchAgentsDto(1, 0, 0), pitch.Agents);
+    }
+
+    [Fact]
+    public async Task Agents_NeverCountsAPersonsVerdict()
+    {
+        var h = await NewAsync(approves: false);
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Single(pitch.Verdicts!);
+        Assert.Equal(new PitchAgentsDto(0, 0, 0), pitch.Agents);
+    }
+
+    [Fact]
+    public async Task AKeysYes_StillFilesNothingAndChangesNoState()
+    {
+        var h = await NewAsync(program: true);
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal(PitchStates.Waiting, pitch.State);
+        Assert.Null(pitch.IssueKey);
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+    }
+
+    [Fact]
     public async Task APersonsNo_TurnsAWaitingPitchDownAndKeepsItsReason()
     {
         var h = await NewAsync(approves: false);
@@ -275,7 +451,7 @@ public class PitchVerdictsControllerTests
         public Actor? Nathan { get; init; }
 
         /// <summary>One verdict through a controller of its own, the way a request gets one.</summary>
-        public Task<ActionResult<PitchDto>> Verdict(long id, string? call, string? reason = null, VisibleProjects? scope = null)
+        public Task<ActionResult<PitchDto>> Verdict(long id, string? call, string? reason = null, VisibleProjects? scope = null, string? sameAsKey = null)
         {
             var request = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = scope ?? VisibleProjects.Everything };
             var db = new HatchContext(Options, request);
@@ -284,8 +460,22 @@ public class PitchVerdictsControllerTests
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
-            return controller.PostVerdict(id, new PitchVerdictRequest(call, reason), default);
+            return controller.PostVerdict(id, new PitchVerdictRequest(call, reason, sameAsKey), default);
         }
+
+        /// <summary>The pitch as a read of its own gives it.</summary>
+        public async Task<ActionResult<PitchDto>> Read(long id)
+        {
+            var db = new HatchContext(Options);
+            var controller = new PitchesController(db, Caller, new ProjectAccess(db, Actors), Time)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            return await controller.GetPitch(id, default);
+        }
+
+        /// <summary>Another key, for a call that two keys make.</summary>
+        public EfApiKey KeyNamed(string name) => new() { Name = name, Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
 
         public async Task<IssueDto> ReadIssueAsync(string key)
         {

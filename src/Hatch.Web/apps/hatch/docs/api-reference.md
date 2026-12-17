@@ -2236,16 +2236,30 @@ repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
 `sourceKind` (`brainstorm`, `person`, `key` or `outside`) and `source` (an exact match,
 such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
 `offset`. An unknown `state` or `sourceKind` is a `400` naming the allowed
-ones. Waiting pitches come first, oldest first, then the decided ones, the
-most recently decided first. Its answer is `PitchesPageDto(Pitches, Total)`,
-`Total` counted before paging, each a
-`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile)`
+ones. With no `order`, waiting pitches come first, oldest first, then the
+decided ones, the most recently decided first. Its answer is
+`PitchesPageDto(Pitches, Total)`, `Total` counted before paging, each a
+`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile, Agents)`
 (`Asked` is how many times the idea has been put, 1 unless a repeat was sent in bulk);
 `Verdicts` and `CanFile` are null on the list and on the create's `201`.
 `GET /pitches/{id}` fills them: `Verdicts` is a list of
-`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At)`, newest first, and
+`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At, SameAsKey)`, newest first, and
 `CanFile` is true for a person who may approve in the pitch's project and
 false for a key.
+
+`Agents` is `PitchAgentsDto(Yes, YesDesign, No)`: how many keys' latest call on
+the pitch is each. A key that went from no to yes counts once, as a yes, and a
+person's verdict never counts. It is on the list, on the pitch and on the
+create's `201` (all zero there).
+
+Two more filters shape the list. `order` is one of `oldest`, `agents` or
+`asked`; anything else is a `400` naming the three. `agents` puts the highest
+lean first, the lean being `Yes` plus `YesDesign` minus `No`; `asked` puts the
+most asked first; both break a tie oldest first. `oldest` is plain creation
+order, over every state. Each ends on the pitch's id, so a page read twice is
+the same page. `unjudged=true` drops every pitch the caller has given a verdict
+on, the caller being the same name and the same kind, a person or a key, and
+keeps the ones only others judged; `Total` counts what is left.
 
 POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?)`,
 answered `201` with the pitch and a `Location` of `/pitches/{id}`. Title and
@@ -2299,12 +2313,19 @@ up to the pitches sent. The batch is written in one transaction. If another
 batch sent the same idea at the same moment and wins the insert, this one is
 tried once more, and finds that pitch.
 
-The body of `/pitches/{id}/verdicts` is `PitchVerdictRequest(Call, Reason?)`,
+The body of `/pitches/{id}/verdicts` is `PitchVerdictRequest(Call, Reason?, SameAsKey?)`,
 answered `200` with the pitch as it now stands, verdicts and all. `Call` is
 `yes`, `yes_design` or `no`, and anything else is a `400` naming the three.
 `Reason` is trimmed, blank is none, and one over 500 characters is a `400`.
-Every verdict is recorded and sets the pitch's `UpdatedAt`. What else it does
-depends on who gave it:
+`SameAsKey` names the issue the pitch repeats, and reads back on the verdict. A
+blank one is none. One that is not an issue key, or names no issue the caller
+can see, is a `400` naming it, and nothing is written; a hidden issue and a
+missing one answer alike. Every verdict is recorded and sets the pitch's
+`UpdatedAt`, with one exception: a key that says again exactly what its latest
+verdict on the pitch says, the same call, reason and `SameAsKey`, writes
+nothing and changes nothing, and is answered with the pitch as it stands. A
+changed reason or issue writes a new row, and a person's verdict is always
+written. What else it does depends on who gave it:
 
 | Who | Call | Pitch was | What happens |
 |---|---|---|---|

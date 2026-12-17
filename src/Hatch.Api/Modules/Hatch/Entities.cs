@@ -3054,6 +3054,16 @@ public static class PitchCalls
     public static readonly IReadOnlyList<string> All = [Yes, YesDesign, No];
 }
 
+/// <summary>The orders the pitch list can take. No order at all is the default: waiting first.</summary>
+public static class PitchOrders
+{
+    public const string Oldest = "oldest";
+    public const string Agents = "agents";
+    public const string Asked = "asked";
+
+    public static readonly IReadOnlyList<string> All = [Oldest, Agents, Asked];
+}
+
 /// <summary>
 /// An idea put to a project for a yes or a no, before it is an issue - see
 /// docs/hatch.md, "Pitch". Filed <c>waiting</c>; the verdict moves it on.
@@ -3137,6 +3147,10 @@ public class EfHatchPitchVerdict
 
     [MaxLength(MaxReasonLength)]
     public string? Reason { get; set; }
+
+    /// <summary>The issue the verdict says the pitch repeats, or null. Cleared if that issue is deleted.</summary>
+    public long? SameAsIssueId { get; set; }
+    public EfHatchIssue? SameAsIssue { get; set; }
 
     public required DateTimeOffset At { get; set; }
 }

@@ -1400,6 +1400,16 @@ describe('pitch calls', () => {
     expect(result).toEqual(page);
   });
 
+  it('getPitches passes an order and unjudged through', async () => {
+    const page = { pitches: [], total: 0 };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getPitches(new URLSearchParams({ order: 'agents', unjudged: 'true' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches?order=agents&unjudged=true', expect.anything());
+  });
+
   it('getPitch GETs the one pitch by id', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 9 }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
