@@ -244,6 +244,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__GooseChatListenMinutes` | `60` | How many minutes a chat workspace's connection may keep failing to open before the goose's `chat-listen-failing` check opens a finding. `0` turns the check off; a negative value falls back to `60`. |
 | `Hatch__GooseStandingHours` | `4` | How many hours a ticket may stand in one column, with no runner on it and nobody it is waiting for, before the goose's `standing-still` check opens a finding. `0` turns the check off; a negative value falls back to `4`. |
 | `Hatch__GooseHopWaitingMinutes` | `10` | How many minutes a pre-approved ticket may stand ready for the board to move, with nothing moving it, before the goose's `hop-waiting` check opens a finding. `0` turns the check off; a negative value falls back to `10`. |
+| `Hatch__GooseStuckMinutes` | `60` | How many minutes the board's own stuck mark, a ready step no live runner can take, or a ring or dead-end chain may stand before the goose's `stuck` check lists the ticket. `0` turns the check off and clears its rows; a negative value falls back to `60`. |
 | **The database** | | |
 | `ConnectionStrings__Hatch` | `Host=localhost` | Where `hatch`'s own schema lives. Under `DOTNET_ENVIRONMENT=Docker`, which `compose.yaml` sets, the default is `Host=db` instead. |
 | `ConnectionStrings__Quartz` | `Host=localhost` | Where Quartz's tables live - created only by `containers/hatch-db/pginit.sql`. Also `Host=db` under `DOTNET_ENVIRONMENT=Docker`. |

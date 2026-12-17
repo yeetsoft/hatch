@@ -113,6 +113,7 @@ All thirteen are server settings, set in the environment like any other
 | `Hatch__GooseChatListenMinutes` | `60` | How many minutes a chat workspace's connection may keep failing to open before the `chat-listen-failing` check below opens a finding. `0` turns the check off; less than that falls back to `60`. |
 | `Hatch__GooseStandingHours` | `4` | How many hours a ticket may stand in one column, with no runner on it and nobody it is waiting for, before the `standing-still` check below opens a finding. `0` turns the check off; less than that falls back to `4`. |
 | `Hatch__GooseHopWaitingMinutes` | `10` | How many minutes a pre-approved ticket may stand ready for the board to move, with nothing moving it, before the `hop-waiting` check below opens a finding. `0` turns the check off; a negative value falls back to `10`. |
+| `Hatch__GooseStuckMinutes` | `60` | How many minutes the board's own stuck mark, a ready step no live runner can take, or a ring or dead-end chain may stand before the `stuck` check below lists the ticket. `0` turns the check off and clears its rows; a negative value falls back to `60`. |
 
 Each sweep also deletes the runs whose last sweep is older than the keep
 window.
@@ -383,6 +384,33 @@ runner is live. A person reading it can tell a busy fleet from an absent one.
 
 The finding closes on the first sweep after every such ticket has moved. The
 check only says what it saw. It moves nothing, claims nothing and files nothing.
+
+### `stuck`
+
+Watches every ticket the board cannot move on its own: one waiting on a
+person, or one nothing will carry forward at all. It is HA-3549's own
+summary, read from three places at once - the board's own stuck mark, a ready
+step no live runner can take, and a ring or a chain behind a dead end that no
+pass will ever clear - so a person sees the whole list in one place rather
+than piecing it together from several.
+
+A paused project or a paused ticket is left out: a person set it aside on
+purpose, and that is not a failure to move it. A merge-column ticket waiting
+on a driver is left out too while no runner is live at all, since with
+nobody watching the board, nobody failed to drive it.
+
+Each ticket has its own clock, which starts the first sweep it is seen on and
+keeps running for as long as any of the three keeps naming it - a ticket
+stuck for one reason and then another never restarts. It counts once it has
+stood `Hatch__GooseStuckMinutes` (default 60).
+
+This check opens no finding and files no bug: a ticket is stuck for as many
+reasons as there are checks above it, and the run's own `Concluded` line is
+the list, not a chat message per ticket. It reads *"3 stuck: AER-12 (1h12m),
+AER-9 (1h3m); 2 more under the bound"* for what it saw, and the comma-joined
+keys whose clock has stood the bound, or *"none"*, for what it concluded -
+never a time, so two sweeps with the same stuck set fold into one run. `0`
+turns the check off and clears every row it holds.
 
 ### `chat-sends-failing`
 

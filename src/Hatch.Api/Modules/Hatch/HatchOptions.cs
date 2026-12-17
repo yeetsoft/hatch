@@ -333,6 +333,17 @@ public class HatchOptions
     public int GooseHopWaitingMinutes { get; set; } = 10;
 
     /// <summary>
+    /// How long the board's own stuck mark, a ready step no live runner can
+    /// take, or a ring or a dead-end chain may stand before the <c>stuck</c>
+    /// check lists the ticket, see <see cref="GooseStuckCheck"/>. Sixty, so a
+    /// single slow sweep or a runner mid-beat is not a false alarm. Zero turns
+    /// the check off and clears its rows, as <see cref="GooseHopWaitingMinutes"/>'s
+    /// zero does; a negative falls back to the default. The guard is
+    /// <see cref="GooseSettings.StuckBound"/>.
+    /// </summary>
+    public int GooseStuckMinutes { get; set; } = 60;
+
+    /// <summary>
     /// How many milliseconds a request may take before it writes one
     /// Information line naming its route pattern, time, statements and bytes -
     /// see <see cref="RequestTableMiddleware"/>.
