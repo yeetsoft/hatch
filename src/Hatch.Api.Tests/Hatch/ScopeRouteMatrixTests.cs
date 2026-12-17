@@ -384,6 +384,7 @@ public class ScopeRouteMatrixTests
         ("ReportsController.GetRework", Rows(false, t => Get("/api/reports/rework"), t => Get($"/api/reports/rework?projectId={t.ProjectId}"))),
         ("ReportsController.GetDecisions", Rows(false, t => Get("/api/reports/decisions"), t => Get($"/api/reports/decisions?projectId={t.ProjectId}"))),
         ("WipReportController.GetWipReport", Rows(false, t => Get("/api/reports/wip"))),
+        ("TimeSplitController.GetTimeSplit", Rows(false, t => Get("/api/reports/time-split"), t => Get($"/api/reports/time-split?projectId={t.ProjectId}"))),
 
         // By remote. A remote that only a hidden project binds is read as one
         // nobody binds, so these are listed with the remote of the hidden project.

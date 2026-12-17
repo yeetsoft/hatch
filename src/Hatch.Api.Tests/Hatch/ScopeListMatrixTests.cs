@@ -421,6 +421,7 @@ public class ScopeListMatrixTests
         "WipController.GetWip",
         "WipController.PutWip",
         "WipReportController.GetWipReport",
+        "TimeSplitController.GetTimeSplit",
         "WorkController.ClosedWork",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",

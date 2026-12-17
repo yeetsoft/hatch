@@ -203,6 +203,12 @@ public class QueryFilterAuditTests
             + "level for a question id the report already holds, and what leaves is a count of parked issues, never a "
             + "key, title or body."
             + " List: the read is narrowed to boards, so a list's comment never leaves it."),
+        ["TimeSplitRead.ReadAsync"] = (1, ListRule.LeftOut,
+            "The level each question holds today, for the time split (HA-3510), which reads the house's trail and not the "
+            + "reader's: a question on an issue in a project the caller cannot see still parks a ticket they can. What is "
+            + "read is a level for a question id the report already holds, and what leaves is seconds, counts, and the key "
+            + "and title of a ticket in a project the caller sees, never a question or its body."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
         ["ColumnNormals.ReadAsync"] = (1, ListRule.LeftOut,
             "Every issue, to work out how long a column's stays normally last. A column "
             + "is shared by every project, as its WIP count is, so a scoped reader must get the same normal as "

@@ -6200,6 +6200,45 @@ public record WipReportDto(
     IReadOnlyList<WipReportStepDto> Steps,
     IReadOnlyList<WipReportSliceDto> Slices);
 
+/// <summary>One reason's share of a row of the time split.</summary>
+/// <param name="Reason">One of <c>agent</c>, <c>person</c>, <c>dependency</c>, <c>wip</c>, <c>build</c>, <c>train</c> or <c>runner</c>.</param>
+/// <param name="TotalHours">The hours the row's tickets spent on this reason, to two places.</param>
+/// <param name="Share">The fraction of the row's span time this reason took, between zero and one.</param>
+/// <param name="MedianHours">The median hours a ticket spent on this reason, zero where a ticket had none; null where the row has no tickets.</param>
+public record TimeSplitReasonDto(string Reason, double TotalHours, double Share, double? MedianHours);
+
+/// <summary>A project's row of the time split, or the board's.</summary>
+/// <param name="ProjectId">The project's id; null on the board row.</param>
+/// <param name="Key">The project's key; null on the board row.</param>
+/// <param name="Tickets">How many finished tickets the row counts.</param>
+/// <param name="Reasons">One entry per reason, in the order the first to hold wins.</param>
+public record TimeSplitRowDto(int? ProjectId, string? Key, int Tickets, IReadOnlyList<TimeSplitReasonDto> Reasons);
+
+/// <summary>One finished ticket and how its time divided.</summary>
+/// <param name="Key">The ticket's display key, such as <c>AER-12</c>.</param>
+/// <param name="Title">The ticket's title.</param>
+/// <param name="SpanStart">When the ticket first entered a section column.</param>
+/// <param name="SpanEnd">When the ticket first entered a terminal column.</param>
+/// <param name="Seconds">Whole seconds for each reason; they add up to the span's seconds.</param>
+public record TimeSplitTicketDto(
+    string Key, string Title, DateTimeOffset SpanStart, DateTimeOffset SpanEnd, IReadOnlyDictionary<string, long> Seconds);
+
+/// <summary>
+/// How the time of finished tickets split between an agent working and each kind
+/// of waiting, per project and for the board.
+/// </summary>
+/// <param name="From">The start of the window, as resolved.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="Projects">One row per project the caller sees, in key order.</param>
+/// <param name="Board">The sum of the project rows, with medians read over every ticket pooled.</param>
+/// <param name="Tickets">Every finished ticket counted, oldest finish first.</param>
+public record TimeSplitDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    IReadOnlyList<TimeSplitRowDto> Projects,
+    TimeSplitRowDto Board,
+    IReadOnlyList<TimeSplitTicketDto> Tickets);
+
 // ---- The work log ----
 
 /// <summary>
