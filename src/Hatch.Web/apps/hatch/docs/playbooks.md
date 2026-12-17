@@ -242,8 +242,9 @@ nothing but the prompt keeps a session to that. These go further:
   and files `asked` minus `filed` top-level epics into the drafting column with
   `filedFromKey` set to the brainstorm. It sets no pre-approval and no design
   mark, since only a person gives either, writes the Specification, and ends by
-  declaring no code. The scan does not yet aim a Breakdown ticket at the review
-  column, so the board marks the row *can never run* until it does (HA-3553).
+  declaring no code. The scan aims a Breakdown ticket at the review column, so
+  the row runs today, from Breakdown to the review column, and the board marks
+  it with no red badge.
 - **The pass row** carries the reflection row's own denied-tools list —
   `Edit`, `Write`, `NotebookEdit` and the git writers — so a pass judges and
   files but never changes the tree. It moves no ticket either, since it is
