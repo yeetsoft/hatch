@@ -781,7 +781,7 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         var scopes = await OwnerScopesAsync(
             db, rows.Where(r => r.ForPersonId is not null).Select(r => r.ForPersonId!.Value).Distinct(), ct);
 
-        var walks = projects.Select(p => DriverWalk.Walk(p, rows, names, people, scopes, asides.GetValueOrDefault(p.Id) ?? [])).ToList();
+        var walks = projects.Select(p => DriverWalk.Walk(p, rows, names, people, scopes, asides.GetValueOrDefault(p.Id) ?? [], p.TrainChosenDriver)).ToList();
 
         // The tests before a project's own do not depend on the project, so any
         // walk says which names pass them - and a board with no project, which
@@ -897,4 +897,16 @@ public sealed class Runners(IOptions<HatchOptions> options, IOptions<AuthOptions
         var first = line.ReplaceLineEndings("\n").Split('\n')[0].Trim();
         return first.Length > EfHatchRunner.MaxLineLength ? first[..EfHatchRunner.MaxLineLength] : first;
     }
+
+    /// <summary>
+    /// The usage window a beat names as the one that ran out: <c>session</c> or
+    /// <c>weekly</c>, in any case, else null. Null stays null - an older loop
+    /// names none, and the record keeps the reset without it.
+    /// </summary>
+    public static string? NormaliseWindow(string? window) => window?.Trim().ToLowerInvariant() switch
+    {
+        "session" => "session",
+        "weekly" => "weekly",
+        _ => null,
+    };
 }

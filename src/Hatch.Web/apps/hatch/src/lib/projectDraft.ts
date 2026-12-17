@@ -18,6 +18,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectDecisionsLimitWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectLandingWriteRequest,
   ProjectPatchRequest,
@@ -58,6 +59,8 @@ export interface ProjectDraft {
     onePullRequestPolicy: OnePullRequestPolicy;
     runnerTags: string[];
     reflectionCadenceDays: number | null;
+    /** Absent reads as no limit - see Project.decisionsLimit. */
+    decisionsLimit?: number | null;
   };
   name: string;
   key: string;
@@ -87,6 +90,8 @@ export interface ProjectDraft {
   runnerTags: string;
   /** Held as text, so a blank box reads as off rather than as 0. */
   reflectionCadenceDays: string;
+  /** Held as text, so a blank box reads as no limit. Absent reads as blank. */
+  decisionsLimit?: string;
 }
 
 export interface ProjectDraftDiff {
@@ -139,6 +144,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       onePullRequestPolicy: project.onePullRequestPolicy,
       runnerTags,
       reflectionCadenceDays: project.reflectionCadenceDays,
+      decisionsLimit: project.decisionsLimit ?? null,
     },
     name: project.name,
     key: project.key,
@@ -166,6 +172,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
     onePullRequestPolicy: project.onePullRequestPolicy,
     runnerTags: runnerTagsDraft(runnerTags),
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
+    decisionsLimit: project.decisionsLimit == null ? '' : String(project.decisionsLimit),
   };
 }
 
@@ -276,6 +283,18 @@ export function projectReflectionDiff(draft: ProjectDraft): ProjectReflectionWri
   const parsed = Number(trimmed);
   const cadenceDays = trimmed === '' ? null : Number.isFinite(parsed) ? parsed : 0;
   return cadenceDays === draft.known.reflectionCadenceDays ? null : { cadenceDays };
+}
+
+/** The decisions limit, or null when it was not changed. Its own route and
+    request shape, an object so no change (null) is told from clearing the limit
+    ({ decisionsLimit: null }). A blank box clears it; text that is no whole
+    number is sent as 0, which the server refuses in its own sentence, rather
+    than as a null that would quietly clear the limit. */
+export function projectDecisionsLimitDiff(draft: ProjectDraft): ProjectDecisionsLimitWriteRequest | null {
+  const trimmed = (draft.decisionsLimit ?? '').trim();
+  const parsed = Number(trimmed);
+  const decisionsLimit = trimmed === '' ? null : Number.isInteger(parsed) ? parsed : 0;
+  return decisionsLimit === (draft.known.decisionsLimit ?? null) ? null : { decisionsLimit };
 }
 
 /** True while the draft sets a cadence and leaves a no-code declaration unable

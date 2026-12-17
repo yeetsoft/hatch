@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Security.Cryptography;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Tests.Hatch;
@@ -67,7 +68,30 @@ public class GoosePageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-goose-state");
             var headings = await harness.EvaluateAsync<string[]>(
                 deadline, "reading the section headings", "() => [...document.querySelectorAll('.hatch-goose-heading')].map((h) => h.textContent)");
-            Assert.Equal(["Open findings", "Runs", "Closed findings"], headings);
+            Assert.Equal(["Open findings", "What the board did", "Runs", "Closed findings"], headings);
+
+            // What the board did: a standing pause links to its runner, an open question to its ticket.
+            var pause = $".hatch-goose-rows li:has-text(\"paused by the board\")";
+            await harness.WaitForVisibleAsync(deadline, $"{pause} .hatch-goose-meta:has-text(\"Standing\")");
+            await harness.WaitForVisibleAsync(deadline, $"{pause} a[href=\"/runners/e2e-runner\"]:text(\"Lift pause on the runner\")");
+            var asked = $".hatch-goose-rows li:has-text(\"asked whether it is human work\")";
+            await harness.WaitForVisibleAsync(deadline, $"{asked} .hatch-goose-meta:has-text(\"Open\")");
+            await harness.WaitForVisibleAsync(deadline, $"{asked} a[href=\"/issues/E2E-901\"]:text-is(\"Answer on the ticket\")");
+            await harness.WaitForVisibleAsync(deadline, $"{asked} :text(\"Which runner takes this\")");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"board-did-{profileName}")}");
+
+            // Following the question's link lands on its ticket.
+            await harness.ClickAsync(deadline, $"{asked} a");
+            await harness.WaitForVisibleAsync(deadline, ":text(\"Which runner takes this\")");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"question-ticket-{profileName}")}");
+            await harness.GoToAsync(deadline, "/goose");
+
+            // And the pause's link lands on its runner's page, where the pause is lifted.
+            await harness.ClickAsync(deadline, $"{pause} a");
+            await harness.WaitForVisibleAsync(deadline, "button:text-is(\"Lift pause\")");
+            output.WriteLine($"saved {await harness.FullPageScreenshotAsync(deadline, $"pause-runner-{profileName}")}");
+            await harness.GoToAsync(deadline, "/goose");
+            await harness.WaitForVisibleAsync(deadline, $"{Row}:has-text(\"A question has waited\")");
 
             // A run opens in place to its checks, the failed one with its error.
             var run = $"{Row}:has-text(\"1 failed\")";
@@ -182,6 +206,44 @@ public class GoosePageTests(ITestOutputHelper output)
                 Kind = EfHatchIssueEvent.ClaimReleased,
                 Payload = JsonSerializer.Serialize(new { from = (string?)null, to = (string?)null, runner = "here:/repo", outcome = "worked", sessionId = "e2e-session" }, Web),
                 At = now.AddMinutes(-30),
+            });
+
+            // What the board did: a standing pause on a runner, and an open human-work question on a ticket.
+            var key = new EfApiKey
+            {
+                Name = "e2e-runner", Prefix = "hatch_ak_e2e", Hash = SHA256.HashData("e2e"u8.ToArray()), CreatedAt = now,
+            };
+            using (var app = services.CreateScope())
+            {
+                var keys = app.ServiceProvider.GetRequiredService<AppDbContext>();
+                keys.ApiKeys.Add(key);
+                await keys.SaveChangesAsync();
+            }
+
+            var asked = new EfHatchIssue
+            {
+                ProjectId = created.Id, Number = 901, Type = "task", Title = "Which runner takes this", StatusId = status.Id,
+                Rank = 2, CreatedBy = "e2e", CreatedAt = now, UpdatedAt = now,
+            };
+            db.Issues.Add(asked);
+            await db.SaveChangesAsync();
+
+            db.RunnerSessions.Add(new EfHatchRunnerSession
+            {
+                ApiKeyId = key.Id, Where = "here:/repo", Kind = "loop", State = "running",
+                StartedAt = now.AddHours(-2), LastSeenAt = now,
+                AgentDownKind = RunnerAgentDownKinds.BoardPaused, AgentDownUntil = now.AddHours(1),
+            });
+            db.RunnerFailures.Add(new EfHatchRunnerFailure
+            {
+                ApiKeyId = key.Id, Where = "here:/repo", Kind = RunnerFailureKinds.BoardPaused, Why = "Three stalls in a row",
+                BeganAt = now.AddHours(-1), LastReportedAt = now,
+            });
+            db.Comments.Add(new EfHatchComment
+            {
+                IssueId = asked.Id, Author = "hatch", Kind = EfHatchComment.Question, CreatedAt = now.AddMinutes(-20),
+                Body = "2 runners have recused.\n\n- e2e-runner: no tool\n- other: not mine\n",
+                OnAnswer = EfHatchComment.OnAnswerHumanWork,
             });
 
             db.GooseFindings.Add(Finding("open", created.Id, "A question has waited.", now.AddHours(-3), null, null));

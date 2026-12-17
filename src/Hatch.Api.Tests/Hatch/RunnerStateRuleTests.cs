@@ -206,6 +206,39 @@ public class RunnerStateRuleTests
     }
 
     [Fact]
+    public void Exhausted_CarriesTheSourcesOwnReset_AndNoOtherStateDoes()
+    {
+        var until = T0.AddMinutes(10);
+
+        Assert.Equal(until, At(T0, Live(exhausted: until)).Until);
+        Assert.Null(At(T0, Live()).Until);
+        Assert.Null(At(T0, Live(RunnerStates.Paused)).Until);
+    }
+
+    [Fact]
+    public void TwoExhaustedSources_KeepTheLaterReset_InEitherOrder()
+    {
+        var early = Live(exhausted: T0.AddMinutes(10));
+        var late = Live(exhausted: T0.AddMinutes(30));
+
+        Assert.Equal(T0.AddMinutes(30), At(T0, early, late).Until);
+        Assert.Equal(T0.AddMinutes(30), At(T0, late, early).Until);
+    }
+
+    [Fact]
+    public void ClockChanges_OutOfAnAgentDownIntoAStandingExhaustion_CarriesItsReset()
+    {
+        var until = T0.AddMinutes(30);
+        var source = Live(exhausted: until, down: T0.AddSeconds(20), kind: RunnerAgentDownKinds.NotStarting);
+
+        var change = Assert.Single(RunnerStateRule.ClockChanges([source], Limit, T0, T0.AddSeconds(40)));
+
+        Assert.Equal(RunnerStateRule.Exhausted, change.State);
+        Assert.Equal(until, change.Until);
+        Assert.Null(change.Window);
+    }
+
+    [Fact]
     public void ClockChanges_OutOfAnAgentDown_NamesWhatIsLeft()
     {
         var source = Live(RunnerStates.Paused, down: T0.AddSeconds(20), kind: RunnerAgentDownKinds.BoardPaused);

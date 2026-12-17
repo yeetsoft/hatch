@@ -88,7 +88,9 @@ describe('ProjectRow', () => {
 
   it('shows no muted canonical when there are no repositories', () => {
     const html = renderToStaticMarkup(<ProjectRow project={BASE} onEdit={noop} onDelete={noop} onClaim={noop} failureCount={null} onFailures={noop} />);
-    expect(html).not.toContain('text-muted');
+    // The decisions cell's own "No limit" is muted too, so look for the canonical's span only.
+    expect(html).not.toMatch(/class="text-muted">github\.com/);
+    expect(html).not.toMatch(/<td>0 <span/);
   });
 
   it('disables Delete when the project has issues, and not otherwise', () => {
@@ -132,5 +134,40 @@ describe('ProjectRow', () => {
       <ProjectRow project={BASE} onEdit={noop} onDelete={noop} onClaim={noop} failureCount={0} onFailures={noop} />,
     );
     expect(html).toMatch(/aria-label="Known failures: 0"[^>]*>0<\/button>/);
+  });
+
+  const row = (project: Project) =>
+    renderToStaticMarkup(<ProjectRow project={project} onEdit={noop} onDelete={noop} onClaim={noop} failureCount={null} onFailures={noop} />);
+
+  it('says No limit, muted, where the project has no decisions limit', () => {
+    expect(row(BASE)).toContain('<span class="text-muted">No limit</span>');
+  });
+
+  it('reads the number owed of the limit, and who set it', () => {
+    const html = row({
+      ...BASE,
+      decisionsLimit: 6,
+      decisionsOwed: 4,
+      decisionsLimitBy: 'Dana',
+      decisionsLimitAt: '2026-03-09T00:00:00Z',
+    });
+
+    expect(html).toContain('Decisions: 4 of 6 owed');
+    expect(html).toContain(`<div class="text-muted">set by Dana on ${new Date('2026-03-09T00:00:00Z').toLocaleDateString()}</div>`);
+    expect(html).not.toContain('No limit');
+  });
+
+  it('leaves out the set-by line when the limit was never written', () => {
+    const html = row({ ...BASE, decisionsLimit: 6, decisionsOwed: 0 });
+
+    expect(html).toContain('Decisions: 0 of 6 owed');
+    expect(html).not.toContain('set by');
+  });
+
+  it('reads just the limit where an older server sends no count owed', () => {
+    const html = row({ ...BASE, decisionsLimit: 6 });
+
+    expect(html).toContain('Decisions limit: 6');
+    expect(html).not.toContain('owed');
   });
 });

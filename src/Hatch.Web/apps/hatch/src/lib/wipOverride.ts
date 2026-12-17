@@ -14,10 +14,12 @@ export function wipRefusal(err: unknown): WipRefusal | null {
   const body = err.body;
   if (body === null || typeof body !== 'object') return null;
 
-  const { error, load, limit } = body as { error?: unknown; load?: unknown; limit?: unknown };
+  const { error, load, limit, keys } = body as { error?: unknown; load?: unknown; limit?: unknown; keys?: unknown };
   if (typeof error !== 'string' || typeof load !== 'number' || typeof limit !== 'number') return null;
 
-  return { error, load, limit };
+  // `keys` is there only where a project's decisions limit held the move.
+  const named = Array.isArray(keys) && keys.every((k) => typeof k === 'string') ? (keys as string[]) : null;
+  return { error, load, limit, ...(named ? { keys: named } : {}) };
 }
 
 /** The same request, with the override flag set and every other field
