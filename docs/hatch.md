@@ -5202,6 +5202,17 @@ board on every read and stored nowhere, so a column reorder changes it with no
 write to the row, and saving such a row is not refused. A check row from review
 into the protected merge column is reachable.
 
+**A brainstorm or a reflection is aimed at review.** A ticket of one of those
+two types standing left of the implementation column is aimed at the review
+column rather than the next one, where a row from its column to review names
+its type in `Types`: `Columns.ReviewReach` says where the edge is,
+`Columns.ReachesReview` whether the row names the type, and `Dispatch.RunsToReview`
+asks both of the matched row. The scan and a named dispatch (`hatch work`) ask the
+same thing, so they agree. A row with empty types never takes one, a ticket of
+any other type is aimed at the next column as before, and a brainstorm with no
+such row keeps its route to the next column. `UnreachableReason` is null for
+such a row and still names the real target for any other row on that edge.
+
 **`Prompt` is the operator's own wording, `DefaultPrompt` the prescribed
 text.** `Prompt` is null until somebody writes their own; `DefaultPrompt` is
 null on a row a person created and always null on a row built from

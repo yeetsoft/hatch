@@ -1481,6 +1481,23 @@ public class PlaybooksControllerTests
             (await h.ReadAsync(epics)).UnreachableReason);
     }
 
+    [Fact]
+    public async Task ABrainstormOrReflectionRowToReview_ReadsBackWithNoSentence_AndOtherRowsOnThatEdgeCarryOne()
+    {
+        var h = await NewAsync();
+        var board = await h.FiveColumnsAsync();
+        var reflection = await h.CreateRowAsync(board.Todo, board.Review, types: ["reflection"]);
+        var brainstorm = await h.CreateRowAsync(board.Todo, board.Review, types: ["brainstorm"]);
+        var story = await h.CreateRowAsync(board.Todo, board.Review, types: ["story"]);
+        var everything = await h.CreateRowAsync(board.Todo, board.Review);
+
+        Assert.Null((await h.ReadAsync(reflection.Id)).UnreachableReason);
+        Assert.Null((await h.ReadAsync(brainstorm.Id)).UnreachableReason);
+        var sentence = "a dispatch from \"todo\" goes to \"in progress\", not \"review\"" + Never;
+        Assert.Equal(sentence, (await h.ReadAsync(story.Id)).UnreachableReason);
+        Assert.Equal(sentence, (await h.ReadAsync(everything.Id)).UnreachableReason);
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }
@@ -1535,9 +1552,9 @@ public class PlaybooksControllerTests
             return new Board(Todo, InProgress, review.Id, approved.Id, done.Id);
         }
 
-        public async Task<PlaybookDto> CreateRowAsync(int from, int to, bool isCheck = false) =>
+        public async Task<PlaybookDto> CreateRowAsync(int from, int to, bool isCheck = false, string[]? types = null) =>
             Created(await Playbooks.CreatePlaybook(
-                new PlaybookCreateRequest(from, to, [], "do it", "sonnet", "high", IsCheck: isCheck), default));
+                new PlaybookCreateRequest(from, to, types ?? [], "do it", "sonnet", "high", IsCheck: isCheck), default));
 
         public async Task<int> SeedSelfRowAsync(
             int column, string types, bool answersQuestions = false, bool worksOutChanges = false)

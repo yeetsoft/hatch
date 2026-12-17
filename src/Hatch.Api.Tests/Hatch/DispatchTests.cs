@@ -2722,6 +2722,32 @@ public class DispatchTests
         Assert.Equal(2, Dispatch.MatchWeave([flagged, ShapesAmbitionRow(2, "epic", shapesAmbition: false, fromSort: 20)], 1)!.Id);
     }
 
+    // ---- A brainstorm or a reflection runs from the breakdown column to review ----
+
+    [Fact]
+    public void Match_FindsTheReviewEdgeRowForABrainstorm_OnlyWhereItsTypesNameIt()
+    {
+        var rows = new List<EfHatchPlaybook>
+        {
+            DesignsRow(1, "brainstorm", designs: false, fromSort: 10, toSort: 40),
+            DesignsRow(2, "story", designs: false, fromSort: 10, toSort: 20),
+        };
+
+        var row = Dispatch.Match(rows, 10, 40, "brainstorm", isParent: false, projectId: 1);
+        Assert.Equal(1, row!.Id);
+        Assert.True(Dispatch.RunsToReview(row, "brainstorm"));
+        Assert.False(Dispatch.RunsToReview(row, "reflection"));
+        Assert.False(Dispatch.RunsToReview(null, "brainstorm"));
+
+        // A row with empty types matches a brainstorm on that edge but is not one it runs on.
+        var open = Dispatch.Match([DesignsRow(3, "", designs: false, fromSort: 10, toSort: 40)], 10, 40, "brainstorm", isParent: false, projectId: 1);
+        Assert.Equal(3, open!.Id);
+        Assert.False(Dispatch.RunsToReview(open, "brainstorm"));
+
+        Assert.Equal(2, Dispatch.Match(rows, 10, 20, "story", isParent: false, projectId: 1)!.Id);
+        Assert.Null(Dispatch.Match(rows, 10, 20, "brainstorm", isParent: false, projectId: 1));
+    }
+
     // ---- A row that designs is never matched by the ordinary matches ----
 
     private static EfHatchPlaybook DesignsRow(int id, string types, bool designs, int fromSort = 30, int? toSort = null, int? projectId = null, string shape = EfHatchPlaybook.AnyShape) => new()

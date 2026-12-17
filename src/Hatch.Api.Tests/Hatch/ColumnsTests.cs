@@ -420,6 +420,78 @@ public class ColumnsTests
             Columns.UnreachableReason(board, 1, 99, false));
     }
 
+
+    static List<EfHatchStatus> BreakdownBoard() =>
+        [S(1, "Breakdown", 10), S(2, "Backlog", 20), S(3, "Doing", 30), S(4, "Review", 40), S(5, "Approved", 50, isProtected: true), S(6, "Done", 60, terminal: true)];
+
+    [Fact]
+    public void UnreachableReason_BrainstormAndReflectionRowsRunFromBreakdownToReview()
+    {
+        var board = BreakdownBoard();
+
+        Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "brainstorm"));
+        Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "reflection"));
+        Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "brainstorm,reflection"));
+        Assert.Null(Columns.UnreachableReason(board, 1, 2, false, "story"));
+    }
+
+    [Fact]
+    public void UnreachableReason_OtherRowsOnTheBreakdownToReviewEdgeKeepTheSentence()
+    {
+        var board = BreakdownBoard();
+        const string sentence = "a dispatch from \"Breakdown\" goes to \"Backlog\", not \"Review\"" + Never;
+
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "story"));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "epic,story"));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, true, "brainstorm"));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "brainstorm", shapesAmbition: true));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "brainstorm", designs: true));
+    }
+
+    [Fact]
+    public void UnreachableReason_ABrainstormRowAimedAtAnyOtherEdgeIsStillFlagged()
+    {
+        var board = BreakdownBoard();
+
+        // Out of the review column and out of the implementation column, nothing is aimed at Done.
+        Assert.NotNull(Columns.UnreachableReason(board, 4, 6, false, "brainstorm"));
+        Assert.NotNull(Columns.UnreachableReason(board, 3, 6, false, "brainstorm"));
+        Assert.NotNull(Columns.UnreachableReason(board, 1, 3, false, "brainstorm"));
+        Assert.NotNull(Columns.UnreachableReason(board, 1, 6, false, "brainstorm"));
+        Assert.NotNull(Columns.UnreachableReason(board, 2, 6, false, "brainstorm"));
+    }
+
+    [Fact]
+    public void ReviewReach_NamesReviewOnlyLeftOfImplementationWhereTargetIsNotAlreadyReview()
+    {
+        var board = BreakdownBoard();
+
+        Assert.Equal(4, Columns.ReviewReach(board, board[0])!.Id);
+        Assert.Equal(4, Columns.ReviewReach(board, board[1])!.Id);
+        Assert.Null(Columns.ReviewReach(board, board[2]));   // implementation: its own next column is review
+        Assert.Null(Columns.ReviewReach(board, board[3]));   // review itself
+        Assert.Null(Columns.ReviewReach(board, board[5]));   // terminal
+
+        // Where the column before review is the implementation column, its target is review already.
+        var plain = new List<EfHatchStatus> { S(1, "To Do", 10), S(2, "Doing", 20), S(3, "Review", 30), S(4, "Done", 40, terminal: true) };
+        Assert.Equal(3, Columns.ReviewReach(plain, plain[0])!.Id);
+        Assert.Null(Columns.ReviewReach(plain, plain[1]));
+        Assert.Null(Columns.ReviewReach(plain, S(99, "Elsewhere", 5)));
+
+        var parked = S(7, "Parked", 15, deferred: true);
+        Assert.Null(Columns.ReviewReach([.. board, parked], parked));
+    }
+
+    [Fact]
+    public void ReachesReview_NamesOnlyBrainstormAndReflection_AndEmptyTypesDoNotCount()
+    {
+        Assert.True(Columns.ReachesReview("brainstorm", "brainstorm"));
+        Assert.True(Columns.ReachesReview("story,reflection", "reflection"));
+        Assert.False(Columns.ReachesReview("", "brainstorm"));
+        Assert.False(Columns.ReachesReview("brainstorm", "reflection"));
+        Assert.False(Columns.ReachesReview("story", "story"));
+    }
     [Fact]
     public void UnreachableReason_ProtectedColumnBeforeDone_ReviewReachesMergesOnlyAsACheck()
     {
