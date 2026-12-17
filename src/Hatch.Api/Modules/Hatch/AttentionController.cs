@@ -31,7 +31,7 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/attention")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class AttentionController(HatchContext db, IActorDirectory actors, Runners runners, TimeProvider time, Dispatch dispatch, BackupService backup, IAuthService keys, GooseWatch gooseWatch, IOptions<HatchOptions> options, ICallerIdentity caller, RunnerSessions sessions, IOptions<AuthOptions> auth) : ControllerBase
+public class AttentionController(HatchContext db, IActorDirectory actors, Runners runners, TimeProvider time, Dispatch dispatch, BackupService backup, IAuthService keys, GooseWatch gooseWatch, IOptions<HatchOptions> options, ICallerIdentity caller, RunnerSessions sessions, IOptions<AuthOptions> auth, TrainShare? trainShare = null) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<AttentionDto>> GetAttention(CancellationToken ct)
@@ -111,6 +111,11 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // A stalled train is a project's, not a column's - whatever the board's shape.
         var trainStalled = await TrainStalledAsync(ct);
 
+        // Which trains stand is the dialog's own answer - its lamp function and its scope - so the
+        // train button's pip and the dialog cannot disagree. It adds to no count.
+        var standingTrains = (await TrainsRead.AnswerAsync(db, dispatch, runners, keys, actors, caller, auth, time, trainShare, ct, load))
+            .Trains.Where(t => t.Lamp == TrainLamps.Standing).Select(t => t.Project).ToList();
+
         // So is a runner acting on a train it was not elected to drive.
         var unelectedDrivers = await UnelectedDriversAsync(ct);
 
@@ -144,7 +149,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         // that is an answer rather than an error: the section draws its empty
         // state and the control stays quiet about a half that cannot exist here.
         if (Columns.AwaitingReview(statuses) is not { } review)
-            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers);
+            return new AttentionDto([], 0, questions, [], TrunkBuilds: trunkBuilds, ExhaustedRunners: exhausted, Deadlocked: deadlocked, Backup: backupRow, WaitingOnARunner: waitingOnARunner, TrainStalled: trainStalled, RunnerCapacity: runnerCapacity, Stalled: stalled, StallResumeSeconds: dispatch.StallResumeSeconds, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains);
 
         // The column's own order, which is the board's: (Rank, Id), the same
         // ordering BoardController slices its columns with, so a row here sits
@@ -261,7 +266,7 @@ public class AttentionController(HatchContext db, IActorDirectory actors, Runner
         return new AttentionDto(
             reviews, withoutPr, questions, conflicts, failingBuilds, reviewsHeldBack, trunkBuilds, exhausted,
             approvedHeld, approvedWaiting, landingHeld, noCodeHeld, deadlocked, backupRow, waitingOnARunner, trainStalled, runnerCapacity, stalled, dispatch.StallResumeSeconds,
-            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers);
+            ContributionsHeld: contributionsHeld, HeldAtProjectLine: heldAtProjectLine, Findings: findings, Goose: goose, RunnerFailures: runnerFailures, UnelectedDrivers: unelectedDrivers, StandingTrains: standingTrains);
     }
 
     /// <summary>

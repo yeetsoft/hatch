@@ -14950,6 +14950,24 @@ button.hatch-option.chosen {
   stroke-width: 2.6;
 }
 
+/* The glyph's own box, so the pip can sit on its corner. The pip is a dot and does not move: the tooltip and the
+   label say how many trains stand, so it is not the only sign. */
+.hatch-trains-mark {
+  position: relative;
+  display: inline-flex;
+}
+
+.hatch-trains-pip {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid var(--card);
+}
+
 /* ---- The merge trains ----
 
    The dialog the train button opens: one line for each project with something approved or in review. Every
@@ -16299,6 +16317,29 @@ button.hatch-option.chosen {
 
 .hatch-queue-reading-note {
   font-size: var(--t-label);
+}
+
+.hatch-queue-foot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+/* A link in the footer that is a button underneath: it closes this dialog and opens another, so it goes nowhere. */
+.hatch-queue-trains-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hatch-queue-trains-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 @media (max-width: 40rem) {

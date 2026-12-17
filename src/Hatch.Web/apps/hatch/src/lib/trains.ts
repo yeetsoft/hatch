@@ -33,6 +33,26 @@ export function lampCounts(trains: readonly Train[]): { lamp: Lamp; count: numbe
   });
 }
 
+/** What the train button says while trains stand, after its own label: `1 train is standing`. */
+export function standingWords(count: number): string {
+  return count === 1 ? '1 train is standing' : `${count} trains are standing`;
+}
+
+/**
+ * Brings one project's line into view and gives it focus: the dialog opened at that line. Looked up by the
+ * `data-train` each line wears, so a project not drawn as a line - folded, or unknown - finds nothing and the
+ * dialog is left as it opened. Scrolls first and focuses without scrolling again, so the two cannot disagree
+ * about where the line is. Answers whether the line was there.
+ */
+export function arriveAtLine(root: Pick<ParentNode, 'querySelectorAll'> | null, project: string): boolean {
+  const line = [...(root?.querySelectorAll<HTMLElement>('[data-train]') ?? [])].find((el) => el.dataset.train === project);
+  if (!line) return false;
+
+  line.scrollIntoView({ block: 'start' });
+  line.focus({ preventScroll: true });
+  return true;
+}
+
 /** The lamp as the one word the heading wears: `Standing`. */
 export function lampWord(lamp: string): string {
   return lamp.charAt(0).toUpperCase() + lamp.slice(1);

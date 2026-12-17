@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { MOVERS, PICK_RULE, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
+import { describe, expect, it, vi } from 'vitest';
+import { MOVERS, PICK_RULE, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arriveAtLine, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, standingWords, timeWords, watchMeter, watchWords } from './trains';
 import type { IssueCard, Train, TrainRunner, TrainWatch } from '../types';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -98,6 +98,40 @@ describe('words', () => {
     const name = (k: string) => `Name ${k}`;
     expect(footWords([train('A'), train('B')], name)).toBe('2 projects, each with a driver');
     expect(footWords([train('A', { driver: { name: null, lastHeardAt: null, lastAct: null, nextInLine: null, lastWords: null } })], name)).toBe('No runner can drive Name A');
+  });
+});
+
+describe('standingWords', () => {
+  it('counts the trains that stand, in the singular and the plural', () => {
+    expect(standingWords(1)).toBe('1 train is standing');
+    expect(standingWords(3)).toBe('3 trains are standing');
+  });
+});
+
+describe('arriveAtLine', () => {
+  const lineOf = (project: string) => ({ dataset: { train: project }, scrollIntoView: vi.fn(), focus: vi.fn() });
+  const rootOf = (...lines: ReturnType<typeof lineOf>[]) => ({
+    querySelectorAll: () => lines as unknown as NodeListOf<HTMLElement>,
+  });
+
+  it('scrolls the line of the project asked for to the top and gives it focus without scrolling again', () => {
+    const a = lineOf('AER');
+    const b = lineOf('HA');
+
+    expect(arriveAtLine(rootOf(a, b), 'HA')).toBe(true);
+
+    expect(b.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    expect(b.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(a.scrollIntoView).not.toHaveBeenCalled();
+    expect(a.focus).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a project that is not drawn as a line, or before there are lines', () => {
+    const a = lineOf('AER');
+
+    expect(arriveAtLine(rootOf(a), 'GONE')).toBe(false);
+    expect(arriveAtLine(null, 'AER')).toBe(false);
+    expect(a.scrollIntoView).not.toHaveBeenCalled();
   });
 });
 

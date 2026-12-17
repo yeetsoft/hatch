@@ -3268,6 +3268,13 @@ public record ReviewDto(
 /// usage, a failing runner is a thing a person fixes. Empty, not null, whatever
 /// the board's shape. Defaults to null so an older client still reads.
 /// </param>
+/// <param name="StandingTrains">
+/// The key of every project whose merge train is standing, by key, for the projects
+/// this reader may see: the projects <c>GET /api/trains</c> gives the lamp
+/// <c>standing</c>, decided by the same function. Adds to no count: the train
+/// button's pip reads it. Empty, not null, on every board shape. Defaults to null
+/// so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3293,7 +3300,8 @@ public record AttentionDto(
     IReadOnlyList<AttentionFindingDto>? Findings = null,
     AttentionGooseDto? Goose = null,
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
-    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null);
+    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
+    IReadOnlyList<string>? StandingTrains = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see

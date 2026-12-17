@@ -45,12 +45,7 @@ public class TrainsController(
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<TrainsDto>> Get(CancellationToken ct)
     {
-        var reach = await RunnerReach.OfAsync(auth.Value.Enabled, caller, actors, ct);
-        var reachKey = reach.All ? "*" : reach.PersonId?.ToString() ?? "";
-
-        var answer = share is null
-            ? (await BuildAsync(0, ct)).Answer
-            : await share.GetAsync($"{db.ScopeKey}|{reachKey}", token => BuildAsync((int)share.Life.TotalSeconds, token), ct);
+        var answer = await TrainsRead.AnswerAsync(db, _dispatch, runners, keys, actors, caller, auth, time, share, ct);
 
         return await WithPressAsync(answer, ct);
     }
@@ -127,9 +122,6 @@ public class TrainsController(
 
         return NoContent();
     }
-
-    private Task<TrainShare.Built> BuildAsync(int shareSeconds, CancellationToken ct) =>
-        TrainsRead.BuildAsync(db, _dispatch, runners, keys, actors, caller, auth, time, shareSeconds, ct);
 
     /// <summary>Fills <see cref="TrainElectionDto.Press"/> on every train, the one part of the answer that is never shared.</summary>
     private async Task<TrainsDto> WithPressAsync(TrainsDto answer, CancellationToken ct)

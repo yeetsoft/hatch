@@ -3624,6 +3624,10 @@ export interface Attention {
       checks in, and one that died never does. Absent from a board that
       predates it. */
   trainStalled?: TrainStalled[];
+  /** The key of every project whose merge train stands, by key, for the
+      projects this reader may see: the train button wears its pip while the
+      list is not empty. Counted nowhere. Absent from a board that predates it. */
+  standingTrains?: string[];
   /** The projects whose merge train a runner that was not its elected driver
       has been acting on for longer than the runner-gone bound, newest act
       under two hours old. Counted, like the backup row, and adds no pill.
