@@ -3,6 +3,7 @@ import type { Issue, Runner, Status } from '../types';
 import {
   addCapability,
   addPitch,
+  addPitchVerdict,
   getPitch,
   getPitches,
   confirmChatLink,
@@ -1414,5 +1415,18 @@ describe('pitch calls', () => {
       }),
     );
     expect(result).toEqual({ id: 4 });
+  });
+
+  it('addPitchVerdict POSTs the call and reason and returns the pitch', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 4, state: 'turned_down' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await addPitchVerdict(4, { call: 'no', reason: 'not yet' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/pitches/4/verdicts',
+      expect.objectContaining({ method: 'POST', body: '{"call":"no","reason":"not yet"}' }),
+    );
+    expect(result).toEqual({ id: 4, state: 'turned_down' });
   });
 });

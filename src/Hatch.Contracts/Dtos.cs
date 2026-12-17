@@ -1275,6 +1275,7 @@ public record IssueClaimDto(
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
+/// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1382,7 +1383,8 @@ public record IssueDto(
     DateTimeOffset? DesignDoneAt = null,
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
     IReadOnlyList<TrunkFixDto>? FailingTrunks = null,
-    string? TrunkFixWhy = null)
+    string? TrunkFixWhy = null,
+    long? PitchId = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -2823,6 +2825,11 @@ public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);
 /// <param name="ProjectId">The project the pitch is put to.</param>
 /// <param name="BrainstormKey">The brainstorm in that project the pitch came from, if any.</param>
 public record PitchCreateRequest(int? ProjectId, string? Title, string? Body, string? BrainstormKey = null);
+
+/// <summary>A call on a pitch - see docs/hatch.md, "Pitch".</summary>
+/// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>; nullable so a missing one is a sentence.</param>
+/// <param name="Reason">Why, at most 500 characters; blank is none. With a yes that files, it is the epic's description.</param>
+public record PitchVerdictRequest(string? Call, string? Reason = null);
 
 /// <summary>
 /// Mark messages as read, and get back the ones this call marked.

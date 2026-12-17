@@ -4814,13 +4814,31 @@ brainstorm's pitch loop.
   brainstorm's key, and the filer is still in `FiledBy`; for the others `Source`
   is the name of who filed it. `FiledByKey` says whether a key did.
 - **A pitch is born `waiting`.** `State` is `waiting`, `turned_down` or
-  `filed` (`PitchStates`); the verdict that moves it is its own story, and
-  until it lands every pitch stays `waiting`. `UpdatedAt` stands for the time of
-  the decision once there is one, so a verdict sets it.
+  `filed` (`PitchStates`), and a verdict is what moves it. `UpdatedAt` stands
+  for the time of the decision once there is one, so every verdict sets it.
 - **A verdict is its own row.** `EfHatchPitchVerdict` — `Id`, `PitchId`,
   `Actor`, `ByKey`, `Call`, `Reason`, `At`, a cascade-delete FK to the pitch.
   `Call` is `yes`, `yes_design` or `no` (`PitchCalls`). `IssueId` on the pitch
   is the issue a yes filed, `SetNull` on delete.
+- **A verdict is given with `POST /pitches/{id}/verdicts`.** The state changes
+  in the same transaction as the verdict, and two yeses at once file one epic.
+
+  | Who | Call | Pitch was | What happens |
+  | --- | --- | --- | --- |
+  | A key | any | any | The verdict is recorded. Nothing else changes. |
+  | A person who may pre-approve here | yes, or yes with design | waiting or turned down | The epic is filed. The pitch becomes `filed`. |
+  | A person who may not pre-approve here | yes, or yes with design | any | The verdict is recorded, and the pitch waits for somebody who may. |
+  | Any person | no | waiting | The pitch becomes `turned_down`. |
+  | Any person | no | turned down | The verdict is recorded. Nothing else changes. |
+  | Anyone | any | filed | The verdict is recorded. The epic is the board's from here on. |
+
+- **A yes files a pre-approved epic**, in the column an epic starts in: the
+  from-column of the leftmost [playbook](#playbook) row covering `epic`. The
+  pitch's body is its Specification, the person's reason is its description,
+  `yes_design` puts the design mark on, and `filedFromKey` names the pitch's
+  brainstorm. The epic's own issue read carries
+  `pitchId`; a list or a board card does not. With no playbook row for
+  an epic, the yes is refused whole.
 - **The brainstorm must be this project's own.** A `brainstormKey` that is not
   an issue key, names no issue, names an issue in another project or names an
   issue that is not a brainstorm is a `400` that says which.

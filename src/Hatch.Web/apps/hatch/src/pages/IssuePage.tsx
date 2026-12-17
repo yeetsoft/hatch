@@ -1600,10 +1600,11 @@ export function IssueActions({
  * Omitted entirely when there is neither a source nor anything filed, the
  * same way `Progress` is omitted when there is nothing to show.
  */
-function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
+export function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
   const filedKeys = issue.filedKeys ?? [];
 
-  if (!issue.filedFromKey && filedKeys.length === 0) return null;
+  const pitchId = issue.pitchId ?? null;
+  if (!issue.filedFromKey && pitchId === null && filedKeys.length === 0) return null;
 
   return (
     <>
@@ -1613,8 +1614,9 @@ function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
             <DependencyRow issueKey={issue.filedFromKey} board={board} />
           </ul>
         ) : (
-          <p className="text-muted">&mdash;</p>
+          pitchId === null && <p className="text-muted">&mdash;</p>
         )}
+        {pitchId !== null && <p>From pitch {pitchId}</p>}
       </IssueSection>
 
       <IssueSection id="filed" title="Filed" count={filedKeys.length}>

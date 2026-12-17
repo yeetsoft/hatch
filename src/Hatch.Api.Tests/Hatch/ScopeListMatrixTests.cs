@@ -307,6 +307,7 @@ public class ScopeListMatrixTests
         "PitchesController.AddPitch",
         "PitchesController.GetPitch",
         "PitchesController.GetPitches",
+        "PitchVerdictsController.PostVerdict",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",

@@ -1,0 +1,425 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// <see cref="PitchVerdictsController"/>: what each call does, by whom, on a
+/// pitch in each state. The lock that serialises two yeses at once is
+/// Postgres's and does not run here; the route's scope is held in
+/// <c>ScopeRouteMatrixTests</c>.
+/// </summary>
+public class PitchVerdictsControllerTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task AnApproversYes_FilesOnePreApprovedEpicInTheBreakdownColumn()
+    {
+        var h = await NewAsync();
+        var breakdown = await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        var epic = Assert.Single(await h.Db.Issues.AsNoTracking().ToListAsync());
+        Assert.Equal("epic", epic.Type);
+        Assert.Null(epic.ParentId);
+        Assert.Equal(breakdown, epic.StatusId);
+        Assert.Equal("a title", epic.Title);
+        Assert.Equal("a body", epic.Specification);
+        Assert.False(epic.TitleStandIn);
+        Assert.False(epic.Design);
+        Assert.Equal(PreApprovalLevels.PreApproved, epic.PreApproval);
+        Assert.Equal(h.Nathan!.Id, epic.PreApprovalSetBy);
+
+        Assert.Equal(PitchStates.Filed, pitch.State);
+        Assert.Equal("AER-1", pitch.IssueKey);
+        Assert.Equal(Now, pitch.UpdatedAt);
+        var verdict = Assert.Single(pitch.Verdicts!);
+        Assert.Equal("Nathan", verdict.Actor);
+        Assert.False(verdict.ByKey);
+        Assert.Equal(PitchCalls.Yes, verdict.Call);
+    }
+
+    [Fact]
+    public async Task YesWithDesign_FilesTheEpicWithTheDesignMarkOn()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.YesDesign));
+
+        var epic = await h.Db.Issues.AsNoTracking().Include(i => i.Events).SingleAsync();
+        Assert.Equal(PitchStates.Filed, pitch.State);
+        Assert.True(epic.Design);
+        Assert.Equal(Now, epic.DesignedAt);
+        Assert.Single(epic.Events, e => e.Kind == EfHatchIssueEvent.DesignChanged);
+    }
+
+    [Fact]
+    public async Task APitchFromABrainstorm_FilesAnEpicFiledFromIt()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        await h.SeedIssueAsync(7, "brainstorm");
+        var id = await h.SeedPitchAsync(sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        var epic = await h.ReadIssueAsync(pitch.IssueKey!);
+        Assert.Equal("AER-7", epic.FiledFromKey);
+    }
+
+    [Theory]
+    [InlineData("  worth a week  ", "worth a week")]
+    [InlineData("   ", "")]
+    [InlineData(null, "")]
+    public async Task TheReasonWithAYes_IsTheEpicsDescription(string? reason, string description)
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        await h.Verdict(id, PitchCalls.Yes, reason);
+
+        Assert.Equal(description, (await h.Db.Issues.AsNoTracking().SingleAsync()).Description);
+    }
+
+    [Fact]
+    public async Task AYesFromSomebodyWhoMayNotPreApprove_IsRecordedAndFilesNothing()
+    {
+        var h = await NewAsync(approves: false);
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal(PitchStates.Waiting, pitch.State);
+        Assert.Null(pitch.IssueKey);
+        Assert.Single(pitch.Verdicts!);
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(PitchCalls.Yes)]
+    [InlineData(PitchCalls.YesDesign)]
+    [InlineData(PitchCalls.No)]
+    public async Task AKeysVerdict_IsRecordedAndChangesNoState(string call)
+    {
+        var h = await NewAsync(program: true);
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, call));
+
+        Assert.Equal(PitchStates.Waiting, pitch.State);
+        var verdict = Assert.Single(pitch.Verdicts!);
+        Assert.True(verdict.ByKey);
+        Assert.Equal("a key", verdict.Actor);
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+    }
+
+    [Fact]
+    public async Task APersonsNo_TurnsAWaitingPitchDownAndKeepsItsReason()
+    {
+        var h = await NewAsync(approves: false);
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.No, "not this year"));
+
+        Assert.Equal(PitchStates.TurnedDown, pitch.State);
+        Assert.Equal(Now, pitch.UpdatedAt);
+        Assert.Equal("not this year", Assert.Single(pitch.Verdicts!).Reason);
+    }
+
+    [Fact]
+    public async Task AnApproversYesOnATurnedDownPitch_FilesIt()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+        await h.Verdict(id, PitchCalls.No);
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal(PitchStates.Filed, pitch.State);
+        Assert.Equal(2, pitch.Verdicts!.Count);
+        Assert.Single(await h.Db.Issues.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ASecondYes_FilesNoSecondEpicAndIsRecordedOnTheFiledPitch()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+
+        var first = Value(await h.Verdict(id, PitchCalls.Yes));
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        var second = Value(await h.Verdict(id, PitchCalls.YesDesign));
+
+        Assert.Single(await h.Db.Issues.ToListAsync());
+        Assert.Equal(PitchStates.Filed, second.State);
+        Assert.Equal(first.IssueKey, second.IssueKey);
+        Assert.Equal(2, second.Verdicts!.Count);
+        Assert.Equal(Now.AddMinutes(5), second.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task ANoOnAFiledPitch_LeavesItFiled()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        var id = await h.SeedPitchAsync();
+        await h.Verdict(id, PitchCalls.Yes);
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.No));
+
+        Assert.Equal(PitchStates.Filed, pitch.State);
+        Assert.Equal(2, pitch.Verdicts!.Count);
+    }
+
+    [Fact]
+    public async Task AYesWithNoPlaybookRowForAnEpic_Is400AndWritesNothing()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+
+        var result = await h.Verdict(id, PitchCalls.Yes);
+
+        Assert.Equal("AER has no playbook row for an epic - add one on the Playbooks page first", Refusal(result));
+        Assert.Empty(await h.Db.Issues.ToListAsync());
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+        Assert.Equal(PitchStates.Waiting, (await h.Db.Pitches.AsNoTracking().SingleAsync()).State);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("maybe")]
+    public async Task AnUnknownCall_Is400NamingTheThree(string? call)
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+
+        var result = await h.Verdict(id, call);
+
+        Assert.Contains("yes, yes_design, no", Refusal(result));
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AReasonOverItsCap_Is400NamingTheCap()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+
+        var result = await h.Verdict(id, PitchCalls.No, new string('x', EfHatchPitchVerdict.MaxReasonLength + 1));
+
+        Assert.Equal("a verdict's reason is at most 500 characters", Refusal(result));
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task APitchThatIsNotThere_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Verdict(999_999, PitchCalls.No)).Result);
+    }
+
+    [Fact]
+    public async Task APitchOutsideTheCallersScope_Is404AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedPitchAsync();
+        var scope = new VisibleProjects(false, new HashSet<int> { h.ProjectId + 1 });
+
+        Assert.IsType<NotFoundResult>((await h.Verdict(id, PitchCalls.No, scope: scope)).Result);
+        Assert.Empty(await h.Db.PitchVerdicts.ToListAsync());
+    }
+
+    [Fact]
+    public async Task TheFiledEpicsRead_CarriesThePitchId()
+    {
+        var h = await NewAsync();
+        await h.AddBreakdownRowAsync();
+        await h.SeedIssueAsync(1, "epic");
+        var id = await h.SeedPitchAsync();
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes));
+
+        Assert.Equal(id, (await h.ReadIssueAsync(pitch.IssueKey!)).PitchId);
+        Assert.Null((await h.ReadIssueAsync("AER-1")).PitchId);
+    }
+
+    // ---- Harness ----
+
+    private sealed class Harness
+    {
+        public required DbContextOptions<HatchContext> Options { get; init; }
+        public required HatchContext Db { get; init; }
+        public required FakeTimeProvider Time { get; init; }
+        public required int ProjectId { get; init; }
+        public required StubActorDirectory Actors { get; init; }
+        public required StubCallerIdentity Caller { get; init; }
+        public Actor? Nathan { get; init; }
+
+        /// <summary>One verdict through a controller of its own, the way a request gets one.</summary>
+        public Task<ActionResult<PitchDto>> Verdict(long id, string? call, string? reason = null, VisibleProjects? scope = null)
+        {
+            var request = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext())) { Current = scope ?? VisibleProjects.Everything };
+            var db = new HatchContext(Options, request);
+            var controller = new PitchVerdictsController(
+                db, Time, Caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            return controller.PostVerdict(id, new PitchVerdictRequest(call, reason), default);
+        }
+
+        public async Task<IssueDto> ReadIssueAsync(string key)
+        {
+            var db = new HatchContext(Options);
+            var issues = new IssuesController(db, new RankService(db), Actors, TestClaims.With(), Caller, Time, new ProjectAccess(db, Actors))
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+            return Value(await issues.GetIssue(key, default));
+        }
+
+        /// <summary>A row covering <c>epic</c> from a fresh Breakdown column, whose id is returned.</summary>
+        public async Task<int> AddBreakdownRowAsync()
+        {
+            var breakdown = new EfHatchStatus { Name = "breakdown", SortOrder = 20 };
+            var done = new EfHatchStatus { Name = "done", SortOrder = 30 };
+            Db.AddRange(breakdown, done);
+            await Db.SaveChangesAsync();
+
+            Db.Add(new EfHatchPlaybook
+            {
+                FromStatusId = breakdown.Id,
+                ToStatusId = done.Id,
+                Types = "epic",
+                Shape = EfHatchPlaybook.AnyShape,
+                Prompt = "break it down",
+                Model = "sonnet",
+                Effort = "high",
+                CreatedAt = Now,
+                UpdatedAt = Now,
+            });
+            await Db.SaveChangesAsync();
+            return breakdown.Id;
+        }
+
+        public async Task<long> SeedPitchAsync(string sourceKind = PitchSourceKinds.Person, string source = "ann")
+        {
+            var pitch = new EfHatchPitch
+            {
+                ProjectId = ProjectId, Title = "a title", Body = "a body", SourceKind = sourceKind, Source = source,
+                FiledBy = "ann", State = PitchStates.Waiting, CreatedAt = Now.AddDays(-1), UpdatedAt = Now.AddDays(-1),
+            };
+            Db.Pitches.Add(pitch);
+            await Db.SaveChangesAsync();
+            return pitch.Id;
+        }
+
+        /// <summary>An issue already on the board, taking <paramref name="number"/> and moving the project past it.</summary>
+        public async Task SeedIssueAsync(int number, string type)
+        {
+            var status = await Db.Statuses.OrderBy(s => s.SortOrder).FirstAsync();
+            var project = await Db.Projects.SingleAsync(p => p.Id == ProjectId);
+            project.NextIssueNumber = number + 1;
+            Db.Issues.Add(new EfHatchIssue
+            {
+                ProjectId = ProjectId, Number = number, Type = type, Title = "t", Description = "", StatusId = status.Id, Rank = 1024,
+                CreatedBy = "ann", CreatedAt = Now, UpdatedAt = Now,
+            });
+            await Db.SaveChangesAsync();
+        }
+    }
+
+    /// <param name="program">The caller is a key.</param>
+    /// <param name="approves">Whether the person is an approver on the project.</param>
+    private static async Task<Harness> NewAsync(bool program = false, bool approves = true)
+    {
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
+
+        var project = new EfHatchProject { Key = "AER", Name = "Aerie", CreatedAt = Now };
+        db.AddRange(project, new EfHatchStatus { Name = "inbox", SortOrder = 10 });
+        await db.SaveChangesAsync();
+
+        var actors = new StubActorDirectory();
+        Actor? nathan = null;
+        StubCallerIdentity caller;
+        if (program)
+        {
+            caller = new StubCallerIdentity { Key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now } };
+        }
+        else
+        {
+            nathan = actors.AddPerson("Nathan");
+            actors.Principal = nathan;
+            actors.Me = nathan;
+            if (approves)
+            {
+                db.Add(new EfHatchProjectMember { ProjectId = project.Id, PersonId = nathan.Id, Role = ProjectMemberRole.Approver, CreatedAt = Now });
+                await db.SaveChangesAsync();
+            }
+            caller = new StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } };
+        }
+
+        return new Harness
+        {
+            Options = options,
+            Db = db,
+            Time = new FakeTimeProvider(Now),
+            ProjectId = project.Id,
+            Actors = actors,
+            Caller = caller,
+            Nathan = nathan,
+        };
+    }
+
+    internal sealed class StubCallerIdentity : ICallerIdentity
+    {
+        public EfPerson? Person { get; set; }
+
+        public EfApiKey? Key { get; set; }
+
+        public Task<EfAuthGrant?> GrantAsync(CancellationToken ct) => Task.FromResult<EfAuthGrant?>(null);
+
+        public Task<Guid?> PersonIdAsync(CancellationToken ct) => Task.FromResult(Person?.Id);
+
+        public Task<EfPerson?> PersonAsync(CancellationToken ct) => Task.FromResult(Person);
+
+        public Task<EfApiKey?> ApiKeyAsync(CancellationToken ct) => Task.FromResult(Key);
+
+        public Actor? Local { get; set; }
+
+        public Task<Actor?> LocalAsync(CancellationToken ct) => Task.FromResult(Local);
+
+        public Task<bool> IsProgramAsync(CancellationToken ct) =>
+            Task.FromResult(Key is not null || Local is { Kind: ActorKind.Key });
+
+        public Task<string> ActorNameAsync(CancellationToken ct) =>
+            Task.FromResult(Person?.Name ?? Key?.Name ?? Local?.Name ?? CallerIdentity.Unattributed);
+    }
+
+    private static T Value<T>(ActionResult<T> result) =>
+        result.Value ?? throw new InvalidOperationException($"expected a value, got {(result.Result as ObjectResult)?.Value ?? result.Result}");
+
+    /// <summary>The sentence of a <c>400</c>; fails the test on anything else.</summary>
+    private static string Refusal<T>(ActionResult<T> result) =>
+        Assert.IsType<BadRequestObjectResult>(result.Result).Value?.ToString() ?? "";
+}

@@ -26,7 +26,8 @@ public static class IssueProjection
     /// </summary>
     /// <remarks>
     /// The one read that carries <see cref="IssueDto.Todos"/>: a card, the work scan and the dispatch prompt go through
-    /// <see cref="ToDtosAsync"/> and never name a todo.
+    /// <see cref="ToDtosAsync"/> and never name a todo. Nor do they carry <see cref="IssueDto.PitchId"/>, which only a
+    /// page shows and no scan should pay a query for.
     /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
@@ -36,6 +37,10 @@ public static class IssueProjection
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
             FailingTrunks = await FailingTrunksAsync(db, issue.ProjectId, ct),
+            PitchId = await db.Pitches.AsNoTracking()
+                .Where(p => p.IssueId == issue.Id)
+                .Select(p => (long?)p.Id)
+                .FirstOrDefaultAsync(ct),
         };
 
     /// <summary>
