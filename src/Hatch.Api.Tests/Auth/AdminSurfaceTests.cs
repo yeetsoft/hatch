@@ -256,6 +256,13 @@ public class AdminSurfaceTests
         "TrainsController.Restart",
         "TrainsController.RestartHeard",
 
+        // Pitches: an idea put to a project for a yes or a no. Key-accepting
+        // like the module around it, reads included - a brainstorm's session
+        // files one with a key. The scope filters hide another project's.
+        "PitchesController.GetPitches",
+        "PitchesController.GetPitch",
+        "PitchesController.AddPitch",
+
         // The read a meter is drawn from, key-accepting like the rest of the
         // module: it says how far along a subtree is, which is exactly what a
         // key holder asking "what is left under this epic" is entitled to.
@@ -1303,6 +1310,9 @@ public class AdminSurfaceTests
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
         "PeckController.GetPeck",
+        "PitchesController.AddPitch",
+        "PitchesController.GetPitch",
+        "PitchesController.GetPitches",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",

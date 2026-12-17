@@ -132,8 +132,8 @@ internal sealed class WalledHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// The seed through an unscoped context, then the people. B's issue, comment
-    /// and dream carry <see cref="HiddenMarker"/>, A's carry
+    /// The seed through an unscoped context, then the people. B's issue, comment,
+    /// dream and pitch carry <see cref="HiddenMarker"/>, A's carry
     /// <see cref="VisibleMarker"/> and the list's carry <see cref="ListMarker"/>,
     /// so a body that holds one says whose text it is.
     /// </summary>
@@ -167,6 +167,14 @@ internal sealed class WalledHost : IAsyncDisposable
 
             var dream = await inList.Dreams.SingleAsync(d => d.Id == dreamId);
             dream.Body = $"{marker} dream";
+        }
+
+        // A list holds no pitch, so only the boards' two carry a marker.
+        foreach (var (pitchId, marker) in new[] { (seed.PitchA, VisibleMarker), (seed.PitchB, HiddenMarker) })
+        {
+            var pitch = await inList.Pitches.SingleAsync(p => p.Id == pitchId);
+            pitch.Title = $"{marker} pitch";
+            pitch.Body = $"{marker} pitch body";
         }
 
         await inList.SaveChangesAsync();

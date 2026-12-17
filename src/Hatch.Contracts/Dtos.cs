@@ -2795,6 +2795,36 @@ public record DreamShapeRequest(int? ProjectId, string? Words = null, IReadOnlyL
 public record DreamsPageDto(IReadOnlyList<DreamDto> Dreams, int Total);
 
 /// <summary>
+/// An idea put to a project for a yes or a no - see docs/hatch.md, "Pitch".
+/// </summary>
+/// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c> or <c>key</c>.</param>
+/// <param name="Source">The brainstorm's key for <c>brainstorm</c>, else the name of who filed it.</param>
+/// <param name="State">One of <c>waiting</c>, <c>turned_down</c> or <c>filed</c>.</param>
+/// <param name="IssueKey">The issue a yes filed; null until then.</param>
+/// <param name="Verdicts">The calls made on it, newest first. Null on a list and on the create's <c>201</c>.</param>
+/// <param name="CanFile">Whether the caller may make the call. Null on a list and on the create's <c>201</c>.</param>
+public record PitchDto(
+    long Id, int ProjectId, string ProjectKey, string Title, string Body,
+    string SourceKind, string Source, string FiledBy, bool FiledByKey, string State,
+    string? IssueKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null);
+
+/// <summary>One call made on a pitch.</summary>
+/// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>.</param>
+public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At);
+
+/// <summary>A page of pitches, and how many matched before paging.</summary>
+public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);
+
+/// <summary>
+/// What a person or a key sends to file a pitch. The first three are nullable so
+/// a missing one is a sentence, not a bound default.
+/// </summary>
+/// <param name="ProjectId">The project the pitch is put to.</param>
+/// <param name="BrainstormKey">The brainstorm in that project the pitch came from, if any.</param>
+public record PitchCreateRequest(int? ProjectId, string? Title, string? Body, string? BrainstormKey = null);
+
+/// <summary>
 /// Mark messages as read, and get back the ones this call marked.
 /// </summary>
 /// <param name="Ids">

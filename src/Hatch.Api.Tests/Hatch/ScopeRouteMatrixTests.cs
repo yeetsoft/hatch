@@ -237,7 +237,7 @@ public class ScopeRouteMatrixTests
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
     internal sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
-        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default)
+        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default, long PitchId = 0)
     {
         public string Key => $"{ProjectKey}-1";
     }
@@ -382,6 +382,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.GetFeeds", Rows(false, t => Get("/api/projects/feeds"))),
         ("IssuesController.SearchIssues", Rows(true, t => Get("/api/issues"), t => Get($"/api/issues?projectId={t.ProjectId}"))),
         ("DreamsController.GetDreams", Rows(true, t => Get("/api/dreams"), t => Get($"/api/dreams?projectId={t.ProjectId}"))),
+        ("PitchesController.GetPitches", Rows(true, t => Get("/api/pitches"), t => Get($"/api/pitches?projectId={t.ProjectId}"))),
         ("ReportsController.GetTimeline", Rows(false, t => Get("/api/reports/timeline"), t => Get($"/api/reports/timeline?projectId={t.ProjectId}"))),
         ("ReportsController.GetFlow", Rows(false, t => Get("/api/reports/flow"), t => Get($"/api/reports/flow?projectId={t.ProjectId}"))),
         ("ReportsController.GetRework", Rows(false, t => Get("/api/reports/rework"), t => Get($"/api/reports/rework?projectId={t.ProjectId}"))),
@@ -518,6 +519,8 @@ public class ScopeRouteMatrixTests
             docs = new[] { new { filename = "plan.md", title = "Imported", description = "d", state = 0, stories = Array.Empty<object>() } },
         }))),
         ("DreamsController.AddDream", Lookup(t => Post("/api/dreams", new { body = "a dream", projectId = t.ProjectId }))),
+        ("PitchesController.GetPitch", Lookup(t => Get($"/api/pitches/{t.PitchId}"))),
+        ("PitchesController.AddPitch", Lookup(t => Post("/api/pitches", new { projectId = t.ProjectId, title = "a pitch", body = "a body" }))),
         ("DreamWeaveController.PostWeave", Lookup(t => Post("/api/dreams/weave", new { projectId = t.ProjectId, mode = "common" }))),
         ("DreamShapeController.PostShape", Lookup(t => Post("/api/dreams/shape", new { projectId = t.ProjectId, words = "a draft" }))),
         ("PlaybookProposalsController.SubmitProposal", Lookup(t => Post("/api/playbook-proposals", new
@@ -905,9 +908,9 @@ public class ScopeRouteMatrixTests
 
         return new Dictionary<Who, Target>
         {
-            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB),
-            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA),
-            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999),
+            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB, PitchId: seed.PitchB),
+            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA, PitchId: seed.PitchA),
+            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999, PitchId: 999_999),
         };
     }
 }

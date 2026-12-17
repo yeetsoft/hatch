@@ -2511,6 +2511,62 @@ export interface DreamsPage {
   total: number;
 }
 
+// ---- Pitches ----
+
+/** Where a pitch came from. */
+export type PitchSourceKind = 'brainstorm' | 'person' | 'key';
+
+/** Where a pitch stands. */
+export type PitchState = 'waiting' | 'turned_down' | 'filed';
+
+/** One call made on a pitch. Mirrors PitchVerdictDto. */
+export interface PitchVerdict {
+  id: number;
+  actor: string;
+  byKey: boolean;
+  call: 'yes' | 'yes_design' | 'no';
+  reason: string | null;
+  at: string;
+}
+
+/** An idea put to a project for a yes or a no. Mirrors PitchDto. */
+export interface Pitch {
+  id: number;
+  projectId: number;
+  projectKey: string;
+  title: string;
+  body: string;
+  sourceKind: PitchSourceKind;
+  /** The brainstorm's key for a brainstorm, else the name of who filed it. */
+  source: string;
+  filedBy: string;
+  filedByKey: boolean;
+  state: PitchState;
+  /** The issue a yes filed; null until then. */
+  issueKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Newest first. Null on a list and on the create's 201. */
+  verdicts: PitchVerdict[] | null;
+  /** Whether the caller may make the call. Null on a list and on the create's 201. */
+  canFile: boolean | null;
+}
+
+/** A page of pitches, and how many matched before paging. Mirrors PitchesPageDto. */
+export interface PitchesPage {
+  pitches: Pitch[];
+  total: number;
+}
+
+/** What it takes to file a pitch. Mirrors PitchCreateRequest. */
+export interface PitchCreateRequest {
+  projectId: number;
+  title: string;
+  body: string;
+  /** A brainstorm in the same project the pitch came from. */
+  brainstormKey?: string;
+}
+
 /** What it takes to add a dream. Mirrors DreamCreateRequest. */
 export interface DreamCreateRequest {
   body: string;

@@ -66,6 +66,7 @@ the next heading of the same level and stop.
     comments are more than notes, and how are they bound?
   - [Search](#search) - How are issues, comments and work logs searched?
   - [Dream](#dream) - What is a half-thought, before it becomes an issue?
+  - [Pitch](#pitch) - What is an idea put to a project for a yes or a no?
   - [Capability](#capability) - What does an ambition say has to be true, and
     how would anyone tell?
   - [Issue event](#issue-event) - What has happened to an issue, and what
@@ -4783,6 +4784,41 @@ issue.
   `DreamDto.RemandedFrom` reads the issues a dream was remanded from.
 - `ProjectId` is a lean, not a home: `SetNull` on delete, not `Restrict`.
 
+### Pitch
+
+`EfHatchPitch` — `Id`, `ProjectId`, `Title`, `Body`, `SourceKind`, `Source`,
+`FiledBy`, `FiledByKey`, `State`, `IssueId`, `CreatedAt`, `UpdatedAt`. An idea
+put to a project for a yes or a no, before it is an issue. Part of the
+brainstorm's pitch loop.
+
+- **A pitch belongs to one board project.** `ProjectId` is required and
+  cascades on delete, and a list is not a home for one: the query filter reads
+  the project's kind as well as the caller's scope, so a pitch in a project the
+  caller cannot see is never listed and reads as a `404`. Filing on such a
+  project is the same `404`, and nothing is written.
+- **Where it came from is two columns.** `SourceKind` is `brainstorm`,
+  `person` or `key` (`PitchSourceKinds`). For `brainstorm`, `Source` is the
+  brainstorm's key, and the filer is still in `FiledBy`; for the others `Source`
+  is the name of who filed it. `FiledByKey` says whether a key did.
+- **A pitch is born `waiting`.** `State` is `waiting`, `turned_down` or
+  `filed` (`PitchStates`); the verdict that moves it is its own story, and
+  until it lands every pitch stays `waiting`. `UpdatedAt` stands for the time of
+  the decision once there is one, so a verdict sets it.
+- **A verdict is its own row.** `EfHatchPitchVerdict` — `Id`, `PitchId`,
+  `Actor`, `ByKey`, `Call`, `Reason`, `At`, a cascade-delete FK to the pitch.
+  `Call` is `yes`, `yes_design` or `no` (`PitchCalls`). `IssueId` on the pitch
+  is the issue a yes filed, `SetNull` on delete.
+- **The brainstorm must be this project's own.** A `brainstormKey` that is not
+  an issue key, names no issue, names an issue in another project or names an
+  issue that is not a brainstorm is a `400` that says which.
+- **The title is capped at an issue's title, the body at a specification.**
+  Both are trimmed and both are required; one over its cap is a `400` naming it.
+- `GET /pitches` filters by `projectId`, `state`, `sourceKind` and `source`
+  and pages; waiting pitches come first, oldest first, then the decided ones,
+  the most recently decided first. `GET /pitches/{id}` adds the verdicts,
+  newest first, and `CanFile`, which is true for a person who may approve in
+  that project and false for a key.
+
 ### Capability
 
 `EfHatchCapability` — `Id`, `IssueId`, `Position`, `Statement`, `HowToTell`,
@@ -5823,6 +5859,9 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board); each runner and each of its `sessions` answers `mergeIntervalSeconds`, the seconds its loop waits between looks at the merge trains |
 | `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409`; a loop beat's `mergeIntervalSeconds` is stored when sent and left alone when absent, and a `once` beat never writes it |
 | `/runners/{name}` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ state?, under?, maxRuns?, maxSpend?, maxTokens?, maxTokensPerHour?, untilAt? }`, all strings, the bulk rule throughout. An agent that could raise its own `--max-spend` could raise its own budget |
+| `/pitches` | GET | Pitches in the caller's scope, filtered by repeatable `projectId`, `state`, `sourceKind` and `source` (an exact match), all ANDed, and paged by `limit` (1-200, default 50) and `offset`. Waiting first, oldest first, then decided, most recently decided first. A state or source kind not in the lists is a `400` naming them. See [Pitch](#pitch) |
+| `/pitches/{id}` | GET | One pitch with its verdicts, newest first, and `canFile`; `404` for a missing id and for a project the caller cannot see. See [Pitch](#pitch) |
+| `/pitches` | POST | Files a pitch, `waiting`. `{ projectId, title, body, brainstormKey? }`; a key may file one. `404` for a project the caller cannot see, nothing written; `400` for a missing or over-cap title or body, and for a `brainstormKey` that is not a brainstorm of that project. See [Pitch](#pitch) |
 
 Two of the filters are worth knowing: `ancestorKey` returns everything below an
 issue at any depth — an epic's stories and their tasks in one request — and
