@@ -491,7 +491,7 @@ describe('bulkRedirectPath', () => {
 describe('what the board carried', () => {
   it('reads each left, drops the unknown and keeps a repeat once', () => {
     const p = new URLSearchParams('left=blocked&left=nonsense&left=needs-me&left=blocked');
-    expect(readLeft(p)).toEqual(['blocked', 'needs-me']);
+    expect(readLeft(p)).toEqual(['blocked']);
     expect(readLeft(params({}))).toEqual([]);
   });
 
@@ -523,24 +523,12 @@ describe('what the board carried', () => {
     expect(carriedLine(['blocked'])).toBe(
       'Carried from the board; Blocked stayed behind, since Search cannot ask the work queue.',
     );
-    expect(carriedLine(['needs-me'])).toBe(
-      'Carried from the board; Needs me stayed behind, since Search cannot ask that yet.',
-    );
-    expect(carriedLine(['needs-me', 'blocked'])).toBe(
-      'Carried from the board; Needs me stayed behind, since Search cannot ask that yet; ' +
-        'Blocked stayed behind, since Search cannot ask the work queue.',
-    );
   });
 
   it('words the tooltip by reason too', () => {
     expect(behindTooltip([])).toBe('Open these in Search.');
     expect(behindTooltip(['blocked'])).toBe(
       'Open these in Search. Blocked stays behind: Search cannot ask the work queue.',
-    );
-    expect(behindTooltip(['needs-me'])).toBe('Open these in Search. Needs me stays behind: Search cannot ask that yet.');
-    expect(behindTooltip(['needs-me', 'blocked'])).toBe(
-      'Open these in Search. Needs me stays behind: Search cannot ask that yet. ' +
-        'Blocked stays behind: Search cannot ask the work queue.',
     );
   });
 });

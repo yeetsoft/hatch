@@ -110,24 +110,28 @@ describe('boardSearch', () => {
         query: 'cert',
         assignee: assigneeToken(ada),
         filedBy: ['Britta Perry'],
+        waiting: true,
+        contributions: 'only',
       },
       cards,
       48,
     );
     expect(all.q).toBe(
       'project = AER and type in (task, bug) and title ~ "cert" and assignee = "Ada Lovelace" ' +
-        'and creator = "Britta Perry" and (closed is empty or closed >= -48h)',
+        'and creator = "Britta Perry" and question is not empty and contribution is not empty ' +
+        'and (closed is empty or closed >= -48h)',
     );
   });
 
   it('names what it cannot say, in order', () => {
-    expect(search({ waiting: true }).left).toEqual(['needs-me']);
+    expect(search({ waiting: true }).left).toEqual([]);
     expect(search({ blocked: true }).left).toEqual(['blocked']);
-    expect(search({ blocked: true, waiting: true }).left).toEqual(['needs-me', 'blocked']);
+    expect(search({ blocked: true, waiting: true }).left).toEqual(['blocked']);
   });
 
   it('leaves what it names out of the query', () => {
-    expect(search({ waiting: true, blocked: true }).q).toBe('');
+    expect(search({ waiting: true }).q).toBe('question is not empty');
+    expect(search({ blocked: true }).q).toBe('');
   });
 
   it('writes Contributions as a clause, and leaves nothing behind for it', () => {
