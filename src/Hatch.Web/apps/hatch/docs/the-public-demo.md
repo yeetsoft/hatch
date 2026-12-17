@@ -137,7 +137,8 @@ The demo searches by words only. Its fake backend has no HQL parser of its
 own - a second grammar in the page would be one nothing keeps equal to the
 server's - so it answers every search with `readAs: 'text'`, and refuses
 `mode=hql` with one sentence: "the demo searches by words only - HQL needs a
-running Hatch."
+running Hatch." So the board's **Open in Search** opens, but the demo reads the HQL it
+carries as words and finds little.
 
 ## Changing the sample
 

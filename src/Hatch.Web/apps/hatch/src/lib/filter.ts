@@ -197,6 +197,46 @@ export function scrubbedProject(project: string, offered: { key: string }[]): st
   return offered.some((p) => p.key === project) ? project : '';
 }
 
+/** The `location.state` key the board leaves its filter under when a press
+    takes the person off it (Open in Search), so Back finds the filter as it was.
+    History state and not storage: it goes with the entry, and nothing is
+    remembered beyond it. */
+export const BOARD_FILTER_STATE = 'boardFilter';
+
+/** `state` with the filter set aside under `BOARD_FILTER_STATE` and everything
+    else kept. */
+export function withBoardFilter(state: unknown, filter: CardFilter): Record<string, unknown> {
+  return { ...((state ?? {}) as Record<string, unknown>), [BOARD_FILTER_STATE]: filter };
+}
+
+/** The parts of the filter that are local to the page - the box, Needs me,
+    Blocked, the assignee and Filed by - read back off a history entry's state.
+    Each is kept only when it has the shape of its field, so a hand-made or
+    older entry reads as the defaults for what it gets wrong. The types,
+    contributions and project are not read here: storage and the address hold
+    those. */
+export function readBoardFilterState(
+  state: unknown,
+): Pick<CardFilter, 'query' | 'waiting' | 'blocked' | 'assignee' | 'filedBy'> {
+  const saved = (state as Record<string, unknown> | null | undefined)?.[BOARD_FILTER_STATE] as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  const from = saved !== null && typeof saved === 'object' ? saved : {};
+  const { query, waiting, blocked, assignee, filedBy } = from;
+
+  return {
+    query: typeof query === 'string' ? query : DEFAULT_FILTER.query,
+    waiting: typeof waiting === 'boolean' ? waiting : DEFAULT_FILTER.waiting,
+    blocked: typeof blocked === 'boolean' ? blocked : DEFAULT_FILTER.blocked,
+    assignee: typeof assignee === 'string' ? assignee : DEFAULT_FILTER.assignee,
+    filedBy:
+      Array.isArray(filedBy) && filedBy.every((name) => typeof name === 'string')
+        ? (filedBy as string[])
+        : DEFAULT_FILTER.filedBy,
+  };
+}
+
 /** Whether this filter is hiding anything, which is what decides if the board
     says so out loud, and if Reset is drawn. */
 export const isFiltering = (filter: CardFilter): boolean =>
