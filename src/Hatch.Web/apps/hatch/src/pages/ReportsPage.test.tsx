@@ -90,4 +90,16 @@ describe('ReportsPage', () => {
     expect(html).toContain('How many decisions waited on a person, how long the oldest waited, and who answered.');
     expect(html).toContain('href="/reports/decisions"');
   });
+
+  it('lists the WIP report with what it answers and a link to it', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('WIP');
+    expect(html).toContain('How full each slice was, how much was parked, and how many runners sat idle.');
+    expect(html).toContain('href="/reports/wip"');
+  });
 });

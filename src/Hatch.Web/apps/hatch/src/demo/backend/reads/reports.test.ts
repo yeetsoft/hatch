@@ -9,6 +9,7 @@ import type {
   IssueEvent,
   Rework,
   Timeline,
+  WipReport,
 } from '../../../types';
 import { buildRunner } from '../../sample/build';
 import { createDemoState, type DemoState } from '../state';
@@ -381,6 +382,41 @@ describe('GET /api/reports/rework', () => {
 
     expect(body.projects).toEqual([]);
     expect(body.board.current.ticketsDone).toBe(0);
+  });
+});
+
+describe('GET /api/reports/wip', () => {
+  it('answers two slices, each stepped the same as the top-level steps, with load + parked at the end as the board counts today', async () => {
+    const state = createDemoState(NOW);
+    const { status, body } = await readFrom<WipReport>(state, '/api/reports/wip');
+
+    expect(status).toBe(200);
+    expect(body.stepMinutes).toBe(1440);
+    expect(body.steps).toHaveLength(7);
+    expect(body.slices).toHaveLength(2);
+    for (const slice of body.slices) expect(slice.steps).toHaveLength(body.steps.length);
+
+    const wipIds = new Set(state.statuses.filter((status) => status.isWip).map((status) => status.id));
+    const countOf = (types: string[]) =>
+      state.issues.filter((issue) => types.includes(issue.type) && wipIds.has(issue.statusId)).length;
+
+    const [storiesAndBugs, epics] = body.slices;
+    const lastStories = storiesAndBugs.steps[storiesAndBugs.steps.length - 1];
+    expect(lastStories.load + lastStories.parked).toBe(countOf(['story', 'bug']));
+
+    const lastEpics = epics.steps[epics.steps.length - 1];
+    expect(lastEpics.load + lastEpics.parked).toBe(countOf(['epic']));
+    expect(lastEpics.perRunner).toBe(2);
+    expect(lastEpics.runners).toBe(state.runners.length);
+    expect(lastEpics.limit).toBe(2 * state.runners.length);
+  });
+
+  it('is hourly up to forty-eight hours and daily past it', async () => {
+    const hourly = await readFrom<WipReport>(createDemoState(NOW), `/api/reports/wip?from=${encodeURIComponent(before(2 * HOUR))}`);
+    expect(hourly.body.stepMinutes).toBe(60);
+
+    const daily = await readFrom<WipReport>(createDemoState(NOW), '/api/reports/wip');
+    expect(daily.body.stepMinutes).toBe(1440);
   });
 });
 

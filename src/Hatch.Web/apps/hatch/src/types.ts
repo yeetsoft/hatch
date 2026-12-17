@@ -3029,6 +3029,52 @@ export interface Rework {
   board: ReworkRow;
 }
 
+/** One step of the WIP report, shared by every slice. Mirrors
+    WipReportStepDto. */
+export interface WipReportStep {
+  start: string;
+  end: string;
+  /** Runners holding no claim at `end`. */
+  idleRunners: number;
+}
+
+/** One slice at one step of the WIP report. Mirrors WipReportSliceStepDto. */
+export interface WipReportSliceStep {
+  load: number;
+  parked: number;
+  /** The limit as it is today, resolved against the runners at the instant
+      where it is a multiple; null where none is set. */
+  limit: number | null;
+  /** The multiple of runners `limit` is set as; null where it is a fixed
+      number or none is set. */
+  perRunner: number | null;
+  /** How many runners `limit` was resolved against; null where it is not a
+      multiple. */
+  runners: number | null;
+  atLimit: boolean;
+}
+
+/** One slice of the WIP report: the issue types it counts, and a figure for
+    each step. Mirrors WipReportSliceDto. */
+export interface WipReportSlice {
+  types: IssueType[];
+  steps: WipReportSliceStep[];
+}
+
+/** How full each WIP slice was across a window, how much of it was parked,
+    and how many runners sat idle. House-wide: no project narrows it. Mirrors
+    WipReportDto. */
+export interface WipReport {
+  from: string;
+  to: string;
+  /** Sixty, or 1440 past forty-eight hours. */
+  stepMinutes: number;
+  /** The steps, in time order; each slice's steps line up with these. */
+  steps: WipReportStep[];
+  /** Every slice, in the order the board prints them. */
+  slices: WipReportSlice[];
+}
+
 /** Who answered or approved, and how many times. `kind` is `person`, `key`,
     `board` or `unknown`. Mirrors DecisionActorDto. */
 export interface DecisionActor {
