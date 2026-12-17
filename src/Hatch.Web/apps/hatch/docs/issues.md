@@ -655,7 +655,7 @@ a person's call, never a key's, the same reach as Local model. Setting the
 value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
-between Starts in and One pull request, offers Inherit, Human and Agent and starts at Inherit,
+between Starts in and Design, offers Inherit, Human and Agent and starts at Inherit,
 which sends nothing. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may
@@ -689,8 +689,12 @@ that in the same write. Setting the value a ticket already holds writes nothing
 and leaves its updated time alone. Each change writes one `design_changed`
 event, `{ from, to }`, both sides booleans.
 
-A ticket can also be filed marked, with `design: true` on `POST /issues`. That
-is the one flag with a trail at birth: the same save writes `design_changed`
+A ticket can also be filed marked, with `design: true` on `POST /issues`. The
+New issue dialog's **Design** field, between Who works it and One pull request,
+offers No and Yes for every type and starts at No, which sends nothing: a key
+names `design` at all, even as `false`, and is refused, so a key holder sees the
+word `No design` with no button. Once an issue is filed the next dialog opens at
+No again. That is the one flag with a trail at birth: the same save writes `design_changed`
 beside `created`, where a local-model or title level named at filing is born
 with no second event.
 

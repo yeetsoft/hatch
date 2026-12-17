@@ -17570,6 +17570,7 @@ button.hatch-option.chosen {
    outside the dialog. The Parent popup is not portalled, so it is inside. */
 .hatch-newissue-form .hatch-status-step,
 .hatch-newissue-form .hatch-humanwork-step,
+.hatch-newissue-form .hatch-design-step,
 .hatch-newissue-form .hatch-one-pr-step,
 .hatch-newissue-form .hatch-priority-step,
 .hatch-newissue-form .hatch-preapproval-step,
@@ -17605,6 +17606,7 @@ button.hatch-option.chosen {
 @media (pointer: coarse) {
   .hatch-newissue-form .hatch-status-step,
   .hatch-newissue-form .hatch-humanwork-step,
+  .hatch-newissue-form .hatch-design-step,
   .hatch-newissue-form .hatch-one-pr-step,
   .hatch-newissue-form .hatch-priority-step,
   .hatch-newissue-form .hatch-preapproval-step,
