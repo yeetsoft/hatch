@@ -143,7 +143,11 @@ describe('the real client, through the backend', () => {
     expect(board.issues).toHaveLength(resolved.issues.length);
     expect(board.statuses.map((status) => status.name)).toEqual(resolved.statuses.map((status) => status.name));
     expect(board.at).toBe(now.toISOString());
-    expect(board.wip).toBeNull();
+    expect(board.wip?.slices.map((slice) => slice.limit)).toEqual([4, 2]);
+    for (const slice of board.wip?.slices ?? []) {
+      expect(slice.parked).toBeGreaterThan(0);
+      expect(slice.parkedIssues.every((parked) => parked.why === 'it is human work')).toBe(true);
+    }
     expect(board.pastHorizon).toEqual([]);
   });
 
