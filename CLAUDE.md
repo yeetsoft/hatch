@@ -159,6 +159,9 @@ one loads on every increment. Two rules from it matter enough to repeat:
 ### Implementing a ticket
 
 - Move it to **in progress** before starting — that is the board's whole job.
+  Use `./scripts/hatch.sh start AER-12`: it moves the ticket and, outside the
+  loop, marks it local so no runner takes it. A session the loop spawned only
+  moves it.
 - A plan or a note a session adds to the ticket goes in the Specification, never
   the description: the description is the person's, and they may always edit it.
 - `POST /api/issues/AER-12/comments` with the commit sha and branch —

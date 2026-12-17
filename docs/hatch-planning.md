@@ -26,7 +26,8 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   call, so pre-approval cannot close it as finished with no code. A key may send
   `human` or `local` and nothing else: `agent` and `inherit` are refused, since a key can
   narrow what the loop picks up and never widen it. `local` is how an agent tracks
-  work it is doing itself.
+  work it is doing itself. To work an existing ticket, `hatch start <key>`; hand
+  it back with `hatch local <key> --clear`.
 - `./scripts/hatch.sh depends <waits> <waited on>` for each pair that must land
   in order. Filing them is not saying so: the loop takes siblings in whatever
   order the board puts them in, so five stories that are a sequence are a chain

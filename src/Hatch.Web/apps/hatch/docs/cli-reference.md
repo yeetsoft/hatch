@@ -694,7 +694,8 @@ hatch readme [--file]
 ```
 
 The short readme Hatch ships for an agent that has never heard of it: what
-Hatch is, how to reach it, how to file an issue and how a ticket should read.
+Hatch is, how to reach it, how to file an issue, how to work a ticket yourself
+and how a ticket should read.
 It is sixty lines at most and names no host, project or person, so the same
 bytes go into every repository. The text is embedded in the binary. It needs
 no key and no checkout, like `version`.

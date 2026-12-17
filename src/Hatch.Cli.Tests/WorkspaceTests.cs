@@ -867,8 +867,8 @@ public sealed class WorkspaceTests : RepoFixture
 
     // ---- AsksReadme ----
 
-    private static readonly string OlderReadme = ReadmeFile.Text.Replace("Version 1.", "Version 0.", StringComparison.Ordinal);
-    private static readonly string NewerReadme = ReadmeFile.Text.Replace("Version 1.", "Version 2.", StringComparison.Ordinal);
+    private static readonly string OlderReadme = ReadmeFile.Text.Replace($"Version {ReadmeFile.Version}.", "Version 0.", StringComparison.Ordinal);
+    private static readonly string NewerReadme = ReadmeFile.Text.Replace($"Version {ReadmeFile.Version}.", $"Version {ReadmeFile.Version + 1}.", StringComparison.Ordinal);
     private const string ForeignReadme = "# Somebody else's notes\n";
 
     [Fact]
