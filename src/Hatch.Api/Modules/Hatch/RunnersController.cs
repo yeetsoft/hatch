@@ -213,16 +213,18 @@ public class RunnersController(
         var tail = rows.Count > 0
             ? await stateLog.ClockTailAsync(db, keys, runner, rows[^1].At, now, ct)
             : [];
-        var changes = RunnerStateRule.Timeline(rows.Select(r => new RunnerStateRule.Change(r.At, r.State, r.Kind)).ToList(), tail);
+        var changes = RunnerStateRule.Timeline(rows.Select(r => new RunnerStateRule.Change(r.At, r.State, r.Kind, r.ExhaustedUntil, r.ExhaustedWindow)).ToList(), tail);
 
         var stretches = new List<RunnerStateStretchDto>(changes.Count);
         for (var i = 0; i < changes.Count; i++)
         {
-            var (at, state, kind) = changes[i];
+            var c = changes[i];
             DateTimeOffset? until = i + 1 < changes.Count ? changes[i + 1].At : null;
 
-            if (at <= end && (until is null || until > start))
-                stretches.Add(new RunnerStateStretchDto(state, kind, at, until));
+            // The reset and the window belong to an exhausted stretch alone.
+            var exhausted = c.State == RunnerStateRule.Exhausted;
+            if (c.At <= end && (until is null || until > start))
+                stretches.Add(new RunnerStateStretchDto(c.State, c.Kind, c.At, until, exhausted ? c.Until : null, exhausted ? c.Window : null));
         }
 
         return stretches;
@@ -630,7 +632,7 @@ public class RunnersController(
 
         // The one record for this key's runner, however many sessions it holds.
         // It also reads the retirement RetireRenamedAsync cleared on this name.
-        await stateLog.RecordAsync(db, keys, key.Name, now, ct);
+        await stateLog.RecordAsync(db, keys, key.Name, now, ct, Runners.NormaliseWindow(request.Exhausted == true ? request.ExhaustedWindow : null));
 
         var config = await db.RunnerConfigs.AsNoTracking().FirstOrDefaultAsync(c => c.ApiKeyId == key.Id, ct);
         var site = await siteSettings.GetAsync(ct);
@@ -794,7 +796,7 @@ public class RunnersController(
 
             if (seeded)
             {
-                await RecordAsync(runner, retired, now, ct);
+                await RecordAsync(runner, retired, now, ct, request);
 
                 // A row born on this very beat has never been ordered.
                 var refusedModels = await RefusedFromKeyAsync(ct);
@@ -822,7 +824,7 @@ public class RunnersController(
         Touch(row, kind, line, now, request, forActor?.Id, Joined(normalisedModels), Joined(normalisedHas));
         var retiredNow = await RetireSuperseded(row, now, ct);
         await db.SaveChangesAsync(ct);
-        await RecordAsync(runner, retiredNow, now, ct);
+        await RecordAsync(runner, retiredNow, now, ct, request);
 
         var refused = await RefusedFromKeyAsync(ct);
         return Runners.Instruct(row, forName, (await TrainDriversAsync(runner, now, ct)).GetValueOrDefault(row.Name, []), order,
@@ -882,9 +884,10 @@ public class RunnersController(
     /// Records the beating runner, then every name the beat retired - each after
     /// the save that carried it, so a retired runner reads gone from its last beat.
     /// </summary>
-    private async Task RecordAsync(string runner, IEnumerable<string> retired, DateTimeOffset now, CancellationToken ct)
+    private async Task RecordAsync(
+        string runner, IEnumerable<string> retired, DateTimeOffset now, CancellationToken ct, RunnerHeartbeatRequest request)
     {
-        await stateLog.RecordAsync(db, keys, runner, now, ct);
+        await stateLog.RecordAsync(db, keys, runner, now, ct, Runners.NormaliseWindow(request.Exhausted == true ? request.ExhaustedWindow : null));
         foreach (var name in retired) await stateLog.RecordAsync(db, keys, name, now, ct);
     }
 

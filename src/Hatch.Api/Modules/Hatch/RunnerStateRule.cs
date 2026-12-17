@@ -55,11 +55,20 @@ public static class RunnerStateRule
         DateTimeOffset? AgentDownUntil,
         string? AgentDownKind);
 
-    /// <summary>A state, with the kind of agent-down that earned it (null for every other).</summary>
-    public readonly record struct Answer(string State, string? Kind);
+    /// <summary>
+    /// A state, with the kind of agent-down that earned it (null for every other)
+    /// and, for exhausted, when the account is due back (null for every other).
+    /// </summary>
+    public readonly record struct Answer(string State, string? Kind, DateTimeOffset? Until = null);
 
-    /// <summary>The state a runner came to be in at an instant, from the clock alone.</summary>
-    public sealed record Change(DateTimeOffset At, string State, string? Kind);
+    /// <summary>
+    /// The state a runner came to be in at an instant. <paramref name="Until"/>
+    /// and <paramref name="Window"/> are set on an exhausted change only: when
+    /// the account is due back, and which usage window ran out (a beat knows
+    /// that; the clock does not, so a change the clock writes has none).
+    /// </summary>
+    public sealed record Change(
+        DateTimeOffset At, string State, string? Kind, DateTimeOffset? Until = null, string? Window = null);
 
     /// <summary>
     /// The state at <paramref name="t"/>. No sources at all reads gone - the
@@ -77,7 +86,8 @@ public static class RunnerStateRule
             var rank = Rank(judged.State);
 
             var wins = rank > bestRank
-                || (rank == bestRank && rank == Rank(Paused) && source.LastSeenAt > bestSeen);
+                || (rank == bestRank && rank == Rank(Paused) && source.LastSeenAt > bestSeen)
+                || (best is { } b && judged.State == Exhausted && rank == bestRank && judged.Until > b.Until);
             if (!wins) continue;
 
             best = judged;
@@ -116,7 +126,7 @@ public static class RunnerStateRule
             var now = At(sources, goneAfter, instant);
             if (now.State == before.State) continue;
 
-            changes.Add(new Change(instant, now.State, now.Kind));
+            changes.Add(new Change(instant, now.State, now.Kind, now.Until));
             before = now;
         }
 
@@ -182,7 +192,7 @@ public static class RunnerStateRule
     {
         if (t >= GoneFrom(source, goneAfter)) return new Answer(Gone, null);
         if (source.AgentDownUntil is { } down && down > t) return new Answer(AgentDown, source.AgentDownKind);
-        if (source.ExhaustedUntil is { } exhausted && exhausted > t) return new Answer(Exhausted, null);
+        if (source.ExhaustedUntil is { } exhausted && exhausted > t) return new Answer(Exhausted, null, exhausted);
 
         return source.State switch
         {

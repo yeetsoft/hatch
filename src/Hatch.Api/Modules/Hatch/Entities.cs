@@ -6389,6 +6389,19 @@ public class EfHatchRunnerState
     /// <summary>The agent-down kind, set only when <see cref="State"/> is <c>agent-down</c>.</summary>
     [MaxLength(MaxKindLength)]
     public string? Kind { get; set; }
+
+    /// <summary>
+    /// When the account was due back, set only when <see cref="State"/> is <c>exhausted</c>.
+    /// Null on a row written before it was kept.
+    /// </summary>
+    public DateTimeOffset? ExhaustedUntil { get; set; }
+
+    /// <summary>
+    /// The usage window that ran out (<c>session</c> or <c>weekly</c>), set only when
+    /// <see cref="State"/> is <c>exhausted</c> and the beat named one.
+    /// </summary>
+    [MaxLength(MaxKindLength)]
+    public string? ExhaustedWindow { get; set; }
 }
 
 /// <summary>
