@@ -7466,6 +7466,26 @@ and comma-joined, or `"none"` - never a time, so two sweeps with the same
 stuck set fold into one run the way `GooseEntry.SameConclusionAs` folds every
 other check's.
 
+**Who is told (`StuckOwnerMessages`, HA-3550).** `GooseStuckCheck` hands every
+ticket past the bound to `StuckOwnerMessages.PlanAsync` in the read phase, and
+queues what it planned with `QueueAsync` after the sighting changes, so the
+roster's own save (`ChatLinkRoster.ConfirmedAsync` prunes links of people who
+are gone) never lands mid-change. A ticket whose `ChatSubjects` row
+(`direct`, `stuck:{IssueId}`) exists is dropped first. Of the rest, a project
+with exactly one live `owner` member (`ChatLinkRoster.LiveAsync`, not
+`IActorDirectory.LiveAsync`) and a confirmed link for that person in a
+workspace bound to it (`ChatWorkspaceProjects`, read with the filters off, as
+`ChatOutbox` does) gets a direct message through the oldest such link
+(`ConfirmedAt`, then `Id`); every other ticket counts as *nowhere to go* and
+queues and remembers nothing. `QueueToLinksAsync` writes the subject even with
+no links, so it is called only with a link. The content is built before it is
+queued, so a throw leaves no subject behind; the exception is logged by key and
+the sweep goes on. The message is never edited. `Looked` gains
+`; N told, M with nowhere to go` when either is nonzero; `Concluded` is
+unchanged. The reason line is `ReadyStep.Untaken` (`No live runner can take it -
+runner: reason; ...`) for a ready step with no taker while a runner is live,
+else `ScanRow.Blocked`, else *"The board cannot move it"*.
+
 #### `chat-sends-failing`
 
 The goose's finding for a chat workspace or room whose messages keep failing to
