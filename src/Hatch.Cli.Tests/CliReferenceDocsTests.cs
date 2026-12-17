@@ -33,6 +33,7 @@ public sealed class CliReferenceDocsTests
         ["comments"] = IssueCommands.CommentsUsage,
         ["todos"] = TodosCommand.TodosUsage,
         ["start"] = IssueCommands.StartUsage,
+        ["local"] = IssueCommands.LocalUsage,
         ["move"] = IssueCommands.MoveUsage,
         ["comment"] = IssueCommands.CommentUsage,
         ["pr"] = IssueCommands.PrUsage,

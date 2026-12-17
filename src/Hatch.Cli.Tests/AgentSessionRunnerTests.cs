@@ -42,6 +42,66 @@ public sealed class AgentSessionRunnerTests
         Assert.Same(request, Assert.Single(adapter.Released));
     }
 
+    /// <summary>Prints <c>$HATCH_SESSION_ISSUE</c>, or "absent": git's own shell runs the alias, so it is the same on every platform.</summary>
+    private static FakeAdapter EchoSessionIssue() => new()
+    {
+        PromptOnStdin = false,
+        Spawn = _ =>
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "git",
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+            };
+            start.ArgumentList.Add("-c");
+            start.ArgumentList.Add("alias.echoissue=!echo \"${HATCH_SESSION_ISSUE-absent}\"");
+            start.ArgumentList.Add("echoissue");
+            return start;
+        },
+    };
+
+    [Fact]
+    public async Task A_session_spawned_for_an_issue_has_its_key_in_the_environment()
+    {
+        var result = await new AgentSessionRunner(EchoSessionIssue())
+            .RunAsync(Request() with { Issue = "AER-12" }, null, default);
+
+        Assert.Equal("AER-12", result.Output.Trim());
+    }
+
+    [Fact]
+    public async Task A_session_with_no_issue_has_the_variable_removed_even_when_the_parent_holds_it()
+    {
+        var before = Environment.GetEnvironmentVariable("HATCH_SESSION_ISSUE");
+        Environment.SetEnvironmentVariable("HATCH_SESSION_ISSUE", "AER-99");
+        try
+        {
+            var result = await new AgentSessionRunner(EchoSessionIssue()).RunAsync(Request(), null, default);
+
+            Assert.Equal("absent", result.Output.Trim());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HATCH_SESSION_ISSUE", before);
+        }
+    }
+
+    [Fact]
+    public async Task An_attached_session_has_its_key_in_the_environment_too()
+    {
+        ProcessStartInfo? built = null;
+        var adapter = new FakeAdapter
+        {
+            Spawn = _ => built = new ProcessStartInfo { FileName = "git", UseShellExecute = false, RedirectStandardOutput = true, ArgumentList = { "version" } },
+        };
+
+        Assert.Equal(0, await new AgentSessionRunner(adapter).AttachAsync(Request() with { Issue = "AER-12" }, default));
+
+        Assert.Equal("AER-12", built!.Environment["HATCH_SESSION_ISSUE"]);
+    }
+
     [Fact]
     public async Task An_adapter_that_delivers_the_prompt_itself_leaves_stdin_at_end_of_file()
     {

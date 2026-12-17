@@ -93,6 +93,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(MessageDeliverRequest))]
 [JsonSerializable(typeof(IssueMoveRequest))]
 [JsonSerializable(typeof(IssuePatchRequest))]
+[JsonSerializable(typeof(HumanWorkRequest))]
 [JsonSerializable(typeof(IssueDependencyRequest))]
 [JsonSerializable(typeof(OnePrRequest))]
 [JsonSerializable(typeof(DangerousRequest))]
