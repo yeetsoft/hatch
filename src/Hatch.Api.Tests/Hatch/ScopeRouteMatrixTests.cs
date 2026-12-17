@@ -366,6 +366,7 @@ public class ScopeRouteMatrixTests
         ("PlanController.GetPlan", Rows(false, t => Get("/api/plan"), t => Get($"/api/plan?projectId={t.ProjectId}"))),
         ("QuestionsController.GetQuestions", Rows(false, t => Get("/api/questions?open=false"))),
         ("SearchController.GetSearch", Rows(false, t => Get("/api/search"), t => Get($"/api/search?projectId={t.ProjectId}"))),
+        ("SearchController.GetSearchCsv", Rows(false, t => Get("/api/search.csv"), t => Get($"/api/search.csv?projectId={t.ProjectId}"))),
         ("UtilizationController.Get", Rows(false, t => Get("/api/utilization"))),
         ("TrainsController.Get", Rows(false, t => Get("/api/trains"))),
         ("WorkLogController.GetHistory", Rows(false, t => Get("/api/work-log/history"), t => Get($"/api/work-log/history?projectId={t.ProjectId}"))),

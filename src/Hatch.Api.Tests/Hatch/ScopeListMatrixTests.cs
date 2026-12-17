@@ -391,6 +391,7 @@ public class ScopeListMatrixTests
         "ScopesController.GetScopes",
         "ScopesController.PutScope",
         "SearchController.GetSearch",
+        "SearchController.GetSearchCsv",
         "SettingsController.GetClaudeToken",
         "SettingsController.GetCredential",
         "SettingsController.GetHatchSettings",
