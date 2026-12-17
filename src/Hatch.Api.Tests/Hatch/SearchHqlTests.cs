@@ -478,7 +478,7 @@ public class SearchHqlTests
     [InlineData("(type = epic", "column 13: a bracket is opened and never closed")]
     [InlineData("type = epic)", "column 12: this closing bracket has no opening bracket")]
     [InlineData("type in ()", "column 10: a list needs at least one value")]
-    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, created, updated, closed, ready, due, text, title, creator, priority")]
+    [InlineData("colour = red", "column 1: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, contribution, created, updated, closed, ready, due, text, title, creator, priority")]
     [InlineData("type = epik", "column 8: an issue is one of ambition, epic, reflection, brainstorm, story, task, bug - not \"epik\"")]
     [InlineData("type = todo", "column 8: an issue is one of ambition, epic, reflection, brainstorm, story, task, bug - not \"todo\"")]
     [InlineData("type in (epic, todo)", "column 16: an issue is one of ambition, epic, reflection, brainstorm, story, task, bug - not \"todo\"")]
@@ -496,6 +496,9 @@ public class SearchHqlTests
     [InlineData("key !~ AER", "column 5: key does not take !~ - it takes =, !=, in, not in")]
     [InlineData("under is not empty", "column 7: under does not take is not empty - it takes =, !=, in, not in")]
     [InlineData("parent < AER-1", "column 8: parent does not take < - it takes =, !=, in, not in, is empty, is not empty")]
+    [InlineData("contribution = x", "column 14: contribution does not take = - it takes is empty, is not empty")]
+    [InlineData("contribution ~ x", "column 14: contribution does not take ~ - it takes is empty, is not empty")]
+    [InlineData("contribution in (x)", "column 14: contribution does not take in - it takes is empty, is not empty")]
     [InlineData("text = x", "column 6: text does not take = - it takes ~, !~")]
     [InlineData("title in (a)", "column 7: title does not take in - it takes ~, !~")]
     [InlineData("text ~ \"!!\"", "column 8: words need a letter or a digit - \"!!\" has none")]
@@ -506,7 +509,7 @@ public class SearchHqlTests
     [InlineData("priority is not empty", "column 10: priority does not take is not empty - it takes =, !=, <, <=, >, >=, in, not in")]
     [InlineData("priority ~ low", "column 10: priority does not take ~ - it takes =, !=, <, <=, >, >=, in, not in")]
     [InlineData("type = epic and status = nowhere", "column 26: there is no column \"nowhere\" - the columns are inbox, To Do, In Progress, Done")]
-    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, created, updated, closed, ready, due, text, title, creator, priority")]
+    [InlineData("type = epic or colour = red", "column 16: colour is not a field - the fields are key, project, type, status, column, parent, under, assignee, contribution, created, updated, closed, ready, due, text, title, creator, priority")]
     public async Task AQueryThatCannotBeRead_Is400WithOneSentenceNamingTheColumn(string q, string sentence)
     {
         var h = await NewAsync();

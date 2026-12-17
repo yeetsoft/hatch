@@ -122,17 +122,25 @@ describe('boardSearch', () => {
 
   it('names what it cannot say, in order', () => {
     expect(search({ waiting: true }).left).toEqual(['needs-me']);
-    expect(search({ contributions: 'only' }).left).toEqual(['contributions']);
-    expect(search({ contributions: 'hidden' }).left).toEqual(['contributions']);
     expect(search({ blocked: true }).left).toEqual(['blocked']);
-    expect(search({ blocked: true, contributions: 'only', waiting: true }).left).toEqual([
-      'needs-me',
-      'contributions',
-      'blocked',
-    ]);
+    expect(search({ blocked: true, waiting: true }).left).toEqual(['needs-me', 'blocked']);
   });
 
   it('leaves what it names out of the query', () => {
-    expect(search({ waiting: true, blocked: true, contributions: 'only' }).q).toBe('');
+    expect(search({ waiting: true, blocked: true }).q).toBe('');
+  });
+
+  it('writes Contributions as a clause, and leaves nothing behind for it', () => {
+    expect(search({ contributions: 'only' })).toEqual({ q: 'contribution is not empty', left: [] });
+    expect(search({ contributions: 'hidden' })).toEqual({ q: 'contribution is empty', left: [] });
+    expect(search({ contributions: 'all' })).toEqual({ q: '', left: [] });
+  });
+
+  it('puts the contribution clause after creator and before the Done fold', () => {
+    const q = search({ project: 'AER', filedBy: ['Britta Perry'], contributions: 'only' }, cards, 48).q;
+    expect(q).toBe(
+      'project = AER and creator = "Britta Perry" and contribution is not empty ' +
+        'and (closed is empty or closed >= -48h)',
+    );
   });
 });
