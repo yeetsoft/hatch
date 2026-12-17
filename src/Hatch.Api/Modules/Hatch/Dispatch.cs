@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Settings;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public sealed class Dispatch(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
-    IAuthService? keys = null, RunnerSessions? sessions = null, Runners? runners = null)
+    IAuthService? keys = null, RunnerSessions? sessions = null, Runners? runners = null,
+    ISiteSettingsService? siteSettings = null)
 {
     /// <summary>The seconds a stalled issue resumes itself after, as <see cref="IssueClaims"/> reads it.</summary>
     public int StallResumeSeconds => claims.StallResumeSeconds;
@@ -50,6 +52,7 @@ public sealed class Dispatch(
     // handed the very same load, as every peer of one request is, share this.
     private readonly Dictionary<ScanLoad, Dictionary<string, Task<FoldBundle>>> foldBundles = new(ReferenceEqualityComparer.Instance);
     private Task<PaceReadings>? paceCache;
+    private Task<EconomyPace>? usageCache;
 
     // A named runner's own config row - its refused models and whether it is
     // preferred - is one more thing this request shares rather than re-reads:
@@ -544,6 +547,13 @@ public sealed class Dispatch(
                             leftFor = (free, preferred);
                     }
 
+                    // A heavy row is held while the session window is used past the
+                    // threshold. Asked only for a row a pass would run: a hop is the
+                    // loop's own move and spends no session.
+                    var usage = !hop && playbook is not null && IsHeavy(issue, playbook, localLevel, models)
+                        ? await UsageHoldAsync(ct)
+                        : null;
+
                     var blocking = BlockedWithKind(
                         issue, status, rowTo, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed,
                         implementation, assignees[issue.Id], repos, merged, built, hopKind, statuses, wip, epics,
@@ -553,7 +563,7 @@ public sealed class Dispatch(
                         has: has, requirement: requirement, refusal: refusal, leftFor: leftFor, answering: answering is not null || changing is not null,
                         signing: signing, forge: forge, shaping: shapingColumn,
                         designMissing: DesignPending(issue, status, statuses) && designingColumn is null,
-                        trunks: outages, fixOutages: fixOutages);
+                        trunks: outages, fixOutages: fixOutages, usage: usage);
                     if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
                                   || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
@@ -949,6 +959,31 @@ public sealed class Dispatch(
         }
 
         return new PaceReadings(Utilization.Pace(reading, time.GetUtcNow()), Utilization.SessionPace(reading, time.GetUtcNow()));
+    }
+
+    /// <summary>
+    /// Whether the calling key's account has used the session window past the
+    /// board's heavy-row threshold, read once per request like
+    /// <see cref="PaceReadingsAsync"/>. Unlike that one, a key that belongs to
+    /// nobody and an account with no reading hold nothing: a heavy row waits on
+    /// a reading that says the window is used up, never on the lack of one.
+    /// </summary>
+    private Task<EconomyPace> UsageHoldAsync(CancellationToken ct) => usageCache ??= UsageHoldCoreAsync(ct);
+
+    private async Task<EconomyPace> UsageHoldCoreAsync(CancellationToken ct)
+    {
+        var principal = await actors.PrincipalAsync(ct);
+        if (principal is null) return EconomyPace.Clear(null);
+
+        var now = time.GetUtcNow();
+        var reading = await Utilization.ReadAsync(db, keys, principal.Id, now, ct);
+        if (reading is null) return EconomyPace.Clear(null);
+
+        var threshold = siteSettings is null
+            ? SiteSettingsSnapshot.DefaultHeavyRowThreshold
+            : (await siteSettings.GetAsync(ct)).HeavyRowThreshold;
+
+        return Utilization.SessionRoom(reading, threshold, now);
     }
 
     /// <summary>
@@ -2451,6 +2486,26 @@ public sealed class Dispatch(
     }
 
     /// <summary>
+    /// Whether a move spends a lot of the session window: it runs on opus or
+    /// fable, at xhigh or max effort. A local model costs the account nothing,
+    /// so it is never heavy. The effort is the issue's own override, else the
+    /// playbook's - the same order <see cref="ResolveModel"/> reads the model in.
+    /// </summary>
+    internal static bool IsHeavy(EfHatchIssue issue, EfHatchPlaybook playbook, int localModelLevel, ModelDeclaration? asker = null)
+    {
+        var (model, local) = ResolveModel(issue, playbook, localModelLevel, asker);
+        if (local || string.IsNullOrWhiteSpace(model)) return false;
+
+        var heavyModel = model is "opus" or "fable"
+            || (ModelFamilies.Default.AgentOf(model) == "claude"
+                && (model.Contains("opus", StringComparison.Ordinal) || model.Contains("fable", StringComparison.Ordinal)));
+        if (!heavyModel) return false;
+
+        var effort = string.IsNullOrWhiteSpace(issue.EffortOverride) ? playbook.Effort : issue.EffortOverride;
+        return effort is "xhigh" or "max";
+    }
+
+    /// <summary>
     /// Whether a runner declaring <paramref name="declared"/> serves the local
     /// <paramref name="model"/> itself: it is judged, its agent is the one the
     /// id belongs to, and its own list names the id.
@@ -3541,7 +3596,8 @@ public sealed class Dispatch(
         EfHatchStatus? shaping = null,
         bool designMissing = false,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null,
-        TrunkOutageMap? fixOutages = null)
+        TrunkOutageMap? fixOutages = null,
+        EconomyPace? usage = null)
     {
         var hop = hopKind is not null;
 
@@ -4023,6 +4079,12 @@ public sealed class Dispatch(
         // starting it is a person's move into the implementation column.
         if (playbook is null && ShapeStands(issue, from, statuses) && implementation is { } start)
             return new Blocking($"waits for a person to start it - {MoveItInto(start.Name)}", BlockedKinds.Person) { Stuck = true };
+
+        // A heavy row waits while the session window is used past the threshold.
+        // Last, so any other reason keeps its own sentence; not stuck, since the
+        // window resets by itself.
+        if (loop is not null && playbook is not null && usage?.Fold is { } usageFold)
+            return new Blocking(usageFold, BlockedKinds.Usage) { Stuck = false };
 
         return playbook is null
             ? new Blocking(repoSourced is { Trunk: { } trunk }

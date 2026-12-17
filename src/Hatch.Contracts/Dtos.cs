@@ -5481,7 +5481,7 @@ public static class StalledKinds
     public const string Loop = "loop";
 }
 
-/// <summary>Which of the seven kinds folded a row - see QueueEntryDto.BlockedKind.</summary>
+/// <summary>Which of the eight kinds folded a row - see QueueEntryDto.BlockedKind.</summary>
 public static class BlockedKinds
 {
     /// <summary>The issue's own live claim, or the head of a merge train that a live runner drives (the board reads it as Building).</summary>
@@ -5501,6 +5501,9 @@ public static class BlockedKinds
 
     /// <summary>An unanswered question, a person's assignment, a hold, a pause, a next column only a person moves work into, a review that is finished with no code and waits for a person to close it, or a clean review that waits for an owner or approver to approve it.</summary>
     public const string Person = "person";
+
+    /// <summary>A heavy row held back while the account's session window is used past the board's threshold; the window resets by itself.</summary>
+    public const string Usage = "usage";
 
     /// <summary>Every other fold.</summary>
     public const string Other = "other";

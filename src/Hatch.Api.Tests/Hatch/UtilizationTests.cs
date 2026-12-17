@@ -348,4 +348,63 @@ public class UtilizationTests
 
         Assert.Empty(entries);
     }
+
+    // ---- SessionRoom: when a heavy row waits (HA-3560) ----
+
+    [Fact]
+    public void SessionRoom_ExactlyAtTheThreshold_Folds()
+    {
+        var room = Utilization.SessionRoom(Reading(Session(80, TimeSpan.FromHours(2))), 80, Now);
+
+        Assert.Equal("saving usage: 80% of the session window used, past the 80% heavy rows wait under", room.Fold);
+    }
+
+    [Fact]
+    public void SessionRoom_PastTheThreshold_SaysThePercentAndTheThreshold()
+    {
+        var room = Utilization.SessionRoom(Reading(Session(84, TimeSpan.FromHours(2))), 80, Now);
+
+        Assert.Equal("saving usage: 84% of the session window used, past the 80% heavy rows wait under", room.Fold);
+    }
+
+    [Fact]
+    public void SessionRoom_OnePointUnderTheThreshold_IsClear()
+    {
+        var room = Utilization.SessionRoom(Reading(Session(79, TimeSpan.FromHours(2))), 80, Now);
+
+        Assert.Null(room.Fold);
+    }
+
+    [Fact]
+    public void SessionRoom_AWindowAlreadyReset_IsClear()
+    {
+        var room = Utilization.SessionRoom(Reading(Session(99, TimeSpan.FromMinutes(-1))), 80, Now);
+
+        Assert.Null(room.Fold);
+    }
+
+    [Fact]
+    public void SessionRoom_AWindowThatResetsThisInstant_IsClear()
+    {
+        var room = Utilization.SessionRoom(Reading(Session(99, TimeSpan.Zero)), 80, Now);
+
+        Assert.Null(room.Fold);
+    }
+
+    [Fact]
+    public void SessionRoom_ASessionWindowWithNoResetInstant_IsClear()
+    {
+        var room = Utilization.SessionRoom(
+            Reading(new UtilizationLimit(UtilizationWindows.Session, "Session", 99, null)), 80, Now);
+
+        Assert.Null(room.Fold);
+    }
+
+    [Fact]
+    public void SessionRoom_NoSessionWindow_IsClearHoweverFullTheWeekIs()
+    {
+        var room = Utilization.SessionRoom(Reading(Weekly(99, TimeSpan.FromDays(1))), 80, Now);
+
+        Assert.Null(room.Fold);
+    }
 }

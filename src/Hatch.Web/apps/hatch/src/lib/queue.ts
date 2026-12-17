@@ -85,6 +85,10 @@ export function flowBand(row: QueueEntry | undefined, card: IssueCard): { kind: 
       return { kind: 'working', words: row.issue.mergeWork ? 'Building' : 'Working' };
     case 'wip':
       return { kind: 'wip', words: 'WIP full' };
+    case 'usage':
+      // A heavy row waiting out a used session window: it resumes by itself,
+      // so it shares the WIP band and is never counted as stuck.
+      return { kind: 'wip', words: 'Saving usage' };
     case 'dependency':
       return { kind: 'dependency', words: 'Dependency' };
     case 'turn':
