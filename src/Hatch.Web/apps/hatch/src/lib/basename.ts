@@ -50,6 +50,7 @@ export const APP_ROUTE_ROOTS = [
   'plan',
   'ambitions',
   'dreams',
+  'pitches',
   'reports',
   'search',
   'leaderboard',

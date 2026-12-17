@@ -23,6 +23,7 @@ import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
 import { PlanPage } from './pages/PlanPage';
 import { DreamsPage } from './pages/DreamsPage';
+import { PitchesPage } from './pages/PitchesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { bulkRedirectPath } from './lib/search';
 import { SearchPage } from './pages/SearchPage';
@@ -229,6 +230,7 @@ function AppShell() {
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/ambitions" element={<AmbitionsPage />} />
               <Route path="/dreams" element={<DreamsPage />} />
+              <Route path="/pitches" element={<PitchesPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/reports/timeline" element={<TimelinePage />} />
               <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />

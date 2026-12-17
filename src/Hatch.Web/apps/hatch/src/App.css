@@ -13598,6 +13598,165 @@ button.hatch-option.chosen {
 }
 
 /* ---------------------------------------------------------------------------
+   Pitches: one card at a time, and the decided list.
+
+   See pages/PitchesPage.tsx. The switch is the ballot's. The card is built for
+   a phone first: it may shrink below its content, a long word wraps rather
+   than widens the page, and the calls are thumb-sized and stack below 30rem. */
+.hatch-pitch-card,
+.hatch-pitch-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 68ch;
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--sp-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-card > *,
+.hatch-pitch-row > * {
+  min-width: 0;
+}
+
+.hatch-pitch-card-bar,
+.hatch-pitch-card-foot,
+.hatch-pitch-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-pitch-position {
+  flex: 1;
+  font-size: var(--t-label);
+}
+
+.hatch-pitch-title,
+.hatch-pitch-row-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-source {
+  margin: 0;
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-row-key {
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.hatch-pitch-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-verdicts {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-calls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-pitch-reason {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+}
+
+.hatch-pitch-yes-words,
+.hatch-pitch-note,
+.hatch-pitch-reason-shown,
+.hatch-pitch-filed {
+  margin: 0;
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.hatch-pitch-buttons > * {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+.hatch-pitch-card-foot {
+  justify-content: space-between;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+}
+
+.hatch-pitch-clear {
+  align-items: flex-start;
+}
+
+.hatch-pitch-decided,
+.hatch-pitch-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 68ch;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.hatch-pitch-decided-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-pitch-filed {
+  max-width: 68ch;
+  margin: 0 auto var(--sp-3);
+}
+
+@media (max-width: 30rem) {
+  .hatch-pitch-card,
+  .hatch-pitch-row {
+    max-width: none;
+    padding: var(--sp-3);
+  }
+
+  .hatch-pitch-buttons {
+    flex-direction: column;
+  }
+
+  .hatch-pitch-buttons > * {
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    The timeline: when the work happened, one row per issue.
 
    See components/TimelineChart.tsx. A label column beside a pane of lanes; the
