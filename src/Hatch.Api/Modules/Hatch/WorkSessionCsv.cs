@@ -108,7 +108,7 @@ public static class WorkSessionCsv
     }
 
     /// <summary>A leading <c>'</c> on a field a spreadsheet would read as a formula.</summary>
-    private static string Guard(string field) =>
+    internal static string Guard(string field) =>
         field.Length > 0 && field[0] is '=' or '+' or '-' or '@' ? "'" + field : field;
 
     private static string Record(IEnumerable<string> fields) => string.Join(',', fields.Select(Quote)) + "\r\n";

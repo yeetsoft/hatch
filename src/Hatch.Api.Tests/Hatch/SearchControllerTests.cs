@@ -328,6 +328,96 @@ public class SearchControllerTests
         Assert.StartsWith("\"z\" is not closedFrom", await h.RefusalAsync(closedFrom: "z", closedTo: "w"));
     }
 
+    // ---- The CSV route ----
+
+    [Fact]
+    public async Task TheCsvRefusals_AreTheJsonRoutesOwn_InTheSameOrder()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(await h.RefusalAsync(mode: "loud"), await h.CsvRefusalAsync(mode: "loud"));
+        Assert.Equal(await h.RefusalAsync(type: "chore"), await h.CsvRefusalAsync(type: "chore"));
+        Assert.Equal(await h.RefusalAsync(createdFrom: "x"), await h.CsvRefusalAsync(createdFrom: "x"));
+        Assert.Equal(await h.RefusalAsync(closedTo: "x"), await h.CsvRefusalAsync(closedTo: "x"));
+        Assert.Equal(await h.RefusalAsync(q: "(", mode: "hql"), await h.CsvRefusalAsync(q: "(", mode: "hql"));
+
+        // Mode, then type, then the dates: the first one wrong is the one named.
+        Assert.StartsWith("a mode is", await h.CsvRefusalAsync(mode: "loud", type: "chore", createdFrom: "x"));
+        Assert.StartsWith("an issue is one of", await h.CsvRefusalAsync(type: "chore", createdFrom: "x"));
+        Assert.StartsWith("\"x\" is not createdFrom", await h.CsvRefusalAsync(createdFrom: "x", closedTo: "y"));
+    }
+
+    [Fact]
+    public async Task ThePlainSearchesRefusals_AreNotShortenedByTheSplit()
+    {
+        var h = await NewAsync();
+
+        Assert.StartsWith("a mode is", await h.RefusalAsync(mode: "loud", limit: 0));
+        Assert.StartsWith("a limit is between", await h.RefusalAsync(limit: 0, offset: -1));
+        Assert.StartsWith("an offset is not negative", await h.RefusalAsync(offset: -1));
+    }
+
+    [Fact]
+    public void TheCsvRoute_ReadsNoLimitAndNoOffset_SoABadOneIsNeverRefused()
+    {
+        var names = typeof(SearchController).GetMethod(nameof(SearchController.GetSearchCsv))!
+            .GetParameters().Select(p => p.Name).ToList();
+
+        Assert.DoesNotContain("limit", names);
+        Assert.DoesNotContain("offset", names);
+
+        // Every other parameter of the JSON route, in its order.
+        var json = typeof(SearchController).GetMethod(nameof(SearchController.GetSearch))!
+            .GetParameters().Select(p => p.Name).Where(n => n is not ("limit" or "offset"));
+        Assert.Equal(json, names);
+    }
+
+    [Fact]
+    public void TheCsvRoute_IsAtItsOwnAbsoluteAddress()
+    {
+        var route = typeof(SearchController).GetMethod(nameof(SearchController.GetSearchCsv))!
+            .GetCustomAttributes(typeof(HttpGetAttribute), inherit: false).Cast<HttpGetAttribute>().Single();
+
+        Assert.Equal("/api/search.csv", route.Template);
+    }
+
+    [Fact]
+    public async Task TheFile_IsTypedAndNamedForTheRoutesOwnUtcDay_AndOpensWithAByteOrderMark()
+    {
+        var h = await NewAsync();
+        await h.FileAsync(h.ProjectAId, title: "one");
+
+        var file = await h.CsvAsync();
+
+        Assert.Equal("text/csv; charset=utf-8", file.Result.ContentType);
+        Assert.Equal("issues-2026-09-07.csv", file.Result.FileDownloadName);
+        Assert.Equal([0xEF, 0xBB, 0xBF], file.Result.FileContents.Take(3).ToArray());
+        Assert.StartsWith(string.Join(',', SearchCsv.Header) + "\r\n", file.Text);
+
+        h.Time.SetUtcNow(new DateTimeOffset(2026, 9, 8, 23, 59, 0, TimeSpan.FromHours(-5)));
+        Assert.Equal("issues-2026-09-09.csv", (await h.CsvAsync()).Result.FileDownloadName);
+    }
+
+    [Fact]
+    public async Task TheRows_ReadAsTheTableDoes_AndKeepTheJsonRoutesOrder()
+    {
+        var h = await NewAsync();
+        var oldest = await h.FileAsync(h.ProjectAId, title: "oldest");
+        var middle = await h.FileAsync(h.ProjectBId, title: "= not a formula");
+        var newest = await h.FileAsync(h.ProjectAId, type: "story", title: "has, a comma");
+        await h.StampAsync(oldest, Day, closedAt: Day.AddDays(1));
+        await h.StampAsync(middle, Day.AddDays(2));
+        await h.StampAsync(newest, Day.AddDays(3));
+
+        var json = await h.SearchAsync();
+        var lines = (await h.CsvAsync()).Text.TrimEnd().Split("\r\n");
+
+        Assert.Equal(json.Hits.Select(x => x.Card.Key), lines.Skip(1).Select(l => l.Split(',')[0]));
+        Assert.StartsWith(newest.Key + ",story,\"has, a comma\",inbox,AER,2026-09-15T00:00:00Z,,,,,", lines[1]);
+        Assert.Contains(",'= not a formula,inbox,OPS,", lines[2]);
+        Assert.Contains(",2026-09-12T00:00:00Z,2026-09-13T00:00:00Z,", lines[3]);
+    }
+
     // ---- Who may read it ----
 
     [Fact]
@@ -346,6 +436,8 @@ public class SearchControllerTests
     private sealed class Harness
     {
         public required SearchController Search { get; init; }
+
+        public required FakeTimeProvider Time { get; init; }
 
         public required IssuesController Issues { get; init; }
 
@@ -380,10 +472,26 @@ public class SearchControllerTests
 
         public async Task<string> RefusalAsync(
             string? type = null, string? createdFrom = null, string? createdTo = null,
-            string? closedFrom = null, string? closedTo = null, int limit = 50, int offset = 0)
+            string? closedFrom = null, string? closedTo = null, int limit = 50, int offset = 0,
+            string? q = null, string? mode = null)
         {
-            var result = await Search.GetSearch(null, null, type, null, createdFrom, createdTo, closedFrom, closedTo, limit, offset, default);
+            var result = await Search.GetSearch(q, null, type, null, createdFrom, createdTo, closedFrom, closedTo, limit, offset, default, mode);
             return Assert.IsType<BadRequestObjectResult>(result.Result).Value?.ToString() ?? "";
+        }
+
+        public async Task<string> CsvRefusalAsync(
+            string? type = null, string? createdFrom = null, string? createdTo = null,
+            string? closedFrom = null, string? closedTo = null, string? q = null, string? mode = null)
+        {
+            var result = await Search.GetSearchCsv(q, null, type, null, createdFrom, createdTo, closedFrom, closedTo, default, mode);
+            return Assert.IsType<BadRequestObjectResult>(result).Value?.ToString() ?? "";
+        }
+
+        /// <summary>The file the CSV route answers, and its text without the byte-order mark.</summary>
+        public async Task<(FileContentResult Result, string Text)> CsvAsync()
+        {
+            var result = Assert.IsType<FileContentResult>(await Search.GetSearchCsv(null, null, null, null, null, null, null, null, default));
+            return (result, System.Text.Encoding.UTF8.GetString(result.FileContents, 3, result.FileContents.Length - 3));
         }
     }
 
@@ -439,6 +547,7 @@ public class SearchControllerTests
         return new Harness
         {
             Search = new SearchController(db, actors, TestClaims.With(), time),
+            Time = time,
             Issues = new IssuesController(db, new RankService(db), actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
             Db = db,
             ProjectAId = projectA.Id,
