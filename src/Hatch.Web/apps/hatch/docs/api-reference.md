@@ -1028,7 +1028,7 @@ an `IssueCardDto` carries it, not just this one.
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too |
+| GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too. `pitchId` is the [pitch](#pitches) a yes filed the issue from, null on every other issue; only the single issue read carries it |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
 | POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `local`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
@@ -2228,6 +2228,7 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | GET | `/pitches` | Pitches in the caller's scope, filtered and paged |
 | GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
 | POST | `/pitches` | Files a pitch, waiting |
+| POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch as an epic |
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
 repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
@@ -2255,6 +2256,33 @@ an issue key, names no issue, names an issue in another project or names an
 issue that is not a brainstorm is a `400` that says which. A project the caller
 cannot see, a list, or one that is not there is a `404`, with nothing written;
 the same `404` answers a pitch in a project the caller cannot see.
+
+The body of `/pitches/{id}/verdicts` is `PitchVerdictRequest(Call, Reason?)`,
+answered `200` with the pitch as it now stands, verdicts and all. `Call` is
+`yes`, `yes_design` or `no`, and anything else is a `400` naming the three.
+`Reason` is trimmed, blank is none, and one over 500 characters is a `400`.
+Every verdict is recorded and sets the pitch's `UpdatedAt`. What else it does
+depends on who gave it:
+
+| Who | Call | Pitch was | What happens |
+|---|---|---|---|
+| A key | any | any | Nothing else changes |
+| A person who may pre-approve here | `yes` or `yes_design` | `waiting` or `turned_down` | The epic is filed and the pitch is `filed` |
+| A person who may not pre-approve here | `yes` or `yes_design` | any | Nothing else changes, and the pitch waits for somebody who may |
+| Any person | `no` | `waiting` | The pitch is `turned_down` |
+| Any person | `no` | `turned_down` | Nothing else changes |
+| Anyone | any | `filed` | Nothing else changes |
+
+The epic a yes files has no parent and starts in the from-column of the
+leftmost playbook row that covers `epic`. Its title is the pitch's, its
+Specification is the pitch's body and its description is the reason, empty
+when none was given. It is `preapproved` in the name of the person who said
+yes. `yes_design` also puts the design mark on. A pitch from a brainstorm
+files an epic whose `filedFromKey` is the brainstorm. The epic's own issue read
+carries `pitchId`; a list or a board card does not. Where no playbook row covers an epic, a yes that would file
+is a `400` naming the Playbooks page, and nothing is written. A refusal to
+create the epic, such as a full column, is answered as it is and nothing is
+written either. Two yeses at once file one epic.
 
 ## Capabilities
 
