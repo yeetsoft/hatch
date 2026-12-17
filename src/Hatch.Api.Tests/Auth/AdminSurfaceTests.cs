@@ -878,6 +878,8 @@ public class AdminSurfaceTests
         // owners and admins to say, never a key.
         "TrainsController.SetAside",
         "TrainsController.PutBack",
+        "TrainsController.PutDriver",
+        "TrainsController.ClearDriver",
 
 
         // A weave press spends a breakdown session at the largest model -
@@ -1130,6 +1132,8 @@ public class AdminSurfaceTests
         // owners and admins to say, never a key.
         "TrainsController.SetAside",
         "TrainsController.PutBack",
+        "TrainsController.PutDriver",
+        "TrainsController.ClearDriver",
 
         // The words on a project's progress report are a person's own. See
         // ProjectReportNoteController.

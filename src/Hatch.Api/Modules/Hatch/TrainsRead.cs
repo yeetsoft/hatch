@@ -315,14 +315,18 @@ internal static class TrainsRead
     /// <param name="passedOverAt">When <paramref name="stalledDriver"/> was passed over on the watched head, for the one row that names it.</param>
     /// <param name="driverName">The name of the runner that drives the project today, if any.</param>
     /// <param name="aside">Who set the runner aside and when, where a person has.</param>
+    /// <param name="chosen">Who chose the project's driver, where a person has, so a driver the board did not elect by length reads so.</param>
     internal static string WordsOf(
         ElectedRunner runner, string projectKey, string? stalledDriver, int driverCount, int goneAfterSeconds,
-        DateTimeOffset? passedOverAt, string? driverName, Runners.RunnerAside? aside = null)
+        DateTimeOffset? passedOverAt, string? driverName, Runners.RunnerAside? aside = null, ChosenDriver? chosen = null)
     {
         if (runner.Drives)
         {
             if (runner.Name == stalledDriver)
                 return $"Passed over at {TimeOf(passedOverAt!.Value)}. Nobody else can drive, so the board handed the train back.";
+
+            if (chosen is not null && chosen.Runner == runner.Name)
+                return $"Drives. {chosen.By} chose it at {When(chosen.At)}.";
 
             return driverCount <= 1
                 ? $"Drives. It is the only runner that can drive {projectKey}."
@@ -345,8 +349,20 @@ internal static class TrainsRead
                 $"Set aside by {aside.By} at {When(aside.At)}. It cannot drive this project until somebody puts it back.",
             DriverWalk.SetAside => "Set aside. It cannot drive this project until somebody puts it back.",
             DriverWalk.TrainStalled => $"Passed over at {TimeOf(passedOverAt!.Value)}. {driverName} drives instead.",
+            _ when chosen is not null && driverName is not null && chosen.Runner == driverName =>
+                $"Can drive. {driverName} is the chosen driver.",
             _ => $"Can drive. {driverName} has run longer.",
         };
+    }
+
+    /// <summary>The runner a person chose to drive a project, who chose it and when.</summary>
+    internal sealed record ChosenDriver(string Runner, string By, DateTimeOffset At)
+    {
+        /// <summary>The project's own choice, or null where nobody is chosen.</summary>
+        internal static ChosenDriver? Of(EfHatchProject project) =>
+            project.TrainChosenDriver is { } runner && project.TrainChosenAt is { } at
+                ? new ChosenDriver(runner, project.TrainChosenBy ?? "", at)
+                : null;
     }
 
     /// <summary>
@@ -579,6 +595,7 @@ internal static class TrainsRead
         // Those that pass every test now. A runner leaves nobody able to drive when it is the only one of these.
         var able = elected.Where(r => r.Tests.All(s => s.Result == WalkResult.Passed)).Select(r => r.Name).ToList();
         var asideOf = asides.ToDictionary(a => a.Name, StringComparer.Ordinal);
+        var chosen = ChosenDriver.Of(project);
 
         var headStalls = project.TrainWatchedIssueId is { } watched
             ? stalls.Where(s => s.IssueId == watched).ToList()
@@ -592,8 +609,9 @@ internal static class TrainsRead
             .Where(r => reach.All || ownerByName.GetValueOrDefault(r.Name) == reach.PersonId)
             .Select(r => new TrainRunnerDto(
                 r.Name, r.RunningSince, r.LastHeardAt, [.. r.Tests.Select(t => CheckOf(t.Result))], r.Drives,
-                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(r.Name)),
-                LeavesNone: able.Count == 1 && able[0] == r.Name))
+                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(r.Name), chosen),
+                LeavesNone: able.Count == 1 && able[0] == r.Name,
+                Chosen: chosen is not null && chosen.Runner == r.Name))
             .ToList();
 
         var watch = WatchOf(project, head, driver is not null, runners.TrainStallSeconds, headStalls);
@@ -604,7 +622,23 @@ internal static class TrainsRead
             .Select(a => new TrainAsideDto(a.Name, a.By, a.At))
             .ToList();
 
-        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null), SetAside: listed);
+        // A name is a key's name, so who may see the runner's row may see that it is chosen.
+        TrainChosenDto? chosenDto = null;
+        if (chosen is not null && (reach.All || (ownerByName.TryGetValue(chosen.Runner, out var chosenOwner) && chosenOwner == reach.PersonId)))
+        {
+            var row = elected.FirstOrDefault(r => r.Name == chosen.Runner);
+
+            // A name no runner holds any longer reads as one never heard from, the first test it cannot pass.
+            chosenDto = new TrainChosenDto(
+                chosen.Runner, chosen.By, chosen.At, row?.Drives ?? false,
+                row is null ? DriverWalk.Heard : row.FailedTest,
+                row is null
+                    ? "Cannot drive. It has never been heard from."
+                    : WordsOf(row, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(row.Name), chosen),
+                row?.Drives == true ? null : driver?.Name);
+        }
+
+        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null), SetAside: listed, Chosen: chosenDto);
     }
 
     /// <summary>

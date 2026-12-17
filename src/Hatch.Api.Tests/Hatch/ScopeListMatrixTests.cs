@@ -408,6 +408,8 @@ public class ScopeListMatrixTests
         "TrainsController.Get",
         "TrainsController.SetAside",
         "TrainsController.PutBack",
+        "TrainsController.PutDriver",
+        "TrainsController.ClearDriver",
         "TrainsController.Restart",
         "TrainsController.RestartHeard",
         "TrunkBuildBugController.PostBug",
