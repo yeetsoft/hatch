@@ -561,6 +561,21 @@ public sealed class BoardCommandsTests
             JsonSerializer.Serialize(idle.Single(q => q.Blocked is null), Fixtures.Json));
     }
 
+    [Fact]
+    public void Saving_is_the_first_usage_rows_sentence_and_nothing_else()
+    {
+        Assert.Null(Digest.Saving(null));
+        Assert.Null(Digest.Saving([]));
+        Assert.Null(Digest.Saving([
+            Fixtures.Row("AER-1", "saving usage: by its words only", blockedKind: BlockedKinds.Other),
+            Fixtures.Row("AER-2")]));
+        Assert.Null(Digest.Saving([Fixtures.Row("AER-1", blockedKind: BlockedKinds.Usage)]));
+        Assert.Equal("first", Digest.Saving([
+            Fixtures.Row("AER-1", "other", blockedKind: BlockedKinds.Person),
+            Fixtures.Row("AER-2", "first", blockedKind: BlockedKinds.Usage),
+            Fixtures.Row("AER-3", "second", blockedKind: BlockedKinds.Usage)]));
+    }
+
     /// <summary>Nothing the idle report, the queue command or the pick prints or reads is a queue entry's description.</summary>
     [Fact]
     public async Task The_queue_command_and_the_idle_report_send_descriptions_false()

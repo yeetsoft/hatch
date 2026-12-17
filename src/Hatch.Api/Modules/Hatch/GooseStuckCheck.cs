@@ -8,7 +8,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// HA-3549's own summary of a run. It opens no finding, since it names no one
 /// bug to fix: a ticket is stuck for as many reasons as there are checks above,
 /// and a person reading the run wants the list and the clock, not a room
-/// message per ticket. A project's only owner is told directly, once: see <see cref="StuckOwnerMessages"/>.
+/// message per ticket. Each ticket is told once, to its project's only owner or its blockers channel: see <see cref="StuckOwnerMessages"/>.
 /// </summary>
 /// <remarks>
 /// <para><b>What counts, by issue id.</b> Three sources, unioned:</para>

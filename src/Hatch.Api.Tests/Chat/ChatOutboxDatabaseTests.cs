@@ -71,6 +71,29 @@ public class ChatOutboxDatabaseTests
     }
 
     [SkippableFact]
+    public async Task UnbindingAProject_RemovesItsWaitingBlockerPost()
+    {
+        var connection = await PrepareAsync();
+        await using var db = Open(connection);
+        var seed = new ChatOutboxSeed(db, Now);
+        var aer = await seed.ProjectAsync("AER");
+        var workspace = await seed.WorkspaceAsync("TACME", aer);
+        var room = await seed.RoomAsync(workspace, "aer-blockers");
+        var outbox = new ChatOutbox(db, new FakeTimeProvider(Now));
+
+        await outbox.QueueToRoomAsync(ChatMessageKind.Blocker, "stuck:1", room, ChatOutboxTests.Content("Stuck"), default, projectId: aer);
+        await db.SaveChangesAsync();
+        Assert.Equal(aer, (await db.ChatMessages.IgnoreQueryFilters().SingleAsync()).ProjectId);
+
+        await db.ChatWorkspaceProjects.IgnoreQueryFilters()
+            .Where(w => w.WorkspaceId == workspace && w.ProjectId == aer)
+            .ExecuteDeleteAsync();
+
+        await using var read = Open(connection);
+        Assert.Empty(await read.ChatMessages.IgnoreQueryFilters().ToListAsync());
+    }
+
+    [SkippableFact]
     public async Task RemovingARoom_RemovesItsRows_AndNoOthers()
     {
         var connection = await PrepareAsync();

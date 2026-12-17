@@ -52,11 +52,13 @@ public sealed record ChatMessageContent(
 /// A piece of a <see cref="ChatMessageContent.Rich"/> line: plain text, never markup, shown bold, italic
 /// or as a link to <paramref name="Url"/>. A null or unsafe URL shows the text alone.
 /// </summary>
+/// <param name="MemberId">A Slack member to tag in place of <paramref name="Text"/>. An id of the wrong shape is not a tag: the text is shown instead.</param>
 public sealed record ChatSpan(
     string Text,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Bold = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Italic = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MemberId = null);
 
 /// <summary>
 /// A reaction the app puts on its own message, by the service's name for it, or takes off when

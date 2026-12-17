@@ -416,6 +416,9 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
 An increment that ran is followed by the next one immediately. While idle the
 loop prints the reasons the board is folded once, again only when they change,
 and `still nothing` every ten minutes.
+While heavy rows wait on the session window, the idle line and the reminder
+read `saving usage: ...` in place of "nothing on the board is an agent's to move"
+and `still nothing`.
 
 ### Stalls
 
