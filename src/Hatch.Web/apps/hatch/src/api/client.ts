@@ -125,6 +125,7 @@ import type {
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
@@ -298,6 +299,9 @@ export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllo
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with a null floor clears, a project's feed. */
+export const putProjectFeed = (id: number, request: ProjectFeedWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/feed`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });

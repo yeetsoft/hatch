@@ -136,6 +136,16 @@ export interface Project {
   /** Days between the reflections this project files by itself, or null for
       never. See ProjectDto.ReflectionCadenceDays. */
   reflectionCadenceDays: number | null;
+  /** The fewest epics the feed keeps waiting, or null for no feed. Absent reads as off. See ProjectDto.FeedFloor. */
+  feedFloor?: number | null;
+  /** How many ideas one feed asks for. Absent reads as 10. See ProjectDto.FeedBatchSize. */
+  feedBatchSize?: number;
+  /** The columns the feed counts, sorted. Absent reads as none. See ProjectDto.FeedColumnIds. */
+  feedColumnIds?: number[];
+  /** What the feed is told to file about. Absent reads as blank. See ProjectDto.FeedBrief. */
+  feedBrief?: string;
+  /** How many brainstorms a day the feed may start. Absent reads as 1. See ProjectDto.FeedDailyLimit. */
+  feedDailyLimit?: number;
   /** Where the last reflection's period began, or null before the first. */
   reflectionLastPeriodStart: string | null;
   /** When the next reflection falls due, or null while the cadence is off. */
@@ -2041,6 +2051,15 @@ export interface ProjectBindsTrackerResponse {
 /** A write to a project's reflection cadence; null is off. See ProjectReflectionWriteRequest (Hatch.Contracts). */
 export interface ProjectReflectionWriteRequest {
   cadenceDays: number | null;
+}
+
+/** A write to a project's feed; a null floor turns it off and ignores the rest. See ProjectFeedWriteRequest (Hatch.Contracts). */
+export interface ProjectFeedWriteRequest {
+  floor: number | null;
+  batchSize?: number;
+  columnIds?: number[];
+  brief?: string;
+  dailyLimit?: number;
 }
 
 /** A write to which runners may be handed a project's work. See ProjectRunnerTagsWriteRequest (Hatch.Contracts). */
