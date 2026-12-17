@@ -481,8 +481,9 @@ first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
 `DecisionsLimit` (`int?`, default null - how many decisions the project may owe a
 person at once, null for no limit), with `DecisionsLimitBy` and `DecisionsLimitAt`
 beside it - who changed it last and when, a clear included, null until the first
-change. Nothing is held by it yet: the board reads what a limited project owes, and
-says so (see below).
+change. A project that owes as many decisions as its limit holds its own stories and
+bugs out of the WIP section ([a project's limit on decisions
+owed](#a-projects-limit-on-decisions-owed)).
 A project may
 also carry an uploaded logo, in its own table — see [Logo](#logo).
 
