@@ -3016,6 +3016,61 @@ export interface Rework {
   board: ReworkRow;
 }
 
+/** Who answered or approved, and how many times. `kind` is `person`, `key`,
+    `board` or `unknown`. Mirrors DecisionActorDto. */
+export interface DecisionActor {
+  name: string;
+  kind: 'person' | 'key' | 'board' | 'unknown';
+  count: number;
+}
+
+/** What stood waiting on a person at `end`. Mirrors DecisionsOwedStepDto. */
+export interface DecisionsOwedStep {
+  start: string;
+  end: string;
+  questions: number;
+  pullRequests: number;
+  /** Seconds the longest of them had waited at `end`; null when none waited. */
+  oldestWaitSeconds: number | null;
+}
+
+/** The window-wide half of one row. Mirrors DecisionsOwedWindowDto. */
+export interface DecisionsOwedWindow {
+  asked: number;
+  answered: number;
+  lapsed: number;
+  /** Null when no question was answered: a wait with nothing behind it. */
+  medianWaitSeconds: number | null;
+  p90WaitSeconds: number | null;
+  answeredBy: DecisionActor[];
+  approved: number;
+  approvedBy: DecisionActor[];
+}
+
+/** One project's decisions owed, or the board's. `projectId`, `key` and `limit`
+    are null on the board row. Mirrors DecisionsOwedRowDto. */
+export interface DecisionsOwedRow {
+  projectId: number | null;
+  key: string | null;
+  /** The project's limit as it is today, no history kept. */
+  limit: number | null;
+  steps: DecisionsOwedStep[];
+  window: DecisionsOwedWindow;
+}
+
+/** How many decisions a person owed across a window, and who answered them.
+    Mirrors DecisionsOwedDto. */
+export interface DecisionsOwed {
+  from: string;
+  to: string;
+  /** Sixty, or 1440 past forty-eight hours. */
+  stepMinutes: number;
+  /** One per project, in key order. */
+  projects: DecisionsOwedRow[];
+  /** The projects above, summed. */
+  board: DecisionsOwedRow;
+}
+
 // ---- Board health ----
 
 /** Four counts of the in-flight issues with no children at one bar's end. They

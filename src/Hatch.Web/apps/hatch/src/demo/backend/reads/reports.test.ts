@@ -5,6 +5,7 @@ import type {
   ChangelogReport,
   ConsumptionReport,
   CumulativeFlow,
+  DecisionsOwed,
   IssueEvent,
   Rework,
   Timeline,
@@ -380,5 +381,86 @@ describe('GET /api/reports/rework', () => {
 
     expect(body.projects).toEqual([]);
     expect(body.board.current.ticketsDone).toBe(0);
+  });
+});
+
+describe('GET /api/reports/decisions', () => {
+  const answered = (id: number, askedAgo: number, answerAfter: number, author: string, authorKind: 'person' | 'key') => ({
+    ...questionOf(id, 'D-1', askedAgo),
+    answers: [
+      {
+        id: 900 + id,
+        author,
+        authorKind,
+        body: 'Yes',
+        kind: 'answer',
+        answersId: id,
+        options: null,
+        createdAt: before(askedAgo - answerAfter),
+        deliveredAt: null,
+        answeredAfter: false,
+      },
+    ],
+  });
+
+  const decisionsState = {
+    ...blankState(),
+    issues: issuesOf([
+      { key: 'D-1', type: 'task', title: 'Waiting on a person', statusId: COLUMN.review, pullRequestUrl: 'https://forge.example.com/x/pull/1' },
+    ]),
+    questions: [
+      answered(1, 3 * DAY, 2 * HOUR, 'Ada', 'person'),
+      answered(2, 2 * DAY, 4 * HOUR, 'Pipette', 'key'),
+      questionOf(3, 'D-1', 1 * DAY),
+    ],
+  } as unknown as DemoState;
+
+  it('answers a row for the project and one for the board, a bar a day over a week, with no limit the sample has none of', async () => {
+    const { status, body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions');
+
+    expect(status).toBe(200);
+    expect(body.projects).toHaveLength(1);
+    expect(body.board.key).toBeNull();
+    expect(body.board.limit).toBeNull();
+    expect(body.stepMinutes).toBe(1440);
+    expect(body.board.steps).toHaveLength(7);
+  });
+
+  it('counts what was asked, answered and waited, and who answered', async () => {
+    const { body } = await readFrom<DecisionsOwed>(decisionsState, '/api/reports/decisions');
+    const { window } = body.board;
+
+    expect(window.asked).toBe(3);
+    expect(window.answered).toBe(2);
+    expect(window.medianWaitSeconds).toBe(2 * 3600);
+    expect(window.p90WaitSeconds).toBe(4 * 3600);
+    expect(window.answeredBy).toEqual([
+      { name: 'Ada', kind: 'person', count: 1 },
+      { name: 'Pipette', kind: 'key', count: 1 },
+    ]);
+  });
+
+  it('reads a wait with nothing behind it as null', async () => {
+    const { body } = await readFrom<DecisionsOwed>(blankState(), '/api/reports/decisions');
+
+    expect(body.board.window.medianWaitSeconds).toBeNull();
+    expect(body.board.window.p90WaitSeconds).toBeNull();
+    expect(body.board.steps.every((step) => step.oldestWaitSeconds === null)).toBe(true);
+  });
+
+  it('stacks the open question and the pull request in review on the last step', async () => {
+    const { body } = await readFrom<DecisionsOwed>(decisionsState, '/api/reports/decisions');
+    const last = body.board.steps[body.board.steps.length - 1];
+
+    expect(last.questions).toBe(1);
+    expect(last.pullRequests).toBe(1);
+    expect(last.oldestWaitSeconds).not.toBeNull();
+  });
+
+  it('reads nothing for a project that is not there', async () => {
+    const { body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions?projectId=9999');
+
+    expect(body.projects).toEqual([]);
+    expect(body.board.window.asked).toBe(0);
   });
 });

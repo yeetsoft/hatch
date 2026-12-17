@@ -9874,6 +9874,116 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
+/* The decisions-owed report's chart. Questions are solid and pull requests are
+   hatched with an outline, so colour is never the only signal. The plot is
+   stretched with preserveAspectRatio="none": the stripes run along the x axis,
+   which the stretch does not skew, and every stroke is non-scaling. */
+.hatch-decisions {
+  margin: var(--sp-3) 0 var(--sp-4);
+}
+
+.hatch-decisions-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-decisions-peak {
+  margin-left: auto;
+}
+
+.hatch-decisions-key {
+  display: inline-block;
+  width: var(--sp-4);
+  height: var(--sp-3);
+  margin-left: var(--sp-2);
+  border: 1px solid var(--primary);
+}
+
+.hatch-decisions-key--questions {
+  background: var(--primary);
+}
+
+.hatch-decisions-key--pulls {
+  background: repeating-linear-gradient(to bottom, var(--primary) 0 2px, transparent 2px 4px);
+}
+
+/* Room above the plot for the limit's label where the limit is the top of the
+   scale. */
+.hatch-decisions-plotbox {
+  position: relative;
+  margin-top: var(--sp-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-decisions-plot {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+
+.hatch-decisions-slot {
+  fill: transparent;
+}
+
+.hatch-decisions-slot:hover {
+  fill: var(--primary-bg);
+}
+
+.hatch-decisions-questions {
+  fill: var(--primary);
+}
+
+.hatch-decisions-pulls {
+  stroke: var(--primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.hatch-decisions-stripe {
+  fill: var(--primary);
+}
+
+.hatch-decisions-limit-line {
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.hatch-decisions-limit-label {
+  position: absolute;
+  right: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--t-label);
+  color: var(--danger-ink);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.hatch-decisions-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--t-label);
+  margin-top: var(--sp-2);
+}
+
+.hatch-decisions-cell {
+  white-space: nowrap;
+  vertical-align: top;
+  text-align: left;
+  font-weight: normal;
+}
+
+.hatch-decisions-heading {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--t-body);
+}
+
 /* The consumption report's Type cell. The glyph is drawn for the corner of a
    card, so in a cell it is put back in the flow. */
 .hatch-consumption-type .hatch-type-glyph {

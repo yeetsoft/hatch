@@ -78,4 +78,16 @@ describe('ReportsPage', () => {
     expect(html).toContain('How much work came back, per project, beside the window before.');
     expect(html).toContain('href="/reports/rework"');
   });
+
+  it('lists the Decisions owed report with what it answers and a link to it', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Decisions owed');
+    expect(html).toContain('How many decisions waited on a person, how long the oldest waited, and who answered.');
+    expect(html).toContain('href="/reports/decisions"');
+  });
 });
