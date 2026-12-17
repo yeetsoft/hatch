@@ -23,8 +23,8 @@ export const routes: Route[] = [
     const section: WipSection = {
       statusIds: [],
       slices: [
-        { types: ['story', 'bug'], limit: null },
-        { types: ['epic'], limit: null },
+        { types: ['story', 'bug'], limit: null, perRunner: null, runners: null },
+        { types: ['epic'], limit: null, perRunner: null, runners: null },
       ],
     };
     return json(section);

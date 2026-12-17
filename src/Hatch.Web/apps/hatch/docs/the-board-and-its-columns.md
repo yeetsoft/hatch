@@ -767,7 +767,9 @@ There are nine, and a column carries whichever of them it needs.
   ship with it ticked, and only a person may tick it. A tick left on a
   Deferred or Done column is ignored. An upgrade ticks the two only where the
   board still has columns of those names. [Flow, WIP and the battery](flow-wip-and-the-battery#wip-limits) covers
-  what the limit is for and how to read the card above the table.
+  what the limit is for and how to read the card above the table. A limit box
+  takes a whole number, or `3x` for three per live runner; it reads back as `3x`
+  and says under the box what it comes to now, `(3 × 10 runners)`.
 - **Express skips** — an express issue standing here with no unanswered
   question is carried to the next column with no session. The Done column is
   never entered, and the flag says nothing about whose column anything is.
