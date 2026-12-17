@@ -9,20 +9,20 @@ namespace Hatch.Api.Tests;
 internal static class FirstFirings
 {
     /// <summary>
-    /// Everything ReflectionCadence, Backup, Goose, ChatSend and ChatReport are registered under -
-    /// the five jobs, and so the five triggers, this group is left holding.
+    /// Everything ReflectionCadence, Backup, Goose, ChatSend, ChatReport and ServingBuildsPrune are registered under -
+    /// the six jobs, and so the six triggers, this group is left holding.
     /// </summary>
     internal const string JobGroup = "Hatch.Api";
 
     /// <summary>
-    /// ReflectionCadence's, Backup's, the goose's, ChatSend's and ChatReport's triggers start
+    /// ReflectionCadence's, Backup's, the goose's, ChatSend's, ChatReport's and ServingBuildsPrune's triggers start
     /// now, so their first firings land inside the few hundred milliseconds
     /// between /health/ready answering and this host being disposed. Disposed
     /// mid-firing, Quartz fails to build the job from a service provider that
     /// is already gone and says so at Error - the test's own teardown, not a
-    /// fault in startup. So the host is not stopped until all five firings
+    /// fault in startup. So the host is not stopped until all six firings
     /// have run their course; the next is five seconds away for ChatSend, and
-    /// a minute, fifteen minutes and a day away for the other four. Backup
+    /// a minute, fifteen minutes and a day away for the other five. Backup
     /// with no path set is a no-op, but it is still a firing to be caught
     /// mid-construction. Bounded at ten seconds and then let go, so a firing that
     /// never comes is not this case's failure to report. The bound reaches the
@@ -59,6 +59,7 @@ internal static class FirstFirings
             new TriggerKey("Goose_Trigger", JobGroup),
             new TriggerKey("ChatSend_Trigger", JobGroup),
             new TriggerKey("ChatReport_Trigger", JobGroup),
+            new TriggerKey("ServingBuildsPrune_Trigger", JobGroup),
         };
         using var capped = new CancellationTokenSource(cap);
         var token = capped.Token;

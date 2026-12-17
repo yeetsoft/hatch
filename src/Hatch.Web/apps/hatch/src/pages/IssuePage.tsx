@@ -45,6 +45,7 @@ import {
   setWipLimit,
 } from '../api/client';
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
@@ -3126,6 +3127,7 @@ export function Comments({
   onError: (message: string) => void;
 }) {
   const [body, setBody] = useState('');
+  useHoldsUnsavedText(body.trim() !== '');
   const [saving, setSaving] = useState(false);
   const now = new Date();
   const coarse = useCoarsePointer();

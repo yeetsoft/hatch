@@ -109,6 +109,7 @@ public class ScopeRouteMatrixTests
         ("DiagnosticsController.GetProcess", "the answer is this process's CPU, memory, threads and pool counts, and holds no row of any project"),
         ("BackupController.GetBackup", HouseBackup),
         ("BackupController.PostBackupRun", HouseBackup),
+        ("ServingBuildsController.Get", "the answer is which builds of Hatch are running, one row per process start, and holds no row of any project"),
         ("ChatController.ConnectWorkspace", ChatBoundIdsPinned),
         ("ChatController.GetManifest", ChatWorkspaces),
         ("ChatController.GetDelivery", "counts come through the message query filter; pinned in ChatControllerTests"),

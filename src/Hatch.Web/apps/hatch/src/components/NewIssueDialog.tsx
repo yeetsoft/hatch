@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Field, Modal, Text, markVars } from '@hatch/ui';
 import { modalAnswersKey } from '@hatch/ui/modalFocus';
 import { createIssue } from '../api/client';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
 import { appendBlock } from '../lib/descriptionImage';
@@ -252,6 +253,7 @@ export function NewIssueDialog({
   // closed: the project picked is dropped, and the dates fold. A cancelled draft keeps its dates and
   // reopens folded, the heading naming them. Adjusted in render, not in the close handler, since a row
   // of dialogs closes one on the scrim's click without going through it.
+  useHoldsUnsavedText(open && description.trim() !== '');
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
