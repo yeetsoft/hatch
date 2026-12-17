@@ -1718,6 +1718,45 @@ public static class TrunkBugBrief
     ]);
 }
 
+/// <summary>A column a brainstorm's read names: where its ideas are filed into.</summary>
+public record BrainstormColumnDto(int Id, string Name);
+
+/// <summary>A top-level epic the project already has open, so a brainstorm does not ask for it again.</summary>
+/// <param name="Column">The name of the column it stands in.</param>
+public record BrainstormEpicDto(string Key, string Title, string Column);
+
+/// <summary>
+/// One epic an earlier brainstorm filed, and what a person did with it.
+/// </summary>
+/// <param name="Column">The name of the column it stands in now.</param>
+/// <param name="PreApproved">A person pre-approved the epic itself - its own mark, not one it inherits.</param>
+/// <param name="MarkedForDesign">A person marked the epic for design.</param>
+/// <param name="Deferred">The epic stands in a deferred column: a person set it aside.</param>
+/// <param name="PersonComment">The newest ordinary comment a person wrote on the epic. Null where no person has commented.</param>
+public record BrainstormDecisionEpicDto(
+    string Key, string Title, string Column, bool PreApproved, bool MarkedForDesign, bool Deferred, string? PersonComment);
+
+/// <summary>One earlier brainstorm and the decisions on the epics it filed.</summary>
+public record BrainstormDecisionDto(string Key, IReadOnlyList<BrainstormDecisionEpicDto> Epics);
+
+/// <summary>
+/// What a session handed a brainstorm learns in one read - see
+/// <c>GET /api/issues/{key}/brainstorm</c>.
+/// </summary>
+/// <param name="Brief">What the project's feed is told to ask for, in the owner's words. Empty where none is written.</param>
+/// <param name="Asked">How many ideas to file in all: the number the brainstorm was filed with, or the project's batch size for one filed by hand.</param>
+/// <param name="Filed">The keys of the issues this brainstorm has already filed, in number order.</param>
+/// <param name="FileInto">The drafting column: the first column on the board that is not terminal. Null on a board that has none.</param>
+/// <param name="OpenEpics">The project's top-level epics that are neither finished nor set aside, in number order.</param>
+/// <param name="Decisions">The last three earlier brainstorms of the project, newest first, each with the decisions on its epics.</param>
+public record BrainstormDto(
+    string Brief,
+    int Asked,
+    IReadOnlyList<string> Filed,
+    BrainstormColumnDto? FileInto,
+    IReadOnlyList<BrainstormEpicDto> OpenEpics,
+    IReadOnlyList<BrainstormDecisionDto> Decisions);
+
 /// <summary>
 /// The three levels an issue's pre-approval can sit at - see
 /// <see cref="EfHatchIssue.PreApproval"/>.

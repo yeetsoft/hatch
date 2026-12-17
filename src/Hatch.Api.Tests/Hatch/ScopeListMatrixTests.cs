@@ -224,6 +224,7 @@ public class ScopeListMatrixTests
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
+        "IssueBrainstormController.GetBrainstorm",
         "IssueBudgetController.GetIssueBudget",
         "IssueBudgetController.PatchIssueBudget",
         "IssueCapabilitiesController.DeleteCapability",

@@ -631,6 +631,8 @@ public class AdminSurfaceTests
         // ceiling. The read is open to a key - see AcceptsKey. See
         // IssueBudgetController.
         "IssueBudgetController.PatchIssueBudget",
+        // What a session handed a brainstorm reads, in one call. Key-accepting and a read. See IssueBrainstormController.
+        "IssueBrainstormController.GetBrainstorm",
         "IssueBudgetController.GetIssueBudget",
 
         // The runners, and the same split drawn a third time. The heartbeat and
@@ -1221,6 +1223,8 @@ public class AdminSurfaceTests
         "IssueCapabilitiesController.DeleteCapability",
         "IssueCapabilitiesController.GetCapabilities",
         "IssueCapabilitiesController.GetVerdicts",
+        // What a session handed a brainstorm reads: a read, open to a key because the session on the brainstorm row is the one that wants it.
+        "IssueBrainstormController.GetBrainstorm",
         "IssueBudgetController.GetIssueBudget",
         "IssueCapabilitiesController.PatchCapability",
         "IssueCapabilitiesController.PostCapability",

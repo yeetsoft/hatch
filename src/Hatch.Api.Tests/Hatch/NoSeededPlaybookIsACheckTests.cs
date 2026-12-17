@@ -35,7 +35,7 @@ public class NoSeededPlaybookIsACheckTests
 
         var denying = Migrations.Where(m => m.Forward.Any(s => s.Contains("DeniedTools"))).ToList();
         Assert.Equal(
-            [nameof(SeedReflectionPlaybook), nameof(SeedAmbitionPassPlaybook), nameof(SeedQuestionAnsweringPlaybook), nameof(SeedWorksOutChangesPlaybook), nameof(SeedAmbitionShapingPlaybook)],
+            [nameof(SeedReflectionPlaybook), nameof(SeedAmbitionPassPlaybook), nameof(SeedQuestionAnsweringPlaybook), nameof(SeedWorksOutChangesPlaybook), nameof(SeedAmbitionShapingPlaybook), nameof(SeedBrainstormPlaybook)],
             denying.Select(m => m.Name));
         Assert.All(denying, m => Assert.Contains($"'{ExpectedDeniedTools}'::jsonb", string.Join("\n", m.Forward)));
     }
@@ -80,12 +80,17 @@ public class NoSeededPlaybookIsACheckTests
         Assert.All(rows, p =>
         {
             Assert.False(p.IsCheck);
-            if (p.Types != "reflection" && p.Types != "ambition")
+            if (p.Types != "reflection" && p.Types != "ambition" && p.Types != "brainstorm")
                 Assert.Null(p.DeniedTools);
         });
 
         var reflection = rows.Single(p => p.Types == "reflection");
         Assert.Equal(ExpectedRules, EfHatchPlaybook.ReadDeniedTools(reflection.DeniedTools));
+
+        var brainstorm = rows.Single(p => p.Types == "brainstorm");
+        Assert.Equal(reflection.FromStatusId, brainstorm.FromStatusId);
+        Assert.NotEqual(brainstorm.FromStatusId, brainstorm.ToStatusId);
+        Assert.Equal(ExpectedRules, EfHatchPlaybook.ReadDeniedTools(brainstorm.DeniedTools));
 
         var ambition = rows.Single(p => p.Types == "ambition" && !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition);
         Assert.Equal(ambition.FromStatusId, ambition.ToStatusId);
@@ -138,6 +143,7 @@ public class NoSeededPlaybookIsACheckTests
         (nameof(SeedWorksOutChangesPlaybook), Sql(new SeedWorksOutChangesPlaybookProbe().Forward)),
         (nameof(SeedAmbitionShapingPlaybook), Sql(new SeedAmbitionShapingPlaybookProbe().Forward)),
         (nameof(SeedDesignPlaybook), Sql(new SeedDesignPlaybookProbe().Forward)),
+        (nameof(SeedBrainstormPlaybook), Sql(new SeedBrainstormPlaybookProbe().Forward)),
     ];
 
     // Held here rather than read off the migration, so an edit to the migration
@@ -189,6 +195,11 @@ public class NoSeededPlaybookIsACheckTests
     }
 
     private sealed class SeedReflectionPlaybookProbe : SeedReflectionPlaybook
+    {
+        public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
+    }
+
+    private sealed class SeedBrainstormPlaybookProbe : SeedBrainstormPlaybook
     {
         public IReadOnlyList<MigrationOperation> Forward => Operations(Up);
     }

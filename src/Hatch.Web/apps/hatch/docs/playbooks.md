@@ -233,6 +233,17 @@ nothing but the prompt keeps a session to that. These go further:
   date, and reports each hypothesis it finds as confirmed, refuted or
   unreadable in a `Hypotheses read` section that is always present. It ends
   by declaring no code rather than moving its own ticket to Backlog.
+- **The brainstorm row** carries the reflection row's own denied-tools list, at
+  the epic-breakdown row's `fable` and `max`. It runs from Breakdown to the review
+  column as the board measures it: the column left of the first terminal one,
+  stepping back over a protected column, since a key may not move a ticket into
+  one. Where a row already covers `brainstorm` on that move, nothing is seeded.
+  A session on it makes one read, [`GET /api/issues/<KEY>/brainstorm`](api-reference),
+  and files `asked` minus `filed` top-level epics into the drafting column with
+  `filedFromKey` set to the brainstorm. It sets no pre-approval and no design
+  mark, since only a person gives either, writes the Specification, and ends by
+  declaring no code. The scan does not yet aim a Breakdown ticket at the review
+  column, so the board marks the row *can never run* until it does (HA-3553).
 - **The pass row** carries the reflection row's own denied-tools list —
   `Edit`, `Write`, `NotebookEdit` and the git writers — so a pass judges and
   files but never changes the tree. It moves no ticket either, since it is
@@ -366,7 +377,7 @@ flagged row, whatever its types say, so the row's empty types do not make it the
 breakdown row for every type. Hatch does not yet send a session to the row on its
 own, so for now it is only listed. A file on a project's trunk cannot flag a row.
 
-## The fifteen rows Hatch seeds
+## The sixteen rows Hatch seeds
 
 The column names below are the stock ones.
 
@@ -376,6 +387,7 @@ The column names below are the stock ones.
 | Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks, each with its part of any `## Design` and its pictures, which it keeps word for word; a story that needs more becomes an epic | Judges |
 | Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion; keeps a `## Design` word for word | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
+| Breakdown → Review | brainstorms | Reads one call for the project's brief, how many ideas are asked for, what it has filed, the drafting column, the open epics and the decisions on the last three earlier brainstorms, then files the rest of the ideas as top-level epics in the drafting column with no pre-approval and no design mark, writes the Specification, and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
