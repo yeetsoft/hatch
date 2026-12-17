@@ -7402,6 +7402,57 @@ is live`. `ReadySnapshot.LivePeers` and `Held` carry the runner side.
 `FindingBugs` titles a bug from it `Ready work waiting to be moved in <key>`.
 It moves nothing.
 
+#### `stuck`
+
+HA-3549's own summary, over HA-3557's mark: the goose's list of every ticket
+the board cannot move on its own (`GooseStuckCheck`, HA-3558). Unlike every
+check above it, it is a plain `IGooseCheck`, not a `FindingCheck`: it opens no
+finding and files no bug, since a ticket is stuck for as many reasons as there
+are checks above, and the run's own `Concluded` line is the list a person
+reads, not a chat message per ticket. It never calls `SaveChangesAsync`;
+`GooseJob` does, once, after every check has run.
+
+**What counts, by issue id - three sources, unioned.** Every `ScanRow.Stuck`
+row, the board's own mark, less a paused ticket
+(`ScanRow.ProjectLevel == ProjectPriorities.Paused` or
+`ScanRow.EffectivePriority == PriorityLevels.Paused` - a person set it aside on
+purpose, not a failure to move it) and less a merge-column row
+(`WorkKinds.Merge`, `Update` or `Pending`) when `ReadySnapshot.LiveRunnerCount`
+is zero, since with nobody watching the board nobody failed to drive it. A
+review row waiting on a driver is marked the same way and carries
+`WorkKinds.Conflicts`, so it is not told apart here and stays counted - a known
+limit. A ready step no live runner can take at all
+(`ReadySnapshot.ByProject` steps with `Takers.Count == 0`, while a runner is
+live), read from `ReadyWork` and not from the mark. `Deadlocks.Find`'s ids,
+trimmed by a walk over `ScanRow.WaitsOn` (`AnyOf` read as an ordinary edge): a
+row with `DeadEnd` counts on its own; a row that can reach one through
+`WaitsOn` does not, since the dead end already stands for it; a row that
+reaches none - a ring with no dead end anywhere in it, or waiting on one -
+counts, since nothing stands in for it.
+
+**The clock** is a `GooseSightings` row, one per issue key, with a constant
+token (`stuck`): the condition is always "stuck", whichever of the three
+sources said so, so a ticket that swaps reasons keeps its clock, and only
+dropping out of every source resets it. Reconciled the way `FindingCheck`'s own
+sightings are, minus the findings half. It counts once it has stood
+`Hatch__GooseStuckMinutes` (default 60; `0` turns the check off and clears
+every row it holds; a negative falls back to 60; the guard is
+`GooseSettings.StuckBound`).
+
+**What it reads.** `ReadySnapshot.Board` for the mark and the rings-and-chains
+walk, `ReadySnapshot.ByProject` for the ready steps, and
+`ReadySnapshot.LiveRunnerCount` for both the liveness gate and the ready-step
+source. `snapshot.Board is null` - the board could not be read - touches no
+table and leaves every clock exactly where it stood.
+
+**`Looked`** names the count and, for each past the bound, its key and how
+long, up to 10 and then a count, then how many more are under the bound -
+*"3 stuck: AER-12 (1h12m), AER-9 (1h3m); 2 more under the bound"*. **`Concluded`**
+is the keys whose clock has stood the bound, `StringComparer.Ordinal`-sorted
+and comma-joined, or `"none"` - never a time, so two sweeps with the same
+stuck set fold into one run the way `GooseEntry.SameConclusionAs` folds every
+other check's.
+
 #### `chat-sends-failing`
 
 The goose's finding for a chat workspace or room whose messages keep failing to

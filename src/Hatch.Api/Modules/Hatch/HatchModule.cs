@@ -260,6 +260,7 @@ public static class HatchModule
         services.AddScoped<IGooseCheck, HopWaitingCheck>();
         services.AddScoped<IGooseCheck, ChatSendsFailingCheck>();
         services.AddScoped<IGooseCheck, ChatListenFailingCheck>();
+        services.AddScoped<IGooseCheck, GooseStuckCheck>();
 
         return services;
     }
