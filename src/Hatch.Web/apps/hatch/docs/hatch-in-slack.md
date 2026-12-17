@@ -68,8 +68,8 @@ You need:
      button is off. A channel is one room only.
 
    Press **Add** beside a channel. A new room starts with every switch off and
-   **Every bound project** chosen, so nothing is posted until you tick
-   something. Each room has:
+   **Every bound project** chosen, so it posts nothing until you tick something,
+   except a project's [blockers channel](#set-up-a-blockers-channel). Each room has:
    - Four switches: **Changelog**, **Questions**, **Problems**, and **Problems
      that belong to no project**. A change saves at once.
    - A choice of projects. **Every bound project** carries whatever the
@@ -99,9 +99,29 @@ You need:
    the channel in Slack and read it: that is the room working. If the line says
    something else, see [The test message is refused](#the-test-message-is-refused).
 
-A room posts nothing else until a switch is on and a project is carried. After
-that, the board does the posting. [The next section](#what-a-message-looks-like)
+A room posts nothing else until a switch is on and a project is carried, except
+a project's [blockers channel](#set-up-a-blockers-channel), which its name
+chooses. After that, the board does the posting. [The next section](#what-a-message-looks-like)
 shows what it posts.
+
+### Set up a blockers channel
+
+A project's blockers channel hears once about each ticket that has been stuck for
+an hour and has no one owner to tell directly: a project with several owners, or
+an owner who has not linked Slack. See [A stuck ticket](#a-stuck-ticket).
+
+Hatch does not make the channel. Make it in Slack, invite the app, add it as a
+room (steps 6 to 8 above) and bind the project to the workspace. The name is what
+chooses it: the project's key, or its name with each space a hyphen, then
+`-blockers`. Case does not matter. For a project with the key `AER` named
+`Aerie`, `aer-blockers` and `aerie-blockers` both do.
+
+- **Its switches do not matter.** A room with every switch off is used. A room on
+  **Chosen projects** still needs this project ticked, or it is not used.
+- **More than one match.** A room named for the key beats one named for the
+  name. Of the rest, the room added first wins.
+- **No such room.** Nothing is sent and nothing is remembered. Add the room, and
+  a ticket still stuck is sent on the next sweep.
 
 ## Turn answering on
 
@@ -917,27 +937,38 @@ Ended 2026-01-05 11:10 UTC
 ### A stuck ticket
 
 When a ticket has been stuck for the goose's bound (an hour, unless
-`Hatch__GooseStuckMinutes` says otherwise), the project's only owner is told.
+`Hatch__GooseStuckMinutes` says otherwise), it is told once: in a direct message
+to the project's only owner, or else in the project's blockers channel.
 
-- **Who.** The one person with the role `owner` on the project who is still in
-  Hatch. An approver does not count. They are told through a confirmed link in a
-  workspace the project is bound to; with two such links, the oldest is used. A
-  project with two owners, none, or an owner with no such link tells nobody, and
-  an owner who links later is still told of a ticket that is still stuck.
-- **Once.** Each ticket is told once, ever. It is not told again when it sticks
-  again, for a second reason, or for a new owner, and the message is never edited.
+- **Direct.** The one person with the role `owner` on the project who is still in
+  Hatch, when they have a confirmed link in a workspace the project is bound to.
+  With two such links, the oldest is used. An approver does not count. The channel
+  hears nothing of that ticket.
+- **The channel.** Every other ticket is posted in the project's
+  [blockers channel](#set-up-a-blockers-channel): a project with several owners,
+  none, or one who has not linked Slack. An owner who links later is not told
+  directly of a ticket the channel has already heard.
+- **Who is named.** Every owner still in Hatch. One with a confirmed link in the
+  channel's workspace is tagged; any other is named in plain text. With no owner
+  the line is left out. Approvers are not named. More than ten owners show ten,
+  then how many more.
+- **Once.** Each ticket is told once, ever, in one of the two places. It is not
+  told again when it sticks again, for a second reason, or for a new owner, and
+  the message is never edited.
 
 ```
 DEMO-12 is stuck: The export page will not load
 1 unanswered question - it is waiting on a person, not on an agent
 Since 2026-01-05 09:30 UTC
+Owners: @ada, Grace Hopper
 ```
 
 The key links to the ticket; with no public address set, the message has no
 link. The second line is the sentence the queue gives for the ticket. For a step
 no live runner can take, it says that, then why each runner cannot. *Since* is
-when the goose first saw the ticket stuck. A title is sent as plain text, so
-`<@U123>`, `<!channel>` and `&` show as typed and ping nobody.
+when the goose first saw the ticket stuck. A title or a name is sent as plain
+text, so `<@U123>`, `<!channel>` and `&` show as typed and ping nobody. The direct
+message is the first three lines only.
 
 ### When Slack refuses a direct message
 

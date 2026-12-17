@@ -406,27 +406,31 @@ stood `Hatch__GooseStuckMinutes` (default 60).
 
 This check opens no finding and files no bug: a ticket is stuck for as many
 reasons as there are checks above it, and the run's own `Concluded` line is
-the list, not a room message per ticket (a project's only owner is told directly, below). It reads *"3 stuck: AER-12 (1h12m),
+the list, not a room message per ticket (each ticket is told once, below). It reads *"3 stuck: AER-12 (1h12m),
 AER-9 (1h3m); 2 more under the bound"* for what it saw, and the comma-joined
 keys whose clock has stood the bound, or *"none"*, for what it concluded -
 never a time, so two sweeps with the same stuck set fold into one run. `0`
 turns the check off and clears every row it holds.
 
-**Who is told.** A project's only owner hears of each ticket past the bound, in
-one direct message, once (`StuckOwnerMessages`, HA-3550). The owner is the one
-person with the role `owner` on the project who is still in Hatch; an approver
-does not count. They are told through a confirmed Slack link in a workspace the
-project is bound to - the oldest, by `ConfirmedAt` then `Id`, where there are
-two. `ChatSubjects` remembers the ticket by its id (`stuck:{id}`), only when a
-message is queued, so a ticket is never told twice: not when it sticks again,
-not for a second reason, not for a new owner. For any other project - two
-owners, no owner, an owner with no confirmed link, a link only in a workspace
-the project is not bound to - nothing is queued and nothing is remembered, so
-the ticket is still told if the owner links later. The run adds *"; 1 told,
-2 with nowhere to go"* to `Looked` when either is more than none. A ticket
-whose message cannot be made is logged, left unremembered and tried again on
-the next sweep. What the message says is under
-[Hatch in Slack](hatch-in-slack#a-stuck-ticket).
+**Who is told.** Each ticket past the bound is told once (`StuckOwnerMessages`,
+HA-3550 and HA-3551), in one of two places. A project's only owner hears of it in
+one direct message. The owner is the one person with the role `owner` on the project
+who is still in Hatch, with a confirmed Slack link in a workspace the project is
+bound to - the oldest, by `ConfirmedAt` then `Id`, where there are two; an approver
+does not count. Every other ticket - two owners, no owner, an owner with no
+confirmed link - is posted in the project's blockers channel, a room in a bound
+workspace named for the project's key or name and `-blockers`, with the owners
+named and those linked in that workspace tagged. The room's switches do not matter,
+but a room on chosen projects needs this one chosen. Hatch makes no room: with none,
+nothing is queued and nothing is remembered, so the ticket is told once a room is
+added if it is still stuck. `ChatSubjects` remembers the ticket by its id
+(`stuck:{id}`), as `direct` or `blocker`, only when a message is queued, so a ticket
+is never told twice, in either place: not when it sticks again, not for a second
+reason, not for a new owner. The run adds *"; 1 told, 2 with nowhere to go"* to
+`Looked` when either is more than none; *nowhere to go* means neither a person nor a
+room. A ticket whose message cannot be made is logged, left unremembered and tried
+again on the next sweep. What the message says, and how to set the channel up, is
+under [Hatch in Slack](hatch-in-slack#a-stuck-ticket).
 
 ### `chat-sends-failing`
 

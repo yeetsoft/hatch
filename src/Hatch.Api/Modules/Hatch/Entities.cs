@@ -6956,7 +6956,7 @@ public class EfHatchChatSubject
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
-    /// <summary>The message kind, lower case: <c>changelog</c>, <c>question</c>, <c>problem</c> or <c>direct</c>.</summary>
+    /// <summary>The message kind, lower case: <c>changelog</c>, <c>question</c>, <c>problem</c>, <c>direct</c>, <c>report</c> or <c>blocker</c>.</summary>
     [MaxLength(MaxKindLength)]
     public required string Kind { get; set; }
 
