@@ -79,21 +79,22 @@ const TOTAL = bars().reduce((sum, b) => sum + b.moved, 0);
 /** Bar `i` of a hand-built lane, cycling through every cell state and every
     `why` a cell can carry, offset so the four lanes below never agree. */
 const CELL_CYCLE: BoardHealthCell[] = [
-  { state: 'moved', why: null },
-  { state: 'working', why: null },
-  { state: 'idle', why: null },
-  { state: 'off', why: null },
-  { state: 'paused', why: null },
-  { state: 'paused', why: 'board' },
-  { state: 'down', why: 'out-of-usage' },
-  { state: 'down', why: 'not-starting' },
-  { state: 'down', why: 'signed-out' },
-  { state: 'down', why: null },
-  { state: 'let-go', why: 'dropped' },
-  { state: 'let-go', why: 'lapsed' },
-  { state: 'let-go', why: 'stalled' },
-  { state: 'let-go', why: 'errored' },
-  { state: 'blank', why: null },
+  { state: 'moved', why: null, until: null },
+  { state: 'working', why: null, until: null },
+  { state: 'idle', why: null, until: null },
+  { state: 'off', why: null, until: null },
+  { state: 'paused', why: null, until: null },
+  { state: 'paused', why: 'board', until: null },
+  { state: 'down', why: 'out-of-usage', until: '2026-05-04T14:00:00Z' },
+  { state: 'down', why: 'out-of-usage', until: null },
+  { state: 'down', why: 'not-starting', until: null },
+  { state: 'down', why: 'signed-out', until: null },
+  { state: 'down', why: null, until: null },
+  { state: 'let-go', why: 'dropped', until: null },
+  { state: 'let-go', why: 'lapsed', until: null },
+  { state: 'let-go', why: 'stalled', until: null },
+  { state: 'let-go', why: 'errored', until: null },
+  { state: 'blank', why: null, until: null },
 ];
 
 function lane(name: string, offset: number, over: Partial<BoardHealthLane> = {}): BoardHealthLane {
