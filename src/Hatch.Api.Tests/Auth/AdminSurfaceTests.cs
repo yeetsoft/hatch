@@ -294,6 +294,12 @@ public class AdminSurfaceTests
         // trails; key-accepting and open to a person, like GetRework.
         "ReportsController.GetDecisions",
 
+        // How full each WIP slice was across a range, how much of it was parked and how many
+        // runners sat idle - counts only, house-wide; key-accepting and open to a person, like
+        // GetDecisions: it reads the trail, and a runner stalled behind a full section is
+        // entitled to know how long it has been so.
+        "WipReportController.GetWipReport",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -1345,6 +1351,7 @@ public class AdminSurfaceTests
         "DiagnosticsController.GetProcess",
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
+        "WipReportController.GetWipReport",
         "WorkController.ClosedWork",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",

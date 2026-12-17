@@ -40,15 +40,23 @@ internal static class QuestionTrail
     /// too, and it stays dropped, as the whole read has it answered then. No
     /// statement is sent when no question is a candidate.
     ///
+    /// <paramref name="everyProject"/> reads every board project's comments and events and not the
+    /// caller's own. Left false, the statements are the ones above.
+    ///
     /// The prefilter is a containment on Postgres, which has no LIKE for
     /// jsonb, and a substring on InMemory, which has no containment.
     /// </remarks>
     internal static async Task<List<FlowReport.Question>> ReadAsync(
         HatchContext db, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct,
-        bool laterAnswerBeatsLapse = false)
+        bool laterAnswerBeatsLapse = false, bool everyProject = false)
     {
+        // The caller's own query filters, or every board project's: the WIP report's
+        // figures are the house's and not the caller's.
+        IQueryable<EfHatchComment> allComments = everyProject ? db.Comments.IgnoreQueryFilters().BoardsOnly() : db.Comments;
+        IQueryable<EfHatchIssueEvent> allEvents = everyProject ? db.IssueEvents.IgnoreQueryFilters().BoardsOnly() : db.IssueEvents;
+
         var lapseAt = new Dictionary<long, DateTimeOffset>();
-        var answered = db.IssueEvents.AsNoTracking()
+        var answered = allEvents.AsNoTracking()
             .Where(e => e.Kind == EfHatchIssueEvent.Answered && e.Payload != null);
         if (from is { } lapsedFrom) answered = answered.Where(e => e.At >= lapsedFrom);
 
@@ -66,16 +74,16 @@ internal static class QuestionTrail
                 lapseAt[questionId] = e.At;
         }
 
-        var askedQuery = db.Comments.AsNoTracking().Where(c => c.Kind == EfHatchComment.Question);
+        var askedQuery = allComments.AsNoTracking().Where(c => c.Kind == EfHatchComment.Question);
         if (to is { } askedBefore) askedQuery = askedQuery.Where(c => c.CreatedAt < askedBefore);
         if (from is { } answeredFrom)
-            askedQuery = askedQuery.Where(c => !db.Comments.Any(a => a.AnswersId == c.Id && a.CreatedAt < answeredFrom));
+            askedQuery = askedQuery.Where(c => !allComments.Any(a => a.AnswersId == c.Id && a.CreatedAt < answeredFrom));
 
         var asked = await askedQuery
             .Select(c => new { c.Id, c.IssueId, c.CreatedAt })
             .ToListAsync(ct);
 
-        var answerQuery = db.Comments.AsNoTracking().Where(c => c.AnswersId != null);
+        var answerQuery = allComments.AsNoTracking().Where(c => c.AnswersId != null);
         if (from is { } since) answerQuery = answerQuery.Where(c => c.CreatedAt >= since);
 
         var answers = await answerQuery
@@ -96,7 +104,7 @@ internal static class QuestionTrail
 
             if (candidates.Count > 0)
             {
-                var before = await db.Comments.AsNoTracking()
+                var before = await allComments.AsNoTracking()
                     .Where(c => c.AnswersId != null && candidates.Contains(c.AnswersId.Value) && c.CreatedAt < windowStart)
                     .Select(c => new { AnswersId = c.AnswersId!.Value, c.IssueId, c.CreatedAt })
                     .ToListAsync(ct);
@@ -108,7 +116,7 @@ internal static class QuestionTrail
                 {
                     var issues = single.Select(a => a.IssueId).Distinct().ToList();
                     var instants = single.Select(a => a.CreatedAt).Distinct().ToList();
-                    var marked = await db.IssueEvents.AsNoTracking()
+                    var marked = await allEvents.AsNoTracking()
                         .Where(e => e.Kind == EfHatchIssueEvent.Answered && e.Payload != null
                             && issues.Contains(e.IssueId) && instants.Contains(e.At))
                         .Select(e => new { e.IssueId, e.At, e.Payload })
@@ -130,7 +138,7 @@ internal static class QuestionTrail
 
                     if (ids.Count > 0)
                     {
-                        var questionsQuery = db.Comments.AsNoTracking()
+                        var questionsQuery = allComments.AsNoTracking()
                             .Where(c => c.Kind == EfHatchComment.Question && ids.Contains(c.Id));
                         if (to is { } beforeEnd) questionsQuery = questionsQuery.Where(c => c.CreatedAt < beforeEnd);
 
