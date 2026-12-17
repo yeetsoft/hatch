@@ -126,46 +126,8 @@ public static class WipReport
         var sliceTypes = EfHatchWipLimit.Slices.Select(types => (Key: types, Names: EfHatchPlaybook.SplitTypes(types))).ToList();
         var typeOf = rows.ToDictionary(r => r.Id, r => r.Type);
 
-        bool Human(long id, DateTimeOffset t)
-        {
-            var seen = new HashSet<long>();
-            long? at = id;
-            while (at is { } current && seen.Add(current))
-            {
-                var own = humanByIssue[current].Where(h => h.At <= t).OrderBy(h => h.At).ThenBy(h => h.EventId).LastOrDefault();
-                if (own?.To is { } value) return value;
-                at = parents.GetValueOrDefault(current);
-            }
-
-            return false;
-        }
-
-        bool Held(long id, DateTimeOffset t) =>
-            holdsByIssue[id].Where(h => h.At <= t).OrderBy(h => h.At).ThenBy(h => h.EventId).LastOrDefault()?.Held == true;
-
-        string LevelAt(LeveledQuestion q, DateTimeOffset t) =>
-            levelsByQuestion[q.Question.Id].Where(c => c.At > t).OrderBy(c => c.At).ThenBy(c => c.EventId).FirstOrDefault() is { } later
-                ? QuestionLevels.Normalise(later.From)
-                : QuestionLevels.Normalise(q.Level);
-
-        bool Questioned(long id, DateTimeOffset t)
-        {
-            var isDangerous = dangerous.Contains(id);
-            var seen = new HashSet<long>();
-            long? at = id;
-            while (at is { } current && seen.Add(current))
-            {
-                foreach (var q in questionsByIssue[current])
-                {
-                    if (!OpenAt(q.Question, t)) continue;
-                    if (isDangerous || LevelAt(q, t) == QuestionLevels.HoldName) return true;
-                }
-
-                at = parents.GetValueOrDefault(current);
-            }
-
-            return false;
-        }
+        var parking = new ParkingTrail(
+            parents, humanByIssue, holdsByIssue, questionsByIssue, levelsByQuestion, dangerous);
 
         // Each runner's claim intervals, capped as the lanes cap them.
         var (intervals, _) = RunnerLanes.Replay(claims);
@@ -204,7 +166,7 @@ public static class WipReport
             {
                 var types = slice.Names.ToHashSet();
                 var unparked = inSection.Where(id => typeOf.TryGetValue(id, out var type) && types.Contains(type)).ToHashSet();
-                var parked = unparked.Where(id => Human(id, t) || Held(id, t) || Questioned(id, t)).ToHashSet();
+                var parked = unparked.Where(id => parking.Parked(id, t)).ToHashSet();
 
                 var counted = unparked.Where(id => !parked.Contains(id)).ToHashSet();
                 var load = counted.Count(id => !Wip.HasAncestorIn(id, counted, parents));
@@ -236,7 +198,7 @@ public static class WipReport
     }
 
     /// <summary>Open at <paramref name="t"/>: asked by then, and neither answered nor lapsed yet.</summary>
-    private static bool OpenAt(FlowReport.Question q, DateTimeOffset t)
+    internal static bool OpenAt(FlowReport.Question q, DateTimeOffset t)
     {
         if (q.AskedAt > t) return false;
         if (q.AnsweredAt is { } answered && answered <= t) return false;
