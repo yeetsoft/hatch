@@ -50,6 +50,31 @@ public class PitchVerdictsControllerTests
         Assert.Equal(PitchCalls.Yes, verdict.Call);
     }
 
+    [Theory]
+    [InlineData(14, true)]
+    [InlineData(1, false)]
+    public async Task AYesOnAnOutsidePitch_FilesTheBodyQuotedAsData(int asked, bool saysSo)
+    {
+        var h = await NewAsync();
+        var breakdown = await h.AddBreakdownRowAsync();
+        var body = "before ````` after";
+        var id = await h.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "intake", body: body, asked: asked);
+
+        var pitch = Value(await h.Verdict(id, PitchCalls.Yes, "worth doing"));
+
+        var epic = Assert.Single(await h.Db.Issues.AsNoTracking().ToListAsync());
+        Assert.Equal(PitchSpecification.For(PitchSourceKinds.Outside, "intake", id, body, asked), epic.Specification);
+        Assert.StartsWith($"Sent from outside by the source \"intake\" as pitch {id}.", epic.Specification);
+        Assert.Contains($"\n``````\n{body}\n``````", epic.Specification);
+        Assert.Equal(saysSo, epic.Specification!.EndsWith("\n\nAsked for 14 times."));
+        Assert.Equal(saysSo, epic.Specification.Contains("Asked for"));
+        Assert.Equal("a title", epic.Title);
+        Assert.Equal("worth doing", epic.Description);
+        Assert.Equal(PreApprovalLevels.PreApproved, epic.PreApproval);
+        Assert.Equal(breakdown, epic.StatusId);
+        Assert.Equal(PitchStates.Filed, pitch.State);
+    }
+
     [Fact]
     public async Task YesWithDesign_FilesTheEpicWithTheDesignMarkOn()
     {
@@ -321,11 +346,12 @@ public class PitchVerdictsControllerTests
             return breakdown.Id;
         }
 
-        public async Task<long> SeedPitchAsync(string sourceKind = PitchSourceKinds.Person, string source = "ann")
+        public async Task<long> SeedPitchAsync(
+            string sourceKind = PitchSourceKinds.Person, string source = "ann", string body = "a body", int asked = 1)
         {
             var pitch = new EfHatchPitch
             {
-                ProjectId = ProjectId, Title = "a title", Body = "a body", SourceKind = sourceKind, Source = source,
+                ProjectId = ProjectId, Title = "a title", Body = body, SourceKind = sourceKind, Source = source, Asked = asked,
                 FiledBy = "ann", State = PitchStates.Waiting, CreatedAt = Now.AddDays(-1), UpdatedAt = Now.AddDays(-1),
             };
             Db.Pitches.Add(pitch);
