@@ -150,14 +150,13 @@ export function readBulk(params: URLSearchParams): boolean {
 
 /** A part of the board's filter that did not travel to Search: carried in the
     link as one `left` each (lib/boardSearch.ts writes them). */
-export type LeftValue = 'needs-me' | 'blocked';
+export type LeftValue = 'blocked';
 
-const LEFT_VALUES: LeftValue[] = ['needs-me', 'blocked'];
+const LEFT_VALUES: LeftValue[] = ['blocked'];
 
 /** What the board calls each, and why Search cannot ask it: one table, so the
     link's tooltip and the reading line say the same words. */
 const LEFT_WORDS: Record<LeftValue, { name: string; reason: string }> = {
-  'needs-me': { name: 'Needs me', reason: 'that yet' },
   blocked: { name: 'Blocked', reason: 'the work queue' },
 };
 

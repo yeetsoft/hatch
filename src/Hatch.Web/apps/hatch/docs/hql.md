@@ -198,6 +198,7 @@ refused: whoever filed an issue may be long gone.
 | Field | What it reads | Takes |
 |---|---|---|
 | `contribution` | Whether the issue carries a record of coming from outside | `is empty` `is not empty` |
+| `question` | Whether the issue holds a question nobody has answered | `is empty` `is not empty` |
 
 ```
 contribution is not empty
@@ -210,6 +211,22 @@ contribution is not empty and closed is empty
 **Contributions** filter at **Alone**, and the second is **Hidden**. The last
 example lists the outside work still open. The field takes no value, so
 `contribution = x` is refused.
+
+```
+question is not empty
+question is empty
+assignee = me and question is not empty
+```
+
+`question is not empty` lists every issue holding a question nobody has
+answered, and `question is empty` every issue that holds none. The first is the
+board's **Needs me**, read by the same rule: a question a person has answered
+does not count, nor one on an issue in a deferred column, nor a look back on an
+issue a person closed; a question only a program has answered still counts. The
+last example is a morning query for what waits on you. The field takes no value,
+so `question = x` is refused. An epic is not grouped with its stories here: the
+field is per issue, so Search may list more issues than the board's **Needs me**
+count.
 
 ### Dates
 
@@ -371,6 +388,7 @@ is allowed:
 | `assignee = me`, where the caller is not live | `column 12: there is nobody to be me` |
 | `creator is empty` | `column 9: creator does not take is empty - it takes =, !=, in, not in` |
 | `contribution = x` | `column 14: contribution does not take = - it takes is empty, is not empty` |
+| `question = x` | `column 10: question does not take = - it takes is empty, is not empty` |
 | `text = x` | `column 6: text does not take = - it takes ~, !~` |
 | `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
 | `order by` | `column 9: order by is missing a field` |
@@ -421,8 +439,8 @@ beside the box still apply, combined with the query by "and". An **About
 HQL** link beside the control opens this page.
 
 The board's **Open in Search** arrives at `/search?q=…&from=board`, with one
-`left=` for each part of the board's filter that Search cannot ask:
-`needs-me` and `blocked`. The reading line then ends with
+`left=` for each part of the board's filter that Search cannot ask: only
+`blocked`. The reading line then ends with
 **Carried from the board.**, and says what stayed behind and why, so a search
 that came from the board reads **Read as HQL. Carried from the board.** With an
 empty `q` (only **Blocked** was set) that sentence stands alone. Neither is a

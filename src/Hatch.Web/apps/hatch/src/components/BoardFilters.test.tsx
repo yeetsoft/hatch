@@ -247,9 +247,8 @@ describe('BoardFilters', () => {
 
     it('names what stays behind, one left each, in the tooltip', () => {
       const link = open(render({ ...DEFAULT_FILTER, blocked: true, waiting: true }));
-      expect(link).toContain('href="/search?from=board&amp;left=needs-me&amp;left=blocked"');
+      expect(link).toContain('href="/search?q=question+is+not+empty&amp;from=board&amp;left=blocked"');
       expect(link).toContain('Blocked stays behind: Search cannot ask the work queue.');
-      expect(link).toContain('Needs me stays behind: Search cannot ask that yet.');
     });
 
     it('is the last thing in the desktop row\'s controls, after Reset and before trailing', () => {
