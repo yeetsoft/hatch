@@ -19,10 +19,6 @@ public sealed class Idle(
     public async Task ReportAsync(
         string? under, IReadOnlyList<QueueEntryDto>? queue, int offsetMinutes, CancellationToken ct)
     {
-        say.Line(under is { Length: > 0 }
-            ? $"hatch: nothing under {under} is an agent's to move"
-            : "hatch: nothing on the board is an agent's to move");
-
         // The scan is the caller's if it has one - a pass already made it - and
         // read here if not, so `work` on its own says as much as the loop does.
         if (queue is null)
@@ -38,6 +34,14 @@ public sealed class Idle(
                 queue = null;
             }
         }
+
+        // A person watching is told what the pass is waiting for, when it is
+        // waiting for something, rather than that there is nothing to move.
+        say.Line(Digest.Saving(queue) is { } saving
+            ? $"hatch: {saving}"
+            : under is { Length: > 0 }
+                ? $"hatch: nothing under {under} is an agent's to move"
+                : "hatch: nothing on the board is an agent's to move");
 
         if (queue is not null)
         {

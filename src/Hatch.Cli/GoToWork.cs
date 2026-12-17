@@ -2966,11 +2966,12 @@ public sealed class GoToWorkCommand(Runtime runtime)
                     }
 
                     busy.Clear();
-                    line.Line = "nothing on the board is an agent's to move";
+                    var saving = Digest.Saving(picked.Queue);
+                    line.Line = saving ?? "nothing on the board is an agent's to move";
                     runtime.Readout.SetIdle(line.Line, now.AddSeconds(interval));
                     if (await SayQuietlyAsync(idle, now, interval, once,
                         digest: string.Join('\n', Digest.Of(picked.Queue)),
-                        still: "hatch: still nothing an agent may move",
+                        still: saving is null ? "hatch: still nothing an agent may move" : $"hatch: still {saving}",
                         inFull: () => runtime.Idle(mine).ReportAsync(under, picked.Queue, runtime.OffsetMinutes, ct)))
                         printed.At = runtime.Clock.GetUtcNow();
                     return Pass.Waited;

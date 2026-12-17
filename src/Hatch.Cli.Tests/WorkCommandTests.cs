@@ -1158,6 +1158,19 @@ public sealed class WorkCommandTests
         Assert.Contains(h.Say.Said, l => l.Contains("what is left is in a terminal column", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_board_saving_usage_says_so_in_place_of_nothing_to_move()
+    {
+        using var h = new Harness();
+        const string sentence = "saving usage: 84% of the session window used, past the 80% heavy rows wait under";
+        h.Wire.Json("GET", Queue, new[] { Fixtures.Row("AER-1", sentence, blockedKind: BlockedKinds.Usage) });
+        h.Wire.Json("GET", "/api/questions", Array.Empty<QuestionDto>());
+
+        Assert.Equal(2, await new WorkCommand(h.Runtime).RunAsync([], default));
+        Assert.Contains(h.Say.Said, l => l.Contains(sentence, StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Say.Said, l => l.Contains("nothing on the board is an agent's to move", StringComparison.Ordinal));
+    }
+
     // ---- --abort-merge ----
 
     [Fact]
