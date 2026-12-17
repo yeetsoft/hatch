@@ -7198,10 +7198,46 @@ public class EfHatchServingBuild
     /// <summary>The newest migration this build knows, one entry per context, each <c>Context=MigrationId</c>.</summary>
     public string[] Migrations { get; set; } = [];
 
+    /// <summary>The newest contract step (<see cref="EfHatchContractStep"/>) this build carries, or null for none.</summary>
+    [MaxLength(EfHatchContractStep.MaxIdLength)]
+    public string? ContractStep { get; set; }
+
     public DateTimeOffset StartedAt { get; set; }
 
     public DateTimeOffset LastBeatAt { get; set; }
 
     /// <summary>When the process stopped cleanly, or null while it runs or if it died.</summary>
     public DateTimeOffset? StoppedAt { get; set; }
+}
+
+/// <summary>
+/// A destructive contract step (<see cref="Modules.IModuleContractStep"/>) that the
+/// migrate step has applied: when, and which build applied it.
+/// </summary>
+/// <remarks>
+/// It names no project, so it has no query filter. <see cref="Id"/> is the step's
+/// own id and is never generated: the runner sets it from the registered step it
+/// just applied, and an id already here is how a second run knows not to apply it
+/// again.
+/// </remarks>
+[Table("ContractSteps")]
+public class EfHatchContractStep
+{
+    public const int MaxIdLength = 100;
+    public const int MaxRemovesLength = 500;
+    public const int MaxRevisionLength = 40;
+
+    /// <summary>The step's own id, <c>yyyyMMddHHmmss_Name</c>.</summary>
+    [Key, MaxLength(MaxIdLength), DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public required string Id { get; set; }
+
+    /// <summary>One sentence saying what it removed.</summary>
+    [MaxLength(MaxRemovesLength)]
+    public required string Removes { get; set; }
+
+    public DateTimeOffset AppliedAt { get; set; }
+
+    /// <summary>The commit the build that applied it was made from, or null for a build from source.</summary>
+    [MaxLength(MaxRevisionLength)]
+    public string? Revision { get; set; }
 }

@@ -275,6 +275,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>One row per process start, saying which build serves - see <see cref="EfHatchServingBuild"/>.</summary>
     public DbSet<EfHatchServingBuild> ServingBuilds => Set<EfHatchServingBuild>();
 
+    /// <summary>Destructive contract steps already applied - see <see cref="EfHatchContractStep"/>.</summary>
+    public DbSet<EfHatchContractStep> ContractSteps => Set<EfHatchContractStep>();
+
     /// <summary>
     /// EF warns, at every start, that <c>PersonScopeProjects</c> is the required
     /// end of a relationship to a filtered <c>Projects</c>. It is the one table
@@ -1278,7 +1281,7 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
-        // ChatLinkSends and ServingBuilds (none names a project), PersonScopes and
+        // ChatLinkSends and ServingBuilds and ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         const string Board = global::Hatch.Contracts.ProjectKinds.Board;
         const string List = global::Hatch.Contracts.ProjectKinds.List;

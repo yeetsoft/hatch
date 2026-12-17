@@ -61,6 +61,7 @@ public sealed class ServingBuildsTests : IDisposable
         Assert.Equal(_time.GetUtcNow(), row.StartedAt);
         Assert.Equal(_time.GetUtcNow(), row.LastBeatAt);
         Assert.Null(row.StoppedAt);
+        Assert.Null(row.ContractStep);
     }
 
     [Fact]
@@ -198,7 +199,9 @@ public sealed class ServingBuildsTests : IDisposable
         await using var scope = _services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<HatchContext>();
         db.ServingBuilds.Add(Row("serving-old", now, started: now.AddHours(-5)));
-        db.ServingBuilds.Add(Row("serving-new", now, started: now.AddHours(-1), migrations: ["HatchContext=20261217_X", "AppDbContext=20260101_Y"]));
+        db.ServingBuilds.Add(Row(
+            "serving-new", now, started: now.AddHours(-1),
+            migrations: ["HatchContext=20261217_X", "AppDbContext=20260101_Y"], contractStep: "20261201000000_DropX"));
         db.ServingBuilds.Add(Row("stopped", now.AddHours(-2), started: now.AddHours(-3), stoppedAt: now.AddHours(-2)));
         db.ServingBuilds.Add(Row("died", now.AddDays(-1), started: now.AddDays(-2)));
         db.ServingBuilds.Add(Row("ancient", now.AddDays(-8), started: now.AddDays(-9), stoppedAt: now.AddDays(-8)));
@@ -211,6 +214,8 @@ public sealed class ServingBuildsTests : IDisposable
         Assert.Equal(["stopped", "died"], dto.Stopped.Select(b => b.Host));
         Assert.Equal("20261217_X", dto.Serving[0].Migrations["HatchContext"]);
         Assert.Equal("20260101_Y", dto.Serving[0].Migrations["AppDbContext"]);
+        Assert.Equal("20261201000000_DropX", dto.Serving[0].ContractStep);
+        Assert.Null(dto.Serving[1].ContractStep);
         Assert.Equal("no-store", controller.Response.Headers.CacheControl.ToString());
     }
 
@@ -247,7 +252,8 @@ public sealed class ServingBuildsTests : IDisposable
     }
 
     private EfHatchServingBuild Row(
-        string host, DateTimeOffset lastBeat, DateTimeOffset? started = null, DateTimeOffset? stoppedAt = null, string[]? migrations = null) => new()
+        string host, DateTimeOffset lastBeat, DateTimeOffset? started = null, DateTimeOffset? stoppedAt = null,
+        string[]? migrations = null, string? contractStep = null) => new()
     {
         Id = Guid.NewGuid(),
         Host = host,
@@ -255,6 +261,7 @@ public sealed class ServingBuildsTests : IDisposable
         LastBeatAt = lastBeat,
         StoppedAt = stoppedAt,
         Migrations = migrations ?? [],
+        ContractStep = contractStep,
     };
 
     private EfAuthGrant Grant(EfPerson person) => new()
