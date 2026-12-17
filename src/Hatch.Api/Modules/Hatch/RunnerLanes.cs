@@ -62,7 +62,7 @@ public static class RunnerLanes
     /// <summary>One work-log row whose session ended in error, placed by when it reached the board.</summary>
     public sealed record FailedSession(long IssueId, DateTimeOffset At);
 
-    public sealed record Cell(string State, string? Why);
+    public sealed record Cell(string State, string? Why, DateTimeOffset? Until = null);
 
     public sealed record Lane(string Name, bool Up, bool Paused, DateTimeOffset LastSeenAt, IReadOnlyList<Cell> Cells);
 
@@ -73,7 +73,7 @@ public static class RunnerLanes
 
     private sealed record LetGoAt(string Runner, DateTimeOffset At, string Why);
 
-    private sealed record Stretch(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To);
+    private sealed record Stretch(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To, DateTimeOffset? Until);
 
     /// <summary>
     /// The lanes of <paramref name="runners"/> over <paramref name="axis"/>'s
@@ -155,7 +155,9 @@ public static class RunnerLanes
             });
         }
 
-        if (seen.Any(t => t.State == RunnerStateRule.Exhausted)) return new Cell(Down, OutOfUsage);
+        // Two stretches can touch one bar: the cell names the later reset, null when none of them has one.
+        if (seen.Where(t => t.State == RunnerStateRule.Exhausted).ToList() is { Count: > 0 } exhausted)
+            return new Cell(Down, OutOfUsage, exhausted.Max(t => t.Until));
 
         if (moved.Any(m => m.At >= start && m.At < end)) return new Cell(Moved, null);
 
@@ -254,7 +256,7 @@ public static class RunnerLanes
         timeline.LastOrDefault(c => c.At <= t);
 
     private static List<Stretch> StretchesOf(IReadOnlyList<RunnerStateRule.Change> timeline) =>
-        timeline.Select((c, i) => new Stretch(c.State, c.Kind, c.At, i + 1 < timeline.Count ? timeline[i + 1].At : null)).ToList();
+        timeline.Select((c, i) => new Stretch(c.State, c.Kind, c.At, i + 1 < timeline.Count ? timeline[i + 1].At : null, c.Until)).ToList();
 
     /// <summary>Whether the runner is up now, and if so whether it is paused: from the timeline, else from whether it is live.</summary>
     private static (bool Up, bool Paused) NowOf(RunnerInput runner, IReadOnlyList<RunnerStateRule.Change> timeline, DateTimeOffset now)

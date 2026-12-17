@@ -221,7 +221,7 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
         const start = first + position * barMs;
         const end = position === BARS - 1 ? now : start + barMs;
         const working = spans.some((span) => span.from < end && span.to > start);
-        return { state: working ? 'working' : 'idle', why: null };
+        return { state: working ? 'working' : 'idle', why: null, until: null };
       });
       return {
         name: runner.name,

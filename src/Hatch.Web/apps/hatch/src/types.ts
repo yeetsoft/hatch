@@ -3110,6 +3110,9 @@ export type BoardHealthCellState = 'let-go' | 'down' | 'moved' | 'working' | 'id
 export interface BoardHealthCell {
   state: BoardHealthCellState;
   why: string | null;
+  /** When an out-of-usage cell's account was due back, an ISO instant; null
+      elsewhere, and where the record has none. */
+  until: string | null;
 }
 
 /** One runner's lane over the window: who it is, how it stands now, and a

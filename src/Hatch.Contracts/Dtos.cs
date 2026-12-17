@@ -5943,7 +5943,11 @@ public record BoardHealthLaneDto(
 /// <c>out-of-usage</c>, <c>not-starting</c>, <c>signed-out</c>, or <c>agent-down</c> when the kind is not known.
 /// For <c>paused</c>: <c>board</c> when the board imposed it. Otherwise null.
 /// </param>
-public record BoardHealthCellDto(string State, string? Why);
+/// <param name="Until">
+/// Set on an out-of-usage cell only: the latest reset among the exhausted stretches that touch the bar.
+/// Null where the record has none, as in a row written before the reset was kept.
+/// </param>
+public record BoardHealthCellDto(string State, string? Why, DateTimeOffset? Until = null);
 
 /// <summary>One board column's counts over a flow report's window.</summary>
 /// <param name="StatusId">The column's id.</param>

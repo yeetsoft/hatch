@@ -968,7 +968,8 @@ same moment on all four.
   full bar is **moved a ticket** or **working**, told apart by shade; a
   dotted full bar is **let go or errored** - a stall, a drop or a failed
   session; a striped full bar is **out of usage or agent down**, from the
-  state record; a short bar is **idle** (up, nothing it could take) or **off**
+  state record, and the hover of an out-of-usage one names the reset where
+  the record has one - `out of usage until 14:00`, in your own clock; a short bar is **idle** (up, nothing it could take) or **off**
   (no session open); a hollow bar is **paused**, from the state record, worded
   "paused by the board" when the board itself imposed it. No cell is told by
   colour alone - every one is also a word in the hover, the key and the
