@@ -279,7 +279,7 @@ const lane = (name: string, over: Partial<BoardHealthLane> = {}): BoardHealthLan
   up: true,
   paused: false,
   lastSeenAt: '2026-11-22T15:40:00.000Z',
-  cells: Array.from({ length: BARS }, () => ({ state: 'working', why: null })),
+  cells: Array.from({ length: BARS }, () => ({ state: 'working', why: null, until: null })),
   ...over,
 });
 
@@ -316,6 +316,19 @@ describe('the Runners dialog', () => {
 
     expect(html.match(/hatch-health-lane-cell /g)).toHaveLength(12 * BARS + LANE_LEGEND.length);
     expect(html.match(/title="runner-3: working"/g)).toHaveLength(BARS);
+  });
+
+  it('titles an out-of-usage cell with the reset where the record has one', () => {
+    const until = '2026-11-22T14:00:00.000Z';
+    const time = new Date(until).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const cells = (u: string | null) => Array.from({ length: BARS }, () => ({ state: 'down' as const, why: 'out-of-usage', until: u }));
+    const answer = sampleHealth({
+      runners: { up: 2, paused: 0, withLane: 2, lanes: [lane('spent', { cells: cells(until) }), lane('old', { cells: cells(null) })] },
+    });
+
+    const html = dialog('runners', answer);
+    expect(html.match(new RegExp(`title="spent: out of usage until ${time}"`, 'g'))).toHaveLength(BARS);
+    expect(html.match(/title="old: out of usage"/g)).toHaveLength(BARS);
   });
 
   it("says each runner's standing and when it was last heard from", () => {
