@@ -722,7 +722,28 @@ floor going from null to a number where `Dispatch.MatchBrainstorm` - the ranking
 brainstorm will be filed under, `MatchReflection`'s body with the brainstorm type -
 finds no row (*"`<KEY>` has no brainstorm playbook row - add one on the Playbooks page
 first"*). A body equal to what is stored writes and logs nothing. `ProjectDto` returns
-all five; `ProjectPatchRequest` carries none. Nothing reads the setting yet.
+all five; `ProjectPatchRequest` carries none.
+
+`FeedJob` (every fifteen minutes, as the reflection job) reads the setting
+and files one `brainstorm` as the board, into the from-column of the row
+`Dispatch.MatchBrainstorm` picks, never more than the daily limit allows.
+`FeedStanding.ReadAsync` makes the call, so anything reporting it agrees with
+the job. **The count** is top-level epics, each counted once: those standing in
+the feed's columns, and those filed from the project's own brainstorms that no
+person has yet moved (no `status_changed` event) or pre-approved. A child epic,
+and an epic in a column not counted, do not count. **The verdict** is the first
+check that holds: the feed is off (`Off`); the count is at or above the floor
+(`AtFloor`); a brainstorm of the project stands in a column left of review,
+whoever filed it (`Open`); the board has filed the daily limit's worth in the
+last 24 hours (`LimitReached`, with the time the next may file); no row would run
+a brainstorm (`NoRow`, which the job logs as a warning); otherwise `Due`. Only
+brainstorms the board filed count against the limit, so one a person filed by
+hand never does. A `Due` brainstorm asks for the batch size, or for the gap to the
+floor where that is larger, and is titled `Brainstorm: <n> ideas on <date>`, its
+Specification quoting the brief and asking for `<n>`; the `created` event's
+payload carries `asked`. Each verdict is one sentence opening with the count
+against the floor, such as `HA: 2 epics waiting against a floor of 6. A
+brainstorm for 10 ideas is due.`
 
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)

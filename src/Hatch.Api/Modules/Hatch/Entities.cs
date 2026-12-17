@@ -518,7 +518,7 @@ public class EfHatchProject
     /// <summary>
     /// The lowest number of open tickets this project wants waiting in the
     /// feed's columns before a brainstorm is filed, or null for a feed that is
-    /// off. Nothing reads it yet. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// off. Read by <see cref="FeedJob"/>. Written only by <see cref="ProjectsController.PutFeed"/>.
     /// </summary>
     public int? FeedFloor { get; set; }
 
