@@ -109,6 +109,8 @@ public sealed class BoardVersion
         typeof(EfHatchChatRoomReportSchedule), typeof(EfHatchChatRoomReportPost), typeof(EfHatchChatSubject),
         typeof(EfHatchChatMessage), typeof(EfHatchChatMessageFile), typeof(EfHatchChatProblem),
         typeof(EfHatchChatLink), typeof(EfHatchChatLinkSend),
+        // Beats every half minute and says nothing the review answer reads.
+        typeof(EfHatchServingBuild),
         // Core schema.
         typeof(EfSiteSetting), typeof(EfOAuthState), typeof(EfAuthGrant), typeof(EfAuthInvite),
         typeof(EfExternalIdentity), typeof(EfPersonPhoto),

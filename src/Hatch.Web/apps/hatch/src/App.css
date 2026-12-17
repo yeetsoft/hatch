@@ -319,6 +319,20 @@
   background: var(--bg);
 }
 
+/* Shown above the page when it could not load a file because Hatch was
+   redeployed and the person holds text a reload would lose. */
+.hatch-newer-hatch-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-5);
+  font-size: var(--t-body);
+  color: var(--ink);
+  background: var(--card);
+  border-bottom: 1px solid var(--line-strong);
+}
+
 .hatch-crash-note {
   font-size: var(--t-body);
   font-weight: 500;

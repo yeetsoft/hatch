@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Badge, Button, Card, EmptyState, Field, PageHeader, Text } from '@hatch/ui';
 import type { BadgeTone } from '@hatch/ui';
 import { previewImport, previewText, runImport } from '../api/client';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { MarkdownEditor } from '../components/MarkdownEditor';
 import { message } from '../lib/errors';
 import { importTarget } from '../lib/importTarget';
@@ -47,6 +48,7 @@ export function ImportPage() {
   // shape of the form is the shape of the thing.
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  useHoldsUnsavedText(body.trim() !== '');
 
   // No project until somebody picks one - imports write into a project's keys,
   // and a page that guesses which one is a hazard behind every one of them. The

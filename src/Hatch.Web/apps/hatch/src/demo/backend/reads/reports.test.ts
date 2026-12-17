@@ -8,6 +8,7 @@ import type {
   DecisionsOwed,
   IssueEvent,
   Rework,
+  TimeSplit,
   Timeline,
   WipReport,
 } from '../../../types';
@@ -382,6 +383,53 @@ describe('GET /api/reports/rework', () => {
 
     expect(body.projects).toEqual([]);
     expect(body.board.current.ticketsDone).toBe(0);
+  });
+});
+
+describe('GET /api/reports/time-split', () => {
+  const REASON_ORDER = ['agent', 'person', 'dependency', 'wip', 'build', 'train', 'runner'];
+  const wide = `from=${encodeURIComponent(before(60 * DAY))}`;
+
+  it('answers every ticket with seconds that add up to its span, and seven reasons in order on every row', async () => {
+    const { status, body } = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+
+    expect(status).toBe(200);
+    expect(body.tickets.length).toBeGreaterThan(0);
+    for (const ticket of body.tickets) {
+      const span = (Date.parse(ticket.spanEnd) - Date.parse(ticket.spanStart)) / 1000;
+      expect(Object.keys(ticket.seconds)).toEqual(REASON_ORDER);
+      expect(Object.values(ticket.seconds).reduce((sum, n) => sum + n, 0)).toBe(Math.round(span));
+    }
+    for (const row of [...body.projects, body.board]) expect(row.reasons.map((r) => r.reason)).toEqual(REASON_ORDER);
+    expect(body.board.key).toBeNull();
+    expect(body.board.tickets).toBe(body.tickets.length);
+  });
+
+  it('answers the tickets oldest finish first', async () => {
+    const { body } = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+    const ends = body.tickets.map((ticket) => Date.parse(ticket.spanEnd));
+
+    expect(ends).toEqual([...ends].sort((a, b) => a - b));
+  });
+
+  it('narrows to the projects asked for', async () => {
+    const state = createDemoState(NOW);
+    const none = await readFrom<TimeSplit>(state, `/api/reports/time-split?${wide}&projectId=9999`);
+    expect(none.body.projects).toEqual([]);
+    expect(none.body.tickets).toEqual([]);
+    expect(none.body.board.tickets).toBe(0);
+    expect(none.body.board.reasons.map((r) => r.medianHours)).toEqual(Array(7).fill(null));
+
+    const mine = await readFrom<TimeSplit>(state, `/api/reports/time-split?${wide}&projectId=${state.project.id}`);
+    expect(mine.body.projects).toHaveLength(1);
+    expect(mine.body.projects[0].projectId).toBe(state.project.id);
+  });
+
+  it('narrows to a type', async () => {
+    const all = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+    const epics = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}&type=epic`);
+
+    expect(epics.body.tickets.length).toBeLessThan(all.body.tickets.length);
   });
 });
 

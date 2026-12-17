@@ -196,6 +196,9 @@ public static class HatchModule
         // then daily" is JobsInit's, not a trigger of its own.
         services.AddScoped<IAppJob, BackupJob>();
 
+        // Which builds are serving: a singleton writer, a hosted beat and a daily prune.
+        services.AddScoped<IAppJob, ServingBuildsPruneJob>();
+
         // Singletons, both: the status must outlive the scoped job that
         // writes to it between runs, and the service itself holds only
         // options and a lock - nothing scoped to a request.
@@ -224,6 +227,10 @@ public static class HatchModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IChatListenLock, PostgresChatListenLock>();
         services.AddHostedService<ChatListenService>();
+
+        // Registered by Program.cs as the host comes up, then kept beating here.
+        services.AddSingleton<ServingBuilds>();
+        services.AddHostedService<ServingBuildBeat>();
 
         // Scoped like Dispatch: it holds a scoped HatchContext, and its one
         // cached ReadySnapshot is meant to live no longer than the sweep that
