@@ -245,7 +245,7 @@ function LaneLegend() {
       {LANE_LEGEND.map((line) => (
         <li key={line.title} data-state={line.state}>
           <span className="hatch-health-dialog-lane-swatch" aria-hidden="true">
-            <LaneCell cell={{ state: line.state, why: null }} />
+            <LaneCell cell={{ state: line.state, why: null, until: null }} />
           </span>
           <span>
             <strong>{line.title}</strong>: {line.body}
