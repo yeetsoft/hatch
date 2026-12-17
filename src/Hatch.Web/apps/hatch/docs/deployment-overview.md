@@ -294,7 +294,9 @@ replicas x (Database__HatchPoolSize + Database__QuartzPoolSize) + reserve <= max
 settings (`100` and `3` on the shipped `hatch-db` image, which sets neither).
 The `migrate` container never belongs in the reserve - it finishes before
 `api` starts (`compose.yaml`'s `depends_on: condition:
-service_completed_successfully`) and so never shares the server with it. The
+service_completed_successfully`) and so never shares the server with it, on an
+update as well: Compose stops the old `api` before it starts `migrate` (see
+[The gap while Compose updates](upgrading#the-gap-while-compose-updates)). The
 reserve is whatever else does run alongside `api`: a `pg_dump` backup, and a
 person's own `psql`. [Kubernetes](kubernetes) is one replica today, so the
 shipped defaults (`30 + 10 = 40`) leave `97 - 40 = 57` of a default
