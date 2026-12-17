@@ -51,7 +51,17 @@ serving, it does the following on every start (`Program.cs`), in this order:
 1. Applies the core schema's migrations.
 2. Applies the module context's migrations (Hatch's own, in the `hatch`
    schema), logging `Migrating module context {Context}`.
-3. Says what the wall needs: whether an Administrator has to be made, and how.
+3. Applies any pending destructive contract step - a drop or a rename a
+   migration alone cannot wait on. A step is written apart from the
+   migrations above it, with an id that sorts by time and a sentence saying
+   what it removes. It applies only once every copy still serving carries
+   it, in id order, each in its own transaction; a step the fleet is not
+   ready for yet is left for the next deploy, and nothing after it in the
+   same run is attempted either. With every copy stopped, nothing is
+   serving, so every pending step applies at once - there is no override
+   flag, because stopping every copy already is one. See [Removing a
+   column](#removing-a-column).
+4. Says what the wall needs: whether an Administrator has to be made, and how.
 
 Then it exits. `api` is gated on it: `compose.yaml` makes `api` depend on
 `migrate` with `condition: service_completed_successfully`, so `api` starts
@@ -138,6 +148,18 @@ because the column is gone for part of it. Time grows with the size of the
 issue texts, not only with the number of issues. The same advice holds: stop
 `api` first, run `migrate`, then start `api` again.
 
+### Removing a column
+
+Dropping or renaming a column is a destructive contract step (step 4 above),
+not a plain migration: a migration alone cannot wait for an older copy, still
+serving, that still reads the column. The release that stops using a column
+makes it nullable in the same release, so an old build and a new one can both
+write a row to the table. A later release - the next one, or one much
+further on, for an operator who upgrades rarely - ships the step that drops
+it, with no change needed on top: `migrate` applies it on its own once every
+copy serving is a build that carries it. See [Reading its log](#reading-its-log)
+for what a step waiting on an older copy looks like.
+
 ## Reading its log
 
 ```
@@ -147,6 +169,17 @@ docker compose logs migrate
 These lines mean it worked:
 
 - `Migrating module context …`, once.
+- `Contract step {id} applied: {what it removes}.`, once per contract step
+  this run applied - normal to see none, since most deploys have no pending
+  step.
+- `Contract step {id} waits: {what it removes}. {host} ({revision}) is still
+  serving without it.`, a warning, if a destructive step is waiting on an
+  older copy still serving. **This is normal, not a failure**: it means the
+  step above the warning, and everything after it, is left for a later
+  deploy, once every copy has rolled to a build that carries it. The same
+  warning, worded `No copy has ever checked in` in place of a host, means
+  the board is upgrading from a build before the serving-builds table
+  existed, and waits one deploy for the first copy to check in.
 - One line about the wall, and which one depends on how the wall is set:
   - Wall off: `Auth is disabled, so there is no wall to get through and no Administrator is needed.`
   - Wall on and nobody is an Administrator yet, a warning: `No Administrator exists yet. The next person to sign in with Google becomes the Administrator.`
