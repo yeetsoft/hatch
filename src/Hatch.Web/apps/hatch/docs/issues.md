@@ -659,8 +659,12 @@ board or with `hatch move`, is unaffected — the override is dispatch's own
 reading, not a lock on the column.
 
 Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"local"|"agent"|"inherit" }` -
-a person's call, never a key's, the same reach as Local model. Setting the
-value a ticket already holds writes nothing.
+a person's call, with two writes a key may make: `local`, where the ticket's own
+value is `agent` or `inherit`, and `inherit`, where it is `local`. A key can never
+set, lift or convert `human`; every other write by a key is refused. A key's `local` is
+refused (`409`, naming who is working) while anybody holds a live claim on the
+ticket, an ancestor or a descendant; the check cannot tell a session's own claim
+from another's. Setting the value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
 between Starts in and Design, offers Inherit, Human, Local and Agent and starts at Inherit,
@@ -668,8 +672,8 @@ which sends nothing. Its hint says what Local means: somebody is working it outs
 runners, and no runner picks it up. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may
-send `human` and nothing else (never `local`), which lets a breakdown file a story only a person
-can do; any other name from a key is refused with the route's sentence and
+send `human` or `local` and nothing else, which lets a breakdown file a story only a person
+can do, or one the agent does itself; any other name from a key is refused with the route's sentence and
 nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
 model; the status bar and the facts say **Local** for a local ticket, naming the
