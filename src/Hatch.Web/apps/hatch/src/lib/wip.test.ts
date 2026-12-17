@@ -6,6 +6,8 @@ import {
   limitRequest,
   mergesPullRequestBlocked,
   meterText,
+  parkedHidden,
+  parkedWords,
   plural,
   preview,
   protectedBlocked,
@@ -433,6 +435,39 @@ describe('meterText', () => {
   it('reads the epic slice alone, still prefixed, when only it has a limit', () => {
     const w = wip({ slices: [wipSlice({ limit: null, load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
     expect(meterText(w, [3, 1])).toBe('WIP epics 1 of 2');
+  });
+
+  it('joins what is parked alongside what is on the way', () => {
+    const w = wip({ slices: [wipSlice({ limit: 5, claimedInbound: 1, parked: 8 }), wipSlice({ types: ['epic'], limit: null })] });
+    expect(meterText(w, [3, 0])).toBe('WIP 3 of 5 (1 on the way, 8 parked)');
+  });
+});
+
+describe('parkedWords', () => {
+  it('says nothing where neither half applies', () => {
+    expect(parkedWords(wipSlice({ claimedInbound: 0, parked: 0 }))).toBeNull();
+  });
+
+  it('names the parked half alone', () => {
+    expect(parkedWords(wipSlice({ claimedInbound: 0, parked: 8 }))).toBe('8 parked');
+  });
+
+  it('joins both halves, on the way first', () => {
+    expect(parkedWords(wipSlice({ claimedInbound: 1, parked: 8 }))).toBe('1 on the way, 8 parked');
+  });
+});
+
+describe('parkedHidden', () => {
+  it('is zero where every parked issue is named', () => {
+    expect(parkedHidden(wipSlice({ parked: 2, parkedIssues: [{ key: 'AER-1', title: 'A', why: 'human' }, { key: 'AER-2', title: 'B', why: 'human' }] }))).toBe(0);
+  });
+
+  it('counts the ones past what is named', () => {
+    expect(parkedHidden(wipSlice({ parked: 8, parkedIssues: [{ key: 'AER-1', title: 'A', why: 'human' }] }))).toBe(7);
+  });
+
+  it('never goes negative', () => {
+    expect(parkedHidden(wipSlice({ parked: 0, parkedIssues: [] }))).toBe(0);
   });
 });
 

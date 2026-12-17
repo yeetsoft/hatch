@@ -45,6 +45,12 @@ its reason beneath. Work a runner holds, or that has a runner anywhere under it,
 always keeps its place in the count. When an issue stops being parked, it counts
 again and may leave a slice over its limit. Nothing is moved back.
 
+The browser board's own band carries the same count, beside "on the way" in a
+limited slice's parenthetical - `(1 on the way, 8 parked)`. Once a slice has
+anything parked, hovering or focusing that parenthetical opens the same list
+as text: each parked issue as a link, its title and why, ending in a count of
+however many sit past what the reader may see.
+
 An epic also carries a limit of its own, over its direct stories and bugs — how
 many of them may be in the WIP section at once. It is held beside the
 section-wide limit, not instead of it, and it is off by default: an epic with no
