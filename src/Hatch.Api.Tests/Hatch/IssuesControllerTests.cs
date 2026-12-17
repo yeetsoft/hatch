@@ -3160,6 +3160,81 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task ABulkEdit_SetsLocalAndMovesBetweenHumanAndLocal_EachWithItsEvent()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Owner);
+        h.Actors.Me = ada;
+
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default)).Changed);
+        var issue = Value(await h.Issues.GetIssue("AER-1", default));
+        Assert.Equal(HumanWorkValues.Local, issue.HumanWork);
+        Assert.Equal(HumanWorkValues.Local, issue.HumanWorkOwn);
+        h.Db.ChangeTracker.Clear();
+        var stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.True(stored.HumanWork);
+        Assert.True(stored.HumanWorkLocal);
+
+        // Human is a change from local - the mark clears - and so is local from human.
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "human"), default)).Changed);
+        h.Db.ChangeTracker.Clear();
+        stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.True(stored.HumanWork);
+        Assert.Null(stored.HumanWorkLocal);
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default)).Changed);
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "inherit"), default)).Changed);
+        h.Db.ChangeTracker.Clear();
+        stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.Null(stored.HumanWork);
+        Assert.Null(stored.HumanWorkLocal);
+
+        var sides = (await h.EventsAsync("AER-1"))
+            .Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged)
+            .Reverse()
+            .Select(e => (e.Payload!.Value.GetProperty("from").GetString(), e.Payload!.Value.GetProperty("to").GetString()))
+            .ToArray();
+        Assert.Equal(
+            [("inherit", "local"), ("local", "human"), ("human", "local"), ("local", "inherit")],
+            sides);
+    }
+
+    [Fact]
+    public async Task ASecondBulkLocal_IsUnchangedAndWritesNothing()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Owner);
+        h.Actors.Me = ada;
+        await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default);
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var again = Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default));
+
+        Assert.Empty(again.Changed);
+        Assert.Equal(["AER-1"], again.Unchanged);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task AKeyNamingLocalInABulkEdit_Is403AndWritesNothing()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        h.Caller.Key = AProgram();
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var result = await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal("setting an issue's priority, pre-approval or human work is a person's call, not an agent's", obj.Value);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+    }
+
+    [Fact]
     public async Task ASecondIdenticalBulkLevelEdit_IsUnchangedAndWritesNothing()
     {
         var h = await NewAsync();

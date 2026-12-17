@@ -1,7 +1,7 @@
 /** Turns what a caller asks for into the change that is kept: checked against what is shown, and saying what the person saw. */
 
 import { MOST_NEIGHBOURS, type ChangeInput, type EditFields, type EditInput, type WireChange } from './changes';
-import { findTodo } from './overlay';
+import { resolveTodo } from '../lib/todoRef';
 import type { ShownList, ShownTodo } from './types';
 
 /**
@@ -15,8 +15,11 @@ export function prepare(input: ChangeInput, shown: ShownList[]): WireChange & { 
 
   if (input.kind === 'today') {
     const list = listCalled(shown, input.list);
-    if (input.after !== '' && !findTodo(list.full, input.after)) throw unknownTodo(input.after);
-    return { ...input, list: list.key };
+    if (input.after === '') return { ...input, list: list.key };
+    // By the id of a make, or by the key Hatch answered it under: the todo it names goes out under its key.
+    const after = resolveTodo(list, input.after);
+    if (!after) throw unknownTodo(input.after);
+    return { ...input, after: after.key, list: list.key };
   }
 
   // A pick names a held change, not a todo, and so no list: Hatch finds both from the change.
@@ -26,18 +29,20 @@ export function prepare(input: ChangeInput, shown: ShownList[]): WireChange & { 
   if (input.kind === 'clock') return { ...input, list: '' };
 
   const { list, todo } = holding(shown, input.todo);
+  // The todo goes out under its key, which is not the id of its make once Hatch has answered that.
+  const named = todo.key === input.todo ? input : { ...input, todo: todo.key };
 
-  switch (input.kind) {
+  switch (named.kind) {
     case 'edit':
-      return { ...input, list, fields: whatWasSeen(input.fields, todo) };
+      return { ...named, list, fields: whatWasSeen(named.fields, todo) };
     case 'state':
-      return { ...input, list, ...(todo.madeHere ? {} : { was: todo.state }) };
+      return { ...named, list, ...(todo.madeHere ? {} : { was: todo.state }) };
     case 'handoff':
-      return { ...input, list, ...(todo.madeHere ? {} : { was: todo.assignee ? { kind: todo.assignee.kind, id: todo.assignee.id } : null }) };
+      return { ...named, list, ...(todo.madeHere ? {} : { was: todo.assignee ? { kind: todo.assignee.kind, id: todo.assignee.id } : null }) };
     case 'place':
-      return { ...input, list, above: input.above.slice(0, MOST_NEIGHBOURS), below: input.below.slice(0, MOST_NEIGHBOURS) };
+      return { ...named, list, above: named.above.slice(0, MOST_NEIGHBOURS), below: named.below.slice(0, MOST_NEIGHBOURS) };
     default:
-      return { ...input, list };
+      return { ...named, list };
   }
 }
 
@@ -49,7 +54,7 @@ function listCalled(shown: ShownList[], key: string): ShownList {
 
 function holding(shown: ShownList[], key: string): { list: string; todo: ShownTodo } {
   for (const list of shown) {
-    const todo = findTodo(list.full, key);
+    const todo = resolveTodo(list, key);
     if (todo) return { list: list.key, todo };
   }
   throw unknownTodo(key);

@@ -725,12 +725,12 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// this issue's own, comes from its project, or does not exist.
 /// </param>
 /// <param name="HumanWork">
-/// Who works this issue, live - <c>"human"</c> or <c>"agent"</c>. Walked live,
+/// Who works this issue, live - <c>"human"</c>, <c>"local"</c> or <c>"agent"</c>. Walked live,
 /// at read, to the nearest ancestor - including this issue itself - whose own
 /// value is not inherit; "agent" where nothing is set. Never stored or copied.
 /// </param>
 /// <param name="HumanWorkOwn">
-/// This issue's own override, by name - <c>"human"</c>, <c>"agent"</c> or
+/// This issue's own override, by name - <c>"human"</c>, <c>"local"</c>, <c>"agent"</c> or
 /// <c>"inherit"</c> - see <see cref="EfHatchIssue.HumanWork"/>.
 /// </param>
 /// <param name="HumanWorkFrom">
@@ -1033,12 +1033,12 @@ public record IssueClaimDto(
 /// when the effective level is this issue's own, or none.
 /// </param>
 /// <param name="HumanWork">
-/// Who works this issue, live - <c>"human"</c> or <c>"agent"</c>. Walked live,
+/// Who works this issue, live - <c>"human"</c>, <c>"local"</c> or <c>"agent"</c>. Walked live,
 /// at read, to the nearest ancestor - including this issue itself - whose own
 /// value is not inherit; "agent" where nothing is set. Never stored or copied.
 /// </param>
 /// <param name="HumanWorkOwn">
-/// This issue's own override, by name - <c>"human"</c>, <c>"agent"</c> or
+/// This issue's own override, by name - <c>"human"</c>, <c>"local"</c>, <c>"agent"</c> or
 /// <c>"inherit"</c> - see <see cref="EfHatchIssue.HumanWork"/>.
 /// </param>
 /// <param name="HumanWorkFrom">
@@ -1927,30 +1927,50 @@ public static class LeftWholeReasons
 }
 
 /// <summary>
-/// The three settings a person's human-work override can hold on an issue -
+/// The four settings a person's human-work override can hold on an issue -
 /// see <see cref="EfHatchIssue.HumanWork"/>. Shared between the DTOs and
 /// <see cref="IssueHumanWorkController"/> so the two never drift.
 /// </summary>
+/// <remarks>
+/// <c>"local"</c> is stored as human work plus a mark
+/// (<see cref="EfHatchIssue.HumanWorkLocal"/>), so every reader that asks only
+/// "is it human work" is right about it without a change.
+/// </remarks>
 public static class HumanWorkValues
 {
     public const string Human = "human";
     public const string Agent = "agent";
     public const string Inherit = "inherit";
+    public const string Local = "local";
 
-    /// <summary>The value's name, for the wire - see <see cref="TryParse"/> for the reverse.</summary>
-    public static string Name(bool? value) => value switch
+    /// <summary>
+    /// The value's name, for the wire - see <see cref="TryParse(string?, out bool?, out bool)"/>
+    /// for the reverse. <paramref name="local"/> is the mark and counts only beside <see langword="true"/>.
+    /// </summary>
+    public static string Name(bool? value, bool local = false) => value switch
     {
-        true => Human,
+        true => local ? Local : Human,
         false => Agent,
         null => Inherit,
     };
 
-    /// <summary>The name's value, or <see langword="false"/> for anything that is not one of the three.</summary>
-    public static bool TryParse(string? name, out bool? value)
+    /// <summary>
+    /// The name's value, or <see langword="false"/> for anything that is not one of the four.
+    /// <c>"local"</c> reads as <see langword="true"/> here, as human work: for a reader
+    /// that does not care which of the two it was.
+    /// </summary>
+    public static bool TryParse(string? name, out bool? value) => TryParse(name, out value, out _);
+
+    /// <summary>
+    /// As <see cref="TryParse(string?, out bool?)"/>, and says whether the name was
+    /// <c>"local"</c> - for a writer, which stores the mark beside the value.
+    /// </summary>
+    public static bool TryParse(string? name, out bool? value, out bool local)
     {
+        local = name == Local;
         (value, var ok) = name switch
         {
-            Human => (true, true),
+            Human or Local => (true, true),
             Agent => (false, true),
             Inherit => ((bool?)null, true),
             _ => (null, false),
@@ -2384,7 +2404,7 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// <c>WipRefusalDto</c> body.
 /// </param>
 /// <param name="HumanWork">
-/// Who works the issue - <c>human</c>, <c>agent</c> or <c>inherit</c>, the
+/// Who works the issue - <c>human</c>, <c>local</c>, <c>agent</c> or <c>inherit</c>, the
 /// names <c>PUT .../human-work</c> takes (<see cref="HumanWorkValues"/>). Absent
 /// (or null) is <c>inherit</c>. A key may send <c>human</c> and nothing else, so a
 /// breakdown can file a story only a person can do; any other name from a key is
@@ -2609,7 +2629,7 @@ public record RunnerSessionRefusalDto(string Error, DateTimeOffset LastSeenAt, i
 /// </param>
 /// <param name="HumanWork">
 /// The human-work setting, by the name <c>PUT /issues/{key}/human-work</c> takes:
-/// <c>inherit</c>, <c>human</c> or <c>agent</c>. A person's call - a key naming it is refused.
+/// <c>inherit</c>, <c>human</c>, <c>local</c> or <c>agent</c>. A person's call - a key naming it is refused.
 /// </param>
 public record IssueBulkEditRequest(
     IReadOnlyList<string> Keys,
@@ -6145,6 +6165,40 @@ public record DecisionsOwedDto(
     int StepMinutes,
     IReadOnlyList<DecisionsOwedRowDto> Projects,
     DecisionsOwedRowDto Board);
+
+/// <summary>One step of the WIP report: when it is read, and the runners idle then.</summary>
+/// <param name="Start">Where the step begins.</param>
+/// <param name="End">Where the step is read: its end, or the window's end for the last.</param>
+/// <param name="IdleRunners">Runners, whoever may see them, running or stopping at <paramref name="End"/> and holding no claim.</param>
+public record WipReportStepDto(DateTimeOffset Start, DateTimeOffset End, int IdleRunners);
+
+/// <summary>One slice at one step of the WIP report.</summary>
+/// <param name="Load">Issues the slice counted at the step's end: one per line of the tree in a section column, parked ones left out.</param>
+/// <param name="Parked">Parked issues that gave their slot back, one per line of the tree; <c>Load + Parked</c> is the load before parking.</param>
+/// <param name="Limit">The limit as it is today, resolved against the runners at the instant where it is a multiple; null where none is set.</param>
+/// <param name="PerRunner">The multiple of runners <paramref name="Limit"/> is set as; null where it is a fixed number or none is set.</param>
+/// <param name="Runners">How many runners <paramref name="Limit"/> was resolved against; null where it is not a multiple.</param>
+/// <param name="AtLimit">A limit is set and <paramref name="Load"/> had reached it.</param>
+public record WipReportSliceStepDto(int Load, int Parked, int? Limit, int? PerRunner, int? Runners, bool AtLimit);
+
+/// <summary>One slice of the WIP report: the issue types it counts, and a figure for each step.</summary>
+public record WipReportSliceDto(IReadOnlyList<string> Types, IReadOnlyList<WipReportSliceStepDto> Steps);
+
+/// <summary>
+/// How full each WIP slice was across a window, how much of it was parked, and
+/// how many runners sat idle. House-wide: no project narrows it.
+/// </summary>
+/// <param name="From">The start of the window, as resolved.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="StepMinutes">How wide a step is: sixty, or 1440 past forty-eight hours.</param>
+/// <param name="Steps">The steps, in time order; each slice's steps line up with these.</param>
+/// <param name="Slices">Every slice, in the order the board prints them.</param>
+public record WipReportDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int StepMinutes,
+    IReadOnlyList<WipReportStepDto> Steps,
+    IReadOnlyList<WipReportSliceDto> Slices);
 
 // ---- The work log ----
 

@@ -399,6 +399,32 @@ describe('BoardCard CardFace', () => {
     ).not.toContain('hatch-card-humanwork');
   });
 
+  it('wears the local mark when local, naming the ancestor, in a class apart from human', () => {
+    const draw = (over: Partial<IssueCard>) =>
+      between(
+        renderToStaticMarkup(
+          <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} />,
+        ),
+        '<div class="hatch-card-marks">',
+      );
+
+    const own = draw({ humanWork: 'local', humanWorkOwn: 'local' });
+    expect(own).toContain('hatch-card-humanwork local');
+    expect(own).toContain('title="Local work - somebody is working this outside the runners, and no runner picks it up"');
+    expect(own).toContain('⌂');
+    expect(own).not.toContain('◆');
+    const inherited = draw({ humanWork: 'local', humanWorkFrom: 'HA-5' });
+    expect(inherited).toContain(
+      'title="Local work - somebody is working this outside the runners, and no runner picks it up, inherited from HA-5"',
+    );
+    expect(draw({ humanWork: 'human' })).toContain('◆');
+    expect(
+      renderToStaticMarkup(
+        <CardPreview card={card({ humanWork: 'agent' })} waiting={false} terminal={false} project={project()} />,
+      ),
+    ).not.toContain('hatch-card-humanwork');
+  });
+
   it('wears the design mark when marked, with the sentence for its state, and not when unmarked or absent', () => {
     const draw = (over: Partial<IssueCard>) =>
       renderToStaticMarkup(

@@ -107,6 +107,7 @@ describe('the priority, pre-approval and human work edits', () => {
     expect(buildBulkEdit(KEYS, form({ priority: 'expedited' }))).toEqual({ keys: KEYS, priority: 'expedited' });
     expect(buildBulkEdit(KEYS, form({ preApproval: 'express' }))).toEqual({ keys: KEYS, preApproval: 'express' });
     expect(buildBulkEdit(KEYS, form({ humanWork: 'human' }))).toEqual({ keys: KEYS, humanWork: 'human' });
+    expect(buildBulkEdit(KEYS, form({ humanWork: 'local' }))).toEqual({ keys: KEYS, humanWork: 'local' });
     expect(isEmptyForm(form({ priority: 'paused' }))).toBe(false);
     expect(isEmptyForm(form({ preApproval: 'none' }))).toBe(false);
     expect(isEmptyForm(form({ humanWork: 'agent' }))).toBe(false);

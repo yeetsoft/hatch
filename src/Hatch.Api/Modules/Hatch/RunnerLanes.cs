@@ -80,9 +80,9 @@ public static class RunnerLanes
     public sealed record Result(int Up, int Paused, IReadOnlyList<Lane> Lanes);
 
     /// <summary>A claim held from <c>Start</c>, to <c>End</c> or still. <c>Unsure</c> when nothing says it was let go.</summary>
-    private sealed record Interval(long IssueId, string Runner, DateTimeOffset Start, DateTimeOffset? End, bool Unsure);
+    internal sealed record Interval(long IssueId, string Runner, DateTimeOffset Start, DateTimeOffset? End, bool Unsure);
 
-    private sealed record LetGoAt(string Runner, DateTimeOffset At, string Why);
+    internal sealed record LetGoAt(string Runner, DateTimeOffset At, string Why);
 
     private sealed record Stretch(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To, DateTimeOffset? Until);
 
@@ -213,7 +213,7 @@ public static class RunnerLanes
     /// and is the let-go of the holder it lapsed - its actor is whoever took
     /// over.
     /// </summary>
-    private static (List<Interval> Intervals, List<LetGoAt> Releases) Replay(IReadOnlyList<BoardHealthReport.ClaimEvent> claims)
+    internal static (List<Interval> Intervals, List<LetGoAt> Releases) Replay(IReadOnlyList<BoardHealthReport.ClaimEvent> claims)
     {
         var intervals = new List<Interval>();
         var releases = new List<LetGoAt>();
@@ -256,7 +256,7 @@ public static class RunnerLanes
     /// lapse, ends no later than the instant the timeline first says gone after
     /// its start, and one that started while the runner was gone held nothing.
     /// </summary>
-    private static List<(DateTimeOffset Start, DateTimeOffset? End)> Capped(
+    internal static List<(DateTimeOffset Start, DateTimeOffset? End)> Capped(
         IEnumerable<Interval> intervals, IReadOnlyList<RunnerStateRule.Change> timeline)
     {
         var held = new List<(DateTimeOffset Start, DateTimeOffset? End)>();
@@ -278,7 +278,7 @@ public static class RunnerLanes
         return held;
     }
 
-    private static RunnerStateRule.Change? StateAt(IReadOnlyList<RunnerStateRule.Change> timeline, DateTimeOffset t) =>
+    internal static RunnerStateRule.Change? StateAt(IReadOnlyList<RunnerStateRule.Change> timeline, DateTimeOffset t) =>
         timeline.LastOrDefault(c => c.At <= t);
 
     private static List<Stretch> StretchesOf(IReadOnlyList<RunnerStateRule.Change> timeline) =>

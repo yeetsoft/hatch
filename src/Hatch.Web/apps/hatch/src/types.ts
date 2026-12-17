@@ -353,10 +353,11 @@ export type LocalModel = 'none' | 'prefer' | 'require';
 /** How far a session may change an issue's title - see TitleLevels. Never inherited. */
 export type TitleLevel = 'rewrite' | 'tidy' | 'locked';
 
-/** Who works an issue: `human` is a person's own, `agent` is the loop's, and
-    `inherit` takes the nearest ancestor's own value, or `agent` with nothing
-    set. See HumanWorkValues. */
-export type HumanWork = 'human' | 'agent' | 'inherit';
+/** Who works an issue: `human` is a person's own, `local` is somebody working
+    it outside the runners, `agent` is the loop's, and `inherit` takes the
+    nearest ancestor's own value, or `agent` with nothing set. Human and local
+    both keep the runners off. See HumanWorkValues. */
+export type HumanWork = 'human' | 'local' | 'agent' | 'inherit';
 
 /** A card on the board. No description and no comments - see IssueCardDto. */
 export interface IssueCard {
@@ -467,11 +468,11 @@ export interface IssueCard {
   /** The ancestor `localModel` was inherited from, or null when the effective
       level is this issue's own, or none. See IssueCardDto.LocalModelFrom. */
   localModelFrom: string | null;
-  /** Who works this issue, live - `'human'` or `'agent'` - walked to the
-      nearest ancestor whose own value is not inherit; `'agent'` with nothing
-      set. See IssueCardDto.HumanWork. */
+  /** Who works this issue, live - `'human'`, `'local'` or `'agent'` - walked
+      to the nearest ancestor whose own value is not inherit; `'agent'` with
+      nothing set. See IssueCardDto.HumanWork. */
   humanWork: HumanWork;
-  /** This issue's own override - `'human'`, `'agent'` or `'inherit'`. See
+  /** This issue's own override - `'human'`, `'local'`, `'agent'` or `'inherit'`. See
       IssueCardDto.HumanWorkOwn. */
   humanWorkOwn: HumanWork;
   /** The ancestor `humanWork` was inherited from, or null when the effective
@@ -2138,6 +2139,10 @@ export interface IssueCreateRequest {
   /** Left out for Inherit, the dialog's starting step - the server refuses the
       field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
   humanWork?: HumanWork | null;
+  /** Left out unless `true`, the dialog's starting step is No - the server
+      refuses the field's raw presence from a key even as `false` (see
+      CreateLevelRefusal). */
+  design?: boolean | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or
@@ -3022,6 +3027,52 @@ export interface Rework {
   projects: ReworkRow[];
   /** The projects above, summed. */
   board: ReworkRow;
+}
+
+/** One step of the WIP report, shared by every slice. Mirrors
+    WipReportStepDto. */
+export interface WipReportStep {
+  start: string;
+  end: string;
+  /** Runners holding no claim at `end`. */
+  idleRunners: number;
+}
+
+/** One slice at one step of the WIP report. Mirrors WipReportSliceStepDto. */
+export interface WipReportSliceStep {
+  load: number;
+  parked: number;
+  /** The limit as it is today, resolved against the runners at the instant
+      where it is a multiple; null where none is set. */
+  limit: number | null;
+  /** The multiple of runners `limit` is set as; null where it is a fixed
+      number or none is set. */
+  perRunner: number | null;
+  /** How many runners `limit` was resolved against; null where it is not a
+      multiple. */
+  runners: number | null;
+  atLimit: boolean;
+}
+
+/** One slice of the WIP report: the issue types it counts, and a figure for
+    each step. Mirrors WipReportSliceDto. */
+export interface WipReportSlice {
+  types: IssueType[];
+  steps: WipReportSliceStep[];
+}
+
+/** How full each WIP slice was across a window, how much of it was parked,
+    and how many runners sat idle. House-wide: no project narrows it. Mirrors
+    WipReportDto. */
+export interface WipReport {
+  from: string;
+  to: string;
+  /** Sixty, or 1440 past forty-eight hours. */
+  stepMinutes: number;
+  /** The steps, in time order; each slice's steps line up with these. */
+  steps: WipReportStep[];
+  /** Every slice, in the order the board prints them. */
+  slices: WipReportSlice[];
 }
 
 /** Who answered or approved, and how many times. `kind` is `person`, `key`,

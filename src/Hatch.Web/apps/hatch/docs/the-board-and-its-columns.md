@@ -577,7 +577,8 @@ tooltip, unless you are an owner or approver of the chosen project; change the
 project and the blocked columns are checked again, and your pick stays where it
 is still allowed and falls back to the leftmost where it is not. Filing into a
 column whose WIP section is full is refused, and the dialog stays open and
-shows the server's own sentence. The steps wrap onto further rows on a phone.
+shows the server's own sentence. The steps wrap onto further rows on a phone. **Who works it** offers four steps,
+Inherit, Human, Local and Agent, and says in its hint what Local means.
 
 Press Escape on the board and the flow view's banding goes off, and the band
 button reads unpressed. Escape goes to the smaller thing first: with a dialog

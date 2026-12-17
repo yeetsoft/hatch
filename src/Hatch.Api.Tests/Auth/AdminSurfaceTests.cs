@@ -294,6 +294,12 @@ public class AdminSurfaceTests
         // trails; key-accepting and open to a person, like GetRework.
         "ReportsController.GetDecisions",
 
+        // How full each WIP slice was across a range, how much of it was parked and how many
+        // runners sat idle - counts only, house-wide; key-accepting and open to a person, like
+        // GetDecisions: it reads the trail, and a runner stalled behind a full section is
+        // entitled to know how long it has been so.
+        "WipReportController.GetWipReport",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -740,10 +746,10 @@ public class AdminSurfaceTests
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
 
-        // Who works this issue: human or agent. A person's call, not an
-        // agent's - a key that could set it could keep a runner off its own
-        // ticket, or hand itself one meant for a person. No approver is
-        // needed - it passes no gate.
+        // Who works this issue: human, local, agent or inherit. A person's
+        // call, with two writes a key may make (local, and lifting it), which
+        // the action allows by name - see AcceptsKey. No approver is needed -
+        // it passes no gate.
         "IssueHumanWorkController.PutIssueHumanWork",
 
         // A story's own say over whether its tasks share one branch and one
@@ -1088,7 +1094,6 @@ public class AdminSurfaceTests
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
-        "IssueHumanWorkController.PutIssueHumanWork",
         "IssueStallController.PutHold",
         "StatusesController.PutExpressSkips",
         "StatusesController.PutParentPulls",
@@ -1171,6 +1176,8 @@ public class AdminSurfaceTests
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",
+        // Like the assignee write: the gate lets a key in and the action refuses all but two of its writes.
+        "IssueHumanWorkController.PutIssueHumanWork",
         "AttachmentsController.GetAttachment",
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",
@@ -1345,6 +1352,7 @@ public class AdminSurfaceTests
         "DiagnosticsController.GetProcess",
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
+        "WipReportController.GetWipReport",
         "WorkController.ClosedWork",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",

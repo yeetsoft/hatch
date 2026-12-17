@@ -6877,6 +6877,82 @@ public class WorkControllerTests
         Assert.False(entry.Hop);
     }
 
+    private const string LocalSentence = "worked locally - somebody is working this outside the runners, and no runner picks it up";
+
+    [Fact]
+    public async Task ALocalIssue_IsFoldedOnAPassWithItsOwnSentence()
+    {
+        var h = await NewAsync();
+        var local = await h.FileAsync("story", "somebody works this one on their machine", h.Todo, rank: 1024);
+        var next = await h.FileAsync("story", "unrelated", h.Todo, rank: 2048);
+        await h.HumanWorkAsync(local, true, local: true);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(local));
+        Assert.Equal(LocalSentence, entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+
+        Assert.Equal(LocalSentence, Value(await h.Work.GetWork(Key(local), null, default)).Blocked);
+
+        // Never offered by next, and the pass carries on to the next issue.
+        Assert.Equal(Key(next), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AStoryUnderALocalEpic_IsFoldedNamingTheEpic()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "somebody works this epic locally", h.Todo);
+        await h.HumanWorkAsync(epic, true, local: true);
+        var story = await h.FileAsync("story", "inherits the override", h.InProgress, parentId: epic.Id);
+
+        Assert.Equal(
+            $"worked locally from {Key(epic)} - somebody is working this outside the runners, and no runner picks it up",
+            Value(await h.Work.GetWork(Key(story), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AnAgentTaskUnderALocalEpic_DispatchesNormally()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "somebody works this epic locally", h.Todo);
+        await h.HumanWorkAsync(epic, true, local: true);
+        var story = await h.FileAsync("story", "inherits the override", h.InProgress, parentId: epic.Id);
+        var task = await h.FileAsync("task", "opts back out", h.Todo, parentId: story.Id);
+        await h.HumanWorkAsync(task, false);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(task), null, default)).Blocked);
+        Assert.Equal(Key(task), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AHumanTaskUnderALocalEpic_KeepsTheHumanSentence()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "somebody works this epic locally", h.Todo);
+        await h.HumanWorkAsync(epic, true, local: true);
+        var story = await h.FileAsync("story", "a person's own", h.InProgress, parentId: epic.Id);
+        await h.HumanWorkAsync(story, true);
+
+        Assert.Equal(
+            "human work - a person does this one, and no runner picks it up",
+            Value(await h.Work.GetWork(Key(story), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task ALocalIssue_InATickedColumn_IsNotHopped()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "worked locally, would otherwise be carried on", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.HumanWorkAsync(issue, true, local: true);
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+        Assert.Equal(LocalSentence, entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+        Assert.False(entry.Hop);
+    }
+
     [Fact]
     public async Task Queue_LeavesOutTheColumnsWithNowhereToGo_AndListsReview()
     {
@@ -20323,9 +20399,10 @@ public class WorkControllerTests
         /// business; these tests are about what <see cref="Dispatch.Blocked"/>
         /// does with it once set. <see langword="null"/> is inherit.
         /// </summary>
-        public async Task HumanWorkAsync(EfHatchIssue issue, bool? value)
+        public async Task HumanWorkAsync(EfHatchIssue issue, bool? value, bool local = false)
         {
             issue.HumanWork = value;
+            issue.HumanWorkLocal = local && value == true ? true : null;
             await Db.SaveChangesAsync();
         }
 

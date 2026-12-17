@@ -2258,6 +2258,15 @@ public class EfHatchIssue
     public bool? HumanWork { get; set; }
 
     /// <summary>
+    /// True only beside <see cref="HumanWork"/> true, else null: the person
+    /// who set it says it is worked locally, outside the runners. Every reader
+    /// that asks only "is it human work" is right about a local issue without
+    /// a change; the name <c>local</c> and its sentence read this mark. Written
+    /// only by <c>HumanWorkWrites.Stage</c>, which keeps the two in step.
+    /// </summary>
+    public bool? HumanWorkLocal { get; set; }
+
+    /// <summary>
     /// The sentence or two the changelog shows for this issue when it is
     /// finished, or null where nobody has written one. Markdown, stored as
     /// typed and trimmed. Written by a person at any time, or by a key under
@@ -4103,7 +4112,7 @@ public class EfHatchIssueEvent
     /// <summary>
     /// An issue's human-work override changed - see
     /// <see cref="EfHatchIssue.HumanWork"/>. The payload carries both sides
-    /// as <c>human</c>, <c>agent</c> or <c>inherit</c>.
+    /// as <c>human</c>, <c>local</c>, <c>agent</c> or <c>inherit</c>.
     /// </summary>
     public const string HumanWorkChanged = "human_work_changed";
 

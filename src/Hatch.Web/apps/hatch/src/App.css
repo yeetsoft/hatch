@@ -9984,6 +9984,95 @@ input.hatch-inline-title-input {
   font-size: var(--t-body);
 }
 
+/* The WIP-over-time report: a block per slice, each its own area plot (load
+   solid, parked hatched above it, stacked by paint order rather than a
+   second fill rule - the load area simply covers the bottom of the parked
+   one beneath it) with the limit a dashed line, and an idle-runner strip
+   underneath. Tokens only, as the decisions chart above is. */
+.hatch-wip-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.hatch-wip-report-block {
+  margin-top: var(--sp-3);
+}
+
+.hatch-wip-report-title {
+  font-size: var(--t-label);
+  font-weight: 700;
+  margin-bottom: var(--sp-1);
+}
+
+.hatch-wip-report-plot-wrap {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-wip-report-plot {
+  display: block;
+  width: 100%;
+  height: clamp(140px, 22vh, 220px);
+  shape-rendering: geometricPrecision;
+  touch-action: pan-y;
+}
+
+.hatch-wip-report-plot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.hatch-wip-report-load {
+  fill: var(--primary);
+}
+
+/* No `fill` here: the element itself carries `fill="url(#...)"`, pointing at
+   the pattern below, and a class that set `fill` would win over that
+   attribute and paint it solid - the same split `.hatch-decisions-pulls`
+   makes from `.hatch-decisions-stripe`. */
+.hatch-wip-report-stripe {
+  fill: var(--primary);
+}
+
+.hatch-wip-report-limit {
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* The hover card, in place of a native <title> - fixed and placed in
+   JavaScript, the same technique and the same z-index as the cumulative
+   flow's own. */
+.hatch-wip-report-card {
+  position: fixed;
+  z-index: 95;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  pointer-events: none;
+  background: var(--card);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-wip-report-idle {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin-top: var(--sp-1);
+  touch-action: pan-y;
+}
+
+.hatch-wip-report-idle-bar {
+  fill: var(--warn);
+}
+
 /* The consumption report's Type cell. The glyph is drawn for the corner of a
    card, so in a cell it is put back in the flow. */
 .hatch-consumption-type .hatch-type-glyph {
@@ -11854,6 +11943,12 @@ input.hatch-inline-title-input {
   line-height: 1.6;
 }
 
+/* Local work wears --primary, so it reads apart from a person's own. */
+.hatch-card-humanwork.local {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
 /* Design, beside Human work and drawn the same way, in --success so the two
    marks do not read as one fact. Present only on a card marked for design. */
 .hatch-card-design {
@@ -12282,7 +12377,7 @@ input.hatch-inline-title-input {
   cursor: pointer;
 }
 
-.hatch-humanwork-pill:hover:not(:disabled, .human) {
+.hatch-humanwork-pill:hover:not(:disabled, .human, .local) {
   border-color: var(--flow-person);
   color: var(--flow-person);
 }
@@ -12296,6 +12391,12 @@ input.hatch-inline-title-input {
   border-color: var(--flow-person);
   background: var(--flow-person);
   color: var(--on-flow-person);
+}
+
+.hatch-humanwork-pill.local {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-accent);
 }
 
 /* The pill's button chrome and caret - `.hatch-localmodel-pill-press`/`-caret`, renamed. */
@@ -12346,6 +12447,10 @@ input.hatch-inline-title-input {
   color: var(--flow-person);
 }
 
+.hatch-humanwork-said.local {
+  color: var(--primary);
+}
+
 /* The band under the pill, coloured by the effective value's own class. */
 .hatch-humanwork-band {
   flex-basis: 100%;
@@ -12364,6 +12469,11 @@ input.hatch-inline-title-input {
 .hatch-humanwork-band.human {
   background: color-mix(in srgb, var(--flow-person) 10%, var(--card));
   border-left-color: var(--flow-person);
+}
+
+.hatch-humanwork-band.local {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-left-color: var(--primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12398,6 +12508,10 @@ input.hatch-inline-title-input {
 
 .hatch-humanwork-step.human {
   border-color: var(--flow-person);
+}
+
+.hatch-humanwork-step.local {
+  border-color: var(--primary);
 }
 
 /* The design pill, on the issue page: `.hatch-humanwork-pill` in the same
@@ -13437,11 +13551,13 @@ button.hatch-option.chosen {
    the today line resolve their `left: x%` against the chart and not against
    whatever part of it is on screen.
 
-   The row height is declared on both charts, since the Cumulative flow reuses
-   the ruler and its pane without being inside .hatch-timeline: a reader outside
-   both would resolve it to nothing and lose its height. */
+   The row height is declared on every chart that reuses the ruler and its
+   pane without being inside .hatch-timeline - Cumulative flow and the WIP
+   report both: a reader outside all three would resolve it to nothing and
+   lose its height. */
 .hatch-timeline,
-.hatch-cumulative-flow {
+.hatch-cumulative-flow,
+.hatch-wip-report {
   --hatch-timeline-row: calc(var(--sp-6) + var(--sp-1));
 }
 
@@ -13887,6 +14003,18 @@ button.hatch-option.chosen {
 
   .hatch-cumulative-flow-pin {
     width: auto;
+  }
+}
+
+/* A phone keeps the plot's own touch-action: pan-y, and the hover card drops
+   under the plot rather than floating fixed over it - there is no room to
+   float it without covering the very step it describes. */
+@media (max-width: 40rem) {
+  .hatch-wip-report-card {
+    position: static;
+    width: auto;
+    margin-top: var(--sp-2);
+    box-shadow: none;
   }
 }
 
@@ -17570,6 +17698,7 @@ button.hatch-option.chosen {
    outside the dialog. The Parent popup is not portalled, so it is inside. */
 .hatch-newissue-form .hatch-status-step,
 .hatch-newissue-form .hatch-humanwork-step,
+.hatch-newissue-form .hatch-design-step,
 .hatch-newissue-form .hatch-one-pr-step,
 .hatch-newissue-form .hatch-priority-step,
 .hatch-newissue-form .hatch-preapproval-step,
@@ -17605,6 +17734,7 @@ button.hatch-option.chosen {
 @media (pointer: coarse) {
   .hatch-newissue-form .hatch-status-step,
   .hatch-newissue-form .hatch-humanwork-step,
+  .hatch-newissue-form .hatch-design-step,
   .hatch-newissue-form .hatch-one-pr-step,
   .hatch-newissue-form .hatch-priority-step,
   .hatch-newissue-form .hatch-preapproval-step,

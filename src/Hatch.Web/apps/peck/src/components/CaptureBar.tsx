@@ -8,6 +8,7 @@ import { markWord, replaceWord } from '../lib/markWord';
 import { readLine, type Reading } from '../lib/readLine';
 import { findRepeat, repeatBody, timesAsked, wordsKey } from '../lib/repeatAsk';
 import { sortPlace } from '../lib/sortPlace';
+import { resolveTodo } from '../lib/todoRef';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { useNow } from '../lib/useNow';
 import { useShownList } from '../lib/useShownList';
@@ -171,10 +172,16 @@ export async function queueCapture(
   if (!made.placeToday) return;
   try {
     const list = await queue.shownList(listKey);
-    if (!list) return;
-    for (const next of sortPlace(list.full, queued.id, 'today', null)) await queue.change(next);
-  } catch {
-    // The todo is kept; it stays in the inbox.
+    if (!list) {
+      console.warn('Peck could not finish placing a todo captured with "!": the phone does not hold its list; it stays in the inbox.');
+      return;
+    }
+    // The sender may have sent the make already, which renames its id to the key Hatch answered it under.
+    const todo = resolveTodo(list, queued.id)?.key ?? queued.id;
+    for (const next of sortPlace(list.full, todo, 'today', null)) await queue.change(next);
+  } catch (error) {
+    // The todo is kept; it stays in the inbox. Said aloud, so a page that shows no chip says why.
+    console.warn('Peck could not finish placing a todo captured with "!"; it stays in the inbox.', error);
   }
 }
 

@@ -1020,7 +1020,7 @@ an `IssueCardDto` carries it, not just this one.
 |---|---|---|
 | GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
-| POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
+| POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `local`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
 | POST | `/issues/bulk` | One edit applied to many issues by key; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
@@ -1088,7 +1088,7 @@ only make sense one issue at a time, under `Keys`, and adds three of its own:
 `Priority?`, `PreApproval?` and `HumanWork?`, each a name - the same names the
 single `PUT` routes take (`priority`: `inherit`, `paused`, `economy`, `low`,
 `normal`, `expedited`, `emergency`; `preApproval`: `inherit`, `none`, `express`,
-`preapproved`; `humanWork`: `inherit`, `human`, `agent`). Absent leaves the field
+`preapproved`; `humanWork`: `inherit`, `human`, `local`, `agent`). Absent leaves the field
 alone, `inherit` takes an issue's own setting off, and there is no `""` clear: any
 other value, `""` included, is a `400` for the whole request in the single
 route's sentence. A key naming any of the three gets a `403` and one sentence,
@@ -1140,7 +1140,7 @@ and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program
 that names `priority`, `preApproval`, `localModel`, `titleLevel` or `design`, even as `normal`, `none`, `tidy` or `false`, is 403'd
-before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human`: a key may mark what it files as a person's, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
+before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human` or `local`: a key may mark what it files as a person's or as local, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
 `preapproved` must be an owner or approver of the project, and one who names
 `express` must be allowed to move work into the board's send-back column - the
 two questions `PUT /issues/{key}/pre-approval` asks - and a refusal files
@@ -1169,7 +1169,7 @@ not mint an issue number - try again".
 | trunk-fix | PUT | `/issues/{key}/trunk-fix` | **person** | A bool, `{ "on": true }` - names the issue as the fix for every failing trunk of its project; `false` lets go of every trunk it fixes |
 | designed | POST | `/issues/{key}/designed` | key or person | No body - says the design for a marked issue is done. `400` `<key> is not marked for design` for an unmarked one |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
-| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
+| human-work | PUT | `/issues/{key}/human-work` | person; a key sets `local` or lifts it | `human`/`local`/`agent`/`inherit` - who works this ticket (`local`: somebody works it outside the runners, and no runner picks it up), walked live to the nearest ancestor that is not `inherit`. A key may set `local` where the ticket's own value is `agent` or `inherit`, and `inherit` where it is `local`; every other write is `403`, and `local` is `409` under a live claim on the ticket, an ancestor or a descendant. A person may also set it on many issues with `POST /issues/bulk` (never a key), or when filing with `humanWork` on `POST /issues`, where a key may send `human` or `local` |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
@@ -1365,22 +1365,25 @@ edit, a file they attach or a principle they promote. Sending the description ba
 unchanged clears nothing, a key cannot change a description so a key never clears
 it, and a change to the Specification, the title or the type leaves it. Both are
 optional on the wire - absent means the board sent none; this board always sends them.
-`human-work` takes `human`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
-writes a `human_work_changed` event naming both sides, and needs no approver -
+`human-work` takes `human`, `local`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
+writes a `human_work_changed` event naming both sides (`local` is a name on either), and needs no approver -
 any person may set it, and a key is 403'd with "marking an issue as human work
 is a person's call, not an agent's". `IssueDto` and `IssueCardDto` carry
 `humanWork`, `humanWorkOwn` and `humanWorkFrom`, read live from the nearest
 ancestor - including the issue itself - whose own value is not `inherit`;
-`agent` with nothing set. Unlike `localModel`'s walk, an explicit `agent`
+`agent` with nothing set; a child under a `local` parent reads `local`, with
+`humanWorkFrom` the parent. Unlike `localModel`'s walk, an explicit `agent`
 stops it the same as an explicit `human` does, so a descendant can opt back
-out from under a human ancestor. An unknown value 400s, naming the three. `POST /issues` takes
-the same three names as `humanWork`, born with the issue and with no event; there a key may send `human`
+out from under a human or local ancestor. An unknown value 400s, naming the four. `POST /issues` takes
+the same four names as `humanWork`, born with the issue and with no event; there a key may send `human` or `local`
 and nothing else: any other name is 403'd with the same sentence when `humanWork` is the only level it
 names (the combined create sentence when it names another too), and an unknown name from a person 400s with the same words. A
-human issue - its own or the nearest ancestor's - is refused by
+human or local issue - its own or the nearest ancestor's - is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with "human work - a
 person does this one, and no runner picks it up", or "human work from
-`HA-12` - ..." when inherited; moving it by hand (the board, `PATCH`) is
+`HA-12` - ..." when inherited, or for `local` with "worked locally -
+somebody is working this outside the runners, and no runner picks it up",
+or "worked locally from `HA-12` - ..."; moving it by hand (the board, `PATCH`) is
 unaffected, since dispatch is the only reader of the override.
 `priority` is one of six named levels - `paused`, `economy`, `low`, `normal`, `expedited`,
 `emergency` - read live from the nearest ancestor, including the issue itself, whose own
@@ -3628,6 +3631,7 @@ API](deployment-overview#sizing-the-api) says how to read it.
 | GET | `/reports/flow` | How work moved through the board in a range: per column what entered, left and stands, and how long it dwelled, plus the window's drops, hops, send-backs, questions and sessions - counts and durations only |
 | GET | `/reports/rework` | How much work came back, for a window and the window before it of the same length, per project (key order) and for the board: `{ from, to, previousFrom, previousTo, projects, board }`, each row `{ projectId, key, current, previous }` (`projectId` and `key` null on the board). Each period holds `ticketsDone` (leaf tickets whose first move into a terminal column fell in it), `sessionsOnDone` (every session on them, whenever it ran) and `sessionsPerTicketDone` (null when none done), `erroredNoSpend` (errored sessions with four zero token counts that ended in it, on any issue) with `erroredNoSpendTop` (up to three `{ key, count }`, most first), and `pullRequests`: null for a project that lands on the trunk, and for a board with none that do ("none, not zero"), otherwise `merged`, `fixUpSessions`, `fixUpCostUsd`, `fixUpUnpriced`, `builds`, `conflicts` and each of the four per merged pull request (null when none merged). Counts, dollars and issue keys only |
 | GET | `/reports/decisions` | How many decisions a person owed across a window, how long the oldest waited, and who answered them, per board project (key order) and for the board: `{ from, to, stepMinutes, projects, board }`, each row `{ projectId, key, limit, steps, window }` (`projectId`, `key` and `limit` null on the board). A step is `{ start, end, questions, pullRequests, oldestWaitSeconds }`: what stood waiting on a person at `end` (the window's end for the last), by the rule the board health bars read, so at an instant both read the two agree; `oldestWaitSeconds` is null when nothing waited. A step is an hour up to forty-eight hours and a day past it (`stepMinutes`). The window holds `asked`, `answered` and `lapsed` (each by its own instant inside `[from, to)`; a lapse is no answer), `medianWaitSeconds` and `p90WaitSeconds` (asked to answered, whole seconds, null when none), `answeredBy` (`{ name, kind, count }`, most first, kind `person`, `key` or `unknown` for a note that recorded none), `approved` (pull requests moved out of the review column into a protected column) and `approvedBy` (the same shape, with kind `board` and name `Hatch` for the approve hop, and `unknown` for a name no person or key has). The board row adds the project rows; its median and 90th percentile are over every wait pooled. Counts, seconds and names only |
+| GET | `/reports/wip` | How full each WIP (work in progress) slice was across a window, how much of it was parked, and how many runners sat idle: `{ from, to, stepMinutes, steps, slices }`. House-wide, as the limit is: there is no project parameter, a caller's own project scope is ignored, and only counts leave. `steps` are `{ start, end, idleRunners }` and each slice is `{ types, steps }`, whose steps line up with them one for one, each `{ load, parked, limit, perRunner, runners, atLimit }`. A step is read at its `end` (the window's end for the last), an hour up to forty-eight hours and a day past it (`stepMinutes`); `from` and `to` default to the seven days ending now, and a bound that is not an instant, an inverted range, or more than 1000 steps is a 400. `load` is what the live WIP count would have said: the slice's issue types standing in a WIP column (flagged, neither deferred nor terminal) at that instant, parked ones dropped, one per line of the tree. `parked` is the parked issues that gave their slot back, one per line, so `load + parked` is the load before parking. Parking is judged at the instant, in this order: human work (the issue's own newest `human_work_changed`, else the nearest ancestor's that is not inherit, else agent), a hold (its own newest `held` or `resumed`), and an open question on the issue or an ancestor, at `hold`, or at any level on a dangerous issue; a question's level is the one it held at the instant, read back through `question_level_changed`. `limit` is the slice's limit as it is stored today, null where none is set (and `atLimit` is then false); where it is a multiple of runners, `perRunner` is the multiple and `runners` the runners not gone at that instant that could take one of the load's issues, the limit being the multiple times at least one runner. `atLimit` is a limit set and `load` at or past it. `idleRunners` is one number a step, the same for both slices: runners, whoever may see them, whose state at the instant was running or stopping and that held no claim. Known gaps, since the trail does not hold them: the no-runner and every-child-parked reasons, stall let-goes, a pause, a feeder column's claimed work, a claim exempting an issue from parking, and human work an issue was born with are not judged; the WIP columns, the limits, the tree's shape, the omissions and tags runners declare, and which issues are dangerous are today's, not the instant's; a runner with no state record at an instant is not counted |
 | GET | `/reports/changelog` | Closed work, bucketed over a range rather than split by day - `level` is `epic` (closed top-level epics, the default) or `story` (closed stories grouped under their nearest epic). `bucket` is `hour`, `day`, `week` or `month` (day by default), aligned to the reader's own clock with `offsetMinutes`. `from`/`to` default to the changelog feed's own fourteen days; `projectId` is repeatable. `stories` answers empty until a later story; `loose`, at `level=epic`, carries closed bugs and parentless stories with `priority` |
 | GET | `/reports/activity` | One actor's events in a range: `{ actor, from, to, total, kinds, issues, events, truncated, bucket, offsetMinutes, series, sessions, estimate }`. `actor` is required and matched exactly; `from`/`to` default to the fourteen days ending now, `from` clamped forward to the first event; `projectId` is repeatable. `offsetMinutes` (default 0, -1440 to 1440), `gap` (default 30, 1-1440 minutes) and `lead` (default 15, 0-240 minutes) shape `sessions`; `window` (default 3, 1-90 days) shapes `series`'s rolling mean. `includeKeys` (default `false`) adds, for an `actor` that is a person, the events under that person's own keys that a hand typed rather than the loop - a heuristic read off the trail (outside any work-log session of the issue, and outside a `claim_taken` not yet released) - each row marked `viaKey`. `total`, `kinds` (per kind, most first), `issues` (one card per issue touched, with `first`, `last`, `count`, `kinds`), `series` (one point per bucket, oldest first, with rolling means) and `sessions` (newest `from` first, with `estimatedMinutes`) cover every event in range; `events` is the newest 500 with their payloads, and `truncated` says more existed. `bucket` is the size the server chose (`hour` or `day`, the work log's own rule), and `estimate` carries the session totals beside the parameters they were computed with. An actor no row answers to answers empty. `400` for a blank `actor`, an unparseable or inverted bound, an out-of-range `offsetMinutes`/`gap`/`lead`/`window`, an unknown `projectId`, or too many buckets for the range. Open to a key |
 | GET | `/reports/consumption` | What each issue matching the filter - and everything beneath it - consumed in a window: tokens, notional USD and runner time, as `{ from, to, type, sort, limit, matched, totals, firstSessionAt, lastSessionAt, rows, history }`. `type` is one of the issue types or `all` (default `epic`); `sort` is `activity` (default, `lastSessionAt` descending), `tokens`, `cost` (rows with nothing priced last) or `time`; `limit` is 1-500 (default 100) and caps `rows` only - `matched`, `totals`, `firstSessionAt` and `lastSessionAt` cover the whole filter. `statusId` and `projectId` are repeatable. A row's own `totals` is its subtree's in-window sum; a sub-epic is its own row and inside its parent's, and `totals`/`history` count each session once. `400`s, in order: a bad range bound, an offset outside +-1440 minutes, an unrecognised `type`, `sort` or an id in `statusId` or `projectId` that does not exist, or a `limit` outside 1-500. Open to a key |
@@ -3831,7 +3835,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **59** person-only paths on this page,
+on this page with both) - there are **58** person-only paths on this page,
 across both halves together:
 
 ```
@@ -3875,7 +3879,6 @@ PUT    /issues/{key}/design
 PUT    /issues/{key}/trunk-fix
 POST   /issues/{key}/designed
 PUT    /issues/{key}/title-level
-PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold
 PATCH  /issues/{key}/playbook
 DELETE /attachments/{id}
@@ -3900,26 +3903,27 @@ PATCH  /playbooks/{id}
 DELETE /playbooks/{id}
 ```
 
-Forty belong to a project, a column, the WIP section, a ticket's own
+Thirty-nine belong to a project, a column, the WIP section, a ticket's own
 fields, or attachment delete; the other nineteen are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
 Hatch's settings on both verbs, the home screen, the clock, the last visit to Ambitions,
 a person's own Slack links (seven), running a backup, and the
 three playbook writes.
 
-Three writes that look like the same shape are deliberately **not** on this
+Four writes that look like the same shape are deliberately **not** on this
 list, because the attribute itself does not narrow them - the narrowing is
 in the action body, against whether the caller is a program at all, the
 same guard `work-log`'s own refusal (above, inverted) uses: the tokenless
 `DELETE /issues/{key}/claim` (Claims, above), `wipOverride`/a
 cross-project `ProjectId` on `PATCH /issues/{key}` (the Issues table,
 earlier on this page) and `PUT /issues/{key}/assignee`, which the gate lets a key reach only so that a key
-reads `404` for a todo, and which the action then refuses with `403 key_not_accepted` for every issue a key can see. A reader scanning only `[RequireRole]` attributes
-would miss all three; this page does not, by calling each out in its own group's
+reads `404` for a todo, and which the action then refuses with `403 key_not_accepted` for every issue a key can see, and
+`PUT /issues/{key}/human-work`, which the gate lets a key reach and the action narrows to two writes (`local`, and lifting it). A reader scanning only `[RequireRole]` attributes
+would miss all four; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
 
-One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` only, so a breakdown can file a story a person must do. Any other name from a key is refused. No route changes its attribute.
+One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` or `local`, so a breakdown can file a story a person must do, or one an agent does itself. Any other name from a key is refused.
 
 ## Refusals
 

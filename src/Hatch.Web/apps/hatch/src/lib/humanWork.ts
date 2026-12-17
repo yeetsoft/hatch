@@ -31,6 +31,13 @@ export const HUMAN_WORK_VALUES: HumanWorkValue[] = [
     title: 'A person does this one, and no runner picks it up.',
   },
   {
+    name: 'local',
+    word: 'Local',
+    glyph: '⌂',
+    class: 'local',
+    title: 'Somebody is working this outside the runners, and no runner picks it up.',
+  },
+  {
     name: 'agent',
     word: 'Agent',
     glyph: '',
@@ -43,6 +50,10 @@ export const HUMAN_WORK_VALUES: HumanWorkValue[] = [
 export function humanWorkValue(name: HumanWork): HumanWorkValue {
   return HUMAN_WORK_VALUES.find((value) => value.name === name) ?? HUMAN_WORK_VALUES[0];
 }
+
+/** Whether a value keeps the runners off the issue: a person's own hands
+    (`human`) or somebody working it outside the runners (`local`). */
+export const keepsRunnersOff = (work: HumanWork): boolean => work === 'human' || work === 'local';
 
 /** The Details card's text: the effective word, and the ancestor it came from
     when it is inherited. */

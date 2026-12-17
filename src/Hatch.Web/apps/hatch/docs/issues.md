@@ -635,35 +635,50 @@ alone - and `hatch show` says so on a `stand-in:` line.
 
 ## Human work
 
-A three-state override saying who works a ticket: `inherit` (the default),
-`human` or `agent`. The live value is read at request time from the nearest
+A four-state override saying who works a ticket: `inherit` (the default),
+`human`, `local` or `agent`. The live value is read at request time from the nearest
 ticket — itself first, then each ancestor — whose own value is not `inherit`;
 with nothing set anywhere it is `agent`. Nothing is copied, so moving a ticket
 to a new parent changes the live value at once. Unlike priority and dangerous,
 the walk stops at an explicit `agent`, not only at an explicit `human`, so a
 child can opt back out from under a parent a person has claimed.
 
+`human` says a person does the ticket by hand; `local` says somebody is
+working it outside the runners, on their own machine. To everything but its
+name, its sentence and its mark on the board it is human work: it parks in the
+WIP section and holds the trunk-fix election the same way. A child under a
+`local` parent reads `local`, from the parent.
+
 A `human` ticket — its own value or the nearest ancestor's — is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with a kind sentence: "human
 work - a person does this one, and no runner picks it up", or "human work
-from `HA-12` - ..." when the value is inherited. Moving it by hand, on the
+from `HA-12` - ..." when the value is inherited. A `local` ticket gets
+"worked locally - somebody is working this outside the runners, and no runner
+picks it up", or "worked locally from `HA-12` - ...". Moving it by hand, on the
 board or with `hatch move`, is unaffected — the override is dispatch's own
 reading, not a lock on the column.
 
-Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"agent"|"inherit" }` -
-a person's call, never a key's, the same reach as Local model. Setting the
-value a ticket already holds writes nothing.
+Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"local"|"agent"|"inherit" }` -
+a person's call, with two writes a key may make: `local`, where the ticket's own
+value is `agent` or `inherit`, and `inherit`, where it is `local`. A key can never
+set, lift or convert `human`; every other write by a key is refused. A key's `local` is
+refused (`409`, naming who is working) while anybody holds a live claim on the
+ticket, an ancestor or a descendant; the check cannot tell a session's own claim
+from another's. Setting the value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
-between Starts in and One pull request, offers Inherit, Human and Agent and starts at Inherit,
-which sends nothing. A key holder sees the word alone, with no button. The same
+between Starts in and Design, offers Inherit, Human, Local and Agent and starts at Inherit,
+which sends nothing. Its hint says what Local means: somebody is working it outside the
+runners, and no runner picks it up. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may
-send `human` and nothing else, which lets a breakdown file a story only a person
-can do; any other name from a key is refused with the route's sentence and
+send `human` or `local` and nothing else, which lets a breakdown file a story only a person
+can do, or one the agent does itself; any other name from a key is refused with the route's sentence and
 nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
-model; a board card marked human carries the same source.
+model; the status bar and the facts say **Local** for a local ticket, naming the
+ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
+local a ⌂ mark in the primary colour, each with a tooltip carrying the same source.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
@@ -689,8 +704,12 @@ that in the same write. Setting the value a ticket already holds writes nothing
 and leaves its updated time alone. Each change writes one `design_changed`
 event, `{ from, to }`, both sides booleans.
 
-A ticket can also be filed marked, with `design: true` on `POST /issues`. That
-is the one flag with a trail at birth: the same save writes `design_changed`
+A ticket can also be filed marked, with `design: true` on `POST /issues`. The
+New issue dialog's **Design** field, between Who works it and One pull request,
+offers No and Yes for every type and starts at No, which sends nothing: a key
+names `design` at all, even as `false`, and is refused, so a key holder sees the
+word `No design` with no button. Once an issue is filed the next dialog opens at
+No again. That is the one flag with a trail at birth: the same save writes `design_changed`
 beside `created`, where a local-model or title level named at filing is born
 with no second event.
 
@@ -1033,7 +1052,7 @@ beside *An issue*.
 The three new fields offer the choices an issue's own page does, in the same
 words and order: Priority is Inherit, Emergency, Expedited, Normal, Low,
 Economy or Paused; Pre-approval is Inherit, None, Express or Pre-approved;
-Human work is Inherit, Human or Agent. *Leave alone* sends nothing for the
+Human work is Inherit, Human, Local or Agent. *Leave alone* sends nothing for the
 field. Any other choice sends its name, and **Inherit** takes the issue's own
 setting off so it follows its nearest ancestor again. All three go in the same
 request as every other field chosen, so one **Apply** is one request.

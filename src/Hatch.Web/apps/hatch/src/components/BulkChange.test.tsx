@@ -96,7 +96,7 @@ describe('BulkChange', () => {
       'Paused',
     ]);
     expect(words(selectFor('Pre-approval'))).toEqual(['— leave alone —', 'Inherit', 'None', 'Express', 'Pre-approved']);
-    expect(words(selectFor('Human work'))).toEqual(['— leave alone —', 'Inherit', 'Human', 'Agent']);
+    expect(words(selectFor('Human work'))).toEqual(['— leave alone —', 'Inherit', 'Human', 'Local', 'Agent']);
   });
 
   it('has something to apply once any one of the three is chosen', () => {

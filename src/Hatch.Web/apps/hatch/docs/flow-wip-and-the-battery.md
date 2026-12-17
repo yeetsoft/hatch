@@ -305,3 +305,8 @@ in scope** rather than **All projects**, and the others tick every
 one of the scope's projects to begin with. A `?project=` in the address that
 lies outside the scope is ignored, not rewritten. A scope of one project draws
 no control at all, since there is nothing to choose between.
+
+The **WIP** report draws this page's own meter over time instead: a block
+per slice, its load and what was parked beside the limit, and how many
+runners sat idle, stepped across a window. It is house-wide and ignores a
+scope, unlike the reports above.

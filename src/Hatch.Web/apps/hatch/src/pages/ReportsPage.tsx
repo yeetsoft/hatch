@@ -39,6 +39,11 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
     title: 'Decisions owed',
     answers: 'How many decisions waited on a person, how long the oldest waited, and who answered.',
   },
+  {
+    to: '/reports/wip',
+    title: 'WIP',
+    answers: 'How full each slice was, how much was parked, and how many runners sat idle.',
+  },
 ];
 
 /** The front door to the Reports area: a card per report, each a link in. */
