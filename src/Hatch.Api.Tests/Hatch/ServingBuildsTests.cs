@@ -133,7 +133,8 @@ public sealed class ServingBuildsTests : IDisposable
         var found = ServingBuilds.NewestMigrations(scope.ServiceProvider);
 
         var hatch = Assert.Single(found, m => m.StartsWith("HatchContext=", StringComparison.Ordinal));
-        Assert.Contains("AddServingBuilds", hatch);
+        var newest = scope.ServiceProvider.GetRequiredService<HatchContext>().Database.GetMigrations().Last();
+        Assert.Equal($"HatchContext={newest}", hatch);
         Assert.Single(found, m => m.StartsWith("AppDbContext=", StringComparison.Ordinal));
     }
 

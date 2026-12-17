@@ -345,6 +345,7 @@ public class ScopeListMatrixTests
         "ProjectsController.PutPlaybooksSource",
         "ProjectsController.PutPriority",
         "ProjectsController.PutReflection",
+        "ProjectsController.PutFeed",
         "ProjectsController.PutRepositories",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutRunnersWorkContributions",

@@ -704,6 +704,26 @@ repository, with a hint (*"Only one project does: setting this takes it from
 whichever project has it now."*) and, once set, a line naming who set it and
 when (`ProjectEditDialog.tsx`).
 
+The feed setting is five more fields on the project: `FeedFloor` (`int?`, null
+meaning the feed is off), `FeedBatchSize` (default 10), `FeedColumnIds` (a jsonb
+array of status ids, read and written through `RunnerStatusIdsColumn`, stored
+sorted and distinct), `FeedBrief` (at most `ProjectFeed.BriefMaxChars`, 4000,
+characters) and `FeedDailyLimit` (default 1). They are written only through
+`PUT /projects/{id}/feed` (`ProjectsController.PutFeed`), guarded as
+`PutReflection` is - `[RequireRole(User)]`, `NotAPerson`, then an owner check
+answering `403` naming the key (*"only an owner of `<KEY>` may change its feed"*).
+The body is `ProjectFeedWriteRequest(Floor, BatchSize, ColumnIds, Brief, DailyLimit)`;
+a null floor turns the feed off, and a null on any other field leaves it alone. Turning
+off clears `FeedFloor` alone and is never refused, whatever else the body carries.
+Otherwise `400`, one sentence each and nothing written: a floor, batch size or daily
+limit below one; a brief over the limit; a column id that is not a status, or whose
+status is terminal or deferred; a floor with no columns in the resulting state; and a
+floor going from null to a number where `Dispatch.MatchBrainstorm` - the ranking a
+brainstorm will be filed under, `MatchReflection`'s body with the brainstorm type -
+finds no row (*"`<KEY>` has no brainstorm playbook row - add one on the Playbooks page
+first"*). A body equal to what is stored writes and logs nothing. `ProjectDto` returns
+all five; `ProjectPatchRequest` carries none. Nothing reads the setting yet.
+
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)
 are a sixth and seventh field, written through their own route, `PUT
