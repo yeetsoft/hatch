@@ -22,6 +22,9 @@ public class BackupController(
     BackupService backup, BackupStatus status, IOptions<HatchOptions> options, ICallerIdentity caller)
     : ControllerBase
 {
+    /// <summary>The longest a backup run on demand may take; the host's shutdown timeout is sized from it.</summary>
+    public static readonly TimeSpan RunCap = TimeSpan.FromMinutes(2);
+
     [HttpGet]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public ActionResult<BackupStatusDto> GetBackup() =>
@@ -49,7 +52,7 @@ public class BackupController(
             return BadRequest("backups are not configured");
         }
 
-        var attempt = await backup.TryRunAsync(TimeSpan.FromMinutes(2), ct);
+        var attempt = await backup.TryRunAsync(RunCap, ct);
         if (attempt is null)
         {
             return Conflict("a backup is already running");
