@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   UNDESCRIBED_TITLE,
+  actionHeadWords,
+  actionPressWords,
+  actionStateWords,
   briefOf,
   bugColumnName,
   closedFindings,
@@ -9,6 +12,7 @@ import {
   findingTimeWords,
   findingsOpenAt,
   gooseStateWords,
+  noActionsWords,
   noClosedFindingsWords,
   noOpenFindingsWords,
   noRunsWords,
@@ -22,7 +26,7 @@ import {
   sweepWords,
 } from './goose';
 import { gooseStoppedWords } from './attention';
-import type { AttentionGoose, GooseFinding, GooseRun, IssueEvent, Status, WorkLogEntry } from '../types';
+import type { AttentionGoose, GooseAction, GooseFinding, GooseRun, IssueEvent, Status, WorkLogEntry } from '../types';
 
 const NOW = new Date('2026-10-18T12:00:00Z');
 const ago = (minutes: number): string => new Date(NOW.getTime() - minutes * 60_000).toISOString();
@@ -336,6 +340,7 @@ describe('the empty states and the scope line', () => {
     expect(noRunsWords()).toBe('The goose has not run yet.');
     expect(noOpenFindingsWords()).toMatch(/^Nothing is open\./);
     expect(noClosedFindingsWords()).toBe('Nothing has closed in the days kept.');
+    expect(noActionsWords()).toBe('The board has done nothing by itself in the days kept.');
   });
 
   it('says runs cover the whole board', () => {
@@ -351,5 +356,62 @@ describe('the empty states and the scope line', () => {
   it('keeps runs from a caller with some projects or none', () => {
     expect(runsCoverWholeBoard({ scope: { mode: 'some', projectIds: [1] } })).toBe(false);
     expect(runsCoverWholeBoard({ scope: { mode: 'none', projectIds: [] } })).toBe(false);
+  });
+});
+
+const action = (over: Partial<GooseAction> = {}): GooseAction => ({
+  kind: 'pause',
+  at: ago(12),
+  state: 'standing',
+  line: 'Three stalls in a row',
+  runner: 'runner-a',
+  where: 'host-1:/work/hatch',
+  endedAt: null,
+  issueKey: null,
+  issueTitle: null,
+  runners: null,
+  answer: null,
+  answeredBy: null,
+  ...over,
+});
+
+const question = (over: Partial<GooseAction> = {}): GooseAction =>
+  action({
+    kind: 'question',
+    state: 'open',
+    line: 'Is this human work?',
+    runner: null,
+    where: null,
+    issueKey: 'HA-12',
+    issueTitle: 'Pick a colour',
+    runners: ['runner-a'],
+    ...over,
+  });
+
+describe('what the board did', () => {
+  it('heads a pause with its runner and a question with its ticket', () => {
+    expect(actionHeadWords(action(), NOW)).toBe('runner-a paused by the board, 12 minutes ago');
+    expect(actionHeadWords(question(), NOW)).toBe('HA-12 asked whether it is human work, 12 minutes ago');
+  });
+
+  it('says a pause is standing, or when it ended', () => {
+    expect(actionStateWords(action(), NOW)).toBe('Standing');
+    expect(actionStateWords(action({ state: 'ended', endedAt: ago(3) }), NOW)).toBe('Ended 3 minutes ago');
+    expect(actionStateWords(action({ state: 'ended' }), NOW)).toBe('Ended');
+  });
+
+  it('says a question is open, or what was answered and by whom', () => {
+    expect(actionStateWords(question(), NOW)).toBe('Open');
+    expect(actionStateWords(question({ state: 'answered', answer: 'Yes', answeredBy: 'Sam' }), NOW)).toBe(
+      'Answered "Yes" by Sam',
+    );
+    expect(actionStateWords(question({ state: 'answered', answer: 'No' }), NOW)).toBe('Answered "No"');
+  });
+
+  it('names the press only while something is left to press', () => {
+    expect(actionPressWords(action())).toBe("Lift pause on the runner's page");
+    expect(actionPressWords(question())).toBe('Answer on the ticket');
+    expect(actionPressWords(action({ state: 'ended', endedAt: ago(3) }))).toBeNull();
+    expect(actionPressWords(question({ state: 'answered', answer: 'Yes', answeredBy: 'Sam' }))).toBeNull();
   });
 });
