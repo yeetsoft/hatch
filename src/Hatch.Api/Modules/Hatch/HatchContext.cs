@@ -831,6 +831,15 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(p => p.IssueId)
                 .OnDelete(DeleteBehavior.SetNull);
+            // A pitch put once has been asked once, including every one that
+            // was there before the column was.
+            e.Property(p => p.Asked).HasDefaultValue(1);
+            // One pitch per idea per source, which is what lets a repeat
+            // sent in bulk raise a count rather than make a second pitch.
+            e.HasIndex(p => new { p.ProjectId, p.Source, p.MatchHash })
+                .IsUnique()
+                .HasFilter($"\"SourceKind\" = '{PitchSourceKinds.Outside}'")
+                .IsCreatedConcurrently();
         });
         modelBuilder.Entity<EfHatchPitchVerdict>(e =>
         {

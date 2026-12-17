@@ -311,6 +311,18 @@ public class FeedJobTests
     }
 
     [Fact]
+    public async Task PitchesFromOutside_NeverCountTowardTheFloor_SoABrainstormStillFiles()
+    {
+        var board = await NewBoardAsync(floor: 6);
+        await AddReviewedBrainstormAsync(board);
+        for (var i = 0; i < 12; i++) await AddPitchAsync(board, PitchSourceKinds.Outside, source: "support-desk");
+
+        await board.RunAsync();
+
+        Assert.Equal(2, (await board.Brainstorms()).Count);
+    }
+
+    [Fact]
     public async Task TurningAWholeBatchDown_LetsTheNextBrainstormFile()
     {
         var board = await NewBoardAsync(floor: 6);

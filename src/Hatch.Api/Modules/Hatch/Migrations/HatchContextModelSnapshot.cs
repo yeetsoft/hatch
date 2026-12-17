@@ -2293,6 +2293,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<int>("Asked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Body")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2310,6 +2315,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long?>("IssueId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("MatchHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("MatchKey")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<int>("ProjectId")
                         .HasColumnType("integer");
@@ -2342,6 +2355,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("IssueId");
 
                     b.HasIndex("ProjectId", "State");
+
+                    b.HasIndex("ProjectId", "Source", "MatchHash")
+                        .IsUnique()
+                        .HasFilter("\"SourceKind\" = 'outside'")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.ToTable("Pitches", "hatch");
                 });

@@ -3019,7 +3019,29 @@ public static class PitchSourceKinds
     public const string Person = "person";
     public const string Key = "key";
 
-    public static readonly IReadOnlyList<string> All = [Brainstorm, Person, Key];
+    /// <summary>Sent in bulk by a program outside Hatch, under a source name.</summary>
+    public const string Outside = "outside";
+
+    public static readonly IReadOnlyList<string> All = [Brainstorm, Person, Key, Outside];
+}
+
+/// <summary>The caps on a batch of pitches sent to <c>POST /api/pitches/batch</c>.</summary>
+public static class PitchBatchLimits
+{
+    public const int MaxBatchSize = 100;
+    public const int MaxBodyLength = 20_000;
+    public const int MaxRefLength = 2000;
+    public const int MinAsked = 1;
+    public const int MaxAsked = 1_000_000;
+    public const string SourcePattern = "^[a-z0-9-]{1,40}$";
+}
+
+/// <summary>What a batch did with one pitch it was sent.</summary>
+public static class PitchBatchOutcomes
+{
+    public const string Created = "created";
+    public const string Raised = "raised";
+    public const string Unchanged = "unchanged";
 }
 
 /// <summary>The calls a person or key can make on a waiting pitch.</summary>
@@ -3056,9 +3078,23 @@ public class EfHatchPitch
     [MaxLength(20)]
     public required string SourceKind { get; set; }
 
-    /// <summary>The brainstorm's key for <c>brainstorm</c>, else the name of who filed it.</summary>
+    /// <summary>
+    /// The brainstorm's key for <c>brainstorm</c>, the sender's own source name
+    /// for <c>outside</c>, else the name of who filed it.
+    /// </summary>
     [MaxLength(500)]
     public required string Source { get; set; }
+
+    /// <summary>How many times the idea has been put. A repeat sent in bulk raises it.</summary>
+    public int Asked { get; set; } = 1;
+
+    /// <summary>For <c>outside</c> only: the normalised ref, or title, a repeat is matched on.</summary>
+    [MaxLength(PitchBatchLimits.MaxRefLength)]
+    public string? MatchKey { get; set; }
+
+    /// <summary>For <c>outside</c> only: the hex SHA-256 of <see cref="MatchKey"/>, which the unique index holds.</summary>
+    [MaxLength(64)]
+    public string? MatchHash { get; set; }
 
     [MaxLength(Common.PersonName.MaxChars)]
     public required string FiledBy { get; set; }

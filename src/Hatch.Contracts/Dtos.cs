@@ -2820,15 +2820,16 @@ public record DreamsPageDto(IReadOnlyList<DreamDto> Dreams, int Total);
 /// <summary>
 /// An idea put to a project for a yes or a no - see docs/hatch.md, "Pitch".
 /// </summary>
-/// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c> or <c>key</c>.</param>
-/// <param name="Source">The brainstorm's key for <c>brainstorm</c>, else the name of who filed it.</param>
+/// <param name="SourceKind">One of <c>brainstorm</c>, <c>person</c>, <c>key</c> or <c>outside</c>.</param>
+/// <param name="Source">The brainstorm's key for <c>brainstorm</c>, the sender's source name for <c>outside</c>, else the name of who filed it.</param>
 /// <param name="State">One of <c>waiting</c>, <c>turned_down</c> or <c>filed</c>.</param>
+/// <param name="Asked">How many times the idea has been put; 1 unless a repeat was sent in bulk.</param>
 /// <param name="IssueKey">The issue a yes filed; null until then.</param>
 /// <param name="Verdicts">The calls made on it, newest first. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="CanFile">Whether the caller may make the call. Null on a list and on the create's <c>201</c>.</param>
 public record PitchDto(
     long Id, int ProjectId, string ProjectKey, string Title, string Body,
-    string SourceKind, string Source, string FiledBy, bool FiledByKey, string State,
+    string SourceKind, string Source, string FiledBy, bool FiledByKey, string State, int Asked,
     string? IssueKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null);
 
@@ -2846,6 +2847,25 @@ public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);
 /// <param name="ProjectId">The project the pitch is put to.</param>
 /// <param name="BrainstormKey">The brainstorm in that project the pitch came from, if any.</param>
 public record PitchCreateRequest(int? ProjectId, string? Title, string? Body, string? BrainstormKey = null);
+
+/// <summary>
+/// A batch of pitches sent by a program outside Hatch - see docs/hatch.md,
+/// "Pitch". Nullable so a missing field is a sentence, not a bound default.
+/// </summary>
+/// <param name="Source">The sender's own name for itself, a lowercase slug of at most 40 characters.</param>
+public record PitchBatchRequest(int? ProjectId, string? Source, IReadOnlyList<PitchBatchItemRequest>? Pitches);
+
+/// <summary>One idea in a batch.</summary>
+/// <param name="Ref">The sender's own id for the idea; a repeat is matched on it when given, else on the title.</param>
+/// <param name="Asked">How many times the idea has been put, 1 when omitted.</param>
+public record PitchBatchItemRequest(string? Title, string? Body, string? Ref = null, int? Asked = null);
+
+/// <summary>What a batch did with one idea.</summary>
+/// <param name="Outcome">One of <c>created</c>, <c>raised</c> or <c>unchanged</c>.</param>
+public record PitchBatchItemResultDto(long Id, string Outcome);
+
+/// <summary>What a batch did, one result per idea sent, in the order sent.</summary>
+public record PitchBatchResultDto(IReadOnlyList<PitchBatchItemResultDto> Results, int Created, int Raised, int Unchanged);
 
 /// <summary>A call on a pitch - see docs/hatch.md, "Pitch".</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>; nullable so a missing one is a sentence.</param>

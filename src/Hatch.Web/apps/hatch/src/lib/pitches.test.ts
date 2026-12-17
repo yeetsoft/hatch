@@ -26,6 +26,7 @@ const pitch = (id: number, over: Partial<Pitch> = {}): Pitch => ({
   filedBy: 'Sam',
   filedByKey: false,
   state: 'waiting',
+  asked: 1,
   issueKey: null,
   createdAt: '2026-12-01T00:00:00Z',
   updatedAt: '2026-12-01T00:00:00Z',

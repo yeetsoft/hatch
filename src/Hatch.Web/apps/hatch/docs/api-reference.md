@@ -2228,17 +2228,19 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | GET | `/pitches` | Pitches in the caller's scope, filtered and paged |
 | GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
 | POST | `/pitches` | Files a pitch, waiting |
+| POST | `/pitches/batch` | Sends up to 100 pitches from outside under one source name; an idea sent again raises its count |
 | POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch as an epic |
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
 repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
-`sourceKind` (`brainstorm`, `person` or `key`) and `source` (an exact match,
+`sourceKind` (`brainstorm`, `person`, `key` or `outside`) and `source` (an exact match,
 such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
 `offset`. An unknown `state` or `sourceKind` is a `400` naming the allowed
 ones. Waiting pitches come first, oldest first, then the decided ones, the
 most recently decided first. Its answer is `PitchesPageDto(Pitches, Total)`,
 `Total` counted before paging, each a
-`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile)`;
+`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile)`
+(`Asked` is how many times the idea has been put, 1 unless a repeat was sent in bulk);
 `Verdicts` and `CanFile` are null on the list and on the create's `201`.
 `GET /pitches/{id}` fills them: `Verdicts` is a list of
 `PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At)`, newest first, and
@@ -2256,6 +2258,46 @@ an issue key, names no issue, names an issue in another project or names an
 issue that is not a brainstorm is a `400` that says which. A project the caller
 cannot see, a list, or one that is not there is a `404`, with nothing written;
 the same `404` answers a pitch in a project the caller cannot see.
+
+`POST /pitches/batch` is how a program outside Hatch, holding a key, sends a
+project many ideas at once. Its body is
+`PitchBatchRequest(ProjectId, Source, Pitches)`, each of `Pitches` a
+`PitchBatchItemRequest(Title, Body, Ref?, Asked?)`. The pitches come in with
+source kind `outside`, the `Source` as their source, the key's name as
+`filedBy` and state `waiting`. Every field is trimmed and checked against its
+cap before anything is written:
+
+| Field | Cap |
+|---|---|
+| `Source` | 1 to 40 of `a-z`, `0-9` and `-` |
+| `Pitches` | at most 100 |
+| `Title` | required, at most 300 characters |
+| `Body` | required, at most 20,000 characters |
+| `Ref` | optional, at most 2,000 characters |
+| `Asked` | 1 to 1,000,000, 1 when left out |
+
+A project the caller cannot see, or one that is not there, is a `404`. A cap
+broken is a `400` naming it and the pitch's place, such as
+`pitch 3: a pitch's body is at most 20000 characters`, and nothing in the batch
+is written: it is all or nothing. A batch over 100 is a `400` naming the cap
+and the count.
+
+An idea sent again is the same pitch, not a second one. Its match key is its
+`Ref` where it has one, else its title, trimmed, with each run of white space
+made one space, and lower-cased; a source holds one pitch per match key, in
+one project. The same idea under another source is another pitch. A repeat
+raises the pitch's `Asked` where its own is higher and changes nothing else, not
+its title, its body or its state, so a turned-down or filed pitch keeps its
+state. Two ideas in one batch with the same match key make one pitch holding
+the larger `Asked`.
+
+The answer is `200` with
+`PitchBatchResultDto(Results, Created, Raised, Unchanged)`: `Results` has one
+`PitchBatchItemResultDto(Id, Outcome)` for each pitch sent, in the order sent,
+where `Outcome` is `created`, `raised` or `unchanged`, and the three counts add
+up to the pitches sent. The batch is written in one transaction. If another
+batch sent the same idea at the same moment and wins the insert, this one is
+tried once more, and finds that pitch.
 
 The body of `/pitches/{id}/verdicts` is `PitchVerdictRequest(Call, Reason?)`,
 answered `200` with the pitch as it now stands, verdicts and all. `Call` is
