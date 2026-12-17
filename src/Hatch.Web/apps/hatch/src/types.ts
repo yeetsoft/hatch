@@ -1093,6 +1093,8 @@ export interface Issue {
   onePrEnforced: boolean;
   /** The issue whose session filed this one, or null. Provenance only. See IssueDto.FiledFromKey. */
   filedFromKey?: string | null;
+  /** The pitch a yes filed this issue from, or null. Only the single issue read carries it. */
+  pitchId?: number | null;
   /** The record that this issue came from outside, or null. See IssueDto.Contribution. */
   contribution?: ContributionRecord | null;
   /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
@@ -2556,6 +2558,12 @@ export interface Pitch {
 export interface PitchesPage {
   pitches: Pitch[];
   total: number;
+}
+
+/** A call on a pitch: `yes`, `yes_design` or `no`, with an optional reason of at most 500 characters. */
+export interface PitchVerdictRequest {
+  call: 'yes' | 'yes_design' | 'no';
+  reason?: string | null;
 }
 
 /** What it takes to file a pitch. Mirrors PitchCreateRequest. */

@@ -521,6 +521,7 @@ public class ScopeRouteMatrixTests
         ("DreamsController.AddDream", Lookup(t => Post("/api/dreams", new { body = "a dream", projectId = t.ProjectId }))),
         ("PitchesController.GetPitch", Lookup(t => Get($"/api/pitches/{t.PitchId}"))),
         ("PitchesController.AddPitch", Lookup(t => Post("/api/pitches", new { projectId = t.ProjectId, title = "a pitch", body = "a body" }))),
+        ("PitchVerdictsController.PostVerdict", Lookup(t => Post($"/api/pitches/{t.PitchId}/verdicts", new { call = "no" }))),
         ("DreamWeaveController.PostWeave", Lookup(t => Post("/api/dreams/weave", new { projectId = t.ProjectId, mode = "common" }))),
         ("DreamShapeController.PostShape", Lookup(t => Post("/api/dreams/shape", new { projectId = t.ProjectId, words = "a draft" }))),
         ("PlaybookProposalsController.SubmitProposal", Lookup(t => Post("/api/playbook-proposals", new
