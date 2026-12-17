@@ -32,6 +32,7 @@ public class HqlAutoTests
     [InlineData("type=epic")]
     [InlineData("TYPE in (epic, bug)")]
     [InlineData("not parent is empty")]
+    [InlineData("contribution is not empty")]
     [InlineData("  status != done  ")]
     public void AQueryOfFields_ReadsAsAQuery_WithNoHint(string q)
     {

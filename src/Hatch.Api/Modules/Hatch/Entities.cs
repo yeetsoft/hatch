@@ -516,6 +516,37 @@ public class EfHatchProject
     public DateTimeOffset? DecisionsLimitAt { get; set; }
 
     /// <summary>
+    /// The lowest number of open tickets this project wants waiting in the
+    /// feed's columns before a brainstorm is filed, or null for a feed that is
+    /// off. Nothing reads it yet. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public int? FeedFloor { get; set; }
+
+    /// <summary>
+    /// How many tickets one feed files at once. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public int FeedBatchSize { get; set; } = ProjectFeed.DefaultBatchSize;
+
+    /// <summary>
+    /// The columns the feed counts, as a jsonb array of status ids, sorted and
+    /// distinct; read and written through <see cref="RunnerStatusIdsColumn"/>.
+    /// Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public string FeedColumnIds { get; set; } = "[]";
+
+    /// <summary>
+    /// What the feed is told to file about, in the person's words. Empty until
+    /// written. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    [MaxLength(ProjectFeed.BriefMaxChars)]
+    public string FeedBrief { get; set; } = "";
+
+    /// <summary>
+    /// How many feeds this project may file in a day. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public int FeedDailyLimit { get; set; } = ProjectFeed.DefaultDailyLimit;
+
+    /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
     /// session standing in some other project's repository reads to find the
     /// tracker's. At most one project on a board has it on, which the filtered
