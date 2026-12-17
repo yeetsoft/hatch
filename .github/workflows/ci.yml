@@ -153,6 +153,73 @@ jobs:
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
 
+  # The build the trunk is serving, run on the schema this pull request would
+  # migrate it to (HA-3516). The trunk's build files a project, an issue and a
+  # comment; this pull request's migrations run over them; the trunk's build
+  # then reads and writes on the result, and the new build reads it back. A
+  # request that returns 5xx fails the job and is named. It catches what the
+  # operation check cannot - a value an older reader cannot parse, a default
+  # that means something else to old code. docs/migrations.md says what it does
+  # and how to run it (`make old-code`).
+  #
+  # Its own job, not a step of `api`: it builds two copies of the API, and the
+  # failure it names is not a test's. It needs no node: the publishes skip the
+  # bundles. It does need history back to the merge base, hence fetch-depth 0.
+  # On a push to the trunk the base is the previous trunk tip, so a green trunk
+  # means the merge itself was safe.
+  #
+  # Pulls postgres:18 anonymously like the api job, so known failure #30 (Docker
+  # Hub's 429) reaches it too.
+  old-code:
+    # Raised to twice the slowest green run once there is one (HA-2428); the
+    # first run's number is not known.
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    env:
+      # What `make old-code` sets, in this job's own form. The script makes two
+      # scratch databases off this one's name and drops them.
+      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hatch
+          POSTGRES_PASSWORD: hatch
+          POSTGRES_DB: hatch_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # The merge base with the trunk is found in history.
+          fetch-depth: 0
+
+      # The same as the api job's, for the same reason: nothing here outlives
+      # the job, so Postgres need not wait for the disk.
+      - name: Let the test database skip the disk
+        timeout-minutes: 1
+        run: >-
+          psql "$HATCH_TEST_DATABASE_URL"
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "SELECT pg_reload_conf()"
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run the old build on the new schema
+        timeout-minutes: 12
+        run: dotnet run ./scripts/old-code-check.cs
+
   # The shippable `hatch`, for every platform this house runs on.
   #
   # A cross-compiled, trimmed, self-contained publish is the one build that can
@@ -670,7 +737,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [api, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
+    needs: [api, old-code, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
