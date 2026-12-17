@@ -209,6 +209,7 @@ so the trail says who did what without anybody being asked to record it.
   comes from `docker compose`, which `docker` covers. A ticket that says
   otherwise is stale; ask, don't follow it. An entry missing from the file was
   removed on purpose until `git log` says otherwise.
+- A migration only adds; read `docs/migrations.md` before writing one.
 - Never commit unless asked.
 - No hardcoded domains, addresses, hostnames, or people, anywhere — including
   in plans and comments. See [`docs/ethos.md`](docs/ethos.md).

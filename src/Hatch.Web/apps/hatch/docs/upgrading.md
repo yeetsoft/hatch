@@ -160,6 +160,10 @@ it, with no change needed on top: `migrate` applies it on its own once every
 copy serving is a build that carries it. See [Reading its log](#reading-its-log)
 for what a step waiting on an older copy looks like.
 
+A migration that drops, renames or narrows anything an older copy reads fails
+the build; the repository's `docs/migrations.md` has the rule and each case written
+the safe way.
+
 ## Reading its log
 
 ```
