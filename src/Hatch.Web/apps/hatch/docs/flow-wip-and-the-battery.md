@@ -224,15 +224,27 @@ scale:
 - **Economy** work is taken only if every window of the account is ahead of its
   own pace with 10 points to spare.
 - **Low** work is taken only if the session window alone is on pace.
+- **Heavy** rows are skipped while the session window is used at or past a
+  threshold, and the pass takes the next light row instead. A row is heavy when
+  it runs on opus or fable (an alias or a pinned id) at `xhigh` or `max` effort,
+  by its own override or its playbook's. A local model is never heavy. The
+  threshold is a percent of the five-hour window, 80 until an admin changes it
+  in the **Heavy rows** box on Settings. The queue shows the row as `saving
+  usage: 84% of the session window used, past the 80% heavy rows wait under`, and
+  the board's flow band says *Saving usage*. The window resets by itself, so the
+  hold is never a stall. A window that has already reset, or one with no reset
+  time, holds nothing.
 
-Naming the ticket by hand, or a hop, skips both gates. With no reading yet, or
-a key owned by nobody, both gates fold. A runner whose account is spent waits
-for the reset, and none of that is a stall. [One increment and the
+Naming the ticket by hand, or a hop, skips all three gates. With no reading yet,
+or a key owned by nobody, the economy and low gates fold, but a heavy row is not
+held: it waits on a reading that says the window is used, never on the lack of
+one. A runner whose account is spent waits for the reset, and none of that is a
+stall. [One increment and the
 loop](one-increment-and-the-loop#one-pass-in-order) has where the gates sit in a
 pass.
 
 **Not a budget.** Nothing is capped or metered by the battery. It reads the
-account's own limits and decides nothing except those two gates. The cap on
+account's own limits and decides nothing except those three gates. The cap on
 what a run spends is `--max-spend`; see [bounds, timeouts and
 stopping](one-increment-and-the-loop#bounds-timeouts-and-stopping).
 

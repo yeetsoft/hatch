@@ -396,7 +396,9 @@ key's owner is in [people, roles and keys](people-roles-and-keys).
    a normal project's, then a low project's, and last what is paused; a paused project's work is
    never picked, and a loop that cannot work an expedited project is handed the
    next project's. A low project's work is picked up only when no other
-   project has work this loop can take. No claim, no spawn, which is what
+   project has work this loop can take. A heavy row is passed over while the
+   session window is used past the board's threshold, and the next light row is
+   taken; a row that is passed over is never claimed. No claim, no spawn, which is what
    keeps two runners off one ticket. If the ticket binds a repository this loop
    has no checkout of, it is cloned here, with the lease already held. A ticket
    that a hop carries across a column with no session is not an increment:
@@ -419,7 +421,8 @@ and `still nothing` every ten minutes.
 
 A ticket that did not move is a **stall**: the session ended with the ticket in
 the column it found it in, or with a plain advance and no `work-log`, which
-counts as not moved. Stalls escalate:
+counts as not moved. A heavy row held for usage is never claimed, so it is never
+a stall. Stalls escalate:
 
 - **The first in a row is let go.** The loop comments why, with the command to
   resume that session, and the ticket is free for the very next pass, since most

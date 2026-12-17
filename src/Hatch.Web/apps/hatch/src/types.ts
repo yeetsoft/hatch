@@ -2884,10 +2884,10 @@ export interface QueueEntry {
   /** The matched playbook's denied-tools rules as written; null where none
       matched, empty where it denies nothing. As on `QueueEntryDto`. */
   deniedTools: string[] | null;
-  /** Which of the seven kinds folded this row, or null exactly where
+  /** Which of the eight kinds folded this row, or null exactly where
       `blocked` is null. Lets a client group the queue without parsing the
       sentence. As on `QueueEntryDto`. */
-  blockedKind: 'working' | 'wip' | 'dependency' | 'turn' | 'family' | 'person' | 'other' | null;
+  blockedKind: 'working' | 'wip' | 'dependency' | 'turn' | 'family' | 'person' | 'other' | 'usage' | null;
   /** True on a row no pass will clear on its own; its `blocked` sentence starts
       `deadlocked - `. `blockedKind` is unchanged. As on `QueueEntryDto`. */
   deadlocked?: boolean;

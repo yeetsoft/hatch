@@ -301,6 +301,27 @@ public static class Utilization
         PaceFor(reading, now, reserve: 0, "low", "the window to catch up",
             window => window == UtilizationWindows.Session);
 
+    /// <summary>
+    /// Whether the session window is used up enough that a heavy row should
+    /// wait: it has a reset instant still ahead and its percent is at or past
+    /// <paramref name="threshold"/>. A window that has already reset, carries
+    /// no reset instant, or is missing altogether holds nothing.
+    /// </summary>
+    public static EconomyPace SessionRoom(UtilizationReading reading, int threshold, DateTimeOffset now)
+    {
+        foreach (var limit in reading.Limits)
+        {
+            if (limit.Window != UtilizationWindows.Session) continue;
+            if (limit.ResetsAt is not { } resetsAt || resetsAt <= now) continue;
+            if (limit.Percent < threshold) continue;
+
+            return EconomyPace.Behind(
+                $"saving usage: {limit.Percent}% of the session window used, past the {threshold}% heavy rows wait under");
+        }
+
+        return EconomyPace.Clear(null);
+    }
+
     private static EconomyPace PaceFor(
         UtilizationReading reading, DateTimeOffset now, int reserve, string label, string waitsFor,
         Func<string, bool> includeWindow)

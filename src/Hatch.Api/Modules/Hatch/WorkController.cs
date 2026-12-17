@@ -4,6 +4,7 @@ using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -30,9 +31,10 @@ public class WorkController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
     IOptions<HatchOptions> hatchOptions, RankService ranks, ICallerIdentity caller, Runners runners,
     IAuthService? keys = null, RunnerSessions? sessions = null, ChangelogMessages? chat = null,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null,
+    ISiteSettingsService? siteSettings = null) : ControllerBase
 {
-    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners);
+    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners, siteSettings);
 
     /// <summary>
     /// Null with no key service to elect against - the same guard
