@@ -746,10 +746,10 @@ public class AdminSurfaceTests
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
 
-        // Who works this issue: human or agent. A person's call, not an
-        // agent's - a key that could set it could keep a runner off its own
-        // ticket, or hand itself one meant for a person. No approver is
-        // needed - it passes no gate.
+        // Who works this issue: human, local, agent or inherit. A person's
+        // call, with two writes a key may make (local, and lifting it), which
+        // the action allows by name - see AcceptsKey. No approver is needed -
+        // it passes no gate.
         "IssueHumanWorkController.PutIssueHumanWork",
 
         // A story's own say over whether its tasks share one branch and one
@@ -1094,7 +1094,6 @@ public class AdminSurfaceTests
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
-        "IssueHumanWorkController.PutIssueHumanWork",
         "IssueStallController.PutHold",
         "StatusesController.PutExpressSkips",
         "StatusesController.PutParentPulls",
@@ -1177,6 +1176,8 @@ public class AdminSurfaceTests
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",
+        // Like the assignee write: the gate lets a key in and the action refuses all but two of its writes.
+        "IssueHumanWorkController.PutIssueHumanWork",
         "AttachmentsController.GetAttachment",
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",

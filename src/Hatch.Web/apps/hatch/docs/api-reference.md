@@ -1140,7 +1140,7 @@ and a cross-project `ProjectId` on a patch, are person-only even on this
 key-open controller: a program sending either is 403'd before the issue is
 even loaded. Create has person-only fields of its own the same way: a program
 that names `priority`, `preApproval`, `localModel`, `titleLevel` or `design`, even as `normal`, `none`, `tidy` or `false`, is 403'd
-before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human`: a key may mark what it files as a person's, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
+before the project is looked up or a number is minted. `humanWork` is refused for a program too, unless it is exactly `human` or `local`: a key may mark what it files as a person's or as local, and never the reverse. The caller is recorded as the setter of a level named at create, the same way the two routes below record it. A person who names
 `preapproved` must be an owner or approver of the project, and one who names
 `express` must be allowed to move work into the board's send-back column - the
 two questions `PUT /issues/{key}/pre-approval` asks - and a refusal files
@@ -1169,7 +1169,7 @@ not mint an issue number - try again".
 | trunk-fix | PUT | `/issues/{key}/trunk-fix` | **person** | A bool, `{ "on": true }` - names the issue as the fix for every failing trunk of its project; `false` lets go of every trunk it fixes |
 | designed | POST | `/issues/{key}/designed` | key or person | No body - says the design for a marked issue is done. `400` `<key> is not marked for design` for an unmarked one |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
-| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`local`/`agent`/`inherit` - who works this ticket (`local`: somebody works it outside the runners, and no runner picks it up), walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
+| human-work | PUT | `/issues/{key}/human-work` | person; a key sets `local` or lifts it | `human`/`local`/`agent`/`inherit` - who works this ticket (`local`: somebody works it outside the runners, and no runner picks it up), walked live to the nearest ancestor that is not `inherit`. A key may set `local` where the ticket's own value is `agent` or `inherit`, and `inherit` where it is `local`; every other write is `403`, and `local` is `409` under a live claim on the ticket, an ancestor or a descendant. A person may also set it on many issues with `POST /issues/bulk` (never a key), or when filing with `humanWork` on `POST /issues`, where a key may send `human` or `local` |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
@@ -1375,7 +1375,7 @@ ancestor - including the issue itself - whose own value is not `inherit`;
 `humanWorkFrom` the parent. Unlike `localModel`'s walk, an explicit `agent`
 stops it the same as an explicit `human` does, so a descendant can opt back
 out from under a human or local ancestor. An unknown value 400s, naming the four. `POST /issues` takes
-the same four names as `humanWork`, born with the issue and with no event; there a key may send `human`
+the same four names as `humanWork`, born with the issue and with no event; there a key may send `human` or `local`
 and nothing else: any other name is 403'd with the same sentence when `humanWork` is the only level it
 names (the combined create sentence when it names another too), and an unknown name from a person 400s with the same words. A
 human or local issue - its own or the nearest ancestor's - is refused by
@@ -3835,7 +3835,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **59** person-only paths on this page,
+on this page with both) - there are **58** person-only paths on this page,
 across both halves together:
 
 ```
@@ -3879,7 +3879,6 @@ PUT    /issues/{key}/design
 PUT    /issues/{key}/trunk-fix
 POST   /issues/{key}/designed
 PUT    /issues/{key}/title-level
-PUT    /issues/{key}/human-work
 PUT    /issues/{key}/hold
 PATCH  /issues/{key}/playbook
 DELETE /attachments/{id}
@@ -3904,26 +3903,27 @@ PATCH  /playbooks/{id}
 DELETE /playbooks/{id}
 ```
 
-Forty belong to a project, a column, the WIP section, a ticket's own
+Thirty-nine belong to a project, a column, the WIP section, a ticket's own
 fields, or attachment delete; the other nineteen are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
 Hatch's settings on both verbs, the home screen, the clock, the last visit to Ambitions,
 a person's own Slack links (seven), running a backup, and the
 three playbook writes.
 
-Three writes that look like the same shape are deliberately **not** on this
+Four writes that look like the same shape are deliberately **not** on this
 list, because the attribute itself does not narrow them - the narrowing is
 in the action body, against whether the caller is a program at all, the
 same guard `work-log`'s own refusal (above, inverted) uses: the tokenless
 `DELETE /issues/{key}/claim` (Claims, above), `wipOverride`/a
 cross-project `ProjectId` on `PATCH /issues/{key}` (the Issues table,
 earlier on this page) and `PUT /issues/{key}/assignee`, which the gate lets a key reach only so that a key
-reads `404` for a todo, and which the action then refuses with `403 key_not_accepted` for every issue a key can see. A reader scanning only `[RequireRole]` attributes
-would miss all three; this page does not, by calling each out in its own group's
+reads `404` for a todo, and which the action then refuses with `403 key_not_accepted` for every issue a key can see, and
+`PUT /issues/{key}/human-work`, which the gate lets a key reach and the action narrows to two writes (`local`, and lifting it). A reader scanning only `[RequireRole]` attributes
+would miss all four; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
 
-One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` only (never `local`), so a breakdown can file a story a person must do. Any other name from a key is refused. No route changes its attribute.
+One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` or `local`, so a breakdown can file a story a person must do, or one an agent does itself. Any other name from a key is refused.
 
 ## Refusals
 
