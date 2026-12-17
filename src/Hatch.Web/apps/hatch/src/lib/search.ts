@@ -133,6 +133,14 @@ export function searchRequest(
   return params;
 }
 
+/** The CSV route's address for the same search: `searchRequest` less `limit` and `offset`. A plain link, so the browser and the server's own file name do the download. */
+export const searchCsvHref = (filters: SearchFilters, scopeIds: number[] = []): string => {
+  const params = searchRequest(filters, 0, scopeIds);
+  params.delete('limit');
+  params.delete('offset');
+  return `/api/search.csv?${params}`;
+};
+
 /** The page's `bulk` switch, off the URL. It is not a filter: it is not in
     `SearchFilters`, so `isSearching`, `searchRequest` and the page's reload key
     never see it. Only the exact value `1` turns it on. */

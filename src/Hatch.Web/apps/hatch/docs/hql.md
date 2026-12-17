@@ -418,6 +418,12 @@ Find filters the old Bulk edit page had are the box's now: `parent = KEY` finds
 what hangs directly under an issue, `under = KEY` everything below it at every
 level, and `title ~ "words"` a title's words. The page parses none of it.
 
+**Download CSV**, beside **Bulk edit** on the results line, saves every match of
+the search as one file, `issues-<date>.csv`, whatever is ticked and however many
+pages are loaded. A script with a key can pull the same file from
+`GET /api/search.csv` with the same `q`; see
+[the API reference](api-reference#search-the-plan-and-assignees).
+
 [The console](the-board-and-its-columns#the-console)'s **Search everything**
 row carries what was typed to this box verbatim, so a query typed there opens
 Search read the same way.

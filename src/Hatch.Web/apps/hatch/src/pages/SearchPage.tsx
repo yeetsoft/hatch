@@ -29,6 +29,7 @@ import {
   readingLine,
   readSearch,
   scrubbedProjectId,
+  searchCsvHref,
   searchRequest,
   tickedLine,
   withBulk,
@@ -384,6 +385,14 @@ export function SearchPage() {
           Bulk edit
         </Button>
         {!canBulk && !loading && <span className="text-muted">Bulk edit needs results.</span>}
+        {canBulk && (
+          <>
+            <a className="hatch-search-csv" href={searchCsvHref(filters, scope.ids)} download title="Every match, ticked or not">
+              Download CSV
+            </a>
+            <span className="text-muted">every match, ticked or not</span>
+          </>
+        )}
       </div>
 
       {loading && <p className="text-muted">Searching…</p>}
