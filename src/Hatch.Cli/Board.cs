@@ -975,6 +975,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
 /// </remarks>
 public static class Digest
 {
+    /// <summary>
+    /// The sentence of the first row folded because heavy rows are waiting on the
+    /// session window, or null when no row is. Told apart by the row's kind, never
+    /// by its words.
+    /// </summary>
+    public static string? Saving(IReadOnlyList<QueueEntryDto>? queue) =>
+        queue?.FirstOrDefault(q => q.BlockedKind == BlockedKinds.Usage && q.Blocked is { Length: > 0 })?.Blocked;
+
     /// <summary>The folded rows, grouped by reason, commonest first and then alphabetically.</summary>
     public static IReadOnlyList<string> Of(IReadOnlyList<QueueEntryDto> queue)
     {

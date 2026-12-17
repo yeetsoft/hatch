@@ -2485,6 +2485,36 @@ public sealed class GoToWorkTests
     }
 
     [Fact]
+    public async Task A_board_saving_usage_reads_as_saving_usage()
+    {
+        using var h = new Harness();
+        const string sentence = "saving usage: 84% of the session window used, past the 80% heavy rows wait under";
+        h.Wire.Json("GET", Queue, new[] { Fixtures.Row("AER-1", sentence, blockedKind: BlockedKinds.Usage) });
+        h.Wire.Json("GET", "/api/questions", Array.Empty<QuestionDto>());
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Contains(h.Say.Said, l => l.Contains($"hatch: {sentence}", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Say.Said, l => l.Contains("nothing on the board is an agent's to move", StringComparison.Ordinal));
+        Assert.Equal(sentence, h.Runtime.Readout.Snapshot().Idle!.Line);
+    }
+
+    [Fact]
+    public async Task A_row_with_the_words_but_not_the_kind_still_reads_as_nothing_to_move()
+    {
+        using var h = new Harness();
+        const string sentence = "saving usage: 84% of the session window used, past the 80% heavy rows wait under";
+        h.Wire.Json("GET", Queue, new[] { Fixtures.Row("AER-1", sentence, blockedKind: BlockedKinds.Other) });
+        h.Wire.Json("GET", "/api/questions", Array.Empty<QuestionDto>());
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Contains(h.Say.Said, l => l.Contains("nothing on the board is an agent's to move", StringComparison.Ordinal));
+        Assert.DoesNotContain(h.Say.Said, l => l.StartsWith($"hatch: {sentence}", StringComparison.Ordinal));
+        Assert.Equal("nothing on the board is an agent's to move", h.Runtime.Readout.Snapshot().Idle!.Line);
+    }
+
+    [Fact]
     public async Task Rows_folded_for_their_tag_are_grouped_and_counted_on_the_servers_sentence()
     {
         using var h = new Harness();
