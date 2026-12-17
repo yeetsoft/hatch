@@ -4718,6 +4718,23 @@ public sealed class Dispatch(
             .FirstOrDefault();
 
     /// <summary>
+    /// The playbook that would run a brainstorm for this project - the ranking
+    /// a brainstorm will be filed under. The same body as
+    /// <see cref="MatchReflection"/> with the brainstorm type in its place:
+    /// no from/to to pin since filing is not a transition, and shape not
+    /// checked. Null when nothing covers it.
+    /// </summary>
+    public static EfHatchPlaybook? MatchBrainstorm(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
+                        && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("brainstorm"))
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
     /// The playbook a weave press files its epic into the column of: the row
     /// covering <c>epic</c> whose from-column sits leftmost on the board, since
     /// that is where an epic is born. Ties on the column break as
