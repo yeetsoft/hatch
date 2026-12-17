@@ -122,21 +122,35 @@ public class SlackAccountsPageTests(ITestOutputHelper output)
             await AssertFitsAsync(harness, deadline, profile);
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "settings-slack-linked"));
 
-            // Acme's Runner failures switch is on by default; Globex, still waiting for a member, has none.
-            Assert.Equal(1, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
+            // Both of Acme's switches are on by default; Globex, still waiting for a member, has none.
+            Assert.Equal(2, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
             Assert.Equal(0, await CountAsync(harness, deadline, $"{Row}:has-text(\"Globex\") input[type=checkbox]"));
 
-            // Switched off, saved, and still off after a reload.
-            await SetRunnerFailuresAsync(harness, deadline, "Acme", wanted: false);
+            // Runner failures switched off, saved, and still off after a reload; Stuck tickets is left on.
+            await SetSwitchAsync(harness, deadline, "Acme", RunnerFailures, wanted: false);
             await harness.GoToAsync(deadline, "/settings");
             await harness.WaitForVisibleAsync(deadline, $"{Row}:has-text(\"Acme\")");
-            Assert.Equal(0, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
+            Assert.Equal(0, await CountAsync(harness, deadline, SwitchOn("Acme", RunnerFailures)));
+            Assert.Equal(1, await CountAsync(harness, deadline, SwitchOn("Acme", StuckTickets)));
 
-            // Switched on again, saved, and still on after a reload.
-            await SetRunnerFailuresAsync(harness, deadline, "Acme", wanted: true);
+            // Runner failures on again, then Stuck tickets off: saved, still off after a reload, and Runner failures left on.
+            await SetSwitchAsync(harness, deadline, "Acme", RunnerFailures, wanted: true);
+            await SetSwitchAsync(harness, deadline, "Acme", StuckTickets, wanted: false);
             await harness.GoToAsync(deadline, "/settings");
             await harness.WaitForVisibleAsync(deadline, $"{Row}:has-text(\"Acme\")");
-            Assert.Equal(1, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
+            Assert.Equal(1, await CountAsync(harness, deadline, SwitchOn("Acme", RunnerFailures)));
+            Assert.Equal(0, await CountAsync(harness, deadline, SwitchOn("Acme", StuckTickets)));
+            // The section sits below the token cards: bring it into the frame so the picture shows the two switches.
+            await harness.EvaluateAsync<bool>(
+                deadline, "scrolling the Slack accounts section into view",
+                "() => { document.querySelector('.hatch-slack-accounts')?.scrollIntoView({ block: 'center' }); return true; }");
+            output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "settings-slack-stuck-tickets-off"));
+
+            // Stuck tickets on again, saved, and still on after a reload.
+            await SetSwitchAsync(harness, deadline, "Acme", StuckTickets, wanted: true);
+            await harness.GoToAsync(deadline, "/settings");
+            await harness.WaitForVisibleAsync(deadline, $"{Row}:has-text(\"Acme\")");
+            Assert.Equal(2, await CountAsync(harness, deadline, $"{Row}:has-text(\"Acme\") input:checked"));
 
             // A refusal on file is shown under the row, with Slack's own sentence.
             await SeedRefusalAsync(harness.Services, "Acme", "channel_not_found");
@@ -227,18 +241,27 @@ public class SlackAccountsPageTests(ITestOutputHelper output)
     private static string SecretFromLastMessage(FakeChatProvider provider) =>
         QueryHelpers.ParseQuery(new Uri(provider.Sends[^1].Content.Links[0].Url!).Query)["chatLink"].ToString();
 
-    /// <summary>Clicks the Runner failures checkbox on the named workspace's row, and waits for it to be in the
+    private const string RunnerFailures = "Runner failures";
+    private const string StuckTickets = "Stuck tickets";
+
+    /// <summary>The ticked box of the named switch on the named workspace's row. Each switch is scoped by its label, since a row holds two.</summary>
+    private static string SwitchOn(string workspaceName, string label) =>
+        $"{Row}:has-text(\"{workspaceName}\") label:has-text(\"{label}\") input:checked";
+
+    /// <summary>Clicks the named switch's checkbox on the named workspace's row, and waits for it to be in the
     /// wanted state and enabled again: a saved change.</summary>
-    private static async Task SetRunnerFailuresAsync(E2eHarness harness, Deadline deadline, string workspaceName, bool wanted)
+    private static async Task SetSwitchAsync(E2eHarness harness, Deadline deadline, string workspaceName, string label, bool wanted)
     {
         var row = $"{Row}:has-text(\"{workspaceName}\")";
-        await harness.ClickAsync(deadline, $"{row} input[type=checkbox]");
+        await harness.ClickAsync(deadline, $"{row} label:has-text(\"{label}\") input[type=checkbox]");
         await harness.WaitForFunctionAsync(
-            deadline, $"waiting for {workspaceName}'s Runner failures switch to be {(wanted ? "ticked" : "unticked")}",
-            "([r, w]) => { const rows = [...document.querySelectorAll('.hatch-slack-account')]; " +
-            "const row = rows.find(x => x.textContent.includes(r)); const i = row && row.querySelector('input[type=checkbox]'); " +
+            deadline, $"waiting for {workspaceName}'s {label} switch to be {(wanted ? "ticked" : "unticked")}",
+            "([r, l, w]) => { const rows = [...document.querySelectorAll('.hatch-slack-account')]; " +
+            "const row = rows.find(x => x.textContent.includes(r)); " +
+            "const box = row && [...row.querySelectorAll('label')].find(x => x.textContent.includes(l)); " +
+            "const i = box && box.querySelector('input[type=checkbox]'); " +
             "return !!i && i.checked === w && !i.disabled; }",
-            new object[] { workspaceName, wanted });
+            new object[] { workspaceName, label, wanted });
     }
 
     /// <summary>Sets a workspace's Slack link's last refusal, as a real refusal would leave it.</summary>

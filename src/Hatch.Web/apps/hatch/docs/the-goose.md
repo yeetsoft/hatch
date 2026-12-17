@@ -417,8 +417,9 @@ HA-3550 and HA-3551), in one of two places. A project's only owner hears of it i
 one direct message. The owner is the one person with the role `owner` on the project
 who is still in Hatch, with a confirmed Slack link in a workspace the project is
 bound to - the oldest, by `ConfirmedAt` then `Id`, where there are two; an approver
-does not count. Every other ticket - two owners, no owner, an owner with no
-confirmed link - is posted in the project's blockers channel, a room in a bound
+does not count, and a link with its **Stuck tickets** switch off (`StuckTickets`
+on `ChatLinks`, on by default) is not one. Every other ticket - two owners, no
+owner, an owner with no usable link - is posted in the project's blockers channel, a room in a bound
 workspace named for the project's key or name and `-blockers`, with the owners
 named and those linked in that workspace tagged. The room's switches do not matter,
 but a room on chosen projects needs this one chosen. Hatch makes no room: with none,

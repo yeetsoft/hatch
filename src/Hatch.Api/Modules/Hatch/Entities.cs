@@ -7219,6 +7219,12 @@ public class EfHatchChatLink
     /// <summary>Whether a failing runner is told to this person here. Read once, when a failure opens.</summary>
     public bool RunnerFailures { get; set; } = true;
 
+    /// <summary>
+    /// Whether a stuck ticket may be told to this person in a direct message. Off, the link counts as nowhere to take one
+    /// and the project's blockers channel is told instead, with the person still tagged there. Read when a ticket is about to be told.
+    /// </summary>
+    public bool StuckTickets { get; set; } = true;
+
     /// <summary>What the chat service last said when it refused a direct message to this member. Cleared on a send.</summary>
     [MaxLength(MaxRefusalLength)]
     public string? LastRefusal { get; set; }

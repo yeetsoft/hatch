@@ -68,6 +68,7 @@ public class MeChatKeyRefusalTests
             (HttpMethod.Post, "/api/me/chat/links", """{"workspaceId":1,"memberId":"U1"}"""),
             (HttpMethod.Post, "/api/me/chat/links/confirm", """{"secret":"not-a-secret"}"""),
             (HttpMethod.Put, "/api/me/chat/links/1", """{"runnerFailures":false}"""),
+            (HttpMethod.Put, "/api/me/chat/links/1", """{"stuckTickets":false}"""),
             (HttpMethod.Delete, "/api/me/chat/links/1", null),
         };
 

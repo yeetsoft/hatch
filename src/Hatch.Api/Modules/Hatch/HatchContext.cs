@@ -1028,6 +1028,7 @@ public class HatchContext : DbContext, IModuleContext
                 .HasFilter("\"ConfirmedAt\" IS NOT NULL");
 
             e.Property(l => l.RunnerFailures).HasDefaultValue(true);
+            e.Property(l => l.StuckTickets).HasDefaultValue(true);
         });
 
         // A verdict is about an issue and means nothing without it, the same

@@ -371,6 +371,60 @@ public class StuckOwnerMessagesTests
     }
 
     [Fact]
+    public async Task AnOnlyOwnerWithTheSwitchOff_AndARoom_IsPostedToTheChannel_TaggedAndNotMessaged()
+    {
+        var h = new Harness();
+        var issue = await StuckAsync(h, "a thing");
+        var (seed, workspace) = await SeededAsync(h);
+        var room = await seed.RoomAsync(workspace, "aer-blockers");
+        await seed.LinkAsync(workspace, await OwnerAsync(h, name: "Ada"), memberId: "U1ADA", stuckTickets: false);
+
+        var observation = await SweepPastBoundAsync(h);
+
+        var post = Assert.Single(await Posts(h));
+        Assert.Equal(room, post.RoomId);
+        Assert.Equal(StuckOwnerMessages.SubjectOf(issue.Id), post.Subject);
+        Assert.Contains("Owners: <@U1ADA>", Said(post));
+        Assert.Empty(await Messages(h));
+        Assert.Contains("1 told, 0 with nowhere to go", observation.Looked);
+    }
+
+    [Fact]
+    public async Task AnOnlyOwnerWithTheSwitchOff_AndNoRoom_IsToldNothing_AndNothingIsRemembered()
+    {
+        var h = new Harness();
+        await StuckAsync(h, "a thing");
+        var (seed, workspace) = await SeededAsync(h);
+        await seed.LinkAsync(workspace, await OwnerAsync(h), memberId: "U1ADA", stuckTickets: false);
+
+        var observation = await SweepPastBoundAsync(h);
+
+        Assert.Empty(await h.Db.ChatMessages.ToListAsync());
+        Assert.Empty(await h.Db.ChatSubjects.ToListAsync());
+        Assert.Contains("0 told, 1 with nowhere to go", observation.Looked);
+    }
+
+    [Fact]
+    public async Task WithTwoLinks_TheOldestOneOff_TheNewerOneIsUsed()
+    {
+        var h = new Harness();
+        await StuckAsync(h, "a thing");
+        var (seed, workspace) = await SeededAsync(h);
+        var second = await seed.WorkspaceAsync("T2", h.ProjectId);
+        var owner = await OwnerAsync(h);
+        var newer = await seed.LinkAsync(second, owner, memberId: "U2");
+        var older = await seed.LinkAsync(workspace, owner, memberId: "U1", stuckTickets: false);
+        (await h.Db.ChatLinks.SingleAsync(l => l.Id == newer)).ConfirmedAt = Now.AddDays(1);
+        (await h.Db.ChatLinks.SingleAsync(l => l.Id == older)).ConfirmedAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        await SweepPastBoundAsync(h);
+
+        Assert.Equal(newer, Assert.Single(await Messages(h)).LinkId);
+        Assert.Empty(await Posts(h));
+    }
+
+    [Fact]
     public async Task WithNoMatchingRoom_NothingIsSentOrRemembered_AndAddingOneSendsOnTheNextSweep()
     {
         var h = new Harness();

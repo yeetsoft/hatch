@@ -830,6 +830,15 @@ message already sent still gets edited when that failure ends. See
 [Direct messages](#direct-messages). A line under the row says what Slack last
 said when it refused to send to this link, and it goes once a send works.
 
+Beside it is a **Stuck tickets** switch, also on by default, for links made
+before it existed too. Off, Hatch treats that link as having nowhere to take a
+direct message about a stuck ticket, so the ticket goes to the project's
+blockers channel instead, by the same rules as for any other project, with you
+still tagged there. Each switch saves on its own and leaves the other alone.
+Hatch reads it when a ticket is about to be told: turning it off takes back
+nothing already sent, and turning it on sends nothing about a ticket already
+told. See [A stuck ticket](#a-stuck-ticket).
+
 An admin can remove anybody's link on **Manage → Users**, in the **Slack**
 column of that person's row. Removing a person removes their links too.
 [People, roles and keys](people-roles-and-keys) has the page.
@@ -880,7 +889,9 @@ A direct message goes to one person, through the Slack link they confirmed (see
 its confirmation is sent nothing but its own confirmation message. A link that
 is removed, or whose workspace is, takes the messages queued for it with it.
 Two things are sent this way: a failing runner, and a ticket that has been
-stuck.
+stuck. Each has its own switch on the link, **Runner failures** and **Stuck
+tickets**, and a link with the second one off is not a place a stuck ticket is
+sent directly.
 
 ### A failing runner
 
@@ -941,12 +952,17 @@ When a ticket has been stuck for the goose's bound (an hour, unless
 to the project's only owner, or else in the project's blockers channel.
 
 - **Direct.** The one person with the role `owner` on the project who is still in
-  Hatch, when they have a confirmed link in a workspace the project is bound to.
-  With two such links, the oldest is used. An approver does not count. The channel
-  hears nothing of that ticket.
+  Hatch, when they have a confirmed link in a workspace the project is bound to
+  with the **Stuck tickets** switch on. A link with it off counts as no link
+  at all. With two such links, the oldest is used, so one off and one on uses the
+  one on. An approver does not count. The channel hears nothing of that ticket.
 - **The channel.** Every other ticket is posted in the project's
   [blockers channel](#set-up-a-blockers-channel): a project with several owners,
-  none, or one who has not linked Slack. An owner who links later is not told
+  none, or one who has not linked Slack or has turned **Stuck tickets** off on
+  every link. An owner with the switch off is still tagged in the post, since
+  the switch is about direct messages and the channel is how the ticket finds
+  them. With no blockers channel, nothing is sent and nothing is remembered.
+  An owner who links later is not told
   directly of a ticket the channel has already heard.
 - **Who is named.** Every owner still in Hatch. One with a confirmed link in the
   channel's workspace is tagged; any other is named in plain text. With no owner

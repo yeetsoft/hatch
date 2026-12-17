@@ -13,7 +13,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// <para><b>Who, directly.</b> The one person with the role <c>owner</c> on the project who
 /// is still in Hatch, when they have a confirmed link in a workspace the project is bound to - the oldest, by
-/// <see cref="EfHatchChatLink.ConfirmedAt"/> then id. Approvers do not count.</para>
+/// <see cref="EfHatchChatLink.ConfirmedAt"/> then id. A link with <see cref="EfHatchChatLink.StuckTickets"/> off is not one: that
+/// owner has nowhere to be messaged, and is still tagged in the channel. Approvers do not count.</para>
 /// <para><b>Otherwise, the channel.</b> Every other ticket goes to a room in a bound workspace named for the project:
 /// its key, else its name with each space a hyphen, then <c>-blockers</c>, case aside. Its switches are not read, but a room on
 /// chosen projects must have this one chosen. Hatch makes no room: with none, nothing is queued and nothing is
@@ -113,7 +114,7 @@ public class StuckOwnerMessages(
 
         EfHatchChatLink? OldestLink(Guid person, IEnumerable<int> workspaces) =>
             workspaces.SelectMany(w => confirmed[w])
-                .Where(l => l.PersonId == person)
+                .Where(l => l.PersonId == person && l.StuckTickets)
                 .OrderBy(l => l.ConfirmedAt).ThenBy(l => l.Id)
                 .FirstOrDefault();
 
