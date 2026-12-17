@@ -121,10 +121,10 @@ describe('the bar', () => {
     expect(homeLabel('ambitions')).toBe('Ambitions');
   });
 
-  it('puts Dreams, Plan, Reports and History under Track, in that order', () => {
+  it('puts Dreams, Pitches, Plan, Reports and History under Track, in that order', () => {
     const track = NAV.find((entry) => entry.kind === 'group' && entry.label === 'Track');
     if (!track || track.kind !== 'group') throw new Error('Track not found');
-    expect(track.rows.map((row) => row.to)).toEqual(['/dreams', '/plan', '/reports', '/history']);
+    expect(track.rows.map((row) => row.to)).toEqual(['/dreams', '/pitches', '/plan', '/reports', '/history']);
   });
 
   it('no longer lists History under Manage', () => {
@@ -207,8 +207,8 @@ describe('activeGroup', () => {
     expect(activeGroup('/users')?.label).toBe('Manage');
   });
 
-  it('finds Track from Dreams, Plan, Reports, History and a report under it', () => {
-    for (const path of ['/dreams', '/plan', '/reports', '/reports/timeline', '/history']) {
+  it('finds Track from Dreams, Pitches, Plan, Reports, History and a report under it', () => {
+    for (const path of ['/dreams', '/pitches', '/plan', '/reports', '/reports/timeline', '/history']) {
       expect(activeGroup(path)?.label).toBe('Track');
     }
   });
@@ -266,11 +266,12 @@ describe('navRows', () => {
   }
 
   it('puts Search and Ambitions first, both with no group label, then Track under its heading', () => {
-    const rows = navRows(false).slice(0, 6);
+    const rows = navRows(false).slice(0, 7);
     expect(rows).toEqual([
       { to: '/search', label: 'Search', end: undefined, groupLabel: null },
       { to: '/ambitions', label: 'Ambitions', end: undefined, groupLabel: null },
       { to: '/dreams', label: 'Dreams', groupLabel: 'Track' },
+      { to: '/pitches', label: 'Pitches', groupLabel: 'Track' },
       { to: '/plan', label: 'Plan', groupLabel: 'Track' },
       { to: '/reports', label: 'Reports', groupLabel: 'Track' },
       { to: '/history', label: 'History', groupLabel: 'Track' },

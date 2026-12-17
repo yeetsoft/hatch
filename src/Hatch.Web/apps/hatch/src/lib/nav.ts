@@ -36,6 +36,7 @@ export const NAV: NavEntry[] = [
     // measures of flow, and the record behind both.
     rows: [
       { to: '/dreams', label: 'Dreams' },
+      { to: '/pitches', label: 'Pitches' },
       { to: '/plan', label: 'Plan' },
       { to: '/reports', label: 'Reports' },
       { to: '/history', label: 'History' },

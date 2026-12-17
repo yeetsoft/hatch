@@ -62,6 +62,7 @@ import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
 import { PullInDialog } from '../components/PullInDialog';
 import { linkWords, peckTodoHref } from '../lib/linkedTodos';
+import { pitchPath } from '../lib/pitches';
 import { Command } from '../components/Command';
 import { AddDescription } from '../components/AddDescription';
 import { DescriptionEditor } from '../components/DescriptionEditor';
@@ -1616,7 +1617,11 @@ export function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
         ) : (
           pitchId === null && <p className="text-muted">&mdash;</p>
         )}
-        {pitchId !== null && <p>From pitch {pitchId}</p>}
+        {pitchId !== null && (
+          <p>
+            From <Link to={pitchPath(pitchId)}>pitch {pitchId}</Link>
+          </p>
+        )}
       </IssueSection>
 
       <IssueSection id="filed" title="Filed" count={filedKeys.length}>
