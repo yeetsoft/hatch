@@ -1,6 +1,8 @@
-import { useImperativeHandle, useMemo, useState } from 'react';
+import { useContext, useImperativeHandle, useMemo, useState } from 'react';
 import type { Ref } from 'react';
 import { chooseDriver, clearDriver, putRunnerBack, restartTrain, setRunnerAside } from '../api/client';
+import { AttentionContext } from '../lib/useAttentionContext';
+import { standingWords } from '../lib/trains';
 import { useTrains } from '../lib/useTrains';
 import { TrainGlyph } from './TrainGlyph';
 import { TrainsModal } from './TrainsModal';
@@ -9,7 +11,8 @@ import type { IssueCard, Project } from '../types';
 
 /** What the board holds on to, to open the dialog without the button. */
 export interface TrainsHandle {
-  open: () => void;
+  /** Opens the dialog; with a project's key, at that project's line. */
+  open: (project?: string) => void;
 }
 
 /**
@@ -36,9 +39,21 @@ export function TrainsControl({
   bare?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  /** The project whose line the dialog was opened at, for this opening alone. */
+  const [at, setAt] = useState<string | null>(null);
   const { read, readAt, failedAt, error, everySeconds, retry } = useTrains(open);
 
-  useImperativeHandle(handle, () => ({ open: () => setOpen(true) }));
+  useImperativeHandle(handle, () => ({
+    open: (project) => {
+      setAt(project ?? null);
+      setOpen(true);
+    },
+  }));
+
+  const close = () => {
+    setOpen(false);
+    setAt(null);
+  };
 
   /* After any press, settled or refused, the dialog reads again at once. A refusal still reaches the press that asked. */
   const presses = useMemo<TrainPresses>(() => {
@@ -60,10 +75,17 @@ export function TrainsControl({
 
   return (
     <>
-      {!bare && <TrainsButton onOpen={() => setOpen(true)} />}
+      {!bare && (
+        <TrainsButton
+          onOpen={() => {
+            setAt(null);
+            setOpen(true);
+          }}
+        />
+      )}
       <TrainsModal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={close}
         read={read}
         readAt={readAt}
         failedAt={failedAt}
@@ -71,6 +93,7 @@ export function TrainsControl({
         everySeconds={everySeconds}
         onRetry={retry}
         projects={projects}
+        at={at}
         cards={cards}
         onTake={onTake}
         presses={presses}
@@ -83,18 +106,26 @@ export function TrainsControl({
 export const TRAINS_LABEL = 'Open the merge trains - what merges next in each project, and who drives it';
 
 /** The glyph button alone. `named` writes "Merge trains" beside the glyph, for a phone, which has no hover to
-    show the tooltip. */
+    show the tooltip. It wears a red pip while any train stands, and then says how many in its tooltip and its
+    name for a screen reader: the pip is never the only sign. It reads the attention context directly, since the
+    button is also drawn where there is no provider, and there it has nothing to say. */
 export function TrainsButton({ onOpen, named = false }: { onOpen: () => void; named?: boolean }) {
+  const standing = useContext(AttentionContext)?.attention?.standingTrains?.length ?? 0;
+  const label = standing > 0 ? `${TRAINS_LABEL} - ${standingWords(standing)}` : TRAINS_LABEL;
+
   return (
     <button
       type="button"
       className="hatch-trains-control"
       aria-haspopup="dialog"
-      title={TRAINS_LABEL}
-      aria-label={TRAINS_LABEL}
+      title={label}
+      aria-label={label}
       onClick={onOpen}
     >
-      <TrainGlyph className="hatch-trains-glyph" />
+      <span className="hatch-trains-mark">
+        <TrainGlyph className="hatch-trains-glyph" />
+        {standing > 0 && <span className="hatch-trains-pip" aria-hidden="true" />}
+      </span>
       {named && <span className="hatch-control-name">Merge trains</span>}
     </button>
   );

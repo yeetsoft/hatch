@@ -79,13 +79,14 @@ internal static class QuestionTrail
         if (from is { } since) answerQuery = answerQuery.Where(c => c.CreatedAt >= since);
 
         var answers = await answerQuery
-            .Select(c => new { AnswersId = c.AnswersId!.Value, c.CreatedAt })
+            .Select(c => new { AnswersId = c.AnswersId!.Value, c.CreatedAt, c.Author, c.AuthorKind })
             .ToListAsync(ct);
 
-        var earliestAnswer = answers
+        var firstAnswer = answers
             .Where(a => !(lapseAt.TryGetValue(a.AnswersId, out var lapsedAt) && lapsedAt == a.CreatedAt))
             .GroupBy(a => a.AnswersId)
-            .ToDictionary(g => g.Key, g => g.Min(a => a.CreatedAt));
+            .ToDictionary(g => g.Key, g => g.OrderBy(a => a.CreatedAt).First());
+        var earliestAnswer = firstAnswer.ToDictionary(a => a.Key, a => a.Value.CreatedAt);
 
         var restored = new List<FlowReport.Question>();
         if (laterAnswerBeatsLapse && from is { } windowStart)
@@ -136,7 +137,9 @@ internal static class QuestionTrail
                         restored = (await questionsQuery
                                 .Select(c => new { c.Id, c.IssueId, c.CreatedAt })
                                 .ToListAsync(ct))
-                            .Select(q => new FlowReport.Question(q.IssueId, q.Id, q.CreatedAt, earliestAnswer[q.Id]))
+                            .Select(q => new FlowReport.Question(
+                                q.IssueId, q.Id, q.CreatedAt, earliestAnswer[q.Id], null,
+                                firstAnswer[q.Id].Author, firstAnswer[q.Id].AuthorKind))
                             .ToList();
                     }
                 }
@@ -147,7 +150,9 @@ internal static class QuestionTrail
             .Select(q => new FlowReport.Question(
                 q.IssueId, q.Id, q.CreatedAt,
                 earliestAnswer.TryGetValue(q.Id, out var answeredAt) ? answeredAt : null,
-                !earliestAnswer.ContainsKey(q.Id) && lapseAt.TryGetValue(q.Id, out var lapsedAt) ? lapsedAt : null))
+                !earliestAnswer.ContainsKey(q.Id) && lapseAt.TryGetValue(q.Id, out var lapsedAt) ? lapsedAt : null,
+                firstAnswer.TryGetValue(q.Id, out var first) ? first.Author : null,
+                firstAnswer.TryGetValue(q.Id, out var firstKind) ? firstKind.AuthorKind : null))
             .Concat(restored)
             .ToList();
     }

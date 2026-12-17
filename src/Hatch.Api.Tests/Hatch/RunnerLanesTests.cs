@@ -23,7 +23,8 @@ public class RunnerLanesTests
     private const string Running = RunnerStateRule.Running;
     private const string Gone = RunnerStateRule.Gone;
 
-    private static RunnerStateRule.Change State(DateTimeOffset at, string state, string? kind = null) => new(at, state, kind);
+    private static RunnerStateRule.Change State(DateTimeOffset at, string state, string? kind = null, DateTimeOffset? until = null) =>
+        new(at, state, kind, until);
 
     /// <summary>A runner heard from at noon, live now, running since before the window opened.</summary>
     private static RunnerLanes.RunnerInput Runner(string name, params RunnerStateRule.Change[] timeline) =>
@@ -174,6 +175,63 @@ public class RunnerLanesTests
 
         Is(lane, At(6, 20), RunnerLanes.Down, RunnerLanes.OutOfUsage);
         Is(lane, At(7, 0), RunnerLanes.Idle);
+    }
+
+    [Fact]
+    public void Down_Exhausted_CarriesItsReset()
+    {
+        var lane = Only(Fold([Runner("r1", State(At(4, 0), Running), State(At(6, 0), RunnerStateRule.Exhausted, until: At(9, 0)), State(At(7, 0), Running))]));
+
+        Assert.Equal(At(9, 0), Cell(lane, At(6, 20)).Until);
+    }
+
+    [Fact]
+    public void Down_Exhausted_TwoStretchesInOneBar_NameTheLaterReset()
+    {
+        // The earlier stretch has the later reset, so this is not just the last one seen.
+        var lane = Only(Fold([Runner("r1",
+            State(At(4, 0), Running),
+            State(At(6, 0), RunnerStateRule.Exhausted, until: At(10, 0)),
+            State(At(6, 5), Running),
+            State(At(6, 10), RunnerStateRule.Exhausted, until: At(8, 0)),
+            State(At(7, 0), Running))]));
+
+        Is(lane, At(6, 0), RunnerLanes.Down, RunnerLanes.OutOfUsage);
+        Assert.Equal(At(10, 0), Cell(lane, At(6, 0)).Until);
+    }
+
+    [Fact]
+    public void Down_Exhausted_WithNoReset_HasNoUntil()
+    {
+        var lane = Only(Fold([Runner("r1", State(At(4, 0), Running), State(At(6, 0), RunnerStateRule.Exhausted), State(At(7, 0), Running))]));
+
+        Is(lane, At(6, 20), RunnerLanes.Down, RunnerLanes.OutOfUsage);
+        Assert.Null(Cell(lane, At(6, 20)).Until);
+    }
+
+    [Fact]
+    public void Down_Exhausted_OneStretchWithAResetAndOneWithout_NamesTheReset()
+    {
+        var lane = Only(Fold([Runner("r1",
+            State(At(4, 0), Running),
+            State(At(6, 0), RunnerStateRule.Exhausted),
+            State(At(6, 5), Running),
+            State(At(6, 10), RunnerStateRule.Exhausted, until: At(8, 0)),
+            State(At(7, 0), Running))]));
+
+        Assert.Equal(At(8, 0), Cell(lane, At(6, 0)).Until);
+    }
+
+    [Fact]
+    public void ACellThatIsNotOutOfUsage_HasNoUntil()
+    {
+        var lane = Only(Fold([Runner("r1",
+            State(At(4, 0), Running, until: At(9, 0)),
+            State(At(6, 0), RunnerStateRule.AgentDown, RunnerAgentDownKinds.SignedOut, until: At(9, 0)),
+            State(At(7, 0), Running))]));
+
+        Is(lane, At(6, 20), RunnerLanes.Down, "signed-out");
+        Assert.All(lane.Cells, c => Assert.Null(c.Until));
     }
 
     [Theory]

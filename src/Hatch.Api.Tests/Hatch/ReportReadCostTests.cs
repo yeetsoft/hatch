@@ -151,6 +151,14 @@ public class ReportReadCostTests
         ["GET /api/reports/flow"] = (
             new(10, 2, 1242, 836, "Comments=568;IssueEvents=704;Issues=1422;Projects=14;Statuses=6;WorkLogEntries=500"),
             new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1422;Projects=14;Statuses=6;WorkLogEntries=300")),
+        // The decisions-owed read (HA-3492) is the board health trail's own five reads and the flow
+        // report's question read, each bounded in the query to the window and the newest event before
+        // it, so it does not grow with history: the rows are the same at both sizes. Comments reads
+        // less at the large size for the planner's reason given on the flow report above, not the read's.
+        // The figures are from a Postgres run (make test-api-db).
+        ["GET /api/reports/decisions"] = (
+            new(15, 4, 2147, 1335, "Comments=568;IssueEvents=1204;Issues=2437;Projects=22;Statuses=6"),
+            new(15, 4, 2147, 1335, "Comments=245;IssueEvents=1204;Issues=2437;Projects=22;Statuses=6")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
         // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
@@ -267,6 +275,7 @@ public class ReportReadCostTests
         new("GET /api/reports/cumulative-flow", h => Ok(h.Reports.GetCumulativeFlow(From, To, null, default))),
         new("GET /api/reports/flow", h => Ok(h.Reports.GetFlow(From, To, null, null, default))),
         new("GET /api/reports/rework", h => Ok(h.Reports.GetRework(From, To, null, default))),
+        new("GET /api/reports/decisions", h => Ok(h.Reports.GetDecisions(From, To, null, default))),
         new("GET /api/reports/changelog (epic level)",
             h => Ok(h.Reports.GetChangelogReport(From, To, null, null, 0, null, null, default))),
         new("GET /api/reports/changelog (story level)",

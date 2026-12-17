@@ -14245,6 +14245,24 @@ public class WorkControllerTests
         Assert.False(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
     }
 
+    /// <summary>HA-3471: the board marks the review rows its driver makes the approve hop on.</summary>
+    [Fact]
+    public async Task Review_APreApprovedRowWithAPassingBuildAndACleanBranch_IsMarkedForTheApproveHop()
+    {
+        var h = await NewAsync();
+        await AddApprovedAsync(h);
+        var ready = await ReadyToMergeAsync(h);
+        var notPreApproved = await h.FileAsync("story", "awaiting a person", h.Review);
+        await h.SetPullRequestAsync(notPreApproved, "https://example.com/o/r/pull/2");
+        await h.VerdictAsync(notPreApproved, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(notPreApproved, BuildVerdicts.Passed);
+
+        var review = Value(await h.Work.GetReview(null, true, default));
+
+        Assert.True(review.Single(r => r.Key == Key(ready)).ApproveHop);
+        Assert.False(review.Single(r => r.Key == Key(notPreApproved)).ApproveHop);
+    }
+
     [Fact]
     public async Task Trunk_AnEndedOutage_ForAContributionRunnersDoNotWork_IsNotMarked()
     {

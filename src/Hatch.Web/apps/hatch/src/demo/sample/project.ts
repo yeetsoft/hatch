@@ -7,7 +7,7 @@
    the work in progress limit; Done is terminal. Names and colours are product
    defaults, not board data. */
 
-import type { IssueType, KnownFailure, Playbook, Project, Status } from '../../types';
+import type { IssueType, KnownFailure, Playbook, Project, Status, WipSection } from '../../types';
 import { buildPlaybook, buildStatus, PROJECT_ID, PROJECT_KEY } from './build';
 import { ago, ahead } from './time';
 
@@ -22,6 +22,16 @@ export const statuses: Status[] = [
   buildStatus({ id: STATUS.inReview, name: 'In Review', sortOrder: 60, color: '#06b6d4', isWip: true }),
   buildStatus({ id: STATUS.done, name: 'Done', sortOrder: 70, color: '#22c55e', isTerminal: true }),
 ];
+
+/** The WIP section: both flagged columns, a limit on each slice. Chosen so each
+    slice reads "room" once the human-work issues are parked aside. */
+export const wipSection: WipSection = {
+  statusIds: [STATUS.inProgress, STATUS.inReview],
+  slices: [
+    { types: ['story', 'bug'], limit: 4 },
+    { types: ['epic'], limit: 2 },
+  ],
+};
 
 export const project: Project = {
   id: PROJECT_ID,
