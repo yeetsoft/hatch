@@ -986,7 +986,10 @@ same moment on all four.
   session; a striped full bar is **out of usage or agent down**, from the
   state record, and the hover of an out-of-usage one names the reset where
   the record has one - `out of usage until 14:00`, in your own clock; a short bar is **idle** (up, nothing it could take) or **off**
-  (no session open); a hollow bar is **paused**, from the state record, worded
+  (no session open). An idle bar's hover says why where the board kept it:
+  "idle - held by a WIP limit" when a WIP limit held the work the runner could
+  have taken, "idle - nothing clear for it" when nothing was clear, and plain
+  "idle" for a bar from before the board began keeping the reason; a hollow bar is **paused**, from the state record, worded
   "paused by the board" when the board itself imposed it. No cell is told by
   colour alone - every one is also a word in the hover, the key and the
   tile's own spoken label. Lanes ignore the project scope the rest of the

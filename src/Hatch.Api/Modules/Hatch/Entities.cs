@@ -6444,6 +6444,34 @@ public class EfHatchRunnerState
 }
 
 /// <summary>
+/// Why a runner was handed nothing, from the instant the queue first said so.
+/// A kept reason is written by <c>GET /api/work/next</c> answering 204 and
+/// ended by a claim, so a lane's idle cell can say why it was idle. Kept apart
+/// from <see cref="EfHatchRunnerState"/>: that table is one row per state
+/// change and folds neighbours of one state, which would drop a reason.
+/// </summary>
+[Table("RunnerIdleReasons")]
+[Index(nameof(Runner), nameof(At), nameof(Id))]
+public class EfHatchRunnerIdleReason
+{
+    public const int MaxWhyLength = 16;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The runner's name: the calling key's.</summary>
+    [MaxLength(EfHatchRunner.MaxNameLength)]
+    public required string Runner { get; set; }
+
+    /// <summary>When the queue gave this answer, or when a claim ended the last.</summary>
+    public required DateTimeOffset At { get; set; }
+
+    /// <summary>One of <see cref="RunnerLanes.IdleWip"/> and <see cref="RunnerLanes.IdleNothingClear"/>; null when a claim ended the reason.</summary>
+    [MaxLength(MaxWhyLength)]
+    public string? Why { get; set; }
+}
+
+/// <summary>
 /// One thing a runner could not do, from when it began to when it ended. A
 /// row hangs off the key and the checkout, not a session row, so a loop that
 /// restarts continues the open row it finds.

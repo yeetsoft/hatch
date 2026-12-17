@@ -245,6 +245,23 @@ describe('the Runners tile', () => {
     expect(html).toContain('title="old: out of usage"');
   });
 
+  it('titles an idle cell with the reason the record kept, and plain idle without one', () => {
+    const cell = (why: string | null) => Array.from({ length: 24 }, () => ({ state: 'idle', why, until: null }) as BoardHealthCell);
+    const answer = sampleHealth({
+      runners: {
+        up: 3,
+        paused: 0,
+        withLane: 3,
+        lanes: [lane('held', { cells: cell('wip') }), lane('bare', { cells: cell('nothing-clear') }), lane('old', { cells: cell(null) })],
+      },
+    });
+
+    const html = runnersTile(answer, null);
+    expect(html).toContain('title="held: idle - held by a WIP limit"');
+    expect(html).toContain('title="bare: idle - nothing clear for it"');
+    expect(html).toContain('title="old: idle"');
+  });
+
   it('lists the hover words only while a bar is marked', () => {
     const rest = runnersTile(sampleHealth(), null);
     const onBar = runnersTile(sampleHealth(), 7);
