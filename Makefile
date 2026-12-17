@@ -249,6 +249,7 @@ context ?= AppDbContext
 # make ef-migration migration=MyMigrationName
 ef-migration:
 	dotnet ef migrations add $(migration) --context $(context) --project ./src/Hatch.Api/Hatch.Api.csproj
+	@echo "Written. Read docs/migrations.md: a migration may only add; UnsafeMigrationTests refuses the rest."
 
 # Applies pending EF migrations to the running `db` container without starting the full app (no HA/Quartz dependency).
 ef-database-update:
