@@ -28,16 +28,17 @@ internal sealed class ChatOutboxSeed(HatchContext db, DateTimeOffset now)
         return workspace.Id;
     }
 
-    /// <summary>A person's link in a workspace: confirmed unless told otherwise, with the runner failures switch on.</summary>
+    /// <summary>A person's link in a workspace: confirmed unless told otherwise, with the runner failures and stuck tickets switches on.</summary>
     public async Task<int> LinkAsync(
-        int workspace, Guid person, string memberId = "U1", bool confirmed = true, bool runnerFailures = true)
+        int workspace, Guid person, string memberId = "U1", bool confirmed = true, bool runnerFailures = true,
+        bool stuckTickets = true)
     {
         var link = new EfHatchChatLink
         {
             WorkspaceId = workspace, PersonId = person, MemberId = memberId, MemberName = memberId,
             ConversationId = $"D-{memberId}", CreatedAt = now, ConfirmedAt = confirmed ? now : null,
             SecretHash = confirmed ? null : [(byte)memberId.Length], SecretExpiresAt = confirmed ? null : now.AddHours(24),
-            RunnerFailures = runnerFailures,
+            RunnerFailures = runnerFailures, StuckTickets = stuckTickets,
         };
         db.ChatLinks.Add(link);
         await db.SaveChangesAsync();

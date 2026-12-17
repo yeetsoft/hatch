@@ -7494,7 +7494,9 @@ either place blocks the other. Of the rest, a project with exactly one live
 `owner` member (`ChatLinkRoster.LiveAsync`, not `IActorDirectory.LiveAsync`) and a
 confirmed link for that person in a workspace bound to it (`ChatWorkspaceProjects`,
 read with the filters off, as `ChatOutbox` does) gets a direct message through the
-oldest such link (`ConfirmedAt`, then `Id`). Every other ticket goes to the
+oldest such link (`ConfirmedAt`, then `Id`) whose `StuckTickets` is on; an owner whose
+every link has it off is tagged in the channel post all the same, since the tag lookup
+reads links unfiltered. Every other ticket goes to the
 project's **blockers channel**: a `ChatRooms` row in a bound workspace named
 `{key}-blockers`, or `{name}-blockers` with each space a hyphen, compared in lower
 case (a key match beats a name match, then `CreatedAt`, then `Id`). The room's

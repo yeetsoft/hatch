@@ -4913,6 +4913,9 @@ export interface MeChatLink {
   expiresAt: string | null;
   /** Whether a failing runner is told to this person here. Mirrors MeChatLinkDto.RunnerFailures. */
   runnerFailures: boolean;
+  /** Whether a stuck ticket may be told to this person in a direct message here; off, the project's
+      blockers channel is told instead. Mirrors MeChatLinkDto.StuckTickets. */
+  stuckTickets: boolean;
   /** What Slack last said when it refused to send to this link, or null until one is refused, and
       again after the next one is sent. Mirrors MeChatLinkDto.LastRefusal. */
   lastRefusal: string | null;

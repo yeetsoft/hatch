@@ -309,13 +309,22 @@ public class MeChatController(
         if (row is null) return NotFound();
         if (row.ConfirmedAt is null) return Conflict(StillWaiting);
 
-        if (body?.RunnerFailures is { } runnerFailures && runnerFailures != row.RunnerFailures)
+        var runnerFailures = body?.RunnerFailures is { } rf && rf != row.RunnerFailures ? rf : (bool?)null;
+        var stuckTickets = body?.StuckTickets is { } st && st != row.StuckTickets ? st : (bool?)null;
+
+        if (runnerFailures is not null || stuckTickets is not null)
         {
-            row.RunnerFailures = runnerFailures;
+            if (runnerFailures is { } r) row.RunnerFailures = r;
+            if (stuckTickets is { } s) row.StuckTickets = s;
             await db.SaveChangesAsync(ct);
 
-            logger.LogInformation("Chat link {LinkId} in workspace {WorkspaceId} set to {Setting} runner failures by {Actor}",
-                id, row.WorkspaceId, runnerFailures ? "tell" : "not tell", await caller.ActorNameAsync(ct));
+            var actor = await caller.ActorNameAsync(ct);
+            if (runnerFailures is { } rfSet)
+                logger.LogInformation("Chat link {LinkId} in workspace {WorkspaceId} set to {Setting} runner failures by {Actor}",
+                    id, row.WorkspaceId, rfSet ? "tell" : "not tell", actor);
+            if (stuckTickets is { } stSet)
+                logger.LogInformation("Chat link {LinkId} in workspace {WorkspaceId} set to {Setting} stuck tickets by {Actor}",
+                    id, row.WorkspaceId, stSet ? "tell" : "not tell", actor);
         }
 
         return Dto(row);
@@ -398,8 +407,8 @@ public class MeChatController(
 
     private static MeChatLinkDto Dto(EfHatchChatLink l) =>
         l.ConfirmedAt is null
-            ? new MeChatLinkDto(l.Id, "waiting", l.MemberName, l.SecretExpiresAt, l.RunnerFailures, l.LastRefusal, l.LastRefusalAt)
-            : new MeChatLinkDto(l.Id, "linked", l.MemberName, null, l.RunnerFailures, l.LastRefusal, l.LastRefusalAt);
+            ? new MeChatLinkDto(l.Id, "waiting", l.MemberName, l.SecretExpiresAt, l.RunnerFailures, l.StuckTickets, l.LastRefusal, l.LastRefusalAt)
+            : new MeChatLinkDto(l.Id, "linked", l.MemberName, null, l.RunnerFailures, l.StuckTickets, l.LastRefusal, l.LastRefusalAt);
 
     private static MeChatMemberDto Dto(ChatMember m) => new(m.Id, m.Name, m.DisplayName);
 

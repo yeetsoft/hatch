@@ -12,6 +12,8 @@ import {
   refusalWords,
   RUNNER_FAILURES_HINT,
   saveRunnerFailures,
+  saveStuckTickets,
+  STUCK_TICKETS_HINT,
   standing,
   stripChatLink,
 } from './chatLinks';
@@ -26,6 +28,7 @@ const waiting = (expiresAt: string | null): MeChatLink => ({
   memberName: 'Ada Reed',
   expiresAt,
   runnerFailures: true,
+  stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
 });
@@ -35,6 +38,7 @@ const linked: MeChatLink = {
   memberName: 'Ada Reed',
   expiresAt: null,
   runnerFailures: true,
+  stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
 };
@@ -185,6 +189,29 @@ describe('saveRunnerFailures', () => {
     const send = vi.fn().mockRejectedValue(new HttpError('That link is still waiting.', 409));
     const result = await saveRunnerFailures(linked, false, send);
     expect(result).toEqual({ ok: false, words: 'That link is still waiting.' });
+  });
+});
+
+describe('saveStuckTickets', () => {
+  it('calls the client once with only the new value and returns the updated link', async () => {
+    const updated: MeChatLink = { ...linked, stuckTickets: false };
+    const send = vi.fn().mockResolvedValue(updated);
+    const result = await saveStuckTickets(linked, false, send);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(linked.id, { stuckTickets: false });
+    expect(result).toEqual({ ok: true, link: updated });
+  });
+
+  it("says why on a failure, in the server's own words for a 409", async () => {
+    const send = vi.fn().mockRejectedValue(new HttpError('That link is still waiting.', 409));
+    const result = await saveStuckTickets(linked, false, send);
+    expect(result).toEqual({ ok: false, words: 'That link is still waiting.' });
+  });
+});
+
+describe('the stuck tickets hint', () => {
+  it('says where the ticket goes instead', () => {
+    expect(STUCK_TICKETS_HINT).toContain('blockers channel');
   });
 });
 

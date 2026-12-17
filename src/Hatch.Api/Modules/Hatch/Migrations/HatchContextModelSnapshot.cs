@@ -449,6 +449,11 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("bytea");
 
+                    b.Property<bool>("StuckTickets")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("WorkspaceId")
                         .HasColumnType("integer");
 

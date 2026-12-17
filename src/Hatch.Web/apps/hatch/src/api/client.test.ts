@@ -1224,6 +1224,15 @@ describe('my Slack links', () => {
       expect.objectContaining({ method: 'PUT', body: '{"runnerFailures":false}' }),
     );
   });
+
+  it('PUTs the Stuck tickets switch alone, without the other field', async () => {
+    const fetchMock = stub({ id: 9 });
+    await setChatLinkSwitches(9, { stuckTickets: false });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/me/chat/links/9',
+      expect.objectContaining({ method: 'PUT', body: '{"stuckTickets":false}' }),
+    );
+  });
 });
 
 describe("everybody's Slack links", () => {

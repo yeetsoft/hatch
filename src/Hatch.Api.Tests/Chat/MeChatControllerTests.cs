@@ -618,6 +618,69 @@ public class MeChatControllerTests
         Assert.True((await h.Db.ChatLinks.SingleAsync()).RunnerFailures);
     }
 
+    [Fact]
+    public async Task ALinkIsOnForStuckTickets_ByDefault_AndTheSwitchIsReadAndWritten()
+    {
+        var h = New();
+        var acme = await h.WorkspaceAsync("TACME", "Acme");
+        h.Provider.Members[Token] = [Ada];
+        var waiting = Value(await h.Ada.PostLink(new MeChatLinkRequest(acme, Ada.Id), default));
+        Assert.True(waiting.StuckTickets);
+        await h.Ada.ConfirmLink(new MeChatConfirmRequest(SecretFrom(h.Provider)), default);
+
+        var off = Value(await h.Ada.PutLink(waiting.Id, new MeChatLinkPatchRequest(null, false), default));
+
+        Assert.Equal(("linked", false, true), (off.State, off.StuckTickets, off.RunnerFailures));
+        Assert.False((await h.Db.ChatLinks.SingleAsync()).StuckTickets);
+        Assert.False(Assert.Single(Value(await h.Ada.Get(default)).Workspaces).Link!.StuckTickets);
+
+        var on = Value(await h.Ada.PutLink(waiting.Id, new MeChatLinkPatchRequest(null, true), default));
+        Assert.True(on.StuckTickets);
+    }
+
+    [Fact]
+    public async Task ASwitchLeftOut_IsLeftAlone_AndEachSwitchSavesWithoutChangingTheOther()
+    {
+        var h = New();
+        var acme = await h.WorkspaceAsync("TACME", "Acme");
+        h.Db.ChatLinks.Add(WaitingLink(acme, h.AdaId));
+        await h.Db.SaveChangesAsync();
+        var row = await h.Db.ChatLinks.SingleAsync();
+        row.ConfirmedAt = Now;
+        row.StuckTickets = false;
+        await h.Db.SaveChangesAsync();
+
+        var same = Value(await h.Ada.PutLink(row.Id, new MeChatLinkPatchRequest(false), default));
+        Assert.Equal((false, false), (same.RunnerFailures, same.StuckTickets));
+
+        var runner = Value(await h.Ada.PutLink(row.Id, new MeChatLinkPatchRequest(true), default));
+        Assert.Equal((true, false), (runner.RunnerFailures, runner.StuckTickets));
+
+        var stuck = Value(await h.Ada.PutLink(row.Id, new MeChatLinkPatchRequest(null, true), default));
+        Assert.Equal((true, true), (stuck.RunnerFailures, stuck.StuckTickets));
+
+        var both = Value(await h.Ada.PutLink(row.Id, new MeChatLinkPatchRequest(false, false), default));
+        Assert.Equal((false, false), (both.RunnerFailures, both.StuckTickets));
+        var saved = await h.Db.ChatLinks.SingleAsync();
+        Assert.Equal((false, false), (saved.RunnerFailures, saved.StuckTickets));
+    }
+
+    [Fact]
+    public async Task TheStuckTicketsSwitch_IsTheCallersOwnToSet_AndAWaitingLinkTakesNone()
+    {
+        var h = New();
+        var acme = await h.WorkspaceAsync("TACME", "Acme");
+        h.Db.ChatLinks.Add(WaitingLink(acme, h.AdaId));
+        await h.Db.SaveChangesAsync();
+        var link = await h.Db.ChatLinks.SingleAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Bob.PutLink(link.Id, new MeChatLinkPatchRequest(null, false), default)).Result);
+        Assert.IsType<NotFoundResult>((await h.Ada.PutLink(link.Id + 100, new MeChatLinkPatchRequest(null, false), default)).Result);
+        Assert.IsType<ConflictObjectResult>((await h.Ada.PutLink(link.Id, new MeChatLinkPatchRequest(null, false), default)).Result);
+
+        Assert.True((await h.Db.ChatLinks.SingleAsync()).StuckTickets);
+    }
+
     // ---- A removed person ----
 
     [Fact]
