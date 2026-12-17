@@ -388,6 +388,79 @@ public class DriverWalkTests
         Assert.All(alpha.Tests, t => Assert.Equal(WalkResult.Passed, t.Result));
     }
 
+    // ---- Set aside ----
+
+    [Fact]
+    public async Task SetAside_StopsAtItsOwnTest_AndTheNextRunnerDrives()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await rig.BeatAsync("alpha", Now.AddDays(-9));
+        await rig.BeatAsync("bravo", Now.AddDays(-1));
+        await rig.AsideAsync(one, "alpha");
+
+        await using var db = rig.Open();
+        var runners = rig.Runners(wall: true);
+        var election = (await runners.ElectionAsync(db, rig.Keys, Now, default))[one];
+
+        Assert.Equal(["bravo", "alpha"], election.Select(r => r.Name));
+        Assert.True(election[0].Drives);
+        AssertStopsAt(election[1], DriverWalk.SetAside, DriverWalk.SetAside);
+        Assert.False(election[1].Drives);
+
+        // Not eligible, so neither the roster nor the eligible names count it.
+        Assert.Equal(["bravo"], (await runners.EligibleNamesAsync(db, rig.Keys, Now, default))[one]);
+        Assert.Equal(["bravo"], (await runners.ProjectRosterAsync(db, rig.Keys, Now, default))[one].Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task SetAside_WithNobodyElseAbleToDrive_LeavesTheProjectWithNoDriver_EvenWhenItWasPassedOver()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await rig.BeatAsync("alpha", Now.AddDays(-9));
+        await rig.BeatAsync("bravo", Now.AddDays(-1), retired: true);
+        await rig.PassOverAsync(one, "alpha");
+        await rig.AsideAsync(one, "alpha");
+
+        await using var db = rig.Open();
+        var runners = rig.Runners(wall: true);
+
+        Assert.False((await rig.OneAsync("alpha", one)).Drives);
+        AssertStopsAt(await rig.OneAsync("alpha", one), DriverWalk.SetAside, DriverWalk.SetAside);
+        Assert.Empty((await runners.ProjectRosterAsync(db, rig.Keys, Now, default)).GetValueOrDefault(one) ?? []);
+        Assert.DoesNotContain(one, (await runners.EligibleNamesAsync(db, rig.Keys, Now, default)).Keys);
+        Assert.Empty((await runners.ProjectDriversAsync(db, rig.Keys, Now, default)).Keys.Where(k => k == one));
+    }
+
+    [Fact]
+    public async Task SetAside_IsOnOneProjectOnly_TheRunnerStillDrivesTheOthers()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        var two = await rig.ProjectAsync("TWO");
+        await rig.BeatAsync("alpha", Now.AddDays(-9));
+        await rig.AsideAsync(one, "alpha");
+
+        Assert.False((await rig.OneAsync("alpha", one)).Drives);
+        Assert.True((await rig.OneAsync("alpha", two)).Drives);
+
+        await using var db = rig.Open();
+        var drivers = await rig.Runners(wall: true).DriversAsync(db, rig.Keys, Now, default);
+        Assert.Equal([two], drivers["alpha"].Select(rig.IdOf));
+    }
+
+    [Fact]
+    public async Task SetAside_ARunnerThatFailsAnEarlierTest_KeepsThatTestsCause()
+    {
+        var rig = await Rig.NewAsync();
+        var one = await rig.ProjectAsync("ONE");
+        await rig.BeatAsync("alpha", Now.AddDays(-9), retired: true);
+        await rig.AsideAsync(one, "alpha");
+
+        AssertStopsAt(await rig.OneAsync("alpha", one), DriverWalk.Loop, DriverWalk.Retired);
+    }
+
     [Fact]
     public async Task EveryRunnerOnEveryProject_HasOneResultForEachTest_InOrder()
     {
@@ -405,7 +478,7 @@ public class DriverWalkTests
         {
             Assert.Equal(["alpha", "bravo"], runners.Select(r => r.Name));
             Assert.All(runners, r => Assert.Equal(
-                ["heard", "loop", "agent", "forge", "checkout", "merge", "passed-over"], r.Tests.Select(t => t.Id)));
+                ["heard", "loop", "agent", "forge", "checkout", "merge", "set-aside", "passed-over"], r.Tests.Select(t => t.Id)));
         }
 
         Assert.True(election[one][0].Drives);
@@ -500,6 +573,13 @@ public class DriverWalkTests
         {
             await using var db = Open();
             (await db.Projects.SingleAsync(p => p.Id == project)).TrainStalledDriver = driver;
+            await db.SaveChangesAsync();
+        }
+
+        public async Task AsideAsync(int project, string runner)
+        {
+            await using var db = Open();
+            db.ProjectRunnerAsides.Add(new EfHatchProjectRunnerAside { ProjectId = project, Runner = runner, SetBy = "Ada", SetAt = Now.AddHours(-1) });
             await db.SaveChangesAsync();
         }
 

@@ -1912,6 +1912,9 @@ public sealed class GoToWorkTests
         /// <summary>What the next probe answers with. Null is a probe that answered nothing.</summary>
         public Func<IReadOnlyList<string>?> Behaviour { get; set; } = () => null;
 
+        /// <summary>Runs inside every probe before it answers - a test's way to make one take as long as a real one that hangs.</summary>
+        public Action? OnProbe { get; set; }
+
         public string? OffReason { get; set; }
 
         private bool _costly;
@@ -1919,6 +1922,7 @@ public sealed class GoToWorkTests
         public Task<IReadOnlyList<string>?> ProbeAsync(string tempDirectory, CancellationToken ct)
         {
             Probed.Add(tempDirectory);
+            OnProbe?.Invoke();
             if (_costly) return Task.FromResult<IReadOnlyList<string>?>(null);
 
             var lines = Behaviour();
@@ -2290,9 +2294,10 @@ public sealed class GoToWorkTests
                 () => nap.Fake.Probed.Count == round + 1, $"probe {round + 1}");
             Assert.InRange(driven, UsageReport.ProbeMaxAge - TimeSpan.FromSeconds(10), UsageReport.ProbeMaxAge + TimeSpan.FromSeconds(30));
 
-            await Harness.Eventually(() => nap.Beats().Count == round + 1, $"a beat after probe {round + 1}");
+            // The answer goes out at once. Beats on the loop's own thirty-second clock
+            // may come between probes, so it is the beat carrying this reading that is waited for.
+            await Harness.Eventually(() => nap.Beats()[^1].UsageReadAt == nap.Clock.GetUtcNow(), $"a beat after probe {round + 1}");
             var beat = nap.Beats()[^1];
-            Assert.Equal(nap.Clock.GetUtcNow(), beat.UsageReadAt);
             Assert.Equal(61, Assert.Single(beat.Usage!).Percent);
         }
 
@@ -2314,11 +2319,16 @@ public sealed class GoToWorkTests
         await Task.Delay(50);
 
         Assert.Single(nap.Fake.Probed);
-        Assert.Single(nap.Beats());
+
+        // Ninety seconds of nap beat on the loop's own clock, and none of those beats
+        // carries a reading the pass's own probe did not take.
+        var beats = nap.Beats();
+        Assert.True(beats.Count > 1, "a nap that long beats on its own clock");
+        Assert.All(beats, b => Assert.Equal(nap.Start, b.UsageReadAt));
     }
 
     [Fact]
-    public async Task A_probe_that_answers_nothing_during_a_nap_beats_nothing_new()
+    public async Task A_probe_that_answers_nothing_during_a_nap_still_beats_and_reads_nothing_new()
     {
         using var nap = new Nap(() => null);
         await nap.SettleAsync();
@@ -2326,10 +2336,15 @@ public sealed class GoToWorkTests
         await nap.DriveUntilAsync(() => nap.Fake.Probed.Count >= 3, "two probes in the nap");
         await Task.Delay(50);
 
+        // A probe that answers nothing is no reason to stop beating - HA-3477 - and
+        // none of the beats carries a reading.
         var beats = nap.Beats();
-        Assert.Single(beats);
-        Assert.Null(beats[0].Usage);
-        Assert.Null(beats[0].UsageReadAt);
+        Assert.True(beats.Count > 1, "a nap beats on its own clock whatever its probe answers");
+        Assert.All(beats, b =>
+        {
+            Assert.Null(b.Usage);
+            Assert.Null(b.UsageReadAt);
+        });
     }
 
     [Fact]
@@ -2342,7 +2357,7 @@ public sealed class GoToWorkTests
         await nap.DriveUntilAsync(() => nap.Fake.Probed.Count >= 3, "two probes in the nap");
         await Task.Delay(50);
 
-        Assert.Single(nap.Beats());
+        Assert.All(nap.Beats(), b => Assert.Null(b.UsageReadAt));
         Assert.Empty(nap.H.Runtime.Readout.Snapshot().UsageWindows);
     }
 
@@ -3467,6 +3482,28 @@ public sealed class GoToWorkTests
         Assert.Contains(said, l => l.StartsWith("hatch: checking whether the agent starts", StringComparison.Ordinal));
         Assert.Contains(said, l => l.StartsWith("hatch:   the check cost $", StringComparison.Ordinal));
         Assert.Contains("hatch: the agent starts again - taking tickets", said);
+    }
+
+    [Fact]
+    public async Task A_once_beat_sends_no_exhausted_fact_even_with_a_carried_wait()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+        var now = DateTimeOffset.UtcNow;
+        Carrying(h, new NightState { ExhaustedUntil = now.AddHours(3), ExhaustedAt = now, ExhaustedReported = true });
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        // HA-3477: absent, not false and not the date - the board treats a false as the
+        // account being back, and a once beat shares the loop's own row name, so it
+        // must neither clear the loop's wait nor speak for it.
+        var beats = Beats(h);
+        Assert.NotEmpty(beats);
+        Assert.All(beats, b =>
+        {
+            Assert.Null(b.Exhausted);
+            Assert.Null(b.ExhaustedUntil);
+        });
     }
 
     [Fact]
@@ -5031,6 +5068,104 @@ public sealed class GoToWorkTests
         Assert.Single(Claims(h));
         Assert.Contains(h.Wire.Calls, c => c.Method == "DELETE" && c.Path == "/api/issues/AER-1/claim" &&
             c.Query.Contains("outcome=usage-limited", StringComparison.Ordinal));
+    }
+
+    /// <summary>A fake clock that counts the timers asked of it, so a test can tell the loop has gone back to sleep.</summary>
+    private sealed class TimerCountingClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private int _timers;
+
+        public int Timers => Volatile.Read(ref _timers);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            Interlocked.Increment(ref _timers);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    /// <summary>
+    /// HA-3477: a runner waiting out its usage limit reads <c>gone</c> on the board
+    /// when no beat arrives for 90 seconds. A probe on an out-of-usage account can
+    /// hang for half a minute and answer nothing, so a wait that beat only after its
+    /// probe let a 60-second nap plus a 35-second probe pass the horizon.
+    /// </summary>
+    [Fact]
+    public async Task A_runner_waiting_out_a_limit_beats_inside_the_gone_horizon_however_long_its_probe_takes()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+        h.Wire.Json("POST", "/api/issues/AER-1/comments", Fixtures.Comment());
+
+        // Twenty minutes from the limit to the reset keeps the drive short.
+        var start = DateTimeOffset.Parse("2026-12-14T22:56:00+00:00");
+        var reset = start.AddMinutes(20);
+        var clock = new TimerCountingClock(start);
+
+        var beats = new List<(DateTimeOffset At, RunnerHeartbeatRequest Request)>();
+        var answer = System.Text.Json.JsonSerializer.Serialize(new RunnerInstructionDto("running", null, null, null, null), Fixtures.Json);
+        h.Wire.Serve("POST", Beat, call =>
+        {
+            lock (beats) beats.Add((clock.GetUtcNow(), call.Read<RunnerHeartbeatRequest>()));
+            return answer;
+        });
+
+        // A probe that hangs for 35 seconds and answers nothing.
+        var fake = new FakeProbingSessions { Behaviour = () => null, OnProbe = () => clock.Advance(TimeSpan.FromSeconds(35)) };
+
+        var calls = 0;
+        fake.Inner.Behaviour = (request, onLine, _) =>
+        {
+            if (IsCheck(request)) return Task.FromResult(new SessionResult(0, Fixtures.Result()));
+
+            onLine?.Invoke(Fixtures.Init());
+            if (++calls == 1)
+            {
+                onLine?.Invoke(Fixtures.Result(error: true, said: "You've hit your session limit · resets 11:16pm (UTC)"));
+                return Task.FromResult(new SessionResult(1, ""));
+            }
+
+            onLine?.Invoke(Fixtures.Result());
+            return Task.FromResult(new SessionResult(0, ""));
+        };
+
+        using var cts = new CancellationTokenSource();
+        var run = new GoToWorkCommand(h.Supervised with { Clock = clock, Sessions = fake })
+            .RunAsync(["--interval", "60", "--restart-after", "0"], cts.Token);
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        while (h.Wire.Count("DELETE", "/api/issues/AER-1/claim") < 1)
+        {
+            Assert.True(watch.ElapsedMilliseconds < 10_000, "the first session never ended and released its claim");
+            await Task.Delay(5);
+        }
+
+        // In step with the loop: five seconds on, then wait for the loop to start its
+        // next slice. Driven faster than it can answer, a slice would span minutes of
+        // fake time and the gaps measured below would be the driver's, not the loop's.
+        while (clock.GetUtcNow() < reset - TimeSpan.FromSeconds(30))
+        {
+            var timers = clock.Timers;
+            clock.Advance(TimeSpan.FromSeconds(5));
+            await Harness.Eventually(() => clock.Timers > timers, $"the loop to start its next slice (at {clock.GetUtcNow():O}, done {run.IsCompleted}, probes {fake.Probed.Count}, beats {beats.Count}, said {string.Join(" | ", h.Say.Said.TakeLast(6))})");
+        }
+
+        cts.Cancel();
+        await run;
+
+        List<(DateTimeOffset At, RunnerHeartbeatRequest Request)> told;
+        lock (beats) told = [.. beats];
+
+        var waiting = told.SkipWhile(b => b.Request.Exhausted != true).ToList();
+        Assert.True(waiting.Count >= 10, $"only {waiting.Count} beats reached the board from the release to the reset");
+
+        // Every beat of the wait says so, and says the same reset.
+        Assert.All(waiting, b => Assert.True(b.Request.Exhausted));
+        Assert.Single(waiting.Select(b => b.Request.ExhaustedUntil).Distinct());
+
+        // And no gap between two of them is one the board could read as gone.
+        var gaps = waiting.Zip(waiting.Skip(1), (a, b) => b.At - a.At).ToList();
+        Assert.True(gaps.Max() <= TimeSpan.FromSeconds(60), $"the longest gap between beats in the wait was {gaps.Max()}");
     }
 
     [Fact]

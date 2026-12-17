@@ -155,7 +155,9 @@ public sealed class BoardCommands(Cli cli)
     /// says the parts (HA-91): the count, then how much of it is only claimed
     /// and not yet in, then which columns, then whether it is full or over. A
     /// slice with no limit prints nothing, and a board where no slice has a
-    /// limit prints no WIP line at all. After them, one line per project at or
+    /// limit prints no WIP line at all. Where work is parked, the line ends in
+    /// the count (" · 8 parked") and the issues follow it, one indented line
+    /// each with its key and why; the list can be shorter than the count. After them, one line per project at or
     /// over its decisions limit, naming what it owes; a project under its limit
     /// prints nothing.
     /// </summary>
@@ -168,12 +170,14 @@ public sealed class BoardCommands(Cli cli)
 
         var lines = wip.Slices
             .Where(s => s.Limit is not null)
-            .Select(slice =>
+            .SelectMany(slice =>
             {
                 var limit = slice.Limit!.Value;
                 var claimed = slice.ClaimedInbound > 0 ? $" ({slice.ClaimedInbound} claimed on the way in)" : "";
                 var state = slice.Load > limit ? " - over the limit" : slice.Load == limit ? " - full" : "";
-                return $"WIP: {slice.Load} of {limit} {TypeWords.Plural(slice.Types)}{claimed} across {names}{state}";
+                var parked = slice.Parked > 0 ? $" · {slice.Parked} parked" : "";
+                var line = $"WIP: {slice.Load} of {limit} {TypeWords.Plural(slice.Types)}{claimed} across {names}{state}{parked}";
+                return (slice.ParkedIssues ?? []).Select(p => $"  {p.Key}  {p.Why}").Prepend(line);
             })
             .ToList();
 

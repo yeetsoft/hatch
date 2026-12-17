@@ -346,6 +346,57 @@ public static class Wip
         $"{epicKey} is at its limit - {load} of {limit} of its {TypeWords.Plural(types)} {(load == 1 ? "is" : "are")} in the WIP section";
 
     /// <summary>
+    /// Reads what each limited project owes onto <paramref name="section"/>, once:
+    /// a second call keeps the first answer. Kept out of <see cref="LoadAsync"/>
+    /// because the board calls that too and reads the count itself. Reads no
+    /// projects table: the limits come from the tree, see <c>limitsFromTree</c>.
+    /// </summary>
+    /// <param name="tree">Any tree over every project - <see cref="PriorityTree.ForAsync"/> with filters ignored, as the scan builds, or <see cref="PriorityTree.ForReaderAsync"/>. The count uses only its statuses, waiting-on, pre-approval and children, which are the same in both.</param>
+    public static async Task ReadDecisionsAsync(HatchContext db, WipSection section, PriorityTree tree, CancellationToken ct) =>
+        section.Decisions ??= await DecisionsOwed.ReadAsync(db, tree, ct, limitsFromTree: true);
+
+    /// <summary>
+    /// The sentence a project's decisions limit refuses or folds with - "HA owes
+    /// 6 of 6 decisions - answer the questions on HA-12 and HA-30, or approve
+    /// the pull requests on HA-40, first" - and the keys it names, built once
+    /// here so the gate's 409 and the dispatcher's fold never word it twice.
+    /// At most <see cref="MostKeysNamed"/> keys across both lists, then "and N
+    /// more"; a list with none is left out, and a key that waits twice is named
+    /// once.
+    /// </summary>
+    public static (string Sentence, IReadOnlyList<string> Keys) DecisionsSentence(DecisionsOwed.ProjectDecisions d)
+    {
+        var questions = d.Questions.Distinct().ToList();
+        var pullRequests = d.PullRequests.Distinct().ToList();
+
+        var room = MostKeysNamed;
+        var namedQuestions = questions.Take(room).ToList();
+        room -= namedQuestions.Count;
+        var namedPullRequests = pullRequests.Take(room).ToList();
+        var more = questions.Count - namedQuestions.Count + pullRequests.Count - namedPullRequests.Count;
+
+        // "and N more" closes the last half named, so the sentence still ends on its key list.
+        var halves = new List<string>();
+        if (namedQuestions.Count > 0)
+            halves.Add($"answer the questions on {JoinKeys(namedQuestions, namedPullRequests.Count == 0 ? more : 0)}");
+        if (namedPullRequests.Count > 0)
+            halves.Add($"approve the pull requests on {JoinKeys(namedPullRequests, more)}");
+
+        var what = string.Join(", or ", halves);
+        var sentence = $"{d.ProjectKey} owes {d.Owed} of {d.Limit} decisions - {what}, first";
+        return (sentence, namedQuestions.Concat(namedPullRequests).ToList());
+    }
+
+    /// <summary>The most issue keys <see cref="DecisionsSentence"/> names across both lists.</summary>
+    public const int MostKeysNamed = 5;
+
+    private static string JoinKeys(IReadOnlyList<string> keys, int more)
+    {
+        if (more > 0) return $"{string.Join(", ", keys)} and {more} more";
+        return keys.Count == 1 ? keys[0] : $"{string.Join(", ", keys.Take(keys.Count - 1))} and {keys[^1]}";
+    }
+
+    /// <summary>
     /// Every epic a move or a fold needs the limit of, read once over the
     /// distinct non-null parent ids a caller hands in - a memoizable, bulk-safe
     /// counterpart to <see cref="LoadAsync"/>'s own board-wide reads. A parent
@@ -410,6 +461,30 @@ public sealed class WipSection
 
     public IReadOnlyList<int> StatusIds { get; }
     public IReadOnlyList<WipSlice> Slices { get; }
+
+    /// <summary>
+    /// What each project with a decisions limit owes, by project id - null until
+    /// <see cref="Wip.ReadDecisionsAsync"/> reads it. Kept apart from the
+    /// section's own load on purpose: the board reads the count itself, and
+    /// only the move gate and the dispatcher's fold want it here.
+    /// </summary>
+    internal IReadOnlyDictionary<int, DecisionsOwed.ProjectDecisions>? Decisions { get; set; }
+
+    /// <summary>
+    /// Whether a project's decisions limit holds an issue of this type out of
+    /// the section: the type counts as a story does, and the project owes as
+    /// many decisions as its limit. False where <see cref="Decisions"/> was
+    /// never read, so a caller that did not ask is never held.
+    /// </summary>
+    internal bool HoldsForDecisions(string type, int projectId, out DecisionsOwed.ProjectDecisions decisions)
+    {
+        decisions = null!;
+        if (Decisions is null || !Decisions.TryGetValue(projectId, out var found)) return false;
+        if (!found.AtLimit || !Slices.Any(s => s.Counts("story") && s.Counts(type))) return false;
+
+        decisions = found;
+        return true;
+    }
 
     /// <summary>Whether a column counts towards the section - <see cref="StatusIds"/>, as a set.</summary>
     public bool Inside(int statusId) => _section.Contains(statusId);

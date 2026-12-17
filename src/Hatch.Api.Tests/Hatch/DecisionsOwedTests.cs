@@ -83,6 +83,24 @@ public class DecisionsOwedTests
     }
 
     [Fact]
+    public async Task TheScansTree_GivesTheSameCountAsTheReadersTree()
+    {
+        var h = await NewAsync();
+        await h.QuestionAsync(await h.IssueAsync(h.InProgress));
+        var waiting = await h.IssueAsync(h.InReview, pullRequest: true);
+        await h.CleanAndGreenAsync(waiting);
+
+        // The dispatcher's scan builds its tree with filters ignored, the board's reader with the reader's own.
+        var scanTree = await PriorityTree.ForAsync(h.Db, new StubActorDirectory(), default, ignoreFilters: true);
+        var scan = await DecisionsOwed.ReadAsync(h.Db, scanTree, default, limitsFromTree: true);
+        var reader = await h.ReadAsync();
+
+        Assert.Equal(2, scan[h.ProjectId].Owed);
+        Assert.Equal(reader[h.ProjectId].Questions, scan[h.ProjectId].Questions);
+        Assert.Equal(reader[h.ProjectId].PullRequests, scan[h.ProjectId].PullRequests);
+    }
+
+    [Fact]
     public async Task ACleanGreenPullRequestBelowPreApproved_AddsOne()
     {
         var h = await NewAsync();

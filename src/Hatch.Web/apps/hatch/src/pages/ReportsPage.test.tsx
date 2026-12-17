@@ -66,4 +66,16 @@ describe('ReportsPage', () => {
     expect(html).toContain('What one person or key did, issue by issue, over a range.');
     expect(html).toContain('href="/reports/activity"');
   });
+
+  it('lists the Rework report with what it answers and a link to it', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Rework');
+    expect(html).toContain('How much work came back, per project, beside the window before.');
+    expect(html).toContain('href="/reports/rework"');
+  });
 });

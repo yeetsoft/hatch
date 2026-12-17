@@ -29,6 +29,7 @@ import type {
   CommentCreateRequest,
   ConsumptionReport,
   CumulativeFlow,
+  Rework,
   DangerousRequest,
   NoCodeRequest,
   Dream,
@@ -1214,6 +1215,31 @@ export interface CumulativeFlowQuery {
   /** Narrows the read to these projects' issues; every project when null,
       undefined or empty. */
   project?: string[] | null;
+}
+
+/** How much work came back, per project and for the board, over a window and
+    the window before it of the same length, from `GET /api/reports/rework`.
+
+    Anything null or undefined is left out rather than sent empty, as
+    `getTimeline` does, and `projectId` repeats once per id. */
+export const getRework = (query: ReworkQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<Rework>('/api/reports/rework' + (qs ? '?' + qs : ''));
+};
+
+/** The rework route's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface ReworkQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
 }
 
 /** The board's health over a window, from `GET /api/board/health`. `window` and
