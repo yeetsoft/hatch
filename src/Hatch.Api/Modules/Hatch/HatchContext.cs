@@ -745,6 +745,10 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex(p => p.BindsTracker).IsUnique().HasFilter("\"BindsTracker\" = true");
             e.Property(p => p.RunnerTags).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(p => p.TrainStalledDrivers).HasColumnType("jsonb").HasDefaultValue("[]");
+            e.Property(p => p.FeedBatchSize).HasDefaultValue(ProjectFeed.DefaultBatchSize);
+            e.Property(p => p.FeedDailyLimit).HasDefaultValue(ProjectFeed.DefaultDailyLimit);
+            e.Property(p => p.FeedBrief).HasDefaultValue("");
+            e.Property(p => p.FeedColumnIds).HasColumnType("jsonb").HasDefaultValue("[]");
             e.Property(p => p.TrainRestartHeard).HasDefaultValue("[]");
             e.Property(p => p.StoriesOnEpics).HasDefaultValue(false);
             e.Property(p => p.CheckApprovesMerge).HasDefaultValue(false);
