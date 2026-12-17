@@ -1293,3 +1293,80 @@ describe('known failures', () => {
     );
   });
 });
+
+describe('a read through a redeploy', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const answer = (status: number, body = '[]') => new Response(body, { status });
+
+  it('retries a GET whose connection was refused, and returns what the second try read', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(answer(200, '[{"id":1}]'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const read = getChatLinks();
+    await vi.runAllTimersAsync();
+
+    expect(await read).toEqual([{ id: 1 }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a GET answered 503 once, then throws the second answer', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => answer(503, 'Service Unavailable'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const read = getChatLinks();
+    const settled = expect(read).rejects.toMatchObject({ status: 503 });
+    await vi.runAllTimersAsync();
+    await settled;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits before the second try rather than asking at once', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValueOnce(answer(502)).mockResolvedValueOnce(answer(200));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const read = getChatLinks();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.runAllTimersAsync();
+    await read;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('never retries a write', async () => {
+    const fetchMock = vi.fn(async () => answer(503, 'Service Unavailable'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(unlinkChat(3)).rejects.toMatchObject({ status: 503 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('never retries a write whose connection was refused', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(unlinkChat(3)).rejects.toBeInstanceOf(TypeError);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a GET answered 500', async () => {
+    const fetchMock = vi.fn(async () => answer(500, 'boom'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getChatLinks()).rejects.toMatchObject({ status: 500 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

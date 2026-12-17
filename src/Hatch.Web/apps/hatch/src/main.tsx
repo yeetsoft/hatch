@@ -8,6 +8,7 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { clientLogger } from './lib/clientLogger';
 import { routerBasename } from './lib/basename';
+import { installPreloadRecovery, tabStorage } from './lib/deployReload';
 
 // Importing clientLogger (above) has already registered the window error/
 // unhandledrejection listeners as a side effect - this is the earliest
@@ -17,6 +18,10 @@ clientLogger.info('hatch main.tsx module evaluated');
 // Before the router mounts, so a shared link is stripped from the address
 // it sees and never ends up in a returnUrl.
 applySharedSeed();
+
+// A tab opened before a deploy asks for files the new copy no longer has; this
+// is what it does then (lib/deployReload.ts).
+installPreloadRecovery(window, tabStorage());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
