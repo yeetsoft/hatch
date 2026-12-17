@@ -94,7 +94,8 @@ cannot enter the WIP section, and the loop does not dispatch it. The sentence
 names the questions and pull requests to deal with first, up to five. Answering
 a question, or approving a pull request, lowers the count; see [flow, WIP and
 the battery](flow-wip-and-the-battery#wip-limits) for the sentence and the
-override.
+override. An owner sets the limit under Manage, Projects, Edit; the row there
+shows how many the project owes.
 
 ## What an open question blocks
 

@@ -63,12 +63,17 @@ public class BulkClosedParentTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            await SeedAsync(harness.Services);
+            await deadline.BoundAsync("seeding the issues", () => SeedAsync(harness.Services));
 
             // The old address opens Search with bulk edit on, replacing its own history entry.
             await harness.OpenAsync(deadline, baseUrl, "/bulk");
             var page = harness.Page!;
-            await deadline.BoundAsync("waiting for Search with bulk on", () => page.WaitForURLAsync(new System.Text.RegularExpressions.Regex(@"/search\?bulk=1$")));
+            // Polled, not WaitForURLAsync: with the address already /search?bulk=1 it never returned
+            // (HA-3485), the app having replaced the address in place rather than navigated.
+            await harness.WaitForFunctionAsync(
+                deadline,
+                "waiting for Search with bulk on",
+                "() => location.pathname === '/search' && location.search === '?bulk=1'");
             await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
             await ResultRowsAsync(harness, deadline, "OTH-1");
             // Nothing starts ticked: the head's tick takes every hit.
@@ -89,7 +94,7 @@ public class BulkClosedParentTests(ITestOutputHelper output)
                 deadline,
                 "waiting for the new hits only",
                 "() => ![...document.querySelectorAll('tbody tr')].some((r) => r.textContent.includes('CLO-1'))");
-            rows = string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync());
+            rows = await RowsAsync(harness, deadline);
             Assert.DoesNotContain("CLO-1", rows);
             Assert.Contains("bulk=1", page.Url);
             // A changed search clears every tick.
@@ -102,7 +107,9 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             await deadline.BoundAsync(
                 "waiting for the sentence",
                 () => page.GetByText("Bulk edit needs results.").WaitForAsync());
-            Assert.True(await page.GetByRole(AriaRole.Button, new() { Name = "Bulk edit", Exact = true }).IsDisabledAsync());
+            Assert.True(await deadline.BoundAsync(
+                "reading whether Bulk edit is off",
+                () => page.GetByRole(AriaRole.Button, new() { Name = "Bulk edit", Exact = true }).IsDisabledAsync()));
 
             // Parent edit: find the open task by title words, make the closed epic its parent.
             await deadline.BoundAsync("typing title words", () => page.Locator(SearchBox).FillAsync("title ~ \"Open task\""));
@@ -123,15 +130,15 @@ public class BulkClosedParentTests(ITestOutputHelper output)
                 () => page.Locator(".hatch-bulk-outcome", new() { HasTextString = "1 changed" }).WaitForAsync());
             output.WriteLine("bulk-outcome: " + await harness.ScreenshotAsync(deadline, "bulk-outcome"));
 
-            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
-            var task = await http.GetFromJsonAsync<IssueDto>("/api/issues/CLO-1", Web);
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = TimeSpan.FromSeconds(20) };
+            var task = await deadline.BoundAsync("reading CLO-1 back", () => http.GetFromJsonAsync<IssueDto>("/api/issues/CLO-1", Web));
             Assert.Equal("CLO-2", task!.ParentKey);
 
             // Scoped to CLO: the other project's closed epic is not offered.
             await harness.GoToAsync(deadline, "/search?bulk=1&scope=CLO");
             await harness.WaitForVisibleAsync(deadline, ParentChangeSelect);
             await ResultRowsAsync(harness, deadline, "CLO-3");
-            Assert.DoesNotContain("OTH-1", string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync()));
+            Assert.DoesNotContain("OTH-1", await RowsAsync(harness, deadline));
 
             await harness.SelectOptionAsync(deadline, ParentChangeSelect, "issue");
             var scopedChange = await FindAsync(harness, deadline, "Parent change issue", "CLO-2");
@@ -164,7 +171,9 @@ public class BulkClosedParentTests(ITestOutputHelper output)
             () => page.Locator(Options(label), new() { HasTextString = expect }).First.WaitForAsync());
         // A beat for the rest of the lookup's rows to land where they are going to.
         await Task.Delay(500);
-        return string.Join("|", await page.Locator(Options(label)).AllInnerTextsAsync());
+        return await deadline.BoundAsync(
+            $"reading {label}'s options",
+            async () => string.Join("|", await page.Locator(Options(label)).AllInnerTextsAsync()));
     }
 
     private static async Task TakeAsync(E2eHarness harness, Deadline deadline, string label, string key)
@@ -192,7 +201,16 @@ public class BulkClosedParentTests(ITestOutputHelper output)
         await deadline.BoundAsync(
             $"waiting for {expect} in the results",
             () => page.Locator("tbody tr", new() { HasTextString = expect }).First.WaitForAsync());
-        return string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync());
+        return await RowsAsync(harness, deadline);
+    }
+
+    /// <summary>Every result row's text, joined; bound, since the browser's own timeout is off.</summary>
+    private static Task<string> RowsAsync(E2eHarness harness, Deadline deadline)
+    {
+        var page = harness.Page!;
+        return deadline.BoundAsync(
+            "reading the result rows",
+            async () => string.Join("|", await page.Locator("tbody tr").AllInnerTextsAsync()));
     }
 
     private static async Task SeedAsync(IServiceProvider services)

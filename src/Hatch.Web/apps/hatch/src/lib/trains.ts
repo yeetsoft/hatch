@@ -232,6 +232,33 @@ export function isSpur(row: TrainRow): boolean {
   return row.state === 'held-person' || row.state === 'held-trunk';
 }
 
+/** A length of time in the words a rule uses: `90 seconds`, `10 minutes`. Whole minutes from a minute up; anything else in seconds. */
+export function secondsWords(seconds: number): string {
+  if (seconds >= 60 && seconds % 60 === 0) {
+    const minutes = seconds / 60;
+    return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+  }
+  return seconds === 1 ? '1 second' : `${seconds} seconds`;
+}
+
+/** The shortest and longest wait between looks that the named drivers said, or null where none said. */
+export function driverIntervals(trains: readonly Train[]): { min: number; max: number } | null {
+  const said = trains.flatMap((t) => {
+    const n = t.driver.name === null ? null : t.driver.mergeIntervalSeconds;
+    return typeof n === 'number' && n > 0 ? [n] : [];
+  });
+  return said.length === 0 ? null : { min: Math.min(...said), max: Math.max(...said) };
+}
+
+/** How often the drivers look, as `every 5 seconds` or `every 5 to 30 seconds`; null where no driver said. */
+export function intervalWords(trains: readonly Train[]): string | null {
+  const bounds = driverIntervals(trains);
+  if (bounds === null) return null;
+  if (bounds.min === bounds.max) return `every ${secondsWords(bounds.min)}`;
+  if (bounds.max < 60) return `every ${bounds.min} to ${bounds.max} seconds`;
+  return `every ${secondsWords(bounds.min)} to ${secondsWords(bounds.max)}`;
+}
+
 /** One cell of the who-may-drive table: the mark drawn, the words a screen reader hears, and the tone it wears. */
 export function checkCell(check: string): { mark: string; words: string; tone: 'success' | 'danger' | 'muted' } {
   switch (check) {

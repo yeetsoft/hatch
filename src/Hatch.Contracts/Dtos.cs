@@ -7176,9 +7176,25 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="SetAside">The runners a person has set aside from this project, oldest first, each with who and when. Empty where none is.</param>
 /// <param name="Restart">The newest restart, or null before the first press.</param>
 /// <param name="HearSeconds">How long a loop is given to hear a restart: a third of the time a runner is given to be heard from.</param>
+/// <param name="Chosen">The runner a person chose to drive this project, or null where nobody is chosen.</param>
 public record TrainElectionDto(
     IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press, TrainRestartDto? Restart = null,
-    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null);
+    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null, TrainChosenDto? Chosen = null);
+
+/// <summary>The runner a person chose to drive a project's train, and where it stands.</summary>
+/// <param name="Runner">The runner's name.</param>
+/// <param name="By">Who chose it.</param>
+/// <param name="At">When.</param>
+/// <param name="Drives">Whether it drives the project now.</param>
+/// <param name="FailedTest">The id, in <see cref="TrainsDto.Tests"/>, of the first test it fails now; null where it passes every test.</param>
+/// <param name="Result">The runner's standing in words, the sentence its row carries.</param>
+/// <param name="Instead">The runner that drives while the chosen one does not; null where it drives, or nobody can.</param>
+public record TrainChosenDto(
+    string Runner, string By, DateTimeOffset At, bool Drives, string? FailedTest, string Result, string? Instead);
+
+/// <summary>Names the runner to drive a project's train.</summary>
+/// <param name="Runner">The runner's name: its key's name, as <c>GET /api/runners</c> gives it.</param>
+public record TrainDriverRequest(string? Runner);
 
 /// <summary>One runner a person set aside from a project's train.</summary>
 /// <param name="Runner">The runner's name.</param>
@@ -7217,9 +7233,10 @@ public record TrainRestartNextDto(string Kind, string Text, DateTimeOffset At);
 /// <param name="Drives">Whether it is the elected driver.</param>
 /// <param name="Result">What the checks come to, in words.</param>
 /// <param name="LeavesNone">True where it passes every test now and no other runner does, so setting it aside would leave the project with nobody able to drive.</param>
+/// <param name="Chosen">True where a person chose it to drive this project, whether or not it drives now.</param>
 public record TrainRunnerDto(
     string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result,
-    bool LeavesNone);
+    bool LeavesNone, bool Chosen = false);
 
 /// <summary>How the board is watching a project's head, and when it passes the driver over.</summary>
 /// <param name="Watching">Whether the board is watching a head on this project.</param>
@@ -8254,7 +8271,18 @@ public record RunnerDto(
 /// <param name="Kind">Why the agent was down, on an agent-down stretch. Null on every other.</param>
 /// <param name="From">When the runner came to be in this state, even if that was before the range asked for.</param>
 /// <param name="To">When the next state began, or null while this one still stands.</param>
-public record RunnerStateStretchDto(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To);
+/// <param name="Until">
+/// When the account was due back, on an exhausted stretch. Null on every other, and on
+/// a stretch written before it was kept.
+/// </param>
+/// <param name="Window">
+/// The usage window that ran out, <c>session</c> or <c>weekly</c>, on an exhausted
+/// stretch. Null on every other, on a stretch written before it was kept, and where
+/// an older loop sent none.
+/// </param>
+public record RunnerStateStretchDto(
+    string State, string? Kind, DateTimeOffset From, DateTimeOffset? To,
+    DateTimeOffset? Until = null, string? Window = null);
 
 /// <summary>
 /// One session an api key behind a runner has open, read beside the key's
@@ -8410,6 +8438,11 @@ public enum RunnerBoardDrift
 /// carries the value.
 /// </param>
 /// <param name="ExhaustedUntil">When the account resets, read only when <see cref="Exhausted"/> is true.</param>
+/// <param name="ExhaustedWindow">
+/// The usage window that ran out, <c>session</c> or <c>weekly</c>, read only when
+/// <see cref="Exhausted"/> is true. Absent from an older loop, and where the loop
+/// knows when the account resets but not which window; anything else reads as absent.
+/// </param>
 /// <param name="AgentDown">
 /// This runner's own agent is not starting, or is signed out - or, sent
 /// false, it is neither. Absent (an older CLI, or <c>hatch work</c>'s single
@@ -8657,7 +8690,8 @@ public record RunnerHeartbeatRequest(
     string? ForgeWhy = null,
     string? Install = null,
     string? InstallWhy = null,
-    int? MergeIntervalSeconds = null);
+    int? MergeIntervalSeconds = null,
+    string? ExhaustedWindow = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's

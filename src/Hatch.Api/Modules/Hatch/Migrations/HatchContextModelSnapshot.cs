@@ -2759,6 +2759,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("TrainActKind")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("TrainChosenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TrainChosenBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("TrainChosenDriver")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<DateTimeOffset?>("TrainOffElectionSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -3627,6 +3638,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ExhaustedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExhaustedWindow")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Kind")
                         .HasMaxLength(16)

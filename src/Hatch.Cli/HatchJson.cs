@@ -117,6 +117,7 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(BuildCheckRequest))]
 [JsonSerializable(typeof(StallRequest))]
 [JsonSerializable(typeof(VerdictCreateRequest))]
+[JsonSerializable(typeof(TrainRestartHeardRequest))]
 [JsonSerializable(typeof(TrunkBuildRequest))]
 [JsonSerializable(typeof(PullRequestMergedRequest))]
 [JsonSerializable(typeof(PullRequestClosedRequest))]

@@ -122,6 +122,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectDecisionsLimitWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
@@ -153,6 +154,7 @@ import type {
   StatusPatchRequest,
   StatusRunnerTagsWriteRequest,
   Timeline,
+  GooseAction,
   GooseFinding,
   GooseFindingBugRequest,
   GooseRun,
@@ -273,6 +275,9 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with null clears, how many decisions a project may owe at once. */
+export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });
@@ -1033,6 +1038,10 @@ export const getGooseRun = (id: number) => fetchJson<GooseRunDetail>(`/api/goose
 
 /** Every finding the caller's projects have: open ones first, then closed ones, newest first. */
 export const getGooseFindings = () => fetchJson<GooseFinding[]>('/api/goose/findings');
+
+/** What the board did by itself - pauses it set on runners, questions it asked
+    about tickets - newest first, scoped to the caller by the server. */
+export const getGooseActions = () => fetchJson<GooseAction[]>('/api/goose/actions');
 
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as

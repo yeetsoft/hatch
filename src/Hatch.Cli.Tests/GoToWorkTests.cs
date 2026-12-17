@@ -5677,6 +5677,7 @@ public sealed class GoToWorkTests
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
         var beat = Beats(h).First(b => b.Exhausted == true);
         Assert.Equal(reset, beat.ExhaustedUntil);
+        Assert.Equal("session", beat.ExhaustedWindow);
     }
 
     [Fact]
@@ -5706,6 +5707,7 @@ public sealed class GoToWorkTests
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
         var beat = Beats(h).First(b => b.Exhausted == true);
         Assert.Equal(reset, beat.ExhaustedUntil);
+        Assert.Equal("weekly", beat.ExhaustedWindow);
     }
 
     /// <summary>Both windows read full at once: the wait is the weekly one's, since it still blocks after the session window resets.</summary>
@@ -5741,6 +5743,20 @@ public sealed class GoToWorkTests
         Assert.Empty(h.Wire.To("POST", "/api/issues/AER-1/claim"));
         var beat = Beats(h).First(b => b.Exhausted == true);
         Assert.Equal(weeklyReset, beat.ExhaustedUntil);
+        Assert.Equal("weekly", beat.ExhaustedWindow);
+    }
+
+    [Fact]
+    public async Task A_beat_with_no_wait_carries_no_window()
+    {
+        using var h = new Harness();
+        OneTicket(h);
+
+        Assert.Equal(0, await new GoToWorkCommand(h.Runtime).RunAsync(["--max-runs", "1"], default));
+
+        var beats = Beats(h);
+        Assert.NotEmpty(beats);
+        Assert.All(beats, b => { Assert.Null(b.ExhaustedUntil); Assert.Null(b.ExhaustedWindow); });
     }
 
     // ---- The last beat of a night that ended on its own bounds ----

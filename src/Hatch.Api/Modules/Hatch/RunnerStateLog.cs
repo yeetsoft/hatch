@@ -96,7 +96,8 @@ public sealed class RunnerStateLog(Runners runners)
     /// row and no session has no state and writes nothing; a beat that changed
     /// nothing writes nothing.
     /// </summary>
-    public async Task RecordAsync(HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct)
+    public async Task RecordAsync(
+        HatchContext db, IAuthService keys, string name, DateTimeOffset now, CancellationToken ct, string? exhaustedWindow = null)
     {
         var sources = await SourcesAsync(db, keys, name, ct);
         if (sources.Count == 0) return;
@@ -109,17 +110,48 @@ public sealed class RunnerStateLog(Runners runners)
         var latest = Latest(db, name, last);
         if (latest is null || latest.State != current.State)
         {
+            var exhausted = current.State == RunnerStateRule.Exhausted;
             db.RunnerStates.Add(new EfHatchRunnerState
             {
                 Runner = name,
                 At = Clamp(RowInstant(sources, current, now), latest),
                 State = current.State,
                 Kind = current.Kind,
+                ExhaustedUntil = exhausted ? current.Until : null,
+                ExhaustedWindow = exhausted ? exhaustedWindow : null,
             });
+            wrote = true;
+        }
+        else if (current.State == RunnerStateRule.Exhausted && await CorrectAsync(db, latest, current.Until, exhaustedWindow, ct))
+        {
             wrote = true;
         }
 
         if (wrote) await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// A beat into a stretch that is already exhausted corrects that row rather
+    /// than adding one: the loop moved its reset, or an older row had no window
+    /// and this beat has one. Never the other way - a beat that sends no window
+    /// leaves the one the row has. True when the row changed.
+    /// </summary>
+    private static async Task<bool> CorrectAsync(
+        HatchContext db, EfHatchRunnerState latest, DateTimeOffset? until, string? window, CancellationToken ct)
+    {
+        var moved = until is not null && until != latest.ExhaustedUntil;
+        var named = window is not null && latest.ExhaustedWindow is null;
+        if (!moved && !named) return false;
+
+        // A row this call added is already tracked; one read from the store was not.
+        var row = db.Entry(latest).State == EntityState.Detached
+            ? await db.RunnerStates.FindAsync([latest.Id], ct)
+            : latest;
+        if (row is null) return false;
+
+        if (moved) row.ExhaustedUntil = until;
+        if (named) row.ExhaustedWindow = window;
+        return true;
     }
 
     /// <summary>
@@ -163,6 +195,7 @@ public sealed class RunnerStateLog(Runners runners)
                 At = change.At < last.At ? last.At : change.At,
                 State = change.State,
                 Kind = change.Kind,
+                ExhaustedUntil = change.State == RunnerStateRule.Exhausted ? change.Until : null,
             });
         }
 

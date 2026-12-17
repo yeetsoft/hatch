@@ -10,6 +10,18 @@ describe('wipRefusal', () => {
     expect(wipRefusal(err)).toEqual({ error: SENTENCE, load: 5, limit: 5 });
   });
 
+  it('carries the keys a decisions limit names', () => {
+    const err = new HttpError(SENTENCE, 409, { error: SENTENCE, load: 6, limit: 6, keys: ['HA-12', 'HA-40'] });
+    expect(wipRefusal(err)).toEqual({ error: SENTENCE, load: 6, limit: 6, keys: ['HA-12', 'HA-40'] });
+  });
+
+  it('leaves keys out when the body has none, or has something else in their place', () => {
+    const none = new HttpError(SENTENCE, 409, { error: SENTENCE, load: 5, limit: 5 });
+    expect(wipRefusal(none)).toStrictEqual({ error: SENTENCE, load: 5, limit: 5 });
+    const odd = new HttpError(SENTENCE, 409, { error: SENTENCE, load: 5, limit: 5, keys: [1, 2] });
+    expect(wipRefusal(odd)).toStrictEqual({ error: SENTENCE, load: 5, limit: 5 });
+  });
+
   it('returns null for a bare-string 409 body - the stale fromStatusId refusal', () => {
     const err = new HttpError('AER-1 is not where you left it', 409, 'AER-1 is not where you left it');
     expect(wipRefusal(err)).toBeNull();

@@ -18,14 +18,27 @@ namespace Hatch.Api.Tests;
 ///
 /// <para>This is the rule alone, as a pure function of the clock, so it needs
 /// no host and no sleeping. <see cref="RunWatchdogAttribute"/> feeds it and
-/// acts on the answer. 150 seconds sits past blame's 2 minute limit and past
-/// the longest case budget plus its xUnit timeout (130 s), so a working blame
-/// reports first and a legitimate case is never cut.</para>
+/// acts on the answer.</para>
+///
+/// <para>The limits nest, innermost first, so the one closest to the stall
+/// speaks first and names it (HA-3485): a case's own <c>Deadline</c> budget
+/// (150 s, which names the phase) is under its xUnit timeout (160 s), which is
+/// under <see cref="CaseLimit"/> (210 s: the budget, the 45 s hard cap on
+/// disposing the harness, and a margin), which is under blame's 4 minute limit.
+/// <see cref="Limit"/> is a different rule, for a host with no case running at
+/// all, and stays at 150 s.</para>
 /// </summary>
 internal static class RunWatchdog
 {
-    /// <summary>How long one case, or the host with no test running, may stand still.</summary>
+    /// <summary>How long the host may have no test running at all.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(150);
+
+    /// <summary>
+    /// How long one e2e case may run: past its 150 s budget, its 160 s xUnit
+    /// timeout and the 45 s it may take to dispose the harness, so a case that
+    /// fails by its own deadline is never cut while it leaves its evidence.
+    /// </summary>
+    public static readonly TimeSpan CaseLimit = TimeSpan.FromSeconds(210);
 
     /// <summary>The only cases the first rule watches; a full <c>make test-api</c> runs other collections beside them.</summary>
     public const string WatchedNamespace = "Hatch.Api.Tests.E2e";
@@ -49,7 +62,7 @@ internal static class RunWatchdog
         foreach (var (name, started) in running.OrderBy(c => c.Value))
         {
             var elapsed = now - started;
-            if (elapsed >= Limit)
+            if (elapsed >= CaseLimit)
                 return $"{name} has been running for {elapsed.TotalSeconds:0}s: the host is stalled in it";
         }
 
