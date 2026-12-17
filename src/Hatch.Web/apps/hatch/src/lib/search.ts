@@ -140,6 +140,62 @@ export function readBulk(params: URLSearchParams): boolean {
   return params.get('bulk') === '1';
 }
 
+/** A part of the board's filter that did not travel to Search: carried in the
+    link as one `left` each (lib/boardSearch.ts writes them). */
+export type LeftValue = 'needs-me' | 'contributions' | 'blocked';
+
+const LEFT_VALUES: LeftValue[] = ['needs-me', 'contributions', 'blocked'];
+
+/** What the board calls each, and why Search cannot ask it: one table, so the
+    link's tooltip and the reading line say the same words. */
+const LEFT_WORDS: Record<LeftValue, { name: string; reason: string }> = {
+  'needs-me': { name: 'Needs me', reason: 'that yet' },
+  contributions: { name: 'Contributions', reason: 'that yet' },
+  blocked: { name: 'Blocked', reason: 'the work queue' },
+};
+
+/** The `left` values off the URL: unknown ones dropped, repeats kept once, in
+    the order written. Like `bulk`, not a filter: `writeSearch` does not write
+    it, so the first change of the search drops it. */
+export function readLeft(params: URLSearchParams): LeftValue[] {
+  const read = params.getAll('left').filter((v): v is LeftValue => LEFT_VALUES.includes(v as LeftValue));
+  return [...new Set(read)];
+}
+
+/** Whether the search arrived from the board's Open in Search. */
+export function readFromBoard(params: URLSearchParams): boolean {
+  return params.get('from') === 'board';
+}
+
+/** `left`, grouped by the reason Search cannot ask it, in the order first met. */
+function behindGroups(left: LeftValue[]): { names: string[]; reason: string }[] {
+  const groups: { names: string[]; reason: string }[] = [];
+  for (const value of left) {
+    const { name, reason } = LEFT_WORDS[value];
+    const group = groups.find((g) => g.reason === reason);
+    if (group) group.names.push(name);
+    else groups.push({ names: [name], reason });
+  }
+  return groups;
+}
+
+/** The reading line's sentence for a search that came from the board, and what
+    stayed behind. */
+export function carriedLine(left: LeftValue[]): string {
+  const behind = behindGroups(left).map(
+    (g) => `${g.names.join(' and ')} stayed behind, since Search cannot ask ${g.reason}`,
+  );
+  return behind.length === 0 ? 'Carried from the board.' : `Carried from the board; ${behind.join('; ')}.`;
+}
+
+/** The Open in Search button's tooltip: what it does, and what it will leave. */
+export function behindTooltip(left: LeftValue[]): string {
+  const behind = behindGroups(left).map(
+    (g) => `${g.names.join(' and ')} ${g.names.length > 1 ? 'stay' : 'stays'} behind: Search cannot ask ${g.reason}.`,
+  );
+  return ['Open these in Search.', ...behind].join(' ');
+}
+
 /** `params` with `bulk` set as asked, written last so the filters' own order
     holds. A new object: `params` is not touched. */
 export function withBulk(params: URLSearchParams, on: boolean): URLSearchParams {

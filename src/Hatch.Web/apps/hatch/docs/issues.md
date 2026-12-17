@@ -1023,7 +1023,8 @@ results. Turning it on puts `bulk=1` in the address, so Back turns it off and a
 pasted link opens Search with it on. It is not a filter: it does not light
 **Reset**, and Reset leaves it as it is. The old **Manage → Bulk edit** address,
 `/bulk`, opens Search with it on, keeping a `scope` it was given; the menu row
-and the page are gone.
+and the page are gone. Turning bulk edit on or off keeps the sentence the board's
+**Open in Search** put under the box, which only a changed search drops.
 
 Every row on Search has a tick, with bulk edit on or off, and no hit starts
 ticked: a bulk edit changes the ticked issues and no others. The tick in the
