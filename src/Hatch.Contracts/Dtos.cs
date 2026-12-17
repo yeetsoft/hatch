@@ -499,7 +499,11 @@ public record WipSectionDto(IReadOnlyList<int> StatusIds, IReadOnlyList<WipSlice
 /// null where no row is held for it - a slice with no row still exists, and
 /// still has a load, it just gates nothing.
 /// </summary>
-public record WipSliceDto(IReadOnlyList<string> Types, int? Limit);
+/// <param name="Types">The issue types this slice counts.</param>
+/// <param name="Limit">The limit in force, or null for none. Where <paramref name="PerRunner"/> is set, the multiple resolved against the live runners: the number the gate and the dispatcher hold the slice to.</param>
+/// <param name="PerRunner">The multiple of runners the limit is set as, or null where it is a fixed number.</param>
+/// <param name="Runners">How many live runners the multiple was resolved against; null where the limit is not a multiple, 0 where none could be counted.</param>
+public record WipSliceDto(IReadOnlyList<string> Types, int? Limit, int? PerRunner = null, int? Runners = null);
 
 /// <summary>
 /// A write to the section: absent or null leaves a field alone, the bulk rule
@@ -508,7 +512,9 @@ public record WipSliceDto(IReadOnlyList<string> Types, int? Limit);
 /// </summary>
 /// <param name="Limit">
 /// Absent or null leaves the stories-and-bugs limit alone; <c>""</c> (or
-/// whitespace) removes the row; a whole number of one or more sets it.
+/// whitespace) removes the row; a whole number of one or more sets it; a whole
+/// multiple of runners (<c>3x</c>, <c>3 x runners</c>, <c>3×</c>; case and spaces
+/// ignored) sets it as that many per live runner.
 /// Anything else is refused with a sentence.
 /// </param>
 /// <param name="StatusIds">
@@ -3619,9 +3625,11 @@ public record WipProjectDto(string ProjectKey, int Owed, int Limit, IReadOnlyLis
 /// The parked issues the reader may see, ordered as the queue is: tier, rank, id. Shorter than
 /// <paramref name="Parked"/> where a project is out of the reader's sight. Null where none was read.
 /// </param>
+/// <param name="PerRunner">The multiple of runners <paramref name="Limit"/> is set as, or null where it is a fixed number.</param>
+/// <param name="Runners">How many runners <paramref name="Limit"/> was resolved against; null where it is not a multiple.</param>
 public record WipSliceLoadDto(
     IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound,
-    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null);
+    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null, int? PerRunner = null, int? Runners = null);
 
 /// <summary>One parked issue, as the board's <c>wip</c> block lists it.</summary>
 /// <param name="Key">The issue's key.</param>
