@@ -147,6 +147,8 @@ internal static class HqlFields
 
     private static readonly HqlOp[] SetsAndEmpty = [.. Sets, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
 
+    private static readonly HqlOp[] EmptyOnly = [HqlOp.IsEmpty, HqlOp.IsNotEmpty];
+
     private static readonly HqlOp[] Dates =
         [HqlOp.Eq, HqlOp.Ne, HqlOp.Lt, HqlOp.Le, HqlOp.Gt, HqlOp.Ge, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
 
@@ -246,6 +248,16 @@ internal static class HqlFields
                 var held = HeldBy(whos);
                 return Expression.Lambda<Func<EfHatchIssue, bool>>(Expression.Not(held.Body), held.Parameters);
             },
+        },
+        new()
+        {
+            Names = ["contribution"],
+            Operators = EmptyOnly,
+            // Nothing is read: only is empty and is not empty reach the field, and the check refuses the rest first.
+            Read = (_, _) => Task.FromResult(HqlRead.No("contribution takes only is empty and is not empty")),
+            InSet = (_, _) => throw new InvalidOperationException("contribution takes only is empty and is not empty"),
+            // No record of coming from outside: the one table the card's contribution is read from.
+            Empty = Plain(i => i.Contribution == null),
         },
         new()
         {
