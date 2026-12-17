@@ -12,6 +12,7 @@ public class IssueTypeKindsTests
     [InlineData("ambition", true)]
     [InlineData("epic", true)]
     [InlineData("reflection", true)]
+    [InlineData("brainstorm", false)]
     [InlineData("story", false)]
     [InlineData("task", false)]
     [InlineData("bug", false)]

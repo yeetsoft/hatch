@@ -4,7 +4,9 @@ import {
   SEARCH_MODES,
   SEARCH_PAGE,
   SEARCH_ROUTE_MAX,
+  behindTooltip,
   bulkRedirectPath,
+  carriedLine,
   countLine,
   hasMore,
   headTick,
@@ -12,6 +14,8 @@ import {
   loadAllPages,
   matchedWords,
   readBulk,
+  readFromBoard,
+  readLeft,
   previousTitlesShown,
   readingLine,
   readSearch,
@@ -436,5 +440,62 @@ describe('bulkRedirectPath', () => {
   it('keeps the old address\'s scope and nothing else', () => {
     expect(bulkRedirectPath('?scope=CLO&q=x')).toBe('/search?scope=CLO&bulk=1');
     expect(bulkRedirectPath('?scope=AER,FIL')).toBe('/search?scope=AER%2CFIL&bulk=1');
+  });
+});
+
+describe('what the board carried', () => {
+  it('reads each left, drops the unknown and keeps a repeat once', () => {
+    const p = new URLSearchParams('left=blocked&left=nonsense&left=needs-me&left=blocked');
+    expect(readLeft(p)).toEqual(['blocked', 'needs-me']);
+    expect(readLeft(params({}))).toEqual([]);
+  });
+
+  it('reads from=board and nothing else as from the board', () => {
+    expect(readFromBoard(params({ from: 'board' }))).toBe(true);
+    expect(readFromBoard(params({ from: 'elsewhere' }))).toBe(false);
+    expect(readFromBoard(params({}))).toBe(false);
+  });
+
+  it('is not part of the filter, so the first change of the search drops it', () => {
+    const p = new URLSearchParams('q=x&from=board&left=blocked');
+    expect(readSearch(p)).toEqual({ ...EMPTY_SEARCH, q: 'x' });
+    expect(writeSearch(readSearch(p)).toString()).toBe('q=x');
+    expect(searchRequest(readSearch(p), 0).has('from')).toBe(false);
+  });
+
+  it('keeps it through the bulk switch', () => {
+    const p = new URLSearchParams('q=x&from=board&left=blocked');
+    const on = withBulk(p, true);
+    expect(readFromBoard(on)).toBe(true);
+    expect(readLeft(on)).toEqual(['blocked']);
+  });
+
+  it('says it was carried when nothing stayed behind', () => {
+    expect(carriedLine([])).toBe('Carried from the board.');
+  });
+
+  it('says what stayed behind, and why', () => {
+    expect(carriedLine(['blocked'])).toBe(
+      'Carried from the board; Blocked stayed behind, since Search cannot ask the work queue.',
+    );
+    expect(carriedLine(['needs-me', 'contributions'])).toBe(
+      'Carried from the board; Needs me and Contributions stayed behind, since Search cannot ask that yet.',
+    );
+    expect(carriedLine(['needs-me', 'contributions', 'blocked'])).toBe(
+      'Carried from the board; Needs me and Contributions stayed behind, since Search cannot ask that yet; ' +
+        'Blocked stayed behind, since Search cannot ask the work queue.',
+    );
+  });
+
+  it('words the tooltip by reason too', () => {
+    expect(behindTooltip([])).toBe('Open these in Search.');
+    expect(behindTooltip(['blocked'])).toBe(
+      'Open these in Search. Blocked stays behind: Search cannot ask the work queue.',
+    );
+    expect(behindTooltip(['needs-me'])).toBe('Open these in Search. Needs me stays behind: Search cannot ask that yet.');
+    expect(behindTooltip(['needs-me', 'contributions', 'blocked'])).toBe(
+      'Open these in Search. Needs me and Contributions stay behind: Search cannot ask that yet. ' +
+        'Blocked stays behind: Search cannot ask the work queue.',
+    );
   });
 });

@@ -14,12 +14,12 @@ export type OnePullRequestPolicy = 'optional' | 'enforced';
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
 export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
-export type IssueType = 'ambition' | 'epic' | 'reflection' | 'story' | 'task' | 'bug';
+export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'story' | 'task' | 'bug';
 
-/** The six types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+/** The seven types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
     server has a seventh, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
     limit - mirrors IssueTypeKinds.RunsChildren. */
@@ -30,6 +30,7 @@ export const RUNS_CHILDREN: IssueType[] = ['ambition', 'epic', 'reflection'];
     that decides, and a disagreement shows up as a refusal with a reason. */
 export const LEGAL_PARENT_TYPES: Record<IssueType, IssueType[]> = {
   ambition: [],
+  brainstorm: [],
   epic: ['epic', 'reflection', 'ambition'],
   reflection: ['epic'],
   story: ['epic', 'reflection'],
@@ -3073,6 +3074,52 @@ export interface WipReport {
   steps: WipReportStep[];
   /** Every slice, in the order the board prints them. */
   slices: WipReportSlice[];
+}
+
+/** One reason's part of a row of the time split: the hours, the share of the
+    row's span time, and the median hours a ticket spent on it, null where the
+    row has no tickets. Mirrors TimeSplitReasonDto. */
+export interface TimeSplitReason {
+  /** One of `agent`, `person`, `dependency`, `wip`, `build`, `train` or `runner`. */
+  reason: string;
+  totalHours: number;
+  /** Between zero and one. */
+  share: number;
+  medianHours: number | null;
+}
+
+/** A project's row of the time split, or the board's, whose id and key are
+    null. Every row carries all seven reasons, in order. Mirrors
+    TimeSplitRowDto. */
+export interface TimeSplitRow {
+  projectId: number | null;
+  key: string | null;
+  /** How many finished tickets the row counts. */
+  tickets: number;
+  reasons: TimeSplitReason[];
+}
+
+/** One finished ticket and how its time divided. `seconds` is whole seconds
+    for each reason and adds up to the span. Mirrors TimeSplitTicketDto. */
+export interface TimeSplitTicket {
+  key: string;
+  title: string;
+  /** When the ticket first entered a section column. */
+  spanStart: string;
+  /** When the ticket first entered a terminal column. */
+  spanEnd: string;
+  seconds: Record<string, number>;
+}
+
+/** How the time of finished tickets split between an agent working and each
+    kind of waiting, per project and for the board. Tickets arrive oldest
+    finish first. Mirrors TimeSplitDto. */
+export interface TimeSplit {
+  from: string;
+  to: string;
+  projects: TimeSplitRow[];
+  board: TimeSplitRow;
+  tickets: TimeSplitTicket[];
 }
 
 /** Who answered or approved, and how many times. `kind` is `person`, `key`,

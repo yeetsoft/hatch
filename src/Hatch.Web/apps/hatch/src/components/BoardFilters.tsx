@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import type { Assignee, IssueCard, Project } from '../types';
 import { DEFAULT_FILTER, filedByFacets, isFiltering, toggleBlocked, toggleWaiting, typeCounts } from '../lib/filter';
 import type { CardFilter, ContributionChoice } from '../lib/filter';
@@ -10,6 +11,19 @@ import { FiledByFacet } from './FiledByFacet';
 import { MoreFilters, assigneeOptions } from './MoreFilters';
 import { hasMultipleProjects } from '../lib/useProjects';
 import { scrollOpenPanelIntoSection } from '../lib/scrollPanelIntoSection';
+import { boardSearch } from '../lib/boardSearch';
+import { behindTooltip } from '../lib/search';
+
+/** Where Open in Search goes, and what it leaves behind: `/search?q=…&from=board`
+    and one `left` for each part of the filter Search cannot ask. */
+function openInSearch(filter: CardFilter, cards: IssueCard[], doneHorizonHours: number | null) {
+  const { q, left } = boardSearch(filter, cards, doneHorizonHours);
+  const params = new URLSearchParams();
+  if (q !== '') params.set('q', q);
+  params.set('from', 'board');
+  for (const value of left) params.append('left', value);
+  return { to: `/search?${params}`, left };
+}
 
 /**
  * What the board is showing: a search box, a project, the types, two switches (Needs me, Blocked) and
@@ -34,6 +48,8 @@ export function BoardFilters({
   assignees,
   projects,
   cards,
+  doneHorizonHours,
+  onBeforeOpen,
   showing,
   total,
   scoped = false,
@@ -47,6 +63,12 @@ export function BoardFilters({
       who filed - not the visible ones, so choosing a type does not shrink the
       list it was chosen from. */
   cards: IssueCard[];
+  /** The board's Done fold in hours, or null when it has none: Open in Search
+      writes it into the query, so the same issues are found there. */
+  doneHorizonHours: number | null;
+  /** Runs when Open in Search is pressed, before the page changes - the board
+      keeps its filter on the history entry here, so Back finds it. */
+  onBeforeOpen?: () => void;
   /** The assignees this board actually has cards for - see assigneeFacets. */
   assignees: Assignee[];
   /** The projects to offer - under a scope, the ones it names rather than
@@ -93,6 +115,8 @@ export function BoardFilters({
       section.removeEventListener('transitionend', show);
     };
   }, [collapsed]);
+
+  const opener = filtering && showing > 0 ? openInSearch(filter, cards, doneHorizonHours) : null;
 
   const count = filtering ? (
     <span className="hatch-filter-count">
@@ -197,6 +221,19 @@ export function BoardFilters({
             <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
         </button>
+      )}
+      {/* The same issues, asked of the server: the filter written as HQL. Last
+          in the row, and on the phone last in the Filters group. Not drawn for
+          a filter that shows no card - there is nothing to open. */}
+      {opener && (
+        <Link
+          className="hatch-filter-open-search"
+          to={opener.to}
+          title={behindTooltip(opener.left)}
+          onClick={onBeforeOpen}
+        >
+          Open in Search
+        </Link>
       )}
     </>
   );

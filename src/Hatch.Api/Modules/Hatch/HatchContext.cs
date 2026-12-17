@@ -272,6 +272,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The confirmation messages a person has sent, kept an hour to count them - see <see cref="EfHatchChatLinkSend"/>.</summary>
     public DbSet<EfHatchChatLinkSend> ChatLinkSends => Set<EfHatchChatLinkSend>();
 
+    /// <summary>One row per process start, saying which build serves - see <see cref="EfHatchServingBuild"/>.</summary>
+    public DbSet<EfHatchServingBuild> ServingBuilds => Set<EfHatchServingBuild>();
+
     /// <summary>
     /// EF warns, at every start, that <c>PersonScopeProjects</c> is the required
     /// end of a relationship to a filtered <c>Projects</c>. It is the one table
@@ -976,6 +979,9 @@ public class HatchContext : DbContext, IModuleContext
                 .HasFilter("\"EndedAt\" IS NULL");
         });
 
+        // The serving read and the prune both look at the last beat.
+        modelBuilder.Entity<EfHatchServingBuild>().HasIndex(b => b.LastBeatAt);
+
         // A link is a workspace's, and goes with it. A member may be confirmed for
         // one person only: the index covers the confirmed rows, so two people may
         // each wait on one member and the first to confirm holds it.
@@ -1268,7 +1274,7 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
-        // ChatLinkSends (none names a project), PersonScopes and
+        // ChatLinkSends and ServingBuilds (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         const string Board = global::Hatch.Contracts.ProjectKinds.Board;
         const string List = global::Hatch.Contracts.ProjectKinds.List;

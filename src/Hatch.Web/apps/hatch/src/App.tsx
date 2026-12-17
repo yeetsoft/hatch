@@ -6,6 +6,7 @@ import { AttentionProvider } from './components/AttentionProvider';
 import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
 import { NavAttention } from './components/NavAttention';
+import { NewerHatchNotice } from './components/NewerHatchNotice';
 import { NavBuild } from './components/NavBuild';
 import { NewIssueButton } from './components/NewIssueButton';
 import { NavLocalPerson } from './components/NavLocalPerson';
@@ -218,6 +219,7 @@ function AppShell() {
             }
           />
   
+          <NewerHatchNotice />
           <main className="hatch-content">
             <Routes>
               <Route path="/" element={<HomeRoute />} />

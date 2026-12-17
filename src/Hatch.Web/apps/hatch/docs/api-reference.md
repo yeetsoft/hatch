@@ -1115,7 +1115,9 @@ date or pull-request-URL shape, and on an illegal parent - a
 cycle, or a type pairing the issue hierarchy refuses - or a task filed or retyped
 under a story or bug in another project whose tasks share one pull request (the
 sentence names the story). An ambition takes no parent (*an ambition takes no
-parent*), and only an epic hangs under one. A key - never a person - filing or
+parent*), and only an epic hangs under one. A brainstorm takes no parent (*a
+brainstorm takes no parent*) and nothing hangs under one, so filing any issue
+with a brainstorm for its `parentKey` 400s. A key - never a person - filing or
 moving an epic under an ambition whose every capability's newest verdict is
 holds 400s, naming the ambition and saying nothing is left to carve; one
 already hanging under that ambition may re-send its own `parentKey` with no
@@ -1126,6 +1128,8 @@ is spent and naming both amounts; an ambition with no budget is never refused
 this way, and neither is a person. A patch that retypes an issue to
 `ambition` 400s while the issue has a parent (unless the same patch clears
 `ParentKey`) or a child that is not an epic, naming the first such child by key;
+one that retypes an issue to `brainstorm` 400s while it has a parent (unless the
+same patch clears `ParentKey`) or any child, naming the first child by key;
 one that retypes an ambition 400s while a child could not hang under the new
 type, and one that retypes an epic under an ambition to anything but `epic`
 400s. No other retype looks at the children. A parent may otherwise stand in another project. A move into a protected
@@ -3004,6 +3008,7 @@ A session that found a playbook's prompt, model, effort or shape wrong can propo
 | GET | `/settings/claude-token` | key | The same, kept for an older container; `credentials/claude` is its successor |
 | GET | `/backup` | key | The backup folder's truth and the last attempt's: configured, path, keep-days, copies, and the last outcome |
 | POST | `/backup/run` | **person** | Runs one backup attempt, capped at two minutes, and answers the same shape `GET /backup` does |
+| GET | `/serving-builds` | **admin** | Which builds of Hatch are serving, and since when: `{ serving, stopped }`, each a list of `{ id, host, revision, sequence, builtAt, migrations, startedAt, lastBeatAt, stoppedAt }`. A copy writes one row as it starts, moves `lastBeatAt` every 30 seconds and sets `stoppedAt` on a clean stop; it is `serving` while not stopped and beaten within the last two minutes, so a process that died drops out two minutes after its last beat. `serving` is newest start first; `stopped` is the copies that are not serving whose last beat was in the last seven days, newest start first, at most fifty. `migrations` is `{ context: newest migration id }` as that build's assembly carries it, not what the database has applied. `revision`, `sequence` and `builtAt` are null for a build from source. Rows older than thirty days are pruned daily. Sent `no-store`. `403 not_admin` for a person who is not an admin, `403 key_not_accepted` for a key; with the wall off the local person may. The migrate step writes no row |
 | GET | `/me` | key | Who, or what, is calling - a browser or a key or a runner - for the nav strip |
 | PUT | `/me/home` | **person** | Sets the caller's own home screen, `board` or `ambitions`, and answers the fresh `/me` |
 | PUT | `/me/clock` | **person** | Turns the caller's own Peck clock on or off with `{ "on": true }` or `{ "on": false }`, and answers the fresh `/me`. A second write of the same value changes only its time. `403` for a key, a keyless runner, nobody signed in, and while Peck is off; `400` for a body with no boolean `on` |
@@ -3836,7 +3841,7 @@ version it already points to, and should not repeat or contradict it.
 
 Recounted directly from the `[RequireRole]` attributes - the method's where
 it carries one, the class's otherwise (`AssigneeController` is the one file
-on this page with both) - there are **58** person-only paths on this page,
+on this page with both) - there are **59** person-only paths on this page,
 across both halves together:
 
 ```
@@ -3899,16 +3904,17 @@ POST   /me/chat/links/confirm
 PUT    /me/chat/links/{id}
 DELETE /me/chat/links/{id}
 POST   /backup/run
+GET    /serving-builds
 POST   /playbooks
 PATCH  /playbooks/{id}
 DELETE /playbooks/{id}
 ```
 
 Thirty-nine belong to a project, a column, the WIP section, a ticket's own
-fields, or attachment delete; the other nineteen are a runner's own record (now
+fields, or attachment delete; the other twenty are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
 Hatch's settings on both verbs, the home screen, the clock, the last visit to Ambitions,
-a person's own Slack links (seven), running a backup, and the
+a person's own Slack links (seven), running a backup, which builds are serving, and the
 three playbook writes.
 
 Four writes that look like the same shape are deliberately **not** on this

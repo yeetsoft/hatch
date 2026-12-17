@@ -319,6 +319,20 @@
   background: var(--bg);
 }
 
+/* Shown above the page when it could not load a file because Hatch was
+   redeployed and the person holds text a reload would lose. */
+.hatch-newer-hatch-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-5);
+  font-size: var(--t-body);
+  color: var(--ink);
+  background: var(--card);
+  border-bottom: 1px solid var(--line-strong);
+}
+
 .hatch-crash-note {
   font-size: var(--t-body);
   font-weight: 500;
@@ -581,6 +595,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
+  }
+
+  /* Open in Search closes the group: a row of its own, as wide as the page. */
+  .hatch-board-filters-group .hatch-filter-open-search {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 
   /* The count rides the line beside the button, so it never shrinks or wraps. */
@@ -2235,6 +2255,37 @@ button.hatch-card-stories:focus-visible {
   width: 18px;
   height: 18px;
   fill: currentColor;
+}
+
+/* Open in Search, last in the row: the reset's frame, with words in it. A link,
+   so it is told not to underline. */
+.hatch-filter-open-search {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--facet-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hatch-filter-open-search:hover {
+  filter: brightness(0.97);
+  text-decoration: none;
+}
+
+.hatch-filter-open-search:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* The "…" button: a facet with only a glyph in it. */
@@ -11713,6 +11764,11 @@ input.hatch-inline-title-input {
 .hatch-type-pill-band.reflection {
   background: color-mix(in srgb, var(--type-reflection) 10%, var(--card));
   border-left-color: var(--type-reflection);
+}
+
+.hatch-type-pill-band.brainstorm {
+  background: color-mix(in srgb, var(--type-brainstorm) 10%, var(--card));
+  border-left-color: var(--type-brainstorm);
 }
 
 .hatch-type-pill-band.story {

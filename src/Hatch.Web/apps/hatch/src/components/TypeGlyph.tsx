@@ -11,6 +11,7 @@ const LABEL: Record<IssueType, string> = {
   ambition: 'ambition',
   epic: 'epic',
   reflection: 'reflection',
+  brainstorm: 'brainstorm',
   story: 'story',
   task: 'task',
   bug: 'bug',
@@ -36,6 +37,10 @@ const PICTURES: Record<Exclude<TypePicture, 'egg'>, Picture> = {
   },
   tick: {
     stroked: { d: 'M4.6 8.4 7 10.8 11.5 5.6', width: 1.9 },
+  },
+  bulb: {
+    filled: 'M8 3.6a3.5 3.5 0 0 1 2 6.4v.9H6v-.9A3.5 3.5 0 0 1 8 3.6Z',
+    stroked: { d: 'M6.4 12.3h3.2', width: 1.2 },
   },
   beetle: {
     filled: 'M8 5.4c1.7 0 2.9 1.4 2.9 3.5 0 2.1-1.2 3.7-2.9 3.7s-2.9-1.6-2.9-3.7c0-2.1 1.2-3.5 2.9-3.5Z M6.5 4.7a1.5 1.5 0 0 1 3 0Z',
@@ -87,7 +92,7 @@ const WIDE_STYLE = {
  * corner glyph and the type pill both draw.
  *
  * The type reads by its picture and its outline - a rounded square for epic,
- * story and task, a disc for bug and reflection - so it still reads once
+ * story and task, a disc for bug, reflection and brainstorm - so it still reads once
  * colour is gone: greyscale print, colour-blind vision, or a glance too quick
  * to register hue. The colour is still the fast read: the outline is filled
  * with the type's own token, and the picture is `--on-accent` on it.

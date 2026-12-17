@@ -298,11 +298,12 @@ service_completed_successfully`) and so never shares the server with it, on an
 update as well: Compose stops the old `api` before it starts `migrate` (see
 [The gap while Compose updates](upgrading#the-gap-while-compose-updates)). The
 reserve is whatever else does run alongside `api`: a `pg_dump` backup, and a
-person's own `psql`. [Kubernetes](kubernetes) is one replica today, so the
-shipped defaults (`30 + 10 = 40`) leave `97 - 40 = 57` of a default
-`max_connections=100` for that reserve. A second replica would need `80`
-instead, leaving `17` - at which point the pool sizes, not the reserve, are
-what to turn down.
+person's own `psql`. [Kubernetes](kubernetes) runs one copy in steady
+state, so the shipped defaults (`30 + 10 = 40`) leave `97 - 40 = 57` of a
+default `max_connections=100` for that reserve. A rolling update runs two
+copies at once for the length of the rollout - `2 x (30 + 10) = 80`,
+leaving `17` - at which point the pool sizes, not the reserve, are what to
+turn down.
 
 **Memory per backend.** Each connection is a Postgres backend process, and
 each one holds working memory beyond Postgres's own `shared_buffers` - more
