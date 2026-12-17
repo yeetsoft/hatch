@@ -22,6 +22,10 @@ public sealed class PullRequestRepair
     /// <summary>What has already been said on a board this run, keyed on the issue, the holder and the url.</summary>
     private readonly HashSet<string> _told = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Forgets what was told about a project's tickets, so a ticket still wrong is told again.</summary>
+    public void Forget(string project) =>
+        _told.RemoveWhere(t => t.StartsWith(project + "-", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// One look at every review row this runner could repair. <paramref name="lists"/> is the tick's own, so a
     /// path is listed at most once a tick.

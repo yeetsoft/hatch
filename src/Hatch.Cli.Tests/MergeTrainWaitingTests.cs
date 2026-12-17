@@ -389,4 +389,24 @@ public sealed partial class MergeTrainTests
         Assert.Equal(WaitingUrl, board.Url);
         Assert.Empty(rig.H.Wire.To("POST", Issues));
     }
+
+    [Theory]
+    [InlineData("AER", 2)]
+    [InlineData("LAB", 1)]
+    public async Task A_waiting_ticket_told_once_is_told_again_after_its_project_is_restarted_and_not_after_another(string project, int told)
+    {
+        var board = new WaitingBoard();
+        using var rig = Waiting(board, null, Waits());
+        rig.H.Workspace.HoldingFor[RepairBranch] = BranchHolding.Gone;
+        rig.H.Wire.Reply("POST", $"/api/trains/{project}/restart/heard", HttpStatusCode.NoContent);
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+        Assert.Single(Comments(rig));
+
+        rig.H.Runtime.Readout.Hear([new TrainRestartToldDto(project, 1)]);
+        await rig.Later().RunAsync();
+
+        Assert.Equal(told, Comments(rig).Count);
+    }
 }

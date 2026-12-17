@@ -24,6 +24,10 @@ public sealed class WaitingPullRequestOpener
     /// <summary>What has already been said on a board this run: the issue, the branch, the sha and what was found.</summary>
     private readonly HashSet<string> _told = new(StringComparer.Ordinal);
 
+    /// <summary>Forgets what was told about a project's tickets, so a ticket still waiting is told again.</summary>
+    public void Forget(string project) =>
+        _told.RemoveWhere(t => t.StartsWith(project + "-", StringComparison.Ordinal));
+
     /// <summary>
     /// One look at every review row with a waiting pull request this runner could open. <paramref name="lists"/>
     /// is the tick's own, so a path is listed at most once a tick, and <paramref name="repair"/> is the tick's
