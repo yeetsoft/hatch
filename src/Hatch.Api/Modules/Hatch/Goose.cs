@@ -215,8 +215,9 @@ public record GooseFindingEvidence(string Label, string Value)
 /// <summary>
 /// Keeps two sweeps from running at once, on this instance or another.
 /// <see cref="GooseJob"/> has <c>[DisallowConcurrentExecution]</c>, but Quartz
-/// alone is not enough: every instance shares one scheduler instance id (see
-/// <c>SchedulerCheckout</c>), so the lock lives in the database.
+/// only keeps a firing to one copy at a time - a second copy's sweep still
+/// runs on its own schedule, so the lock lives in the database to keep both
+/// copies' sweeps from overlapping.
 /// </summary>
 public interface IGooseLock
 {

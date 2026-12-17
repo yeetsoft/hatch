@@ -18,11 +18,9 @@ namespace Hatch.Api.Jobs;
 /// under WebApplicationFactory two StopAsync calls run at once, and whichever
 /// loses the race to Shutdown() returns while the other is still stopping.</para>
 ///
-/// <para>This is only ever this instance's own row because instanceId is
-/// clusterwide-unique - except that HA-154 found quartz.scheduler.instanceId is
-/// never configured here, so every replica carries the same default
-/// ("NON_CLUSTERED") and every replica's check-in collapses onto one row. That
-/// is a separate defect, flagged on HA-154 rather than folded in here.</para>
+/// <para>This is only ever this instance's own row because each process sets
+/// its own clusterwide-unique instance id at start (<see cref="QuartzInstanceId"/>),
+/// so two copies sharing one Quartz database never check in to the same row.</para>
 /// </summary>
 public class SchedulerCheckout(IScheduler scheduler, string connectionString, ILogger<SchedulerCheckout> logger)
     : SchedulerListenerSupport

@@ -95,6 +95,7 @@ builder.Services.AddHatchModule(builder.Configuration);
 // Quartz
 builder.Services.AddQuartz(q =>
 {
+    q.SchedulerId = QuartzInstanceId.New();
     q.UsePersistentStore(sb =>
     {
         sb.UseProperties = true;

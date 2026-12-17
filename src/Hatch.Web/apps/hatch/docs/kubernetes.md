@@ -63,15 +63,41 @@ API expects of a cluster, and what an operator writes.
 - **One origin** serving `/`, `/auth/`, `/api/*`,
   `/.well-known/assetlinks.json` and `/health/*`: one Ingress host to one
   Service.
-- **One replica.** Quartz's scheduler instance id is never configured, so
-  every replica's check-in collapses onto one cluster row
-  (`Jobs/SchedulerCheckout.cs:21-25`). The sign-in rate limiter is per
-  process (`Program.cs:284-288`). The board version that decides when
-  `GET /work/review` may share its answer is a counter in the process, so with
-  more than one replica a write made through another is seen only when
-  `Hatch__ReviewShareSeconds` runs out (5 seconds by default; `0` turns the
-  sharing off). The database pool defaults are sized for
-  one replica too - more than one divides them: [Sizing
+- **One copy in steady state, two for the length of a rollout.** A rolling
+  update starts the new copy before the old one leaves, so for a minute two
+  copies share one database. Several replicas running at once in steady
+  state stay out of scope; this is about that minute's overlap of two, not
+  a fleet. What a copy holds and what two copies at once do to it:
+  - **Quartz.** Each copy generates its own scheduler instance id at start
+    (`Jobs/QuartzInstanceId.cs`), so each has its own row in
+    `qrtz_scheduler_state` and a firing runs on one copy, never two.
+  - **The sign-in rate limiter** (`Program.cs:196-217`) is per process, so a
+    client gets up to twice the budget during the overlap. Safe: the budget
+    is generous against a single-use, time-limited code, and the Warning
+    logged on every refused redemption is the detector, not the limiter.
+  - **The board version** behind `GET /work/review`'s and the trains'
+    sharing (`BoardVersion.cs`, `ReviewShare.cs`): a write through the other
+    copy is seen within `Hatch__ReviewShareSeconds` (5 seconds by default;
+    `0` turns the sharing off).
+  - **The Slack listener, the goose sweep, chat send and the secret
+    reseal** each take a Postgres advisory lock before doing their work
+    (`ChatListenService.cs`, `Modules/Hatch/Goose.cs`, `SecretReseal.cs`):
+    the copy that does not hold the lock retries on its own interval, and a
+    stopped copy's session frees it.
+  - **`SecretKeyWarning`** logs its warning once per copy at start, so two
+    lines rather than one.
+  - **What a copy keeps in memory for a time** - site settings (30
+    seconds), column normals and wait history, the Flux reader (30
+    seconds) - lags the other copy's write by that long.
+  - **Per-process only, and never meant to be shared:** `BackupStatus` (the
+    copy that did not run the backup says none yet until its own next
+    look), `RequestTable` and `ProcessPressure` (each copy reports itself),
+    and the revision-log throttle (`Common/HatchRevisionMiddleware.cs:74`,
+    at most one line per five minutes per copy).
+  - **Not used at all:** DataProtection keys, cookies, sessions.
+
+  The database pool defaults are sized for one copy in steady state - a
+  rollout's overlap of two divides them: [Sizing
   Postgres](deployment-overview#sizing-postgres).
 - **The pod's CPU and memory limits.** The API reports whether it is held
   back by either, and how to tell which: [Sizing the
@@ -151,9 +177,10 @@ One line each: what it is for, and which part above it carries.
 - **The migration Job,** or whatever your deploy tool runs before a
   rollout: a Helm pre-upgrade hook, or a Flux Kustomization the app depends
   on. See the migration before every rollout, above.
-- **A Deployment:** one replica, the two probes, and the environment from
-  the Secret. See one replica, probes and configuration through
-  environment, above.
+- **A Deployment:** one replica in steady state, two for the length of a
+  rollout, the two probes, and the environment from the Secret. See one
+  copy in steady state, two for a rollout, probes and configuration
+  through environment, above.
 - **A Service** on port 8080. See port 8080, above.
 - **An Ingress:** one host, TLS, every path to the one Service. Optionally a
   forward-auth middleware: see [Forward
