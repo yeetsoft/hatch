@@ -757,7 +757,7 @@ public class ProjectsController(
     /// off and clears the floor alone, whatever else the body carries; a null on
     /// any other field leaves it alone. Turning the feed on is refused unless some
     /// playbook row would run the brainstorm it files -
-    /// <see cref="Dispatch.MatchBrainstorm"/>. Nothing reads the setting yet.
+    /// <see cref="Dispatch.MatchBrainstorm"/>. <see cref="FeedJob"/> reads the setting.
     /// </summary>
     [HttpPut("{id:int}/feed")]
     [RequireRole(PersonRole.User)]

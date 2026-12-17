@@ -197,6 +197,10 @@ public static class HatchModule
         // context and is a module's own, not the house's.
         services.AddScoped<IAppJob, ReflectionCadenceJob>();
 
+        // Files a brainstorm where a project's feed is on and it runs low on waiting
+        // epics. Scoped for the same reason as ReflectionCadenceJob, and a module's own.
+        services.AddScoped<IAppJob, FeedJob>();
+
         // Scoped like ReflectionCadenceJob, though it holds only singletons: a
         // module's own job, not one of Program.cs's house jobs. Its "on start,
         // then daily" is JobsInit's, not a trigger of its own.
