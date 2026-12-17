@@ -184,6 +184,21 @@ declaration, and that setting (or a pre-approval) is the only thing that closes
 such a ticket without one. Tick it and the line goes; nothing is refused either
 way, and the line follows the dialog as you edit, before you save.
 
+An owner also sets the project's feed, after the reflection controls. **Keeps at
+least N epics waiting** is the floor: blank means no feed. The other four
+controls wait for a floor and are greyed out while it is blank: **Asks for N
+ideas at a time**, a tick box for every column that is neither done nor shelved
+(the columns the feed counts), a box for the brief, up to 4000 characters, and
+**At most N brainstorms a day**. With a floor typed and no column ticked, the
+dialog names the columns the board's shape suggests - those right of the first
+column and left of the first column where work is done - and **Tick them** ticks
+them for you. The feed needs a brainstorm playbook row and at least one ticked
+column, or Save is refused in the dialog's error line. While a floor is set and
+**A no-code declaration closes the ticket** is off, a line says each brainstorm
+will wait in review for a person to close. Anyone else reads one sentence: the
+floor, or that the project keeps no feed of ideas. Save sends the feed only when
+something about it changed.
+
 The dialog's **Level** part is three buttons: an up arrow, a down arrow and a
 pause. An owner presses the up arrow to expedite the project, so its tickets are
 worked first; the down arrow to make it low, so its tickets are worked only when

@@ -19,6 +19,7 @@ import {
   putProjectFilesContributions,
   putProjectAllowsUnsignedCommits,
   putProjectDecisionsLimit,
+  putProjectFeed,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
   putProjectLanding,
@@ -32,6 +33,8 @@ import {
 } from '../api/client';
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
+import { feedSentence } from '../lib/feedSentence';
+import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
 import { declarationSentence, fileForRepository, invalidSentence } from '../lib/dependencyFiles';
 import { fileReflection } from '../lib/projectReflect';
@@ -44,6 +47,7 @@ import {
   projectFilesContributionsDiff,
   projectAllowsUnsignedCommitsDiff,
   projectDecisionsLimitDiff,
+  projectFeedDiff,
   projectOnePrPolicyDiff,
   projectStoriesOnEpicsDiff,
   projectDraftDiff,
@@ -79,6 +83,7 @@ import type { Project, ProjectPriority } from '../types';
 import { Choice } from './Choice';
 import { LevelButton } from './LevelButton';
 import { PreApprovalControl } from './PreApprovalControl';
+import { ProjectFeedControls } from './ProjectFeedControls';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
@@ -246,6 +251,7 @@ export function ProjectEditDialog({
     const onePrPolicyDiff = projectOnePrPolicyDiff(draft!);
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
     const reflectionDiff = projectReflectionDiff(draft!);
+    const feedDiff = projectFeedDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -264,6 +270,7 @@ export function ProjectEditDialog({
       onePrPolicyDiff === null &&
       storiesOnEpicsDiff === null &&
       reflectionDiff === null &&
+      feedDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -292,6 +299,7 @@ export function ProjectEditDialog({
       if (decisionsLimitDiff !== null) await putProjectDecisionsLimit(project!.id, decisionsLimitDiff);
       if (storiesOnEpicsDiff !== null) await putProjectStoriesOnEpics(project!.id, storiesOnEpicsDiff);
       if (reflectionDiff !== null) await putProjectReflection(project!.id, reflectionDiff.cadenceDays);
+      if (feedDiff !== null) await putProjectFeed(project!.id, feedDiff);
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
       for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
@@ -667,6 +675,12 @@ export function ProjectEditDialog({
                 <em>A no-code declaration closes the ticket</em>, below, and they close themselves.
               </p>
             )}
+            <ProjectFeedControls
+              draft={draft}
+              columns={feedColumnChoices(statuses ?? [])}
+              suggested={suggestedFeedColumns(statuses ?? [])}
+              onChange={(patch) => setDraft((d) => d && { ...d, ...patch })}
+            />
             <label>
               <input
                 type="checkbox"
@@ -842,6 +856,7 @@ export function ProjectEditDialog({
                 : `reflects every ${project.reflectionCadenceDays} day(s), next due ${project.reflectionNextDueAt ? new Date(project.reflectionNextDueAt).toLocaleDateString() : 'unknown'}`
             }.`}</p>
             <p>{runnerTagsSentence(project.runnerTags ?? [])}</p>
+            <p>{feedSentence(project)}</p>
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt
