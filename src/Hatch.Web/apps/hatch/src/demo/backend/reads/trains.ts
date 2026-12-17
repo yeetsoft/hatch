@@ -46,6 +46,7 @@ export function trainsOf(state: DemoState): TrainsRead {
       lastAct: null,
       nextInLine: null,
       lastWords: null,
+      mergeIntervalSeconds: driver ? 5 : null,
     },
     approved: [],
     review: [],

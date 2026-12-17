@@ -131,6 +131,17 @@ read's own `shareSeconds`, where it gives one), and stops when it closes. Its to
 says how long ago it was read, and counts the lines by lamp: *standing*, *waiting*,
 *moving* and *empty*. Escape closes it and puts focus back on the button.
 
+The **How a train runs** button at the top, which is there even before the first read
+has landed, opens a page of rules above the lines and closes it again. Six numbered
+rules say how a train runs, each in two sentences with the chips it speaks of, and
+under them a key to who moves a ticket next: all seven, with nobody in red. Every
+number in them comes from the read: how often the driver looks, how long a runner may
+go unheard from and how long a ready head is watched. Where the read gives none, the
+sentence does without. A link goes to
+[the same rules in the docs](review-pull-requests-and-the-merge-train#the-merge-train).
+The page stays open while the dialog reads again, and the lines below it do not move.
+On a phone the rules stack one under another and the key is one column.
+
 While any train the reader can see is *standing*, the button wears a red pip on its
 corner, on a phone as well as on the desktop. A train stands when the head has been
 ready longer than the board's watch allows, or when it has tickets that are not held

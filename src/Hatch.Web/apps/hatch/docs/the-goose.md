@@ -86,7 +86,7 @@ how fresh the watcher is.
 
 ## Settings
 
-All twelve are server settings, set in the environment like any other
+All thirteen are server settings, set in the environment like any other
 ([Deployment overview](deployment-overview)):
 
 | Variable | Default | Meaning |
@@ -103,6 +103,7 @@ All twelve are server settings, set in the environment like any other
 | `Hatch__GooseChatSendMinutes` | `60` | How many minutes sends to a chat workspace or room may keep failing before the `chat-sends-failing` check below opens a finding. `0` turns the check off; less than that falls back to `60`. |
 | `Hatch__GooseChatListenMinutes` | `60` | How many minutes a chat workspace's connection may keep failing to open before the `chat-listen-failing` check below opens a finding. `0` turns the check off; less than that falls back to `60`. |
 | `Hatch__GooseStandingHours` | `4` | How many hours a ticket may stand in one column, with no runner on it and nobody it is waiting for, before the `standing-still` check below opens a finding. `0` turns the check off; less than that falls back to `4`. |
+| `Hatch__GooseHopWaitingMinutes` | `10` | How many minutes a pre-approved ticket may stand ready for the board to move, with nothing moving it, before the `hop-waiting` check below opens a finding. `0` turns the check off; a negative value falls back to `10`. |
 
 Each sweep also deletes the runs whose last sweep is older than the keep
 window.
@@ -342,6 +343,37 @@ ticket changes column, when a runner claims it, or when it stops being watched.
 
 The check only says what it saw. It moves nothing, claims nothing and files
 nothing.
+
+### `hop-waiting`
+
+Watches for a pre-approved ticket that is ready for the board to move and that
+nothing has moved. Some moves need no runner and no session: the board carries
+the ticket on itself, such as approving a pre-approved ticket in review whose
+build passed and whose branch merges cleanly, or closing a story whose last
+task is done. Because they take no claim, the checks about ready work do not
+see them, and `train-ready` only sees the merge column. This check is the one
+that does.
+
+A ticket counts when its next move is one of those two and the queue calls it
+clear: no runner holds it, nothing waits on a person, and it is not waiting for
+an owner or approver. A ticket filed as the bug for a finding is left out.
+
+Each ticket has its own clock, which starts at whichever came last: it moved
+into review, it was pre-approved, its merge check or build check changed, or
+its pull request changed state. A story that is about to close also restarts
+when its last task moves. A runner that only reports the same result again does
+not restart the clock. The ticket counts once it has been clear for
+`Hatch__GooseHopWaitingMinutes`.
+
+The finding is one per project, so it reads, for example, *"AER has 2 tickets
+ready for the board to move and nothing has moved them"*. The evidence names
+each ticket, whether it is waiting on an approve or a close, and how long it has
+been clear, up to ten and then a count. After that it says what each live
+runner is doing: the ticket and column it holds, or that it is idle, or that no
+runner is live. A person reading it can tell a busy fleet from an absent one.
+
+The finding closes on the first sweep after every such ticket has moved. The
+check only says what it saw. It moves nothing, claims nothing and files nothing.
 
 ### `chat-sends-failing`
 

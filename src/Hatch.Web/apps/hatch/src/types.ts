@@ -2950,6 +2950,67 @@ export interface CumulativeFlow {
   unresolved: number;
 }
 
+// ---- Rework ----
+
+/** The pull-request half of one window of rework. The last four are null when
+    no pull request merged. Mirrors ReworkPullRequestsDto. */
+export interface ReworkPullRequests {
+  merged: number;
+  fixUpSessions: number;
+  fixUpCostUsd: number;
+  /** Fix-up sessions the agent reported no price for: unpriced, not free. */
+  fixUpUnpriced: number;
+  builds: number;
+  conflicts: number;
+  fixUpSessionsPerPullRequest: number | null;
+  fixUpCostUsdPerPullRequest: number | null;
+  buildsPerPullRequest: number | null;
+  conflictsPerPullRequest: number | null;
+}
+
+/** An issue and how many of its sessions errored having spent nothing.
+    Mirrors ReworkErroredDto. */
+export interface ReworkErrored {
+  key: string;
+  count: number;
+}
+
+/** One window of one row of the rework report. `pullRequests` is null for a
+    project that lands on the trunk, and for a board with no pull-request
+    project: none, not zero. Mirrors ReworkPeriodDto. */
+export interface ReworkPeriod {
+  ticketsDone: number;
+  sessionsOnDone: number;
+  /** Null when no ticket is done. */
+  sessionsPerTicketDone: number | null;
+  erroredNoSpend: number;
+  /** Up to three, most first. */
+  erroredNoSpendTop: ReworkErrored[];
+  pullRequests: ReworkPullRequests | null;
+}
+
+/** One project's rework, or the board's. Both are null on the board row.
+    Mirrors ReworkRowDto. */
+export interface ReworkRow {
+  projectId: number | null;
+  key: string | null;
+  current: ReworkPeriod;
+  previous: ReworkPeriod;
+}
+
+/** How much work came back over a window and the window before it of the same
+    length. Mirrors ReworkDto. */
+export interface Rework {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  /** One per project, in key order. */
+  projects: ReworkRow[];
+  /** The projects above, summed. */
+  board: ReworkRow;
+}
+
 // ---- Board health ----
 
 /** Four counts of the in-flight issues with no children at one bar's end. They

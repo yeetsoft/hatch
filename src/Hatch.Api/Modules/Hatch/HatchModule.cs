@@ -240,6 +240,7 @@ public static class HatchModule
         services.AddScoped<IGooseCheck, RepeatClaimsCheck>();
         services.AddScoped<IGooseCheck, QuestionsWaitingCheck>();
         services.AddScoped<IGooseCheck, StandingStillCheck>();
+        services.AddScoped<IGooseCheck, HopWaitingCheck>();
         services.AddScoped<IGooseCheck, ChatSendsFailingCheck>();
         services.AddScoped<IGooseCheck, ChatListenFailingCheck>();
 

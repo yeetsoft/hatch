@@ -13,6 +13,17 @@ public sealed class ForgeTests
             ? $$"""{"id":{{id}},"name":"{{name}}","status":"{{status}}","conclusion":null,"url":"https://forge.example/checks/{{id}}"}"""
             : $$"""{"id":{{id}},"name":"{{name}}","status":"{{status}}","conclusion":"{{conclusion}}","url":"https://forge.example/checks/{{id}}"}""";
 
+    private static string RunIn(string name, string status, string? conclusion, long id, long suite, long app, string started)
+    {
+        var concluded = conclusion is null ? "null" : $"\"{conclusion}\"";
+        return $$"""{"id":{{id}},"name":"{{name}}","status":"{{status}}","conclusion":{{concluded}},"url":"https://forge.example/checks/{{id}}","suite":{{suite}},"app":{{app}},"started":"{{started}}"}""";
+    }
+
+    private static string Workflows(params (long Suite, long Workflow)[] runs) =>
+        string.Join("\n", runs.Select(r => $$"""{"suite":{{r.Suite}},"workflow":{{r.Workflow}}}"""));
+
+    private static string Lines(params string[] lines) => string.Join("\n", lines);
+
     private static string Status(string context, string state) =>
         $$"""{"context":"{{context}}","state":"{{state}}","url":"https://forge.example/statuses/{{context}}"}""";
 
@@ -127,6 +138,98 @@ public sealed class ForgeTests
     }
 
     [Fact]
+    public void A_check_that_failed_and_passed_when_its_workflow_started_again_is_passed()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("release", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("release", "completed", "success", 2, 11, 5, "2026-01-01T10:30:00Z")),
+            "", Workflows((10, 100), (11, 100)));
+
+        Assert.Equal(BuildVerdicts.Passed, read.Verdict);
+        Assert.Empty(read.Failing);
+    }
+
+    [Fact]
+    public void A_check_that_passed_and_then_failed_in_one_workflow_is_failed_at_the_newer_run()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("release", "completed", "success", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("release", "completed", "failure", 2, 11, 5, "2026-01-01T10:30:00Z")),
+            "", Workflows((10, 100), (11, 100)));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        var failing = Assert.Single(read.Failing);
+        Assert.Equal("release", failing.Name);
+        Assert.Equal(2, failing.JobId);
+        Assert.Equal("https://forge.example/checks/2", failing.Url);
+    }
+
+    [Fact]
+    public void Two_workflows_each_with_a_build_job_count_separately_and_a_failure_is_named_once()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("build", "completed", "success", 2, 20, 5, "2026-01-01T10:30:00Z")),
+            "", Workflows((10, 100), (20, 200)));
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        var failing = Assert.Single(read.Failing);
+        Assert.Equal("build", failing.Name);
+        Assert.Equal(1, failing.JobId);
+    }
+
+    [Fact]
+    public void Two_workflows_that_both_fail_a_build_job_are_one_row_at_the_newest_run()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("build", "completed", "failure", 2, 20, 5, "2026-01-01T10:30:00Z")),
+            "", Workflows((10, 100), (20, 200)));
+
+        var failing = Assert.Single(read.Failing);
+        Assert.Equal(2, failing.JobId);
+    }
+
+    [Fact]
+    public void Failed_then_passed_in_two_suites_with_no_workflow_runs_is_failed_as_before()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("release", "completed", "failure", 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("release", "completed", "success", 2, 11, 5, "2026-01-01T10:30:00Z")),
+            "");
+
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        Assert.Equal("release", Assert.Single(read.Failing).Name);
+    }
+
+    [Fact]
+    public void A_run_no_workflow_claims_counts_at_its_apps_newest_run_of_that_name()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("scan", "completed", "failure", 1, 30, 9, "2026-01-01T10:00:00Z"),
+                  RunIn("scan", "completed", "success", 2, 31, 9, "2026-01-01T10:30:00Z"),
+                  RunIn("scan", "completed", "failure", 3, 32, 8, "2026-01-01T10:10:00Z"),
+                  RunIn("build", "completed", "success", 4, 10, 5, "2026-01-01T10:00:00Z")),
+            "", Workflows((10, 100)));
+
+        // App 9 ends on a pass; app 8 is a different check and its one run failed.
+        Assert.Equal(BuildVerdicts.Failed, read.Verdict);
+        var failing = Assert.Single(read.Failing);
+        Assert.Equal(3, failing.JobId);
+    }
+
+    [Fact]
+    public void An_older_unfinished_run_no_longer_holds_a_workflows_verdict_pending()
+    {
+        var read = GhForge.Classify(
+            Lines(RunIn("build", "in_progress", null, 1, 10, 5, "2026-01-01T10:00:00Z"),
+                  RunIn("build", "completed", "success", 2, 11, 5, "2026-01-01T10:30:00Z")),
+            "", Workflows((10, 100), (11, 100)));
+
+        Assert.Equal(BuildVerdicts.Passed, read.Verdict);
+    }
+
+    [Fact]
     public void Something_that_is_not_json_throws_for_the_caller_to_say_so()
     {
         Assert.ThrowsAny<System.Text.Json.JsonException>(() => GhForge.Classify("not json", ""));
@@ -161,7 +264,7 @@ public sealed class ForgeTests
 
         Assert.Equal(BuildVerdicts.Failed, answer.Read!.Verdict);
         Assert.Null(answer.Why);
-        Assert.Equal(2, runs.Calls.Count);
+        Assert.Equal(3, runs.Calls.Count);
 
         var first = runs.Calls[0];
         Assert.Equal("/checkout", first.Dir);
@@ -171,6 +274,30 @@ public sealed class ForgeTests
         Assert.Contains("repos/{owner}/{repo}/commits/abc123/check-runs?per_page=100", first.Args);
         Assert.Contains("--jq", first.Args);
         Assert.Contains("repos/{owner}/{repo}/commits/abc123/status?per_page=100", runs.Calls[1].Args);
+
+        var third = runs.Calls[2];
+        Assert.Equal("forge.example/owner/repo", third.Env["GH_REPO"]);
+        Assert.Equal(["api", "--paginate", "--hostname", "forge.example"], third.Args[..4]);
+        Assert.Contains("repos/{owner}/{repo}/actions/runs?head_sha=abc123&per_page=100", third.Args);
+        Assert.Contains("--jq", third.Args);
+    }
+
+    [Fact]
+    public async Task A_refused_workflow_read_still_gives_a_verdict_and_no_reason()
+    {
+        var runs = new Runs
+        {
+            Answer = args => args.Any(a => a.Contains("/actions/runs", StringComparison.Ordinal))
+                ? new GhForge.Ran(4, "", "refused")
+                : args.Any(a => a.Contains("/check-runs", StringComparison.Ordinal))
+                    ? new GhForge.Ran(0, Run("api", "completed", "failure", 7) + "\n", "")
+                    : new GhForge.Ran(0, "", ""),
+        };
+
+        var answer = await runs.Forge().ReadAsync("abc123", default);
+
+        Assert.Equal(BuildVerdicts.Failed, answer.Read!.Verdict);
+        Assert.Null(answer.Why);
     }
 
     [Fact]

@@ -417,7 +417,8 @@ and how long its work sat in each column, drawn in the board's own column
 colours; **Cumulative flow** shows how much work sat in each column over time,
 and where it is piling up; **Changelog** lists what landed, bucketed by the
 hour, day, week or month, at the level a stakeholder reads - epics, or the
-stories under them. Cumulative flow carries its own **Projects**
+stories under them; **Rework** shows how much work came back, per project,
+beside the window before. Cumulative flow carries its own **Projects**
 control (drawn only where there is more than one project) - a checkbox per
 project rather than the Timeline's one at a time - so the scope can be
 narrowed to any of the projects. **All** and **None** sit at the foot of the
@@ -508,6 +509,30 @@ was ever logged says that instead and draws no graph. A **Download CSV** link
 beside the totals line hands the whole filter out as a file, uncapped where
 the table reads only the first page. Every control
 writes itself to the address bar, leaving out what is still its default.
+
+**Rework** shows how much work came back, with a row for each project and one
+for the board. It opens on the last seven days, with the same window controls
+as the other reports - **Earlier**, **Today**, **Later** and a **Length**.
+**Projects** (drawn only where there is more than one) is the same checkbox per
+project, kept in the address bar as `project`; with none chosen the page says so
+and reads nothing. A line over the table names the two windows. Every figure
+is read against the window before, which is as long as the one shown and ends
+where it begins, and each cell stacks three lines: this window, "before" and the
+change. The columns are tickets done, the sessions spent on them and sessions
+per ticket, and the sessions that errored having spent nothing, with the three
+issues behind most of them, each a link to the issue. Then, for a project that
+merges through pull requests, the pull requests merged, the fix-up sessions on
+them, what those cost, their builds and the times a merge check turned to
+conflicting, each beside its rate per pull request. A project that lands on the
+trunk has no pull requests, so those cells read "none - lands on the trunk". A
+figure that cannot be worked out, such as a rate with nothing merged, reads
+"none", never 0. A fix-up cost says how many sessions were unpriced, since
+unpriced is not free. Only the rework figures take a colour: more of them reads
+red with a ▲, fewer reads green with a ▼. How much was done - tickets done,
+sessions on them, pull requests merged and the raw totals - shows its change
+with the glyph and no colour, since more of it is not worse. The glyph and the
+sign carry the change on their own, so the colour is never the only signal. The
+table scrolls sideways where the screen is narrow.
 
 ## History and the work log
 
