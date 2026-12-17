@@ -160,10 +160,13 @@ public class DispatchReadCostTests
         // (StandingTrains), built over this request's own load so it is still the one load. It is
         // the same sixteen whatever the board or the fleet; a shared answer costs a request none,
         // and this harness has none.
-        [(Attention, 100, 1)] = 69,
-        [(Attention, 100, 4)] = 69,
-        [(Attention, 1000, 1)] = 173,
-        [(Attention, 1000, 4)] = 173,
+        // Three statements more since the trains answer learned who set a runner aside and who
+        // chose a driver (HA-3403, HA-3404): attention builds that answer, so it pays them too,
+        // flat in board size and fleet.
+        [(Attention, 100, 1)] = 72,
+        [(Attention, 100, 4)] = 72,
+        [(Attention, 1000, 1)] = 176,
+        [(Attention, 1000, 4)] = 176,
     };
 
     // ---- The shape ----
