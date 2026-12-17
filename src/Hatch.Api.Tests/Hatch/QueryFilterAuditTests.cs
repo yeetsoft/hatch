@@ -351,6 +351,12 @@ public class QueryFilterAuditTests
             + "the same change would reach different rooms by who made it. What leaves is a room id and its "
             + "workspace id, which become the queued row's."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["StuckOwnerMessages.PlanAsync"] = (3, ListRule.LeftOut,
+            "Who owns a project, which workspaces carry it and the title of a ticket the goose has watched past its "
+            + "bound, read in a sweep with no request and no caller scope at all. A project's owner is told by one "
+            + "rule whoever the sweep runs as, so a scoped read would pick different people. What leaves is a person's "
+            + "id, a workspace id and one title, which become one queued direct message to the owner of that very ticket."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["ChatReportSchedulesController.RowsAsync"] = (2, ListRule.Reads,
             "The rooms' bound and chosen project rows, read twice - once through the caller's scope, once past it - "
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "
