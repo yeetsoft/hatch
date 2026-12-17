@@ -14032,6 +14032,243 @@ button.hatch-option.chosen {
   }
 }
 
+/* The where-the-time-went report: a bar a project, one for the board and one
+   for a chosen ticket, each cut into a segment per reason. Tokens only; each
+   reason has a ground and an ink for its pattern, and a stroke for the
+   segment's edge. No class sets `fill` on the segment rect itself: it would
+   win over the rect's `fill="url(#...)"` attribute and paint it solid - see
+   the note above .hatch-wip-report-stripe. */
+.hatch-time-split {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.hatch-time-split-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.hatch-time-split-row--ticket {
+  margin-top: var(--sp-1);
+}
+
+.hatch-time-split-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+  font-weight: 700;
+  min-width: 0;
+}
+
+.hatch-time-split-bar {
+  min-width: 0;
+}
+
+.hatch-time-split-svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+  touch-action: pan-y;
+}
+
+.hatch-time-split-svg g {
+  cursor: default;
+}
+
+.hatch-time-split-svg g:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.hatch-time-split-seg {
+  stroke-width: 1;
+}
+
+.hatch-time-split-ground--agent {
+  fill: var(--primary);
+}
+
+.hatch-time-split-ground--person,
+.hatch-time-split-ground--dependency,
+.hatch-time-split-ground--wip,
+.hatch-time-split-ground--build,
+.hatch-time-split-ground--train,
+.hatch-time-split-ground--runner {
+  fill: var(--card);
+}
+
+.hatch-time-split-ink--agent {
+  fill: var(--primary);
+}
+
+.hatch-time-split-ink--person {
+  fill: var(--type-epic);
+}
+
+.hatch-time-split-ink--dependency {
+  fill: var(--warn);
+}
+
+.hatch-time-split-ink--wip {
+  fill: var(--danger);
+}
+
+.hatch-time-split-ink--build {
+  fill: var(--type-task);
+}
+
+.hatch-time-split-ink--train {
+  fill: var(--success-fill);
+}
+
+.hatch-time-split-ink--runner {
+  fill: var(--muted);
+}
+
+.hatch-time-split-seg--agent {
+  stroke: var(--primary);
+}
+
+.hatch-time-split-seg--person {
+  stroke: var(--type-epic);
+}
+
+.hatch-time-split-seg--dependency {
+  stroke: var(--warn);
+}
+
+.hatch-time-split-seg--wip {
+  stroke: var(--danger);
+}
+
+.hatch-time-split-seg--build {
+  stroke: var(--type-task);
+}
+
+.hatch-time-split-seg--train {
+  stroke: var(--success-fill);
+}
+
+.hatch-time-split-seg--runner {
+  stroke: var(--muted);
+}
+
+.hatch-time-split-value {
+  font-size: var(--t-label);
+  font-weight: 700;
+  fill: var(--ink);
+  stroke: var(--card);
+  stroke-width: 3px;
+  paint-order: stroke;
+  pointer-events: none;
+}
+
+.hatch-time-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-label);
+  color: var(--ink);
+}
+
+.hatch-time-split-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.hatch-time-split-swatch {
+  flex: none;
+  overflow: visible;
+}
+
+/* The hover card, fixed and placed in JavaScript, as the WIP report's is. */
+.hatch-time-split-card {
+  position: fixed;
+  z-index: 95;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  pointer-events: none;
+  background: var(--card);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-time-split-chosen td {
+  background: var(--primary-bg);
+}
+
+.hatch-time-split-pick {
+  font: inherit;
+  font-size: var(--t-label);
+  color: var(--primary);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+}
+
+.hatch-time-split-pick[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+/* A phone stacks a bar's name over it, drops the card under the chart rather
+   than floating it over the very segment it describes, and sets each table
+   row out as a block. */
+@media (max-width: 40rem) {
+  .hatch-time-split-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+
+  .hatch-time-split-card {
+    position: static;
+    width: auto;
+    margin-top: var(--sp-2);
+    box-shadow: none;
+  }
+
+  .hatch-time-split-table thead {
+    display: none;
+  }
+
+  .hatch-time-split-table,
+  .hatch-time-split-table tbody,
+  .hatch-time-split-table tr,
+  .hatch-time-split-table td {
+    display: block;
+  }
+
+  .hatch-time-split-table tr {
+    padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hatch-time-split-table td {
+    padding: var(--sp-1) 0;
+    border: 0;
+  }
+
+  .hatch-time-split-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
+  }
+}
+
 /* ---------------------------------------------------------------------------
    The issue picker: a button that opens a search box and a list of rows.
 
