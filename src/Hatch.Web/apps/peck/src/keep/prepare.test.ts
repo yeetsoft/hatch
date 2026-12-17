@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ChangeInput } from './changes';
 import { prepare } from './prepare';
 import { full, summary, todo } from './testKit';
 import type { ShownList, ShownTodo } from './types';
@@ -52,5 +53,30 @@ describe('leaving a todo out of the client’s report, as it is kept', () => {
     const made: ShownTodo = { ...todo('made-1', 'New'), leftOutOfReport: false, madeHere: true };
 
     expect(fields(prepare(leave('made-1'), shownWith(made)))?.leftOutOfReport).toStrictEqual({ to: true });
+  });
+});
+
+describe('a change naming a todo by the id of the make that made it, once Hatch has answered', () => {
+  /** AAA-5 is the todo the make `made-1` was answered under; the list still remembers the id. */
+  const settled = (): ShownList[] => {
+    const [list] = shownWith(todo('AAA-5', 'New'));
+    return [{ ...list, madeKeys: { 'made-1': 'AAA-5' } }];
+  };
+
+  it('sends a place under the key, not the id', () => {
+    const place: ChangeInput = { kind: 'place', todo: 'made-1', above: ['AAA-1'], below: ['AAA-2'] };
+
+    expect(prepare(place, settled())).toEqual({ ...place, todo: 'AAA-5', list: 'AAA' });
+  });
+
+  it('sends a today after the key, not the id', () => {
+    const today = { kind: 'today', list: 'AAA', after: 'made-1' } as const;
+
+    expect(prepare(today, settled())).toEqual({ ...today, after: 'AAA-5', list: 'AAA' });
+  });
+
+  it('still refuses an id that neither names a todo nor maps to one', () => {
+    expect(() => prepare({ kind: 'today', list: 'AAA', after: 'made-2' }, settled())).toThrow('The phone holds no todo made-2.');
+    expect(() => prepare({ kind: 'place', todo: 'made-2', above: [], below: [] }, settled())).toThrow('The phone holds no todo made-2.');
   });
 });
