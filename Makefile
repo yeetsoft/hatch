@@ -48,6 +48,12 @@ test: test-api test-hatch test-web
 # suite takes well under one.
 API_TEST_CLAMP = --blame-hang-timeout 2m --blame-hang-dump-type mini
 
+# The same clamp for the e2e cases, past the longest an e2e case may run: its
+# 150 s budget, 160 s xUnit timeout and the run watchdog's 210 s case limit
+# (RunWatchdog), so the case's own deadline, then the watchdog, name a stall
+# before blame does (HA-3485).
+E2E_TEST_CLAMP = --blame-hang-timeout 4m --blame-hang-dump-type mini
+
 # What `make test-e2e` narrows to: a fragment of the fully qualified test name,
 # so `make test-e2e E2E_FILTER=E2e.Board` runs only the board classes.
 E2E_FILTER ?= E2e
@@ -157,7 +163,7 @@ publish-hatch:
 # it finds should have been told exactly what to find.
 test-api-db: db
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
-		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP)
+		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP)
 
 # Installs what the e2e cases in src/Hatch.Api.Tests need to drive a real
 # browser: Chromium and WebKit, into Playwright's own per-user cache
@@ -187,8 +193,8 @@ browsers:
 #
 # Uses test-api-db's database, so `make db` first (the dependency does it) and
 # `make browsers` once per machine; each process makes its own scratch databases
-# beside it, so two runs at once do not collide. $(API_TEST_CLAMP) is the same
-# hang clamp. Node comes from nvm when nvm is the sourced shell function, else
+# beside it, so two runs at once do not collide. $(E2E_TEST_CLAMP) is the hang
+# clamp for e2e cases. Node comes from nvm when nvm is the sourced shell function, else
 # whatever is on PATH, which must be 22+ (src/Hatch.Web/.nvmrc) - nvm-windows
 # is an nvm.exe and no function, and `nvm use` there is not wanted.
 test-e2e: db
@@ -196,7 +202,7 @@ test-e2e: db
 	set -e; \
 	(cd ./src/Hatch.Web && if [ "$$(type -t nvm)" = function ]; then nvm use; fi && npm ci && npm run build -w apps/hatch && npm run build -w apps/chrome && npm run build -w apps/peck); \
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
-		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(API_TEST_CLAMP) --filter "FullyQualifiedName~$(E2E_FILTER)"'
+		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP) --filter "FullyQualifiedName~$(E2E_FILTER)"'
 
 # Builds the static demo under /hatch/demo/ and serves it for a local look
 # (HA-3202). DEMO_BASE and DEMO_OUT_DIR override the path and the folder.
