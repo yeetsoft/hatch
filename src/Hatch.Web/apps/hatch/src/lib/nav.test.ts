@@ -5,8 +5,8 @@ import type { NavEntry } from './nav';
 
 // Excluded on purpose: /issues/:key is reached from a card, and
 // /reports/timeline, /reports/cumulative-flow, /reports/changelog,
-// /reports/consumption, /reports/activity, /reports/rework, /reports/decisions
-// and /reports/wip from the Reports index, and
+// /reports/consumption, /reports/activity, /reports/rework, /reports/decisions,
+// /reports/wip and /reports/time-split from the Reports index, and
 // /changelog from the docs Reference section, never the nav;
 // /docs/* is the same page as /docs, for any path under it; / is the logo's and /docs the
 // settings menu's and the phone list's (below), neither a bar entry; /board is the board's own
@@ -32,6 +32,7 @@ const EXCLUDED_ROUTES = new Set([
   '/reports/rework',
   '/reports/decisions',
   '/reports/wip',
+  '/reports/time-split',
   '/changelog',
   '/bulk',
   '/ballot',
