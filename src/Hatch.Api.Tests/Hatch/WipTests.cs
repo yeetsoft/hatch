@@ -1374,6 +1374,264 @@ public class WipTests
         Assert.Empty(DependencyRequirement.From([("example.com/o/a", "release")], [parsed]).Needs);
     }
 
+    // ---- A limit held as a multiple of runners (HA-3486) ----
+
+    private static IReadOnlyList<RunnerDeclaration> Runners(int count) =>
+        Enumerable.Range(1, count).Select(n => LiveRunner($"runner-{n}")).ToList();
+
+    private static async Task<WipSliceDto> ReadStoriesAsync(Harness h) =>
+        (await Wip.SectionAsync(h.Db, default, new StubActorDirectory(), h.Claims, h.Dispatch, h.Time.GetUtcNow())).Slices[0];
+
+    private static async Task<Harness> PerRunnerAsync(int multiple, int stories = 1)
+    {
+        var h = await NewAsync();
+        await h.FlagAsync(h.InProgress, h.InReview);
+        await h.WritePerRunnerAsync(multiple);
+        for (var i = 0; i < stories; i++) await h.IssueAsync("story", h.InProgress);
+        return h;
+    }
+
+    [Fact]
+    public async Task AMultiple_ResolvesToTheMultipleTimesTheRunnersItCounts()
+    {
+        var h = await PerRunnerAsync(2);
+
+        var slice = StoriesOf(await h.LoadAsync(Runners(3)));
+
+        Assert.Equal(6, slice.Limit);
+        Assert.Equal(2, slice.PerRunner);
+        Assert.Equal(3, slice.Runners);
+        Assert.Equal(1, slice.Load);
+    }
+
+    [Fact]
+    public async Task AMultiple_IsTheLimitOnTheReadAndTheBoardToo()
+    {
+        var h = await PerRunnerAsync(2);
+        await h.BeatAsync("runner-a", Now);
+        await h.BeatAsync("runner-b", Now);
+
+        var read = await ReadStoriesAsync(h);
+        var board = (await h.BoardAsync()).Wip!.Slices[0];
+
+        Assert.Equal((4, 2, 2), (read.Limit, read.PerRunner, read.Runners));
+        Assert.Equal((4, 2, 2), (board.Limit, board.PerRunner, board.Runners));
+    }
+
+    [Fact]
+    public async Task AFixedLimit_ReadsBackWithNoMultipleAndNoRunners()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(5, h.InProgress, h.InReview);
+        await h.IssueAsync("story", h.InProgress);
+        await h.BeatAsync("runner-a", Now);
+
+        var read = await ReadStoriesAsync(h);
+        var slice = StoriesOf(await h.LoadAsync(Runners(2)));
+
+        Assert.Equal((5, null, null), (read.Limit, read.PerRunner, read.Runners));
+        Assert.Equal((5, null, null), (slice.Limit, slice.PerRunner, slice.Runners));
+    }
+
+    [Fact]
+    public async Task WithNoLiveRunner_TheLimitIsTheMultipleItself()
+    {
+        var h = await PerRunnerAsync(4);
+
+        var slice = StoriesOf(await h.LoadAsync());
+        var read = await ReadStoriesAsync(h);
+
+        Assert.Equal((4, 4, 0), (slice.Limit, slice.PerRunner, slice.Runners));
+        Assert.Equal((4, 4, 0), (read.Limit, read.PerRunner, read.Runners));
+    }
+
+    [Fact]
+    public async Task WithNoSectionAtAll_TheReadStillGivesTheMultiple()
+    {
+        var h = await NewAsync();
+        await h.WritePerRunnerAsync(3);
+        await h.BeatAsync("runner-a", Now);
+
+        var read = await ReadStoriesAsync(h);
+
+        Assert.Equal((3, 3, 0), (read.Limit, read.PerRunner, read.Runners));
+    }
+
+    [Fact]
+    public async Task ARunnerBoundToAProjectWithNoSuchWork_IsNotCounted()
+    {
+        var h = await PerRunnerAsync(2);
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-b") with { Projects = ["ELSEWHERE"] }]));
+
+        Assert.Equal(1, slice.Runners);
+        Assert.Equal(2, slice.Limit);
+    }
+
+    [Fact]
+    public async Task ARunnerBoundToTheIssuesProject_IsCounted()
+    {
+        var h = await PerRunnerAsync(2);
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a") with { Projects = ["AER"] }, LiveRunner("runner-b")]));
+
+        Assert.Equal(2, slice.Runners);
+    }
+
+    [Fact]
+    public async Task ARunnerOmittedFromEveryIssueOfTheSlice_IsNotCounted()
+    {
+        var h = await PerRunnerAsync(2, stories: 2);
+        foreach (var issue in await h.Db.Issues.Select(i => i.Id).ToListAsync()) await h.OmitAsync(issue, "runner-b");
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-b")]));
+
+        Assert.Equal(1, slice.Runners);
+        Assert.Equal(2, slice.Limit);
+    }
+
+    [Fact]
+    public async Task ARunnerOmittedFromOnlySomeOfTheIssues_IsCounted()
+    {
+        var h = await PerRunnerAsync(2, stories: 2);
+        await h.OmitAsync(await h.Db.Issues.Select(i => i.Id).FirstAsync(), "runner-b");
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-b")]));
+
+        Assert.Equal(2, slice.Runners);
+    }
+
+    [Fact]
+    public async Task ARunnerWithoutTheTagsTheWorkNeeds_IsNotCounted()
+    {
+        var h = await PerRunnerAsync(2);
+        await h.TagColumnAsync(h.InProgress, "macos");
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a", tags: ["macos"]), LiveRunner("runner-b", tags: [])]));
+
+        Assert.Equal(1, slice.Runners);
+    }
+
+    [Fact]
+    public async Task ABeatAndASessionOfOneName_CountOnce()
+    {
+        var h = await PerRunnerAsync(2);
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-a"), LiveRunner("runner-b")]));
+
+        Assert.Equal(2, slice.Runners);
+        Assert.Equal(4, slice.Limit);
+    }
+
+    [Fact]
+    public async Task ARunnerThatIsBusy_IsStillCounted()
+    {
+        var h = await PerRunnerAsync(2, stories: 2);
+        await h.ClaimAsync(await h.Db.Issues.Select(i => i.Id).FirstAsync());
+
+        var slice = StoriesOf(await h.LoadAsync(Runners(2)));
+
+        Assert.Equal(2, slice.Runners);
+    }
+
+    [Fact]
+    public async Task ARunnerRefusingItsOwnWork_IsNotCounted()
+    {
+        var h = await PerRunnerAsync(2);
+
+        var slice = StoriesOf(await h.LoadAsync([LiveRunner("runner-a"), LiveRunner("runner-b") with { Mine = true }]));
+
+        Assert.Equal(1, slice.Runners);
+    }
+
+    [Fact]
+    public async Task AParkedStory_CountsNoRunnerAndMakesNoRoom()
+    {
+        var h = await PerRunnerAsync(2);
+        await h.MutateAsync(await h.Db.Issues.Select(i => i.Id).SingleAsync(), i => i.HumanWork = true);
+
+        var slice = StoriesOf(await h.LoadAsync(Runners(5)));
+
+        // Nothing counted for a runner to take: the limit is the multiple of one.
+        Assert.Equal(0, slice.Load);
+        Assert.Equal(2, slice.Limit);
+    }
+
+    [Fact]
+    public async Task TheEpicSlice_TakesAMultipleToo()
+    {
+        var h = await NewAsync();
+        await h.FlagAsync(h.InProgress, h.InReview);
+        await h.WritePerRunnerAsync(2, EfHatchWipLimit.Epics);
+        await h.IssueAsync("epic", h.InProgress);
+
+        var slice = EpicsOf(await h.LoadAsync(Runners(3)));
+
+        Assert.Equal((6, 2, 3), (slice.Limit, slice.PerRunner, slice.Runners));
+    }
+
+    [Fact]
+    public void TheSentence_NamesTheMultipleAndTheRunnersItWasResolvedFrom()
+    {
+        Assert.Equal(
+            "the WIP section is full - 30 of 30 stories and bugs are in it (3 × 10 runners)",
+            Wip.Sentence(30, 30, ["story", "bug"], 3, 10));
+        Assert.Equal(
+            "the WIP section is full - 3 of 3 stories and bugs are in it (3 × 1 runner)",
+            Wip.Sentence(3, 3, ["story", "bug"], 3, 1));
+        Assert.Equal(
+            "the WIP section is full - 2 of 2 stories and bugs are in it",
+            Wip.Sentence(2, 2, ["story", "bug"]));
+    }
+
+    [Fact]
+    public async Task TheGateAndTheFold_RefuseAtTheResolvedLimitAndNameTheMultiple()
+    {
+        var h = await PerRunnerAsync(3, stories: 30);
+        for (var n = 1; n <= 10; n++) await h.BeatAsync($"runner-{n}", Now);
+        var waiting = await h.IssueAsync("story", h.ToDo);
+        var statuses = await h.Db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync();
+        var from = statuses.Single(s => s.Id == h.ToDo);
+        var to = statuses.Single(s => s.Id == h.InProgress);
+        var entity = await h.EntityAsync(waiting);
+        const string sentence = "the WIP section is full - 30 of 30 stories and bugs are in it (3 × 10 runners)";
+
+        var verdict = await h.Gate().AdmitAsync(entity, to.Id, "story", null, false, default);
+        var fold = Dispatch.WipFold(await h.LoadAsync(Runners(10)), entity, from, to, new Dictionary<long, EpicLimit>());
+
+        Assert.Equal(WipVerdictKind.Refused, verdict.Kind);
+        Assert.Equal(sentence, verdict.Refusal!.Error);
+        Assert.Equal(30, verdict.Refusal.Limit);
+        Assert.Equal($"{sentence} - nothing more is pulled in until something leaves", fold!.Value.Sentence);
+    }
+
+    [Fact]
+    public async Task TheGate_AdmitsWhileTheResolvedLimitHasRoom()
+    {
+        var h = await PerRunnerAsync(3, stories: 29);
+        for (var n = 1; n <= 10; n++) await h.BeatAsync($"runner-{n}", Now);
+        var waiting = await h.IssueAsync("story", h.ToDo);
+
+        var verdict = await h.Gate().AdmitAsync(await h.EntityAsync(waiting), h.InProgress, "story", null, false, default);
+
+        Assert.Equal(WipVerdictKind.Room, verdict.Kind);
+    }
+
+    [Fact]
+    public async Task WhenRunnersLeave_TheSliceStaysOverItsLimit_AndNothingIsMoved()
+    {
+        var h = await PerRunnerAsync(3, stories: 10);
+        var before = await h.Db.Issues.OrderBy(i => i.Id).Select(i => i.StatusId).ToListAsync();
+
+        Assert.Equal(12, StoriesOf(await h.LoadAsync(Runners(4))).Limit);
+
+        var shrunk = StoriesOf(await h.LoadAsync(Runners(2)));
+
+        Assert.Equal(6, shrunk.Limit);
+        Assert.Equal(10, shrunk.Load);
+        Assert.Equal(before, await h.Db.Issues.OrderBy(i => i.Id).Select(i => i.StatusId).ToListAsync());
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 28, 12, 0, 0, TimeSpan.Zero);
@@ -1556,6 +1814,13 @@ public class WipTests
         public async Task WriteLimitAsync(int limit, string types = EfHatchWipLimit.StoriesAndBugs)
         {
             Db.WipLimits.Add(new EfHatchWipLimit { Types = types, Limit = limit });
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>A limit held as <paramref name="multiple"/> per live runner, stored the way the controller stores it.</summary>
+        public async Task WritePerRunnerAsync(int multiple, string types = EfHatchWipLimit.StoriesAndBugs)
+        {
+            Db.WipLimits.Add(new EfHatchWipLimit { Types = types, Limit = multiple, PerRunner = multiple });
             await Db.SaveChangesAsync();
         }
 

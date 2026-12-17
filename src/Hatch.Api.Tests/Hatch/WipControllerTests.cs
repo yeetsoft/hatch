@@ -76,8 +76,70 @@ public class WipControllerTests
 
         var result = await h.Wip.PutWip(new WipSectionRequest(Limit: "0"), default);
 
-        Assert.Equal("a WIP limit is a whole number of one or more - not \"0\"", BadRequestValue(result.Result));
+        Assert.Equal("a WIP limit is a whole number of one or more, or a whole multiple of runners like 3x - not \"0\"", BadRequestValue(result.Result));
         Assert.Null(StoryLimit(await h.GetAsync()));
+    }
+
+    [Theory]
+    [InlineData("30", 30, null)]
+    [InlineData("3x", 3, 3)]
+    [InlineData("3 x", 3, 3)]
+    [InlineData("3×", 3, 3)]
+    [InlineData("3 x runners", 3, 3)]
+    [InlineData(" 3 X Runner ", 3, 3)]
+    public async Task TheAcceptedForms_ReadBackWithTheMultipleOrWithout(string field, int limit, int? perRunner)
+    {
+        var h = await NewAsync();
+
+        var set = await h.PutAsync(new WipSectionRequest(Limit: field));
+
+        Assert.Equal((limit, perRunner), (set.Slices[0].Limit, set.Slices[0].PerRunner));
+        var read = await h.GetAsync();
+        Assert.Equal((limit, perRunner), (read.Slices[0].Limit, read.Slices[0].PerRunner));
+        Assert.Equal(perRunner is null ? null : 0, read.Slices[0].Runners);
+    }
+
+    [Theory]
+    [InlineData("0x")]
+    [InlineData("1.5x")]
+    [InlineData("x")]
+    [InlineData("-2x")]
+    [InlineData("3 x robots")]
+    public async Task TheRefusedForms_AreRefusedWithASentenceAndWriteNothing(string bad)
+    {
+        var h = await NewAsync();
+
+        var result = await h.Wip.PutWip(new WipSectionRequest(Limit: bad), default);
+
+        Assert.Equal(
+            $"a WIP limit is a whole number of one or more, or a whole multiple of runners like 3x - not \"{bad.Trim()}\"",
+            BadRequestValue(result.Result));
+        Assert.Empty(await h.Db.WipLimits.ToListAsync());
+    }
+
+    [Fact]
+    public async Task TheEpicLimit_TakesAMultipleToo()
+    {
+        var h = await NewAsync();
+
+        var set = await h.PutAsync(new WipSectionRequest(EpicLimit: "2x"));
+
+        Assert.Equal((2, 2), (set.Slices[1].Limit, set.Slices[1].PerRunner));
+    }
+
+    [Fact]
+    public async Task SwitchingAFixedLimitToAMultipleAndBack_ChangesTheRowInPlace()
+    {
+        var h = await NewAsync();
+        await h.PutAsync(new WipSectionRequest(Limit: "3"));
+
+        var multiple = await h.PutAsync(new WipSectionRequest(Limit: "3x"));
+        Assert.Equal((3, 3), (multiple.Slices[0].Limit, multiple.Slices[0].PerRunner));
+        Assert.Equal(3, (await h.Db.WipLimits.SingleAsync()).PerRunner);
+
+        var fixedAgain = await h.PutAsync(new WipSectionRequest(Limit: "3"));
+        Assert.Equal((3, null), (fixedAgain.Slices[0].Limit, fixedAgain.Slices[0].PerRunner));
+        Assert.Null((await h.Db.WipLimits.SingleAsync()).PerRunner);
     }
 
     [Fact]
@@ -128,7 +190,7 @@ public class WipControllerTests
 
         var result = await h.Wip.PutWip(new WipSectionRequest(EpicLimit: "0"), default);
 
-        Assert.Equal("an epic limit is a whole number of one or more - not \"0\"", BadRequestValue(result.Result));
+        Assert.Equal("an epic limit is a whole number of one or more, or a whole multiple of runners like 3x - not \"0\"", BadRequestValue(result.Result));
         Assert.Null(EpicLimit(await h.GetAsync()));
     }
 

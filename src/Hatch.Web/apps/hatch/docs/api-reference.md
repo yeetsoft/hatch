@@ -933,7 +933,7 @@ a verdict was recorded against it, or it is the board's last column.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
-| GET | `/wip` | key | The section: flagged columns, and the two slices (`story,bug` then `epic`) with their limits |
+| GET | `/wip` | key | The section: flagged columns, and the two slices (`story,bug` then `epic`) with their limits, a multiple of runners resolved to a number |
 | PUT | `/wip` | **person** | Sets the limit, the epic limit, and/or the whole section's columns |
 | PATCH | `/issues/{key}/wip` | **person** | Sets an epic's, reflection's or ambition's own limit on how many of its stories run at once |
 
@@ -941,14 +941,31 @@ a verdict was recorded against it, or it is the board's last column.
 section and its limits mean.
 
 `WipSectionDto` is `StatusIds` and `Slices`, each a `WipSliceDto(Types,
-Limit?)`. The section PUT body, `WipSectionRequest(Limit?, StatusIds?,
-EpicLimit?)`, leaves a field alone when it is absent; `""` or whitespace
-clears a limit, a positive whole number sets it; `StatusIds`, when sent, is
-the whole section, not a delta, so `[]` clears it. The per-issue PATCH body,
-`IssueWipLimitRequest(Limit?)`, follows the same clear rule.
+Limit?, PerRunner?, Runners?)`. `Limit` is the number the move gate and the
+dispatcher hold the slice to. Where a limit is held as a multiple of the live
+runners, `PerRunner` is the multiple, `Runners` is how many runners it was
+resolved against, and `Limit` is their product. At least one runner is
+assumed: with none counted, `Runners` is 0 and `Limit` is the multiple
+itself. For a fixed number, `PerRunner` and `Runners` are null. A runner is
+counted once by name, and only if it could take at least one story or bug now
+counted against the section - not bound to another project, not omitted from
+it, with the tags and tools it needs - busy or not. The board's `wip` slices
+carry the same two fields.
 
-**Refusals.** The section PUT 400s a limit that is not blank or a positive
-whole number, and 400s naming a deferred or terminal column in `StatusIds`.
+The section PUT body, `WipSectionRequest(Limit?, StatusIds?, EpicLimit?)`,
+leaves a field alone when it is absent; `""` or whitespace clears a limit, a
+positive whole number sets it, and a whole multiple of runners sets that many
+per live runner: `3x`, `3 x`, `3×` or `3 x runners`, case and spaces ignored.
+`StatusIds`, when sent, is the whole section, not a delta, so `[]` clears it.
+The per-issue PATCH body, `IssueWipLimitRequest(Limit?)`, follows the same
+clear rule.
+
+**Refusals.** The section PUT 400s a limit that is not blank, a positive
+whole number or a whole multiple of runners - `0x`, `1.5x`, `x` and `-2x` get
+"a WIP limit is a whole number of one or more, or a whole multiple of runners
+like 3x - not ..." - and 400s naming a deferred or terminal column in `StatusIds`.
+When a slice held as a multiple is full, the 409 and the dispatcher's fold end
+the section clause with `(3 × 10 runners)`.
 The per-issue PATCH 400s if the issue is not an `epic`.
 
 ## The board
