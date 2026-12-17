@@ -53,11 +53,12 @@ public sealed class BoardCommandsTests
     private static WipDto WipBoard(
         int? storyLimit, int storyLoad, int storyClaimed, int? epicLimit = null, int epicLoad = 0, int epicClaimed = 0,
         int storyParked = 0, IReadOnlyList<ParkedIssueDto>? storyParkedIssues = null,
-        int epicParked = 0, IReadOnlyList<ParkedIssueDto>? epicParkedIssues = null) =>
+        int epicParked = 0, IReadOnlyList<ParkedIssueDto>? epicParkedIssues = null,
+        int? storyPerRunner = null, int? storyRunners = null) =>
         new(
             [3, 4],
             [
-                new WipSliceLoadDto(["story", "bug"], storyLimit, storyLoad, storyClaimed, storyParked, storyParkedIssues),
+                new WipSliceLoadDto(["story", "bug"], storyLimit, storyLoad, storyClaimed, storyParked, storyParkedIssues, storyPerRunner, storyRunners),
                 new WipSliceLoadDto(["epic"], epicLimit, epicLoad, epicClaimed, epicParked, epicParkedIssues),
             ]);
 
@@ -88,6 +89,26 @@ public sealed class BoardCommandsTests
     {
         using var h = new CliHarness();
         h.Wire.Json("GET", "/api/board", WithWip(WipBoard(limit, load, claimedInbound)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(line, h.Said.Split('\n').Last());
+    }
+
+    /// <summary>
+    /// A limit held as a multiple of runners says how it was reached, in the
+    /// same parentheses as the claim and ahead of it; a plain number is untouched.
+    /// </summary>
+    [Theory]
+    [InlineData(24, 30, 0, 3, 10, "WIP: 24 of 30 stories and bugs (3 × 10 runners) across In Progress, In Review")]
+    [InlineData(24, 30, 2, 3, 10, "WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across In Progress, In Review")]
+    [InlineData(1, 3, 0, 3, 1, "WIP: 1 of 3 stories and bugs (3 × 1 runner) across In Progress, In Review")]
+    [InlineData(1, 3, 0, 3, 0, "WIP: 1 of 3 stories and bugs (3 × 0 runners) across In Progress, In Review")]
+    public async Task TheWipLine_SaysHowAMultipleOfRunnersWasReached(
+        int load, int limit, int claimedInbound, int perRunner, int runners, string line)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(limit, load, claimedInbound, storyPerRunner: perRunner, storyRunners: runners)));
 
         Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
 

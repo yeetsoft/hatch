@@ -28,8 +28,8 @@ export const statuses: Status[] = [
 export const wipSection: WipSection = {
   statusIds: [STATUS.inProgress, STATUS.inReview],
   slices: [
-    { types: ['story', 'bug'], limit: 4 },
-    { types: ['epic'], limit: 2 },
+    { types: ['story', 'bug'], limit: 4, perRunner: null, runners: null },
+    { types: ['epic'], limit: 2, perRunner: null, runners: null },
   ],
 };
 

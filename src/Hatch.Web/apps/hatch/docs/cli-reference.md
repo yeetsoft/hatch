@@ -511,8 +511,12 @@ advance. A stock board has none of these, so its lines are a name and a number.
 The project counts come from the project list; a Hatch that cannot give it
 prints the line without them.
 
-A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`,
-with ` - full` or ` - over the limit` after it where that is so. Once any work is
+A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`.
+Where the limit is a multiple of runners, or some of the load is claimed and
+only on the way in, a parenthetical follows the types, multiple first -
+`WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across ...`
+- and a plain number prints exactly as before. ` - full` or ` - over the limit` comes
+after the columns where that is so. Once any work is
 parked, the line ends in ` · <n> parked`, and one indented line follows for each
 parked issue, with its key and why it is parked. The list can be shorter than the
 count, where a project is out of the key's sight. A slice with no limit prints

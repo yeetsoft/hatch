@@ -51,6 +51,8 @@ const STATUSES = [TODO, DOING, REVIEW, DONE, SHELVED];
 const sliceSetting = (over: Partial<WipSliceSetting> = {}): WipSliceSetting => ({
   types: ['story', 'bug'],
   limit: null,
+  perRunner: null,
+  runners: null,
   ...over,
 });
 
@@ -63,6 +65,8 @@ const section = (over: Partial<WipSection> = {}): WipSection => ({
 const wipSlice = (over: Partial<WipSlice> = {}): WipSlice => ({
   types: ['story', 'bug'],
   limit: 5,
+  perRunner: null,
+  runners: null,
   load: 3,
   claimedInbound: 0,
   parked: 0,
@@ -230,6 +234,10 @@ describe('the limit field', () => {
 
   it('shows a held limit as its number', () => {
     expect(limitDraft(sliceSetting({ limit: 5 }))).toBe('5');
+  });
+
+  it('shows a multiple as 3x, not what it comes to', () => {
+    expect(limitDraft(sliceSetting({ limit: 30, perRunner: 3, runners: 10 }))).toBe('3x');
   });
 
   it('trims the field for the wire', () => {
@@ -435,6 +443,26 @@ describe('meterText', () => {
   it('reads the epic slice alone, still prefixed, when only it has a limit', () => {
     const w = wip({ slices: [wipSlice({ limit: null, load: 3 }), wipSlice({ types: ['epic'], limit: 2, load: 1 })] });
     expect(meterText(w, [3, 1])).toBe('WIP epics 1 of 2');
+  });
+
+  it('says how a multiple was reached, alone', () => {
+    const w = wip({ slices: [wipSlice({ limit: 30, perRunner: 3, runners: 10 }), wipSlice({ types: ['epic'], limit: null })] });
+    expect(meterText(w, [24, 0])).toBe('WIP 24 of 30 (3 × 10 runners)');
+  });
+
+  it('puts the multiple before what is on the way, in one pair of parentheses', () => {
+    const w = wip({ slices: [wipSlice({ limit: 30, perRunner: 3, runners: 10, claimedInbound: 2 }), wipSlice({ types: ['epic'], limit: null })] });
+    expect(meterText(w, [24, 0])).toBe('WIP 24 of 30 (3 × 10 runners, 2 on the way)');
+  });
+
+  it('says one runner in the singular', () => {
+    const w = wip({ slices: [wipSlice({ limit: 3, perRunner: 3, runners: 1 }), wipSlice({ types: ['epic'], limit: null })] });
+    expect(meterText(w, [1, 0])).toBe('WIP 1 of 3 (3 × 1 runner)');
+  });
+
+  it('says 0 runners where none count', () => {
+    const w = wip({ slices: [wipSlice({ limit: 3, perRunner: 3, runners: 0 }), wipSlice({ types: ['epic'], limit: null })] });
+    expect(meterText(w, [1, 0])).toBe('WIP 1 of 3 (3 × 0 runners)');
   });
 
   it('joins what is parked alongside what is on the way', () => {

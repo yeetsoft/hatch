@@ -35,6 +35,17 @@ A pause frees the slot it would have held. A paused issue, or one in a paused
 project, is not counted in the section's load: a person set it aside, and the
 section does not keep room for it.
 
+A limit is either a number or a multiple of runners, written `3x` for three per
+live runner. A multiple follows the fleet: it grows when a runner joins and
+shrinks when one goes, and the band says how it was reached, `WIP 24 of 30 (3 × 10
+runners)`. To choose one, use Little's law: the work in progress is the finish
+rate times the time each item spends in progress. Estimate how many items your
+fleet finishes in the time one takes to get through the section, and divide by
+the number of runners - that quotient is about the multiple to start from. Too
+high a multiple lets work pile up half done; too low leaves runners waiting on
+a slot. Watch how often the band reads *full*, and move it a step at a time.
+With no runner counted the limit is the multiple itself, so work can still come in.
+
 Parked work frees its slot too. An issue is parked when it is waiting on a person,
 or on a runner nobody has, so it cannot move however free the section is. A parked
 issue is not counted in the load. Hatch checks five reasons in this order and names

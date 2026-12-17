@@ -68,9 +68,19 @@ export function toggled(section: WipSection, statuses: Status[], id: number, on:
   return statuses.filter((s) => wanted.has(s.id)).map((s) => s.id);
 }
 
-/** What a slice's limit field shows: blank for no limit, the number otherwise. */
+/** What a slice's limit field shows: blank for no limit, `3x` for a multiple
+    of runners, the number otherwise. */
 export function limitDraft(slice: WipSliceSetting): string {
+  if (slice.perRunner !== null) return `${slice.perRunner}x`;
   return slice.limit === null ? '' : String(slice.limit);
+}
+
+/** How a multiple was reached, `3 × 10 runners` - the server's own wording
+    (`Wip.Sentence`), so a band, the CLI and a refusal agree. Null for a plain
+    number. */
+export function multipleAside(slice: { perRunner: number | null; runners: number | null }): string | null {
+  if (slice.perRunner === null || slice.runners === null) return null;
+  return `${slice.perRunner} × ${slice.runners} ${slice.runners === 1 ? 'runner' : 'runners'}`;
 }
 
 /** The field, trimmed, as the wire's `limit`/`epicLimit` - blank clears it. */
@@ -233,12 +243,13 @@ export function meterParts(wip: Wip, loads: number[]): MeterPart[] {
     .map(({ slice, load, prefix }) => {
       const limit = slice.limit!;
       const state = load > limit ? ' · over' : load === limit ? ' · full' : '';
-      return { slice, prefix, load, limit, words: parkedWords(slice), state };
+      const words = [multipleAside(slice), parkedWords(slice)].filter((w): w is string => w !== null);
+      return { slice, prefix, load, limit, words: words.length > 0 ? words.join(', ') : null, state };
     });
 }
 
-/** The band's text: `WIP 3 of 5 · epics 1 of 2`, with the claimed-inbound
-    and parked counts and the tightness word appended per slice where they
+/** The band's text: `WIP 3 of 5 · epics 1 of 2`, with how a multiple was
+    reached (`3 × 10 runners`), the claimed-inbound and parked counts and the tightness word appended per slice where they
     apply. Every part after the first is prefixed with its own types,
     pluralised, so a section with only the epic slice limited reads `WIP
     epics 1 of 2`. `loads` may hold the preview rather than each slice's own

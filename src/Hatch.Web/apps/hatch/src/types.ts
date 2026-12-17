@@ -278,6 +278,10 @@ export interface WipSection {
 export interface WipSliceSetting {
   types: IssueType[];
   limit: number | null;
+  /** Set where the limit is held as a multiple of runners: how many per runner. `limit` is then what it comes to. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
 }
 
 /** A write to the section: absent or undefined leaves a field alone, the bulk
@@ -1817,6 +1821,10 @@ export interface WipSlice {
   types: IssueType[];
   /** How many issues of `types` may sit across the counted columns at once, or null for no limit. */
   limit: number | null;
+  /** Set where the limit is a multiple of runners: how many per runner. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
   /** How many counted issues are on the board right now - inside the section, plus `claimedInbound`. */
   load: number;
   /** Of `load`, how many are outside the section but claimed and on their way in. */
