@@ -332,7 +332,7 @@ public class IssueHumanWorkControllerTests
     // ---- The edge that is cut ----
 
     [Fact]
-    public void SettingIt_IsClosedToAnApiKey()
+    public void SettingIt_IsOpenToAnApiKey_AndTheActionRefusesWhatAKeyMayNotWrite()
     {
         var guard = typeof(IssueHumanWorkController)
             .GetMethod(nameof(IssueHumanWorkController.PutIssueHumanWork))!
@@ -340,10 +340,10 @@ public class IssueHumanWorkControllerTests
             .Cast<RequireRoleAttribute>()
             .SingleOrDefault();
 
-        // No key accepted, and no class-level attribute to inherit one from:
-        // marking an issue for a person is a person's own call.
+        // The role gate lets a key through so the action can say which two
+        // writes it may make; and no class-level attribute to inherit one from.
         Assert.NotNull(guard);
-        Assert.False(guard.AcceptKey);
+        Assert.True(guard.AcceptKey);
 
         Assert.Empty(typeof(IssueHumanWorkController)
             .GetCustomAttributes(typeof(RequireRoleAttribute), inherit: false));
@@ -366,11 +366,12 @@ public class IssueHumanWorkControllerTests
     }
 
     [Fact]
-    public async Task AProgramCaller_NamingLocal_GetsA403AndNothingIsWritten()
+    public async Task AProgramCaller_NamingLocal_OnAPersonsHuman_GetsA403AndNothingIsWritten()
     {
         var h = await NewAsync();
         var issue = await h.FileAsync();
-        h.Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
+        await h.SetAsync(issue.Key, HumanWorkValues.Human);
+        h.AsKey();
 
         var refusal = await h.HumanWork.PutIssueHumanWork(issue.Key, new HumanWorkRequest("local"), default);
 
@@ -378,9 +379,9 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
         Assert.Equal(IssueHumanWorkController.NotAPersonSentence, obj.Value);
         var row = await h.RowAsync(issue.Key);
-        Assert.Null(row.HumanWork);
+        Assert.True(row.HumanWork);
         Assert.Null(row.HumanWorkLocal);
-        Assert.Empty(await h.EventsAsync(issue.Key));
+        Assert.Single(await h.EventsAsync(issue.Key));
     }
 
     [Fact]
@@ -528,11 +529,11 @@ public class IssueHumanWorkControllerTests
     }
 
     [Theory]
-    [InlineData(HumanWorkValues.Local)]
     [InlineData(HumanWorkValues.Agent)]
     [InlineData(HumanWorkValues.Inherit)]
     [InlineData("sometimes")]
     [InlineData("Human")]
+    [InlineData("Local")]
     public async Task AKeyNamingHumanWorkAtFiling_Gets403WithTheRoutesSentence_AndNothingIsFiled(string name)
     {
         var h = await NewAsync();
@@ -590,6 +591,274 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(HumanWorkValues.Inherit, filed.HumanWorkOwn);
     }
 
+    [Fact]
+    public async Task AKeyFilingLocal_Gets201_StoresItOwn_WithCreatedAlone()
+    {
+        var h = await NewAsync();
+        h.AsKey();
+
+        var filed = Created(await h.Issues.CreateIssue(Filing(h.ProjectId, HumanWorkValues.Local), default));
+
+        Assert.Equal(HumanWorkValues.Local, filed.HumanWorkOwn);
+        var row = await h.RowAsync(filed.Key);
+        Assert.True(row.HumanWork);
+        Assert.True(row.HumanWorkLocal);
+        Assert.Equal([EfHatchIssueEvent.Created], await AllEventKindsAsync(h));
+    }
+
+    [Fact]
+    public async Task AKeyFilingLocalWithAnotherLevel_Gets403WithTheCombinedSentence()
+    {
+        var h = await NewAsync();
+        h.AsKey();
+
+        var result = await h.Issues.CreateIssue(Filing(h.ProjectId, HumanWorkValues.Local, priority: "expedited"), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(CombinedCreateRefusal, obj.Value);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    // ---- A key's own two writes ----
+
+    [Theory]
+    [InlineData(HumanWorkValues.Agent)]
+    [InlineData(HumanWorkValues.Inherit)]
+    public async Task AKeyMarkingLocal_WhereTheOwnValueIsAgentOrInherit_Succeeds_AsTheKey(string own)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, own);
+        h.AsKey();
+
+        var read = await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        Assert.Equal(HumanWorkValues.Local, read.HumanWorkOwn);
+        var row = await h.RowAsync(issue.Key);
+        Assert.True(row.HumanWork);
+        Assert.True(row.HumanWorkLocal);
+        var change = (await h.EventsAsync(issue.Key)).Last();
+        Assert.Equal("a-runner", change.Actor);
+        Assert.Equal((own, HumanWorkValues.Local), Sides(change));
+    }
+
+    [Fact]
+    public async Task AKeyLiftingLocal_ToInherit_Succeeds_AsTheKey()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+        h.AsKey();
+
+        var read = await h.SetAsync(issue.Key, HumanWorkValues.Inherit);
+
+        Assert.Equal(HumanWorkValues.Inherit, read.HumanWorkOwn);
+        var row = await h.RowAsync(issue.Key);
+        Assert.Null(row.HumanWork);
+        Assert.Null(row.HumanWorkLocal);
+        var change = (await h.EventsAsync(issue.Key)).Last();
+        Assert.Equal("a-runner", change.Actor);
+        Assert.Equal((HumanWorkValues.Local, HumanWorkValues.Inherit), Sides(change));
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Human, HumanWorkValues.Human)]
+    [InlineData(HumanWorkValues.Human, HumanWorkValues.Agent)]
+    [InlineData(HumanWorkValues.Human, "sometimes")]
+    [InlineData(HumanWorkValues.Inherit, HumanWorkValues.Human)]
+    [InlineData(HumanWorkValues.Inherit, HumanWorkValues.Agent)]
+    [InlineData(HumanWorkValues.Inherit, "sometimes")]
+    [InlineData(HumanWorkValues.Human, HumanWorkValues.Local)]
+    [InlineData(HumanWorkValues.Human, HumanWorkValues.Inherit)]
+    [InlineData(HumanWorkValues.Agent, HumanWorkValues.Inherit)]
+    [InlineData(HumanWorkValues.Local, HumanWorkValues.Human)]
+    [InlineData(HumanWorkValues.Local, HumanWorkValues.Agent)]
+    public async Task AKeyWrite_ThatIsNotOneOfItsTwo_Gets403AndNothingIsWritten(string own, string write)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, own);
+        var before = await h.RowAsync(issue.Key);
+        var eventsBefore = (await h.EventsAsync(issue.Key)).Count;
+        h.AsKey();
+
+        var refusal = await h.HumanWork.PutIssueHumanWork(issue.Key, new HumanWorkRequest(write), default);
+
+        var obj = Assert.IsType<ObjectResult>(refusal.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(IssueHumanWorkController.NotAPersonSentence, obj.Value);
+        var after = await h.RowAsync(issue.Key);
+        Assert.Equal(before.HumanWork, after.HumanWork);
+        Assert.Equal(before.HumanWorkLocal, after.HumanWorkLocal);
+        Assert.Equal(eventsBefore, (await h.EventsAsync(issue.Key)).Count);
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Local, HumanWorkValues.Local)]
+    [InlineData(HumanWorkValues.Inherit, HumanWorkValues.Inherit)]
+    public async Task AKeySettingTheValueTheIssueAlreadyHolds_IsANo_op200_EvenUnderAClaim(string own, string write)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, own);
+        await h.ClaimAsync(issue.Key);
+        var updatedAt = (await h.RowAsync(issue.Key)).UpdatedAt;
+        var eventsBefore = (await h.EventsAsync(issue.Key)).Count;
+        h.AsKey();
+
+        var read = await h.SetAsync(issue.Key, write);
+
+        Assert.Equal(own, read.HumanWorkOwn);
+        Assert.Equal(updatedAt, (await h.RowAsync(issue.Key)).UpdatedAt);
+        Assert.Equal(eventsBefore, (await h.EventsAsync(issue.Key)).Count);
+    }
+
+    [Fact]
+    public async Task AKeyNamingAMissingIssue_IsA404_ForLocalAndInherit_AndA403ForTheRest()
+    {
+        var h = await NewAsync();
+        h.AsKey();
+
+        Assert.IsType<NotFoundResult>((await h.HumanWork.PutIssueHumanWork("AER-404", new HumanWorkRequest("local"), default)).Result);
+        Assert.IsType<NotFoundResult>((await h.HumanWork.PutIssueHumanWork("AER-404", new HumanWorkRequest("inherit"), default)).Result);
+        var obj = Assert.IsType<ObjectResult>((await h.HumanWork.PutIssueHumanWork("AER-404", new HumanWorkRequest("agent"), default)).Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+    }
+
+    // ---- A live claim ----
+
+    [Fact]
+    public async Task AKeyMarkingLocal_OnAClaimedIssue_Gets409NamingTheHolder_AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.ClaimAsync(issue.Key);
+        h.AsKey();
+
+        var refusal = await h.HumanWork.PutIssueHumanWork(issue.Key, new HumanWorkRequest("local"), default);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(refusal.Result);
+        Assert.Equal("Nathan is working this from somewhere:/checkouts/one, last heard from just now", conflict.Value);
+        Assert.Null((await h.RowAsync(issue.Key)).HumanWork);
+        Assert.Empty(await h.EventsAsync(issue.Key));
+    }
+
+    [Fact]
+    public async Task AKeyMarkingLocal_BelowAClaimedParent_Gets409NamingTheParent()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var story = await h.FileAsync("story", "the story", epic.Key);
+        await h.ClaimAsync(epic.Key);
+        h.AsKey();
+
+        var refusal = await h.HumanWork.PutIssueHumanWork(story.Key, new HumanWorkRequest("local"), default);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(refusal.Result);
+        Assert.Equal(
+            $"Nathan is working {epic.Key}, above this, from somewhere:/checkouts/one, last heard from just now",
+            conflict.Value);
+        Assert.Null((await h.RowAsync(story.Key)).HumanWork);
+    }
+
+    [Fact]
+    public async Task AKeyMarkingLocal_AboveAClaimedChild_Gets409NamingTheChild()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var story = await h.FileAsync("story", "the story", epic.Key);
+        await h.ClaimAsync(story.Key);
+        h.AsKey();
+
+        var refusal = await h.HumanWork.PutIssueHumanWork(epic.Key, new HumanWorkRequest("local"), default);
+
+        var conflict = Assert.IsType<ConflictObjectResult>(refusal.Result);
+        Assert.Equal(
+            $"Nathan is working {story.Key}, below this, from somewhere:/checkouts/one, last heard from just now",
+            conflict.Value);
+        Assert.Null((await h.RowAsync(epic.Key)).HumanWork);
+    }
+
+    [Fact]
+    public async Task AKeyLiftingLocal_UnderALiveClaim_IsNotRefused()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+        await h.ClaimAsync(issue.Key);
+        h.AsKey();
+
+        var read = await h.SetAsync(issue.Key, HumanWorkValues.Inherit);
+
+        Assert.Equal(HumanWorkValues.Inherit, read.HumanWorkOwn);
+    }
+
+    [Fact]
+    public async Task AKeyMarkingLocal_UnderADeadClaim_Succeeds()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.ClaimAsync(issue.Key);
+        h.Time.Advance(TimeSpan.FromSeconds(TestClaims.Ttl + 1));
+        h.AsKey();
+
+        var read = await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        Assert.Equal(HumanWorkValues.Local, read.HumanWorkOwn);
+    }
+
+    [Fact]
+    public async Task AKeyMarkingLocal_UnderAQuietClaim_Succeeds()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.ClaimAsync(issue.Key);
+        // Past the five-minute quiet limit, but a fresh heartbeat keeps the lease itself alive.
+        h.Time.Advance(TimeSpan.FromMinutes(6));
+        var row = await h.TrackedAsync(issue.Key);
+        row.ClaimHeartbeatAt = h.Time.GetUtcNow();
+        await h.Db.SaveChangesAsync();
+        h.AsKey();
+
+        var read = await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        Assert.Equal(HumanWorkValues.Local, read.HumanWorkOwn);
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Local)]
+    [InlineData(HumanWorkValues.Human)]
+    public async Task APersonsWrite_UnderALiveClaim_IsNeverRefused(string name)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.ClaimAsync(issue.Key);
+
+        var read = await h.SetAsync(issue.Key, name);
+
+        Assert.Equal(name, read.HumanWorkOwn);
+    }
+
+    // ---- Bulk ----
+
+    [Theory]
+    [InlineData(HumanWorkValues.Local)]
+    [InlineData(HumanWorkValues.Inherit)]
+    [InlineData(HumanWorkValues.Human)]
+    public async Task ABulkEditNamingHumanWork_IsA403ForAKey_WhateverTheValue(string name)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        h.AsKey();
+
+        var result = await h.Issues.BulkEdit(new IssueBulkEditRequest([issue.Key], HumanWork: name), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Null((await h.RowAsync(issue.Key)).HumanWork);
+    }
+
     // ---- Harness ----
 
     private static readonly DateTimeOffset Now = new(2026, 9, 2, 12, 0, 0, TimeSpan.Zero);
@@ -617,6 +886,35 @@ public class IssueHumanWorkControllerTests
         {
             Value(await Issues.PatchIssue(
                 key, new IssuePatchRequest(null, null, null, null, newParentKey, null, null, null, null, null), default));
+        }
+
+        /// <summary>The caller becomes a key named <c>a-runner</c>, as a program is.</summary>
+        public void AsKey()
+        {
+            Caller.Person = null;
+            Caller.Key = AProgram();
+        }
+
+        /// <summary>The row, tracked, for a test that writes it.</summary>
+        public async Task<EfHatchIssue> TrackedAsync(string key)
+        {
+            IssueKey.TryParse(key, out var projectKey, out var number);
+            return await Db.Issues.WithKey(projectKey, number).FirstAsync();
+        }
+
+        /// <summary>
+        /// A live claim, written straight onto the row: the in-memory database cannot
+        /// run the take's <c>ExecuteUpdate</c>.
+        /// </summary>
+        public async Task ClaimAsync(string key)
+        {
+            var row = await TrackedAsync(key);
+            row.ClaimToken = Guid.NewGuid();
+            row.ClaimedBy = "Nathan";
+            row.ClaimRunner = "somewhere:/checkouts/one";
+            row.ClaimedAt = Time.GetUtcNow();
+            row.ClaimHeartbeatAt = Time.GetUtcNow();
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>The row itself, which is what the projection is read against.</summary>

@@ -1998,8 +1998,8 @@ public class IssuesController(
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
     /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or <c>design</c>,
     /// even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>false</c>, and on <c>humanWork</c>
-    /// unless it is exactly <c>human</c>: a key may narrow what the loop picks up
-    /// and never widen it, so it may mark a story it files as a person's.
+    /// unless it is exactly <c>human</c> or <c>local</c>: a key may narrow what the loop picks up
+    /// and never widen it, so it may mark a story it files as a person's, or as local.
     /// Fires before anything is parsed or the project is looked up, so an
     /// agent learns nothing from the answer (an unknown name or a different
     /// case is a 403, never a 400). When <c>humanWork</c> is the only one
@@ -2009,7 +2009,7 @@ public class IssuesController(
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct)
     {
         var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null || request.Design is not null;
-        var humanWorkRefused = request.HumanWork is not null && request.HumanWork != HumanWorkValues.Human;
+        var humanWorkRefused = request.HumanWork is not null && request.HumanWork != HumanWorkValues.Human && request.HumanWork != HumanWorkValues.Local;
         if (!otherLevel && !humanWorkRefused) return null;
         if (!await caller.IsProgramAsync(ct)) return null;
 

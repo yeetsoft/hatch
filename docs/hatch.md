@@ -2311,9 +2311,17 @@ parking, the trunk-fix election and the human-work asks all treat it as
 `human`. Only the names and the dispatch sentence tell the two apart. Written
 only through its own route, `PUT
 /issues/{key}/human-work` (`IssueHumanWorkController.PutIssueHumanWork`),
-`{ value }` one of `human`, `local`, `agent` or `inherit` - a person's call, never a
-key's, the same reach as Local model (`IssueLocalModelController`); a key
-naming `local` anywhere gets the sentence it gets for `agent` or `inherit`.
+`{ value }` one of `human`, `local`, `agent` or `inherit` - a person's call, with
+two writes a key may make so an agent can track work it is doing itself: `local`,
+where the issue's own value is `agent` or `inherit`, and `inherit`, where it is
+`local`. A key can never set, lift or convert a person's `human`, and every other
+write by a key is `403`. The key's `local` is `409` while anybody holds a live
+claim on the issue, an ancestor or a descendant (the claim's own sentence, naming
+the holder), and the check cannot tell the caller's own claim from another's, so a
+session holding one is refused too; lifting it is never refused for a claim, and a
+person's write never is. A key's write of the value the issue already holds is a
+`200` no-op, checked before the claim. The route sets `AcceptKey` and refuses in the
+action, as the assignee write does.
 An unknown value is
 `400`, naming the four. Sending the value the issue already holds writes
 nothing, adds no event and leaves `UpdatedAt` where it was - `human` and
@@ -5467,6 +5475,13 @@ So `PUT /api/issues/{key}/assignee` lives on its own controller
 the same means. Reading is open, and deliberately: an agent has to be able to
 say whose ticket it is leaving alone, so both `GET /api/assignees` and the
 `assignee` on `IssueDto` are open to a key like everything else.
+
+**Setting who works an issue is the edge cut only in part.** A key may mark an
+issue `local` and lift its own mark, and nothing else: never `human`, never
+`agent`. That narrows what the loop picks up, and widens it only by undoing what a
+session did, so it hands a key nothing a person reserved. The route takes a key and
+refuses in the action (`IssueHumanWorkController.PutIssueHumanWork`), and a key's
+`local` is `409` under a live claim.
 
 **And so is setting the priority level**, which is the same edge as the
 assignee read from the other side. An assignee holds a ticket *off* the night
