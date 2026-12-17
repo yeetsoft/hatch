@@ -102,4 +102,16 @@ describe('ReportsPage', () => {
     expect(html).toContain('How full each slice was, how much was parked, and how many runners sat idle.');
     expect(html).toContain('href="/reports/wip"');
   });
+
+  it('lists the Where the time went report with what it answers and a link to it', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReportsPage />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('Where the time went');
+    expect(html).toContain('How finished tickets&#x27; time split between work and each kind of waiting.');
+    expect(html).toContain('href="/reports/time-split"');
+  });
 });

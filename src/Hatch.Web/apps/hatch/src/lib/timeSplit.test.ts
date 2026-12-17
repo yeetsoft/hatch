@@ -11,8 +11,10 @@ import {
   resolveMeasure,
   resolveType,
   rowValues,
+  segmentLines,
   shareWords,
   spanWords,
+  ticketSegmentLines,
   ticketValues,
   topReason,
   withMeasure,
@@ -155,5 +157,31 @@ describe('words', () => {
   it('is empty when the board row counts no ticket', () => {
     expect(isEmpty({ board: row([], 0) })).toBe(true);
     expect(isEmpty({ board: row([], 3) })).toBe(false);
+  });
+});
+
+describe('segmentLines', () => {
+  const r = row([{ totalHours: 12.34, share: 0.5, medianHours: 2.5 }, { totalHours: 1, share: 0.2 }]);
+
+  it('says the reason, the hours in all, the share and the median ticket', () => {
+    expect(segmentLines(r, 'agent')).toEqual(['An agent working', '12.3 h in all', '50% of the time', 'Median ticket: 2.5 h']);
+  });
+
+  it('leaves the median line out where there is none', () => {
+    expect(segmentLines(r, 'person')).toEqual(['Waiting on a person', '1.0 h in all', '20% of the time']);
+  });
+
+  it('reads a reason the row lacks as nothing', () => {
+    expect(segmentLines({ ...r, reasons: [] }, 'runner')).toEqual(['Waiting for a runner', '0.0 h in all', '0% of the time']);
+  });
+});
+
+describe('ticketSegmentLines', () => {
+  it('says the reason, its hours and its share of the ticket', () => {
+    expect(ticketSegmentLines([3600, 10800, 0, 0, 0, 0, 0], 'person')).toEqual(['Waiting on a person', '3.0 h', '75% of the time']);
+  });
+
+  it('reads a ticket with no time as 0%', () => {
+    expect(ticketSegmentLines([0, 0, 0, 0, 0, 0, 0], 'agent')[2]).toBe('0% of the time');
   });
 });
