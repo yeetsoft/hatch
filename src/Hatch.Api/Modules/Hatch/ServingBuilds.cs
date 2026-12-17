@@ -64,6 +64,7 @@ public sealed class ServingBuilds(
                 Sequence = revision.IsDevelopment ? null : revision.Sequence,
                 BuiltAt = revision.IsDevelopment ? null : revision.BuiltAt,
                 Migrations = NewestMigrations(scope.ServiceProvider),
+                ContractStep = ContractSteps.Newest(scope.ServiceProvider),
                 StartedAt = now,
                 LastBeatAt = now,
             };
