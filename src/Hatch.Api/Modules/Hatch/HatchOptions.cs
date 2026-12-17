@@ -322,6 +322,17 @@ public class HatchOptions
     public int GooseChatListenMinutes { get; set; } = 60;
 
     /// <summary>
+    /// How long a pre-approved ticket may stand ready for the board to move
+    /// - an approve hop or a close hop that is clear - before the
+    /// <c>hop-waiting</c> check opens a finding, see <see cref="HopWaitingCheck"/>.
+    /// Ten, because a hop takes no claim and needs no runner, so ten minutes
+    /// is long enough for the board to have moved it. Zero turns the check off;
+    /// a negative falls back to the default. The guard is
+    /// <see cref="GooseSettings.HopWaitingBound"/>.
+    /// </summary>
+    public int GooseHopWaitingMinutes { get; set; } = 10;
+
+    /// <summary>
     /// How many milliseconds a request may take before it writes one
     /// Information line naming its route pattern, time, statements and bytes -
     /// see <see cref="RequestTableMiddleware"/>.

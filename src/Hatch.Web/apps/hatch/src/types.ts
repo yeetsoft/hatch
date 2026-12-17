@@ -2006,6 +2006,11 @@ export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
 }
 
+/** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
+export interface ProjectDecisionsLimitWriteRequest {
+  decisionsLimit: number | null;
+}
+
 /** A write to the one-pull-request policy. See ProjectOnePrPolicyWriteRequest (Hatch.Contracts). */
 export interface ProjectOnePrPolicyWriteRequest {
   policy: OnePullRequestPolicy;
@@ -2950,6 +2955,67 @@ export interface CumulativeFlow {
   unresolved: number;
 }
 
+// ---- Rework ----
+
+/** The pull-request half of one window of rework. The last four are null when
+    no pull request merged. Mirrors ReworkPullRequestsDto. */
+export interface ReworkPullRequests {
+  merged: number;
+  fixUpSessions: number;
+  fixUpCostUsd: number;
+  /** Fix-up sessions the agent reported no price for: unpriced, not free. */
+  fixUpUnpriced: number;
+  builds: number;
+  conflicts: number;
+  fixUpSessionsPerPullRequest: number | null;
+  fixUpCostUsdPerPullRequest: number | null;
+  buildsPerPullRequest: number | null;
+  conflictsPerPullRequest: number | null;
+}
+
+/** An issue and how many of its sessions errored having spent nothing.
+    Mirrors ReworkErroredDto. */
+export interface ReworkErrored {
+  key: string;
+  count: number;
+}
+
+/** One window of one row of the rework report. `pullRequests` is null for a
+    project that lands on the trunk, and for a board with no pull-request
+    project: none, not zero. Mirrors ReworkPeriodDto. */
+export interface ReworkPeriod {
+  ticketsDone: number;
+  sessionsOnDone: number;
+  /** Null when no ticket is done. */
+  sessionsPerTicketDone: number | null;
+  erroredNoSpend: number;
+  /** Up to three, most first. */
+  erroredNoSpendTop: ReworkErrored[];
+  pullRequests: ReworkPullRequests | null;
+}
+
+/** One project's rework, or the board's. Both are null on the board row.
+    Mirrors ReworkRowDto. */
+export interface ReworkRow {
+  projectId: number | null;
+  key: string | null;
+  current: ReworkPeriod;
+  previous: ReworkPeriod;
+}
+
+/** How much work came back over a window and the window before it of the same
+    length. Mirrors ReworkDto. */
+export interface Rework {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  /** One per project, in key order. */
+  projects: ReworkRow[];
+  /** The projects above, summed. */
+  board: ReworkRow;
+}
+
 // ---- Board health ----
 
 /** Four counts of the in-flight issues with no children at one bar's end. They
@@ -3403,6 +3469,27 @@ export interface GooseFinding {
   closedAt: string | null;
   /** The bug filed from this finding, or null until one is. */
   bugIssueKey: string | null;
+}
+
+/** One thing the board did by itself: a pause it set on a runner, or a question
+    it asked about a ticket. Fields foreign to the kind are null. Mirrors GooseActionDto. */
+export interface GooseAction {
+  /** `pause` or `question`. */
+  kind: string;
+  /** When the pause began, or the question was asked. */
+  at: string;
+  /** `standing` or `ended` for a pause; `open` or `answered` for a question. */
+  state: string;
+  /** The pause's reason, or the question's first line. */
+  line: string;
+  runner: string | null;
+  where: string | null;
+  endedAt: string | null;
+  issueKey: string | null;
+  issueTitle: string | null;
+  runners: string[] | null;
+  answer: string | null;
+  answeredBy: string | null;
 }
 
 /** The goose's own state. Mirrors AttentionGooseDto. */

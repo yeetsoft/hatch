@@ -119,4 +119,61 @@ public sealed class ReadoutStateTests
         state.SetProbeOff(null);
         Assert.Null(state.Snapshot().UsageProbeOff);
     }
+
+    [Fact]
+    public void AHeardRestart_IsPendingUntilTaken_AndTakenOnce()
+    {
+        var state = new ReadoutState();
+
+        state.Hear([new TrainRestartToldDto("AER", 1), new TrainRestartToldDto("LAB", 4)]);
+
+        Assert.Equal(["AER:1", "LAB:4"], state.TakeRestarts().Select(r => $"{r.Project}:{r.Sequence}").Order().ToList());
+        Assert.Empty(state.TakeRestarts());
+    }
+
+    [Fact]
+    public void WhenAProjectIsToldOfSeveralRestarts_TheHighestWins()
+    {
+        var state = new ReadoutState();
+
+        state.Hear([new TrainRestartToldDto("AER", 2), new TrainRestartToldDto("AER", 3), new TrainRestartToldDto("AER", 1)]);
+
+        Assert.Equal(new TrainRestartToldDto("AER", 3), Assert.Single(state.TakeRestarts()));
+    }
+
+    [Fact]
+    public void ARestartAtOrBelowTheOneConfirmed_IsIgnored_AndAHigherOneIsNot()
+    {
+        var state = new ReadoutState();
+        state.Heard("AER", 2);
+
+        state.Hear([new TrainRestartToldDto("AER", 1), new TrainRestartToldDto("AER", 2)]);
+        Assert.Empty(state.TakeRestarts());
+
+        state.Hear([new TrainRestartToldDto("AER", 3)]);
+        Assert.Equal(new TrainRestartToldDto("AER", 3), Assert.Single(state.TakeRestarts()));
+    }
+
+    [Fact]
+    public void ARestartTakenButNeverConfirmed_IsHeardAgain()
+    {
+        var state = new ReadoutState();
+        state.Hear([new TrainRestartToldDto("AER", 1)]);
+        state.TakeRestarts();
+
+        state.Hear([new TrainRestartToldDto("AER", 1)]);
+
+        Assert.Single(state.TakeRestarts());
+    }
+
+    [Fact]
+    public void HearingNullOrNothing_ChangesNothing()
+    {
+        var state = new ReadoutState();
+
+        state.Hear(null);
+        state.Hear([]);
+
+        Assert.Empty(state.TakeRestarts());
+    }
 }

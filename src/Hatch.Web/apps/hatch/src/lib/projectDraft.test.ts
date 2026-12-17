@@ -13,6 +13,7 @@ import {
   projectDraftKeyObjection,
   projectPriorityDiff,
   projectLandingDiff,
+  projectDecisionsLimitDiff,
   projectReflectionDiff,
   projectRepoSourcedDiff,
   projectRunnerTagsDiff,
@@ -115,7 +116,14 @@ describe('openProjectDraft', () => {
       onePullRequestPolicy: 'enforced',
       runnerTags: [],
       reflectionCadenceDays: null,
+      decisionsLimit: null,
     });
+    expect(draft.decisionsLimit).toBe('');
+
+    // A project that holds a limit opens it as text in the box and as a number in known.
+    const limited = openProjectDraft({ ...project, decisionsLimit: 6 });
+    expect(limited.decisionsLimit).toBe('6');
+    expect(limited.known.decisionsLimit).toBe(6);
   });
 
   it('maps repositories down to remote, baseBranch and changelog, dropping canonical', () => {
@@ -1290,5 +1298,69 @@ describe('projectPriorityDiff', () => {
     expect(projectPriorityDiff('expedited', at('normal'))).toEqual({ priority: 'expedited' });
     expect(projectPriorityDiff('normal', at('paused'))).toEqual({ priority: 'normal' });
     expect(projectPriorityDiff('expedited', at('paused'))).toEqual({ priority: 'expedited' });
+  });
+});
+
+describe('projectDecisionsLimitDiff', () => {
+  const known = {
+    name: 'Aerial',
+    key: 'AER',
+    color: '#6b7280',
+    icon: 'rocket',
+    repositories: [{ remote: 'a', baseBranch: 'main' }],
+    landing: 'pull-request' as const,
+    checksRequired: true,
+    onePullRequest: false,
+    autoHealBugEnabled: false,
+    autoHealBugPriority: 'emergency' as const,
+    autoHealBugPreApproval: 'express' as const,
+    autoHealBugStatusId: null,
+    autoHealBugModel: 'fable',
+    autoHealBugEffort: 'max',
+    repoSourced: false,
+    bindsTracker: false,
+    storiesOnEpics: false,
+    checkApprovesMerge: false,
+    noCodeCloses: false,
+    runnersWorkContributions: false,
+    filesContributions: false,
+    allowsUnsignedCommits: true,
+    onePullRequestPolicy: 'optional' as const,
+    runnerTags: [],
+    reflectionCadenceDays: null,
+  };
+  const withLimit = (decisionsLimit: string, knownLimit: number | null): ProjectDraft => ({
+    ...known,
+    known: { ...known, decisionsLimit: knownLimit },
+    runnerTags: '',
+    reflectionCadenceDays: '',
+    decisionsLimit,
+  });
+
+  it('is null when the box is untouched, with and without a held limit', () => {
+    expect(projectDecisionsLimitDiff(withLimit('', null))).toBeNull();
+    expect(projectDecisionsLimitDiff(withLimit('6', 6))).toBeNull();
+  });
+
+  it('is null for a draft that carries no limit at all, as the older literals do', () => {
+    const draft: ProjectDraft = { ...withLimit('', null), decisionsLimit: undefined };
+    expect(projectDecisionsLimitDiff(draft)).toBeNull();
+  });
+
+  it('carries the number when a limit is typed where there was none', () => {
+    expect(projectDecisionsLimitDiff(withLimit('6', null))).toEqual({ decisionsLimit: 6 });
+    expect(projectDecisionsLimitDiff(withLimit(' 8 ', 6))).toEqual({ decisionsLimit: 8 });
+  });
+
+  it('carries null, not 0, when the box is cleared', () => {
+    expect(projectDecisionsLimitDiff(withLimit('', 6))).toEqual({ decisionsLimit: null });
+    expect(projectDecisionsLimitDiff(withLimit('   ', 6))).toEqual({ decisionsLimit: null });
+  });
+
+  it('sends 0 for text that is no whole number, so the server says why', () => {
+    expect(projectDecisionsLimitDiff(withLimit('0', null))).toEqual({ decisionsLimit: 0 });
+    expect(projectDecisionsLimitDiff(withLimit('2.5', null))).toEqual({ decisionsLimit: 0 });
+    expect(projectDecisionsLimitDiff(withLimit('abc', null))).toEqual({ decisionsLimit: 0 });
+    expect(projectDecisionsLimitDiff(withLimit('abc', 6))).toEqual({ decisionsLimit: 0 });
   });
 });

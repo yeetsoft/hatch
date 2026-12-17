@@ -29,6 +29,7 @@ import type {
   CommentCreateRequest,
   ConsumptionReport,
   CumulativeFlow,
+  Rework,
   DangerousRequest,
   NoCodeRequest,
   Dream,
@@ -121,6 +122,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectDecisionsLimitWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
@@ -152,6 +154,7 @@ import type {
   StatusPatchRequest,
   StatusRunnerTagsWriteRequest,
   Timeline,
+  GooseAction,
   GooseFinding,
   GooseFindingBugRequest,
   GooseRun,
@@ -272,6 +275,9 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with null clears, how many decisions a project may owe at once. */
+export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });
@@ -1033,6 +1039,10 @@ export const getGooseRun = (id: number) => fetchJson<GooseRunDetail>(`/api/goose
 /** Every finding the caller's projects have: open ones first, then closed ones, newest first. */
 export const getGooseFindings = () => fetchJson<GooseFinding[]>('/api/goose/findings');
 
+/** What the board did by itself - pauses it set on runners, questions it asked
+    about tickets - newest first, scoped to the caller by the server. */
+export const getGooseActions = () => fetchJson<GooseAction[]>('/api/goose/actions');
+
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as
     `fileTrunkBuildBug` is of a key: the bug it files is expedited. */
@@ -1214,6 +1224,31 @@ export interface CumulativeFlowQuery {
   /** Narrows the read to these projects' issues; every project when null,
       undefined or empty. */
   project?: string[] | null;
+}
+
+/** How much work came back, per project and for the board, over a window and
+    the window before it of the same length, from `GET /api/reports/rework`.
+
+    Anything null or undefined is left out rather than sent empty, as
+    `getTimeline` does, and `projectId` repeats once per id. */
+export const getRework = (query: ReworkQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<Rework>('/api/reports/rework' + (qs ? '?' + qs : ''));
+};
+
+/** The rework route's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface ReworkQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
 }
 
 /** The board's health over a window, from `GET /api/board/health`. `window` and

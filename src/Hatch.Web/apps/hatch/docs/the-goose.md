@@ -35,6 +35,13 @@ where all of this is read. You do not need the API for it. From top to bottom:
   stopped goose says so in the attention panel's own words.
 - **Open findings**, longest-standing first. A row says what is wrong, which
   check found it, its project, and how long ago the condition began.
+- **What the board did**, newest first: a pause the board set on a runner, or a
+  question it asked about a ticket. A row says what it was, when, where, and the
+  reason or the question's first line. A standing pause links to its runner's
+  page, where **Lift pause** is. An open question links to its ticket, where
+  the answer buttons are. An ended pause and an answered question stay for the
+  days kept, say so (the answer, and who gave it), and link to the same place
+  without asking for a press.
 - **Runs**, newest first. A row says when the run first and last ran, how many
   sweeps it holds, how long the slowest took, how many checks ran (and how many
   of them failed), and how many findings were open at its last sweep. The last
@@ -59,8 +66,10 @@ The page reads again every minute, the attention control's own interval,
 while the tab is on screen; a tab nobody is looking at asks nothing, and asks
 once when it is brought forward. A caller who reaches only some of the
 projects sees the findings of their projects and no runs, with one line saying
-that runs cover the whole board. Each empty list says so: no runs yet, nothing
-open, nothing closed in the days kept.
+that runs cover the whole board, and sees what the board did on the runners and
+projects they reach. Each empty list says so: no runs yet, nothing open, nothing
+closed in the days kept, and the board has done nothing by itself in the days
+kept.
 
 ## How to read a run
 
@@ -86,7 +95,7 @@ how fresh the watcher is.
 
 ## Settings
 
-All twelve are server settings, set in the environment like any other
+All thirteen are server settings, set in the environment like any other
 ([Deployment overview](deployment-overview)):
 
 | Variable | Default | Meaning |
@@ -103,6 +112,7 @@ All twelve are server settings, set in the environment like any other
 | `Hatch__GooseChatSendMinutes` | `60` | How many minutes sends to a chat workspace or room may keep failing before the `chat-sends-failing` check below opens a finding. `0` turns the check off; less than that falls back to `60`. |
 | `Hatch__GooseChatListenMinutes` | `60` | How many minutes a chat workspace's connection may keep failing to open before the `chat-listen-failing` check below opens a finding. `0` turns the check off; less than that falls back to `60`. |
 | `Hatch__GooseStandingHours` | `4` | How many hours a ticket may stand in one column, with no runner on it and nobody it is waiting for, before the `standing-still` check below opens a finding. `0` turns the check off; less than that falls back to `4`. |
+| `Hatch__GooseHopWaitingMinutes` | `10` | How many minutes a pre-approved ticket may stand ready for the board to move, with nothing moving it, before the `hop-waiting` check below opens a finding. `0` turns the check off; a negative value falls back to `10`. |
 
 Each sweep also deletes the runs whose last sweep is older than the keep
 window.
@@ -342,6 +352,37 @@ ticket changes column, when a runner claims it, or when it stops being watched.
 
 The check only says what it saw. It moves nothing, claims nothing and files
 nothing.
+
+### `hop-waiting`
+
+Watches for a pre-approved ticket that is ready for the board to move and that
+nothing has moved. Some moves need no runner and no session: the board carries
+the ticket on itself, such as approving a pre-approved ticket in review whose
+build passed and whose branch merges cleanly, or closing a story whose last
+task is done. Because they take no claim, the checks about ready work do not
+see them, and `train-ready` only sees the merge column. This check is the one
+that does.
+
+A ticket counts when its next move is one of those two and the queue calls it
+clear: no runner holds it, nothing waits on a person, and it is not waiting for
+an owner or approver. A ticket filed as the bug for a finding is left out.
+
+Each ticket has its own clock, which starts at whichever came last: it moved
+into review, it was pre-approved, its merge check or build check changed, or
+its pull request changed state. A story that is about to close also restarts
+when its last task moves. A runner that only reports the same result again does
+not restart the clock. The ticket counts once it has been clear for
+`Hatch__GooseHopWaitingMinutes`.
+
+The finding is one per project, so it reads, for example, *"AER has 2 tickets
+ready for the board to move and nothing has moved them"*. The evidence names
+each ticket, whether it is waiting on an approve or a close, and how long it has
+been clear, up to ten and then a count. After that it says what each live
+runner is doing: the ticket and column it holds, or that it is idle, or that no
+runner is live. A person reading it can tell a busy fleet from an absent one.
+
+The finding closes on the first sweep after every such ticket has moved. The
+check only says what it saw. It moves nothing, claims nothing and files nothing.
 
 ### `chat-sends-failing`
 

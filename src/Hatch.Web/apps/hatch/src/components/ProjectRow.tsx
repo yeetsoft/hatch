@@ -48,6 +48,9 @@ export function ProjectRow({
         )}
       </td>
       <td>
+        <DecisionsCell project={project} />
+      </td>
+      <td>
         <Button
           onClick={onFailures}
           aria-label={failureCount === null ? 'Known failures' : `Known failures: ${failureCount}`}
@@ -65,5 +68,25 @@ export function ProjectRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+/** A project's decisions limit: how many it owes of how many it may, and who set it, or that there is none. */
+function DecisionsCell({ project }: { project: Project }) {
+  const limit = project.decisionsLimit ?? null;
+  if (limit === null) return <span className="text-muted">No limit</span>;
+
+  const owed = project.decisionsOwed ?? null;
+  const setBy = project.decisionsLimitBy;
+  const setAt = project.decisionsLimitAt;
+  return (
+    <>
+      {owed === null ? `Decisions limit: ${limit}` : `Decisions: ${owed} of ${limit} owed`}
+      {(setBy || setAt) && (
+        <div className="text-muted">
+          set by {setBy ?? 'unknown'} on {setAt ? new Date(setAt).toLocaleDateString() : 'an unknown date'}
+        </div>
+      )}
+    </>
   );
 }

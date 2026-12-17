@@ -51,4 +51,5 @@ export const routes: Route[] = [
   }),
   get('/api/goose/runs', () => json([])),
   get('/api/goose/findings', () => json([])),
+  get('/api/goose/actions', () => json([])),
 ];

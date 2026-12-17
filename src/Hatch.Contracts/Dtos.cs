@@ -8256,7 +8256,18 @@ public record RunnerDto(
 /// <param name="Kind">Why the agent was down, on an agent-down stretch. Null on every other.</param>
 /// <param name="From">When the runner came to be in this state, even if that was before the range asked for.</param>
 /// <param name="To">When the next state began, or null while this one still stands.</param>
-public record RunnerStateStretchDto(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To);
+/// <param name="Until">
+/// When the account was due back, on an exhausted stretch. Null on every other, and on
+/// a stretch written before it was kept.
+/// </param>
+/// <param name="Window">
+/// The usage window that ran out, <c>session</c> or <c>weekly</c>, on an exhausted
+/// stretch. Null on every other, on a stretch written before it was kept, and where
+/// an older loop sent none.
+/// </param>
+public record RunnerStateStretchDto(
+    string State, string? Kind, DateTimeOffset From, DateTimeOffset? To,
+    DateTimeOffset? Until = null, string? Window = null);
 
 /// <summary>
 /// One session an api key behind a runner has open, read beside the key's
@@ -8412,6 +8423,11 @@ public enum RunnerBoardDrift
 /// carries the value.
 /// </param>
 /// <param name="ExhaustedUntil">When the account resets, read only when <see cref="Exhausted"/> is true.</param>
+/// <param name="ExhaustedWindow">
+/// The usage window that ran out, <c>session</c> or <c>weekly</c>, read only when
+/// <see cref="Exhausted"/> is true. Absent from an older loop, and where the loop
+/// knows when the account resets but not which window; anything else reads as absent.
+/// </param>
 /// <param name="AgentDown">
 /// This runner's own agent is not starting, or is signed out - or, sent
 /// false, it is neither. Absent (an older CLI, or <c>hatch work</c>'s single
@@ -8659,7 +8675,8 @@ public record RunnerHeartbeatRequest(
     string? ForgeWhy = null,
     string? Install = null,
     string? InstallWhy = null,
-    int? MergeIntervalSeconds = null);
+    int? MergeIntervalSeconds = null,
+    string? ExhaustedWindow = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's

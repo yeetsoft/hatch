@@ -96,6 +96,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 try
                 {
                     var answer = await runtime.QuietBoard.RunnerAsync(runtime.RunnerName, ct);
+                    runtime.Readout.Hear(answer?.Restarts);
                     if (answer?.Drives is { } drives)
                     {
                         if (answer.GoneAfterSeconds > 0)
@@ -158,6 +159,9 @@ public sealed class MergeTrain : IAsyncDisposable
     /// </summary>
     public async Task TickAsync(Runtime runtime, CancellationToken ct)
     {
+        // Before anything is read: nothing is mutated while a pass reads it, and the ask only ever hears.
+        await ForgetAsync(runtime, ct);
+
         var saying = new HashSet<string>();
         _walking = [];
 
@@ -184,6 +188,58 @@ public sealed class MergeTrain : IAsyncDisposable
 
         _saidBefore = saying;
         _walkedOn = _walking;
+    }
+
+    /// <summary>
+    /// A restart the board told this loop of: forgets what the train remembers for that project, says one
+    /// line, and tells the board it heard. The next pass asks every question again, so a refusal that stands
+    /// is commented again. A call to the board that fails leaves the restart unconfirmed, and the board
+    /// tells it again.
+    /// </summary>
+    private async Task ForgetAsync(Runtime runtime, CancellationToken ct)
+    {
+        foreach (var restart in runtime.Readout.TakeRestarts())
+        {
+            ct.ThrowIfCancellationRequested();
+            Forget(restart.Project);
+            _repair.Forget(restart.Project);
+            _opener.Forget(restart.Project);
+            runtime.Say.Line($"hatch: the board restarted the train for {restart.Project} - this loop forgot what it had said and will look at the head again");
+
+            try
+            {
+                await runtime.QuietBoard.HeardRestartAsync(restart.Project, restart.Sequence, ct);
+                runtime.Readout.Heard(restart.Project, restart.Sequence);
+            }
+            catch (Exception e) when (e is HttpRequestException or HatchException)
+            {
+                // Unconfirmed: the board tells it again and the loop forgets again, which is harmless.
+            }
+        }
+    }
+
+    /// <summary>Drops everything the train holds about one project's tickets, and every line it said that names one.</summary>
+    private void Forget(string project)
+    {
+        var prefix = project + "-";
+        bool Mine(string key) => key.StartsWith(prefix, StringComparison.Ordinal);
+
+        static void Drop<TValue>(Dictionary<(string, string), TValue> map, Func<string, bool> mine)
+        {
+            foreach (var k in map.Keys.Where(k => mine(k.Item2)).ToList()) map.Remove(k);
+        }
+
+        Drop(_seenMergeRefusal, Mine);
+        Drop(_seenUpdate, Mine);
+        Drop(_seenSilentSkip, Mine);
+        Drop(_seenBuild, Mine);
+        Drop(_reviewAskedAt, Mine);
+        _seenClosed.RemoveWhere(k => Mine(k));
+        foreach (var k in _walkedOn.Keys.Where(Mine).ToList()) _walkedOn.Remove(k);
+        foreach (var k in _walking.Keys.Where(Mine).ToList()) _walking.Remove(k);
+
+        var named = new System.Text.RegularExpressions.Regex($@"\b{System.Text.RegularExpressions.Regex.Escape(project)}-\d+\b");
+        _saidBefore.RemoveWhere(line => named.IsMatch(line));
     }
 
     /// <summary>

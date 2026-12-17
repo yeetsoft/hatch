@@ -181,6 +181,15 @@ public static class GooseSettings
     /// </summary>
     public static TimeSpan ChatListenBound(HatchOptions options) => TimeSpan.FromMinutes(
         options.GooseChatListenMinutes >= 0 ? options.GooseChatListenMinutes : new HatchOptions().GooseChatListenMinutes);
+
+    /// <summary>
+    /// How long a pre-approved ticket may stand ready for the board to move
+    /// before <see cref="HopWaitingCheck"/> opens a finding. Zero turns the check
+    /// off, as <see cref="UnclaimedBound"/>'s does; a negative falls back to the
+    /// default.
+    /// </summary>
+    public static TimeSpan HopWaitingBound(HatchOptions options) => TimeSpan.FromMinutes(
+        options.GooseHopWaitingMinutes >= 0 ? options.GooseHopWaitingMinutes : new HatchOptions().GooseHopWaitingMinutes);
 }
 
 /// <summary>One label and value a <see cref="FindingCheck"/> reported for a finding, as stored in <see cref="EfHatchGooseFinding.Evidence"/>.</summary>

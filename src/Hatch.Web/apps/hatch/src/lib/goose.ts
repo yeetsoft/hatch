@@ -9,6 +9,7 @@
 import { gooseStoppedWords, waitedWords } from './attention';
 import type {
   AttentionGoose,
+  GooseAction,
   GooseFinding,
   GooseFindingEvidence,
   GooseRun,
@@ -236,6 +237,37 @@ export function sessionReports(entries: WorkLogEntry[], events: IssueEvent[]): S
 export const noRunsWords = (): string => 'The goose has not run yet.';
 export const noOpenFindingsWords = (): string => 'Nothing is open. The goose sees nothing standing past its bound.';
 export const noClosedFindingsWords = (): string => 'Nothing has closed in the days kept.';
+export const noActionsWords = (): string => 'The board has done nothing by itself in the days kept.';
+
+/** What a row of *What the board did* is about: who, what, and when. */
+export function actionHeadWords(a: GooseAction, now: Date): string {
+  const ago = agoWords(a.at, now);
+  return a.kind === 'pause'
+    ? `${a.runner ?? 'A runner'} paused by the board, ${ago}`
+    : `${a.issueKey ?? 'A ticket'} asked whether it is human work, ${ago}`;
+}
+
+/** Where the action stands: a pause is standing or ended; a question is open or answered, and by whom. */
+export function actionStateWords(a: GooseAction, now: Date): string {
+  if (a.kind === 'pause') {
+    if (a.state === 'standing') return 'Standing';
+    return a.endedAt ? `Ended ${agoWords(a.endedAt, now)}` : 'Ended';
+  }
+  if (a.state === 'open') return 'Open';
+  const answer = `Answered "${a.answer ?? ''}"`;
+  return a.answeredBy ? `${answer} by ${a.answeredBy}` : answer;
+}
+
+/**
+ * The press a row asks for, said as its link: lifting a standing pause, which
+ * is on the runner's page, or answering an open question, which is on the
+ * ticket. `null` once nothing is left to press.
+ */
+export function actionPressWords(a: GooseAction): string | null {
+  if (a.kind === 'pause' && a.state === 'standing') return "Lift pause on the runner's page";
+  if (a.kind === 'question' && a.state === 'open') return 'Answer on the ticket';
+  return null;
+}
 
 /** Said where the runs would be, to a caller who reaches only some of the projects. */
 export const runsCoverWholeBoardWords = (): string =>
