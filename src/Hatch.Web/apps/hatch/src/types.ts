@@ -2006,6 +2006,11 @@ export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
 }
 
+/** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
+export interface ProjectDecisionsLimitWriteRequest {
+  decisionsLimit: number | null;
+}
+
 /** A write to the one-pull-request policy. See ProjectOnePrPolicyWriteRequest (Hatch.Contracts). */
 export interface ProjectOnePrPolicyWriteRequest {
   policy: OnePullRequestPolicy;
