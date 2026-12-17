@@ -21,6 +21,7 @@ import {
   readSearch,
   scrubbedProjectId,
   searchPath,
+  searchCsvHref,
   searchRequest,
   statusPath,
   tickedLine,
@@ -193,6 +194,50 @@ describe('searchRequest', () => {
 
   it('carries the mode', () => {
     expect(searchRequest({ ...EMPTY_SEARCH, mode: 'hql' }, 0).get('mode')).toBe('hql');
+  });
+});
+
+describe('searchCsvHref', () => {
+  it('points at the CSV route', () => {
+    expect(searchCsvHref(EMPTY_SEARCH).startsWith('/api/search.csv?')).toBe(true);
+  });
+
+  it('is a blank search with nothing after the question mark', () => {
+    expect(searchCsvHref(EMPTY_SEARCH)).toBe('/api/search.csv?');
+  });
+
+  it("carries searchRequest's query less limit and offset", () => {
+    const filters = { ...EMPTY_SEARCH, q: 'status = Done', mode: 'hql' as const };
+    const expected = searchRequest(filters, 0, [3, 7]);
+    expected.delete('limit');
+    expected.delete('offset');
+
+    expect(searchCsvHref(filters, [3, 7])).toBe(`/api/search.csv?${expected}`);
+    expect(searchCsvHref(filters, [3, 7])).not.toMatch(/limit|offset/);
+  });
+
+  it('appends each scope id as a repeated projectId', () => {
+    expect(searchCsvHref(EMPTY_SEARCH, [3, 7])).toBe('/api/search.csv?projectId=3&projectId=7');
+  });
+
+  it('sends a chosen project alone, dropping the scope ids', () => {
+    const chosen = { ...EMPTY_SEARCH, projectId: '7' };
+
+    expect(searchCsvHref(chosen, [3, 7])).toBe('/api/search.csv?projectId=7');
+  });
+
+  it('carries the mode and a trimmed q', () => {
+    const href = searchCsvHref({ ...EMPTY_SEARCH, q: '  status = Done ', mode: 'hql' });
+    const params = new URLSearchParams(href.split('?')[1]);
+
+    expect(params.get('q')).toBe('status = Done');
+    expect(params.get('mode')).toBe('hql');
+  });
+
+  it("writes the fields in writeSearch's order", () => {
+    const filters = { ...EMPTY_SEARCH, q: 'x', mode: 'text' as const };
+
+    expect(searchCsvHref(filters)).toBe(`/api/search.csv?${writeSearch(filters)}`);
   });
 });
 
