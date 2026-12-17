@@ -20,6 +20,7 @@ import {
   putProjectAllowsUnsignedCommits,
   putProjectDecisionsLimit,
   putProjectFeed,
+  getProjectFeeds,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
   putProjectLanding,
@@ -33,7 +34,7 @@ import {
 } from '../api/client';
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
-import { feedSentence } from '../lib/feedSentence';
+import { feedSentence, feedStandingSentence } from '../lib/feedSentence';
 import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
 import { declarationSentence, fileForRepository, invalidSentence } from '../lib/dependencyFiles';
@@ -84,6 +85,7 @@ import { Choice } from './Choice';
 import { LevelButton } from './LevelButton';
 import { PreApprovalControl } from './PreApprovalControl';
 import { ProjectFeedControls } from './ProjectFeedControls';
+import { ProjectFeedStanding } from './ProjectFeedStanding';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
@@ -131,6 +133,7 @@ export function ProjectEditDialog({
   const { data: statuses } = useLoaded(getStatuses);
   const { data: dependencyFiles } = useLoaded(getDependencyFiles);
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
+  const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
 
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
@@ -299,7 +302,10 @@ export function ProjectEditDialog({
       if (decisionsLimitDiff !== null) await putProjectDecisionsLimit(project!.id, decisionsLimitDiff);
       if (storiesOnEpicsDiff !== null) await putProjectStoriesOnEpics(project!.id, storiesOnEpicsDiff);
       if (reflectionDiff !== null) await putProjectReflection(project!.id, reflectionDiff.cadenceDays);
-      if (feedDiff !== null) await putProjectFeed(project!.id, feedDiff);
+      if (feedDiff !== null) {
+        await putProjectFeed(project!.id, feedDiff);
+        reloadFeeds();
+      }
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
       for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
@@ -681,6 +687,7 @@ export function ProjectEditDialog({
               suggested={suggestedFeedColumns(statuses ?? [])}
               onChange={(patch) => setDraft((d) => d && { ...d, ...patch })}
             />
+            <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <label>
               <input
                 type="checkbox"
@@ -857,6 +864,7 @@ export function ProjectEditDialog({
             }.`}</p>
             <p>{runnerTagsSentence(project.runnerTags ?? [])}</p>
             <p>{feedSentence(project)}</p>
+            <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt

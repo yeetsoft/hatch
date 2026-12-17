@@ -35,7 +35,8 @@ public sealed record FeedBrainstorm(string Key, DateTimeOffset FiledAt);
 /// saying the count against the floor, how many ideas to ask for (only where
 /// <see cref="FeedVerdictKind.Due"/>), the brainstorm standing open (where
 /// <see cref="FeedVerdictKind.Open"/>) and the earliest instant the daily
-/// limit lets another be filed (where <see cref="FeedVerdictKind.LimitReached"/>).
+/// limit lets another be filed (where <see cref="FeedVerdictKind.LimitReached"/>),
+/// and the count of waiting epics the sentence was written from.
 ///
 /// <see cref="Judge"/> is pure and synchronous - no <see cref="HatchContext"/>,
 /// no clock read - because reading the board is <see cref="FeedStanding"/>'s job
@@ -46,7 +47,8 @@ public sealed record FeedVerdict(
     string Sentence,
     int Asked = 0,
     string? OpenKey = null,
-    DateTimeOffset? NextMayFileAt = null)
+    DateTimeOffset? NextMayFileAt = null,
+    int Count = 0)
 {
     /// <summary>How long a filed brainstorm counts against the daily limit.</summary>
     public static readonly TimeSpan Day = TimeSpan.FromHours(24);
@@ -67,15 +69,15 @@ public sealed record FeedVerdict(
         DateTimeOffset now)
     {
         if (setting.Floor is not { } floor)
-            return new FeedVerdict(FeedVerdictKind.Off, $"{setting.ProjectKey}: the feed is off.");
+            return new FeedVerdict(FeedVerdictKind.Off, $"{setting.ProjectKey}: the feed is off.", Count: count);
 
         var counted = $"{setting.ProjectKey}: {count} {(count == 1 ? "epic" : "epics")} waiting against a floor of {floor}.";
 
         if (count >= floor)
-            return new FeedVerdict(FeedVerdictKind.AtFloor, counted);
+            return new FeedVerdict(FeedVerdictKind.AtFloor, counted, Count: count);
 
         if (open is not null)
-            return new FeedVerdict(FeedVerdictKind.Open, $"{counted} {open.Key} is brainstorming.", OpenKey: open.Key);
+            return new FeedVerdict(FeedVerdictKind.Open, $"{counted} {open.Key} is brainstorming.", OpenKey: open.Key, Count: count);
 
         var cutoff = now - Day;
         var filedInDay = boardFiledBrainstorms.Where(b => b.FiledAt > cutoff).OrderBy(b => b.FiledAt).ToList();
@@ -85,14 +87,15 @@ public sealed record FeedVerdict(
             return new FeedVerdict(
                 FeedVerdictKind.LimitReached,
                 $"{counted} The day's limit is filed; the next may file after {Stamp(next)}.",
-                NextMayFileAt: next);
+                NextMayFileAt: next,
+                Count: count);
         }
 
         if (!rowCovers)
-            return new FeedVerdict(FeedVerdictKind.NoRow, $"{counted} No playbook row would run a brainstorm.");
+            return new FeedVerdict(FeedVerdictKind.NoRow, $"{counted} No playbook row would run a brainstorm.", Count: count);
 
         var asked = Math.Max(setting.BatchSize, floor - count);
-        return new FeedVerdict(FeedVerdictKind.Due, $"{counted} A brainstorm for {asked} ideas is due.", Asked: asked);
+        return new FeedVerdict(FeedVerdictKind.Due, $"{counted} A brainstorm for {asked} ideas is due.", Asked: asked, Count: count);
     }
 
     /// <summary>

@@ -765,6 +765,113 @@ public sealed class BoardCommandsTests
         Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
     }
 
+    private static ProjectFeedStandingDto Standing(string key, int? floor, string sentence) =>
+        new(1, key, floor, 4, floor is null ? "off" : "due", sentence, null, null);
+
+    private static void OneRow(CliHarness h) =>
+        h.Wire.Json("GET", "/api/work/queue", new[]
+        {
+            new QueueEntryDto(
+                Fixtures.Issue("AER-1", type: "task"), Fixtures.Status(3, "In Progress"),
+                Fixtures.Status(4, "In Review"), null),
+        });
+
+    [Fact]
+    public async Task A_feed_line_prints_between_the_waiting_lines_and_the_rows()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention(
+        [
+            new WaitingOnARunnerDto("AER-2", "AER-2's title", "task", "In Progress", "no live runner offers fable"),
+        ]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[]
+        {
+            Standing("AER", 6, "AER: 4 epics waiting against a floor of 6. AER-9 is brainstorming."),
+            Standing("HA", 3, "HA: 3 epics waiting against a floor of 3."),
+        });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            1 issue waits for a runner that offers fable
+            AER: 4 epics waiting against a floor of 6. AER-9 is brainstorming.
+            HA: 3 epics waiting against a floor of 3.
+            AER-1  [task]  In Progress  -> In Review
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task A_project_whose_feed_is_off_prints_no_line()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[]
+        {
+            Standing("AER", null, "AER: the feed is off."),
+            Standing("HA", 3, "HA: 3 epics waiting against a floor of 3."),
+        });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            HA: 3 epics waiting against a floor of 3.
+            AER-1  [task]  In Progress  -> In Review
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Theory]
+    [InlineData("--mine")]
+    [InlineData("AER-1")]
+    public async Task A_narrowed_queue_prints_no_feed_line_and_asks_for_none(string arg)
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 epics waiting against a floor of 3.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([arg], default);
+
+        Assert.DoesNotContain("floor", h.Said);
+        Assert.Equal(0, h.Wire.Count("GET", "/api/projects/feeds"));
+    }
+
+    [Fact]
+    public async Task A_feeds_route_too_old_to_answer_prints_the_rows_only()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        // /api/projects/feeds is left unscripted: the wire answers 404.
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
+    }
+
+    [Fact]
+    public async Task A_feed_line_prints_over_an_empty_queue()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 epics waiting against a floor of 3.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            HA: 3 epics waiting against a floor of 3.
+            hatch: nothing on the board is on the dispatcher's path
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
     [Fact]
     public async Task An_attention_route_too_old_to_answer_prints_the_rows_only()
     {

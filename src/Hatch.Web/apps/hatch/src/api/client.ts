@@ -125,6 +125,7 @@ import type {
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectFeedStanding,
   ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
@@ -450,6 +451,7 @@ export const getPlaybookFiles = () => fetchJson<PlaybookFilesDto>('/api/playbook
 
 export const getDependencyFiles = () => fetchJson<DependencyFilesDto>('/api/dependency-files');
 export const getChangelogFiles = () => fetchJson<ChangelogFilesDto>('/api/changelog-files');
+export const getProjectFeeds = () => fetchJson<ProjectFeedStanding[]>('/api/projects/feeds');
 
 // ---- Runners ----
 //

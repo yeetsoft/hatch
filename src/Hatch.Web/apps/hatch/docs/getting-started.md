@@ -196,7 +196,10 @@ them for you. The feed needs a brainstorm playbook row and at least one ticked
 column, or Save is refused in the dialog's error line. While a floor is set and
 **A no-code declaration closes the ticket** is off, a line says each brainstorm
 will wait in review for a person to close. Anyone else reads one sentence: the
-floor, or that the project keeps no feed of ideas. Save sends the feed only when
+floor, or that the project keeps no feed of ideas. Where the feed is on, a second
+line under the feed controls, for an owner and a reader alike, says where it
+stands: the epics waiting against the floor, and what the feed will do next -
+the same sentence `hatch queue` prints. Save sends the feed only when
 something about it changed.
 
 The dialog's **Level** part is three buttons: an up arrow, a down arrow and a

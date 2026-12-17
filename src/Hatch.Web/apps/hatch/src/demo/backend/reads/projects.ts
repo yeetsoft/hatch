@@ -29,6 +29,7 @@ export const routes: Route[] = [
     const files: DependencyFilesDto = { path: '', files: [] };
     return json(files);
   }),
+  get('/api/projects/feeds', () => json([])),
   get('/api/changelog-files', () => {
     const files: ChangelogFilesDto = { path: '', elected: [], files: [], electedRemotes: null };
     return json(files);
