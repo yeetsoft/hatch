@@ -8,7 +8,7 @@ public enum FeedVerdictKind
     /// <summary>The feed is off.</summary>
     Off,
 
-    /// <summary>Enough epics are waiting.</summary>
+    /// <summary>Enough ideas are waiting.</summary>
     AtFloor,
 
     /// <summary>A brainstorm stands left of the review column.</summary>
@@ -36,7 +36,8 @@ public sealed record FeedBrainstorm(string Key, DateTimeOffset FiledAt);
 /// <see cref="FeedVerdictKind.Due"/>), the brainstorm standing open (where
 /// <see cref="FeedVerdictKind.Open"/>) and the earliest instant the daily
 /// limit lets another be filed (where <see cref="FeedVerdictKind.LimitReached"/>),
-/// and the count of waiting epics the sentence was written from.
+/// the count of waiting ideas the sentence was written from, and how many of
+/// those are pitches, which wait on the Pitches page.
 ///
 /// <see cref="Judge"/> is pure and synchronous - no <see cref="HatchContext"/>,
 /// no clock read - because reading the board is <see cref="FeedStanding"/>'s job
@@ -48,36 +49,42 @@ public sealed record FeedVerdict(
     int Asked = 0,
     string? OpenKey = null,
     DateTimeOffset? NextMayFileAt = null,
-    int Count = 0)
+    int Count = 0,
+    int Pitches = 0)
 {
     /// <summary>How long a filed brainstorm counts against the daily limit.</summary>
     public static readonly TimeSpan Day = TimeSpan.FromHours(24);
 
     /// <summary>
-    /// The first check that holds, in order: the feed is off; enough epics wait;
+    /// The first check that holds, in order: the feed is off; enough ideas wait;
     /// a brainstorm stands open; the day's limit is filed; no row would run one;
     /// otherwise one is due. <paramref name="boardFiledBrainstorms"/> are the
     /// brainstorms the board itself filed - those older than a day are ignored
-    /// here, so the caller may pass more than it needs.
+    /// here, so the caller may pass more than it needs. <paramref name="count"/> is
+    /// every idea waiting, epics and pitches together; <paramref name="pitches"/> is
+    /// how many of them are pitches, so the sentence can say how many wait on the
+    /// Pitches page.
     /// </summary>
     public static FeedVerdict Judge(
         FeedSetting setting,
         int count,
+        int pitches,
         FeedBrainstorm? open,
         IReadOnlyCollection<FeedBrainstorm> boardFiledBrainstorms,
         bool rowCovers,
         DateTimeOffset now)
     {
         if (setting.Floor is not { } floor)
-            return new FeedVerdict(FeedVerdictKind.Off, $"{setting.ProjectKey}: the feed is off.", Count: count);
+            return new FeedVerdict(FeedVerdictKind.Off, $"{setting.ProjectKey}: the feed is off.", Count: count, Pitches: pitches);
 
-        var counted = $"{setting.ProjectKey}: {count} {(count == 1 ? "epic" : "epics")} waiting against a floor of {floor}.";
+        var onPage = pitches > 0 ? $", {pitches} of them on the Pitches page" : "";
+        var counted = $"{setting.ProjectKey}: {count} {(count == 1 ? "idea" : "ideas")} waiting against a floor of {floor}{onPage}.";
 
         if (count >= floor)
-            return new FeedVerdict(FeedVerdictKind.AtFloor, counted, Count: count);
+            return new FeedVerdict(FeedVerdictKind.AtFloor, counted, Count: count, Pitches: pitches);
 
         if (open is not null)
-            return new FeedVerdict(FeedVerdictKind.Open, $"{counted} {open.Key} is brainstorming.", OpenKey: open.Key, Count: count);
+            return new FeedVerdict(FeedVerdictKind.Open, $"{counted} {open.Key} is brainstorming.", OpenKey: open.Key, Count: count, Pitches: pitches);
 
         var cutoff = now - Day;
         var filedInDay = boardFiledBrainstorms.Where(b => b.FiledAt > cutoff).OrderBy(b => b.FiledAt).ToList();
@@ -88,14 +95,14 @@ public sealed record FeedVerdict(
                 FeedVerdictKind.LimitReached,
                 $"{counted} The day's limit is filed; the next may file after {Stamp(next)}.",
                 NextMayFileAt: next,
-                Count: count);
+                Count: count, Pitches: pitches);
         }
 
         if (!rowCovers)
-            return new FeedVerdict(FeedVerdictKind.NoRow, $"{counted} No playbook row would run a brainstorm.", Count: count);
+            return new FeedVerdict(FeedVerdictKind.NoRow, $"{counted} No playbook row would run a brainstorm.", Count: count, Pitches: pitches);
 
         var asked = Math.Max(setting.BatchSize, floor - count);
-        return new FeedVerdict(FeedVerdictKind.Due, $"{counted} A brainstorm for {asked} ideas is due.", Asked: asked, Count: count);
+        return new FeedVerdict(FeedVerdictKind.Due, $"{counted} A brainstorm for {asked} ideas is due.", Asked: asked, Count: count, Pitches: pitches);
     }
 
     /// <summary>

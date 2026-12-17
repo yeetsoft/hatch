@@ -210,6 +210,139 @@ public class IssueBrainstormControllerTests
     }
 
     [Fact]
+    public async Task AVerdict_CarriesTheTitleTheCallAndThePersonsReason()
+    {
+        var h = await NewAsync();
+        var earlier = await h.AddAsync("brainstorm", "Earlier");
+        var turned = await h.PitchAsync(earlier, "Rewrite the board", PitchStates.TurnedDown);
+        var yes = await h.PitchAsync(earlier, "Add a search box", PitchStates.Filed);
+        var quiet = await h.PitchAsync(earlier, "Nobody decided");
+        await h.VerdictAsync(turned, PitchCalls.No, "Too big for one epic.", minutes: 1);
+        await h.VerdictAsync(yes, PitchCalls.Yes, null, minutes: 2);
+        var now = await h.AddAsync("brainstorm", "Now");
+
+        var verdicts = (await h.ReadAsync(now)).Verdicts;
+
+        Assert.Equal(["Add a search box", "Rewrite the board"], verdicts.Select(v => v.Title));
+        var no = verdicts.Single(v => v.Title == "Rewrite the board");
+        Assert.Equal((earlier.Key(), PitchCalls.No, "Too big for one epic."), (no.Brainstorm, no.Call, no.Reason));
+        Assert.Null(verdicts.Single(v => v.Title == "Add a search box").Reason);
+        Assert.DoesNotContain(verdicts, v => v.Title == quiet.Title);
+    }
+
+    [Fact]
+    public async Task AKeysVerdict_AndItsReason_NeverReachABrainstorm()
+    {
+        var h = await NewAsync();
+        var earlier = await h.AddAsync("brainstorm", "Earlier");
+        var byKey = await h.PitchAsync(earlier, "Only a key decided", PitchStates.TurnedDown);
+        var both = await h.PitchAsync(earlier, "Both decided", PitchStates.TurnedDown);
+        await h.VerdictAsync(byKey, PitchCalls.No, "A key's secret reason.", byKey: true);
+        await h.VerdictAsync(both, PitchCalls.No, "The person's reason.", minutes: 1);
+        await h.VerdictAsync(both, PitchCalls.Yes, "A key's later call.", byKey: true, minutes: 5);
+        var now = await h.AddAsync("brainstorm", "Now");
+
+        var verdicts = (await h.ReadAsync(now)).Verdicts;
+
+        var only = Assert.Single(verdicts);
+        Assert.Equal("Both decided", only.Title);
+        Assert.Equal((PitchCalls.No, "The person's reason."), (only.Call, only.Reason));
+        Assert.DoesNotContain("secret", string.Join(" ", verdicts.Select(v => v.Reason)));
+    }
+
+    [Fact]
+    public async Task APitchADecisionWasChanged_CarriesThePersonsNewestVerdictOnly()
+    {
+        var h = await NewAsync();
+        var earlier = await h.AddAsync("brainstorm", "Earlier");
+        var pitch = await h.PitchAsync(earlier, "Changed my mind", PitchStates.Filed);
+        await h.VerdictAsync(pitch, PitchCalls.No, "First thought.", minutes: 1);
+        await h.VerdictAsync(pitch, PitchCalls.YesDesign, "Second thought.", minutes: 2);
+        var now = await h.AddAsync("brainstorm", "Now");
+
+        var verdict = Assert.Single((await h.ReadAsync(now)).Verdicts);
+
+        Assert.Equal((PitchCalls.YesDesign, "Second thought."), (verdict.Call, verdict.Reason));
+    }
+
+    [Fact]
+    public async Task Verdicts_AreNewestCallFirst()
+    {
+        var h = await NewAsync();
+        var earlier = await h.AddAsync("brainstorm", "Earlier");
+        var first = await h.PitchAsync(earlier, "Decided first", PitchStates.TurnedDown);
+        var second = await h.PitchAsync(earlier, "Decided second", PitchStates.TurnedDown);
+        await h.VerdictAsync(second, PitchCalls.No, "b", minutes: 10);
+        await h.VerdictAsync(first, PitchCalls.No, "a", minutes: 3);
+        var now = await h.AddAsync("brainstorm", "Now");
+
+        Assert.Equal(["Decided second", "Decided first"], (await h.ReadAsync(now)).Verdicts.Select(v => v.Title));
+    }
+
+    [Fact]
+    public async Task OnlyTheLastThreeEarlierBrainstormsPitches_AreRead_AndNoLaterOnesNorOtherSources()
+    {
+        var h = await NewAsync();
+        var oldest = await h.AddAsync("brainstorm", "One");
+        var two = await h.AddAsync("brainstorm", "Two");
+        var three = await h.AddAsync("brainstorm", "Three");
+        var four = await h.AddAsync("brainstorm", "Four");
+        var now = await h.AddAsync("brainstorm", "Now");
+        var later = await h.AddAsync("brainstorm", "Later");
+
+        foreach (var (from, title) in new[] { (oldest, "From one"), (two, "From two"), (four, "From four"), (later, "From later") })
+        {
+            var pitch = await h.PitchAsync(from, title, PitchStates.TurnedDown);
+            await h.VerdictAsync(pitch, PitchCalls.No, "Not now.");
+        }
+        var person = await h.PitchAsync(four, "From a person", PitchStates.TurnedDown, PitchSourceKinds.Person);
+        await h.VerdictAsync(person, PitchCalls.No, "Not now.");
+        _ = three;
+
+        var verdicts = (await h.ReadAsync(now)).Verdicts;
+
+        Assert.Equal(["From four", "From two"], verdicts.Select(v => v.Title).Order());
+    }
+
+    [Fact]
+    public async Task AnotherProjectsPitches_AreNeverRead()
+    {
+        var h = await NewAsync();
+        var earlier = await h.AddAsync("brainstorm", "Earlier");
+        var other = new EfHatchProject { Key = "OT", Name = "OT", CreatedAt = Now };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        var foreign = await h.PitchAsync(earlier, "Over there", PitchStates.TurnedDown, projectId: other.Id);
+        await h.VerdictAsync(foreign, PitchCalls.No, "Elsewhere.");
+        await h.PitchAsync(earlier, "Over there, waiting", projectId: other.Id);
+        var now = await h.AddAsync("brainstorm", "Now");
+
+        var read = await h.ReadAsync(now);
+
+        Assert.Empty(read.Verdicts);
+        Assert.Empty(read.WaitingPitches);
+    }
+
+    [Fact]
+    public async Task Pitched_IsThisBrainstormsOwn_InAnyState_AndWaitingPitchesAreTheProjectsUndecided()
+    {
+        var h = await NewAsync();
+        var earlier = await h.AddAsync("brainstorm", "Earlier");
+        var now = await h.AddAsync("brainstorm", "Now");
+        var mine = await h.PitchAsync(now, "Mine, waiting");
+        var decided = await h.PitchAsync(now, "Mine, decided", PitchStates.TurnedDown);
+        var before = await h.PitchAsync(earlier, "Earlier, still waiting");
+        await h.PitchAsync(earlier, "Earlier, decided", PitchStates.Filed);
+        var byHand = await h.PitchAsync(null, "From a person, waiting", sourceKind: PitchSourceKinds.Person);
+
+        var read = await h.ReadAsync(now);
+
+        Assert.Equal([mine.Id, decided.Id], read.Pitched.Select(p => p.Id));
+        Assert.Equal([PitchStates.Waiting, PitchStates.TurnedDown], read.Pitched.Select(p => p.State));
+        Assert.Equal([mine.Id, before.Id, byHand.Id], read.WaitingPitches.Select(p => p.Id));
+    }
+
+    [Fact]
     public async Task AnEarlierBrainstormsEpics_AreOnlyItsTopLevelOnes()
     {
         var h = await NewAsync();
@@ -351,6 +484,41 @@ public class IssueBrainstormControllerTests
         public async Task CommentAsync(EfHatchIssue issue, string body, string? authorKind, string kind = EfHatchComment.Note)
         {
             Db.Add(new EfHatchComment { IssueId = issue.Id, Author = "someone", Body = body, AuthorKind = authorKind, Kind = kind, CreatedAt = Now });
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task<EfHatchPitch> PitchAsync(
+            EfHatchIssue? from, string title, string state = PitchStates.Waiting,
+            string sourceKind = PitchSourceKinds.Brainstorm, int? projectId = null)
+        {
+            var pitch = new EfHatchPitch
+            {
+                ProjectId = projectId ?? Project.Id,
+                Title = title,
+                Body = "Why it is worth doing.",
+                SourceKind = sourceKind,
+                Source = from?.Key() ?? "somebody",
+                FiledBy = "someone",
+                State = state,
+                CreatedAt = Now,
+                UpdatedAt = Now,
+            };
+            Db.Add(pitch);
+            await Db.SaveChangesAsync();
+            return pitch;
+        }
+
+        public async Task VerdictAsync(EfHatchPitch pitch, string call, string? reason, bool byKey = false, int minutes = 0)
+        {
+            Db.Add(new EfHatchPitchVerdict
+            {
+                PitchId = pitch.Id,
+                Actor = byKey ? "a runner" : "a person",
+                ByKey = byKey,
+                Call = call,
+                Reason = reason,
+                At = Now.AddMinutes(minutes),
+            });
             await Db.SaveChangesAsync();
         }
 

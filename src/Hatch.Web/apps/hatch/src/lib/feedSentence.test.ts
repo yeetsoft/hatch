@@ -9,7 +9,7 @@ function standing(overrides: Partial<ProjectFeedStanding>): ProjectFeedStanding 
     floor: 6,
     count: 4,
     kind: 'due',
-    sentence: 'HA: 4 epics waiting against a floor of 6. A brainstorm for 10 ideas is due.',
+    sentence: 'HA: 4 ideas waiting against a floor of 6. A brainstorm for 10 ideas is due.',
     openKey: null,
     nextMayFileAt: null,
     ...overrides,

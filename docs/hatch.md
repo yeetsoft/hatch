@@ -729,10 +729,16 @@ all five; `ProjectPatchRequest` carries none.
 and files one `brainstorm` as the board, into the from-column of the row
 `Dispatch.MatchBrainstorm` picks, never more than the daily limit allows.
 `FeedStanding.ReadAsync` makes the call, so anything reporting it agrees with
-the job. **The count** is top-level epics, each counted once: those standing in
+the job. **The count** is ideas waiting on a person. Epics, top-level and each
+counted once, are those standing in
 the feed's columns, and those filed from the project's own brainstorms that no
-person has yet moved (no `status_changed` event) or pre-approved. A child epic,
-and an epic in a column not counted, do not count. **The verdict** is the first
+person has yet moved (no `status_changed` event) or pre-approved - so an epic a
+brainstorm filed before brainstorms filed pitches still counts while it waits.
+The rest are pitches: the project's, with source kind `brainstorm`, in state
+`waiting`. A turned-down or filed pitch does not count, nor does a pitch from a
+person or a key, so a batch a person turns down whole lets
+the next brainstorm be filed, once the daily limit allows. A child epic, and an
+epic in a column not counted, do not count. **The verdict** is the first
 check that holds: the feed is off (`Off`); the count is at or above the floor
 (`AtFloor`); a brainstorm of the project stands in a column left of review,
 whoever filed it (`Open`); the board has filed the daily limit's worth in the
@@ -743,10 +749,11 @@ hand never does. A `Due` brainstorm asks for the batch size, or for the gap to t
 floor where that is larger, and is titled `Brainstorm: <n> ideas on <date>`, its
 Specification quoting the brief and asking for `<n>`; the `created` event's
 payload carries `asked`. Each verdict is one sentence opening with the count
-against the floor, such as `HA: 2 epics waiting against a floor of 6. A
-brainstorm for 10 ideas is due.` `GET /projects/feeds`
+against the floor, such as `HA: 5 ideas waiting against a floor of 6, 3 of
+them on the Pitches page. A brainstorm for 10 ideas is due.` (the second clause
+only where a pitch waits) `GET /projects/feeds`
 (`ProjectsController.GetFeeds`) reports `FeedStanding.ReadAsync`'s verdict for
-every project in key order, with the count `FeedVerdict` carries; a project with
+every project in key order, with the count `FeedVerdict` carries (`FeedVerdict.Pitches` is how many of it are pitches); a project with
 the feed off answers a null floor and kind `off` without reading the board. The
 project dialog and `hatch queue` print its `sentence`, the one the job logs.
 
@@ -11158,7 +11165,13 @@ ticket. Where a row already covers `brainstorm` on that move, because its types
 are empty or list it, nothing is seeded, and rolling back removes only a row
 still saying the stock text. The row's session makes one read,
 `GET /api/issues/{key}/brainstorm`, and files the ideas it asks for as top-level
-epics. The scan does not yet aim a ticket
+epics - until `RewordBrainstormRowToFilePitches` (20261217220000), which rewrites
+the stock row's `DefaultPrompt` alone, and only where it still says the seeded
+text, so that the session files each idea as a pitch through `POST /api/pitches`
+with `brainstormKey` set to its own ticket, and no epic. A row with its own
+`Prompt` keeps it. The read also carries `verdicts` (people's calls and reasons on
+the pitches of the last three earlier brainstorms, never a key's), `pitched` and
+`waitingPitches`. The scan does not yet aim a ticket
 in `Breakdown` at the review column, so the board marks the row *this row can
 never run*, as it does the reflection row; HA-3553 teaches the scan to aim at it.
 

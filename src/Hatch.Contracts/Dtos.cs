@@ -1742,6 +1742,19 @@ public record BrainstormDecisionEpicDto(
 public record BrainstormDecisionDto(string Key, IReadOnlyList<BrainstormDecisionEpicDto> Epics);
 
 /// <summary>
+/// A person's call on a pitch an earlier brainstorm filed: what it was, what they said, and why.
+/// Never a key's.
+/// </summary>
+/// <param name="Brainstorm">The key of the brainstorm that filed the pitch.</param>
+/// <param name="Call">What the person decided: <c>yes</c>, <c>yes_design</c> or <c>no</c>.</param>
+/// <param name="Reason">Why, in their words. Null where they gave none.</param>
+public record BrainstormVerdictDto(string Brainstorm, string Title, string Call, string? Reason);
+
+/// <summary>A pitch as a brainstorm reads it, to see what is already put to a person.</summary>
+/// <param name="State">One of <c>waiting</c>, <c>turned_down</c> or <c>filed</c>.</param>
+public record BrainstormPitchDto(long Id, string Title, string State);
+
+/// <summary>
 /// What a session handed a brainstorm learns in one read - see
 /// <c>GET /api/issues/{key}/brainstorm</c>.
 /// </summary>
@@ -1751,13 +1764,19 @@ public record BrainstormDecisionDto(string Key, IReadOnlyList<BrainstormDecision
 /// <param name="FileInto">The drafting column: the first column on the board that is not terminal. Null on a board that has none.</param>
 /// <param name="OpenEpics">The project's top-level epics that are neither finished nor set aside, in number order.</param>
 /// <param name="Decisions">The last three earlier brainstorms of the project, newest first, each with the decisions on its epics.</param>
+/// <param name="Verdicts">The calls people made on the pitches of those same earlier brainstorms, newest call first: the pitch's title, the call and the reason. A key's call is left out, and so is a pitch no person has decided.</param>
+/// <param name="Pitched">The pitches this brainstorm has already filed, in any state, oldest first.</param>
+/// <param name="WaitingPitches">The project's pitches nobody has decided yet, from any source, oldest first.</param>
 public record BrainstormDto(
     string Brief,
     int Asked,
     IReadOnlyList<string> Filed,
     BrainstormColumnDto? FileInto,
     IReadOnlyList<BrainstormEpicDto> OpenEpics,
-    IReadOnlyList<BrainstormDecisionDto> Decisions);
+    IReadOnlyList<BrainstormDecisionDto> Decisions,
+    IReadOnlyList<BrainstormVerdictDto> Verdicts,
+    IReadOnlyList<BrainstormPitchDto> Pitched,
+    IReadOnlyList<BrainstormPitchDto> WaitingPitches);
 
 /// <summary>
 /// The three levels an issue's pre-approval can sit at - see

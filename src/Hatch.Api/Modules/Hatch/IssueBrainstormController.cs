@@ -12,7 +12,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// What a session handed a brainstorm needs to know, in one read: what to ask
 /// for, how many ideas, what it has filed so far, where to file them, what the
 /// project already has open, and what a person decided about the last few
-/// batches.
+/// batches and what a person said of the pitches those batches made - the
+/// calls, with their reasons, and nothing a key said - along with the pitches
+/// this brainstorm and the project already have waiting.
 /// </summary>
 /// <remarks>
 /// A read and nothing else - it writes no row and no event. A key may call it,
@@ -26,7 +28,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User, AcceptKey = true)]
 public class IssueBrainstormController(HatchContext db) : ControllerBase
 {
-    /// <summary>How many earlier brainstorms' decisions the read carries.</summary>
+    /// <summary>How many earlier brainstorms' decisions, and the verdicts on their pitches, the read carries.</summary>
     public const int EarlierBrainstorms = 3;
 
     [HttpGet]
@@ -110,6 +112,55 @@ public class IssueBrainstormController(HatchContext db) : ControllerBase
                     .ToList()))
             .ToList();
 
+        var thisKey = KeyOf(issue.Number);
+        var earlierKeys = earlier.Select(e => KeyOf(e.Number)).ToList();
+
+        // One query for the pitches, one for the verdicts on them, one for each of the two lists
+        // below: never a query to a pitch.
+        var earlierPitches = earlierKeys.Count == 0
+            ? []
+            : await db.Pitches.AsNoTracking()
+                .Where(p => p.ProjectId == project.Id && p.SourceKind == PitchSourceKinds.Brainstorm && earlierKeys.Contains(p.Source))
+                .Select(p => new { p.Id, p.Title, p.Source })
+                .ToListAsync(ct);
+
+        var earlierPitchIds = earlierPitches.Select(p => p.Id).ToList();
+
+        // A person's verdicts only: a key's call and reason never reach a brainstorm.
+        var people = earlierPitchIds.Count == 0
+            ? []
+            : await db.PitchVerdicts.AsNoTracking()
+                .Where(v => earlierPitchIds.Contains(v.PitchId) && !v.ByKey)
+                .Select(v => new { v.Id, v.PitchId, v.Call, v.Reason, v.At })
+                .ToListAsync(ct);
+
+        var titles = earlierPitches.ToDictionary(p => p.Id);
+        var verdicts = people
+            .GroupBy(v => v.PitchId)
+            .Select(g => g.OrderByDescending(v => v.At).ThenByDescending(v => v.Id).First())
+            .OrderByDescending(v => v.At).ThenByDescending(v => v.Id)
+            .Select(v => new BrainstormVerdictDto(
+                titles[v.PitchId].Source,
+                titles[v.PitchId].Title,
+                v.Call,
+                string.IsNullOrWhiteSpace(v.Reason) ? null : v.Reason))
+            .ToList();
+
+        // What is already put to a person: this brainstorm's own pitches, so a rerun does not
+        // pitch them again, and every pitch of the project still waiting, so a second brainstorm
+        // does not repeat an idea nobody has decided.
+        var pitched = await db.Pitches.AsNoTracking()
+            .Where(p => p.ProjectId == project.Id && p.SourceKind == PitchSourceKinds.Brainstorm && p.Source == thisKey)
+            .OrderBy(p => p.Id)
+            .Select(p => new BrainstormPitchDto(p.Id, p.Title, p.State))
+            .ToListAsync(ct);
+
+        var waitingPitches = await db.Pitches.AsNoTracking()
+            .Where(p => p.ProjectId == project.Id && p.State == PitchStates.Waiting)
+            .OrderBy(p => p.Id)
+            .Select(p => new BrainstormPitchDto(p.Id, p.Title, p.State))
+            .ToListAsync(ct);
+
         return new BrainstormDto(
             project.FeedBrief,
             asked,
@@ -119,7 +170,10 @@ public class IssueBrainstormController(HatchContext db) : ControllerBase
                 .Where(e => !deferred.Contains(e.StatusId) && !terminal.Contains(e.StatusId))
                 .Select(e => new BrainstormEpicDto(KeyOf(e.Number), e.Title, names.GetValueOrDefault(e.StatusId, "")))
                 .ToList(),
-            decisions);
+            decisions,
+            verdicts,
+            pitched,
+            waitingPitches);
     }
 
     /// <summary>
