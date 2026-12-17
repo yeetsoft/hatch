@@ -68,6 +68,40 @@ Then it exits. `api` is gated on it: `compose.yaml` makes `api` depend on
 only after `migrate` exits 0. With nothing to apply, `migrate` changes nothing
 and says the same things.
 
+### The gap while Compose updates
+
+Compose has one copy of `api`, and no proxy reading readiness, so an update
+that changes the image leaves a gap. `docker compose up -d` does these in
+order:
+
+1. Stops the old `api`. Compose stops it first because `migrate`, which it
+   waits on, has a new image too.
+2. Starts `migrate` and waits for it to exit.
+3. Starts the new `api`.
+
+The old `api` is not serving while `migrate` runs. `migrate` never shares the
+server with a serving `api` on this stack.
+
+Measured on an empty board, with a request to `/health/live` once a second,
+from the moment `up -d` began: the old `api` stopped by about 5 seconds,
+`migrate` ran from about 6 to 21 seconds, and the new `api` answered readiness
+at about 37 seconds. The first failed request was at 4.7 seconds and the last
+at 36.2 seconds, so the board was unreachable for about 32 seconds, every
+failure a refused connection. A board with a migration to apply waits longer,
+by as long as that migration takes.
+
+Two things to know about the stop:
+
+- Docker waits 10 seconds for a container to stop before it kills it, and the
+  API itself will wait up to 150 seconds for the requests it holds
+  ([Kubernetes](kubernetes) has the sum). A request that takes longer than
+  10 seconds, such as a backup run on demand with `Hatch__BackupPath` set, is cut
+  off by an update. To give it the time, put `stop_grace_period: 180s` on `api` in
+  your `compose.override.yaml`. An idle `api` stopped in under a second, so the
+  longer grace costs nothing on a quiet board.
+- A runner's call or a browser that arrives in the gap gets a refused
+  connection, and has to try again.
+
 ### Migrations that build an index
 
 Some migrations build an index on a large table, such as the event trail
