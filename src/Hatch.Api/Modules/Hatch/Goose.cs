@@ -190,6 +190,14 @@ public static class GooseSettings
     /// </summary>
     public static TimeSpan HopWaitingBound(HatchOptions options) => TimeSpan.FromMinutes(
         options.GooseHopWaitingMinutes >= 0 ? options.GooseHopWaitingMinutes : new HatchOptions().GooseHopWaitingMinutes);
+
+    /// <summary>
+    /// How long <see cref="GooseStuckCheck"/>'s bound is. Zero turns the check
+    /// off, as <see cref="HopWaitingBound"/>'s does; a negative falls back to
+    /// the default.
+    /// </summary>
+    public static TimeSpan StuckBound(HatchOptions options) => TimeSpan.FromMinutes(
+        options.GooseStuckMinutes >= 0 ? options.GooseStuckMinutes : new HatchOptions().GooseStuckMinutes);
 }
 
 /// <summary>One label and value a <see cref="FindingCheck"/> reported for a finding, as stored in <see cref="EfHatchGooseFinding.Evidence"/>.</summary>

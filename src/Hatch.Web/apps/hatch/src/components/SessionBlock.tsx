@@ -52,7 +52,7 @@ export function SessionBlock({
           {session.line && <Text tone="muted">{session.line}</Text>}
         </>
       ) : (
-        <Text tone="muted">nothing yet</Text>
+        <Text tone="muted">{activity === 'idle' && session.line ? session.line : 'nothing yet'}</Text>
       )}
 
       <Text tone="muted">{session.runs ?? 0} run(s)</Text>
