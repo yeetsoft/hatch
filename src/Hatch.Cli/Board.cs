@@ -307,6 +307,9 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>What the Attention panel draws, so a terminal reading the same list cannot disagree with it.</summary>
     public Task<AttentionDto?> AttentionAsync(CancellationToken ct) => Client.GetAsync<AttentionDto>("/api/attention", ct);
 
+    /// <summary>Where each project's feed stands - the sentence the project dialog and the feed job's log say too.</summary>
+    public Task<List<ProjectFeedStandingDto>?> FeedStandingsAsync(CancellationToken ct) => Client.GetAsync<List<ProjectFeedStandingDto>>("/api/projects/feeds", ct);
+
     /// <summary>
     /// A verdict on one issue's branch in one repository - see
     /// <see cref="MergeCheckRequest"/>. The remote is spelled the way this

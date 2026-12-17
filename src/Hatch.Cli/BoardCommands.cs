@@ -64,6 +64,11 @@ public sealed class BoardCommands(Cli cli)
         "  offers or has, among the issues it prints - a server too old to",
         "  say so prints nothing extra.",
         "",
+        "  Without --mine or an ancestor, one line per project whose feed is on",
+        "  then says where it stands - the epics waiting against its floor, and",
+        "  what the feed will do about it. A project with its feed off prints",
+        "  none, and a server too old to say so prints nothing extra.",
+        "",
         "  Run inside a checkout of a bound repository, and without --mine or an",
         "  ancestor, it then lists each open pull request there that no issue",
         "  records and that the project's driver would pass over rather than file",
@@ -324,6 +329,22 @@ public sealed class BoardCommands(Cli cli)
             }
 
             if (waiting.Count > 0) cli.Say.Lines(Waiting(waiting));
+        }
+
+        // Where each project's feed stands, whole-board only: a --mine or an
+        // ancestor-key queue is about some tickets, not about a project's
+        // feed. Best-effort like the attention read above - the rows are the
+        // answer, and an older server with no such route must not spoil them.
+        if (!narrowed)
+        {
+            try
+            {
+                foreach (var standing in await cli.Board.FeedStandingsAsync(ct) ?? [])
+                    if (standing.Floor is not null) cli.Say.Line(standing.Sentence);
+            }
+            catch (HatchException)
+            {
+            }
         }
 
         // An empty board is a sentence and not a blank line: "there is nothing"

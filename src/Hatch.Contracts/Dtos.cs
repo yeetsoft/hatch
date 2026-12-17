@@ -395,6 +395,16 @@ public record ProjectReflectionWriteRequest(int? CadenceDays);
 /// </summary>
 public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOnlyList<int>? ColumnIds = null, string? Brief = null, int? DailyLimit = null);
 
+/// <summary>
+/// Where one project's feed stands - the verdict of <c>FeedStanding.ReadAsync</c>. A project with the
+/// feed off answers a null <paramref name="Floor"/> and <paramref name="Kind"/> 'off'.
+/// </summary>
+/// <param name="Kind">The verdict's kind, lower-camel: off, atFloor, open, limitReached, noRow or due.</param>
+/// <param name="Sentence">The verdict's own sentence - the one the feed job logs.</param>
+/// <param name="OpenKey">The brainstorm standing open, where there is one.</param>
+/// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
+public record ProjectFeedStandingDto(int ProjectId, string ProjectKey, int? Floor, int Count, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
+
 /// <summary>A write to a project's playbook source - see <see cref="EfHatchProject.RepoSourced"/>.</summary>
 public record ProjectRepoSourcedWriteRequest(bool RepoSourced);
 

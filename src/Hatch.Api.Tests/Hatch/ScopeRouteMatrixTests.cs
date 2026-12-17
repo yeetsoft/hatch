@@ -379,6 +379,7 @@ public class ScopeRouteMatrixTests
         ("DependencyFileController.GetDependencyFiles", Rows(false, t => Get("/api/dependency-files"))),
         ("TrunkBuildController.GetTrunkBuilds", Rows(false, t => Get("/api/trunk-builds"))),
         ("ProjectsController.GetProjects", Rows(false, t => Get("/api/projects"))),
+        ("ProjectsController.GetFeeds", Rows(false, t => Get("/api/projects/feeds"))),
         ("IssuesController.SearchIssues", Rows(true, t => Get("/api/issues"), t => Get($"/api/issues?projectId={t.ProjectId}"))),
         ("DreamsController.GetDreams", Rows(true, t => Get("/api/dreams"), t => Get($"/api/dreams?projectId={t.ProjectId}"))),
         ("ReportsController.GetTimeline", Rows(false, t => Get("/api/reports/timeline"), t => Get($"/api/reports/timeline?projectId={t.ProjectId}"))),

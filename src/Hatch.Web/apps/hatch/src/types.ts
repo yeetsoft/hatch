@@ -2053,6 +2053,19 @@ export interface ProjectReflectionWriteRequest {
   cadenceDays: number | null;
 }
 
+/** Where one project's feed stands: the verdict sentence, and what it was made from. See ProjectFeedStandingDto (Hatch.Contracts). */
+export interface ProjectFeedStanding {
+  projectId: number;
+  projectKey: string;
+  /** Null where the feed is off. */
+  floor: number | null;
+  count: number;
+  kind: 'off' | 'atFloor' | 'open' | 'limitReached' | 'noRow' | 'due';
+  sentence: string;
+  openKey: string | null;
+  nextMayFileAt: string | null;
+}
+
 /** A write to a project's feed; a null floor turns it off and ignores the rest. See ProjectFeedWriteRequest (Hatch.Contracts). */
 export interface ProjectFeedWriteRequest {
   floor: number | null;

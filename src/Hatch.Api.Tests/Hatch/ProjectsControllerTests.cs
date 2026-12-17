@@ -2689,6 +2689,87 @@ public class ProjectsControllerTests
         Assert.Equal(2, written.FeedDailyLimit);
     }
 
+    private static async Task AddWaitingEpicsAsync(Harness h, int projectId, int statusId, int count)
+    {
+        var project = await h.Db.Projects.FirstAsync(p => p.Id == projectId);
+        for (var i = 0; i < count; i++)
+        {
+            h.Db.Add(new EfHatchIssue
+            {
+                ProjectId = projectId, Number = project.NextIssueNumber++, Type = "epic", Title = $"epic {i}",
+                StatusId = statusId, CreatedBy = "someone", CreatedAt = Now, UpdatedAt = Now, Rank = project.NextIssueNumber,
+            });
+        }
+
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AKeyReadingTheFeeds_GetsTheVerdictsSentenceAndCount()
+    {
+        var h = await NewAsync(program: true);
+        await AddPlaybookRowsAsync(h, h.ProjectId, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        var project = await h.Db.Projects.FirstAsync(p => p.Id == h.ProjectId);
+        project.FeedFloor = 6;
+        project.FeedColumnIds = RunnerStatusIdsColumn.Write([todo.Id]);
+        await h.Db.SaveChangesAsync();
+        await AddWaitingEpicsAsync(h, h.ProjectId, todo.Id, 4);
+
+        var feed = Assert.Single(Value(await h.Projects.GetFeeds(default)));
+
+        Assert.Equal(h.ProjectId, feed.ProjectId);
+        Assert.Equal("AER", feed.ProjectKey);
+        Assert.Equal(6, feed.Floor);
+        Assert.Equal(4, feed.Count);
+        Assert.Equal("due", feed.Kind);
+        Assert.StartsWith("AER: 4 epics waiting against a floor of 6.", feed.Sentence);
+    }
+
+    [Fact]
+    public async Task APersonReadingTheFeeds_GetsTheSameAnswer()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        Value(await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(6, ColumnIds: [todo.Id]), default));
+        await AddWaitingEpicsAsync(h, created.Id, todo.Id, 2);
+
+        var feed = Value(await h.Projects.GetFeeds(default)).Single(f => f.ProjectId == created.Id);
+
+        Assert.Equal(6, feed.Floor);
+        Assert.Equal(2, feed.Count);
+        Assert.Equal("due", feed.Kind);
+        Assert.StartsWith("TST: 2 epics waiting against a floor of 6.", feed.Sentence);
+    }
+
+    [Fact]
+    public async Task AProjectWithTheFeedOff_AnswersNoFloorAndKindOff()
+    {
+        var h = await NewAsync();
+
+        var feed = Assert.Single(Value(await h.Projects.GetFeeds(default)));
+
+        Assert.Null(feed.Floor);
+        Assert.Equal("off", feed.Kind);
+        Assert.Equal(0, feed.Count);
+        Assert.Null(feed.OpenKey);
+        Assert.Null(feed.NextMayFileAt);
+    }
+
+    [Fact]
+    public async Task TheFeeds_AnswerInKeyOrder()
+    {
+        var h = await NewAsync();
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("ZED", "Zed"), default));
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("BEE", "Bee"), default));
+
+        var keys = Value(await h.Projects.GetFeeds(default)).Select(f => f.ProjectKey).ToList();
+
+        Assert.Equal(["AER", "BEE", "ZED"], keys);
+    }
+
     [Fact]
     public async Task TurningTheFeedOff_IsNeverRefusedWhateverElseTheBodyCarries()
     {

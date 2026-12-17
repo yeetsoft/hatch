@@ -743,7 +743,11 @@ floor where that is larger, and is titled `Brainstorm: <n> ideas on <date>`, its
 Specification quoting the brief and asking for `<n>`; the `created` event's
 payload carries `asked`. Each verdict is one sentence opening with the count
 against the floor, such as `HA: 2 epics waiting against a floor of 6. A
-brainstorm for 10 ideas is due.`
+brainstorm for 10 ideas is due.` `GET /projects/feeds`
+(`ProjectsController.GetFeeds`) reports `FeedStanding.ReadAsync`'s verdict for
+every project in key order, with the count `FeedVerdict` carries; a project with
+the feed off answers a null floor and kind `off` without reading the board. The
+project dialog and `hatch queue` print its `sentence`, the one the job logs.
 
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)

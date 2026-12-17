@@ -632,6 +632,11 @@ signs its commits`. `queue` and `next` first ask git in each checkout they run
 in whether it can sign, and send the answer with the read
 ([signing commits](the-runner#signing-commits)). A server too old to send the
 list prints nothing extra.
+With neither `--mine` nor an ancestor key, one line per project whose feed is on
+follows the waiting lines and leads the rows, and is printed over an empty queue
+too: the feed's own sentence, such as `HA: 4 epics waiting against a floor of 6.
+HA-3600 is brainstorming.` A project with its feed off prints none, and a server
+too old to answer, or a read that fails, prints nothing extra.
 Run inside a checkout of a bound repository, with neither `--mine` nor an
 ancestor key, `queue` then lists each open pull request there that no issue
 records and that the project's driver would pass over rather than file as an

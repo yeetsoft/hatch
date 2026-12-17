@@ -91,6 +91,31 @@ public class ProjectsController(
         }).ToList();
     }
 
+    /// <summary>
+    /// Where every project's feed stands, in key order - <see cref="FeedStanding.ReadAsync"/>'s verdict,
+    /// so the dialog, `hatch queue` and the feed job's log say one sentence. A project with the feed
+    /// off returns before any board read. Not on <see cref="ProjectDto"/>: that list is read on every page.
+    /// </summary>
+    [HttpGet("feeds")]
+    [RequireRole(PersonRole.User, AcceptKey = true)]
+    public async Task<ActionResult<IReadOnlyList<ProjectFeedStandingDto>>> GetFeeds(CancellationToken ct)
+    {
+        var projects = await db.Projects.AsNoTracking().OrderBy(p => p.Key).ToListAsync(ct);
+        var now = time.GetUtcNow();
+        var standings = new List<ProjectFeedStandingDto>(projects.Count);
+        foreach (var project in projects)
+        {
+            var (verdict, _) = await FeedStanding.ReadAsync(db, project, now, ct);
+            var kind = verdict.Kind.ToString();
+            standings.Add(new ProjectFeedStandingDto(
+                project.Id, project.Key, project.FeedFloor, verdict.Count,
+                char.ToLowerInvariant(kind[0]) + kind[1..],
+                verdict.Sentence, verdict.OpenKey, verdict.NextMayFileAt));
+        }
+
+        return standings;
+    }
+
     [HttpPost]
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<ProjectDto>> CreateProject(ProjectCreateRequest request, CancellationToken ct)

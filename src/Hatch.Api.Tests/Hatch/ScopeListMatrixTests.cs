@@ -326,6 +326,7 @@ public class ScopeListMatrixTests
         "ProjectsController.DeleteLogo",
         "ProjectsController.DeleteMember",
         "ProjectsController.DeleteProject",
+        "ProjectsController.GetFeeds",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
         "ProjectsController.GetProjects",

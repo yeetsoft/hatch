@@ -30,6 +30,16 @@ public class FeedVerdictTests
     }
 
     [Fact]
+    public void TheCount_CarriesThroughEveryKind()
+    {
+        Assert.Equal(6, Judge(count: 6).Count);
+        Assert.Equal(2, Judge(count: 2, open: new("HA-1", Now)).Count);
+        Assert.Equal(2, Judge(count: 2, row: false).Count);
+        Assert.Equal(2, Judge(count: 2).Count);
+        Assert.Equal(2, Judge(count: 2, filed: [new("HA-1", Now.AddHours(-1))]).Count);
+    }
+
+    [Fact]
     public void AtTheFloor_FilesNothing()
     {
         var verdict = Judge(count: 6);
