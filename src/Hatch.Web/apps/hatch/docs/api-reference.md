@@ -1115,7 +1115,9 @@ date or pull-request-URL shape, and on an illegal parent - a
 cycle, or a type pairing the issue hierarchy refuses - or a task filed or retyped
 under a story or bug in another project whose tasks share one pull request (the
 sentence names the story). An ambition takes no parent (*an ambition takes no
-parent*), and only an epic hangs under one. A key - never a person - filing or
+parent*), and only an epic hangs under one. A brainstorm takes no parent (*a
+brainstorm takes no parent*) and nothing hangs under one, so filing any issue
+with a brainstorm for its `parentKey` 400s. A key - never a person - filing or
 moving an epic under an ambition whose every capability's newest verdict is
 holds 400s, naming the ambition and saying nothing is left to carve; one
 already hanging under that ambition may re-send its own `parentKey` with no
@@ -1126,6 +1128,8 @@ is spent and naming both amounts; an ambition with no budget is never refused
 this way, and neither is a person. A patch that retypes an issue to
 `ambition` 400s while the issue has a parent (unless the same patch clears
 `ParentKey`) or a child that is not an epic, naming the first such child by key;
+one that retypes an issue to `brainstorm` 400s while it has a parent (unless the
+same patch clears `ParentKey`) or any child, naming the first child by key;
 one that retypes an ambition 400s while a child could not hang under the new
 type, and one that retypes an epic under an ambition to anything but `epic`
 400s. No other retype looks at the children. A parent may otherwise stand in another project. A move into a protected

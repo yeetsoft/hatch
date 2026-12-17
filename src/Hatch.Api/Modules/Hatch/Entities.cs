@@ -1593,7 +1593,7 @@ public class EfHatchIssue
     /// report's filter - it is this set that is meant. Declared before
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
-    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "story", "task", "bug"];
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "story", "task", "bug"];
 
     /// <summary>The type of an issue that lives on a list and never on a board.</summary>
     public const string Todo = "todo";
@@ -1615,6 +1615,8 @@ public class EfHatchIssue
         new Dictionary<string, string[]>
         {
             ["ambition"] = [],
+            // A brainstorm files epics by filedFromKey, never as children: it hangs under nothing, and no type lists it.
+            ["brainstorm"] = [],
             ["epic"] = ["epic", "reflection", "ambition"],
             ["reflection"] = ["epic"],
             ["story"] = ["epic", "reflection"],
