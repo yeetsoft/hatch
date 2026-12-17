@@ -253,7 +253,6 @@ public class IssuesController(
                 i.Design,
                 i.DesignedAt,
                 i.DesignDoneAt,
-                i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
                 i.StalledAt,
@@ -293,7 +292,7 @@ public class IssuesController(
             var (effectivePreApproval, effectivePreApprovalFrom) = priorities.EffectivePreApproval(i.Id);
             var passedOver = priorities.PassedOver(i.Id);
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
-            var (humanWork, _, humanWorkFrom) = priorities.EffectiveHumanWork(i.Id);
+            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
             var (effectiveRunnerTags, effectiveRunnerTagsFrom) = priorities.EffectiveRunnerTags(i.Id);
             var (dangerous, dangerousFrom) = priorities.EffectiveDangerous(i.Id);
@@ -343,8 +342,8 @@ public class IssuesController(
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(i.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: HumanWorkValues.Name(humanWork),
-                HumanWorkOwn: HumanWorkValues.Name(i.HumanWork),
+                HumanWork: humanWork,
+                HumanWorkOwn: humanWorkOwn,
                 HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
                 StalledAt: i.StalledAt,
                 StalledWhy: i.StalledWhy,
@@ -420,13 +419,14 @@ public class IssuesController(
             return BadRequest(IssueTitleLevelController.UnknownLevel(titleLevelName));
 
         bool? humanWork = null;
-        if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork))
+        var humanWorkLocal = false;
+        if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork, out humanWorkLocal))
             return BadRequest(IssueHumanWorkController.UnknownValue(humanWorkName));
 
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, humanWorkLocal: humanWorkLocal, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
     }
 
     /// <summary>
@@ -458,7 +458,7 @@ public class IssuesController(
     /// level that gets a trail at birth.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool design = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool humanWorkLocal = false, bool design = false)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -589,6 +589,7 @@ public class IssuesController(
                 Design = design,
                 DesignedAt = design ? now : null,
                 HumanWork = humanWork,
+                HumanWorkLocal = humanWorkLocal ? true : null,
                 OnePullRequest = onePr,
                 Priority = priority,
                 PrioritySetBy = priority is null ? null : setBy,
@@ -823,9 +824,9 @@ public class IssuesController(
 
         if (request.HumanWork is not null)
         {
-            if (!HumanWorkValues.TryParse(request.HumanWork, out var humanWork))
+            if (!HumanWorkValues.TryParse(request.HumanWork, out var humanWork, out var humanWorkLocal))
                 return BadRequest(IssueHumanWorkController.UnknownValue(request.HumanWork));
-            edit = edit with { SetHumanWork = true, HumanWork = humanWork };
+            edit = edit with { SetHumanWork = true, HumanWork = humanWork, HumanWorkLocal = humanWorkLocal };
         }
 
         if (edit.IsEmpty) return BadRequest("a bulk edit has to change something");
@@ -1307,12 +1308,13 @@ public class IssuesController(
             issue.PreApprovalSetBy = edit.PreApproval is null ? null : who;
         }
 
-        if (edit.SetHumanWork && edit.HumanWork != issue.HumanWork)
+        if (edit.SetHumanWork && (edit.HumanWork != issue.HumanWork || edit.HumanWorkLocal != (issue.HumanWorkLocal == true)))
         {
             events.Add(Event(
                 actor, EfHatchIssueEvent.HumanWorkChanged,
-                new { from = HumanWorkValues.Name(issue.HumanWork), to = HumanWorkValues.Name(edit.HumanWork) }, now));
+                new { from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true), to = HumanWorkValues.Name(edit.HumanWork, edit.HumanWorkLocal) }, now));
             issue.HumanWork = edit.HumanWork;
+            issue.HumanWorkLocal = edit.HumanWorkLocal ? true : null;
         }
 
         // Present-but-empty clears, the same as the dates. The event is what
@@ -2126,7 +2128,8 @@ public class IssuesController(
         bool SetPreApproval = false,
         int? PreApproval = null,
         bool SetHumanWork = false,
-        bool? HumanWork = null)
+        bool? HumanWork = null,
+        bool HumanWorkLocal = false)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>

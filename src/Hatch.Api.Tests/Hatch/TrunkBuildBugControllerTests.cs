@@ -784,7 +784,7 @@ public class TrunkBuildBugControllerTests
 
     public enum Passed
     {
-        OpenQuestion, Person, Express, Held, Paused, HumanWork, Stopgap, ReadyLater, OnePrTask, Dangerous,
+        OpenQuestion, Person, Express, Held, Paused, HumanWork, Local, Stopgap, ReadyLater, OnePrTask, Dangerous,
     }
 
     [Theory]
@@ -794,6 +794,7 @@ public class TrunkBuildBugControllerTests
     [InlineData(Passed.Held)]
     [InlineData(Passed.Paused)]
     [InlineData(Passed.HumanWork)]
+    [InlineData(Passed.Local)]
     [InlineData(Passed.Stopgap)]
     [InlineData(Passed.ReadyLater)]
     [InlineData(Passed.OnePrTask)]
@@ -824,6 +825,7 @@ public class TrunkBuildBugControllerTests
             case Passed.Held: issue.Held = true; break;
             case Passed.Paused: issue.Priority = PriorityLevels.Paused; break;
             case Passed.HumanWork: issue.HumanWork = true; break;
+            case Passed.Local: issue.HumanWork = true; issue.HumanWorkLocal = true; break;
             case Passed.Stopgap: issue.Stopgap = "a plan that buys time"; break;
             case Passed.ReadyLater: issue.ReadyAt = Now.AddDays(3); break;
             case Passed.Dangerous: issue.Dangerous = "crashes the machine on purpose"; break;

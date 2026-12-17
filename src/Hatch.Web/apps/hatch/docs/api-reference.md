@@ -1088,7 +1088,7 @@ only make sense one issue at a time, under `Keys`, and adds three of its own:
 `Priority?`, `PreApproval?` and `HumanWork?`, each a name - the same names the
 single `PUT` routes take (`priority`: `inherit`, `paused`, `economy`, `low`,
 `normal`, `expedited`, `emergency`; `preApproval`: `inherit`, `none`, `express`,
-`preapproved`; `humanWork`: `inherit`, `human`, `agent`). Absent leaves the field
+`preapproved`; `humanWork`: `inherit`, `human`, `local`, `agent`). Absent leaves the field
 alone, `inherit` takes an issue's own setting off, and there is no `""` clear: any
 other value, `""` included, is a `400` for the whole request in the single
 route's sentence. A key naming any of the three gets a `403` and one sentence,
@@ -1169,7 +1169,7 @@ not mint an issue number - try again".
 | trunk-fix | PUT | `/issues/{key}/trunk-fix` | **person** | A bool, `{ "on": true }` - names the issue as the fix for every failing trunk of its project; `false` lets go of every trunk it fixes |
 | designed | POST | `/issues/{key}/designed` | key or person | No body - says the design for a marked issue is done. `400` `<key> is not marked for design` for an unmarked one |
 | title-level | PUT | `/issues/{key}/title-level` | **person** | One of three named levels - `rewrite`, `tidy` or `locked` - for how far a session may change the title |
-| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`agent`/`inherit` - who works this ticket, walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
+| human-work | PUT | `/issues/{key}/human-work` | **person** | `human`/`local`/`agent`/`inherit` - who works this ticket (`local`: somebody works it outside the runners, and no runner picks it up), walked live to the nearest ancestor that is not `inherit`. A person may also set it on many issues with `POST /issues/bulk`, or when filing with `humanWork` on `POST /issues`. Filing with `humanWork: human` is the one thing a key may do |
 | one-pr | PUT | `/issues/{key}/one-pr` | key | `on`/`off`/`inherit`, stories and bugs; `on`/`off` 409 under an `enforced` project |
 | runner-tags | PUT | `/issues/{key}/runner-tags` | key | Replaces the ticket's own runner tags whole |
 | dangerous | PUT | `/issues/{key}/dangerous` | key | Why running this ticket and its subtree is dangerous; `""` clears |
@@ -1365,22 +1365,25 @@ edit, a file they attach or a principle they promote. Sending the description ba
 unchanged clears nothing, a key cannot change a description so a key never clears
 it, and a change to the Specification, the title or the type leaves it. Both are
 optional on the wire - absent means the board sent none; this board always sends them.
-`human-work` takes `human`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
-writes a `human_work_changed` event naming both sides, and needs no approver -
+`human-work` takes `human`, `local`, `agent` or `inherit` (`HumanWorkRequest(Value)`),
+writes a `human_work_changed` event naming both sides (`local` is a name on either), and needs no approver -
 any person may set it, and a key is 403'd with "marking an issue as human work
 is a person's call, not an agent's". `IssueDto` and `IssueCardDto` carry
 `humanWork`, `humanWorkOwn` and `humanWorkFrom`, read live from the nearest
 ancestor - including the issue itself - whose own value is not `inherit`;
-`agent` with nothing set. Unlike `localModel`'s walk, an explicit `agent`
+`agent` with nothing set; a child under a `local` parent reads `local`, with
+`humanWorkFrom` the parent. Unlike `localModel`'s walk, an explicit `agent`
 stops it the same as an explicit `human` does, so a descendant can opt back
-out from under a human ancestor. An unknown value 400s, naming the three. `POST /issues` takes
-the same three names as `humanWork`, born with the issue and with no event; there a key may send `human`
+out from under a human or local ancestor. An unknown value 400s, naming the four. `POST /issues` takes
+the same four names as `humanWork`, born with the issue and with no event; there a key may send `human`
 and nothing else: any other name is 403'd with the same sentence when `humanWork` is the only level it
 names (the combined create sentence when it names another too), and an unknown name from a person 400s with the same words. A
-human issue - its own or the nearest ancestor's - is refused by
+human or local issue - its own or the nearest ancestor's - is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with "human work - a
 person does this one, and no runner picks it up", or "human work from
-`HA-12` - ..." when inherited; moving it by hand (the board, `PATCH`) is
+`HA-12` - ..." when inherited, or for `local` with "worked locally -
+somebody is working this outside the runners, and no runner picks it up",
+or "worked locally from `HA-12` - ..."; moving it by hand (the board, `PATCH`) is
 unaffected, since dispatch is the only reader of the override.
 `priority` is one of six named levels - `paused`, `economy`, `low`, `normal`, `expedited`,
 `emergency` - read live from the nearest ancestor, including the issue itself, whose own
@@ -3920,7 +3923,7 @@ would miss all three; this page does not, by calling each out in its own group's
 prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
 
-One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` only, so a breakdown can file a story a person must do. Any other name from a key is refused. No route changes its attribute.
+One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` only (never `local`), so a breakdown can file a story a person must do. Any other name from a key is refused. No route changes its attribute.
 
 ## Refusals
 

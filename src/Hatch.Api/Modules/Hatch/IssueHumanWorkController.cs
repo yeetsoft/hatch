@@ -36,7 +36,7 @@ public class IssueHumanWorkController(
     {
         if (await NotAPerson(ct) is { } refusal) return refusal;
 
-        if (!HumanWorkValues.TryParse(request.Value, out var value))
+        if (!HumanWorkValues.TryParse(request.Value, out var value, out var local))
             return BadRequest(UnknownValue(request.Value));
 
         if (!IssueKey.TryParse(key, out var projectKey, out var number)) return NotFound();
@@ -44,17 +44,17 @@ public class IssueHumanWorkController(
         var issue = await db.Issues.Include(i => i.Project).WithKey(projectKey, number).FirstOrDefaultAsync(ct);
         if (issue is null) return NotFound();
 
-        if (HumanWorkWrites.Stage(issue, value, await caller.ActorNameAsync(ct), time.GetUtcNow()))
+        if (HumanWorkWrites.Stage(issue, value, await caller.ActorNameAsync(ct), time.GetUtcNow(), local))
             await db.SaveChangesAsync(ct);
 
         return await IssueProjection.ToDtoAsync(db, actors, issue, claims, time.GetUtcNow(), ct);
     }
 
     /// <summary>
-    /// The 400's sentence for a value that is none of the three.
+    /// The 400's sentence for a value that is none of the four.
     /// </summary>
     internal static string UnknownValue(string? value) =>
-        $"\"{value}\" is not a human-work setting - {HumanWorkValues.Human}, {HumanWorkValues.Agent} or {HumanWorkValues.Inherit}";
+        $"\"{value}\" is not a human-work setting - {HumanWorkValues.Human}, {HumanWorkValues.Local}, {HumanWorkValues.Agent} or {HumanWorkValues.Inherit}";
 
     /// <summary>
     /// The 403's sentence for a key that tries to set who works an issue. One

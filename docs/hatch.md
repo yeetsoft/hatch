@@ -2301,14 +2301,28 @@ stopgap` reads, sets, links and clears it.
 **A person's own say over who works an issue - a card for a person to move
 around the board, with no runner ever reaching for it.** `HumanWork` is a
 nullable boolean column on the issue: null is `inherit` (the default), true
-is `human`, false is `agent`. Written only through its own route, `PUT
+is `human`, false is `agent`. A fourth name, `local`, says the work is being
+done outside the runners by somebody at their own machine. It is stored as
+`human` plus a second nullable column, `HumanWorkLocal`, true only beside
+`HumanWork` true and null otherwise. The mark is why it is not a fourth state
+of the one column: some thirty readers ask only "is it human work", and with
+the mark every one of them is right about a local issue without a change - WIP
+parking, the trunk-fix election and the human-work asks all treat it as
+`human`. Only the names and the dispatch sentence tell the two apart. Written
+only through its own route, `PUT
 /issues/{key}/human-work` (`IssueHumanWorkController.PutIssueHumanWork`),
-`{ value }` one of `human`, `agent` or `inherit` - a person's call, never a
-key's, the same reach as Local model (`IssueLocalModelController`). An unknown value is
-`400`, naming the three. Sending the value the issue already holds writes
-nothing, adds no event and leaves `UpdatedAt` where it was; a change writes
-`human_work_changed` with `{ from, to }`, each one of the three names, and
-sets `UpdatedAt`.
+`{ value }` one of `human`, `local`, `agent` or `inherit` - a person's call, never a
+key's, the same reach as Local model (`IssueLocalModelController`); a key
+naming `local` anywhere gets the sentence it gets for `agent` or `inherit`.
+An unknown value is
+`400`, naming the four. Sending the value the issue already holds writes
+nothing, adds no event and leaves `UpdatedAt` where it was - `human` and
+`local` are different values, so moving between them is a change; a change writes
+`human_work_changed` with `{ from, to }`, each one of the four names, and
+sets `UpdatedAt`. `HumanWorkWrites.Stage` is the one write that keeps the
+column and the mark in step: any name but `local` clears the mark. The
+name and its sentence are one constant each (`HumanWorkValues.Local`,
+`Dispatch.LocalWorkWords`).
 
 **The value that applies is read live, the same shape `EffectiveLocalModel`
 is, and nothing else.** `PriorityTree.EffectiveHumanWork` walks from the
@@ -2318,31 +2332,36 @@ flagged. Unlike priority and [Dangerous](#dangerous), where
 only an explicit flag on an ancestor propagates and a child cannot clear
 it, the human-work walk stops at an explicit `agent` the same as at an
 explicit `human`: a descendant may set itself back to `agent` under a
-human parent, and dispatch honours it. Nothing is copied onto a row, so
+human or local parent, and dispatch honours it. Nothing is copied onto a row, so
 reparenting an issue changes the live value at once, with no write of its
 own. A card or an issue carries three fields: `humanWorkOwn` is the
 issue's own row, exactly what `PUT .../human-work` last wrote, by name;
-`humanWork` is the value that applies - `human` or `agent`, never
+`humanWork` is the value that applies - `human`, `local` or `agent`, never
 `inherit`; and `humanWorkFrom` is the ancestor's key the value came from,
-null when it is the issue's own or nothing is set anywhere. The issue, the
-card list, search, the plan and the board all carry them.
+null when it is the issue's own or nothing is set anywhere. A child under a
+local parent reads `local`, from the parent; one set to `human` under it reads
+`human`. The issue, the card list, search, the plan, the reports and the board
+all carry them, built by `PriorityTree.HumanWorkNames`.
 
 **Folded in `Dispatch.Blocked`, beside the paused fold and ahead of every
 loop-only one.** An issue whose `EffectiveHumanWork` reads `human` is
 refused by `work/next`, `work/queue`, `work/{key}` and a hop alike, with
 kind `BlockedKinds.Person`: *"human work - a person does this one, and
 no runner picks it up"*, or *"human work from `HA-12` - ..."* when the
-value is inherited from an ancestor. Not conditional on a hop the way the
+value is inherited from an ancestor. A local issue is refused the same way,
+in the same place and with the same kind, with its own words: *"worked
+locally - somebody is working this outside the runners, and no runner picks
+it up"*, or *"worked locally from `HA-12` - ..."* when inherited. Not conditional on a hop the way the
 economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
 so a person moving their own card is never refused by it.
 
 **Many issues at once is `POST /api/issues/bulk` with `humanWork`**, one of
-`human`, `agent` or `inherit` and nothing else - `""` is `400` in the single
+`human`, `local`, `agent` or `inherit` and nothing else - `""` is `400` in the single
 route's sentence. A key naming it gets `403` before any issue is looked up.
-Each issue whose own value differs gets one `human_work_changed` event with the
-same `{ from, to }`; one already holding it is listed under `unchanged`.
+Each issue whose own value differs - `human` to `local` counts - gets one `human_work_changed` event with the
+same `{ from, to }`; filing with `humanWork` writes no event; one already holding it is listed under `unchanged`.
 
 #### Omitted runners
 
@@ -11666,7 +11685,10 @@ sentence saying which one it failed is what `work/queue` reports:
     the nearest ancestor — itself first — whose own value is not `inherit`,
     `agent` with nothing set anywhere. Folded with *human work - a person
     does this one, and no runner picks it up*, named with the ancestor when
-    the value is inherited, kind `person`; asked beside the paused fold,
+    the value is inherited, kind `person`; where the value found is `local`,
+    with *worked locally - somebody is working this outside the runners, and
+    no runner picks it up*, or *worked locally from `HA-12` - ...* when
+    inherited, kind `person` as well; asked beside the paused fold,
     ahead of every loop-only one, and not conditional on a hop — a hop is a
     move with no session, and a human issue gets none. Unlike the paused
     fold, an explicit `agent` on a nearer row stops the walk the same as an
