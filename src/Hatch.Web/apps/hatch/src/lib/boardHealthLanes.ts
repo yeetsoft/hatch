@@ -64,6 +64,12 @@ const DOWN_WORDS: Record<string, string> = {
   'signed-out': 'agent needs signing in',
 };
 
+/** An idle cell's reason, as it reads after the word idle. */
+const IDLE_WORDS: Record<string, string> = {
+  wip: 'idle - held by a WIP limit',
+  'nothing-clear': 'idle - nothing clear for it',
+};
+
 /** One cell's words, from its state and why - the hover list's and the
     tile's own label's shared sentence for a runner at a bar. An out-of-usage
     cell with a reset names it, in the viewer's own clock. */
@@ -74,7 +80,7 @@ export function cellWords(cell: BoardHealthCell, locale?: string): string {
     case 'working':
       return 'working';
     case 'idle':
-      return 'idle';
+      return (cell.why && IDLE_WORDS[cell.why]) || 'idle';
     case 'off':
       return 'off';
     case 'paused':

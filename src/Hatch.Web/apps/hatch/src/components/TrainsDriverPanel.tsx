@@ -1,6 +1,9 @@
+import { useCallback, useRef } from 'react';
 import { Badge } from '@hatch/ui';
 import { PICK_RULE, checkCell, runnerLine, watchMeter, watchWords } from '../lib/trains';
-import type { TrainBounds, TrainElection, TrainRunner, TrainTest } from '../types';
+import { NO_PRESSES, RunnerPress, TrainsPresses, useTrainPresses } from './TrainsPresses';
+import type { PendingAsk, PressState, TrainPresses } from './TrainsPresses';
+import type { Train, TrainAside, TrainBounds, TrainRunner, TrainTest } from '../types';
 
 /**
  * Who may drive one project's train, and why the one that does: a row for each runner, a column for each
@@ -13,16 +16,20 @@ import type { TrainBounds, TrainElection, TrainRunner, TrainTest } from '../type
  */
 export function TrainsDriverPanel({
   id,
-  election,
   tests,
   readAt,
   bounds,
   project,
   driverName,
+  train,
+  presses = NO_PRESSES,
+  pending,
+  onTaken,
 }: {
   /** What the Driver button's `aria-controls` names. */
   id?: string;
-  election: TrainElection;
+  /** The project's train: its election is what the panel draws, and its presses are what it offers. */
+  train: Train;
   tests: readonly TrainTest[];
   /** When the read was made, in milliseconds. */
   readAt: number;
@@ -31,13 +38,23 @@ export function TrainsDriverPanel({
   project: string;
   /** Who drives, or null where nobody can. */
   driverName: string | null;
+  /** The calls a press makes; left off, none does anything. */
+  presses?: TrainPresses;
+  /** A restart asked for from the driver box, to confirm at once. */
+  pending?: PendingAsk | null;
+  onTaken?: () => void;
 }) {
+  const election = train.election;
+  const root = useRef<HTMLElement | null>(null);
+  const fallbackFocus = useCallback(() => root.current?.focus(), []);
+  const state = useTrainPresses({ train, pending, onTaken, fallbackFocus });
+  const asides = new Map((election.setAside ?? []).map((a) => [a.runner, a]));
   const asOf = new Date(readAt);
   const meter = watchMeter(election.watch, asOf);
   const headingId = id ? `${id}-heading` : undefined;
 
   return (
-    <section id={id} className="hatch-trains-panel" aria-labelledby={headingId}>
+    <section id={id} ref={root} tabIndex={-1} className="hatch-trains-panel" aria-labelledby={headingId}>
       <div className="hatch-trains-panel-sec">
         <h4 id={headingId} className="hatch-trains-panel-head">
           Who may drive {project}, and why {driverName ?? 'nobody'} does
@@ -53,11 +70,24 @@ export function TrainsDriverPanel({
                 </th>
               ))}
               <th scope="col">So</th>
+              <th scope="col" className="hatch-trains-do-col">
+                <span className="hatch-visually-hidden">Set aside</span>
+              </th>
             </tr>
           </thead>
           <tbody>
             {election.runners.map((runner) => (
-              <RunnerRow key={runner.name} runner={runner} tests={tests} asOf={asOf} goneSeconds={bounds.runnerGoneSeconds} />
+              <RunnerRow
+                key={runner.name}
+                runner={runner}
+                tests={tests}
+                asOf={asOf}
+                goneSeconds={bounds.runnerGoneSeconds}
+                aside={asides.get(runner.name)}
+                project={project}
+                state={state}
+                presses={presses}
+              />
             ))}
           </tbody>
         </table>
@@ -86,11 +116,31 @@ export function TrainsDriverPanel({
           )}
         </div>
       </div>
+
+      <TrainsPresses train={train} state={state} presses={presses} readAt={readAt} />
     </section>
   );
 }
 
-function RunnerRow({ runner, tests, asOf, goneSeconds }: { runner: TrainRunner; tests: readonly TrainTest[]; asOf: Date; goneSeconds: number }) {
+function RunnerRow({
+  runner,
+  tests,
+  asOf,
+  goneSeconds,
+  aside,
+  project,
+  state,
+  presses,
+}: {
+  runner: TrainRunner;
+  tests: readonly TrainTest[];
+  asOf: Date;
+  goneSeconds: number;
+  aside: TrainAside | undefined;
+  project: string;
+  state: PressState;
+  presses: TrainPresses;
+}) {
   return (
     <tr className={runner.drives ? 'hatch-trains-elect-drives' : undefined}>
       <th scope="row" className="hatch-trains-elect-runner">
@@ -109,7 +159,11 @@ function RunnerRow({ runner, tests, asOf, goneSeconds }: { runner: TrainRunner; 
         );
       })}
       <td className="hatch-trains-elect-so">
-        {runner.drives && <Badge tone="primary">Driver</Badge>} {runner.result}
+        {runner.drives && <Badge tone="primary">Driver</Badge>}
+        {runner.chosen === true && <Badge tone="success">Chosen</Badge>} {runner.result}
+      </td>
+      <td className="hatch-trains-do-cell">
+        <RunnerPress runner={runner} aside={aside} project={project} state={state} presses={presses} asOf={asOf} />
       </td>
     </tr>
   );

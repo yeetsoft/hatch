@@ -389,6 +389,32 @@ internal static class BoardHealthTrail
         return rows.OrderBy(s => s.At).ThenBy(s => s.Id).ToList();
     }
 
+    /// <summary>
+    /// The idle reasons of these runners at or after <paramref name="from"/>, plus
+    /// for each name the newest one before it, in time order. The same shape as
+    /// <see cref="RunnerStatesAsync"/>.
+    /// </summary>
+    internal static async Task<List<EfHatchRunnerIdleReason>> RunnerIdleReasonsAsync(
+        HatchContext db, List<string> names, DateTimeOffset from, CancellationToken ct)
+    {
+        var rows = await db.RunnerIdleReasons.AsNoTracking()
+            .Where(s => s.At >= from && names.Contains(s.Runner))
+            .ToListAsync(ct);
+
+        foreach (var name in names.Distinct(StringComparer.Ordinal))
+        {
+            var n = name;
+            var before = await db.RunnerIdleReasons.AsNoTracking()
+                .Where(x => x.Runner == n && x.At < from)
+                .OrderByDescending(x => x.At).ThenByDescending(x => x.Id)
+                .Take(1)
+                .ToListAsync(ct);
+            rows.AddRange(before);
+        }
+
+        return rows.OrderBy(s => s.At).ThenBy(s => s.Id).ToList();
+    }
+
     /// <summary>The <c>from</c> and <c>to</c> of a change payload, as text; null when it will not parse.</summary>
     private static (string? From, string? To)? Sides(string? payload)
     {

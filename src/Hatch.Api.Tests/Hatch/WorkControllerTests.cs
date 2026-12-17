@@ -217,6 +217,106 @@ public class WorkControllerTests
         Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
     }
 
+    // ---- Why a runner was handed nothing ----
+
+    private static Task<List<EfHatchRunnerIdleReason>> IdleReasonsAsync(Harness h, string runner) =>
+        h.Db.RunnerIdleReasons.AsNoTracking().Where(r => r.Runner == runner).OrderBy(r => r.Id).ToListAsync();
+
+    [Fact]
+    public async Task NextWork_NothingToTakeWhileTheSliceIsFull_KeepsWip()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(2, h.InProgress, h.Review);
+        await h.FileAsync("story", "already inside", h.Review, rank: 512);
+        await h.FileAsync("story", "already inside too", h.Review, rank: 1024);
+        await h.FileAsync("story", "waiting to get in", h.Todo, rank: 2048);
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        var row = Assert.Single(await IdleReasonsAsync(h, key.Name));
+        Assert.Equal((RunnerLanes.IdleWip, Now), (row.Why, row.At));
+    }
+
+    [Fact]
+    public async Task NextWork_NoWorkAtAll_KeepsNothingClear()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "shipped", h.Done);
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Equal([RunnerLanes.IdleNothingClear], (await IdleReasonsAsync(h, key.Name)).Select(r => r.Why));
+    }
+
+    [Fact]
+    public async Task NextWork_AskingAgainWithTheSameAnswer_WritesNothing()
+    {
+        var h = await NewAsync();
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+
+        for (var i = 0; i < 3; i++)
+            Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Single(await IdleReasonsAsync(h, key.Name));
+    }
+
+    [Fact]
+    public async Task NextWork_TheAnswerChanging_WritesTheNewReason()
+    {
+        var h = await NewAsync();
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        await h.WipAsync(2, h.InProgress, h.Review);
+        await h.FileAsync("story", "already inside", h.Review, rank: 512);
+        await h.FileAsync("story", "already inside too", h.Review, rank: 1024);
+        await h.FileAsync("story", "waiting to get in", h.Todo, rank: 2048);
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Equal([RunnerLanes.IdleNothingClear, RunnerLanes.IdleWip], (await IdleReasonsAsync(h, key.Name)).Select(r => r.Why));
+    }
+
+    [Fact]
+    public async Task NextWork_WithoutAKey_KeepsNothing()
+    {
+        var h = await NewAsync();
+        h.Caller.Key = null;
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Empty(await h.Db.RunnerIdleReasons.ToListAsync());
+    }
+
+    [Fact]
+    public async Task NextWork_UnderAnEpic_KeepsNothing()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        h.Caller.Key = await h.AddKeyAsync(RunnerName());
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, Key(epic), null, default)).Result);
+
+        Assert.Empty(await h.Db.RunnerIdleReasons.ToListAsync());
+    }
+
+    [Fact]
+    public async Task NextWork_HandingOverWork_KeepsNothing()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "can start now", h.Todo, rank: 2048);
+        h.Caller.Key = await h.AddKeyAsync(RunnerName());
+
+        Assert.NotNull(Value(await h.Work.GetNextWork(0, null, null, default)).Issue);
+
+        Assert.Empty(await h.Db.RunnerIdleReasons.ToListAsync());
+    }
+
     // ---- Whose work it is ----
 
     [Fact]

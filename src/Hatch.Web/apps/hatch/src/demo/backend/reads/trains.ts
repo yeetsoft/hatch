@@ -65,7 +65,8 @@ export function trainsOf(state: DemoState): TrainsRead {
         passOvers: 0,
         boundSeconds: 600,
       },
-      press: { may: true, refusal: null },
+      /* The demo takes no writes: a press would only be refused, so every press is drawn greyed, with this sentence. */
+      press: { may: false, refusal: 'The demo takes no changes, so nothing here can be pressed.' },
     },
   };
   return { trains: [train], bounds: { runnerGoneSeconds: 90, watchSeconds: 600, shareSeconds: 5 }, tests: TESTS };

@@ -169,7 +169,10 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
 - The driver's box: who drives, when it was last heard from, its last act and who is
   next in line. On a *standing* line the box is red and carries the driver's last
   words on the head ticket. Where no runner can drive the project, the box says so.
-  The box ends in a **Driver** button, described below.
+  The box ends in a **Driver** button, described below. On a *standing* line it also
+  carries **Restart the train**, which opens the panel and asks first; on a phone it
+  takes the full width. Where a person chose a runner to drive and it does not, the box
+  says who is chosen, why it does not drive and who drives instead.
 - How many tickets are approved and how many are in review.
 - **Approved**, headed "3 tickets, in the order they merge": each approved ticket
   in the order the read gives, never sorted by the dialog. A priority that is not the
@@ -223,6 +226,25 @@ A project folded into the foot row has no driver box, so no panel. The panel is 
   and there is no meter. The meter is measured from when the read was made, so it
   moves only when a read lands.
 - A project nobody can drive opens the same panel, every row saying why.
+- **What you can do**, at the foot of the panel: three presses, each a button.
+  **Restart the train** asks in a row under the cards - *Restart OPS's train? Britta
+  hears it within 30 seconds. Nothing is merged by this press.* - and then a line shows
+  what came of it: *asked*, with who and how long ago; *heard*, once the driver's loop
+  has said so; and what the driver did next. A driver that has not heard it in twice
+  the time a runner may go unheard from is said plainly to be silent, and the line
+  stops waiting. **Set aside** asks first too, and each runner's row has its own press,
+  with who set it aside and when beside **Put back**; where setting a runner aside would
+  leave nobody able to drive, that is said in red before the press. **Choose the
+  driver** lists every runner: one that fails a test is greyed with the reason, and with
+  one runner able the button is greyed and says who the only one is. A chosen runner is
+  marked on its row, and the card says who chose it and when, and offers **Clear the
+  choice**. Choosing acts on one press, with no question first.
+- Who may press: an owner of the project, or an admin, signed in as a person. Anybody
+  else sees all three greyed out, with the board's own sentence once; none is hidden. A
+  press the board refuses (a runner that cannot drive, a name it does not know) shows
+  the board's sentence beside the press, and the dialog reads again at once after any
+  press, done or refused. Each press is written on the head ticket's trail, with who
+  pressed it. None of them merges, approves or moves a ticket.
 
 On a phone, 720px and under, the table folds to each runner and its result.
 
@@ -986,7 +1008,10 @@ same moment on all four.
   session; a striped full bar is **out of usage or agent down**, from the
   state record, and the hover of an out-of-usage one names the reset where
   the record has one - `out of usage until 14:00`, in your own clock; a short bar is **idle** (up, nothing it could take) or **off**
-  (no session open); a hollow bar is **paused**, from the state record, worded
+  (no session open). An idle bar's hover says why where the board kept it:
+  "idle - held by a WIP limit" when a WIP limit held the work the runner could
+  have taken, "idle - nothing clear for it" when nothing was clear, and plain
+  "idle" for a bar from before the board began keeping the reason; a hollow bar is **paused**, from the state record, worded
   "paused by the board" when the board itself imposed it. No cell is told by
   colour alone - every one is also a word in the hover, the key and the
   tile's own spoken label. Lanes ignore the project scope the rest of the

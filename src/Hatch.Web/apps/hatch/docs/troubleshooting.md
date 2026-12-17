@@ -324,8 +324,17 @@ run](the-runner#when-it-will-not-run).
 
 ## A train stands and nothing seems to move it
 
-- **Start it over.** An owner of the project, or an admin, signed in as a person,
-  can restart the train with `POST /api/trains/{key}/restart`. The board forgets
+- **Start it over, from the dialog.** Open the merge trains dialog and press
+  **Restart the train** on the standing line's driver box, or in **What you can do**
+  under **Driver**. It asks first, then shows who asked and how long ago, when the
+  driver heard it, and what the driver did next; a driver that never hears it is said to
+  be silent. The same panel sets a runner aside, puts it back and chooses the driver.
+  Only an owner of the project or an admin may press: for anybody else the three are
+  greyed out, with the board's sentence under them. Each press is written on the head
+  ticket's trail with who pressed it.
+- **Start it over, from the API.** The same press is
+  `POST /api/trains/{key}/restart`, for an owner of the project or an admin signed in
+  as a person. The board forgets
   what it was watching on the head and which runners it had passed over, and tells
   every loop that holds a checkout to forget what it was refusing. Nothing is
   merged, approved or moved by it, and no check is skipped: the train looks at

@@ -227,6 +227,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>Every change of a runner's state, with its instant - see <see cref="EfHatchRunnerState"/>.</summary>
     public DbSet<EfHatchRunnerState> RunnerStates => Set<EfHatchRunnerState>();
 
+    /// <summary>Why a runner was handed nothing - see <see cref="EfHatchRunnerIdleReason"/>.</summary>
+    public DbSet<EfHatchRunnerIdleReason> RunnerIdleReasons => Set<EfHatchRunnerIdleReason>();
+
     /// <summary>What a runner could not do, one row per failure - see <see cref="EfHatchRunnerFailure"/>.</summary>
     public DbSet<EfHatchRunnerFailure> RunnerFailures => Set<EfHatchRunnerFailure>();
 
