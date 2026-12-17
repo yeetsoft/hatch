@@ -3343,7 +3343,13 @@ both showing the same meter. It is drawn only where at least one slice has a
 limit, and reads one part per limited slice, joined by ` · ` - `WIP 3 of 5`
 for the first, and every part after it prefixed with its own types, pluralised,
 so an epic-only band reads `WIP epics 1 of 2`. Each part carries its own
-claimed-inbound aside, once non-zero - `(1 on the way)`. Tightness is one of
+claimed-inbound aside, once non-zero - `(1 on the way)` - and the parked
+count joins it the same way once that too is non-zero - `(1 on the way, 8
+parked)`. Once a slice's own `parked` is above zero, the whole parenthetical
+takes the pointer or the keyboard's focus to a list of the parked issues the
+reader may see - the key as a link, the title and why, in the slice's own
+order - ending in a count of however many of `parked` sit past
+`parkedIssues.length` (projects the reader cannot see). Tightness is one of
 four per slice, each its own tint: *room* (two or more left), *tight* (one
 left), *full* (at the limit, said in the band as well as tinted, so the two do
 not depend on colour alone to be told apart), and *over* (past it) - the band
