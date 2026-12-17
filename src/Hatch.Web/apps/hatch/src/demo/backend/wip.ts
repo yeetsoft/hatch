@@ -1,0 +1,24 @@
+/* How full the WIP section is, worked out from the sample. A simplified model:
+   the only reason an issue is parked here is that it is human work, the first
+   of the reasons Hatch itself knows. Nothing in the sample needs the others. */
+
+import type { IssueType, Wip, WipSlice } from '../../types';
+import { wipSection } from '../sample/project';
+import type { DemoState } from './state';
+
+const HUMAN_WORK = 'it is human work';
+
+export function wipOf(state: DemoState): Wip {
+  const inWipColumn = new Set(state.statuses.filter((status) => status.isWip).map((status) => status.id));
+  const slice = (types: IssueType[]): WipSlice => {
+    const of = state.issues.filter((issue) => types.includes(issue.type));
+    const parkedIssues = of
+      .filter((issue) => issue.humanWork === 'human')
+      .map((issue) => ({ key: issue.key, title: issue.title, why: HUMAN_WORK }));
+    const parkedKeys = new Set(parkedIssues.map((parked) => parked.key));
+    const load = of.filter((issue) => !parkedKeys.has(issue.key) && inWipColumn.has(issue.statusId)).length;
+    const limit = wipSection.slices.find((setting) => setting.types.join() === types.join())?.limit ?? null;
+    return { types, limit, load, claimedInbound: 0, parked: parkedIssues.length, parkedIssues };
+  };
+  return { statusIds: wipSection.statusIds, slices: [slice(['story', 'bug']), slice(['epic'])] };
+}

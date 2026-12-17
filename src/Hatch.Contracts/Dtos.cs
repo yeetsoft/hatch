@@ -6080,6 +6080,62 @@ public record ReworkDto(
     IReadOnlyList<ReworkRowDto> Projects,
     ReworkRowDto Board);
 
+/// <summary>Who answered or approved, and how many times: a person, a key, the board itself, or a name found nowhere.</summary>
+/// <param name="Name">The actor's name as the trail wrote it; <c>Hatch</c> for the board.</param>
+/// <param name="Kind"><c>person</c>, <c>key</c>, <c>board</c> or <c>unknown</c>.</param>
+public record DecisionActorDto(string Name, string Kind, int Count);
+
+/// <summary>One step of the decisions-owed read: what stood waiting on a person at its end.</summary>
+/// <param name="Start">Where the step begins.</param>
+/// <param name="End">Where the step is read: its end, or the window's end for the last.</param>
+/// <param name="Questions">Questions open at <paramref name="End"/>.</param>
+/// <param name="PullRequests">Pull requests in review, recorded and not pre-approved at <paramref name="End"/>.</param>
+/// <param name="OldestWaitSeconds">The longest any of them had waited at <paramref name="End"/>; null when none waited.</param>
+public record DecisionsOwedStepDto(
+    DateTimeOffset Start, DateTimeOffset End, int Questions, int PullRequests, long? OldestWaitSeconds);
+
+/// <summary>The window-wide half of one row of the decisions-owed read.</summary>
+/// <param name="Asked">Questions asked in the window.</param>
+/// <param name="Answered">Questions a person or key first answered in the window.</param>
+/// <param name="Lapsed">Questions the board let lapse in the window; a lapse is no answer.</param>
+/// <param name="MedianWaitSeconds">Median of asked-to-answered for the answered, in whole seconds; null when none.</param>
+/// <param name="P90WaitSeconds">The same at the 90th percentile; null when none.</param>
+/// <param name="AnsweredBy">Who wrote those answers, with counts.</param>
+/// <param name="Approved">Pull requests approved in the window: moved out of review into a protected column.</param>
+/// <param name="ApprovedBy">Who approved them, with counts.</param>
+public record DecisionsOwedWindowDto(
+    int Asked,
+    int Answered,
+    int Lapsed,
+    long? MedianWaitSeconds,
+    long? P90WaitSeconds,
+    IReadOnlyList<DecisionActorDto> AnsweredBy,
+    int Approved,
+    IReadOnlyList<DecisionActorDto> ApprovedBy);
+
+/// <summary>One project's decisions owed, or the board's.</summary>
+/// <param name="ProjectId">Null on the board row.</param>
+/// <param name="Key">The project key; null on the board row.</param>
+/// <param name="Limit">The project's decisions limit as it is today, no history kept; null on the board row and where none is set.</param>
+public record DecisionsOwedRowDto(
+    int? ProjectId, string? Key, int? Limit, IReadOnlyList<DecisionsOwedStepDto> Steps, DecisionsOwedWindowDto Window);
+
+/// <summary>
+/// How many decisions a person owed across a window, how long the oldest waited,
+/// and who answered them.
+/// </summary>
+/// <param name="From">The start of the window, as resolved.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="StepMinutes">How wide a step is: sixty, or 1440 past forty-eight hours.</param>
+/// <param name="Projects">One row per board project, in key order.</param>
+/// <param name="Board">The projects above, summed.</param>
+public record DecisionsOwedDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int StepMinutes,
+    IReadOnlyList<DecisionsOwedRowDto> Projects,
+    DecisionsOwedRowDto Board);
+
 // ---- The work log ----
 
 /// <summary>
