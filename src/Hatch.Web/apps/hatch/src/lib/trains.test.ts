@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MOVERS, PICK_RULE, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
-import type { IssueCard, Train, TrainRunner, TrainWatch } from '../types';
+import { LEAVES_NONE_WARNING, MOVERS, PICK_RULE, ableRunners, asideAsk, asideLine, canChoose, chooseLabel, chosenLine, chosenWho, restartAsk, restartLine, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
+import type { IssueCard, Train, TrainRestart, TrainRunner, TrainWatch } from '../types';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
 const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000).toISOString();
@@ -358,5 +358,70 @@ describe('cardFor', () => {
 
   it('is undefined where the board holds no card for it', () => {
     expect(cardFor('AER-1', [card('OPS-9')])).toBeUndefined();
+  });
+});
+
+describe('the presses', () => {
+  const runner = (name: string, checks: string[]): TrainRunner => ({ name, runningSince: null, lastHeardAt: null, checks, drives: false, result: '' });
+  const P = 'passed';
+  const F = 'failed';
+
+  it('lets only a runner with every test passed be chosen: the rule the board re-checks', () => {
+    expect(canChoose(runner('a', [P, P, P]))).toBe(true);
+    expect(canChoose(runner('a', [P, F, 'not-reached']))).toBe(false);
+    expect(canChoose(runner('a', []))).toBe(false);
+  });
+
+  it('says who the only one able is, and nothing where there is a choice', () => {
+    const one = [runner('Britta', [P, P]), runner('Jeff', [P, F])];
+    expect(ableRunners(one).map((r) => r.name)).toEqual(['Britta']);
+    expect(chooseLabel(one)).toBe('Britta is the only one able');
+    expect(chooseLabel([runner('Britta', [P]), runner('Jeff', [P])])).toBeNull();
+    expect(chooseLabel([runner('Jeff', [F])])).toBe('No runner is able');
+  });
+
+  it('asks the restart in the words the design gives, and nothing about merging more than "nothing is merged"', () => {
+    expect(restartAsk('OPS', 'Britta', 30)).toBe("Restart OPS's train? Britta hears it within 30 seconds. Nothing is merged by this press.");
+    expect(restartAsk('OPS', null, 30)).toContain('Nobody can drive it now');
+    expect(restartAsk('OPS', 'Britta', 0)).toContain('on its next beat');
+    expect(asideAsk('OPS', 'Britta')).toBe('Set Britta aside from OPS? It stops driving OPS until somebody puts it back.');
+    expect(LEAVES_NONE_WARNING).toBe('Nobody else can drive this project right now, so its train would stand with no driver.');
+  });
+
+  const restart = (over: Partial<TrainRestart> = {}): TrainRestart => ({ sequence: 1, by: 'Dana', at: ago(6), heard: [], driverSilent: false, next: null, ...over });
+
+  it('follows a restart from asked, to heard, to what the driver did next', () => {
+    expect(restartLine(restart(), 'Britta', 30, NOW)).toMatchObject({
+      state: 'asked',
+      words: "Restart asked 6 seconds ago, by Dana. Waiting for Britta's loop to hear it, within 30 seconds.",
+    });
+    const heard = restart({ heard: [{ runner: 'Britta', at: ago(4) }] });
+    expect(restartLine(heard, 'Britta', 30, NOW)).toMatchObject({ state: 'heard', lead: 'Britta restarted its train 4 seconds ago.' });
+    const next = restart({ heard: heard.heard, next: { kind: 'act', text: 'Britta merged OPS-7', at: ago(2) } });
+    expect(restartLine(next, 'Britta', 30, NOW).words).toContain('Britta merged OPS-7 2 seconds ago.');
+  });
+
+  it('does not count another runner hearing it as the driver hearing it', () => {
+    const other = restart({ heard: [{ runner: 'Jeff', at: ago(4) }] });
+    expect(restartLine(other, 'Britta', 30, NOW).state).toBe('asked');
+  });
+
+  it('says a silent driver plainly and stops waiting', () => {
+    const line = restartLine(restart({ driverSilent: true }), 'Britta', 30, NOW);
+    expect(line.state).toBe('silent');
+    expect(line.words).toContain('has not heard it, and the board has stopped waiting');
+  });
+
+  it('says who chose a runner, and where it does not drive, why and who drives instead', () => {
+    const chosen = { runner: 'Annie', by: 'Dana', at: ago(120), drives: false, failedTest: 'checkout', result: 'Cannot drive. It holds no checkout.', instead: 'Jeff' };
+    expect(chosenWho(chosen, NOW)).toBe('Annie was chosen by Dana, 2 minutes ago.');
+    expect(chosenLine(chosen)).toBe('Annie is chosen to drive, but does not. Cannot drive. It holds no checkout. Jeff drives instead.');
+    expect(chosenLine({ ...chosen, instead: null })).toContain('Nobody drives.');
+    expect(chosenLine({ ...chosen, drives: true })).toBeNull();
+    expect(chosenLine(null)).toBeNull();
+  });
+
+  it('says who set a runner aside, and when', () => {
+    expect(asideLine({ runner: 'Troy', by: 'Dana', at: ago(180) }, NOW)).toBe('Set aside by Dana, 3 minutes ago');
   });
 });
