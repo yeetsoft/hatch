@@ -3,6 +3,7 @@ using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Quartz;
+using Quartz.Impl;
 
 namespace Hatch.Api.Tests.Jobs;
 
@@ -26,6 +27,7 @@ public class SchedulerCheckoutTests
         try
         {
             var scheduler = await SchedulerBuilder.Create()
+                .WithId(QuartzInstanceId.New())
                 .WithName($"SchedulerCheckoutTests-{Guid.NewGuid():N}")
                 .UsePersistentStore(store =>
                 {
@@ -71,6 +73,7 @@ public class SchedulerCheckoutTests
         try
         {
             var scheduler = await SchedulerBuilder.Create()
+                .WithId(QuartzInstanceId.New())
                 .WithName($"SchedulerCheckoutTests-{Guid.NewGuid():N}")
                 .UsePersistentStore(store =>
                 {
@@ -104,6 +107,61 @@ public class SchedulerCheckoutTests
             await tx.RollbackAsync(); // release the lock either way, so the connection pool is clean after
 
             Assert.True(finished, "SchedulerShutdown should return once its own deadline elapses, not hang on the held lock");
+        }
+        finally
+        {
+            await MinimalDatabases.DropAsync(hatch, quartz);
+        }
+    }
+
+    /// <summary>
+    /// Two copies sharing one cluster - same scheduler name, each its own
+    /// instance id, the shape a rolling update's overlap takes. Stopping one
+    /// cleanly deletes only its own row; the other's stays.
+    /// </summary>
+    [SkippableFact]
+    public async Task TwoSchedulersSharingOneName_ACleanShutdownOfOne_LeavesTheOthersRowAlone()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var (hatch, quartz) = await MinimalDatabases.CreateAsync();
+        try
+        {
+            var name = $"SchedulerCheckoutTests-{Guid.NewGuid():N}";
+
+            async Task<IScheduler> BuildAsync() => await SchedulerBuilder.Create(QuartzInstanceId.New(), name)
+                .UsePersistentStore(store =>
+                {
+                    store.UseProperties = true;
+                    store.UseClustering();
+                    store.UsePostgres(quartz);
+                    store.UseSystemTextJsonSerializer();
+                })
+                .BuildScheduler();
+
+            var first = await BuildAsync();
+            first.ListenerManager.AddSchedulerListener(
+                new SchedulerCheckout(first, quartz, NullLogger<SchedulerCheckout>.Instance));
+            await first.Start();
+
+            // StdSchedulerFactory hands back an already-bound scheduler for a name it
+            // already has one for, so the second instance needs the first's binding
+            // removed first - exactly what a second process starting up gets for free.
+            SchedulerRepository.Instance.Remove(name);
+
+            var second = await BuildAsync();
+            second.ListenerManager.AddSchedulerListener(
+                new SchedulerCheckout(second, quartz, NullLogger<SchedulerCheckout>.Instance));
+            await second.Start();
+
+            Assert.NotEqual(first.SchedulerInstanceId, second.SchedulerInstanceId);
+            Assert.Equal(2, await StateRowsAsync(quartz, name));
+
+            await first.Shutdown();
+            Assert.Equal(1, await StateRowsAsync(quartz, name));
+
+            await second.Shutdown();
+            Assert.Equal(0, await StateRowsAsync(quartz, name));
         }
         finally
         {
