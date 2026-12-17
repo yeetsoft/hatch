@@ -3002,6 +3002,107 @@ public class EfHatchDreamRemand
     public bool Root { get; set; }
 }
 
+/// <summary>The states of a pitch - see docs/hatch.md, "Pitch".</summary>
+public static class PitchStates
+{
+    public const string Waiting = "waiting";
+    public const string TurnedDown = "turned_down";
+    public const string Filed = "filed";
+
+    public static readonly IReadOnlyList<string> All = [Waiting, TurnedDown, Filed];
+}
+
+/// <summary>Where a pitch came from.</summary>
+public static class PitchSourceKinds
+{
+    public const string Brainstorm = "brainstorm";
+    public const string Person = "person";
+    public const string Key = "key";
+
+    public static readonly IReadOnlyList<string> All = [Brainstorm, Person, Key];
+}
+
+/// <summary>The calls a person or key can make on a waiting pitch.</summary>
+public static class PitchCalls
+{
+    public const string Yes = "yes";
+    public const string YesDesign = "yes_design";
+    public const string No = "no";
+
+    public static readonly IReadOnlyList<string> All = [Yes, YesDesign, No];
+}
+
+/// <summary>
+/// An idea put to a project for a yes or a no, before it is an issue - see
+/// docs/hatch.md, "Pitch". Filed <c>waiting</c>; the verdict moves it on.
+/// <see cref="UpdatedAt"/> is the time of the last verdict once it is decided.
+/// </summary>
+[Table("Pitches")]
+[Index(nameof(ProjectId), nameof(State))]
+public class EfHatchPitch
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    [MaxLength(EfHatchIssue.MaxTitleLength)]
+    public required string Title { get; set; }
+
+    public required string Body { get; set; }
+
+    /// <summary>One of <see cref="PitchSourceKinds"/>.</summary>
+    [MaxLength(20)]
+    public required string SourceKind { get; set; }
+
+    /// <summary>The brainstorm's key for <c>brainstorm</c>, else the name of who filed it.</summary>
+    [MaxLength(500)]
+    public required string Source { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string FiledBy { get; set; }
+
+    /// <summary>True when a key filed it, not a person.</summary>
+    public bool FiledByKey { get; set; }
+
+    /// <summary>One of <see cref="PitchStates"/>.</summary>
+    [MaxLength(20)]
+    public required string State { get; set; }
+
+    /// <summary>The issue a yes filed, or null.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>One call made on one pitch. A pitch may carry several, newest last.</summary>
+[Table("PitchVerdicts")]
+public class EfHatchPitchVerdict
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Actor { get; set; }
+
+    public bool ByKey { get; set; }
+
+    /// <summary>One of <see cref="PitchCalls"/>.</summary>
+    [MaxLength(20)]
+    public required string Call { get; set; }
+
+    [MaxLength(500)]
+    public string? Reason { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+}
+
 /// <summary>
 /// What a runner found when it merged an issue's branch against the trunk of
 /// one repository, and what it was looking at when it did.

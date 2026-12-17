@@ -121,4 +121,6 @@ export const routes: Route[] = [
   ),
   get('/api/go-to', ({ state, query }) => json(goTo(state, query))),
   get('/api/dreams', ({ state, query }) => json(dreamsPage(state, query))),
+  // The demo files no pitch, so the page is always empty.
+  get('/api/pitches', () => json({ pitches: [], total: 0 })),
 ];

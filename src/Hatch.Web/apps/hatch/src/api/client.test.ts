@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, Runner, Status } from '../types';
 import {
   addCapability,
+  addPitch,
+  getPitch,
+  getPitches,
   confirmChatLink,
   createChatWorkspace,
   deleteChatLink,
@@ -1368,5 +1371,48 @@ describe('a read through a redeploy', () => {
     await expect(getChatLinks()).rejects.toMatchObject({ status: 500 });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pitch calls', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('getPitches GETs the page with the params it was given', async () => {
+    const page = { pitches: [], total: 0 };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPitches(new URLSearchParams({ projectId: '3', state: 'waiting' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches?projectId=3&state=waiting', expect.anything());
+    expect(result).toEqual(page);
+  });
+
+  it('getPitch GETs the one pitch by id', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 9 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPitch(9);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches/9', expect.anything());
+    expect(result).toEqual({ id: 9 });
+  });
+
+  it('addPitch POSTs the request and returns the pitch', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 4 }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await addPitch({ projectId: 3, title: 'a title', body: 'a body', brainstormKey: 'HA-7' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/pitches',
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"projectId":3,"title":"a title","body":"a body","brainstormKey":"HA-7"}',
+      }),
+    );
+    expect(result).toEqual({ id: 4 });
   });
 });

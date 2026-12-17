@@ -2221,6 +2221,41 @@ belongs to another project`); and a project with no playbook row that shapes
 an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 `ProjectId`, or one the person cannot see.
 
+## Pitches
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/pitches` | Pitches in the caller's scope, filtered and paged |
+| GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
+| POST | `/pitches` | Files a pitch, waiting |
+
+A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
+repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
+`sourceKind` (`brainstorm`, `person` or `key`) and `source` (an exact match,
+such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
+`offset`. An unknown `state` or `sourceKind` is a `400` naming the allowed
+ones. Waiting pitches come first, oldest first, then the decided ones, the
+most recently decided first. Its answer is `PitchesPageDto(Pitches, Total)`,
+`Total` counted before paging, each a
+`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile)`;
+`Verdicts` and `CanFile` are null on the list and on the create's `201`.
+`GET /pitches/{id}` fills them: `Verdicts` is a list of
+`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At)`, newest first, and
+`CanFile` is true for a person who may approve in the pitch's project and
+false for a key.
+
+POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?)`,
+answered `201` with the pitch and a `Location` of `/pitches/{id}`. Title and
+body are trimmed and required; the title is at most 300 characters and the
+body at most an issue's specification, and one over its cap is a `400` naming
+the cap. With a `BrainstormKey` the pitch's source kind is `brainstorm` and its
+source is that key; without one it is `key` for an API key and `person`
+otherwise, and the source is the caller's name. A `BrainstormKey` that is not
+an issue key, names no issue, names an issue in another project or names an
+issue that is not a brainstorm is a `400` that says which. A project the caller
+cannot see, a list, or one that is not there is a `404`, with nothing written;
+the same `404` answers a pitch in a project the caller cannot see.
+
 ## Capabilities
 
 | Method | Path | What it does |
