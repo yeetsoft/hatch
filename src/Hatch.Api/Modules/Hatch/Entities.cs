@@ -3097,7 +3097,9 @@ public class EfHatchPitchVerdict
     [MaxLength(20)]
     public required string Call { get; set; }
 
-    [MaxLength(500)]
+    public const int MaxReasonLength = 500;
+
+    [MaxLength(MaxReasonLength)]
     public string? Reason { get; set; }
 
     public required DateTimeOffset At { get; set; }

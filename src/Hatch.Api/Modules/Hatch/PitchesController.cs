@@ -84,7 +84,15 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
     }
 
     [HttpGet("{id:long}")]
-    public async Task<ActionResult<PitchDto>> GetPitch(long id, CancellationToken ct)
+    public async Task<ActionResult<PitchDto>> GetPitch(long id, CancellationToken ct) =>
+        await ReadAsync(db, access, id, ct) is { } pitch ? pitch : NotFound();
+
+    /// <summary>
+    /// One pitch with its verdicts, newest first, or null where there is none
+    /// the caller can see. Shared with <see cref="PitchVerdictsController"/>,
+    /// which answers with the pitch as it now stands.
+    /// </summary>
+    internal static async Task<PitchDto?> ReadAsync(HatchContext db, IProjectAccess access, long id, CancellationToken ct)
     {
         var row = await db.Pitches.AsNoTracking()
             .Where(p => p.Id == id)
@@ -98,7 +106,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             })
             .FirstOrDefaultAsync(ct);
 
-        if (row is null) return NotFound();
+        if (row is null) return null;
 
         var verdicts = await db.PitchVerdicts.AsNoTracking()
             .Where(v => v.PitchId == id)

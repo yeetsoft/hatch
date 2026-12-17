@@ -40,6 +40,7 @@ import type {
   DreamsPage,
   Pitch,
   PitchCreateRequest,
+  PitchVerdictRequest,
   PitchesPage,
   DreamShapeRequest,
   DreamWeaveRequest,
@@ -947,6 +948,9 @@ export const getPitch = (id: number) => fetchJson<Pitch>(`/api/pitches/${id}`);
 /** Files a pitch, waiting. A `brainstormKey` names the brainstorm it came from. */
 export const addPitch = (request: PitchCreateRequest) =>
   fetchJson<Pitch>('/api/pitches', { method: 'POST', ...asJson(request) });
+/** Gives a verdict on a pitch and answers with it as it now stands. An approver's yes files its epic. */
+export const addPitchVerdict = (id: number, request: PitchVerdictRequest) =>
+  fetchJson<Pitch>(`/api/pitches/${id}/verdicts`, { method: 'POST', ...asJson(request) });
 
 // ---- Lists ----
 
