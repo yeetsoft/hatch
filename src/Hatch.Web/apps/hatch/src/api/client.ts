@@ -29,6 +29,7 @@ import type {
   CommentCreateRequest,
   ConsumptionReport,
   CumulativeFlow,
+  DecisionsOwed,
   Rework,
   DangerousRequest,
   NoCodeRequest,
@@ -1263,6 +1264,29 @@ export const getRework = (query: ReworkQuery) => {
 /** The rework route's query string; it has no DTO. An unset field is left out
     of the URL, not sent empty. */
 export interface ReworkQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
+}
+
+/** What waited on a person, per project and for the board, over a window, from
+    `GET /api/reports/decisions`. Unset fields are left out, and `projectId`
+    repeats once per id, as `getRework` does. */
+export const getDecisionsOwed = (query: DecisionsOwedQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<DecisionsOwed>('/api/reports/decisions' + (qs ? '?' + qs : ''));
+};
+
+/** The decisions route's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface DecisionsOwedQuery {
   from?: string | null;
   to?: string | null;
   /** Narrows the read to these projects; every project when null, undefined or empty. */

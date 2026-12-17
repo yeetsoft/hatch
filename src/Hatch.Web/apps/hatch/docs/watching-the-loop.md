@@ -423,7 +423,8 @@ colours; **Cumulative flow** shows how much work sat in each column over time,
 and where it is piling up; **Changelog** lists what landed, bucketed by the
 hour, day, week or month, at the level a stakeholder reads - epics, or the
 stories under them; **Rework** shows how much work came back, per project,
-beside the window before. Cumulative flow carries its own **Projects**
+beside the window before; **Decisions owed** shows how many questions and pull
+requests waited on a person, and who answered them. Cumulative flow carries its own **Projects**
 control (drawn only where there is more than one project) - a checkbox per
 project rather than the Timeline's one at a time - so the scope can be
 narrowed to any of the projects. **All** and **None** sit at the foot of the
@@ -538,6 +539,32 @@ sessions on them, pull requests merged and the raw totals - shows its change
 with the glyph and no colour, since more of it is not worse. The glyph and the
 sign carry the change on their own, so the colour is never the only signal. The
 table scrolls sideways where the screen is narrow.
+
+**Decisions owed** shows what waited on a person: the questions open and the
+pull requests in review that nobody had pre-approved. It opens on the last
+seven days, with the same **Earlier**, **Today**, **Later** and **Length**
+controls and the same **Projects** control as Rework, all kept in the address
+bar; with no project chosen the page says so and reads nothing. The chart is
+one stacked bar per step, drawn for the chosen projects together: questions
+waiting solid at the foot and pull requests waiting hatched above, so colour is
+never the only signal. A step is an hour up to forty-eight hours and a day
+beyond, so the default week is seven bars. Hover a bar for the instant it was
+read, both counts and how long the oldest had waited. With exactly one project
+chosen, and only if it has a decisions limit, the limit is drawn as a dashed
+line labelled with its number. With several projects chosen there is no line,
+since a limit belongs to one project. **The limit is the project's setting
+today, not a history**: a limit changed during the window draws at its current
+value for the whole window, and a window from before the limit was set still
+shows it.
+
+Under the chart, a table has a row for each project and one for the board:
+questions asked, answered and lapsed in the window, the median and 90th
+percentile wait from asked to answered, and the pull requests approved. A lapse
+is not an answer, so it is counted apart and its wait is not in the median. A
+wait with no answer behind it reads "none", never 0. A second table names who
+answered and who approved, each marked as a person, a key, the board or
+unknown, with a count; it reads for the chosen projects together. The tables
+scroll sideways where the screen is narrow.
 
 ## History and the work log
 
