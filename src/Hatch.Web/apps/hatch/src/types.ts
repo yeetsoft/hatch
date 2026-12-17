@@ -3075,6 +3075,52 @@ export interface WipReport {
   slices: WipReportSlice[];
 }
 
+/** One reason's part of a row of the time split: the hours, the share of the
+    row's span time, and the median hours a ticket spent on it, null where the
+    row has no tickets. Mirrors TimeSplitReasonDto. */
+export interface TimeSplitReason {
+  /** One of `agent`, `person`, `dependency`, `wip`, `build`, `train` or `runner`. */
+  reason: string;
+  totalHours: number;
+  /** Between zero and one. */
+  share: number;
+  medianHours: number | null;
+}
+
+/** A project's row of the time split, or the board's, whose id and key are
+    null. Every row carries all seven reasons, in order. Mirrors
+    TimeSplitRowDto. */
+export interface TimeSplitRow {
+  projectId: number | null;
+  key: string | null;
+  /** How many finished tickets the row counts. */
+  tickets: number;
+  reasons: TimeSplitReason[];
+}
+
+/** One finished ticket and how its time divided. `seconds` is whole seconds
+    for each reason and adds up to the span. Mirrors TimeSplitTicketDto. */
+export interface TimeSplitTicket {
+  key: string;
+  title: string;
+  /** When the ticket first entered a section column. */
+  spanStart: string;
+  /** When the ticket first entered a terminal column. */
+  spanEnd: string;
+  seconds: Record<string, number>;
+}
+
+/** How the time of finished tickets split between an agent working and each
+    kind of waiting, per project and for the board. Tickets arrive oldest
+    finish first. Mirrors TimeSplitDto. */
+export interface TimeSplit {
+  from: string;
+  to: string;
+  projects: TimeSplitRow[];
+  board: TimeSplitRow;
+  tickets: TimeSplitTicket[];
+}
+
 /** Who answered or approved, and how many times. `kind` is `person`, `key`,
     `board` or `unknown`. Mirrors DecisionActorDto. */
 export interface DecisionActor {

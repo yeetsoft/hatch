@@ -164,6 +164,7 @@ import type {
   GooseRun,
   GooseRunDetail,
   TrunkBuildBugRequest,
+  TimeSplit,
   Utilization,
   WipReport,
   WipSection,
@@ -1328,6 +1329,32 @@ export const getWipReport = (query: WipReportQuery) => {
 export interface WipReportQuery {
   from?: string | null;
   to?: string | null;
+}
+
+/** How the time of finished tickets split between an agent working and each
+    kind of waiting, over a window, from `GET /api/reports/time-split`. Unset
+    fields are left out, and `projectId` repeats once per id, as `getRework`
+    does. */
+export const getTimeSplit = (query: TimeSplitQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<TimeSplit>('/api/reports/time-split' + (qs ? '?' + qs : ''));
+};
+
+/** The time split's query string; it has no DTO. An unset field is left out of
+    the URL, not sent empty. */
+export interface TimeSplitQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
+  /** Counts only tickets of this board type. */
+  type?: string | null;
 }
 
 /** The board's health over a window, from `GET /api/board/health`. `window` and
