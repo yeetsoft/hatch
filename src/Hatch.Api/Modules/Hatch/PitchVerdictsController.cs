@@ -108,7 +108,7 @@ public class PitchVerdictsController(
             var issues = new IssuesController(db, ranks, actors, claims, caller, time, access) { ControllerContext = ControllerContext };
             var created = await issues.CreateIssueAsync(
                 new IssueCreateRequest(seen.ProjectId, "epic", seen.Title, reason, null, null, null,
-                    Specification: seen.Body,
+                    Specification: PitchSpecification.For(seen.SourceKind, seen.Source, seen.Id, seen.Body, seen.Asked),
                     FiledFromKey: seen.SourceKind == PitchSourceKinds.Brainstorm ? seen.Source : null),
                 priority: null, ct,
                 preApproval: PreApprovalLevels.PreApproved,

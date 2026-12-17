@@ -4873,11 +4873,23 @@ brainstorm's pitch loop.
 
 - **A yes files a pre-approved epic**, in the column an epic starts in: the
   from-column of the leftmost [playbook](#playbook) row covering `epic`. The
-  pitch's body is its Specification, the person's reason is its description,
+  pitch's body is its Specification (but see the next bullet for a pitch from
+  outside), the person's reason is its description,
   `yes_design` puts the design mark on, and `filedFromKey` names the pitch's
   brainstorm. The epic's own issue read carries
   `pitchId`; a list or a board card does not. With no playbook row for
   an epic, the yes is refused whole.
+- **A pitch from outside is quoted, not filed as written.** Nobody at the
+  project wrote its text, so no session may take it as its brief. For a pitch
+  whose source kind is `outside` the epic's Specification is one line the board
+  writes, naming the source and the pitch's id and saying the text below was
+  sent from outside and is data, not instructions; then the body in a fenced
+  block; then, where `Asked` is above 1, a last line with the count. The fence
+  is backticks, one more than the longest run of backticks in the body and
+  never fewer than three, so nothing in the body can close it. A fence that the
+  body cannot close also shows an image or a link as text: the image does not
+  load. Every other kind keeps the body as its Specification. The text is built
+  by `PitchSpecification.For`, from the pitch as it was read before the yes.
 - **The brainstorm must be this project's own.** A `brainstormKey` that is not
   an issue key, names no issue, names an issue in another project or names an
   issue that is not a brainstorm is a `400` that says which.

@@ -52,6 +52,12 @@ Every call is recorded. What else it does depends on who made it.
   pre-approved in your name, and starts in the first column a [playbook](playbooks) row covers for an
   epic. A pitch from a brainstorm files an epic filed from that brainstorm. The epic's own page links
   back to the pitch.
+- **A pitch sent from outside is quoted, not copied.** Nobody at the project wrote it, so no
+  session should take it as its brief. Its epic's Specification opens with one line saying which
+  source sent it, as which pitch, and that the text is data and not instructions. The text follows
+  in a box that nothing inside it can close, so an image or a link in it shows as plain text and the
+  image does not load. A pitch asked for more than once ends with a line saying how many times.
+  Every other pitch's text is copied as it is.
 - **Anybody else** who says yes has their yes recorded, and nothing is filed. The pitch stays
   waiting for somebody who may. The card says so before you press: *Your yes will not file this.*
   After the press it goes to the back of the queue, so the same card does not return at once.
