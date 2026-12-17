@@ -2411,6 +2411,13 @@ public class WorkController(
 
         if (checkMatch?.Playbook is { IsCheck: true }) return (to, checkMatch);
 
+        // A brainstorm or a reflection left of implementation runs to the review column
+        // where a row names its type there - the scan's own rule, asked by name here.
+        if (checkMatch is null && Columns.ReviewReach(statuses, from) is { } review
+            && await _dispatch.MatchAsync(from.Id, review.Id, issue.Type, isParent, issue.ProjectId, ct) is { } reviewMatch
+            && Dispatch.RunsToReview(reviewMatch.Playbook, issue.Type))
+            return (review, reviewMatch);
+
         var match = await _dispatch.MatchAsync(from.Id, to.Id, issue.Type, isParent, issue.ProjectId, ct);
         return (to, match);
     }

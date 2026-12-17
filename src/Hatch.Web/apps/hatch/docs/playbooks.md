@@ -66,6 +66,11 @@ appears on board rows, on
 a repo-sourced project's file rows merged into the table under its project
 filter, and on the rows in each "Files on the trunk" card.
 
+A brainstorm or a reflection is the other exception: from a column left of the
+implementation column it is aimed at the review column, so a row from there to
+review whose types name one of the two carries no badge. A row on that edge with
+empty types, or naming any other type, is marked as usual.
+
 The mark is worked out on every read from the board's columns as they stand,
 never stored. So reordering the columns can create or clear it on a row
 nobody touched, and after a save it appears on the next read of the page, not
