@@ -3209,6 +3209,71 @@ public sealed class IncrementTests
         await claim.ReleaseAsync();
     }
 
+    /// <summary>
+    /// HA-3555: the same stop as above, but the session had already spent
+    /// tokens by the time the quiet watcher stopped it - no result event
+    /// ever arrives, and the row the stream counted still reaches the board.
+    /// </summary>
+    [Fact]
+    public async Task A_session_stopped_for_quiet_after_spending_tokens_still_gets_a_work_log_row()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        using var h = new Harness(clock: clock);
+        var claim = await HoldingWithLapseAsync(h, "AER-1", Guid.NewGuid(), stallLapseSeconds: 2);
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", letGo: 0));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+        h.Wire.Json("POST", "/api/issues/AER-1/comments",
+            new CommentDto(1, "hatch", "…", "comment", null, null, DateTimeOffset.UnixEpoch));
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+
+        h.Sessions.Behaviour = async (_, onLine, ct) =>
+        {
+            onLine?.Invoke(Fixtures.Init());
+            onLine?.Invoke(Fixtures.AssistantUsage("msg-1", input: 10, output: 20, cacheCreate: 30, cacheRead: 40));
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return new SessionResult(143, "");
+            }
+
+            return new SessionResult(0, "");
+        };
+
+        var running = h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1", letGo: 0), h.Root, "opus", "high", quiet: false, claim, default);
+
+        for (var i = 0; i < 200 && !running.IsCompleted; i++)
+        {
+            await Task.Delay(5);
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+
+        var report = await running.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(report.QuietStopped);
+
+        var posted = Assert.Single(h.Wire.To("POST", "/api/issues/AER-1/work-log"));
+        var row = posted.Read<WorkLogEntryRequest>();
+        Assert.Equal("s-1", row.SessionId);
+        Assert.False(row.IsError);
+        Assert.Null(row.CostUsd);
+        Assert.True(row.DurationMs > 0);
+        var model = Assert.Single(row.Models!);
+        Assert.Equal(10, model.InputTokens);
+        Assert.Equal(20, model.OutputTokens);
+        Assert.Equal(30, model.CacheCreationTokens);
+        Assert.Equal(40, model.CacheReadTokens);
+        Assert.Null(model.CostUsd);
+
+        await claim.ReleaseAsync();
+    }
+
     /// <summary>The second time in a row, a quiet stop is flagged exactly like any other stall.</summary>
     [Fact]
     public async Task A_silent_session_stopped_for_quiet_a_second_time_in_a_row_is_flagged()
@@ -4508,6 +4573,99 @@ public sealed class IncrementTests
         Assert.False(report.Interrupted);
         Assert.Equal("skipped from the keyboard", report.Outcome);
         Assert.NotEqual(default, report.EndedAt);
+
+        await claim.ReleaseAsync();
+    }
+
+    /// <summary>
+    /// HA-3555: a session skipped from the keyboard has already spent tokens
+    /// by the time it is stopped, and cancelling the increment's own token
+    /// must not also cancel the row the stream counted - the same short
+    /// budget <see cref="Claim.ReleaseAsync"/> gives its own release.
+    /// </summary>
+    [Fact]
+    public async Task A_session_spending_tokens_before_a_skip_still_gets_a_work_log_row()
+    {
+        using var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", from: "In Review"));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+
+        using var skip = new CancellationTokenSource();
+
+        h.Sessions.Behaviour = (_, onLine, _) =>
+        {
+            onLine?.Invoke(Fixtures.Init());
+            onLine?.Invoke(Fixtures.AssistantUsage("msg-1", input: 10, output: 20, cacheCreate: 30, cacheRead: 40));
+            // The keyboard's k - cancels the increment's own token with no
+            // result event ever arriving.
+            skip.Cancel();
+            return Task.FromResult(new SessionResult(143, ""));
+        };
+
+        var report = await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, skip.Token, callerCt: CancellationToken.None);
+
+        Assert.True(report.Skipped);
+
+        var posted = Assert.Single(h.Wire.To("POST", "/api/issues/AER-1/work-log"));
+        var row = posted.Read<WorkLogEntryRequest>();
+        Assert.Equal("s-1", row.SessionId);
+        Assert.False(row.IsError);
+        Assert.Null(row.CostUsd);
+        Assert.NotEqual(default, row.StartedAt);
+        Assert.NotEqual(default, row.EndedAt);
+        var model = Assert.Single(row.Models!);
+        Assert.Equal(10, model.InputTokens);
+        Assert.Equal(20, model.OutputTokens);
+        Assert.Equal(30, model.CacheCreationTokens);
+        Assert.Equal(40, model.CacheReadTokens);
+        Assert.Null(model.CostUsd);
+
+        await claim.ReleaseAsync();
+    }
+
+    /// <summary>
+    /// HA-3555: a work-log fence written before a session is stopped is not
+    /// lost with the result event that never arrived - <see
+    /// cref="RunFacts.WorkLogFrom"/> is read for the stopped row the same way
+    /// it is for a finished one.
+    /// </summary>
+    [Fact]
+    public async Task A_work_log_block_written_before_a_skip_keeps_its_title_on_the_stopped_row()
+    {
+        using var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", from: "In Review"));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+
+        using var skip = new CancellationTokenSource();
+
+        h.Sessions.Behaviour = (_, onLine, _) =>
+        {
+            onLine?.Invoke(Fixtures.Init());
+            onLine?.Invoke(Fixtures.AssistantText("```work-log\nDid a thing\n\nIn detail.\n```"));
+            onLine?.Invoke(Fixtures.AssistantUsage("msg-1", input: 10, output: 20));
+            // One more call after the fence, which is exactly what a finished
+            // run's own title survives too - the fence still wins.
+            onLine?.Invoke(Fixtures.AssistantText("pushing the branch"));
+            skip.Cancel();
+            return Task.FromResult(new SessionResult(143, ""));
+        };
+
+        await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, skip.Token, callerCt: CancellationToken.None);
+
+        var posted = Assert.Single(h.Wire.To("POST", "/api/issues/AER-1/work-log"));
+        var row = posted.Read<WorkLogEntryRequest>();
+        Assert.Equal("Did a thing", row.Title);
+        Assert.Equal("In detail.", row.Summary);
 
         await claim.ReleaseAsync();
     }

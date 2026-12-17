@@ -428,13 +428,14 @@ public static class Fixtures
     /// message id, however many times a test plays it.
     /// </summary>
     public static string AssistantUsage(
-        string messageId, long input = 0, long output = 0, long cacheCreate = 0, long cacheRead = 0) =>
+        string messageId, long input = 0, long output = 0, long cacheCreate = 0, long cacheRead = 0, string? model = null) =>
         JsonSerializer.Serialize(new
         {
             type = "assistant",
             message = new
             {
                 id = messageId,
+                model,
                 content = new[] { new { type = "text", text = "" } },
                 usage = new
                 {

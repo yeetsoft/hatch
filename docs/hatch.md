@@ -6739,6 +6739,18 @@ sessions · 1.4M tokens · 3 unpriced`), the cost sort puts the unpriced rows
 last rather than first or scattered, and a bucket on the graph names its own
 unpriced count beside its total.
 
+A session the runner stopped before it could report - for going quiet, for its
+run time, for its hard limit, for a lost lease, one skipped or interrupted from
+the keyboard, or a CLI that fell over - still gets a row, by the tokens the
+runner had already counted off its stream. The row is always unpriced, since
+the runner never works out a price itself, and the four counts it carries are a
+floor rather than an exact figure: the output count in particular is read from
+the stream as it went and can read low against what the agent's own final bill
+would have said. The row's outcome is the one its claim release named -
+`dropped - quiet`, say - or none where the release named none, or where the
+lease was simply lost. A session that spent no tokens before it was stopped
+gets no row at all, the same as always.
+
 ### The two reads behind it
 
 ```
@@ -14192,7 +14204,11 @@ and the line names the count and the last ticket. The count is
 release made with a token counts, with any outcome or none, except `preempted`,
 which the board itself ordered: the pause trusts the work log over the runner's
 word, since an older build sends no outcome. A release whose rows spent tokens
-zeroes it, and one with no row since the claim leaves it. The `spentNothing`
+zeroes it, and one with no row since the claim leaves it. A session the runner
+stopped mid-run now leaves a row the moment it had spent anything (see [The
+leaderboard](#the-leaderboard)), so a stop that happened after real spend reads
+as `Spent` here too, and zeroes the streak the same as a session that finished
+cleanly. The `spentNothing`
 marker on the release event, and what `LetGo` counts, stay `dropped`-only. While the pause is ahead of now a
 heartbeat cannot clear, shorten or reword it (`TouchSession`), and a session row
 seeded at the same checkout inherits it. Nothing sweeps it; it ends when

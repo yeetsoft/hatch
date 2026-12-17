@@ -258,7 +258,7 @@ public sealed class ClaudeAdapter(
         return start;
     }
 
-    public IAgentStreamReader CreateReader(string root, RunFacts facts, string model) => new StreamRender(root, facts, ResumeCommand);
+    public IAgentStreamReader CreateReader(string root, RunFacts facts, string model) => new StreamRender(root, facts, ResumeCommand, model);
 
     public string? ReadClosing(string json) => StreamRender.Closing(json);
 
