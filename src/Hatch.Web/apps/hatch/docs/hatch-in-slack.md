@@ -859,7 +859,8 @@ A direct message goes to one person, through the Slack link they confirmed (see
 [Link your Slack account](#link-your-slack-account)). A link still waiting for
 its confirmation is sent nothing but its own confirmation message. A link that
 is removed, or whose workspace is, takes the messages queued for it with it.
-Today a failing runner is the only thing sent this way.
+Two things are sent this way: a failing runner, and a ticket that has been
+stuck.
 
 ### A failing runner
 
@@ -912,6 +913,31 @@ The tool said: gh said: token expired
 Began 2026-01-05 09:30 UTC
 Ended 2026-01-05 11:10 UTC
 ```
+
+### A stuck ticket
+
+When a ticket has been stuck for the goose's bound (an hour, unless
+`Hatch__GooseStuckMinutes` says otherwise), the project's only owner is told.
+
+- **Who.** The one person with the role `owner` on the project who is still in
+  Hatch. An approver does not count. They are told through a confirmed link in a
+  workspace the project is bound to; with two such links, the oldest is used. A
+  project with two owners, none, or an owner with no such link tells nobody, and
+  an owner who links later is still told of a ticket that is still stuck.
+- **Once.** Each ticket is told once, ever. It is not told again when it sticks
+  again, for a second reason, or for a new owner, and the message is never edited.
+
+```
+DEMO-12 is stuck: The export page will not load
+1 unanswered question - it is waiting on a person, not on an agent
+Since 2026-01-05 09:30 UTC
+```
+
+The key links to the ticket; with no public address set, the message has no
+link. The second line is the sentence the queue gives for the ticket. For a step
+no live runner can take, it says that, then why each runner cannot. *Since* is
+when the goose first saw the ticket stuck. A title is sent as plain text, so
+`<@U123>`, `<!channel>` and `&` show as typed and ping nobody.
 
 ### When Slack refuses a direct message
 

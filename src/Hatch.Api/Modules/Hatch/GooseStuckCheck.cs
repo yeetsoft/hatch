@@ -7,8 +7,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// A person is told which tickets the board has marked stuck, and since when -
 /// HA-3549's own summary of a run. It opens no finding, since it names no one
 /// bug to fix: a ticket is stuck for as many reasons as there are checks above,
-/// and a person reading the run wants the list and the clock, not a chat
-/// message per ticket.
+/// and a person reading the run wants the list and the clock, not a room
+/// message per ticket. A project's only owner is told directly, once: see <see cref="StuckOwnerMessages"/>.
 /// </summary>
 /// <remarks>
 /// <para><b>What counts, by issue id.</b> Three sources, unioned:</para>
@@ -31,10 +31,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// reasons keeps its clock and only dropping out of every source resets it.
 /// Reconciled the way <see cref="FindingCheck.RunAsync"/> reconciles its own
 /// sightings, minus the findings half - this check opens none.</para>
-/// <para>It never calls <c>SaveChangesAsync</c>: <see cref="GooseJob"/> does,
+/// <para>It never calls <c>SaveChangesAsync</c> itself (the roster may, to drop a link whose person is gone): <see cref="GooseJob"/> does,
 /// once, after every check has run.</para>
 /// </remarks>
-public sealed class GooseStuckCheck(HatchContext db, ReadyWork work, IOptions<HatchOptions> options, TimeProvider time) : IGooseCheck
+public sealed class GooseStuckCheck(
+    HatchContext db, ReadyWork work, IOptions<HatchOptions> options, TimeProvider time, StuckOwnerMessages owners) : IGooseCheck
 {
     /// <summary>The check's name.</summary>
     public const string CheckName = "stuck";
@@ -89,6 +90,24 @@ public sealed class GooseStuckCheck(HatchContext db, ReadyWork work, IOptions<Ha
             c => sightings.FirstOrDefault(s => s.Subject == c.Subject)?.BeganAt ?? now,
             StringComparer.Ordinal);
 
+        // A project's only owner hears of each ticket past the bound, once. Tickets
+        // under it are not passed, so a new sighting never needs the unsaved row.
+        var rowsById = scan.Rows.ToDictionary(r => r.Issue.Id);
+        var stepsById = steps.GroupBy(s => s.IssueId).ToDictionary(g => g.Key, g => g.First());
+        var past = ids.Where(info.ContainsKey)
+            .Where(id => now - began[info[id].Key] >= bound)
+            .OrderBy(id => id)
+            .Select(id =>
+            {
+                var row = rowsById.GetValueOrDefault(id);
+                var (key, projectId) = info[id];
+                return new StuckOwnerMessages.StuckTicket(
+                    id, key, projectId, row?.Issue.Title,
+                    StuckOwnerMessages.ReasonOf(row, stepsById.GetValueOrDefault(id), snapshot.LiveRunnerCount), began[key]);
+            })
+            .ToList();
+        var plan = await owners.PlanAsync(past, ct);
+
         // ---- Mutate. ----
 
         var activeSubjects = candidates.Select(c => c.Subject).ToHashSet(StringComparer.Ordinal);
@@ -108,7 +127,11 @@ public sealed class GooseStuckCheck(HatchContext db, ReadyWork work, IOptions<Ha
         foreach (var stale in sightings.Where(s => !activeSubjects.Contains(s.Subject)))
             db.GooseSightings.Remove(stale);
 
-        return new GooseObservation(Looked(candidates, began, now, bound), Concluded(candidates, began, now, bound));
+        // Queued after the sighting changes, so the roster's own save never lands mid-change.
+        var told = await owners.QueueAsync(plan, ct);
+        var heard = told == 0 && plan.NowhereToGo == 0 ? "" : $"; {told} told, {plan.NowhereToGo} with nowhere to go";
+
+        return new GooseObservation(Looked(candidates, began, now, bound) + heard, Concluded(candidates, began, now, bound));
     }
 
     /// <summary>
