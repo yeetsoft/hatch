@@ -7,7 +7,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// The rows a few issues inherit through - each issue and every ancestor above
 /// it, and nothing else - and the two questions the merge-train poll asks of
 /// them: is this task waiting on its story's pull request, and what priority
-/// is live on this row.
+/// and pre-approval are live on this row.
 /// </summary>
 /// <remarks>
 /// <para>Both questions are answers about a row and its ancestors alone. They
@@ -39,6 +39,9 @@ internal sealed class AncestorChains
 
     /// <summary>The priority live on this issue - see <see cref="PriorityTree.Effective"/>.</summary>
     public (int Level, string? FromKey) Effective(long issueId) => _tree.Effective(issueId);
+
+    /// <summary>The pre-approval live on this issue - see <see cref="PriorityTree.EffectivePreApproval"/>.</summary>
+    public (int Level, string? FromKey) EffectivePreApproval(long issueId) => _tree.EffectivePreApproval(issueId);
 
     /// <summary>
     /// Reads <paramref name="ids"/> and then their parents, and theirs, a level
