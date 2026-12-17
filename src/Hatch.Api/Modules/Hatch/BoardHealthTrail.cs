@@ -50,8 +50,10 @@ internal static class BoardHealthTrail
     /// <paramref name="db"/>'s <see cref="HatchContext.CanSeeProject"/> is the test the query
     /// filter opens with, as <see cref="IssueClaims.LineageAsync"/> applies it to a row off the
     /// same tree. In board order. A row the tree holds no health facts for is left out.
+    /// With <paramref name="everyProject"/> the caller's scope is not applied and every project's
+    /// rows come back, for a report that reads the house's tree and narrows its answer itself.
     /// </summary>
-    internal static List<BoardHealthReport.Issue> IssuesFrom(PriorityTree tree, HatchContext db)
+    internal static List<BoardHealthReport.Issue> IssuesFrom(PriorityTree tree, HatchContext db, bool everyProject = false)
     {
         var issues = new List<BoardHealthReport.Issue>();
         foreach (var id in tree.OrderedIds)
@@ -60,7 +62,7 @@ internal static class BoardHealthTrail
 
             var family = tree.TryGetFamily(id, out var f) ? f : default;
             var projectId = tree.ProjectOf(id);
-            if (!db.CanSeeProject(projectId)) continue;
+            if (!everyProject && !db.CanSeeProject(projectId)) continue;
 
             issues.Add(new BoardHealthReport.Issue(
                 new TimelineReport.Row(
@@ -99,12 +101,15 @@ internal static class BoardHealthTrail
             .Select(e => new BoardHealthReport.Move(e.IssueId, e.Id, e.At, e.Actor, e.Payload))
             .ToList();
 
-    /// <summary>The pre-approval changes of every issue from <paramref name="since"/>, with the newest one before it for each.</summary>
+    /// <summary>
+    /// The pre-approval changes of every issue from <paramref name="since"/>, with the newest one before it for each.
+    /// <paramref name="everyProject"/> reads every project's and not the caller's own, as <see cref="ReadAsync"/> does.
+    /// </summary>
     internal static async Task<List<BoardHealthReport.PreApprovalChange>> LevelsAsync(
-        HatchContext db, DateTimeOffset since, CancellationToken ct)
+        HatchContext db, DateTimeOffset since, CancellationToken ct, bool everyProject = false)
     {
         var levels = new List<BoardHealthReport.PreApprovalChange>();
-        foreach (var e in await ReadAsync(db, [EfHatchIssueEvent.PreApprovalChanged], since, null, null, ct))
+        foreach (var e in await ReadAsync(db, [EfHatchIssueEvent.PreApprovalChanged], since, null, null, ct, everyProject: everyProject))
         {
             if (Sides(e.Payload) is not { } sides) continue;
             levels.Add(new BoardHealthReport.PreApprovalChange(
@@ -114,12 +119,15 @@ internal static class BoardHealthTrail
         return levels;
     }
 
-    /// <summary>The pull request record changes from <paramref name="since"/>, with the newest one before it for each issue.</summary>
+    /// <summary>
+    /// The pull request record changes from <paramref name="since"/>, with the newest one before it for each issue.
+    /// <paramref name="everyProject"/> reads every project's and not the caller's own, as <see cref="ReadAsync"/> does.
+    /// </summary>
     internal static async Task<List<BoardHealthReport.PullRequestChange>> RecordsAsync(
-        HatchContext db, DateTimeOffset since, HashSet<string>? scope, CancellationToken ct)
+        HatchContext db, DateTimeOffset since, HashSet<string>? scope, CancellationToken ct, bool everyProject = false)
     {
         var records = new List<BoardHealthReport.PullRequestChange>();
-        foreach (var e in await ReadAsync(db, [EfHatchIssueEvent.PullRequestChanged], since, scope, null, ct))
+        foreach (var e in await ReadAsync(db, [EfHatchIssueEvent.PullRequestChanged], since, scope, null, ct, everyProject: everyProject))
         {
             if (Sides(e.Payload) is not { } sides) continue;
             records.Add(new BoardHealthReport.PullRequestChange(

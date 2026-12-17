@@ -299,6 +299,7 @@ public class AdminSurfaceTests
         // GetDecisions: it reads the trail, and a runner stalled behind a full section is
         // entitled to know how long it has been so.
         "WipReportController.GetWipReport",
+        "TimeSplitController.GetTimeSplit",
 
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
@@ -1353,6 +1354,7 @@ public class AdminSurfaceTests
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
         "WipReportController.GetWipReport",
+        "TimeSplitController.GetTimeSplit",
         "WorkController.ClosedWork",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",
