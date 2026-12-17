@@ -164,6 +164,7 @@ import type {
   GooseRunDetail,
   TrunkBuildBugRequest,
   Utilization,
+  WipReport,
   WipSection,
   WipSectionRequest,
   Work,
@@ -1291,6 +1292,27 @@ export interface DecisionsOwedQuery {
   to?: string | null;
   /** Narrows the read to these projects; every project when null, undefined or empty. */
   projectId?: number[] | null;
+}
+
+/** How full each WIP slice was, how much was parked, and how many runners
+    sat idle, over a window, from `GET /api/reports/wip`. House-wide: no
+    project narrows it. Unset fields are left out, as `getDecisionsOwed`
+    does. */
+export const getWipReport = (query: WipReportQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<WipReport>('/api/reports/wip' + (qs ? '?' + qs : ''));
+};
+
+/** The WIP report's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface WipReportQuery {
+  from?: string | null;
+  to?: string | null;
 }
 
 /** The board's health over a window, from `GET /api/board/health`. `window` and
