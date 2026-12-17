@@ -74,6 +74,33 @@ from somebody who may file it files the epic, exactly as on a waiting pitch, and
 filed one. A yes from somebody who may not is recorded, and the pitch stays turned down until
 somebody who may says yes. A no on a turned-down pitch changes nothing but the record.
 
+## What the feed files
+
+A project's [feed](getting-started#your-first-project) keeps ideas coming by filing a brainstorm ticket when
+too few are waiting. The stock brainstorm [playbook](playbooks) row tells its session to file each
+idea as a **pitch**, with the brainstorm as its source, and no longer as an epic. So the ideas
+land on this page, one call each, and a yes is what files the epic.
+
+**How a pitch counts.** The feed's count is the ideas waiting on a person. A pitch counts while it
+is `waiting`, is from a brainstorm of the project, and nobody has decided it. A turned-down pitch
+stops counting, and so does a filed one: its epic counts as an epic does. So a batch a person turns
+down whole lets the next brainstorm be filed, within the feed's daily limit. An epic an earlier
+brainstorm filed into the drafting column, and which is still waiting there, keeps counting until
+somebody decides it, so ideas filed before brainstorms filed pitches do not set off an extra batch.
+A pitch from a person or a key does not count. The sentence the project dialog and `hatch queue`
+show says how many wait here, such as *HA: 5 ideas waiting against a floor of 6, 3 of them on the
+Pitches page.*
+
+**What a brainstorm reads.** Its one read, [`GET /api/issues/<KEY>/brainstorm`](api-reference),
+carries the verdicts on the pitches of the **last three earlier brainstorms** of the project, the
+same bound as its decisions on their epics. Each is the pitch's title, the call (yes, yes with
+design, or no), and the reason the person gave. Only a person's call is carried: a key's call and
+reason never are, and a pitch nobody has decided is left out. Where a person called a pitch more than
+once, the newest call is the one read. The stock prompt tells the session to read the reasons on the
+turned-down pitches before it writes new ones. The read also lists the pitches the brainstorm has
+already filed, so a rerun does not file them twice, and the project's waiting pitches, so a second
+brainstorm does not repeat an idea nobody has decided.
+
 ## When none is waiting
 
 The page says that no pitch is waiting, and points to the decided list.

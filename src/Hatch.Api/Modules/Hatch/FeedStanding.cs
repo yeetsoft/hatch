@@ -8,13 +8,15 @@ namespace Hatch.Api.Modules.Hatch;
 /// what it needs. One home so <see cref="FeedJob"/> and anything that reports the
 /// verdict cannot disagree.
 ///
-/// <para>The count is epics, top-level only, once each: those standing in the
-/// feed's columns (<see cref="EfHatchProject.FeedColumnIds"/>), and those filed
-/// from this project's brainstorms that nobody has yet moved or pre-approved.
-/// The <c>created</c> event holds no column, so "never moved" - no
-/// <see cref="EfHatchIssueEvent.StatusChanged"/> event - is the test for "still in
-/// the column it was filed into". A top-level epic has no ancestor, so its own
-/// pre-approval is its effective one.</para>
+/// <para>The count is ideas waiting on a person. Epics, top-level only, once each:
+/// those standing in the feed's columns (<see cref="EfHatchProject.FeedColumnIds"/>),
+/// and those filed from this project's brainstorms that nobody has yet moved or
+/// pre-approved - an epic a brainstorm filed before brainstorms filed pitches
+/// counts while it waits, as it always did. The <c>created</c> event holds no
+/// column, so "never moved" - no <see cref="EfHatchIssueEvent.StatusChanged"/>
+/// event - is the test for "still in the column it was filed into". A top-level
+/// epic has no ancestor, so its own pre-approval is its effective one. And
+/// pitches: this project's, from a brainstorm, still <c>waiting</c>.</para>
 /// </summary>
 public static class FeedStanding
 {
@@ -23,7 +25,7 @@ public static class FeedStanding
     {
         var setting = new FeedSetting(project.Key, project.FeedFloor, project.FeedBatchSize, project.FeedDailyLimit);
         if (setting.Floor is null)
-            return (FeedVerdict.Judge(setting, 0, null, [], rowCovers: false, now), null);
+            return (FeedVerdict.Judge(setting, 0, 0, null, [], rowCovers: false, now), null);
 
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
         var pastReview = Columns.AtOrPastReviewIds(statuses);
@@ -50,7 +52,13 @@ public static class FeedStanding
             .Select(i => i.Id)
             .ToListAsync(ct);
 
-        var count = counted.Union(waiting).Count();
+        // A brainstorm's pitch still waiting is an idea waiting on a person. A turned-down
+        // one is decided and no longer counts, so a batch turned down whole lets the next
+        // one come; a filed one is an epic by then and counts as the epic does.
+        var pitches = await db.Pitches.AsNoTracking()
+            .CountAsync(p => p.ProjectId == project.Id && p.SourceKind == PitchSourceKinds.Brainstorm && p.State == PitchStates.Waiting, ct);
+
+        var count = counted.Union(waiting).Count() + pitches;
 
         var open = await db.Issues.AsNoTracking()
             .Where(i => i.ProjectId == project.Id && i.Type == "brainstorm" && openColumns.Contains(i.StatusId))
@@ -68,6 +76,7 @@ public static class FeedStanding
         var verdict = FeedVerdict.Judge(
             setting,
             count,
+            pitches,
             open is null ? null : new FeedBrainstorm($"{project.Key}-{open.Number}", now),
             filed.Select(f => new FeedBrainstorm($"{project.Key}-{f.Number}", f.CreatedAt)).ToList(),
             rowCovers: row is not null,

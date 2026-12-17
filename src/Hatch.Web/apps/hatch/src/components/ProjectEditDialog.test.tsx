@@ -684,7 +684,7 @@ describe('ProjectEditDialog', () => {
       expect(html).not.toContain('ideas at a time');
       expect(html).not.toContain('brainstorms a day');
       expect(html).not.toContain('What the feed should file about');
-      expect(html).toContain('Keeps at least 5 epics waiting.');
+      expect(html).toContain('Keeps at least 5 ideas waiting.');
     });
 
     it('shows a person who cannot administer the sentence for a feed that is off', () => {

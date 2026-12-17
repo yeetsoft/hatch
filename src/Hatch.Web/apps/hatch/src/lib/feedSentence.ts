@@ -4,7 +4,7 @@ import type { Project, ProjectFeedStanding } from '../types';
 export function feedSentence(project: Pick<Project, 'feedFloor'>): string {
   const floor = project.feedFloor ?? null;
   if (floor === null) return 'Does not keep a feed of ideas.';
-  return `Keeps at least ${floor} ${floor === 1 ? 'epic' : 'epics'} waiting.`;
+  return `Keeps at least ${floor} ${floor === 1 ? 'idea' : 'ideas'} waiting.`;
 }
 
 /**

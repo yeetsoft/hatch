@@ -185,7 +185,7 @@ such a ticket without one. Tick it and the line goes; nothing is refused either
 way, and the line follows the dialog as you edit, before you save.
 
 An owner also sets the project's feed, after the reflection controls. **Keeps at
-least N epics waiting** is the floor: blank means no feed. The other four
+least N ideas waiting** is the floor: blank means no feed. The other four
 controls wait for a floor and are greyed out while it is blank: **Asks for N
 ideas at a time**, a tick box for every column that is neither done nor shelved
 (the columns the feed counts), a box for the brief, up to 4000 characters, and
@@ -198,7 +198,8 @@ column, or Save is refused in the dialog's error line. While a floor is set and
 will wait in review for a person to close. Anyone else reads one sentence: the
 floor, or that the project keeps no feed of ideas. Where the feed is on, a second
 line under the feed controls, for an owner and a reader alike, says where it
-stands: the epics waiting against the floor, and what the feed will do next -
+stands: the ideas waiting against the floor, how many of them are pitches waiting on
+[the Pitches page](pitches), and what the feed will do next -
 the same sentence `hatch queue` prints. Save sends the feed only when
 something about it changed.
 

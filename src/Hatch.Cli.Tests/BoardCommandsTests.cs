@@ -802,8 +802,8 @@ public sealed class BoardCommandsTests
         ]));
         h.Wire.Json("GET", "/api/projects/feeds", new[]
         {
-            Standing("AER", 6, "AER: 4 epics waiting against a floor of 6. AER-9 is brainstorming."),
-            Standing("HA", 3, "HA: 3 epics waiting against a floor of 3."),
+            Standing("AER", 6, "AER: 4 ideas waiting against a floor of 6. AER-9 is brainstorming."),
+            Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3."),
         });
 
         await new BoardCommands(h.Cli).QueueAsync([], default);
@@ -811,8 +811,8 @@ public sealed class BoardCommandsTests
         Assert.Equal(
             """
             1 issue waits for a runner that offers fable
-            AER: 4 epics waiting against a floor of 6. AER-9 is brainstorming.
-            HA: 3 epics waiting against a floor of 3.
+            AER: 4 ideas waiting against a floor of 6. AER-9 is brainstorming.
+            HA: 3 ideas waiting against a floor of 3.
             AER-1  [task]  In Progress  -> In Review
             """.ReplaceLineEndings("\n"),
             h.Said);
@@ -827,14 +827,14 @@ public sealed class BoardCommandsTests
         h.Wire.Json("GET", "/api/projects/feeds", new[]
         {
             Standing("AER", null, "AER: the feed is off."),
-            Standing("HA", 3, "HA: 3 epics waiting against a floor of 3."),
+            Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3."),
         });
 
         await new BoardCommands(h.Cli).QueueAsync([], default);
 
         Assert.Equal(
             """
-            HA: 3 epics waiting against a floor of 3.
+            HA: 3 ideas waiting against a floor of 3.
             AER-1  [task]  In Progress  -> In Review
             """.ReplaceLineEndings("\n"),
             h.Said);
@@ -848,7 +848,7 @@ public sealed class BoardCommandsTests
         using var h = new CliHarness();
         OneRow(h);
         h.Wire.Json("GET", "/api/attention", Attention([]));
-        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 epics waiting against a floor of 3.") });
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3.") });
 
         await new BoardCommands(h.Cli).QueueAsync([arg], default);
 
@@ -875,13 +875,13 @@ public sealed class BoardCommandsTests
         using var h = new CliHarness();
         h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
         h.Wire.Json("GET", "/api/attention", Attention([]));
-        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 epics waiting against a floor of 3.") });
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3.") });
 
         await new BoardCommands(h.Cli).QueueAsync([], default);
 
         Assert.Equal(
             """
-            HA: 3 epics waiting against a floor of 3.
+            HA: 3 ideas waiting against a floor of 3.
             hatch: nothing on the board is on the dispatcher's path
             """.ReplaceLineEndings("\n"),
             h.Said);

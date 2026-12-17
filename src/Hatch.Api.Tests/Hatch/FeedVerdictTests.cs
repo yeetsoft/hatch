@@ -11,8 +11,8 @@ public class FeedVerdictTests
 
     private static FeedVerdict Judge(
         FeedSetting? setting = null, int count = 2, FeedBrainstorm? open = null,
-        FeedBrainstorm[]? filed = null, bool row = true) =>
-        FeedVerdict.Judge(setting ?? Setting(), count, open, filed ?? [], row, Now);
+        FeedBrainstorm[]? filed = null, bool row = true, int pitches = 0) =>
+        FeedVerdict.Judge(setting ?? Setting(), count, pitches, open, filed ?? [], row, Now);
 
     [Fact]
     public void NoFloor_IsOff()
@@ -44,7 +44,7 @@ public class FeedVerdictTests
     {
         var verdict = Judge(count: 6);
         Assert.Equal(FeedVerdictKind.AtFloor, verdict.Kind);
-        Assert.Equal("HA: 6 epics waiting against a floor of 6.", verdict.Sentence);
+        Assert.Equal("HA: 6 ideas waiting against a floor of 6.", verdict.Sentence);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class FeedVerdictTests
     {
         var verdict = Judge(count: 8);
         Assert.Equal(FeedVerdictKind.AtFloor, verdict.Kind);
-        Assert.Equal("HA: 8 epics waiting against a floor of 6.", verdict.Sentence);
+        Assert.Equal("HA: 8 ideas waiting against a floor of 6.", verdict.Sentence);
     }
 
     [Fact]
@@ -62,11 +62,49 @@ public class FeedVerdictTests
     }
 
     [Fact]
-    public void OneEpic_IsSingular()
+    public void OneIdea_IsSingular()
     {
         var verdict = Judge(count: 1);
-        Assert.StartsWith("HA: 1 epic waiting against a floor of 6.", verdict.Sentence);
-        Assert.DoesNotContain("1 epics", verdict.Sentence);
+        Assert.StartsWith("HA: 1 idea waiting against a floor of 6.", verdict.Sentence);
+        Assert.DoesNotContain("1 ideas", verdict.Sentence);
+    }
+
+    [Fact]
+    public void Pitches_AreSaidToWaitOnThePitchesPage()
+    {
+        var verdict = Judge(count: 5, pitches: 3);
+        Assert.Equal(FeedVerdictKind.Due, verdict.Kind);
+        Assert.Equal(3, verdict.Pitches);
+        Assert.Equal(
+            "HA: 5 ideas waiting against a floor of 6, 3 of them on the Pitches page. A brainstorm for 10 ideas is due.",
+            verdict.Sentence);
+    }
+
+    [Fact]
+    public void OnePitch_IsStillCountedAsAnIdeaAndSaysItWaitsThere()
+    {
+        Assert.Equal(
+            "HA: 1 idea waiting against a floor of 6, 1 of them on the Pitches page. A brainstorm for 10 ideas is due.",
+            Judge(count: 1, pitches: 1).Sentence);
+    }
+
+    [Fact]
+    public void NoPitches_SaysNothingOfThePitchesPage()
+    {
+        var verdict = Judge(count: 5, pitches: 0);
+        Assert.DoesNotContain("Pitches page", verdict.Sentence);
+        Assert.Equal(0, verdict.Pitches);
+    }
+
+    [Fact]
+    public void ThePitchesClause_ComesBeforeWhateverTheKindAdds()
+    {
+        Assert.Equal(
+            "HA: 6 ideas waiting against a floor of 6, 6 of them on the Pitches page.",
+            Judge(count: 6, pitches: 6).Sentence);
+        Assert.Equal(
+            "HA: 2 ideas waiting against a floor of 6, 2 of them on the Pitches page. HA-3600 is brainstorming.",
+            Judge(count: 2, pitches: 2, open: new("HA-3600", Now)).Sentence);
     }
 
     [Fact]
@@ -74,7 +112,7 @@ public class FeedVerdictTests
     {
         var verdict = Judge(open: new("HA-3600", Now.AddHours(-1)));
         Assert.Equal(FeedVerdictKind.Open, verdict.Kind);
-        Assert.Equal("HA: 2 epics waiting against a floor of 6. HA-3600 is brainstorming.", verdict.Sentence);
+        Assert.Equal("HA: 2 ideas waiting against a floor of 6. HA-3600 is brainstorming.", verdict.Sentence);
         Assert.Equal("HA-3600", verdict.OpenKey);
     }
 
@@ -93,7 +131,7 @@ public class FeedVerdictTests
         Assert.Equal(FeedVerdictKind.LimitReached, verdict.Kind);
         Assert.Equal(filedAt.AddHours(24), verdict.NextMayFileAt);
         Assert.Equal(
-            "HA: 2 epics waiting against a floor of 6. The day's limit is filed; the next may file after 2026-12-18 14:05 UTC.",
+            "HA: 2 ideas waiting against a floor of 6. The day's limit is filed; the next may file after 2026-12-18 14:05 UTC.",
             verdict.Sentence);
     }
 
@@ -134,7 +172,7 @@ public class FeedVerdictTests
     {
         var verdict = Judge(row: false);
         Assert.Equal(FeedVerdictKind.NoRow, verdict.Kind);
-        Assert.Equal("HA: 2 epics waiting against a floor of 6. No playbook row would run a brainstorm.", verdict.Sentence);
+        Assert.Equal("HA: 2 ideas waiting against a floor of 6. No playbook row would run a brainstorm.", verdict.Sentence);
     }
 
     [Fact]
@@ -149,7 +187,7 @@ public class FeedVerdictTests
         var verdict = Judge(count: 2);
         Assert.Equal(FeedVerdictKind.Due, verdict.Kind);
         Assert.Equal(10, verdict.Asked);
-        Assert.Equal("HA: 2 epics waiting against a floor of 6. A brainstorm for 10 ideas is due.", verdict.Sentence);
+        Assert.Equal("HA: 2 ideas waiting against a floor of 6. A brainstorm for 10 ideas is due.", verdict.Sentence);
     }
 
     [Fact]

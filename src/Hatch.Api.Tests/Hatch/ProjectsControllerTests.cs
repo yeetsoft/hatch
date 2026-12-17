@@ -2723,7 +2723,7 @@ public class ProjectsControllerTests
         Assert.Equal(6, feed.Floor);
         Assert.Equal(4, feed.Count);
         Assert.Equal("due", feed.Kind);
-        Assert.StartsWith("AER: 4 epics waiting against a floor of 6.", feed.Sentence);
+        Assert.StartsWith("AER: 4 ideas waiting against a floor of 6.", feed.Sentence);
     }
 
     [Fact]
@@ -2741,7 +2741,7 @@ public class ProjectsControllerTests
         Assert.Equal(6, feed.Floor);
         Assert.Equal(2, feed.Count);
         Assert.Equal("due", feed.Kind);
-        Assert.StartsWith("TST: 2 epics waiting against a floor of 6.", feed.Sentence);
+        Assert.StartsWith("TST: 2 ideas waiting against a floor of 6.", feed.Sentence);
     }
 
     [Fact]

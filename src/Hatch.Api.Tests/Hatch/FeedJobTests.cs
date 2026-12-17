@@ -117,6 +117,37 @@ public class FeedJobTests
         return issue;
     }
 
+    private static async Task<EfHatchPitch> AddPitchAsync(
+        Board board, string sourceKind = PitchSourceKinds.Brainstorm, string state = PitchStates.Waiting,
+        int? projectId = null, string source = "HA-1")
+    {
+        var pitch = new EfHatchPitch
+        {
+            ProjectId = projectId ?? board.Project.Id,
+            Title = "An idea",
+            Body = "Why it is worth doing.",
+            SourceKind = sourceKind,
+            Source = source,
+            FiledBy = "someone",
+            FiledByKey = sourceKind == PitchSourceKinds.Key,
+            State = state,
+            CreatedAt = board.Clock.GetUtcNow(),
+            UpdatedAt = board.Clock.GetUtcNow(),
+        };
+        board.Db.Pitches.Add(pitch);
+        await board.Db.SaveChangesAsync();
+        return pitch;
+    }
+
+    private static async Task AddPitchesAsync(Board board, int count, string state = PitchStates.Waiting)
+    {
+        for (var i = 0; i < count; i++) await AddPitchAsync(board, state: state);
+    }
+
+    // In review, so it is not open: the feed may file the next one as far as the count and the limit allow.
+    private static async Task<EfHatchIssue> AddReviewedBrainstormAsync(Board board, DateTimeOffset? createdAt = null, string createdBy = "a person") =>
+        await AddAsync(board, "brainstorm", board.Review, createdBy: createdBy, createdAt: createdAt);
+
     private static async Task AddEpicsAsync(Board board, int count, int statusId)
     {
         for (var i = 0; i < count; i++) await AddAsync(board, "epic", statusId);
@@ -256,6 +287,134 @@ public class FeedJobTests
     }
 
     [Fact]
+    public async Task WaitingBrainstormPitches_CountTowardTheFloor_AndFileNoSecondBrainstorm()
+    {
+        var board = await NewBoardAsync(floor: 6);
+        await AddReviewedBrainstormAsync(board);
+        await AddPitchesAsync(board, 6);
+
+        await board.RunAsync();
+
+        Assert.Single(await board.Brainstorms());
+    }
+
+    [Fact]
+    public async Task OneWaitingPitchShortOfTheFloor_FilesABrainstorm()
+    {
+        var board = await NewBoardAsync(floor: 6);
+        await AddReviewedBrainstormAsync(board);
+        await AddPitchesAsync(board, 5);
+
+        await board.RunAsync();
+
+        Assert.Equal(2, (await board.Brainstorms()).Count);
+    }
+
+    [Fact]
+    public async Task TurningAWholeBatchDown_LetsTheNextBrainstormFile()
+    {
+        var board = await NewBoardAsync(floor: 6);
+        await AddReviewedBrainstormAsync(board);
+        await AddPitchesAsync(board, 6);
+
+        await board.RunAsync();
+        Assert.Single(await board.Brainstorms());
+
+        foreach (var pitch in await board.Db.Pitches.ToListAsync()) pitch.State = PitchStates.TurnedDown;
+        await board.Db.SaveChangesAsync();
+
+        await board.RunAsync();
+        Assert.Equal(2, (await board.Brainstorms()).Count);
+    }
+
+    [Fact]
+    public async Task TurningABatchDown_StillWaitsOutTheDailyLimit()
+    {
+        var board = await NewBoardAsync(floor: 6);
+        // The board filed this brainstorm an hour ago, and a person turned its whole batch down.
+        await AddReviewedBrainstormAsync(board, createdAt: Start.AddHours(-1), createdBy: ReflectionCadenceJob.Actor);
+        await AddPitchesAsync(board, 6, PitchStates.TurnedDown);
+
+        await board.RunAsync();
+        Assert.Single(await board.Brainstorms());
+
+        board.Clock.Advance(TimeSpan.FromHours(22));
+        await board.RunAsync();
+        Assert.Single(await board.Brainstorms());
+
+        board.Clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(1));
+        await board.RunAsync();
+        Assert.Equal(2, (await board.Brainstorms()).Count);
+    }
+
+    [Fact]
+    public async Task OnlyWaitingBrainstormPitchesOfThisProject_Count()
+    {
+        var board = await NewBoardAsync(floor: 1);
+        await AddReviewedBrainstormAsync(board);
+        var other = new EfHatchProject { Key = "OT", Name = "OT", CreatedAt = Start };
+        board.Db.Add(other);
+        await board.Db.SaveChangesAsync();
+
+        await AddPitchAsync(board, PitchSourceKinds.Person, source: "a person");
+        await AddPitchAsync(board, PitchSourceKinds.Key, source: "a key");
+        await AddPitchAsync(board, state: PitchStates.Filed);
+        await AddPitchAsync(board, state: PitchStates.TurnedDown);
+        await AddPitchAsync(board, projectId: other.Id);
+
+        var (verdict, _) = await FeedStanding.ReadAsync(board.Db, board.Project, board.Clock.GetUtcNow(), CancellationToken.None);
+        Assert.Equal(0, verdict.Count);
+        Assert.Equal(0, verdict.Pitches);
+
+        await board.RunAsync();
+        Assert.Equal(2, (await board.Brainstorms()).Count);
+    }
+
+    [Fact]
+    public async Task EpicsAndPitches_AddUp()
+    {
+        var board = await NewBoardAsync(floor: 4);
+        await AddReviewedBrainstormAsync(board);
+        await AddEpicsAsync(board, 2, board.Draft);
+        await AddPitchesAsync(board, 2);
+
+        var (verdict, _) = await FeedStanding.ReadAsync(board.Db, board.Project, board.Clock.GetUtcNow(), CancellationToken.None);
+        Assert.Equal(FeedVerdictKind.AtFloor, verdict.Kind);
+        Assert.Equal(4, verdict.Count);
+        Assert.Equal(2, verdict.Pitches);
+        Assert.Equal("HA: 4 ideas waiting against a floor of 4, 2 of them on the Pitches page.", verdict.Sentence);
+
+        await board.RunAsync();
+        Assert.Single(await board.Brainstorms());
+    }
+
+    [Fact]
+    public async Task AnEpicABrainstormFiledBeforePitchesExisted_StillCountsWhileItWaits()
+    {
+        var board = await NewBoardAsync(floor: 3);
+        // An epic filed by an earlier brainstorm into a column the feed does not count, never moved
+        // and not pre-approved; the pitch beside it makes two of the three.
+        var brainstorm = await AddReviewedBrainstormAsync(board);
+        await AddAsync(board, "epic", board.Review, filedFromId: brainstorm.Id);
+        await AddPitchAsync(board);
+
+        var (verdict, _) = await FeedStanding.ReadAsync(board.Db, board.Project, board.Clock.GetUtcNow(), CancellationToken.None);
+        Assert.Equal(2, verdict.Count);
+        Assert.Equal(1, verdict.Pitches);
+
+        await AddAsync(board, "epic", board.Review, filedFromId: brainstorm.Id);
+        await board.RunAsync();
+        Assert.Single(await board.Brainstorms());
+
+        // Decided - pre-approved - it stops counting, as it always did.
+        var epics = await board.Db.Issues.Where(i => i.Type == "epic").ToListAsync();
+        foreach (var epic in epics) epic.PreApproval = PreApprovalLevels.PreApproved;
+        await board.Db.SaveChangesAsync();
+        await board.RunAsync();
+        Assert.Equal(2, (await board.Brainstorms()).Count);
+    }
+
+    [Fact]
     public async Task AnEpicFiledFromABrainstormThatWasMovedOrPreApproved_DoesNotCount()
     {
         var board = await NewBoardAsync(floor: 2);
@@ -339,6 +498,6 @@ public class FeedJobTests
 
         Assert.NotNull(row);
         Assert.Equal(FeedVerdictKind.Due, verdict.Kind);
-        Assert.Equal("HA: 1 epic waiting against a floor of 6. A brainstorm for 10 ideas is due.", verdict.Sentence);
+        Assert.Equal("HA: 1 idea waiting against a floor of 6. A brainstorm for 10 ideas is due.", verdict.Sentence);
     }
 }
