@@ -43,14 +43,57 @@ API expects of a cluster, and what an operator writes.
     crash-loops until the Job completes.
 - **Probes.**
   - Liveness is `GET /health/live`. It has no checks, so it is up whenever
-    the process is.
+    the process is, and it stays up while the pod stops.
   - Readiness is `GET /health/ready`: the `hatch` database is reachable
-    (`Common/DatabaseHealthCheck.cs`, registered at `Program.cs:342` with
-    the `ready` tag). Quartz's database is not checked.
-  - Both stay open with the wall up (`Services/Auth/AuthGate.cs:120-121`).
+    (`Common/DatabaseHealthCheck.cs`, with the `ready` tag), and the process
+    is not stopping (`Common/ShuttingDownHealthCheck.cs`). Quartz's database
+    is not checked.
+  - Both stay open with the wall up (`Services/Auth/AuthGate.cs`).
   - They are split so a database blip takes a pod out of the Service
-    without restarting it (`Program.cs:587-591`).
+    without restarting it.
   - The image has no `HEALTHCHECK`.
+  - **Starting.** The API listens only after both databases answer and its
+    own background services have started, so readiness cannot answer 200
+    early. On an empty scratch board the process took 9 to 11 seconds from
+    launch to the first `200` (three runs). It waits up to two minutes for a
+    database that is not up yet, so size the start-up probe for that, not for
+    the 10 seconds:
+
+    ```yaml
+    startupProbe:
+      httpGet: { path: /health/ready, port: 8080 }
+      periodSeconds: 5
+      failureThreshold: 30   # 150 s: the two-minute database wait, and the start
+    ```
+
+  - **Stopping.** When the pod gets `SIGTERM`, `/health/ready` answers `503`
+    at once and `/health/live` keeps answering `200`. The API then stops
+    listening in the same step and finishes the requests it already holds,
+    for at most **150 seconds** (`Common/ApiShutdown.cs`): the two-minute cap
+    on a backup run on demand, plus the 30 seconds a report print is allowed.
+    It is a constant, not a setting; the lever is the pod's grace period. The
+    chat listener (5 seconds) and Quartz (which does not wait for running
+    jobs) stop inside that and do not add to it.
+  - **The wait before the stop is yours.** The API cannot wait before it
+    stops listening: readiness and the closed port arrive together, and a
+    request the Service still sends in between is refused. A `preStop` sleep
+    holds the `SIGTERM` back until the Service has stopped sending. Start from
+    10 seconds; it has to cover how long your Ingress or Service takes to drop
+    an endpoint, which is a figure of your cluster's, not this repository's.
+    In a local run, two copies behind a forwarder that polled readiness every
+    100 ms, with one copy drained, held for 0.2 seconds, stopped and replaced,
+    lost none of 399 requests. The copy took 0.3 seconds to stop when idle.
+  - Grace is the sum: `terminationGracePeriodSeconds` = `preStop` + 150 +
+    20 seconds of headroom, which is **180** with a 10 second `preStop`. A
+    grace shorter than that has the kubelet kill a request the API was still
+    finishing.
+
+    ```yaml
+    terminationGracePeriodSeconds: 180
+    lifecycle:
+      preStop:
+        sleep: { seconds: 10 }
+    ```
 - **Port 8080, plain http,** with TLS at the Ingress. See [Behind a reverse
   proxy](the-wall-off-on-and-required#behind-a-reverse-proxy).
 - **Configuration through environment.**
