@@ -26,6 +26,7 @@ export function QueueControl({
   onTake,
   handle,
   bare = false,
+  onOpenTrains,
 }: {
   cards: readonly IssueCard[];
   runners: Runner[] | null;
@@ -36,6 +37,8 @@ export function QueueControl({
       (`QueueButton`), which is hidden while closed, and `Modal` is not
       portalled: a dialog drawn in there would never show. */
   bare?: boolean;
+  /** Opens the merge trains dialog, for the link in the queue's footer. */
+  onOpenTrains?: () => void;
 }) {
   const { status, queue, acts, error, runner, load, choose } = useQueue();
   const [open, setOpen] = useState(false);
@@ -62,6 +65,7 @@ export function QueueControl({
         onRefresh={load}
         cards={cards}
         onTake={onTake}
+        onOpenTrains={onOpenTrains}
       />
     </>
   );

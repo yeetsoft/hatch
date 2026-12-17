@@ -18,7 +18,7 @@ export function wipOf(state: DemoState): Wip {
     const parkedKeys = new Set(parkedIssues.map((parked) => parked.key));
     const load = of.filter((issue) => !parkedKeys.has(issue.key) && inWipColumn.has(issue.statusId)).length;
     const limit = wipSection.slices.find((setting) => setting.types.join() === types.join())?.limit ?? null;
-    return { types, limit, load, claimedInbound: 0, parked: parkedIssues.length, parkedIssues };
+    return { types, limit, perRunner: null, runners: null, load, claimedInbound: 0, parked: parkedIssues.length, parkedIssues };
   };
   return { statusIds: wipSection.statusIds, slices: [slice(['story', 'bug']), slice(['epic'])] };
 }

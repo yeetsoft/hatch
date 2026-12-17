@@ -53,6 +53,12 @@ describe('cellWords', () => {
     expect(words({ state: 'blank', why: null })).toBe('no record yet');
   });
 
+  it('names why an idle cell was idle, and says only idle where no reason was kept', () => {
+    expect(words({ state: 'idle', why: 'wip' })).toBe('idle - held by a WIP limit');
+    expect(words({ state: 'idle', why: 'nothing-clear' })).toBe('idle - nothing clear for it');
+    expect(words({ state: 'idle', why: 'something-newer' })).toBe('idle');
+  });
+
   it('says a pause by a person plainly, and a board pause by name', () => {
     expect(words({ state: 'paused', why: null })).toBe('paused');
     expect(words({ state: 'paused', why: 'board' })).toBe('paused by the board');

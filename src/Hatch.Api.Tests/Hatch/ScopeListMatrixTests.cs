@@ -359,6 +359,7 @@ public class ScopeListMatrixTests
         "ReportsController.GetConsumption",
         "ReportsController.GetConsumptionCsv",
         "ReportsController.GetCumulativeFlow",
+        "ReportsController.GetDecisions",
         "ReportsController.GetFlow",
         "ReportsController.GetRework",
         "ReportsController.GetTimeline",

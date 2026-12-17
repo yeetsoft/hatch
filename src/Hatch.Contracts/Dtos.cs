@@ -3268,6 +3268,13 @@ public record ReviewDto(
 /// usage, a failing runner is a thing a person fixes. Empty, not null, whatever
 /// the board's shape. Defaults to null so an older client still reads.
 /// </param>
+/// <param name="StandingTrains">
+/// The key of every project whose merge train is standing, by key, for the projects
+/// this reader may see: the projects <c>GET /api/trains</c> gives the lamp
+/// <c>standing</c>, decided by the same function. Adds to no count: the train
+/// button's pip reads it. Empty, not null, on every board shape. Defaults to null
+/// so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3293,7 +3300,8 @@ public record AttentionDto(
     IReadOnlyList<AttentionFindingDto>? Findings = null,
     AttentionGooseDto? Goose = null,
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
-    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null);
+    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
+    IReadOnlyList<string>? StandingTrains = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -5605,6 +5613,7 @@ public record RunnerReasonDto(string Runner, string Reason);
 /// <param name="Branch">The head branch of the issue's recorded pull request - from its contribution where it came from outside, else the one a runner read off the forge - which is the issue's change, and the only branch looked for in place of one named for the key. Null where no pull request is recorded, or none has been read yet, and from a board that predates it.</param>
 /// <param name="WaitingPullRequest">The pull request written on the issue and not yet opened, for the project's driver to open - null where there is none, and from a board that predates it.</param>
 /// <param name="BringCurrent">True on a review row whose build failed only as the trunk did, now that the trunk passes: the driver brings its branch current from the trunk, and no session is sent. False everywhere else, and from a board that predates it.</param>
+/// <param name="ApproveHop">True on a review row whose move into the merges column is a clear approve hop - pre-approved, a pull request recorded, its build passing and its branch merging cleanly - as the board judges it. The driver makes the hop on its tick, so the move does not wait for a runner between two sessions. The train never works this out itself, and a board that flags a row the hop route then refuses costs one refusal. False everywhere else, and from a board that predates it.</param>
 public record ReviewCheckDto(
     string Key,
     IReadOnlyList<WorkRepositoryDto> Repositories,
@@ -5624,7 +5633,8 @@ public record ReviewCheckDto(
     DateTimeOffset? PullRequestHeadSince = null,
     string? Branch = null,
     WaitingPullRequestDto? WaitingPullRequest = null,
-    bool BringCurrent = false);
+    bool BringCurrent = false,
+    bool ApproveHop = false);
 
 /// <summary>The kind of work an issue in the merges column is, and why it is not work where it is not - see <see cref="Hatch.Api.Modules.Hatch.MergeWork.Judgement"/>.</summary>
 /// <param name="IsHead">
@@ -5941,7 +5951,8 @@ public record BoardHealthLaneDto(
 /// <param name="Why">
 /// For <c>let-go</c>: <c>dropped</c>, <c>lapsed</c>, <c>stalled</c> or <c>errored</c>. For <c>down</c>:
 /// <c>out-of-usage</c>, <c>not-starting</c>, <c>signed-out</c>, or <c>agent-down</c> when the kind is not known.
-/// For <c>paused</c>: <c>board</c> when the board imposed it. Otherwise null.
+/// For <c>paused</c>: <c>board</c> when the board imposed it. For <c>idle</c>: <c>wip</c> when a WIP limit held the
+/// work the runner could take, <c>nothing-clear</c> when nothing was clear for it, null when no reason was kept. Otherwise null.
 /// </param>
 /// <param name="Until">
 /// Set on an out-of-usage cell only: the latest reset among the exhausted stretches that touch the bar.
@@ -6078,6 +6089,62 @@ public record ReworkDto(
     DateTimeOffset PreviousTo,
     IReadOnlyList<ReworkRowDto> Projects,
     ReworkRowDto Board);
+
+/// <summary>Who answered or approved, and how many times: a person, a key, the board itself, or a name found nowhere.</summary>
+/// <param name="Name">The actor's name as the trail wrote it; <c>Hatch</c> for the board.</param>
+/// <param name="Kind"><c>person</c>, <c>key</c>, <c>board</c> or <c>unknown</c>.</param>
+public record DecisionActorDto(string Name, string Kind, int Count);
+
+/// <summary>One step of the decisions-owed read: what stood waiting on a person at its end.</summary>
+/// <param name="Start">Where the step begins.</param>
+/// <param name="End">Where the step is read: its end, or the window's end for the last.</param>
+/// <param name="Questions">Questions open at <paramref name="End"/>.</param>
+/// <param name="PullRequests">Pull requests in review, recorded and not pre-approved at <paramref name="End"/>.</param>
+/// <param name="OldestWaitSeconds">The longest any of them had waited at <paramref name="End"/>; null when none waited.</param>
+public record DecisionsOwedStepDto(
+    DateTimeOffset Start, DateTimeOffset End, int Questions, int PullRequests, long? OldestWaitSeconds);
+
+/// <summary>The window-wide half of one row of the decisions-owed read.</summary>
+/// <param name="Asked">Questions asked in the window.</param>
+/// <param name="Answered">Questions a person or key first answered in the window.</param>
+/// <param name="Lapsed">Questions the board let lapse in the window; a lapse is no answer.</param>
+/// <param name="MedianWaitSeconds">Median of asked-to-answered for the answered, in whole seconds; null when none.</param>
+/// <param name="P90WaitSeconds">The same at the 90th percentile; null when none.</param>
+/// <param name="AnsweredBy">Who wrote those answers, with counts.</param>
+/// <param name="Approved">Pull requests approved in the window: moved out of review into a protected column.</param>
+/// <param name="ApprovedBy">Who approved them, with counts.</param>
+public record DecisionsOwedWindowDto(
+    int Asked,
+    int Answered,
+    int Lapsed,
+    long? MedianWaitSeconds,
+    long? P90WaitSeconds,
+    IReadOnlyList<DecisionActorDto> AnsweredBy,
+    int Approved,
+    IReadOnlyList<DecisionActorDto> ApprovedBy);
+
+/// <summary>One project's decisions owed, or the board's.</summary>
+/// <param name="ProjectId">Null on the board row.</param>
+/// <param name="Key">The project key; null on the board row.</param>
+/// <param name="Limit">The project's decisions limit as it is today, no history kept; null on the board row and where none is set.</param>
+public record DecisionsOwedRowDto(
+    int? ProjectId, string? Key, int? Limit, IReadOnlyList<DecisionsOwedStepDto> Steps, DecisionsOwedWindowDto Window);
+
+/// <summary>
+/// How many decisions a person owed across a window, how long the oldest waited,
+/// and who answered them.
+/// </summary>
+/// <param name="From">The start of the window, as resolved.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="StepMinutes">How wide a step is: sixty, or 1440 past forty-eight hours.</param>
+/// <param name="Projects">One row per board project, in key order.</param>
+/// <param name="Board">The projects above, summed.</param>
+public record DecisionsOwedDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int StepMinutes,
+    IReadOnlyList<DecisionsOwedRowDto> Projects,
+    DecisionsOwedRowDto Board);
 
 // ---- The work log ----
 

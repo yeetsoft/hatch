@@ -520,3 +520,48 @@ describe('TrainsModal', () => {
     });
   });
 });
+
+describe('TrainsModal presses', () => {
+  const html = (lamp: string, over: Partial<Train> = {}) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <TrainsModal
+          open
+          onClose={() => {}}
+          read={read([train('OPS', { lamp, ...over })])}
+          readAt={READ_AT}
+          failedAt={null}
+          error={null}
+          everySeconds={5}
+          onRetry={() => {}}
+          projects={new Map()}
+          cards={[]}
+          onTake={() => {}}
+          now={READ_AT}
+        />
+      </MemoryRouter>,
+    );
+
+  it('puts Restart on the driver box of a standing line, and only there', () => {
+    expect(html('standing')).toContain('hatch-trains-driver-restart');
+    expect(html('waiting')).not.toContain('hatch-trains-driver-restart');
+    expect(html('moving')).not.toContain('hatch-trains-driver-restart');
+  });
+
+  it('greys the box\'s Restart for a caller who may not press, rather than hiding it', () => {
+    const election = train('OPS').election;
+    const out = html('standing', { election: { ...election, press: { may: false, refusal: 'Only an owner may.' } } });
+    expect(out).toMatch(/<button[^>]*class="[^"]*hatch-trains-driver-restart[^"]*"[^>]*disabled=""|<button[^>]*disabled=""[^>]*class="[^"]*hatch-trains-driver-restart/);
+  });
+
+  it('says on the line who is chosen, why it does not drive, and who drives instead', () => {
+    const election = train('OPS').election;
+    const chosen = { runner: 'Annie', by: 'Dana', at: ago(60), drives: false, failedTest: 'checkout', result: 'Cannot drive. It holds no checkout.', instead: 'Jeff' };
+    const out = html('waiting', { election: { ...election, chosen } });
+    expect(out).toContain('Annie is chosen to drive, but does not. Cannot drive. It holds no checkout. Jeff drives instead.');
+  });
+
+  it('draws no control that merges, approves or moves a ticket', () => {
+    expect(html('standing')).not.toMatch(/>(Merge|Approve|Move)[^<]*<\/button>/i);
+  });
+});

@@ -278,6 +278,10 @@ export interface WipSection {
 export interface WipSliceSetting {
   types: IssueType[];
   limit: number | null;
+  /** Set where the limit is held as a multiple of runners: how many per runner. `limit` is then what it comes to. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
 }
 
 /** A write to the section: absent or undefined leaves a field alone, the bulk
@@ -1817,6 +1821,10 @@ export interface WipSlice {
   types: IssueType[];
   /** How many issues of `types` may sit across the counted columns at once, or null for no limit. */
   limit: number | null;
+  /** Set where the limit is a multiple of runners: how many per runner. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
   /** How many counted issues are on the board right now - inside the section, plus `claimedInbound`. */
   load: number;
   /** Of `load`, how many are outside the section but claimed and on their way in. */
@@ -3624,6 +3632,10 @@ export interface Attention {
       checks in, and one that died never does. Absent from a board that
       predates it. */
   trainStalled?: TrainStalled[];
+  /** The key of every project whose merge train stands, by key, for the
+      projects this reader may see: the train button wears its pip while the
+      list is not empty. Counted nowhere. Absent from a board that predates it. */
+  standingTrains?: string[];
   /** The projects whose merge train a runner that was not its elected driver
       has been acting on for longer than the runner-gone bound, newest act
       under two hours old. Counted, like the backup row, and adds no pill.
@@ -5033,6 +5045,53 @@ export interface TrainRunner {
   checks: TrainCheck[];
   drives: boolean;
   result: string;
+  /** True where it passes every test and no other runner does, so setting it aside would leave nobody to drive. */
+  leavesNone?: boolean;
+  /** True where a person chose it to drive this project, whether or not it drives now. */
+  chosen?: boolean;
+}
+
+/** One runner a person set aside from a project's train. Mirrors TrainAsideDto. */
+export interface TrainAside {
+  runner: string;
+  by: string;
+  at: string;
+}
+
+/** The runner a person chose to drive a project's train, and where it stands. Mirrors TrainChosenDto. */
+export interface TrainChosen {
+  runner: string;
+  by: string;
+  at: string;
+  drives: boolean;
+  /** The id of the first test it fails now, or null where it passes every test. */
+  failedTest: string | null;
+  result: string;
+  /** The runner that drives while the chosen one does not, or null. */
+  instead: string | null;
+}
+
+/** A loop saying it heard a restart. Mirrors TrainHeardDto. */
+export interface TrainHeard {
+  runner: string;
+  at: string;
+}
+
+/** What the driver did after a restart. `kind` is `act` or `comment`. Mirrors TrainRestartNextDto. */
+export interface TrainRestartNext {
+  kind: string;
+  text: string;
+  at: string;
+}
+
+/** The newest restart of a project's train. Mirrors TrainRestartDto. */
+export interface TrainRestart {
+  sequence: number;
+  by: string;
+  at: string;
+  heard: TrainHeard[];
+  driverSilent: boolean;
+  next: TrainRestartNext | null;
 }
 
 /** How the board watches a project's head, and when it passes the driver over. Mirrors TrainWatchDto. */
@@ -5059,6 +5118,14 @@ export interface TrainElection {
   runners: TrainRunner[];
   watch: TrainWatch;
   press: TrainPress;
+  /** The newest restart, or null before the first press. */
+  restart?: TrainRestart | null;
+  /** How long a loop is given to hear a restart, in seconds. */
+  hearSeconds?: number;
+  /** The runners a person set aside from this project, oldest first. */
+  setAside?: TrainAside[];
+  /** The runner a person chose to drive, or null. */
+  chosen?: TrainChosen | null;
 }
 
 /** One project's merge train. Mirrors TrainDto. `lamp` is one of `standing`, `waiting`, `moving`, `empty`. */
