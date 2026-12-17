@@ -116,6 +116,10 @@ without it.
   `cluster` field of `GET /api/hatch-revision`. That field goes to signed-in
   callers, or to everyone with the wall off
   (`Controllers/HatchRevisionController.cs:51-52`).
+- **Which pods are serving** is a separate read, `GET /api/serving-builds`, an
+  admin's alone. Each pod writes a row as it starts, beats every 30 seconds
+  and records a clean stop, so a pod that is killed drops out two minutes
+  after its last beat. It does not use the cluster's Flux objects.
 - **No screen in the Hatch app draws it today.** The `cluster` field is
   typed `unknown` (`src/Hatch.Web/apps/hatch/src/types.ts:2061-2070`). Read
   it from the API.
