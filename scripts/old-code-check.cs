@@ -497,8 +497,10 @@ sealed class Session(string build, HttpClient client, List<string> failures)
 
     private void Fail(string method, string path, string status, string text)
     {
-        var shown = text.Length > 300 ? text[..300] : text;
-        failures.Add($"{build}: {method} {path} -> {status}: {shown.Replace('\n', ' ').Replace('\r', ' ')}");
+        // Whitespace collapsed first: an exception page is mostly indentation, and the
+        // 300 characters should be the message.
+        var flat = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+        failures.Add($"{build}: {method} {path} -> {status}: {(flat.Length > 300 ? flat[..300] : flat)}");
     }
 
     private async Task PickColumnsAsync()
