@@ -1,16 +1,18 @@
 /* The board and the small lookups that sit beside it: columns, the WIP
    section, lists, and who an issue may be given to. */
 
-import type { AssigneeDirectory, Board, WipSection } from '../../../types';
+import type { AssigneeDirectory, Board } from '../../../types';
+import { wipSection } from '../../sample/project';
 import { cardsOf } from '../cards';
 import { get, json, type Route } from '../router';
+import { wipOf } from '../wip';
 
 export const routes: Route[] = [
   get('/api/board', ({ state }) => {
     const board: Board = {
       statuses: state.statuses,
       issues: cardsOf(state),
-      wip: null,
+      wip: wipOf(state),
       doneHorizonHours: null,
       pastHorizon: [],
       normals: [],
@@ -19,16 +21,7 @@ export const routes: Route[] = [
     return json(board);
   }),
   get('/api/statuses', ({ state }) => json(state.statuses)),
-  get('/api/wip', () => {
-    const section: WipSection = {
-      statusIds: [],
-      slices: [
-        { types: ['story', 'bug'], limit: null, perRunner: null, runners: null },
-        { types: ['epic'], limit: null, perRunner: null, runners: null },
-      ],
-    };
-    return json(section);
-  }),
+  get('/api/wip', () => json(wipSection)),
   get('/api/lists', ({ state }) => json(state.lists)),
   get('/api/assignees', ({ state }) => {
     const directory: AssigneeDirectory = {
