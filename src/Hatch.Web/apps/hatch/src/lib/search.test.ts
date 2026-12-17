@@ -523,11 +523,11 @@ describe('what the board carried', () => {
     expect(carriedLine(['blocked'])).toBe(
       'Carried from the board; Blocked stayed behind, since Search cannot ask the work queue.',
     );
-    expect(carriedLine(['needs-me', 'contributions'])).toBe(
-      'Carried from the board; Needs me and Contributions stayed behind, since Search cannot ask that yet.',
+    expect(carriedLine(['needs-me'])).toBe(
+      'Carried from the board; Needs me stayed behind, since Search cannot ask that yet.',
     );
-    expect(carriedLine(['needs-me', 'contributions', 'blocked'])).toBe(
-      'Carried from the board; Needs me and Contributions stayed behind, since Search cannot ask that yet; ' +
+    expect(carriedLine(['needs-me', 'blocked'])).toBe(
+      'Carried from the board; Needs me stayed behind, since Search cannot ask that yet; ' +
         'Blocked stayed behind, since Search cannot ask the work queue.',
     );
   });
@@ -538,8 +538,8 @@ describe('what the board carried', () => {
       'Open these in Search. Blocked stays behind: Search cannot ask the work queue.',
     );
     expect(behindTooltip(['needs-me'])).toBe('Open these in Search. Needs me stays behind: Search cannot ask that yet.');
-    expect(behindTooltip(['needs-me', 'contributions', 'blocked'])).toBe(
-      'Open these in Search. Needs me and Contributions stay behind: Search cannot ask that yet. ' +
+    expect(behindTooltip(['needs-me', 'blocked'])).toBe(
+      'Open these in Search. Needs me stays behind: Search cannot ask that yet. ' +
         'Blocked stays behind: Search cannot ask the work queue.',
     );
   });

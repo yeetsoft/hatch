@@ -63,6 +63,11 @@ namespace Hatch.Contracts;
 /// <param name="DecisionsLimit">How many decisions the project may owe a person at once, or null for no limit - see <see cref="EfHatchProject.DecisionsLimit"/>.</param>
 /// <param name="DecisionsLimitBy">Who last changed <paramref name="DecisionsLimit"/>, a clear included, or null until the first change - see <see cref="EfHatchProject.DecisionsLimitBy"/>.</param>
 /// <param name="DecisionsLimitAt">When <paramref name="DecisionsLimit"/> was last changed, or null until the first change - see <see cref="EfHatchProject.DecisionsLimitAt"/>.</param>
+/// <param name="FeedFloor">The fewest open tickets the feed wants waiting before it files, or null where the feed is off - see <see cref="EfHatchProject.FeedFloor"/>.</param>
+/// <param name="FeedBatchSize">How many tickets one feed files at once - see <see cref="EfHatchProject.FeedBatchSize"/>.</param>
+/// <param name="FeedColumnIds">The columns the feed counts, sorted - see <see cref="EfHatchProject.FeedColumnIds"/>.</param>
+/// <param name="FeedBrief">What the feed is told to file about - see <see cref="EfHatchProject.FeedBrief"/>.</param>
+/// <param name="FeedDailyLimit">How many feeds a day the project may file - see <see cref="EfHatchProject.FeedDailyLimit"/>.</param>
 /// <param name="DecisionsOwed">How many decisions the project owes right now: a waiting question counts one, and so does a pull request waiting on an approver. Null unless the project has a limit, and filled only by <c>GET /api/projects</c>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
@@ -89,12 +94,17 @@ public record ProjectDto(
     string Kind = ProjectKinds.Board,
     bool UpdateBeforeMerge = true,
     int? DecisionsLimit = null, string? DecisionsLimitBy = null, DateTimeOffset? DecisionsLimitAt = null,
-    int? DecisionsOwed = null)
+    int? DecisionsOwed = null,
+    // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
+    int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
     // see RunnerDto.Tags for the same shape.
     public IReadOnlyList<string> RunnerTags { get; init; } = RunnerTags ?? [];
+
+    // The same empty-rather-than-null shape, for the feed's column ids.
+    public IReadOnlyList<int> FeedColumnIds { get; init; } = FeedColumnIds ?? [];
 }
 
 /// <summary>
@@ -378,6 +388,12 @@ public record ProjectLandingWriteRequest(
 /// <summary>A write to a project's reflection cadence - see <see cref="EfHatchProject.ReflectionCadenceDays"/>.</summary>
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>
 public record ProjectReflectionWriteRequest(int? CadenceDays);
+
+/// <summary>
+/// A write to a project's feed setting - see <see cref="EfHatchProject.FeedFloor"/>. A null
+/// <paramref name="Floor"/> turns the feed off; a null on any other field leaves it alone.
+/// </summary>
+public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOnlyList<int>? ColumnIds = null, string? Brief = null, int? DailyLimit = null);
 
 /// <summary>A write to a project's playbook source - see <see cref="EfHatchProject.RepoSourced"/>.</summary>
 public record ProjectRepoSourcedWriteRequest(bool RepoSourced);

@@ -752,6 +752,89 @@ public class ProjectsController(
     }
 
     /// <summary>
+    /// A project's feed setting - <see cref="EfHatchProject.FeedFloor"/> and the four
+    /// fields beside it. Only an owner may call this. A null floor turns the feed
+    /// off and clears the floor alone, whatever else the body carries; a null on
+    /// any other field leaves it alone. Turning the feed on is refused unless some
+    /// playbook row would run the brainstorm it files -
+    /// <see cref="Dispatch.MatchBrainstorm"/>. Nothing reads the setting yet.
+    /// </summary>
+    [HttpPut("{id:int}/feed")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<ProjectDto>> PutFeed(int id, ProjectFeedWriteRequest request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (project is null) return NotFound();
+
+        if (!await access.IsOwnerAsync(id, ct))
+            return new ObjectResult($"only an owner of {project.Key} may change its feed") { StatusCode = StatusCodes.Status403Forbidden };
+
+        var changed = false;
+        if (request.Floor is null)
+        {
+            if (project.FeedFloor is not null)
+            {
+                project.FeedFloor = null;
+                changed = true;
+            }
+        }
+        else
+        {
+            if (request.Floor < 1) return BadRequest("a feed floor is a positive number of tickets");
+            if (request.BatchSize is < 1) return BadRequest("a feed batch size is a positive number of tickets");
+            if (request.DailyLimit is < 1) return BadRequest("a feed daily limit is a positive number of feeds");
+            if (request.Brief is { } brief && brief.Length > ProjectFeed.BriefMaxChars)
+                return BadRequest($"a feed brief is at most {ProjectFeed.BriefMaxChars} characters");
+
+            var columnIds = request.ColumnIds?.Distinct().Order().ToList();
+            if (columnIds is not null)
+            {
+                var statuses = await db.Statuses.Where(s => columnIds.Contains(s.Id)).ToListAsync(ct);
+                if (statuses.Count != columnIds.Count)
+                    return BadRequest("a feed column must be a column on the board");
+                if (statuses.Any(s => s.IsTerminal || s.IsDeferred))
+                    return BadRequest("a feed column must not be a terminal or deferred column");
+            }
+
+            var storedIds = RunnerStatusIdsColumn.Read(project.FeedColumnIds);
+            var resultingIds = columnIds ?? storedIds.ToList();
+            if (resultingIds.Count == 0)
+                return BadRequest("a feed with a floor needs at least one column to count");
+
+            if (project.FeedFloor is null)
+            {
+                var playbooks = await db.Playbooks.Where(p => p.ProjectId == null || p.ProjectId == id).ToListAsync(ct);
+                if (Dispatch.MatchBrainstorm(playbooks, id) is null)
+                    return BadRequest($"{project.Key} has no brainstorm playbook row - add one on the Playbooks page first");
+            }
+
+            if (project.FeedFloor != request.Floor) { project.FeedFloor = request.Floor; changed = true; }
+            if (request.BatchSize is { } batch && batch != project.FeedBatchSize) { project.FeedBatchSize = batch; changed = true; }
+            if (request.DailyLimit is { } daily && daily != project.FeedDailyLimit) { project.FeedDailyLimit = daily; changed = true; }
+            if (request.Brief is { } text && text != project.FeedBrief) { project.FeedBrief = text; changed = true; }
+            if (columnIds is not null && !columnIds.SequenceEqual(storedIds))
+            {
+                project.FeedColumnIds = RunnerStatusIdsColumn.Write(columnIds);
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Project {ProjectKey} feed set to floor {FeedFloor} by {Actor}", project.Key, project.FeedFloor, await caller.ActorNameAsync(ct));
+        }
+
+        var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
+        var repositories = await RepositoriesAsync(id, ct);
+        var logoUpdatedAt = await LogoUpdatedAtAsync(id, ct);
+        var (members, canApprove, canAdminister) = await MembersAsync(id, ct);
+        return ToDto(project, count, repositories, logoUpdatedAt, members, canApprove, canAdminister, time.GetUtcNow());
+    }
+
+    /// <summary>
     /// Files one reflection on the spot - the route behind the reflect-now
     /// control. Only an owner may call this. Pressed again while the last one
     /// filed is still open, this answers that same issue and files nothing;
@@ -1358,7 +1441,8 @@ public class ProjectsController(
             project.Kind,
             project.UpdateBeforeMerge,
             project.DecisionsLimit, project.DecisionsLimitBy, project.DecisionsLimitAt,
-            decisionsOwed);
+            decisionsOwed,
+            project.FeedFloor, project.FeedBatchSize, RunnerStatusIdsColumn.Read(project.FeedColumnIds), project.FeedBrief, project.FeedDailyLimit);
 
     /// <summary>
     /// Whether a project already holds <paramref name="key"/>, hidden ones included. A key is unique

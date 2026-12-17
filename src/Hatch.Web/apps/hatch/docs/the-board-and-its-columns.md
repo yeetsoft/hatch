@@ -311,20 +311,20 @@ section on a phone, where it spans the row), and it is drawn only while a filter
 is set and at least one card shows: a filter that shows no card, such as **Types**
 or **Filed by** at **None**, has nothing to open. It opens Search in the same tab
 with the filter written in the box as [HQL](hql#the-search-page), in the order
-**Project**, **Types**, the **Search** box, **Assignee**, **Filed by**, then the
-Done column's fold, joined by "and". **Types** at All writes nothing; one type
+**Project**, **Types**, the **Search** box, **Assignee**, **Filed by**,
+**Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
 reads `type = bug` and several `type in (bug, task)`. A **Search** box holding
 one issue key some card carries or hangs under reads
 `(key = AER-12 or parent = AER-12)`; anything else reads as `title ~ "words"`,
 with terms that hold no letter or digit dropped. Names are quoted, **Project**
 and a key are not. A board that folds old Done cards writes
 `(closed is empty or closed >= -48h)`, so Search finds the same issues. The
-button's tooltip names what stays behind.
+button's tooltip names what stays behind. **Contributions** at **Alone** reads
+`contribution is not empty` and at **Hidden** `contribution is empty`.
 
-Three parts of the filter stay behind, because Search cannot ask for them:
-**Needs me** and **Contributions** (**Alone** or **Hidden**), which Search cannot
-ask yet, and **Blocked**, which Search cannot ask because it is the work queue's
-reading. Search says so under its box, beside the sentence that it carried the
+Two parts of the filter stay behind, because Search cannot ask for them:
+**Needs me**, which Search cannot ask yet, and **Blocked**, which Search cannot
+ask because it is the work queue's reading. Search says so under its box, beside the sentence that it carried the
 board's filter. The match is not exact, and the page says in what ways: words
 match the title only, where the board's box also matches the key, the type and the
 parent's key; `assignee = "name"` matches a person and a key of the same name;

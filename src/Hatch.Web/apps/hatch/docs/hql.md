@@ -193,6 +193,24 @@ by a key counts as held only while the key still reaches the todo's list.
 `createdBy` shows it. A name that filed nothing lists nothing and is not
 refused: whoever filed an issue may be long gone.
 
+### Where it came from
+
+| Field | What it reads | Takes |
+|---|---|---|
+| `contribution` | Whether the issue carries a record of coming from outside | `is empty` `is not empty` |
+
+```
+contribution is not empty
+contribution is empty
+contribution is not empty and closed is empty
+```
+
+`contribution is not empty` lists every issue with a contribution record, and
+`contribution is empty` every issue without one. The first is the board's
+**Contributions** filter at **Alone**, and the second is **Hidden**. The last
+example lists the outside work still open. The field takes no value, so
+`contribution = x` is refused.
+
 ### Dates
 
 | Field | What it reads |
@@ -352,6 +370,7 @@ is allowed:
 | `assignee = nobody` | `column 12: nobody is called "nobody"` |
 | `assignee = me`, where the caller is not live | `column 12: there is nobody to be me` |
 | `creator is empty` | `column 9: creator does not take is empty - it takes =, !=, in, not in` |
+| `contribution = x` | `column 14: contribution does not take = - it takes is empty, is not empty` |
 | `text = x` | `column 6: text does not take = - it takes ~, !~` |
 | `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
 | `order by` | `column 9: order by is missing a field` |
@@ -403,7 +422,7 @@ HQL** link beside the control opens this page.
 
 The board's **Open in Search** arrives at `/search?q=…&from=board`, with one
 `left=` for each part of the board's filter that Search cannot ask:
-`needs-me`, `contributions` and `blocked`. The reading line then ends with
+`needs-me` and `blocked`. The reading line then ends with
 **Carried from the board.**, and says what stayed behind and why, so a search
 that came from the board reads **Read as HQL. Carried from the board.** With an
 empty `q` (only **Blocked** was set) that sentence stands alone. Neither is a
