@@ -235,7 +235,7 @@ internal sealed class E2eHarness(string name) : IAsyncDisposable
         this.profile = profile;
         var engine = profile?.Engine ?? "chromium";
 
-        // One WebKit case at a time on macOS (SharedBrowsers.WebKit, HA-3392). Taken here and not before
+        // One WebKit case at a time (SharedBrowsers.WebKit, HA-3392, HA-3490). Taken here and not before
         // the case's skip for a frozen WebKit, so a case that never runs never holds it; given back by
         // DisposeAsync, even when this launch threw or gave up waiting.
         if (engine == "webkit")

@@ -43,18 +43,25 @@ Chromium smoke passes there; the two `iPhone 14 Pro` cases time out inside
 warning says to update the OS; the builds for newer macOS releases are the ones
 it still updates.
 
-**WebKit on macOS runs one case at a time, on a browser replaced every ten.**
+**WebKit runs one case at a time, on a browser replaced every ten, on every platform.**
 On macOS, WebKit's GPU process draws into IOSurfaces, graphics buffers the
 kernel counts across the whole machine and caps. A full run once spent the cap:
 the kernel logged `IOSurface: init error - failed to alloc surface id`, then
 WindowServer aborted, which closes every app the person has open (HA-3392). So
 `SharedBrowsers.WebKit` (`WebKitGate`) lets one WebKit case use the shared
-browser at a time on macOS, because the cases would otherwise overlap once
+browser at a time, because the cases would otherwise overlap once
 nothing else keeps them in turn, and `SharedBrowsers` closes the shared WebKit
 browser and launches a new one every `WebKitCasesPerBrowser` (10) cases,
 because the surfaces its GPU process held after each case closed its context
-climbed over a 65-case batch and stayed level with the relaunch. Linux has
-neither: it runs as before. On macOS trace screenshots stay on; measured, they were not
+climbed over a 65-case batch and stayed level with the relaunch. Linux has no
+such cap, but it needed the same two things for another reason: the test process
+runs as many classes at once as it has cores (4 on CI), so up to four
+`iPhone 14 Pro` pages at device scale 3 lived in the one shared WebKit browser,
+and two of them still crashed (`Target crashed`, `page was crashed`) after the
+trace change below was in (HA-3490). The cause is likely contention, not
+proved. The cost: WebKit cases wait their turn, so a shard's wall time can rise
+by what its phone cases no longer overlap; the other cases (Chromium, desktop)
+still run beside the one WebKit case. On macOS trace screenshots stay on; measured, they were not
 what held the surfaces. That measurement was of those surfaces; the Linux page crash
 described next is a different one, and does not contradict it.
 

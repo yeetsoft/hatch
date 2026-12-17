@@ -138,13 +138,12 @@ public class SharedBrowsersTests
     }
 
     [Theory]
-    [InlineData("webkit", 9, true, false)]
-    [InlineData("webkit", 10, true, true)]
-    [InlineData("webkit", 40, true, true)]
-    [InlineData("webkit", 40, false, false)]
-    [InlineData("chromium", 40, true, false)]
-    public void WebKitIsRelaunchedOnMacOsOnly_AfterEnoughCases(string engine, int served, bool macOs, bool due) =>
-        Assert.Equal(due, SharedBrowsers.RelaunchDue(engine, served, macOs));
+    [InlineData("webkit", 9, false)]
+    [InlineData("webkit", 10, true)]
+    [InlineData("webkit", 40, true)]
+    [InlineData("chromium", 40, false)]
+    public void WebKitIsRelaunched_AfterEnoughCases(string engine, int served, bool due) =>
+        Assert.Equal(due, SharedBrowsers.RelaunchDue(engine, served));
 }
 
 /// <summary>
