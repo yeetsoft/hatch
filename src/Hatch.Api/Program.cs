@@ -342,6 +342,10 @@ catch (Exception ex) when (DatabaseStartupWait.IsDatabaseFailure(ex))
 scheduler.ListenerManager.AddSchedulerListener(
     ActivatorUtilities.CreateInstance<SchedulerCheckout>(app.Services, connections.Quartz!));
 
+// Kestrel starts before the hosted services do, so the first write cannot
+// wait for the beat service: say which build this is now.
+await app.Services.GetRequiredService<ServingBuilds>().RegisterAsync(app.Lifetime.ApplicationStopping);
+
 ////////
 /// HTTP Server
 if (app.Environment.IsDevelopment())
