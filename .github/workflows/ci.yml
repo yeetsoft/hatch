@@ -171,9 +171,9 @@ jobs:
   # Pulls postgres:18 anonymously like the api job, so known failure #30 (Docker
   # Hub's 429) reaches it too.
   old-code:
-    # Raised to twice the slowest green run once there is one (HA-2428); the
-    # first run's number is not known.
-    timeout-minutes: 15
+    # Twice the slowest green run (HA-2428): the first took 3 min 17 s, 2 min 36 s of
+    # it the script. Re-set both when a slower green run is seen.
+    timeout-minutes: 7
     runs-on: ubuntu-latest
     env:
       # What `make old-code` sets, in this job's own form. The script makes two
@@ -217,7 +217,7 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Run the old build on the new schema
-        timeout-minutes: 12
+        timeout-minutes: 6
         run: dotnet run ./scripts/old-code-check.cs
 
   # The shippable `hatch`, for every platform this house runs on.
