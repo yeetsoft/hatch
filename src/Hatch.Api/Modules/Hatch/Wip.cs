@@ -233,7 +233,7 @@ public static class Wip
     /// how many runners could (<see cref="CountRunners"/>) - the one test, the
     /// dispatcher's own rules called rather than copied.
     /// </summary>
-    private sealed class FleetReach
+    internal sealed class FleetReach
     {
         private readonly IReadOnlyList<RunnerDeclaration> _live;
         private readonly IReadOnlyDictionary<int, DependencyRequirement> _requirements;
@@ -302,9 +302,11 @@ public static class Wip
         /// a live claim does not exclude one. A runner is its name, so a runner's
         /// beat and its sessions are one. It is bound to a project only where its
         /// declaration names the issue's project, exactly as the dispatcher's
-        /// project fold reads it.
+        /// project fold reads it. <paramref name="among"/>, where given, keeps only the
+        /// runners of those names: the WIP report asks it of the runners that were not
+        /// gone at a past instant.
         /// </summary>
-        public int CountRunners(IEnumerable<long> candidates)
+        public int CountRunners(IEnumerable<long> candidates, IReadOnlySet<string>? among = null)
         {
             if (_live.Count == 0) return 0;
 
@@ -318,6 +320,7 @@ public static class Wip
             }
 
             return _live
+                .Where(d => among is null || among.Contains(d.Name))
                 .GroupBy(d => d.Name, StringComparer.Ordinal)
                 .Count(runner => runner.Any(d =>
                     work.Any(w => (d.Projects.Count == 0 || d.Projects.Contains(w.Project)) && !w.Lacks(d))));
@@ -421,7 +424,7 @@ public static class Wip
         return Judge;
     }
 
-    private static async Task<Dictionary<string, (int Limit, int? PerRunner)>> RowsAsync(HatchContext db, CancellationToken ct) =>
+    internal static async Task<Dictionary<string, (int Limit, int? PerRunner)>> RowsAsync(HatchContext db, CancellationToken ct) =>
         await db.WipLimits.AsNoTracking().ToDictionaryAsync(w => w.Types, w => (w.Limit, w.PerRunner), ct);
 
     /// <summary>

@@ -6146,6 +6146,40 @@ public record DecisionsOwedDto(
     IReadOnlyList<DecisionsOwedRowDto> Projects,
     DecisionsOwedRowDto Board);
 
+/// <summary>One step of the WIP report: when it is read, and the runners idle then.</summary>
+/// <param name="Start">Where the step begins.</param>
+/// <param name="End">Where the step is read: its end, or the window's end for the last.</param>
+/// <param name="IdleRunners">Runners, whoever may see them, running or stopping at <paramref name="End"/> and holding no claim.</param>
+public record WipReportStepDto(DateTimeOffset Start, DateTimeOffset End, int IdleRunners);
+
+/// <summary>One slice at one step of the WIP report.</summary>
+/// <param name="Load">Issues the slice counted at the step's end: one per line of the tree in a section column, parked ones left out.</param>
+/// <param name="Parked">Parked issues that gave their slot back, one per line of the tree; <c>Load + Parked</c> is the load before parking.</param>
+/// <param name="Limit">The limit as it is today, resolved against the runners at the instant where it is a multiple; null where none is set.</param>
+/// <param name="PerRunner">The multiple of runners <paramref name="Limit"/> is set as; null where it is a fixed number or none is set.</param>
+/// <param name="Runners">How many runners <paramref name="Limit"/> was resolved against; null where it is not a multiple.</param>
+/// <param name="AtLimit">A limit is set and <paramref name="Load"/> had reached it.</param>
+public record WipReportSliceStepDto(int Load, int Parked, int? Limit, int? PerRunner, int? Runners, bool AtLimit);
+
+/// <summary>One slice of the WIP report: the issue types it counts, and a figure for each step.</summary>
+public record WipReportSliceDto(IReadOnlyList<string> Types, IReadOnlyList<WipReportSliceStepDto> Steps);
+
+/// <summary>
+/// How full each WIP slice was across a window, how much of it was parked, and
+/// how many runners sat idle. House-wide: no project narrows it.
+/// </summary>
+/// <param name="From">The start of the window, as resolved.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="StepMinutes">How wide a step is: sixty, or 1440 past forty-eight hours.</param>
+/// <param name="Steps">The steps, in time order; each slice's steps line up with these.</param>
+/// <param name="Slices">Every slice, in the order the board prints them.</param>
+public record WipReportDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int StepMinutes,
+    IReadOnlyList<WipReportStepDto> Steps,
+    IReadOnlyList<WipReportSliceDto> Slices);
+
 // ---- The work log ----
 
 /// <summary>
