@@ -2332,6 +2332,16 @@ column and the mark in step: any name but `local` clears the mark. The
 name and its sentence are one constant each (`HumanWorkValues.Local`,
 `Dispatch.LocalWorkWords`).
 
+**The CLI tells a loop session from a person's shell by `HATCH_SESSION_ISSUE`.**
+`AgentSessionRunner` sets it from `SessionRequest.Issue` on every spawn, headless
+and attached, and removes it where there is no issue; nothing else sets it, and
+`Program.cs` reads it into `Cli.SessionIssue` from the environment only. Outside
+a session `hatch start` writes `local` (unless the issue's own value is already
+`human` or `local`) and then moves into the `isImplementation` column; a `409`
+or `403` on the mark moves nothing. Inside a session it only moves. `hatch move`
+into that column, outside a session, on an issue whose effective value is not
+`human` or `local`, prints a one-line hint after the move.
+
 **The value that applies is read live, the same shape `EffectiveLocalModel`
 is, and nothing else.** `PriorityTree.EffectiveHumanWork` walks from the
 issue up its parents and answers the first value that is not `inherit`,

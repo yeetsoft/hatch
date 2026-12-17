@@ -45,8 +45,29 @@ public sealed class IssueCommands(Cli cli)
     [
         "usage: hatch start AER-12",
         "",
-        "  Move it to \"in progress\", so the board says what is being worked on",
-        "  right now. That is the board's whole job.",
+        "  Work a ticket yourself: mark it local, so no runner takes it, then move",
+        "  it into the column where code gets written (the one the board marks as",
+        "  its implementation column). A ticket a person or you already marked",
+        "  human or local is only moved. If a runner holds the ticket it is not",
+        "  marked and not moved, and the holder is named.",
+        "",
+        "  Inside a loop session (HATCH_SESSION_ISSUE is set, which only the loop",
+        "  does) start only moves: the runner already holds the ticket.",
+        "",
+        "  Hand it back to the runners with: hatch local AER-12 --clear",
+    ];
+
+    public static readonly string[] LocalUsage =
+    [
+        "usage: hatch local AER-12 [--clear]",
+        "",
+        "  Mark the ticket local: human work that no runner takes, because the",
+        "  person (or their agent) is working it on their own machine.",
+        "  --clear lifts the mark, so the ticket follows its parent again and the",
+        "  runners may take it. Refused while a runner holds the ticket.",
+        "",
+        "  `hatch start` marks local for you; this is the way to do it alone, or",
+        "  to undo it.",
     ];
 
     public static readonly string[] MoveUsage =
@@ -62,6 +83,10 @@ public sealed class IssueCommands(Cli cli)
         "  A contribution - an issue with a record that it came from outside -",
         "  is refused a column that merges pull requests, because that merges",
         "  someone else's branch. --contribution says that is meant.",
+        "",
+        "  Outside a loop session, a move into the implementation column of a",
+        "  ticket that is not human or local work still moves it, then says that",
+        "  runners will take it. `hatch start` is how to work it yourself.",
     ];
 
     public static readonly string[] CommentUsage =
@@ -553,13 +578,78 @@ public sealed class IssueCommands(Cli cli)
         _ => "",
     };
 
-    /// <summary><c>start</c>, which is <c>move</c> with the column already named.</summary>
-    public Task<int> StartAsync(string[] args, CancellationToken ct)
+    /// <summary>
+    /// <c>start</c>: work a ticket yourself. Outside a loop session it marks the
+    /// ticket local first, so no runner takes it, then moves it into the
+    /// implementation column. Inside a session it only moves.
+    /// </summary>
+    public async Task<int> StartAsync(string[] args, CancellationToken ct)
     {
-        if (Usage.Wanted(args)) return Task.FromResult(Usage.Print(cli.Say, StartUsage));
-        if (args.Length != 1) return Task.FromResult(Usage.Refuse(cli.Say, "start takes one issue key", StartUsage));
+        if (Usage.Wanted(args)) return Usage.Print(cli.Say, StartUsage);
+        if (args.Length != 1) return Usage.Refuse(cli.Say, "start takes one issue key", StartUsage);
 
-        return MoveAsync([args[0], "in progress"], ct);
+        var key = args[0];
+        var board = await cli.Board.BoardAsync(ct);
+        if (board is null) return 1;
+
+        var column = board.Statuses.FirstOrDefault(s => s.IsImplementation && !s.IsTerminal && !s.IsDeferred);
+        if (column is null)
+        {
+            cli.Say.Complain("hatch: this board has no implementation column to start work in");
+            return 1;
+        }
+
+        if (RefuseColumn(board, key, column, column.Name, contribution: false) is { } refused) return refused;
+
+        if (cli.SessionIssue is null)
+        {
+            try
+            {
+                var issue = await cli.Board.IssueAsync(key, ct);
+                if (issue is not null
+                    && issue.HumanWorkOwn is not (HumanWorkValues.Human or HumanWorkValues.Local))
+                {
+                    await cli.Board.HumanWorkAsync(key, HumanWorkValues.Local, ct);
+                    cli.Say.Line($"{issue.Key} marked local");
+                }
+            }
+            catch (HatchException e) when (e.Status is System.Net.HttpStatusCode.Conflict or System.Net.HttpStatusCode.Forbidden)
+            {
+                cli.Say.Complain(e.Message);
+                cli.Say.Complain($"hatch: {key} was not moved");
+                return 1;
+            }
+        }
+
+        var moved = await cli.Board.MoveAsync(key, column.Id, ct);
+        cli.Say.Line($"{moved?.Key ?? key} -> {column.Name}");
+        return 0;
+    }
+
+    /// <summary>
+    /// <c>local</c>: mark a ticket local, or with <c>--clear</c> lift the mark.
+    /// </summary>
+    public async Task<int> LocalAsync(string[] args, CancellationToken ct)
+    {
+        if (Usage.Wanted(args)) return Usage.Print(cli.Say, LocalUsage);
+
+        // In any position, like --contribution on move: it is not a key.
+        var positional = args.Where(a => a != "--clear").ToArray();
+        var clear = positional.Length != args.Length;
+        if (positional.Length != 1) return Usage.Refuse(cli.Say, "local takes one issue key", LocalUsage);
+
+        var key = positional[0];
+        try
+        {
+            var issue = await cli.Board.HumanWorkAsync(key, clear ? HumanWorkValues.Inherit : HumanWorkValues.Local, ct);
+            cli.Say.Line(clear ? $"{issue?.Key ?? key} local mark lifted" : $"{issue?.Key ?? key} marked local");
+            return 0;
+        }
+        catch (HatchException e)
+        {
+            cli.Say.Complain(e.Message);
+            return 1;
+        }
     }
 
     /// <summary>
@@ -593,6 +683,30 @@ public sealed class IssueCommands(Cli cli)
             return 1;
         }
 
+        if (RefuseColumn(board, key, column, want, contribution) is { } refused) return refused;
+
+        var moved = await cli.Board.MoveAsync(key, column.Id, ct);
+        cli.Say.Line($"{moved?.Key ?? key} -> {want}");
+
+        // A person's shell moving work into the column where code gets written, on a
+        // ticket the runners may take: say so once, and say how to keep it.
+        if (cli.SessionIssue is null && column.IsImplementation
+            && moved is { HumanWork: not (HumanWorkValues.Human or HumanWorkValues.Local) })
+        {
+            cli.Say.Line(
+                $"runners will take {moved.Key} - to work it yourself, use `hatch start {moved.Key}`");
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// The refusals a column carries - terminal, deferred, protected, and a
+    /// contribution into a merging column - shared by <c>move</c> and <c>start</c>.
+    /// Null when the move may go ahead; otherwise the exit code, already complained.
+    /// </summary>
+    private int? RefuseColumn(BoardDto board, string key, StatusDto column, string want, bool contribution)
+    {
         if (column.IsTerminal)
         {
             cli.Say.Complain(
@@ -625,9 +739,7 @@ public sealed class IssueCommands(Cli cli)
             return 1;
         }
 
-        var moved = await cli.Board.MoveAsync(key, column.Id, ct);
-        cli.Say.Line($"{moved?.Key ?? key} -> {want}");
-        return 0;
+        return null;
     }
 
     public async Task<int> CommentAsync(string[] args, CancellationToken ct)

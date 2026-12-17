@@ -886,6 +886,7 @@ public sealed class WorkCommand(Runtime runtime)
                 DeniedTools: work.Playbook?.DeniedTools ?? [], Settings: runtime.Settings)
             {
                 Unsigned = signing is { State: Signing.Fails, Allows: true },
+                Issue = work.Issue.Key,
             },
             ct);
     }

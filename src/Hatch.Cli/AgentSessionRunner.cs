@@ -13,10 +13,25 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
 {
     public bool CanSpawn(out string refusal) => adapter.CanSpawn(out refusal);
 
+    /// <summary>
+    /// Names the issue the session was spawned for in <c>HATCH_SESSION_ISSUE</c>.
+    /// A spawn with no issue has the variable removed, since the start info's
+    /// environment begins as a copy of the parent's and a person's shell may
+    /// hold it. Nothing else sets it.
+    /// </summary>
+    private static void MarkSession(ProcessStartInfo start, SessionRequest request)
+    {
+        if (request.Issue is { Length: > 0 } key)
+            start.Environment[Cli.SessionIssueVariable] = key;
+        else
+            start.Environment.Remove(Cli.SessionIssueVariable);
+    }
+
     public async Task<SessionResult> RunAsync(
         SessionRequest request, Action<string>? onLine, CancellationToken ct, Action<int, DateTime>? onStarted = null)
     {
         var start = adapter.BuildHeadless(request);
+        MarkSession(start, request);
 
         // The adapters build their own start info and none redirects this. Left
         // alone, the child's stderr is the runner's own console, under the
@@ -123,6 +138,7 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
     public async Task<int> AttachAsync(SessionRequest request, CancellationToken ct)
     {
         var start = adapter.BuildAttached(request);
+        MarkSession(start, request);
 
         try
         {
