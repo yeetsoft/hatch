@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { CredentialCard, HomeScreenCard, PeckCard, TokenBudgetCard } from './SettingsPage';
+import { CredentialCard, HeavyRowCard, HomeScreenCard, PeckCard, TokenBudgetCard } from './SettingsPage';
 import { defaultTokensOf, UNREADABLE_WORDS } from '../lib/hatchSettings';
 import type { DefaultTokenField } from '../lib/hatchSettings';
 import type { Home } from '../lib/homeScreen';
@@ -23,6 +23,7 @@ const settingsOf = (over: Partial<HatchSettings> = {}): HatchSettings => {
     defaultMaxTokensPerHour: null,
     canSaveSecrets: true,
     peckEnabled: true,
+    heavyRowThreshold: 80,
     ...over,
   };
   const stateOf = (dots: string): SecretState => (dots === '' ? 'unset' : 'set');
@@ -159,6 +160,64 @@ describe('PeckCard', () => {
 
     expect(html).toContain(words);
     expect(html).toContain('Only an admin can change this.');
+    expect(html).not.toContain('<input');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('Admins only.');
+  });
+});
+
+describe('HeavyRowCard', () => {
+  const renderCard = (over: { draft?: string; editable?: boolean; busy?: 'heavyRow' | null; threshold?: number } = {}): string =>
+    renderToStaticMarkup(
+      <HeavyRowCard
+        settings={settingsOf({ heavyRowThreshold: over.threshold ?? 80 })}
+        editable={over.editable ?? true}
+        draft={over.draft ?? String(over.threshold ?? 80)}
+        busy={over.busy ?? null}
+        onChange={() => {}}
+        onSave={() => {}}
+      />,
+    );
+
+  it('gives an admin the box, showing the number in force, with Save threshold off until it changes', () => {
+    const html = renderCard({ threshold: 65 });
+
+    expect(html).toContain('Heavy rows');
+    expect(html).toContain('Session window threshold (%)');
+    expect(html).toContain('80 until changed.');
+    expect(html).toContain('value="65"');
+    expect(html).toContain('Save threshold');
+    expect(html).toContain('disabled=""');
+    expect(html).not.toContain('text-danger');
+  });
+
+  it('enables Save threshold once the box holds a different good number', () => {
+    expect(renderCard({ draft: '50' })).not.toContain('disabled=""');
+  });
+
+  it('names the problem and keeps Save threshold off for a bad number', () => {
+    const html = renderCard({ draft: '101' });
+
+    expect(html).toContain('The threshold takes a whole number from 1 to 100.');
+    expect(html).toContain('disabled=""');
+  });
+
+  it('lets an empty box be saved, since that returns it to 80', () => {
+    const html = renderCard({ draft: '', threshold: 65 });
+
+    expect(html).not.toContain('text-danger');
+    expect(html).not.toContain('disabled=""');
+  });
+
+  it('keeps Save threshold off while a save is in flight', () => {
+    expect(renderCard({ draft: '50', busy: 'heavyRow' })).toContain('disabled=""');
+  });
+
+  it('tells anyone else the number, with nothing to press and none of the token card words', () => {
+    const html = renderCard({ editable: false, threshold: 65 });
+
+    expect(html).toContain('Session window threshold: 65%');
+    expect(html).toContain('An admin sets this.');
     expect(html).not.toContain('<input');
     expect(html).not.toContain('<button');
     expect(html).not.toContain('Admins only.');
