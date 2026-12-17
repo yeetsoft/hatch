@@ -420,6 +420,7 @@ public class ScopeListMatrixTests
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
         "WipController.PutWip",
+        "WipReportController.GetWipReport",
         "WorkController.ClosedWork",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",
