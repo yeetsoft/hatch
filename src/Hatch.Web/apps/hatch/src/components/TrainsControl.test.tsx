@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { AttentionContext } from '../lib/useAttentionContext';
 import { TrainsButton, TrainsControl } from './TrainsControl';
+import type { Attention } from '../types';
 
 const LABEL = 'Open the merge trains - what merges next in each project, and who drives it';
 
@@ -30,6 +32,60 @@ describe('TrainsButton', () => {
 
     expect(html).toContain('<span class="hatch-control-name">Merge trains</span>');
     expect(html).toContain(`aria-label="${LABEL}"`);
+  });
+});
+
+describe('TrainsButton pip', () => {
+  const attentionOf = (over: Partial<Attention>): Attention => ({
+    reviews: [],
+    inReviewWithoutPullRequest: 0,
+    questions: [],
+    conflicts: [],
+    reviewsHeldBack: 0,
+    ...over,
+  });
+
+  const draw = (attention: Attention | null, named = false) =>
+    renderToStaticMarkup(
+      <AttentionContext.Provider value={{ attention, reload: async () => {} }}>
+        <TrainsButton onOpen={() => {}} named={named} />
+      </AttentionContext.Provider>,
+    );
+
+  it('wears a red pip and says one train stands, in its tooltip and its name for a screen reader', () => {
+    const html = draw(attentionOf({ standingTrains: ['AER'] }));
+
+    expect(html).toContain('<span class="hatch-trains-pip" aria-hidden="true"></span>');
+    expect(html).toContain(`title="${LABEL} - 1 train is standing"`);
+    expect(html).toContain(`aria-label="${LABEL} - 1 train is standing"`);
+  });
+
+  it('counts the trains that stand', () => {
+    expect(draw(attentionOf({ standingTrains: ['AER', 'HA', 'OPS'] }))).toContain(`aria-label="${LABEL} - 3 trains are standing"`);
+  });
+
+  it('wears the same pip when named, on a phone', () => {
+    const html = draw(attentionOf({ standingTrains: ['AER'] }), true);
+
+    expect(html).toContain('hatch-trains-pip');
+    expect(html).toContain('<span class="hatch-control-name">Merge trains</span>');
+  });
+
+  it('wears none, and keeps its label as it was, for an empty list, an absent field, a stalled train alone, or no attention', () => {
+    for (const attention of [
+      attentionOf({ standingTrains: [] }),
+      attentionOf({}),
+      attentionOf({
+        trainStalled: [{ projectKey: 'AER', projectName: 'Aerie', passedOverRunner: 'a', electedRunner: null, headKey: 'AER-1', at: '2026-12-16T12:00:00Z', reason: null }],
+      }),
+      null,
+    ]) {
+      const html = draw(attention);
+
+      expect(html).not.toContain('hatch-trains-pip');
+      expect(html).toContain(`aria-label="${LABEL}"`);
+      expect(html).toContain(`title="${LABEL}"`);
+    }
   });
 });
 

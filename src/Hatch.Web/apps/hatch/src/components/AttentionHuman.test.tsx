@@ -480,7 +480,7 @@ describe('AttentionHuman', () => {
     }
   });
 
-  it('lists a stalled train’s head key, project and words under Stalled merge trains, linked to the head issue', () => {
+  it('lists a stalled train’s head key, project and words under Stalled merge trains, opening the merge trains on the board', () => {
     const row = trainStalled();
 
     const html = renderToStaticMarkup(
@@ -493,7 +493,8 @@ describe('AttentionHuman', () => {
     expect(html).toContain(row.headKey);
     expect(html).toContain(row.projectName);
     expect(html).toContain(trainStalledWords(row).replace("'", '&#x27;'));
-    expect(html).toContain(`href="/issues/${row.headKey}"`);
+    expect(html).toContain('href="/board"');
+    expect(html).not.toContain(`href="/issues/${row.headKey}"`);
     expect(html.indexOf('>Stalled merge trains</h3>')).toBeLessThan(html.indexOf('>Deadlocked</'));
   });
 

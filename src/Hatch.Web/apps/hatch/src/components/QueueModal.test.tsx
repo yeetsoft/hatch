@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { isValidElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { QueueModal } from './QueueModal';
@@ -216,6 +218,19 @@ const runner = (over: Partial<Runner> = {}): Runner => ({
   ...over,
 });
 
+/** The first element in a tree of elements, depth first, that `match` accepts. */
+const findElement = (node: ReactNode, match: (el: ReactElement<any>) => boolean): ReactElement<any> | null => {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, match);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement<any>(node)) return null;
+  return match(node) ? node : findElement((node.props as { children?: ReactNode }).children, match);
+};
+
 const render = (
   status: QueueStatus,
   queue: QueueEntry[],
@@ -227,6 +242,7 @@ const render = (
   onChoose: (runner: string | null) => void = () => {},
   now?: Date,
   acts?: ReadonlyMap<string, ProjectTrainAct>,
+  onOpenTrains?: () => void,
 ) =>
   renderToStaticMarkup(
     <MemoryRouter>
@@ -243,12 +259,46 @@ const render = (
         onRefresh={async () => {}}
         cards={cards}
         onTake={onTake}
+        onOpenTrains={onOpenTrains}
         now={now}
       />
     </MemoryRouter>,
   );
 
 describe('QueueModal', () => {
+  it('keeps its own lines about trains and gains a link to the merge trains, whatever the queue holds', () => {
+    for (const [status, queue] of [['ready', [entry({})]], ['ready', []], ['loading', []]] as const) {
+      const html = render(status, [...queue], null, [], () => {}, null, [], () => {}, undefined, undefined, () => {});
+
+      expect(html).toContain('Open the merge trains');
+    }
+
+    expect(render('ready', [])).not.toContain('Open the merge trains');
+  });
+
+  it('closes itself and then opens the merge trains when the link is pressed', () => {
+    const calls: string[] = [];
+    const modal = QueueModal({
+      open: true,
+      onClose: () => calls.push('close'),
+      status: 'ready',
+      queue: [],
+      error: null,
+      runner: null,
+      runners: [],
+      onChoose: () => {},
+      onRefresh: async () => {},
+      cards: [],
+      onTake: () => {},
+      onOpenTrains: () => calls.push('open trains'),
+    });
+
+    const link = findElement(modal.props.footer, (el) => el.props.className === 'hatch-queue-trains-link');
+    link!.props.onClick();
+
+    expect(calls).toEqual(['close', 'open trains']);
+  });
+
   it('says which one runner can take a clear row', () => {
     const html = render('ready', [entry({ takers: ['host:/a'] })]);
 

@@ -8,6 +8,7 @@ using Hatch.Contracts;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -942,6 +943,12 @@ public class TrainsTests
     private static T Value<T>(ActionResult<T> result) =>
         result.Value ?? throw new InvalidOperationException($"expected a value, got {result.Result?.GetType().Name ?? "nothing"}");
 
+    private sealed class NoBackupProcess : IBackupProcess
+    {
+        public Task<BackupProcessResult> RunAsync(BackupProcessStart start, Stream stdout, CancellationToken ct) =>
+            Task.FromResult(new BackupProcessResult(0, ""));
+    }
+
     private const string RemoteUrl = "https://example.com/o/r";
     private const string SecondRemoteUrl = "https://example.com/o/second";
 
@@ -997,6 +1004,25 @@ public class TrainsTests
                 },
                 runners, Keys, new RunnerSessions(runners));
         }
+
+        /// <summary>The attention panel's own read, built over the same board and the same share the dialog reads.</summary>
+        public AttentionController Attention(VisibleProjects? visible = null, bool shared = false)
+        {
+            var db = Open(visible);
+            var runners = Runners();
+            var sessions = new RunnerSessions(runners);
+            var options = Microsoft.Extensions.Options.Options.Create(new HatchOptions());
+            var auth = Microsoft.Extensions.Options.Options.Create(new AuthOptions());
+            var backup = new BackupService(
+                Microsoft.Extensions.Options.Options.Create(new HatchOptions { BackupPath = "" }), new ConfigurationBuilder().Build(),
+                new NoBackupProcess(), new BackupStatus(Time), Time, NullLogger<BackupService>.Instance);
+            return new AttentionController(
+                db, Actors, runners, Time, new Dispatch(db, Actors, TestClaims.With(), Time, Keys, sessions), backup, Keys,
+                new GooseWatch(Time), options, new WorkControllerTests.StubCallerIdentity(), sessions, auth, shared ? Share : null);
+        }
+
+        public async Task<AttentionDto> AttentionAsync(VisibleProjects? visible = null, bool shared = false) =>
+            Value(await Attention(visible, shared).GetAttention(default));
 
         public async Task<TrainsDto> ReadAsync(VisibleProjects? visible = null, bool shared = false) =>
             Value(await Trains(visible, shared).Get(default));
@@ -1206,6 +1232,95 @@ public class TrainsTests
         Assert.Equal(
             [("STC", TrainLamps.Standing), ("WTB", TrainLamps.Waiting), ("MVA", TrainLamps.Moving), ("MVA2", TrainLamps.Moving), ("EMA", TrainLamps.Empty), ("EMD", TrainLamps.Empty)],
             answer.Trains.Select(t => (t.Project, t.Lamp)));
+    }
+
+    /// <summary>A project whose clean head the board has passed a driver over on.</summary>
+    private static async Task PassedOverAsync(Rig rig, string key)
+    {
+        await rig.ProjectAsync(key);
+        var head = await rig.IssueAsync(key, 1, rig.MergesId);
+        await rig.MergeCheckAsync(head, MergeVerdicts.Clean);
+        await rig.WriteAsync(async db =>
+        {
+            var project = await db.Projects.SingleAsync(p => p.Key == key);
+            project.TrainStalledDrivers = RunnerTagColumn.Write(["gone-runner"]);
+            project.TrainWatchedIssueId = head.Id;
+        });
+    }
+
+    [Fact]
+    public async Task Attention_NamesAProjectWhoseHeadWasPassedOver_AndNoWaitingMovingOrEmptyOne()
+    {
+        var rig = await NewAsync();
+        await rig.LoopRunnerAsync(RunnerName());
+
+        await PassedOverAsync(rig, "STC");
+
+        await rig.ProjectAsync("MVA");
+        await rig.MergeCheckAsync(await rig.IssueAsync("MVA", 1, rig.MergesId), MergeVerdicts.Clean);
+
+        await rig.ProjectAsync("WTB");
+        await rig.IssueAsync("WTB", 1, rig.MergesId, edit: i => i.PullRequestClosedAt = Now.AddHours(-1));
+
+        await rig.ProjectAsync("EMP");
+
+        var standing = (await rig.AttentionAsync()).StandingTrains;
+
+        Assert.Equal(["STC"], standing);
+    }
+
+    [Fact]
+    public async Task Attention_NamesAProjectWithAnApprovedTicketAndNoRunner_AndNotAWaitingOrEmptyOne()
+    {
+        var rig = await NewAsync();
+
+        await rig.ProjectAsync("NRN");
+        await rig.MergeCheckAsync(await rig.IssueAsync("NRN", 1, rig.MergesId), MergeVerdicts.Clean);
+
+        await rig.ProjectAsync("WTB");
+        await rig.IssueAsync("WTB", 1, rig.MergesId, edit: i => i.PullRequestClosedAt = Now.AddHours(-1));
+
+        await rig.ProjectAsync("EMP");
+
+        Assert.Equal(["NRN"], (await rig.AttentionAsync()).StandingTrains);
+    }
+
+    [Fact]
+    public async Task Attention_NamesTheSameProjectsTheDialogLightsStanding_BothCasesOnOneBoard_SharedOrNot()
+    {
+        var rig = await NewAsync();
+        await PassedOverAsync(rig, "PAS");
+
+        await rig.ProjectAsync("NRN");
+        await rig.MergeCheckAsync(await rig.IssueAsync("NRN", 1, rig.MergesId), MergeVerdicts.Clean);
+
+        await rig.ProjectAsync("WTB");
+        await rig.IssueAsync("WTB", 1, rig.MergesId, edit: i => i.PullRequestClosedAt = Now.AddHours(-1));
+
+        await rig.ProjectAsync("EMP");
+
+        foreach (var shared in new[] { false, true })
+        {
+            var lamps = (await rig.ReadAsync(shared: shared)).Trains.Where(t => t.Lamp == TrainLamps.Standing).Select(t => t.Project).ToList();
+            var standing = (await rig.AttentionAsync(shared: shared)).StandingTrains;
+
+            Assert.Equal(["NRN", "PAS"], lamps);
+            Assert.Equal(lamps, standing);
+        }
+    }
+
+    [Fact]
+    public async Task Attention_LeavesOutAStandingTrainTheCallerCannotSee_AndIsEmptyNotNullWithNone()
+    {
+        var rig = await NewAsync();
+        var seen = await rig.ProjectAsync("SEE");
+        await rig.MergeCheckAsync(await rig.IssueAsync("SEE", 1, rig.MergesId), MergeVerdicts.Clean);
+        await rig.ProjectAsync("HID");
+        await rig.MergeCheckAsync(await rig.IssueAsync("HID", 1, rig.MergesId), MergeVerdicts.Clean);
+
+        Assert.Equal(["SEE"], (await rig.AttentionAsync(ScopeSeed.Only(seen))).StandingTrains);
+        Assert.Equal(["HID", "SEE"], (await rig.AttentionAsync()).StandingTrains);
+        Assert.Empty((await rig.AttentionAsync(VisibleProjects.Nothing)).StandingTrains!);
     }
 
     [Fact]

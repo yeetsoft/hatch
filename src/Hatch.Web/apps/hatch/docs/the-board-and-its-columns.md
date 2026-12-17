@@ -142,6 +142,22 @@ sentence does without. A link goes to
 The page stays open while the dialog reads again, and the lines below it do not move.
 On a phone the rules stack one under another and the key is one column.
 
+While any train the reader can see is *standing*, the button wears a red pip on its
+corner, on a phone as well as on the desktop. A train stands when the head has been
+ready longer than the board's watch allows, or when it has tickets that are not held
+and no runner can drive the project. Nothing else lights the pip: a *waiting* train
+does not. The pip is a dot that does not pulse or move, and it is not the only sign:
+the button's tooltip and its name for a screen reader then end in how many trains
+stand (*1 train is standing*, *3 trains are standing*). The board already reads
+[`GET /api/attention`](api-reference), which names the standing trains, so the pip
+costs no request of its own. Where nothing stands, the button is as it was.
+
+The work queue's own short lines about trains stay, and its footer has a link beside
+**Refresh**, **Open the merge trains**. Pressing it closes the queue and opens this
+dialog. A row under **Stalled merge trains** in
+[the attention panel](watching-the-loop#what-is-waiting-on-you) opens this dialog
+too, at that project's line: the line is scrolled into view and takes focus.
+
 Each project with something approved or in review is a line, in the order the read
 gives. A line's heading is the project's mark and name, its lamp as a word, and the
 **Next** sentence, which is the board's own. Under it:
@@ -767,7 +783,9 @@ There are nine, and a column carries whichever of them it needs.
   ship with it ticked, and only a person may tick it. A tick left on a
   Deferred or Done column is ignored. An upgrade ticks the two only where the
   board still has columns of those names. [Flow, WIP and the battery](flow-wip-and-the-battery#wip-limits) covers
-  what the limit is for and how to read the card above the table.
+  what the limit is for and how to read the card above the table. A limit box
+  takes a whole number, or `3x` for three per live runner; it reads back as `3x`
+  and says under the box what it comes to now, `(3 × 10 runners)`.
 - **Express skips** — an express issue standing here with no unanswered
   question is carried to the next column with no session. The Done column is
   never entered, and the flag says nothing about whose column anything is.

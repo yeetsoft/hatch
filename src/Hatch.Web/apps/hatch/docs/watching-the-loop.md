@@ -677,9 +677,12 @@ sentence says it is in another project and does not name it. **Backups**
 appears only when the configured backup is failing or stale, and links to
 Settings, where the folder is fixed. **Stalled merge trains** appears only when
 a project's train has passed over every live runner that could drive it; each
-row links to the issue at the head of the train, names the runner passed over
-and the one it went to, and under that shows the newest comment on the head, which
-is where a driver that skipped it says why. A runner checking in again does not
+row opens [the merge trains](the-board-and-its-columns#the-merge-trains) on the board,
+at that project's line, scrolled into view and focused, from any page and in the scope
+you have. It names the head ticket, the runner passed over and the one it went to, and
+under that shows the newest comment on the head, which is where a driver that skipped
+it says why. It no longer opens the head ticket. Which rows the panel
+lists is as it was. A runner checking in again does not
 clear it, and a runner passed over is not given the head back until the other one has
 had a full window and been passed over in turn. With two runners and neither acting,
 the row appears within two windows. It clears when the head moves on, and it does not

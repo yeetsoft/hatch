@@ -3320,6 +3320,22 @@ only while the claim is live — an unclaimed issue in a feeder column counts fo
 nothing — and it drops out of the load the instant the claim does, one second
 past the TTL, same as if it had never been claimed.
 
+**A limit as a multiple of runners.** A slice's limit may be held as a number
+per live runner, so it grows and shrinks with the fleet. Each slice then carries
+`perRunner` (the multiple) and `runners` (how many were counted), and `limit`
+is their product - the number every gate, fold and band compares against, so
+nothing else reads the multiple. A fixed number has both null. The runners that
+count are the live runners that could take at least one issue the slice counts,
+if they were free (`Wip.CountRunners`): a runner is its name, it is bound to a
+project only where its declaration names the issue's project, and one that is
+busy on a live claim still counts, since the limit is how much the fleet can
+hold, not how much of it is idle. The limit therefore shrinks as the fleet
+shrinks. With none counted it is the multiple itself (`Math.Max(1, runners)`),
+so a fleet that has gone quiet still lets one runner's worth of work in. Every
+surface that prints the limit says how a multiple was reached, in the server's
+own words - `(3 × 10 runners)`, `(3 × 1 runner)`, `(3 × 0 runners)` - so a band,
+`hatch board` and a `409` agree.
+
 `board.wip` is null only where no column is flagged at all and no project has a
 decisions limit. Once a column is
 flagged, it is present with every slice's load, whether or not that slice has
@@ -3327,7 +3343,10 @@ a limit — a board that has never turned WIP on reads exactly as one that
 predates it.
 
 Read at `GET /api/board`'s `wip` block, and printed as one line per
-limited slice by `hatch board`.
+limited slice by `hatch board`, whose asides read `(3 × 10 runners, 2 claimed on
+the way in)`. A person sets a multiple on the Statuses page's WIP limits card:
+the box takes a number or `3x`, reads back as `3x`, and shows under it what the
+limit comes to now.
 
 `wip.projects` rides beside the slices: one row for each project with a decisions
 limit that the reader may see, `{ projectKey, owed, limit, questions, pullRequests }`,
@@ -3343,7 +3362,8 @@ both showing the same meter. It is drawn only where at least one slice has a
 limit, and reads one part per limited slice, joined by ` · ` - `WIP 3 of 5`
 for the first, and every part after it prefixed with its own types, pluralised,
 so an epic-only band reads `WIP epics 1 of 2`. Each part carries its own
-claimed-inbound aside, once non-zero - `(1 on the way)` - and the parked
+aside in one pair of parentheses, which begins with how a multiple of runners
+was reached - `WIP 24 of 30 (3 × 10 runners)` - and a plain number has none. It goes on with the claimed-inbound count, once non-zero - `(3 × 10 runners, 1 on the way)` - and the parked
 count joins it the same way once that too is non-zero - `(1 on the way, 8
 parked)`. Once a slice's own `parked` is above zero, the whole parenthetical
 takes the pointer or the keyboard's focus to a list of the parked issues the
@@ -5605,7 +5625,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/statuses/{id}/agent-files` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ agentFiles }` — the column a program's issue is born in. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
 | `/wip` | GET | `{ statusIds, slices }` — the flagged columns that are neither deferred nor terminal, in board order, and `slices`: always two entries, `{ types, limit, perRunner, runners }` for `story,bug` then `epic`, `limit` null where no row is held; where a limit is held as a multiple of the live runners, `perRunner` is the multiple, `runners` the runners it was resolved against and `limit` their product, and for a fixed number both are null |
 | `/wip` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action. `{ limit?, epicLimit?, statusIds? }`, the bulk rule throughout: `limit` and `epicLimit` are each a string (`""` clears the slice, a whole number of one or more sets it, a whole multiple of runners — `3x`, `3 x`, `3×` or `3 x runners`, case and spaces ignored — sets that many per live runner, `0x`, `1.5x`, `x` and `-2x` are refused, and each is validated before anything is touched — a good field beside a bad one changes neither), `statusIds` is the whole section (`[]` clears it) and refuses a column that does not exist, or one that is deferred or terminal. Re-sending what is held writes nothing |
-| `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
+| `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read (`perRunner` and `runners` included) but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
 | `/board/health` | GET | The board's health in one read for a program: 24 bars over a `window` of `2h`, `4h`, `8h` (default), `12h` or `24h` - moves right by the board, a runner and a person, the bands waiting, in flight and done, and what waits on a person, whose last bar is the attention control's own count, a lane for each runner the caller may see (`runners`), each bar's four `ages` counts against its column's normal, and the issues in flight now (`inFlightIssues`). `project` (repeatable), which the lanes ignore. Open to a key. `400` for another window or an unknown `project` - see [the board health read](#the-board-health-read) |
 | `/issues` | GET, POST | GET filters on `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`, `text`, `filedFromKey` (`""` finds the issues filed from nothing), ANDed, all optional; POST takes `filedFromKey` |
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
@@ -8794,6 +8814,18 @@ runners, the epic's story limit and the local-model level still cross.
    scan already matched - this kind does not fire either: the check's own
    plain advance already carries it, and pre-approval adds nothing past what
    a passing check already would (HA-1592).
+   **Who makes it, and when (HA-3471).** Two callers make this hop, so it does
+   not wait on one. The project's merge-train driver makes it on its own tick
+   ([the merge train](#the-merge-train)), for every review row the board marks
+   `approveHop` on `GET /api/work/review`; a runner's pick between sessions
+   makes it too, and makes it before it claims any row, wherever the queue
+   ranks the hop - a low-priority project's hop sits under every claimable row
+   above it, and a pick stops at the first row it claims. The close kind is
+   made ahead of a claim the same way. The express, epic, under, parent and
+   send-back kinds keep the queue's order, since making them early starts
+   work rather than finishing it. Both callers use the same route, which
+   judges the row again as it writes, so whichever is second gets a `409` and
+   walks on.
 7. **close** — standing in the review column with *no* pull request
    recorded, and every child done by its own type's rule — an epic's own
    fold ignores a deferred child the way [running an epic](#running-an-epic)
@@ -9897,6 +9929,21 @@ same holds for every other move that takes no claim - the hops, `verdict`,
 loser gets a `409` ("changed column while this request ran, so nothing was
 written") from `ConcurrentMoveFilter`, not a `500`. `brought-current` never
 moves the issue, so a repeat of it is still deliberate.
+
+**The approve half.** After pushback, and before landing, a tick makes the
+approve hop for every review row the board marked `approveHop` in a project this
+loop drives: one `POST /api/work/{key}/hop` per row, walking on from a `409`. The
+marking is the board's - `Dispatch.ApprovesMerge`, the same condition
+[the approve hop](#the-hop) uses, so the two cannot disagree - and the train
+judges nothing itself. The hop writes only the board, whose route judges the row
+again as it writes, so a row marked a moment before it stopped being clear costs
+one refusal and no wrong move. It is what lets a pre-approved row whose build
+has passed and whose branch merges cleanly reach the merges column within one
+tick of going clear, while every runner is in a session. The board reads the
+tree, the pre-approval gate and the trunk outages for this only where a review
+row has a pull request recorded and a merges column follows review. A check
+playbook is not handed to the marking, so a row one would carry may be marked;
+the route answers `409` and the tick walks on.
 
 **Its own interval, beside the poll's.** `MergeTrain.Start(runtime,
 TimeSpan.FromSeconds(mergeInterval))` (`GoToWork.cs:812`) runs `TickAsync`

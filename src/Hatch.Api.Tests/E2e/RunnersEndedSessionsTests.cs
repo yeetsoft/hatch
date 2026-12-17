@@ -118,7 +118,8 @@ public class RunnersEndedSessionsTests(ITestOutputHelper output)
             await deadline.BoundAsync("waiting for both reads after the press", () => WaitFor(() => Counts(sent) is var (l, b) && l > before.Lists && b > before.ByName));
             lock (sent) Assert.Contains($"PATCH /api/runners/{Picked}/sessions/1 {{\"state\":\"paused\"}}", sent);
 
-            harness.AssertNoPageErrors();
+            // The case navigates to the picked runner while the page's clocked-in read may still be in flight: WebKit reports that abort as an access-control failure, which the app already catches (lib/clockedIn.ts).
+            harness.AssertNoPageErrors("/api/me/work-sessions/running due to access control checks");
         }
         catch (Exception e) when (e is not Xunit.SkipException)
         {

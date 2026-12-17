@@ -278,6 +278,10 @@ export interface WipSection {
 export interface WipSliceSetting {
   types: IssueType[];
   limit: number | null;
+  /** Set where the limit is held as a multiple of runners: how many per runner. `limit` is then what it comes to. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
 }
 
 /** A write to the section: absent or undefined leaves a field alone, the bulk
@@ -1817,6 +1821,10 @@ export interface WipSlice {
   types: IssueType[];
   /** How many issues of `types` may sit across the counted columns at once, or null for no limit. */
   limit: number | null;
+  /** Set where the limit is a multiple of runners: how many per runner. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
   /** How many counted issues are on the board right now - inside the section, plus `claimedInbound`. */
   load: number;
   /** Of `load`, how many are outside the section but claimed and on their way in. */
@@ -3679,6 +3687,10 @@ export interface Attention {
       checks in, and one that died never does. Absent from a board that
       predates it. */
   trainStalled?: TrainStalled[];
+  /** The key of every project whose merge train stands, by key, for the
+      projects this reader may see: the train button wears its pip while the
+      list is not empty. Counted nowhere. Absent from a board that predates it. */
+  standingTrains?: string[];
   /** The projects whose merge train a runner that was not its elected driver
       has been acting on for longer than the runner-gone bound, newest act
       under two hours old. Counted, like the backup row, and adds no pill.

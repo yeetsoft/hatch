@@ -3268,6 +3268,13 @@ public record ReviewDto(
 /// usage, a failing runner is a thing a person fixes. Empty, not null, whatever
 /// the board's shape. Defaults to null so an older client still reads.
 /// </param>
+/// <param name="StandingTrains">
+/// The key of every project whose merge train is standing, by key, for the projects
+/// this reader may see: the projects <c>GET /api/trains</c> gives the lamp
+/// <c>standing</c>, decided by the same function. Adds to no count: the train
+/// button's pip reads it. Empty, not null, on every board shape. Defaults to null
+/// so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3293,7 +3300,8 @@ public record AttentionDto(
     IReadOnlyList<AttentionFindingDto>? Findings = null,
     AttentionGooseDto? Goose = null,
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
-    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null);
+    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
+    IReadOnlyList<string>? StandingTrains = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -5605,6 +5613,7 @@ public record RunnerReasonDto(string Runner, string Reason);
 /// <param name="Branch">The head branch of the issue's recorded pull request - from its contribution where it came from outside, else the one a runner read off the forge - which is the issue's change, and the only branch looked for in place of one named for the key. Null where no pull request is recorded, or none has been read yet, and from a board that predates it.</param>
 /// <param name="WaitingPullRequest">The pull request written on the issue and not yet opened, for the project's driver to open - null where there is none, and from a board that predates it.</param>
 /// <param name="BringCurrent">True on a review row whose build failed only as the trunk did, now that the trunk passes: the driver brings its branch current from the trunk, and no session is sent. False everywhere else, and from a board that predates it.</param>
+/// <param name="ApproveHop">True on a review row whose move into the merges column is a clear approve hop - pre-approved, a pull request recorded, its build passing and its branch merging cleanly - as the board judges it. The driver makes the hop on its tick, so the move does not wait for a runner between two sessions. The train never works this out itself, and a board that flags a row the hop route then refuses costs one refusal. False everywhere else, and from a board that predates it.</param>
 public record ReviewCheckDto(
     string Key,
     IReadOnlyList<WorkRepositoryDto> Repositories,
@@ -5624,7 +5633,8 @@ public record ReviewCheckDto(
     DateTimeOffset? PullRequestHeadSince = null,
     string? Branch = null,
     WaitingPullRequestDto? WaitingPullRequest = null,
-    bool BringCurrent = false);
+    bool BringCurrent = false,
+    bool ApproveHop = false);
 
 /// <summary>The kind of work an issue in the merges column is, and why it is not work where it is not - see <see cref="Hatch.Api.Modules.Hatch.MergeWork.Judgement"/>.</summary>
 /// <param name="IsHead">
