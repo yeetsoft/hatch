@@ -102,6 +102,24 @@ Two things to know about the stop:
 - A runner's call or a browser that arrives in the gap gets a refused
   connection, and has to try again.
 
+`scripts/rollout-probe.sh` measures this gap directly: start it against
+`http://localhost:8080` before `docker compose up -d --build` and stop it once
+the new `api` answers, and its output is the same gap, every failure
+`refused`, over about the same 32 seconds.
+
+Two callers ride that gap with nothing to restart. The runner (`--profile
+runner`) calls Hatch over `HATCH_BASE`, and keeps retrying a refused
+connection for up to `HATCH_RETRY_SECONDS` seconds - 90 by default
+([every variable](environment-variables#every-variable) has it) - comfortably
+past the roughly 32 seconds above, so its call outlasts the gap rather than
+failing and waiting for its next pass. A board tab left open rides a read the
+same way: it is asked once more half a second later (see [A board left open
+across an upgrade](#a-board-left-open-across-an-upgrade)), so the gap shows
+there as a single retry, not an error, unless the gap runs past that one.
+
+For a cluster instead of Compose, see [Rolling out with no
+gap](kubernetes#rolling-out-with-no-gap).
+
 ### Migrations that build an index
 
 Some migrations build an index on a large table, such as the event trail

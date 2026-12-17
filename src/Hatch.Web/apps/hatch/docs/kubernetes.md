@@ -207,6 +207,95 @@ without it.
 
   Nothing else breaks.
 
+## Rolling out with no gap
+
+What to set so a rollout hands traffic from the old copy to the new one with
+no failed request, gathered from [What the API expects](#what-the-api-expects)
+above - each subsection links back to the bullet that carries the reasoning
+rather than repeat it. [Proving it](#proving-it) below is how to check your
+own cluster does this, with the same probe this page's figures came from.
+
+### Strategy
+
+A new copy ready before the old one leaves, never the other way round: see
+[one copy in steady state, two for a rollout](#what-the-api-expects).
+
+```yaml
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+```
+
+### Probes
+
+Startup, readiness and liveness, from [What the API
+expects](#what-the-api-expects)'s own probes bullet:
+
+```yaml
+startupProbe:
+  httpGet: { path: /health/ready, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 30   # 150 s: the two-minute database wait, and the start
+readinessProbe:
+  httpGet: { path: /health/ready, port: 8080 }
+livenessProbe:
+  httpGet: { path: /health/live, port: 8080 }
+```
+
+9 to 11 seconds to the first `200` on an empty board (three runs); not
+measured on a big one.
+
+### Stop
+
+The `preStop` sleep and the grace period, from [the wait before the stop is
+yours](#what-the-api-expects) and the sum beside it:
+
+```yaml
+terminationGracePeriodSeconds: 180
+lifecycle:
+  preStop:
+    sleep: { seconds: 10 }
+```
+
+`terminationGracePeriodSeconds` is `preStop` + 150 + 20 seconds of headroom.
+The 10 second `preStop` is a starting figure, not one measured on a cluster;
+it has to cover how long your own Ingress or Service takes to drop an
+endpoint.
+
+### Migrate Job before the rollout
+
+See [the migration before every rollout](#what-the-api-expects). A
+destructive contract step - dropping or renaming a column - holds until every
+copy still serving carries it, so a `migrate` log that says a step is waiting
+during a rollout is the design, not a hang: see [Removing a
+column](upgrading#removing-a-column) and [Reading its
+log](upgrading#reading-its-log).
+
+### Connection sum for two copies
+
+Two copies for the length of the rollout double the pools: `2 x (30 + 10) =
+80` of the `97` [Sizing Postgres](deployment-overview#sizing-postgres) leaves
+for one. Size against that figure; do not recompute it differently.
+
+### Proving it
+
+From outside the cluster, against the Ingress host, run
+`scripts/rollout-probe.sh` against `https://<your-host>` while a rollout is
+running:
+
+```
+scripts/rollout-probe.sh https://<your-host>
+```
+
+It asks the front page, `/api/hatch-revision` and the board's own JS bundle
+once a second and prints every answer that is not `2xx`, with a final count
+when you stop it. A clean rollout prints nothing while it runs and ends
+`sent N, failed 0`. The probe needs a front page that answers without
+signing in, so with the wall up it refuses to start - see the script's own
+usage.
+
 ## The objects you would write
 
 One line each: what it is for, and which part above it carries.
@@ -223,7 +312,8 @@ One line each: what it is for, and which part above it carries.
 - **A Deployment:** one replica in steady state, two for the length of a
   rollout, the two probes, and the environment from the Secret. See one
   copy in steady state, two for a rollout, probes and configuration
-  through environment, above.
+  through environment, above, and the rollout settings: see [Rolling out
+  with no gap](#rolling-out-with-no-gap).
 - **A Service** on port 8080. See port 8080, above.
 - **An Ingress:** one host, TLS, every path to the one Service. Optionally a
   forward-auth middleware: see [Forward
