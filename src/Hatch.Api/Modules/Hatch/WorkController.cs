@@ -726,27 +726,23 @@ public class WorkController(
             : Dispatch.NoOutages;
         // A review row the board would carry into the merges column on its own - a
         // clear approve hop - is marked, so the project's driver makes the hop on
-        // its tick rather than waiting for a runner between two sessions. The tree,
-        // the gate and the outages are read only where some row could be one.
+        // its tick rather than waiting for a runner between two sessions. The outages
+        // are read only where some row could be one, and the pre-approval comes from
+        // the chains read above, never a tree over every issue.
         var approvable = merges is not null && Columns.Advance(statuses, review) is { MergesPullRequest: true }
-            ? reviewHeld.Where(i => i.PullRequestUrl is { Length: > 0 }).ToList()
+            ? reviewHeld.Where(i => i.PullRequestUrl is { Length: > 0 }).ToHashSet()
             : [];
-        DependencyGate? approvalGate = null;
-        var approvalOutages = TrunkOutageMap.Empty;
-        if (approvable.Count > 0)
-        {
-            var approvalTree = await PriorityTree.ForAsync(db, actors, ct, ignoreFilters: true);
-            approvalGate = await DependencyGate.ForAsync(db, actors, statuses, ct, approvalTree);
-            approvalOutages = await TrunkOutages.OpenFixesAsync(db, ct);
-        }
+        var approvalOutages = approvable.Count > 0
+            ? await TrunkOutages.OpenFixesAsync(db, ct)
+            : TrunkOutageMap.Empty;
         var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
             var built = builds.TryGetValue(i.Id, out var bv) ? bv : [];
             // No check playbook is handed over, so a row one would carry may be marked;
             // the hop route then refuses it and the driver walks on - cost, never a wrong move.
-            var approveHop = approvalGate is not null && approvable.Contains(i)
-                && Dispatch.ApprovesMerge(i, review, merges, null, statuses, approvalGate.EffectivePreApproval(i.Id).Level, merged, built, time.GetUtcNow(), approvalOutages);
+            var approveHop = approvable.Contains(i)
+                && Dispatch.ApprovesMerge(i, review, merges, null, statuses, chains.EffectivePreApproval(i.Id).Level, merged, built, time.GetUtcNow(), approvalOutages);
             var bringCurrent = reviewHeld.Contains(i)
                 && ReviewWork.Judge(
                     i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
