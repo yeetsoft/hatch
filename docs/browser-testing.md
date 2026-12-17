@@ -58,10 +58,17 @@ such cap, but it needed the same two things for another reason: the test process
 runs as many classes at once as it has cores (4 on CI), so up to four
 `iPhone 14 Pro` pages at device scale 3 lived in the one shared WebKit browser,
 and two of them still crashed (`Target crashed`, `page was crashed`) after the
-trace change below was in (HA-3490). The cause is likely contention, not
-proved. The cost: WebKit cases wait their turn, so a shard's wall time can rise
-by what its phone cases no longer overlap; the other cases (Chromium, desktop)
-still run beside the one WebKit case. On macOS trace screenshots stay on; measured, they were not
+trace change below was in (HA-3490). Measured on the Playwright image, eight
+shards of ten loops each: before the change 2 of 8 shards crashed a phone case
+in the one run looked at; with the gate and the relaunch, 2 of 80 shard loops did
+(on a different phone case each time). It is fewer, not none. Adding `--init` to
+the container, or device scale 2 for the phone pages, did not lower it (4 of 80
+each), so the rest is likely occasional WebKit page deaths in the container, not
+one bad page; that is open. The cost: WebKit cases wait their turn, so a shard's
+wall time can rise by what its phone cases no longer overlap; the other cases
+(Chromium, desktop) still run beside the one WebKit case. The slowest shard loop
+took 298 s and typical ones 150-280 s; no loop was timed before the change, so
+the rise is not measured as a difference. On macOS trace screenshots stay on; measured, they were not
 what held the surfaces. That measurement was of those surfaces; the Linux page crash
 described next is a different one, and does not contradict it.
 
