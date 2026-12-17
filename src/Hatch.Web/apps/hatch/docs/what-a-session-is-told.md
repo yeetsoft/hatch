@@ -737,9 +737,14 @@ A block with nothing usable in it still puts a row up, marked **undescribed**
 rather than left blank - and on a plain advance that otherwise left the
 ticket exactly where it found it, the increment is judged not to have moved,
 which is a stall ([one increment and the loop](one-increment-and-the-loop#stalls)).
-Only where the run never reported at all - interrupted, or the CLI falling
-over before it could say anything - does no row go up: a row of zeros would
-be a claim to have done the work, not a record of it.
+
+A run that never reported at all - stopped for going quiet, for its run time,
+for its hard limit, for a lost lease, skipped or interrupted from the
+keyboard, or a CLI that fell over - still gets a row where the runner had
+already counted tokens off its stream, carrying whatever `work-log` fence the
+session wrote before it was stopped. Only a run that spent no tokens, or that
+never reported a session id at all, puts up no row: a row of zeros would be a
+claim to have done the work, not a record of it.
 
 ## The release-note block
 

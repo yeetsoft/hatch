@@ -118,6 +118,20 @@ internal sealed class GrokStreamReader : IAgentStreamReader
 
     public int Requests { get; private set; }
 
+    private long _modelInput;
+    private long _modelOutput;
+    private long _modelCacheCreate;
+    private long _modelCacheRead;
+
+    /// <summary>
+    /// The four counts added up so far, keyed <c>"grok"</c> - see <see
+    /// cref="Models"/>, which does the same for the result row.
+    /// </summary>
+    public IReadOnlyList<WorkLogModelUseDto> ModelsSoFar =>
+        (_modelInput, _modelOutput, _modelCacheCreate, _modelCacheRead) is (0, 0, 0, 0)
+            ? []
+            : [new WorkLogModelUseDto("grok", _modelInput, _modelOutput, _modelCacheCreate, _modelCacheRead, CostUsd: null)];
+
     public long PeakContextTokens => _peakContext;
 
     public IReadOnlyList<WorkLogReadDto> Reads => _reads.Ranked();
@@ -361,6 +375,11 @@ internal sealed class GrokStreamReader : IAgentStreamReader
 
         var context = input + cacheCreation + cacheRead;
         if (context > _peakContext) _peakContext = context;
+
+        _modelInput += input;
+        _modelOutput += output;
+        _modelCacheCreate += cacheCreation;
+        _modelCacheRead += cacheRead;
     }
 
     private IEnumerable<string> Error(JsonElement e)

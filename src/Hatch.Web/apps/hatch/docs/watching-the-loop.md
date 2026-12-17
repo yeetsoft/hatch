@@ -629,6 +629,12 @@ against that issue, its title and summary - or *A session that did not say
 what it did*, when it left neither - then its tokens, its notional cost, how
 long it took, how many turns, and a command to resume it.
 
+A session the runner stopped before it could report still gets a row, by the
+tokens the runner had already counted off its stream - its cost always a dash,
+since the runner never prices a session itself. Only a session that spent no
+tokens before it was stopped, or one that never reported a session id, has no
+row at all.
+
 A row also says which model the session ran on. A cloud session names the
 model and nothing more. A session that ran on a local model says it ran
 locally and shows that model's digest, short, with the whole digest on hover. A

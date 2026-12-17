@@ -351,6 +351,27 @@ public sealed class StreamRenderTests
     }
 
     [Fact]
+    public void ModelsSoFar_BreaksTheFourCountsDownByModel_FallingBackToTheSpawnModel()
+    {
+        var render = new StreamRender("/tmp/checkout", new RunFacts(), spawnModel: "sonnet");
+
+        render.Read(Fixtures.AssistantUsage("msg-1", input: 10, output: 20, cacheCreate: 30, cacheRead: 40, model: "opus")).ToList();
+        render.Read(Fixtures.AssistantUsage("msg-2", input: 1, output: 2, cacheCreate: 3, cacheRead: 4, model: "haiku")).ToList();
+        render.Read(Fixtures.AssistantUsage("msg-3", input: 5, output: 6, cacheCreate: 7, cacheRead: 8)).ToList();
+        render.Read(Fixtures.AssistantUsage("msg-1", input: 10, output: 20, cacheCreate: 30, cacheRead: 40, model: "opus")).ToList();
+        render.Read(Fixtures.AssistantUsage("msg-4", input: 0, output: 0, cacheCreate: 0, cacheRead: 0, model: "opus")).ToList();
+
+        Assert.Equal(
+            new[]
+            {
+                new WorkLogModelUseDto("opus", 10, 20, 30, 40, null),
+                new WorkLogModelUseDto("haiku", 1, 2, 3, 4, null),
+                new WorkLogModelUseDto("sonnet", 5, 6, 7, 8, null),
+            },
+            render.ModelsSoFar);
+    }
+
+    [Fact]
     public void TokensSoFar_CountsOneMessageOnceHoweverManyTimesItsUsageIsRepeated()
     {
         // A message with a thinking block and two tool calls carries the same

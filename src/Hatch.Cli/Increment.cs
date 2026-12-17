@@ -1848,6 +1848,30 @@ public sealed class Increment(
                 PromptChars = prompt.Length,
             };
 
+        // No result event arrived, but the session spent tokens the stream
+        // already counted and left a session id behind - a stopped session
+        // still logs its spend (HA-3555). The row carries no outcome; the
+        // claim release stamps that on separately, by session id.
+        if (facts.Result is null && render.TokensSoFar > 0 && !string.IsNullOrEmpty(facts.SessionId))
+        {
+            var (title, summary) = facts.WorkLogFrom("");
+            facts.Unfinished = new WorkLogEntryRequest(
+                SessionId: facts.SessionId,
+                StartedAt: default,
+                EndedAt: default,
+                DurationMs: 0,
+                Title: title,
+                Summary: summary,
+                IsError: false,
+                Turns: render.Requests,
+                CostUsd: null,
+                Models: render.ModelsSoFar,
+                Requests: render.Requests,
+                PeakContextTokens: render.PeakContextTokens,
+                PromptChars: prompt.Length,
+                Reads: render.Reads);
+        }
+
         facts.Usage = render.Usage;
 
         ReadClamp();
@@ -2159,14 +2183,19 @@ public sealed class Increment(
     {
         var key = report.Key;
 
-        // No result event arrived - an interrupted run, or a CLI that fell over
-        // before it could report. Nothing is posted, because a row of zeros
-        // would be a claim rather than a record.
-        if (facts.Result is not { } entry)
+        // No result event arrived, and the stream counted no tokens either (or
+        // never attached a session id) - a run interrupted before it spent
+        // anything, or a CLI that fell over before it could even start.
+        // Nothing is posted, because a row of zeros would be a claim rather
+        // than a record.
+        if (facts.Result is null && facts.Unfinished is null)
         {
             say.Complain($"hatch: no work log entry for {key} - the run ended before it said what it had spent");
             return;
         }
+
+        var unfinished = facts.Result is null;
+        var entry = facts.Result ?? facts.Unfinished!;
 
         // Wall clock either side of the CLI. Deliberately not reconciled with
         // the duration the session reports: this pair says when the increment
@@ -2185,10 +2214,15 @@ public sealed class Increment(
         var placement = work.ModelIsLocal || adapter.Id == "ollama" ? "local"
             : work.ModelFellBack ? "fallback"
             : "cloud";
+        var endedAt = DateTimeOffset.UtcNow;
         var row = entry with
         {
             StartedAt = started,
-            EndedAt = DateTimeOffset.UtcNow,
+            EndedAt = endedAt,
+            // An unfinished entry's own DurationMs is the placeholder set when
+            // it was built - the session never reported one, so this pair's
+            // own span stands in.
+            DurationMs = unfinished ? (long)(endedAt - started).TotalMilliseconds : entry.DurationMs,
             PlaybookSource = source,
             PlaybookFileTrunk = source == "file" ? work.PlaybookFile?.Trunk : null,
             PlaybookFileSha = source == "file" ? work.PlaybookFile?.Sha : null,
@@ -2209,9 +2243,15 @@ public sealed class Increment(
             ModelDigest = placement == "local" ? adapter.Digest(dispatchModel) : null,
         };
 
+        // A skip or Ctrl-C has already cancelled ct by the time an unfinished
+        // row reaches here - its own short budget, the same as Claim.ReleaseAsync's,
+        // so the row the token counted still reaches the board.
+        using var ownBudget = unfinished ? new CancellationTokenSource(TimeSpan.FromSeconds(10), _clock) : null;
+        var postCt = ownBudget?.Token ?? ct;
+
         try
         {
-            var written = await board.WorkLogAsync(key, row, ct);
+            var written = await board.WorkLogAsync(key, row, postCt);
             say.Line(written is null
                 ? $"hatch: work log: written to {key}"
                 : $"hatch: work log: {Format.Compact(written.TotalTokens)} tokens, "
