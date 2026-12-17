@@ -79,6 +79,13 @@ public static class SiteSettingKeys
     public const string RunnerDefaultMaxTokensPerHour = "RunnerDefaultMaxTokensPerHour";
 
     /// <summary>
+    /// How much of the account's five-hour session window, as a whole percent
+    /// from 1 to 100, may be used before the board holds heavy rows back.
+    /// Unset, empty or anything else reads as 80.
+    /// </summary>
+    public const string HeavyRowThreshold = "HeavyRowThreshold";
+
+    /// <summary>
     /// Whether Peck, the app at <c>/peck/</c>, is served: <c>"on"</c> or
     /// <c>"off"</c>. Plain text, not a secret. Only a stored <c>"off"</c> turns
     /// it off, so a Hatch where nobody has chosen has it on.

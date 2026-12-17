@@ -11,6 +11,10 @@ import {
   defaultTokensOf,
   defaultTokensProblem,
   defaultTokensSave,
+  heavyRowChanged,
+  heavyRowOf,
+  heavyRowProblem,
+  heavyRowSave,
   nameSave,
   peckSave,
   SECRETS_BLOCKED_WORDS,
@@ -33,6 +37,7 @@ const settings = (over: Partial<HatchSettings> = {}): HatchSettings => {
     defaultMaxTokensPerHour: null,
     canSaveSecrets: true,
     peckEnabled: true,
+    heavyRowThreshold: 80,
     ...over,
   };
   const stateOf = (dots: string): SecretState => (dots === '' ? 'unset' : 'set');
@@ -227,6 +232,33 @@ describe('defaultTokensSave', () => {
       defaultMaxTokens: '',
       defaultMaxTokensPerHour: '',
     });
+  });
+});
+
+describe('the heavy row threshold box', () => {
+  it('shows the number in force', () => {
+    expect(heavyRowOf(settings({ heavyRowThreshold: 65 }))).toBe('65');
+    expect(heavyRowOf(settings())).toBe('80');
+  });
+
+  it('is changed only when it holds something other than the number in force', () => {
+    expect(heavyRowChanged('80', settings())).toBe(false);
+    expect(heavyRowChanged(' 80 ', settings())).toBe(false);
+    expect(heavyRowChanged('70', settings())).toBe(true);
+    expect(heavyRowChanged('', settings())).toBe(true);
+  });
+
+  it.each(['1', '80', '100', ' 55 ', ''])('has no problem with %j', (draft) => {
+    expect(heavyRowProblem(draft)).toBeNull();
+  });
+
+  it.each(['0', '101', 'x', '1.5', '-1', '5%', '1e1'])('names the problem with %j', (draft) => {
+    expect(heavyRowProblem(draft)).toBe('The threshold takes a whole number from 1 to 100.');
+  });
+
+  it('sends the trimmed number, and an empty box as a clear', () => {
+    expect(heavyRowSave(' 55 ')).toEqual({ heavyRowThreshold: '55' });
+    expect(heavyRowSave('')).toEqual({ heavyRowThreshold: '' });
   });
 });
 

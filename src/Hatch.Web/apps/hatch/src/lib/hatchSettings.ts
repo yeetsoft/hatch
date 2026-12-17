@@ -138,5 +138,24 @@ export const defaultTokensSave = (draft: Record<DefaultTokenField, string>): Hat
   defaultMaxTokensPerHour: tokensWire(draft.defaultMaxTokensPerHour),
 });
 
+/** What the heavy row threshold box shows: the number in force. */
+export const heavyRowOf = (settings: HatchSettings): string => String(settings.heavyRowThreshold);
+
+/** Whether the box holds something other than the number in force. */
+export const heavyRowChanged = (draft: string, settings: HatchSettings): boolean =>
+  draft.trim() !== heavyRowOf(settings);
+
+/** Why the box cannot be saved yet, or null. An empty box is not a problem:
+    saving it returns the threshold to its default. */
+export const heavyRowProblem = (draft: string): string | null => {
+  const text = draft.trim();
+  if (text === '') return null;
+  const whole = /^\d+$/.test(text) && Number(text) >= 1 && Number(text) <= 100;
+  return whole ? null : 'The threshold takes a whole number from 1 to 100.';
+};
+
+/** The edit a Save of the heavy row threshold sends: that field and no other. */
+export const heavyRowSave = (draft: string): HatchSettingsWriteRequest => ({ heavyRowThreshold: draft.trim() });
+
 /** The edit the Peck switch sends: that field and no other. */
 export const peckSave = (on: boolean): HatchSettingsWriteRequest => ({ peckEnabled: on });

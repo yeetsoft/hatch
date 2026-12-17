@@ -466,6 +466,160 @@ public class SettingsControllerTests
             Switch(false));
     }
 
+    // ---- The heavy row threshold ----
+
+    private static HatchSettingsWriteRequest Heavy(string? value) => new(null, null, HeavyRowThreshold: value);
+
+    private static async Task AssertHeavyRowRefused(Fixture fixture, HatchSettingsWriteRequest request)
+    {
+        var answer = await fixture.Controller.PutHatchSettings(request, default);
+
+        var refusal = Assert.IsType<ObjectResult>(answer.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refusal.StatusCode);
+        Assert.Equal("the heavy row threshold is an admin's to set", refusal.Value);
+        Assert.Empty(fixture.Db.SiteSettings);
+    }
+
+    [Fact]
+    public async Task HeavyRowThreshold_NothingStored_Is80()
+    {
+        var fixture = NewFixture();
+
+        Assert.Equal(80, (await fixture.Controller.GetHatchSettings(default)).HeavyRowThreshold);
+        Assert.Equal(80, (await fixture.Settings.GetAsync(default)).HeavyRowThreshold);
+    }
+
+    [Fact]
+    public async Task HeavyRowThreshold_Stored_ReadsBack()
+    {
+        var fixture = NewFixture((SiteSettingKeys.HeavyRowThreshold, "65"));
+
+        Assert.Equal(65, (await fixture.Controller.GetHatchSettings(default)).HeavyRowThreshold);
+        Assert.Equal(65, (await fixture.Settings.GetAsync(default)).HeavyRowThreshold);
+    }
+
+    /// <summary>A hand-edited row can say anything and the board still reads a usable number.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("101")]
+    [InlineData("x")]
+    [InlineData("1.5")]
+    [InlineData("-5")]
+    [InlineData("99999999999")]
+    public async Task HeavyRowThreshold_StoredJunk_Reads80(string stored)
+    {
+        var fixture = NewFixture((SiteSettingKeys.HeavyRowThreshold, stored));
+
+        Assert.Equal(80, (await fixture.Controller.GetHatchSettings(default)).HeavyRowThreshold);
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("100", 100)]
+    [InlineData(" 55 ", 55)]
+    public async Task HeavyRowThreshold_AGoodNumber_IsStoredAndReadBack(string sent, int expected)
+    {
+        var fixture = NewFixture();
+
+        var settings = await fixture.PutAsync(Heavy(sent));
+
+        Assert.Equal(expected, settings.HeavyRowThreshold);
+        var row = Assert.Single(fixture.Db.SiteSettings);
+        Assert.Equal((SiteSettingKeys.HeavyRowThreshold, expected.ToString()), (row.Key, row.Value));
+        Assert.Equal(expected, (await fixture.Settings.GetAsync(default)).HeavyRowThreshold);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task ClearingTheHeavyRowThreshold_ReturnsItTo80(string cleared)
+    {
+        var fixture = NewFixture();
+        await fixture.PutAsync(Heavy("40"));
+
+        var settings = await fixture.PutAsync(Heavy(cleared));
+
+        Assert.Equal(80, settings.HeavyRowThreshold);
+        Assert.Equal(80, (await fixture.Settings.GetAsync(default)).HeavyRowThreshold);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("101")]
+    [InlineData("x")]
+    [InlineData("1.5")]
+    [InlineData("-1")]
+    public async Task ABadHeavyRowThreshold_IsRefusedByNameAndWritesNothing(string bad)
+    {
+        var fixture = NewFixture();
+
+        var answer = await fixture.Controller.PutHatchSettings(Heavy(bad), default);
+
+        var refusal = Assert.IsType<BadRequestObjectResult>(answer.Result);
+        Assert.Equal($"the heavy row threshold takes a whole number from 1 to 100 - not \"{bad}\"", refusal.Value);
+        Assert.Empty(fixture.Db.SiteSettings);
+    }
+
+    [Fact]
+    public async Task AGoodValueBesideABadHeavyRowThreshold_WritesNeither()
+    {
+        var fixture = NewFixture();
+
+        var answer = await fixture.Controller.PutHatchSettings(
+            new(null, LocalPersonName: "Ada", DefaultMaxTokens: "2M", HeavyRowThreshold: "101"), default);
+
+        Assert.IsType<BadRequestObjectResult>(answer.Result);
+        Assert.Empty(fixture.Db.SiteSettings);
+    }
+
+    [Fact]
+    public async Task AnOmittedHeavyRowThreshold_IsLeftAlone()
+    {
+        var fixture = NewFixture();
+        await fixture.PutAsync(Heavy("40"));
+
+        var settings = await fixture.PutAsync(new(null, LocalPersonName: "Grace"));
+
+        Assert.Equal(40, settings.HeavyRowThreshold);
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AUserMayNotSetTheHeavyRowThreshold()
+    {
+        var caller = new StubCallerIdentity { Person = APerson(PersonRole.User) };
+        var fixture = NewFixture(true, caller);
+
+        await AssertHeavyRowRefused(fixture, Heavy("50"));
+        await AssertHeavyRowRefused(fixture, Heavy(""));
+        // The 403 is first: a bad value learns nothing, and a name beside it is not written.
+        await AssertHeavyRowRefused(fixture, Heavy("x"));
+        await AssertHeavyRowRefused(fixture, Heavy("50") with { LocalPersonName = "Ada" });
+    }
+
+    [Fact]
+    public async Task WithTheWallUp_AnAdminMaySetTheHeavyRowThreshold()
+    {
+        var caller = new StubCallerIdentity { Person = APerson(PersonRole.Admin) };
+
+        Assert.Equal(50, (await NewFixture(true, caller).PutAsync(Heavy("50"))).HeavyRowThreshold);
+    }
+
+    [Fact]
+    public async Task WithTheWallDown_AKeyOrARunnerMayNotSetTheHeavyRowThreshold()
+    {
+        await AssertHeavyRowRefused(NewFixture(false, new StubCallerIdentity { ApiKey = AKey() }), Heavy("50"));
+        await AssertHeavyRowRefused(
+            NewFixture(false, new StubCallerIdentity { Local = new Actor(ActorKind.Key, Guid.NewGuid(), "runner") }),
+            Heavy("50"));
+    }
+
+    [Fact]
+    public async Task WithTheWallDown_ThePersonAtTheMachineMaySetTheHeavyRowThreshold()
+    {
+        Assert.Equal(50, (await NewFixture().PutAsync(Heavy("50"))).HeavyRowThreshold);
+    }
+
     // ---- The agent keys, held exactly as the token is ----
 
     private static HatchSettingsWriteRequest Write(string key, string? value) => key switch
