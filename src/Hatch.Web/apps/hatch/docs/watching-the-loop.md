@@ -35,7 +35,8 @@ Each row opens that runner's detail, and has three lines:
   badge when it cannot do something now - never two, whatever the number of
   things. What failed is on its page.
 - What it is doing: `Working HA-12 - <its last line>` (with `+1 more` when
-  several sessions work), `Idle - seen 4 minutes ago`, `Paused`, `Stopping`,
+  several sessions work), `Idle - <its last line>` (`Idle - seen 4 minutes ago` when
+  it has sent none), `Paused`, `Stopping`,
   `Over 200k tokens/hour until 3:40am`, `Out of usage until …`, `Agent not
   starting until … - <what it said>`, `Agent needs signing in - <what it
   said>`, `Gone - last seen …`, or `Not started`. The full line is its tooltip.
@@ -233,7 +234,8 @@ or `go-to-work --once` never takes bounds from that heartbeat.
 **Live sessions.** One block per live session, oldest first, so a block never
 moves as it beats: its checkout, its state and how long ago it was heard from, and, when its
 usage probe is off, `probe off: ` and the reason beside the state;
-the ticket it holds, as a link, and the last line it printed (or `nothing yet`);
+the ticket it holds, as a link, and the last line it printed (or `nothing yet`;
+an idle session with no ticket shows its last line in that place);
 its controls; its runs, spend and token budget; and its own bounds, narrowed by
 its flags. A `go-to-work` loop that stops at one of its own bounds ends on
 `Stopped: <why>`, for example `Stopped: --max-runs 3 reached`. The token budget

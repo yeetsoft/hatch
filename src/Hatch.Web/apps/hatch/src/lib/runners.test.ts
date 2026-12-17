@@ -1349,6 +1349,14 @@ describe('rowSecondLine', () => {
     expect(rowSecondLine(r, NOW)).toBe('Idle - seen 1 minute ago');
   });
 
+  it('idle with a line reads the line', () => {
+    const r = runner({
+      lastSeenAt: at(-60_000),
+      sessions: [session({ id: 1, lastSeenAt: at(-60_000), line: 'Waiting for a ticket' })],
+    });
+    expect(rowSecondLine(r, NOW)).toBe('Idle - Waiting for a ticket');
+  });
+
   it('paused draws its words', () => {
     expect(rowSecondLine(runner({ sessions: [session({ id: 1, state: 'paused' })] }), NOW)).toBe('Paused');
   });

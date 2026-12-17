@@ -373,8 +373,10 @@ export function rowSecondLine(runner: Runner, now: Date): string {
       const base = speaking.line ? `${speaking.claimKey} - ${speaking.line}` : (speaking.claimKey as string);
       return others > 0 ? `${base} +${others} more` : base;
     }
-    case 'idle':
-      return `Idle - seen ${agoPhrase(runnerLastSeen(runner), now)}`;
+    case 'idle': {
+      const speaking = speakingSession(runner, now) as RunnerSession;
+      return speaking.line ? `Idle - ${speaking.line}` : `Idle - seen ${agoPhrase(runnerLastSeen(runner), now)}`;
+    }
     case 'paused':
     case 'stopping':
     case 'throttled':
