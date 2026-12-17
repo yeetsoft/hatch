@@ -5941,7 +5941,8 @@ public record BoardHealthLaneDto(
 /// <param name="Why">
 /// For <c>let-go</c>: <c>dropped</c>, <c>lapsed</c>, <c>stalled</c> or <c>errored</c>. For <c>down</c>:
 /// <c>out-of-usage</c>, <c>not-starting</c>, <c>signed-out</c>, or <c>agent-down</c> when the kind is not known.
-/// For <c>paused</c>: <c>board</c> when the board imposed it. Otherwise null.
+/// For <c>paused</c>: <c>board</c> when the board imposed it. For <c>idle</c>: <c>wip</c> when a WIP limit held the
+/// work the runner could take, <c>nothing-clear</c> when nothing was clear for it, null when no reason was kept. Otherwise null.
 /// </param>
 /// <param name="Until">
 /// Set on an out-of-usage cell only: the latest reset among the exhausted stretches that touch the bar.

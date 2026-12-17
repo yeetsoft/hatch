@@ -237,11 +237,11 @@ public class ReportReadCostTests
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(58, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
-            new(58, 14, 5137, 2648, "Comments=2790;IssueEvents=2607;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
+            new(62, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
+            new(62, 14, 5137, 2648, "Comments=2790;IssueEvents=2607;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(62, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
-            new(62, 15, 5101, 2598, "Comments=2790;IssueEvents=2651;Issues=7323;LegacyRunners=3;Projects=215;RunnerStates=3;Statuses=44")),
+            new(66, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(66, 15, 5101, 2598, "Comments=2790;IssueEvents=2651;Issues=7323;LegacyRunners=3;Projects=215;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too

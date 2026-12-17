@@ -357,6 +357,83 @@ public class RunnerLanesTests
         Is(lane, At(7, 20), RunnerLanes.Off);
     }
 
+    private static RunnerLanes.RunnerInput UpWithReasons(params RunnerLanes.IdleReason[] reasons) =>
+        new("r1", At(12, 0), true, [State(At(4, 0), Running)], reasons);
+
+    [Fact]
+    public void Idle_NamesTheReasonInForce_WipAndNothingClear()
+    {
+        var lane = Only(Fold([UpWithReasons(
+            new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip),
+            new RunnerLanes.IdleReason(At(7, 5), RunnerLanes.IdleNothingClear))]));
+
+        Is(lane, At(4, 40), RunnerLanes.Idle);
+        Is(lane, At(5, 20), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(6, 40), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(7, 20), RunnerLanes.Idle, RunnerLanes.IdleNothingClear);
+        Is(lane, At(12, 0), RunnerLanes.Idle, RunnerLanes.IdleNothingClear);
+    }
+
+    [Fact]
+    public void Idle_ABarOfSeveralReasons_SaysTheLastInForce()
+    {
+        var lane = Only(Fold([UpWithReasons(
+            new RunnerLanes.IdleReason(At(5, 2), RunnerLanes.IdleWip),
+            new RunnerLanes.IdleReason(At(5, 10), RunnerLanes.IdleNothingClear))]));
+
+        Is(lane, At(5, 0), RunnerLanes.Idle, RunnerLanes.IdleNothingClear);
+    }
+
+    [Fact]
+    public void Idle_FromBeforeTheRecord_HasNoReason()
+    {
+        var lane = Only(Fold([UpWithReasons(new RunnerLanes.IdleReason(At(8, 5), RunnerLanes.IdleWip))]));
+
+        Is(lane, At(5, 0), RunnerLanes.Idle);
+        Is(lane, At(8, 0), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Assert.Null(Fold([Up("r1")]).Lanes[0].Cells[3].Why);
+    }
+
+    [Fact]
+    public void Idle_AReasonEndedByAClaim_HasNone()
+    {
+        var lane = Only(Fold(
+            [UpWithReasons(
+                new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip),
+                new RunnerLanes.IdleReason(At(6, 5), null))],
+            claims: [Take(1, 1, At(6, 5), "r1"), Release(1, 2, At(6, 30), "r1")]));
+
+        Is(lane, At(5, 40), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(6, 40), RunnerLanes.Idle);
+        Is(lane, At(9, 0), RunnerLanes.Idle);
+    }
+
+    [Fact]
+    public void Idle_AGoneStretchAfterTheReason_DropsIt()
+    {
+        var lane = Only(Fold([new RunnerLanes.RunnerInput(
+            "r1", At(12, 0), true,
+            [State(At(4, 0), Running), State(At(6, 0), Gone), State(At(8, 0), Running)],
+            [new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip)])]));
+
+        Is(lane, At(5, 20), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(8, 20), RunnerLanes.Idle);
+    }
+
+    [Fact]
+    public void Idle_OutOfUsageAndLetGoRankAboveAReason()
+    {
+        var lane = Only(Fold(
+            [new RunnerLanes.RunnerInput(
+                "r1", At(12, 0), true,
+                [State(At(4, 0), Running), State(At(8, 0), RunnerStateRule.Exhausted, until: At(9, 0)), State(At(9, 0), Running)],
+                [new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip)])],
+            claims: [Take(1, 1, At(6, 0), "r1"), Release(1, 2, At(6, 30), "r1", ClaimOutcomes.Dropped)]));
+
+        Is(lane, At(8, 20), RunnerLanes.Down, RunnerLanes.OutOfUsage);
+        Is(lane, At(6, 30), RunnerLanes.LetGo, RunnerLanes.Dropped);
+    }
+
     [Fact]
     public void Paused_APersonsPause_HasNoWhy()
     {

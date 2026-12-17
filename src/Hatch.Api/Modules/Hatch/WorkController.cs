@@ -214,13 +214,32 @@ public class WorkController(
         // two loops that could disagree about the order of the board is
         // precisely the bug it exists to expose.
         var clear = scan.Rows.FirstOrDefault(r => r.Blocked is null);
-        if (clear is null) return NoContent();
+        if (clear is null)
+        {
+            await KeepIdleReasonAsync(scan.Rows, ancestorKey, ct);
+            return NoContent();
+        }
 
         // The scan's rows carry no description. The one issue this answers with
         // gets its own, in one statement.
         await ScanCandidates.LoadDescriptionAsync(db, clear.Issue, ct);
 
         return await ResolveAsync(clear.Issue, scan.Statuses, scan.Loop, scan.Pace, scan.Gate, scan.Family, scan.Claims, scan.Repos, scan.Wip, scan.Epics, scan.Tags ?? TagDeclaration.Unjudged, scan.Models ?? ModelDeclaration.Unjudged, hasDeclared, Asking(runner), scan.Refusal, scan.Signing ?? signs, scan.Forge ?? forges, ct, readsSpecification: specification == true);
+    }
+
+    /// <summary>
+    /// Keeps why this runner was handed nothing, for the lane's idle cell: <c>wip</c>
+    /// when a row the runner could have taken was held by a WIP limit, else
+    /// <c>nothing-clear</c>. Only for a keyed caller, and never for a subtree
+    /// answer, which says nothing of the board as a whole.
+    /// </summary>
+    private async Task KeepIdleReasonAsync(List<ScanRow> rows, string? ancestorKey, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(ancestorKey)) return;
+        if (await caller.ApiKeyAsync(ct) is not { } key) return;
+
+        var why = rows.Any(r => r.BlockedKind == BlockedKinds.Wip) ? RunnerLanes.IdleWip : RunnerLanes.IdleNothingClear;
+        await RunnerIdleLog.RecordAsync(db, key.Name, why, time.GetUtcNow(), ct);
     }
 
     /// <summary>
