@@ -59,6 +59,11 @@ none. Its shape carries the state, so colour is never the only signal:
 | Idle | hollow ring, grey |
 | Not started | dashed ring, grey |
 
+An out-of-usage stretch keeps the reset and the window the loop reported, and
+the record shows them: hover an out-of-usage cell in the board health strip's
+runner lanes and it reads `out of usage until 14:00`, in your own clock. A
+stretch recorded without a reset reads `out of usage`.
+
 Throttled is amber, not red, because it heals itself when the hour turns and
 nobody has to act. **Not started** is a runner that has never had a session, and
 it is never drawn as **Gone**: a runner that has not started has not gone

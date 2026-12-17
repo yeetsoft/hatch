@@ -5,7 +5,7 @@ import { flowHref, readout, tileLabel } from '../lib/boardHealth';
 import type { Tile } from '../lib/boardHealth';
 import { LANE_LEGEND, MAX_LANES, cellWords, drawnLanes, hoverList } from '../lib/boardHealthLanes';
 import { sampleBar, sampleHealth, sampleRunners } from '../lib/boardHealthSample';
-import type { BoardHealth, BoardHealthLane } from '../types';
+import type { BoardHealth, BoardHealthCell, BoardHealthLane } from '../types';
 import { InFlightTile, MovedTile, OldestTile, RunnersTile, WaitingTile } from './BoardHealthTiles';
 
 const escape = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -209,7 +209,7 @@ const lane = (name: string, over: Partial<BoardHealthLane> = {}): BoardHealthLan
   up: true,
   paused: false,
   lastSeenAt: '2026-11-22T15:40:00.000Z',
-  cells: Array.from({ length: 24 }, () => ({ state: 'idle', why: null })),
+  cells: Array.from({ length: 24 }, () => ({ state: 'idle', why: null, until: null })),
   ...over,
 });
 
@@ -230,6 +230,19 @@ describe('the Runners tile', () => {
     for (const lane of drawnLanes(sampleHealth()).lanes) {
       for (const cell of lane.cells) expect(html).toContain(`title="${lane.name}: ${cellWords(cell)}"`);
     }
+  });
+
+  it('titles an out-of-usage cell with the reset where the record has one', () => {
+    const until = '2026-11-22T14:00:00.000Z';
+    const time = new Date(until).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    const cell = (u: string | null) => Array.from({ length: 24 }, () => ({ state: 'down', why: 'out-of-usage', until: u }) as BoardHealthCell);
+    const answer = sampleHealth({
+      runners: { up: 2, paused: 0, withLane: 2, lanes: [lane('spent', { cells: cell(until) }), lane('old', { cells: cell(null) })] },
+    });
+
+    const html = runnersTile(answer, null);
+    expect(html).toContain(`title="spent: out of usage until ${time}"`);
+    expect(html).toContain('title="old: out of usage"');
   });
 
   it('lists the hover words only while a bar is marked', () => {
