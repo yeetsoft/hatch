@@ -202,6 +202,8 @@ export const issuesFirst: IssueSeed[] = [
     createdAt: ago('28d'),
     updatedAt: ago('40m'),
     assignee: DEV,
+    humanWork: 'human',
+    humanWorkOwn: 'human',
     description: 'A screen behind the counter that shows what to make next.',
     specification:
       'A barista behind the counter sees every open order in the order it arrived, and can mark one ready.\n\nIt is two stories: the queue, then the ready signal.',
@@ -212,6 +214,8 @@ export const issuesFirst: IssueSeed[] = [
     title: 'See new orders as they arrive',
     statusId: STATUS.inProgress,
     parentKey: 'CAFE-12',
+    humanWork: 'human',
+    humanWorkFrom: 'CAFE-12',
     createdAt: ago('26d'),
     updatedAt: ago('40m'),
     description: 'A barista sees a new order on the screen within a few seconds of it being placed.',
