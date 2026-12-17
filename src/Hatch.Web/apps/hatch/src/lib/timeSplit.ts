@@ -175,3 +175,26 @@ export const emptyWords = (): string => 'No ticket finished in this window.';
 export function isEmpty(answer: Pick<TimeSplit, 'board'>): boolean {
   return answer.board.tickets === 0;
 }
+
+/** The hover card's lines for one reason of a project's or the board's row:
+    what it is, the hours in all, its share, and the median ticket's hours -
+    left out where the row has none. */
+export function segmentLines(row: TimeSplitRow, reason: Reason): string[] {
+  const found = row.reasons.find((r) => r.reason === reason);
+  const lines = [reasonWords(reason), `${hoursWords(found?.totalHours ?? 0)} in all`, `${shareWords(found?.share ?? 0)} of the time`];
+  if (found?.medianHours !== null && found?.medianHours !== undefined) {
+    lines.push(`Median ticket: ${hoursWords(found.medianHours)}`);
+  }
+
+  return lines;
+}
+
+/** The hover card's lines for one reason of a chosen ticket's own bar: what it
+    is, its hours, and its share of the ticket's span. `seconds` is that
+    ticket's values in `REASONS` order. */
+export function ticketSegmentLines(seconds: number[], reason: Reason): string[] {
+  const own = seconds[REASONS.indexOf(reason)] ?? 0;
+  const total = seconds.reduce((sum, s) => sum + s, 0);
+
+  return [reasonWords(reason), hoursWords(own / 3600), `${shareWords(total > 0 ? own / total : 0)} of the time`];
+}

@@ -44,6 +44,11 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
     title: 'WIP',
     answers: 'How full each slice was, how much was parked, and how many runners sat idle.',
   },
+  {
+    to: '/reports/time-split',
+    title: 'Where the time went',
+    answers: "How finished tickets' time split between work and each kind of waiting.",
+  },
 ];
 
 /** The front door to the Reports area: a card per report, each a link in. */

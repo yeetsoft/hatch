@@ -34,6 +34,7 @@ import { ConsumptionReportPage } from './pages/ConsumptionReportPage';
 import { DecisionsOwedReportPage } from './pages/DecisionsOwedReportPage';
 import { ReworkReportPage } from './pages/ReworkReportPage';
 import { WipReportPage } from './pages/WipReportPage';
+import { TimeSplitReportPage } from './pages/TimeSplitReportPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { IssueRoute } from './pages/IssueRoute';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -237,6 +238,7 @@ function AppShell() {
               <Route path="/reports/rework" element={<ReworkReportPage />} />
               <Route path="/reports/decisions" element={<DecisionsOwedReportPage />} />
               <Route path="/reports/wip" element={<WipReportPage />} />
+              <Route path="/reports/time-split" element={<TimeSplitReportPage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/leaderboard" element={<LeaderboardPage />} />
               <Route path="/bulk" element={<BulkRedirect />} />
