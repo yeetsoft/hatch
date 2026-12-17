@@ -31,6 +31,7 @@ public class IssueHumanWorkControllerTests
 
     [Theory]
     [InlineData(HumanWorkValues.Human, true)]
+    [InlineData(HumanWorkValues.Local, true)]
     [InlineData(HumanWorkValues.Agent, false)]
     public async Task AValue_IsSetByName(string name, bool value)
     {
@@ -42,7 +43,10 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(name, set.HumanWork);
         Assert.Equal(name, set.HumanWorkOwn);
         Assert.Null(set.HumanWorkFrom);
-        Assert.Equal(value, (await h.RowAsync(issue.Key)).HumanWork);
+        var row = await h.RowAsync(issue.Key);
+        Assert.Equal(value, row.HumanWork);
+        // The mark is set for local alone, and is null - not false - for every other name.
+        Assert.Equal(name == HumanWorkValues.Local ? true : null, row.HumanWorkLocal);
     }
 
     [Fact]
@@ -68,7 +72,7 @@ public class IssueHumanWorkControllerTests
         var result = await h.HumanWork.PutIssueHumanWork(issue.Key, new HumanWorkRequest("sometimes"), default);
 
         var bad = Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal("\"sometimes\" is not a human-work setting - human, agent or inherit", bad.Value);
+        Assert.Equal("\"sometimes\" is not a human-work setting - human, local, agent or inherit", bad.Value);
         Assert.Empty(await h.EventsAsync(issue.Key));
     }
 
@@ -113,6 +117,59 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(HumanWorkValues.Human, again.HumanWork);
         Assert.Single(await h.EventsAsync(issue.Key));
         Assert.Equal(was, (await h.RowAsync(issue.Key)).UpdatedAt);
+    }
+
+    [Fact]
+    public async Task SettingLocalWhenItIsAlreadyLocal_WritesNothing()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        var was = (await h.RowAsync(issue.Key)).UpdatedAt;
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var again = await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        Assert.Equal(HumanWorkValues.Local, again.HumanWork);
+        Assert.Single(await h.EventsAsync(issue.Key));
+        Assert.Equal(was, (await h.RowAsync(issue.Key)).UpdatedAt);
+    }
+
+    [Fact]
+    public async Task HumanAndLocal_AreDifferentValues_AndEachChangeWritesAnEvent()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        await h.SetAsync(issue.Key, HumanWorkValues.Human);
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+        await h.SetAsync(issue.Key, HumanWorkValues.Human);
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+        var cleared = await h.SetAsync(issue.Key, HumanWorkValues.Inherit);
+
+        var events = await h.EventsAsync(issue.Key);
+        Assert.Equal(
+            [("inherit", "human"), ("human", "local"), ("local", "human"), ("human", "local"), ("local", "inherit")],
+            events.Select(Sides).ToArray());
+        Assert.Equal(HumanWorkValues.Inherit, cleared.HumanWorkOwn);
+        var row = await h.RowAsync(issue.Key);
+        Assert.Null(row.HumanWork);
+        Assert.Null(row.HumanWorkLocal);
+    }
+
+    [Fact]
+    public async Task LocalToAgent_ClearsTheMark()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        await h.SetAsync(issue.Key, HumanWorkValues.Agent);
+
+        var row = await h.RowAsync(issue.Key);
+        Assert.False(row.HumanWork);
+        Assert.Null(row.HumanWorkLocal);
+        Assert.Equal(("local", "agent"), Sides((await h.EventsAsync(issue.Key))[^1]));
     }
 
     [Fact]
@@ -177,6 +234,50 @@ public class IssueHumanWorkControllerTests
 
         // The story between them still reads the epic's, since nothing of its
         // own stops the walk there.
+        Assert.Equal(HumanWorkValues.Human, (await h.ReadAsync(story.Key)).HumanWork);
+    }
+
+    [Fact]
+    public async Task AChildUnderALocalParent_ReadsLocalFromTheParent_ItsOwnStaysInherit()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var story = await h.FileAsync("story", "the story", epic.Key);
+        var task = await h.FileAsync("task", "the task", story.Key);
+        await h.SetAsync(epic.Key, HumanWorkValues.Local);
+
+        var read = await h.ReadAsync(task.Key);
+
+        Assert.Equal(HumanWorkValues.Local, read.HumanWork);
+        Assert.Equal(HumanWorkValues.Inherit, read.HumanWorkOwn);
+        Assert.Equal(epic.Key, read.HumanWorkFrom);
+        Assert.Equal(HumanWorkValues.Local, (await h.ReadAsync(epic.Key)).HumanWorkOwn);
+    }
+
+    [Fact]
+    public async Task AChildsOwnAgent_StopsTheWalkUnderALocalAncestor()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var story = await h.FileAsync("story", "the story", epic.Key);
+        await h.SetAsync(epic.Key, HumanWorkValues.Local);
+        await h.SetAsync(story.Key, HumanWorkValues.Agent);
+
+        var read = await h.ReadAsync(story.Key);
+
+        Assert.Equal(HumanWorkValues.Agent, read.HumanWork);
+        Assert.Null(read.HumanWorkFrom);
+    }
+
+    [Fact]
+    public async Task AChildsOwnHuman_UnderALocalAncestor_ReadsHumanNotLocal()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var story = await h.FileAsync("story", "the story", epic.Key);
+        await h.SetAsync(epic.Key, HumanWorkValues.Local);
+        await h.SetAsync(story.Key, HumanWorkValues.Human);
+
         Assert.Equal(HumanWorkValues.Human, (await h.ReadAsync(story.Key)).HumanWork);
     }
 
@@ -265,6 +366,24 @@ public class IssueHumanWorkControllerTests
     }
 
     [Fact]
+    public async Task AProgramCaller_NamingLocal_GetsA403AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        h.Caller.Local = new Actor(ActorKind.Key, Guid.NewGuid(), "a-runner");
+
+        var refusal = await h.HumanWork.PutIssueHumanWork(issue.Key, new HumanWorkRequest("local"), default);
+
+        var obj = Assert.IsType<ObjectResult>(refusal.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal(IssueHumanWorkController.NotAPersonSentence, obj.Value);
+        var row = await h.RowAsync(issue.Key);
+        Assert.Null(row.HumanWork);
+        Assert.Null(row.HumanWorkLocal);
+        Assert.Empty(await h.EventsAsync(issue.Key));
+    }
+
+    [Fact]
     public async Task AProgramCaller_IsRefusedBeforeTheIssueIsLookedUp()
     {
         var h = await NewAsync();
@@ -306,6 +425,40 @@ public class IssueHumanWorkControllerTests
         Assert.Equal(HumanWorkValues.Human, board.Issues.Single(c => c.Key == issue.Key).HumanWork);
     }
 
+    [Fact]
+    public async Task ACard_CarriesLocalOwnAndInherited()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic");
+        var story = await h.FileAsync("story", "the story", epic.Key);
+        await h.SetAsync(epic.Key, HumanWorkValues.Local);
+
+        var cards = Value(await h.Issues.SearchIssues(null, null, null, null, null, null, null, default));
+
+        var own = cards.Single(c => c.Key == epic.Key);
+        Assert.Equal(HumanWorkValues.Local, own.HumanWork);
+        Assert.Equal(HumanWorkValues.Local, own.HumanWorkOwn);
+        Assert.Null(own.HumanWorkFrom);
+        var child = cards.Single(c => c.Key == story.Key);
+        Assert.Equal(HumanWorkValues.Local, child.HumanWork);
+        Assert.Equal(HumanWorkValues.Inherit, child.HumanWorkOwn);
+        Assert.Equal(epic.Key, child.HumanWorkFrom);
+    }
+
+    [Fact]
+    public async Task TheBoardCard_CarriesLocal()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, HumanWorkValues.Local);
+
+        var board = Value(await h.Board.GetBoard(default));
+
+        var card = board.Issues.Single(c => c.Key == issue.Key);
+        Assert.Equal(HumanWorkValues.Local, card.HumanWork);
+        Assert.Equal(HumanWorkValues.Local, card.HumanWorkOwn);
+    }
+
     // ---- Filing with it ----
 
     private const string CombinedCreateRefusal = "choosing an issue's priority, pre-approval, local-model, title level or design mark is a person's call, not an agent's";
@@ -343,6 +496,7 @@ public class IssueHumanWorkControllerTests
 
     [Theory]
     [InlineData(HumanWorkValues.Human, true)]
+    [InlineData(HumanWorkValues.Local, true)]
     [InlineData(HumanWorkValues.Agent, false)]
     [InlineData(HumanWorkValues.Inherit, null)]
     public async Task FilingWithAValue_StoresItOwn_WithCreatedAlone(string name, bool? value)
@@ -353,7 +507,9 @@ public class IssueHumanWorkControllerTests
 
         Assert.Equal(name, filed.HumanWorkOwn);
         Assert.Equal(name, (await h.ReadAsync(filed.Key)).HumanWorkOwn);
-        Assert.Equal(value, (await h.RowAsync(filed.Key)).HumanWork);
+        var row = await h.RowAsync(filed.Key);
+        Assert.Equal(value, row.HumanWork);
+        Assert.Equal(name == HumanWorkValues.Local ? true : null, row.HumanWorkLocal);
         Assert.Equal([EfHatchIssueEvent.Created], await AllEventKindsAsync(h));
     }
 
@@ -372,6 +528,7 @@ public class IssueHumanWorkControllerTests
     }
 
     [Theory]
+    [InlineData(HumanWorkValues.Local)]
     [InlineData(HumanWorkValues.Agent)]
     [InlineData(HumanWorkValues.Inherit)]
     [InlineData("sometimes")]

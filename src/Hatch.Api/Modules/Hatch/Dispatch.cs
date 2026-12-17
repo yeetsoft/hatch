@@ -3125,6 +3125,25 @@ public sealed class Dispatch(
         && Columns.Approves(statuses, from, issue.Project!.CheckApprovesMerge)?.Id == to.Id;
 
     /// <summary>
+    /// The words a human-work fold uses, for the issue's own and for one inherited from an ancestor.
+    /// </summary>
+    internal sealed record HumanWorkSentence(string Own, string Inherited)
+    {
+        /// <summary>The inherited sentence, naming the ancestor.</summary>
+        public string From(string key) => string.Format(Inherited, key);
+    }
+
+    /// <summary>The fold's words for human work - a person does this one.</summary>
+    internal static readonly HumanWorkSentence HumanWorkWords = new(
+        "human work - a person does this one, and no runner picks it up",
+        "human work from {0} - a person does this one, and no runner picks it up");
+
+    /// <summary>The fold's words for local work - the mark <see cref="HumanWorkValues.Local"/> names.</summary>
+    internal static readonly HumanWorkSentence LocalWorkWords = new(
+        "worked locally - somebody is working this outside the runners, and no runner picks it up",
+        "worked locally from {0} - somebody is working this outside the runners, and no runner picks it up");
+
+    /// <summary>
     /// Why an agent should not be spawned for this issue, or null when it
     /// should. Every fold in one place and in one order, so that the scan
     /// prints the same sentence the walk acted on.
@@ -3599,9 +3618,13 @@ public sealed class Dispatch(
                 : $"paused from {pausedFrom} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person);
 
         if (gate.EffectiveHumanWork(issue.Id) is { Human: true } human)
+        {
+            // Local is human work with a mark: same kind, same place, its own words.
+            var words = gate.EffectiveHumanWorkIsLocal(issue.Id) ? LocalWorkWords : HumanWorkWords;
             return new Blocking(human.FromKey is null
-                ? "human work - a person does this one, and no runner picks it up"
-                : $"human work from {human.FromKey} - a person does this one, and no runner picks it up", BlockedKinds.Person);
+                ? words.Own
+                : words.From(human.FromKey), BlockedKinds.Person);
+        }
 
         if (loop is not null)
         {
@@ -5525,6 +5548,10 @@ public sealed class PriorityTree
     // including an issue with no entry, reads as inherit.
     private readonly Dictionary<long, bool?> _humanWork;
 
+    // The issues whose own human work is the local mark - EfHatchIssue.HumanWorkLocal.
+    // Only ever an issue that is also true in _humanWork.
+    private readonly HashSet<long> _humanWorkLocal;
+
     // Each issue's project id. The walks that carry a level down the parent
     // chain stop at a project line with it: an ancestor in another project is
     // skipped, not read. An issue with no entry reads as in the same project.
@@ -5643,6 +5670,7 @@ public sealed class PriorityTree
         Dictionary<long, string>? projectLevels = null,
         Dictionary<long, int>? localModels = null,
         Dictionary<long, bool?>? humanWork = null,
+        HashSet<long>? humanWorkLocal = null,
         Dictionary<long, int>? projects = null,
         Dictionary<long, (Guid?, Guid?)>? setters = null,
         SetterAuthority? authority = null,
@@ -5672,6 +5700,7 @@ public sealed class PriorityTree
         _statuses = statuses ?? [];
         _localModels = localModels ?? new();
         _humanWork = humanWork ?? new();
+        _humanWorkLocal = humanWorkLocal ?? new();
         _projectLevels = projectLevels ?? new();
         _onePr = onePr ?? new();
         _runnerTags = runnerTags ?? new();
@@ -5704,6 +5733,7 @@ public sealed class PriorityTree
         _questions = whole._questions;
         _localModels = whole._localModels;
         _humanWork = whole._humanWork;
+        _humanWorkLocal = whole._humanWorkLocal;
         _projects = whole._projects;
         _setters = whole._setters;
         _authority = whole._authority;
@@ -5794,7 +5824,7 @@ public sealed class PriorityTree
                 i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""), Terminal = i.Status!.IsTerminal,
                 i.Rank, i.CreatedAt, i.CreatedBy, i.PullRequestUrl,
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
-                i.LocalModel, i.HumanWork, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
+                i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
                 i.Held, i.StalledAt, i.StalledWhy,
                 ProjectDecisionsLimit = i.Project!.DecisionsLimit,
                 Claim = new ClaimSnapshot(
@@ -5830,6 +5860,7 @@ public sealed class PriorityTree
             rows.ToDictionary(r => r.Id, r => r.ProjectPriority),
             rows.ToDictionary(r => r.Id, r => r.LocalModel),
             rows.ToDictionary(r => r.Id, r => r.HumanWork),
+            rows.Where(r => r.HumanWorkLocal == true).Select(r => r.Id).ToHashSet(),
             rows.ToDictionary(r => r.Id, r => r.ProjectId),
             rows.ToDictionary(r => r.Id, r => (r.PreApprovalSetBy, r.PrioritySetBy)),
             authority,
@@ -6112,19 +6143,50 @@ public sealed class PriorityTree
     public (bool Human, bool? Own, string? FromKey) EffectiveHumanWork(long issueId)
     {
         _humanWork.TryGetValue(issueId, out var own);
+        var (human, _, fromKey) = HumanWorkWalk(issueId);
+        return (human, own, fromKey);
+    }
 
+    /// <summary>
+    /// The walk <see cref="EffectiveHumanWork"/> makes, and the id it stopped at
+    /// (null where nothing was set), so a caller can ask whether that issue is
+    /// local. Reading the mark here, off the stopping issue, is what lets a
+    /// child under a local parent read local, and a child set to agent not.
+    /// </summary>
+    private (bool Human, long? StoppedAt, string? FromKey) HumanWorkWalk(long issueId)
+    {
         var seen = new HashSet<long>();
         long? at = issueId;
 
         while (at is { } id && seen.Add(id))
         {
             if (_humanWork.TryGetValue(id, out var value) && value is { } human)
-                return (human, own, id == issueId || !TryGet(id, out var row) ? null : row.Key);
+                return (human, id, id == issueId || !TryGet(id, out var row) ? null : row.Key);
 
             at = TryGet(id, out var found) ? found.ParentId : null;
         }
 
-        return (false, own, null);
+        return (false, null, null);
+    }
+
+    /// <summary>Whether the value <see cref="EffectiveHumanWork"/> found is the local one.</summary>
+    public bool EffectiveHumanWorkIsLocal(long issueId) =>
+        HumanWorkWalk(issueId) is { Human: true, StoppedAt: { } at } && _humanWorkLocal.Contains(at);
+
+    /// <summary>
+    /// <see cref="EffectiveHumanWork"/> and this issue's own override as wire
+    /// names - <see cref="HumanWorkValues"/> - for a DTO: <c>human</c>,
+    /// <c>local</c>, <c>agent</c>, or for <c>Own</c> also <c>inherit</c>.
+    /// <c>FromKey</c> is as <see cref="EffectiveHumanWork"/> has it.
+    /// </summary>
+    public (string Effective, string Own, string? FromKey) HumanWorkNames(long issueId)
+    {
+        _humanWork.TryGetValue(issueId, out var own);
+        var (human, stoppedAt, fromKey) = HumanWorkWalk(issueId);
+        return (
+            HumanWorkValues.Name(human, stoppedAt is { } at && _humanWorkLocal.Contains(at)),
+            HumanWorkValues.Name(own, _humanWorkLocal.Contains(issueId)),
+            fromKey);
     }
 
     /// <summary>
@@ -6549,6 +6611,12 @@ public sealed class DependencyGate
 
     /// <summary>Who works this issue, live - see <see cref="PriorityTree.EffectiveHumanWork"/>.</summary>
     public (bool Human, bool? Own, string? FromKey) EffectiveHumanWork(long issueId) => _tree.EffectiveHumanWork(issueId);
+
+    /// <summary>Whether that value is local - see <see cref="PriorityTree.EffectiveHumanWorkIsLocal"/>.</summary>
+    public bool EffectiveHumanWorkIsLocal(long issueId) => _tree.EffectiveHumanWorkIsLocal(issueId);
+
+    /// <summary>The wire names, for a DTO - see <see cref="PriorityTree.HumanWorkNames"/>.</summary>
+    public (string Effective, string Own, string? FromKey) HumanWorkNames(long issueId) => _tree.HumanWorkNames(issueId);
 
     /// <summary>Whether one pull request is shared across the story or bug this issue sits under - see <see cref="PriorityTree.EffectiveOnePr"/>.</summary>
     public (bool OnePr, bool? Own, string? FromKey) EffectiveOnePr(long issueId) => _tree.EffectiveOnePr(issueId);

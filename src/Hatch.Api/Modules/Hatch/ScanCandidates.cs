@@ -82,6 +82,7 @@ internal static class ScanCandidates
         RunnerTags = i.RunnerTags,
         OnePullRequest = i.OnePullRequest,
         HumanWork = i.HumanWork,
+        HumanWorkLocal = i.HumanWorkLocal,
         ReleaseNote = i.ReleaseNote,
         Dangerous = i.Dangerous,
         NoCode = i.NoCode,
