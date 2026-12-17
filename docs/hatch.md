@@ -4806,8 +4806,8 @@ issue.
 
 ### Pitch
 
-`EfHatchPitch` — `Id`, `ProjectId`, `Title`, `Body`, `SourceKind`, `Source`,
-`FiledBy`, `FiledByKey`, `State`, `IssueId`, `CreatedAt`, `UpdatedAt`. An idea
+`EfHatchPitch` — `Id`, `ProjectId`, `Title`, `Body`, `SourceKind`, `Source`, `Asked`,
+`MatchKey`, `MatchHash`, `FiledBy`, `FiledByKey`, `State`, `IssueId`, `CreatedAt`, `UpdatedAt`. An idea
 put to a project for a yes or a no, before it is an issue. Part of the
 brainstorm's pitch loop.
 
@@ -4817,9 +4817,31 @@ brainstorm's pitch loop.
   caller cannot see is never listed and reads as a `404`. Filing on such a
   project is the same `404`, and nothing is written.
 - **Where it came from is two columns.** `SourceKind` is `brainstorm`,
-  `person` or `key` (`PitchSourceKinds`). For `brainstorm`, `Source` is the
-  brainstorm's key, and the filer is still in `FiledBy`; for the others `Source`
-  is the name of who filed it. `FiledByKey` says whether a key did.
+  `person`, `key` or `outside` (`PitchSourceKinds`). For `brainstorm`, `Source`
+  is the brainstorm's key, and the filer is still in `FiledBy`; for `outside`,
+  `Source` is the sender's own source name, and `FiledBy` is the key that sent
+  it; for the others `Source` is the name of who filed it. `FiledByKey` says
+  whether a key did. A pitch from outside never counts toward the feed's floor,
+  which reads brainstorm pitches alone.
+- **A pitch from outside has a count and a match key.** `Asked` is how many
+  times the idea has been put, 1 for every other pitch. `MatchKey` is the
+  sender's `ref`, or its title where there is none, trimmed, with each run of
+  white space made one space, lower-cased; `MatchHash` is its hex SHA-256. A
+  unique index on `(ProjectId, Source, MatchHash)`, filtered to `outside`
+  pitches, is what makes a repeat one pitch. The other kinds leave both columns
+  null.
+- **A key sends outside pitches with `POST /pitches/batch`.** The body is a
+  `ProjectId`, a `Source` (1 to 40 of `a-z`, `0-9` and `-`) and up to 100
+  pitches, each a `Title`, a `Body` (at most 20,000 characters), an optional
+  `Ref` (at most 2,000) and an optional `Asked` (1 to 1,000,000, default 1). An
+  idea whose match key the source already holds raises that pitch's `Asked` to
+  the larger of the two and changes nothing else, whatever the pitch's state; so
+  do two such ideas in one batch. Every pitch is checked before any is written,
+  and a refusal is a `400` naming the pitch's place in the batch. The write is
+  one transaction, tried again once if a batch sent at the same moment won the
+  insert. The answer is `200`, with each pitch's id and `created`, `raised` or
+  `unchanged`, in the order sent, and the three counts. A project the caller
+  cannot see is the same `404` as filing one pitch.
 - **A pitch is born `waiting`.** `State` is `waiting`, `turned_down` or
   `filed` (`PitchStates`), and a verdict is what moves it. `UpdatedAt` stands
   for the time of the decision once there is one, so every verdict sets it.

@@ -87,7 +87,7 @@ stops counting, and so does a filed one: its epic counts as an epic does. So a b
 down whole lets the next brainstorm be filed, within the feed's daily limit. An epic an earlier
 brainstorm filed into the drafting column, and which is still waiting there, keeps counting until
 somebody decides it, so ideas filed before brainstorms filed pitches do not set off an extra batch.
-A pitch from a person or a key does not count. The sentence the project dialog and `hatch queue`
+A pitch from a person, from a key, or from outside does not count. The sentence the project dialog and `hatch queue`
 show says how many wait here, such as *HA: 5 ideas waiting against a floor of 6, 3 of them on the
 Pitches page.*
 

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
@@ -222,6 +224,299 @@ public class PitchesControllerTests
         Assert.Equal("a pitch needs a project", Refusal(result));
     }
 
+    // ---- Sending in bulk ----
+
+    private static PitchBatchItemRequest Idea(string title, string? reference = null, int? asked = null) =>
+        new(title, "a body", reference, asked);
+
+    private static PitchBatchRequest Batch(int projectId, string source, params PitchBatchItemRequest[] pitches) =>
+        new(projectId, source, pitches);
+
+    [Fact]
+    public async Task AddPitchBatch_AKeySendsThreeNewIdeas_ThreePitchesReadBackWaitingAndOutside()
+    {
+        var h = await NewAsync();
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(
+            Batch(h.ProjectA, "support-desk", Idea("one", asked: 3), Idea("two"), Idea("three", asked: 12)), default));
+
+        Assert.Equal(3, result.Created);
+        Assert.Equal(0, result.Raised);
+        Assert.Equal(0, result.Unchanged);
+        Assert.All(result.Results, r => Assert.Equal(PitchBatchOutcomes.Created, r.Outcome));
+
+        var read = Value(await h.Controller().GetPitches([h.ProjectA], null, PitchSourceKinds.Outside, "support-desk", 50, 0, default));
+        Assert.Equal(3, read.Total);
+        Assert.All(read.Pitches, p =>
+        {
+            Assert.Equal(PitchStates.Waiting, p.State);
+            Assert.Equal(PitchSourceKinds.Outside, p.SourceKind);
+            Assert.Equal("support-desk", p.Source);
+            Assert.Equal("a key", p.FiledBy);
+            Assert.True(p.FiledByKey);
+        });
+        var asked = result.Results.Select(r => read.Pitches.Single(p => p.Id == r.Id).Asked).ToArray();
+        Assert.Equal([3, 1, 12], asked);
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_TheSameBatchAgain_IsUnchangedAndWritesNothing()
+    {
+        var h = await NewAsync();
+        var batch = Batch(h.ProjectA, "support-desk", Idea("one", asked: 3), Idea("two"), Idea("three"));
+        var first = Value(await h.Controller(h.Key).AddPitchBatch(batch, default));
+        var before = await h.Db.Pitches.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var again = Value(await h.Controller(h.Key).AddPitchBatch(batch, default));
+
+        Assert.Equal(0, again.Created);
+        Assert.Equal(0, again.Raised);
+        Assert.Equal(3, again.Unchanged);
+        Assert.All(again.Results, r => Assert.Equal(PitchBatchOutcomes.Unchanged, r.Outcome));
+        Assert.Equal(first.Results.Select(r => r.Id), again.Results.Select(r => r.Id));
+        var after = await h.Db.Pitches.AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+        Assert.Equal(before.Select(p => (p.Id, p.Asked, p.UpdatedAt)), after.Select(p => (p.Id, p.Asked, p.UpdatedAt)));
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_AnIdeaSentAgainWithAHigherAsked_IsRaisedAndNothingElseChanges()
+    {
+        var h = await NewAsync();
+        await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("one", asked: 3)), default);
+        var before = await h.Db.Pitches.AsNoTracking().SingleAsync();
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(
+            new PitchBatchRequest(h.ProjectA, "support-desk", [new PitchBatchItemRequest("one", "a different body", null, 9)]), default));
+
+        Assert.Equal(1, result.Raised);
+        Assert.Equal(PitchBatchOutcomes.Raised, result.Results[0].Outcome);
+        var after = await h.Db.Pitches.AsNoTracking().SingleAsync();
+        Assert.Equal(9, after.Asked);
+        Assert.Equal(before.Title, after.Title);
+        Assert.Equal(before.Body, after.Body);
+        Assert.Equal(before.State, after.State);
+        Assert.Equal(before.UpdatedAt, after.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_ALowerAskedThanTheOneHeld_IsUnchanged()
+    {
+        var h = await NewAsync();
+        await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("one", asked: 9)), default);
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("one", asked: 2)), default));
+
+        Assert.Equal(1, result.Unchanged);
+        Assert.Equal(9, (await h.Db.Pitches.AsNoTracking().SingleAsync()).Asked);
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_ARepeatWithADifferentTitleButTheSameRef_IsTheSamePitch()
+    {
+        var h = await NewAsync();
+        await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("first wording", "  TICKET   42 ")), default);
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(
+            Batch(h.ProjectA, "support-desk", Idea("second wording", "ticket 42", asked: 2)), default));
+
+        Assert.Equal(1, result.Raised);
+        var pitch = await h.Db.Pitches.AsNoTracking().SingleAsync();
+        Assert.Equal("first wording", pitch.Title);
+        Assert.Equal(2, pitch.Asked);
+        Assert.Equal("ticket 42", pitch.MatchKey);
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_ARepeatWithNoRefAndATitleDifferingInCaseAndSpacing_IsTheSamePitch()
+    {
+        var h = await NewAsync();
+        await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("Dark  Mode")), default);
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("  dark mode ", asked: 4)), default));
+
+        Assert.Equal(1, result.Raised);
+        Assert.Equal(1, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_TheSameIdeaFromASecondSource_IsASecondPitch()
+    {
+        var h = await NewAsync();
+        await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("one")), default);
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "sales-calls", Idea("one")), default));
+
+        Assert.Equal(1, result.Created);
+        Assert.Equal(2, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_TwoIdeasWithOneMatchKeyInOneBatch_MakeOnePitchHoldingTheLargerAsked()
+    {
+        var h = await NewAsync();
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(
+            Batch(h.ProjectA, "support-desk", Idea("one", "r1", asked: 2), Idea("other", "R1", asked: 7), Idea("third", "r1", asked: 5)), default));
+
+        var pitch = await h.Db.Pitches.AsNoTracking().SingleAsync();
+        Assert.Equal(7, pitch.Asked);
+        Assert.Equal("one", pitch.Title);
+        Assert.Equal(1, result.Created);
+        Assert.Equal(1, result.Raised);
+        Assert.Equal(1, result.Unchanged);
+        Assert.All(result.Results, r => Assert.Equal(pitch.Id, r.Id));
+    }
+
+    [Theory]
+    [InlineData(PitchStates.TurnedDown)]
+    [InlineData(PitchStates.Filed)]
+    public async Task AddPitchBatch_ARepeatOfADecidedPitch_RaisesItsCountAndLeavesItsState(string state)
+    {
+        var h = await NewAsync();
+        await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("one")), default);
+        var stored = await h.Db.Pitches.SingleAsync();
+        stored.State = state;
+        await h.Db.SaveChangesAsync();
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("one", asked: 6)), default));
+
+        Assert.Equal(1, result.Raised);
+        var after = await h.Db.Pitches.AsNoTracking().SingleAsync();
+        Assert.Equal(state, after.State);
+        Assert.Equal(6, after.Asked);
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_AnIdeaAlreadyHeldByTheSource_IsFoundByItsMatchKey()
+    {
+        var h = await NewAsync();
+        var id = await h.SeedOutsidePitchAsync(h.ProjectA, "support-desk", "ticket 42", asked: 2);
+        await h.SeedOutsidePitchAsync(h.ProjectB, "support-desk", "ticket 42");
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", Idea("worded anew", "Ticket 42", asked: 5)), default));
+
+        Assert.Equal(id, result.Results[0].Id);
+        Assert.Equal(PitchBatchOutcomes.Raised, result.Results[0].Outcome);
+        Assert.Equal(5, (await h.Db.Pitches.AsNoTracking().SingleAsync(p => p.Id == id)).Asked);
+        Assert.Equal(2, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_AnEmptyBatch_Is200WithNothingDone()
+    {
+        var h = await NewAsync();
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(new PitchBatchRequest(h.ProjectA, "support-desk", null), default));
+
+        Assert.Empty(result.Results);
+        Assert.Equal(0, result.Created + result.Raised + result.Unchanged);
+    }
+
+    public static TheoryData<string, string> Refusals => new()
+    {
+        { "title", "pitch 2: a pitch needs a title" },
+        { "long-title", "pitch 2: a pitch's title is at most 300 characters" },
+        { "body", "pitch 2: a pitch needs a body" },
+        { "long-body", "pitch 2: a pitch's body is at most 20000 characters" },
+        { "long-ref", "pitch 2: a pitch's ref is at most 2000 characters" },
+        { "asked-zero", "pitch 2: asked is between 1 and 1000000 - not 0" },
+        { "asked-huge", "pitch 2: asked is between 1 and 1000000 - not 1000001" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public async Task AddPitchBatch_ABadCap_Is400NamingItAndThePitch_AndNothingIsWritten(string which, string sentence)
+    {
+        var h = await NewAsync();
+        PitchBatchItemRequest bad = which switch
+        {
+            "title" => new("  ", "a body"),
+            "long-title" => new(new string('t', 301), "a body"),
+            "body" => new("two", " "),
+            "long-body" => new("two", new string('b', 20_001)),
+            "long-ref" => new("two", "a body", new string('r', 2001)),
+            "asked-zero" => new("two", "a body", null, 0),
+            _ => new("two", "a body", null, 1_000_001),
+        };
+
+        var result = await h.Controller(h.Key).AddPitchBatch(new PitchBatchRequest(h.ProjectA, "support-desk", [Idea("one"), bad]), default);
+
+        Assert.Equal(sentence, Refusal(result));
+        Assert.Equal(0, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_MoreThanTheBatchCap_Is400NamingTheCapAndTheCount()
+    {
+        var h = await NewAsync();
+        var ideas = Enumerable.Range(0, 101).Select(i => Idea($"idea {i}")).ToArray();
+
+        var result = await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", ideas), default);
+
+        Assert.Equal("a batch is at most 100 pitches - not 101", Refusal(result));
+        Assert.Equal(0, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_AHundredIdeas_AreAccepted()
+    {
+        var h = await NewAsync();
+        var ideas = Enumerable.Range(0, 100).Select(i => Idea($"idea {i}")).ToArray();
+
+        var result = Value(await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, "support-desk", ideas), default));
+
+        Assert.Equal(100, result.Created);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Support Desk")]
+    [InlineData("support_desk")]
+    public async Task AddPitchBatch_ABadSource_Is400AndNothingIsWritten(string? source)
+    {
+        var h = await NewAsync();
+
+        var result = await h.Controller(h.Key).AddPitchBatch(new PitchBatchRequest(h.ProjectA, source, [Idea("one")]), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(0, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_ASourceOverFortyCharacters_Is400()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Controller(h.Key).AddPitchBatch(Batch(h.ProjectA, new string('a', 41), Idea("one")), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_AKeyOutOfScope_Is404AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var scope = new VisibleProjects(false, new HashSet<int> { h.ProjectA });
+
+        var result = await h.Controller(h.Key, scope).AddPitchBatch(Batch(h.ProjectB, "support-desk", Idea("one")), default);
+
+        Assert.IsType<NotFoundObjectResult>(result.Result);
+        Assert.Equal(0, await h.Db.Pitches.CountAsync());
+    }
+
+    [Fact]
+    public async Task AddPitchBatch_AProjectThatIsNotThere_Is404()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Controller(h.Key).AddPitchBatch(Batch(999_999, "support-desk", Idea("one")), default);
+
+        Assert.IsType<NotFoundObjectResult>(result.Result);
+    }
+
     // ---- Listing ----
 
     [Fact]
@@ -439,6 +734,22 @@ public class PitchesControllerTests
                 ProjectId = projectId, Title = title, Body = "a body", SourceKind = sourceKind, Source = source,
                 FiledBy = "ann", State = state, IssueId = issueId,
                 CreatedAt = at ?? Now, UpdatedAt = updatedAt ?? at ?? Now,
+            };
+            Db.Pitches.Add(pitch);
+            await Db.SaveChangesAsync();
+            return pitch.Id;
+        }
+
+        /// <summary>A pitch sent in bulk, as the batch route would have stored it.</summary>
+        public async Task<long> SeedOutsidePitchAsync(
+            int projectId, string source, string matchKey, string title = "an idea", int asked = 1, string state = PitchStates.Waiting)
+        {
+            var pitch = new EfHatchPitch
+            {
+                ProjectId = projectId, Title = title, Body = "a body", SourceKind = PitchSourceKinds.Outside, Source = source,
+                Asked = asked, MatchKey = matchKey,
+                MatchHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(matchKey))).ToLowerInvariant(),
+                FiledBy = "a key", FiledByKey = true, State = state, CreatedAt = Now, UpdatedAt = Now,
             };
             Db.Pitches.Add(pitch);
             await Db.SaveChangesAsync();

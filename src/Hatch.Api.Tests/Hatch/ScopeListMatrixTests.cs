@@ -305,6 +305,7 @@ public class ScopeListMatrixTests
         "MergeCheckController.PutMergeCheck",
         "PeckController.GetPeck",
         "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
         "PitchesController.GetPitch",
         "PitchesController.GetPitches",
         "PitchVerdictsController.PostVerdict",

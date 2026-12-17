@@ -2516,7 +2516,7 @@ export interface DreamsPage {
 // ---- Pitches ----
 
 /** Where a pitch came from. */
-export type PitchSourceKind = 'brainstorm' | 'person' | 'key';
+export type PitchSourceKind = 'brainstorm' | 'person' | 'key' | 'outside';
 
 /** Where a pitch stands. */
 export type PitchState = 'waiting' | 'turned_down' | 'filed';
@@ -2539,11 +2539,13 @@ export interface Pitch {
   title: string;
   body: string;
   sourceKind: PitchSourceKind;
-  /** The brainstorm's key for a brainstorm, else the name of who filed it. */
+  /** The brainstorm's key for a brainstorm, the sender's source name for outside, else the name of who filed it. */
   source: string;
   filedBy: string;
   filedByKey: boolean;
   state: PitchState;
+  /** How many times the idea has been put; 1 unless a repeat was sent in bulk. */
+  asked: number;
   /** The issue a yes filed; null until then. */
   issueKey: string | null;
   createdAt: string;

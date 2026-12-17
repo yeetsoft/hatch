@@ -262,6 +262,7 @@ public class AdminSurfaceTests
         "PitchesController.GetPitches",
         "PitchesController.GetPitch",
         "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
         "PitchVerdictsController.PostVerdict",
 
         // The read a meter is drawn from, key-accepting like the rest of the
@@ -1312,6 +1313,7 @@ public class AdminSurfaceTests
         "MergeCheckController.PutMergeCheck",
         "PeckController.GetPeck",
         "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
         "PitchVerdictsController.PostVerdict",
         "PitchesController.GetPitch",
         "PitchesController.GetPitches",

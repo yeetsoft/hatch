@@ -1,8 +1,12 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -65,7 +69,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             .Select(p => new
             {
                 p.Id, p.ProjectId, ProjectKey = p.Project!.Key, p.Title, p.Body,
-                p.SourceKind, p.Source, p.FiledBy, p.FiledByKey, p.State,
+                p.SourceKind, p.Source, p.FiledBy, p.FiledByKey, p.State, p.Asked,
                 IssueProjectKey = p.Issue == null ? null : p.Issue.Project!.Key,
                 IssueNumber = p.Issue == null ? 0 : p.Issue.Number,
                 p.CreatedAt, p.UpdatedAt,
@@ -75,7 +79,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         var pitches = rows
             .Select(r => new PitchDto(
                 r.Id, r.ProjectId, r.ProjectKey, r.Title, r.Body,
-                r.SourceKind, r.Source, r.FiledBy, r.FiledByKey, r.State,
+                r.SourceKind, r.Source, r.FiledBy, r.FiledByKey, r.State, r.Asked,
                 r.IssueProjectKey is null ? null : IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
                 r.CreatedAt, r.UpdatedAt))
             .ToList();
@@ -99,7 +103,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             .Select(p => new
             {
                 p.Id, p.ProjectId, ProjectKey = p.Project!.Key, p.Title, p.Body,
-                p.SourceKind, p.Source, p.FiledBy, p.FiledByKey, p.State,
+                p.SourceKind, p.Source, p.FiledBy, p.FiledByKey, p.State, p.Asked,
                 IssueProjectKey = p.Issue == null ? null : p.Issue.Project!.Key,
                 IssueNumber = p.Issue == null ? 0 : p.Issue.Number,
                 p.CreatedAt, p.UpdatedAt,
@@ -118,7 +122,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
 
         return new PitchDto(
             row.Id, row.ProjectId, row.ProjectKey, row.Title, row.Body,
-            row.SourceKind, row.Source, row.FiledBy, row.FiledByKey, row.State,
+            row.SourceKind, row.Source, row.FiledBy, row.FiledByKey, row.State, row.Asked,
             row.IssueProjectKey is null ? null : IssueKey.Format(row.IssueProjectKey, row.IssueNumber),
             row.CreatedAt, row.UpdatedAt, verdicts, canFile);
     }
@@ -197,9 +201,154 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
 
         var dto = new PitchDto(
             pitch.Id, project.Id, project.Key, pitch.Title, pitch.Body,
-            pitch.SourceKind, pitch.Source, pitch.FiledBy, pitch.FiledByKey, pitch.State,
+            pitch.SourceKind, pitch.Source, pitch.FiledBy, pitch.FiledByKey, pitch.State, pitch.Asked,
             null, pitch.CreatedAt, pitch.UpdatedAt);
 
         return Created($"/api/pitches/{pitch.Id}", dto);
     }
+
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// A batch of ideas from a program outside Hatch, all under one source
+    /// name. An idea sent again - the same ref, or with no ref the same title
+    /// bar case and spacing - raises that pitch's count instead of making a
+    /// second pitch. All or nothing: every idea is checked before one is written.
+    /// </summary>
+    [HttpPost("batch")]
+    public async Task<ActionResult<PitchBatchResultDto>> AddPitchBatch(PitchBatchRequest request, CancellationToken ct)
+    {
+        var source = request.Source?.Trim();
+        if (string.IsNullOrEmpty(source)) return BadRequest("a batch needs a source");
+        if (!Regex.IsMatch(source, PitchBatchLimits.SourcePattern, RegexOptions.None, RegexTimeout))
+            return BadRequest($"a source is 1 to 40 lowercase letters, digits or hyphens - not \"{source}\"");
+
+        if (request.ProjectId is not { } projectId) return BadRequest("a batch needs a project");
+
+        // The same scoped read AddPitch makes, so a hidden project and a
+        // missing one answer alike and nothing leaks.
+        var project = await db.Projects.AsNoTracking()
+            .Where(p => p.Id == projectId && p.Kind == ProjectKinds.Board)
+            .Select(p => new { p.Id })
+            .FirstOrDefaultAsync(ct);
+        if (project is null) return NotFound($"there is no project {projectId}");
+
+        var sent = request.Pitches ?? [];
+        if (sent.Count > PitchBatchLimits.MaxBatchSize)
+            return BadRequest($"a batch is at most {PitchBatchLimits.MaxBatchSize} pitches - not {sent.Count}");
+
+        var items = new List<BatchItem>(sent.Count);
+        for (var i = 0; i < sent.Count; i++)
+        {
+            var place = $"pitch {i + 1}";
+            var item = sent[i];
+            if (item is null) return BadRequest($"{place}: a pitch needs a title and a body");
+
+            var title = item.Title?.Trim();
+            if (string.IsNullOrEmpty(title)) return BadRequest($"{place}: a pitch needs a title");
+            if (title.Length > EfHatchIssue.MaxTitleLength)
+                return BadRequest($"{place}: a pitch's title is at most {EfHatchIssue.MaxTitleLength} characters");
+
+            var body = item.Body?.Trim();
+            if (string.IsNullOrEmpty(body)) return BadRequest($"{place}: a pitch needs a body");
+            if (body.Length > PitchBatchLimits.MaxBodyLength)
+                return BadRequest($"{place}: a pitch's body is at most {PitchBatchLimits.MaxBodyLength} characters");
+
+            var reference = item.Ref?.Trim();
+            if (reference is { Length: > PitchBatchLimits.MaxRefLength })
+                return BadRequest($"{place}: a pitch's ref is at most {PitchBatchLimits.MaxRefLength} characters");
+
+            var asked = item.Asked ?? PitchBatchLimits.MinAsked;
+            if (asked is < PitchBatchLimits.MinAsked or > PitchBatchLimits.MaxAsked)
+                return BadRequest($"{place}: asked is between {PitchBatchLimits.MinAsked} and {PitchBatchLimits.MaxAsked} - not {asked}");
+
+            var matchKey = Regex.Replace(reference is { Length: > 0 } ? reference : title, @"\s+", " ", RegexOptions.None, RegexTimeout)
+                .ToLowerInvariant();
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(matchKey))).ToLowerInvariant();
+            items.Add(new BatchItem(title, body, asked, matchKey, hash));
+        }
+
+        var filedBy = await caller.ActorNameAsync(ct);
+        var filedByKey = await caller.IsProgramAsync(ct);
+        var hashes = items.Select(i => i.Hash).Distinct().ToList();
+
+        // Two batches at once may both find an idea unseen and both add it;
+        // the unique index keeps the second out, and the second then finds
+        // the first's pitch on its one more try.
+        for (var attempt = 1; ; attempt++)
+        {
+            await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            db.ChangeTracker.Clear();
+
+            var byHash = new Dictionary<string, EfHatchPitch>();
+            if (hashes.Count > 0)
+            {
+                var existing = await db.Pitches
+                    .Where(p => p.ProjectId == project.Id && p.SourceKind == PitchSourceKinds.Outside
+                        && p.Source == source && hashes.Contains(p.MatchHash!))
+                    .ToListAsync(ct);
+                foreach (var p in existing) byHash[p.MatchHash!] = p;
+            }
+
+            var now = time.GetUtcNow();
+            var landed = new List<(EfHatchPitch Pitch, string Outcome)>(items.Count);
+            foreach (var item in items)
+            {
+                if (byHash.TryGetValue(item.Hash, out var pitch))
+                {
+                    if (item.Asked > pitch.Asked)
+                    {
+                        pitch.Asked = item.Asked;
+                        landed.Add((pitch, PitchBatchOutcomes.Raised));
+                    }
+                    else
+                    {
+                        landed.Add((pitch, PitchBatchOutcomes.Unchanged));
+                    }
+                    continue;
+                }
+
+                pitch = new EfHatchPitch
+                {
+                    ProjectId = project.Id,
+                    Title = item.Title,
+                    Body = item.Body,
+                    SourceKind = PitchSourceKinds.Outside,
+                    Source = source,
+                    Asked = item.Asked,
+                    MatchKey = item.MatchKey,
+                    MatchHash = item.Hash,
+                    FiledBy = filedBy,
+                    FiledByKey = filedByKey,
+                    State = PitchStates.Waiting,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                db.Pitches.Add(pitch);
+                byHash[item.Hash] = pitch;
+                landed.Add((pitch, PitchBatchOutcomes.Created));
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException e) when (attempt < 2 && e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Disposed without a commit, the transaction rolls back.
+                continue;
+            }
+
+            if (transaction is not null) await transaction.CommitAsync(ct);
+
+            var results = landed.Select(l => new PitchBatchItemResultDto(l.Pitch.Id, l.Outcome)).ToList();
+            return new PitchBatchResultDto(
+                results,
+                results.Count(r => r.Outcome == PitchBatchOutcomes.Created),
+                results.Count(r => r.Outcome == PitchBatchOutcomes.Raised),
+                results.Count(r => r.Outcome == PitchBatchOutcomes.Unchanged));
+        }
+    }
+
+    private sealed record BatchItem(string Title, string Body, int Asked, string MatchKey, string Hash);
 }
