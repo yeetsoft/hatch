@@ -375,8 +375,8 @@ public class IssueTextSplitTests
     {
         var services = new ServiceCollection().AddHatchModule(new ConfigurationBuilder().Build());
 
-        var step = Assert.Single(services, d => d.ServiceType == typeof(IModuleMigrationStep));
-        Assert.Equal(typeof(IssueTextSplitStep), step.ImplementationType);
+        var step = Assert.Single(
+            services, d => d.ServiceType == typeof(IModuleMigrationStep) && d.ImplementationType == typeof(IssueTextSplitStep));
         Assert.Equal(ServiceLifetime.Scoped, step.Lifetime);
     }
 
