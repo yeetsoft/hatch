@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOVERS, PICK_RULE, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
+import { MOVERS, PICK_RULE, driverIntervals, intervalWords, secondsWords, STATE_CHIPS, actClause, approvedHeading, arrivalWords, buildWord, cardFor, checkCell, failedLine, folded, footWords, lampCounts, lampWord, lines, moverChip, openKeyAfterPress, ordinal, priorityLabel, priorityMark, questionMark, readAge, readLine, reviewHeading, gateWords, runnerLine, sinceWords, stateChip, timeWords, watchMeter, watchWords } from './trains';
 import type { IssueCard, Train, TrainRunner, TrainWatch } from '../types';
 
 const NOW = new Date('2026-12-16T12:00:00Z');
@@ -147,6 +147,34 @@ describe('priority and headings', () => {
     expect(gateWords(['person', 'check'])).toContain("the project's passing check approves it");
     expect(gateWords(['pre-approved'])).toContain('pre-approved');
     expect(gateWords([])).toContain('No way of boarding');
+  });
+});
+
+describe('the numbers a rule says', () => {
+  const driven = (seconds: number | null | undefined, name: string | null = 'Jeff') =>
+    train('X', { driver: { name, lastHeardAt: null, lastAct: null, nextInLine: null, lastWords: null, mergeIntervalSeconds: seconds } });
+
+  it('says seconds under a minute and whole minutes from a minute up', () => {
+    expect(secondsWords(1)).toBe('1 second');
+    expect(secondsWords(90)).toBe('90 seconds');
+    expect(secondsWords(59)).toBe('59 seconds');
+    expect(secondsWords(60)).toBe('1 minute');
+    expect(secondsWords(600)).toBe('10 minutes');
+    expect(secondsWords(77)).toBe('77 seconds');
+  });
+
+  it('finds the shortest and longest wait the named drivers said', () => {
+    expect(driverIntervals([driven(30), driven(5), driven(null), driven(undefined)])).toEqual({ min: 5, max: 30 });
+    expect(driverIntervals([driven(5, null)])).toBeNull();
+    expect(driverIntervals([])).toBeNull();
+  });
+
+  it('says how often the drivers look, or nothing', () => {
+    expect(intervalWords([driven(5)])).toBe('every 5 seconds');
+    expect(intervalWords([driven(5), driven(5)])).toBe('every 5 seconds');
+    expect(intervalWords([driven(5), driven(30)])).toBe('every 5 to 30 seconds');
+    expect(intervalWords([driven(30), driven(120)])).toBe('every 30 seconds to 2 minutes');
+    expect(intervalWords([driven(null)])).toBeNull();
   });
 });
 
