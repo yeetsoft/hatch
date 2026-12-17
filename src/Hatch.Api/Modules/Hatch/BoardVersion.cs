@@ -111,6 +111,8 @@ public sealed class BoardVersion
         typeof(EfHatchChatLink), typeof(EfHatchChatLinkSend),
         // Beats every half minute and says nothing the review answer reads.
         typeof(EfHatchServingBuild),
+        // Written once by the migrate step, never by a request; says nothing the review answer reads.
+        typeof(EfHatchContractStep),
         // Core schema.
         typeof(EfSiteSetting), typeof(EfOAuthState), typeof(EfAuthGrant), typeof(EfAuthInvite),
         typeof(EfExternalIdentity), typeof(EfPersonPhoto),

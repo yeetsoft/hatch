@@ -46,7 +46,7 @@ public class ServingBuildsController(HatchContext db, TimeProvider time) : Contr
     }
 
     private static ServingBuildDto Map(EfHatchServingBuild b) => new(
-        b.Id, b.Host, b.Revision, b.Sequence, b.BuiltAt, MigrationsOf(b.Migrations),
+        b.Id, b.Host, b.Revision, b.Sequence, b.BuiltAt, MigrationsOf(b.Migrations), b.ContractStep,
         b.StartedAt, b.LastBeatAt, b.StoppedAt);
 
     private static Dictionary<string, string> MigrationsOf(string[] entries)
@@ -67,5 +67,5 @@ public record ServingBuildsDto(IReadOnlyList<ServingBuildDto> Serving, IReadOnly
 /// <summary>One process start. A null revision is a build from source.</summary>
 public record ServingBuildDto(
     Guid Id, string Host, string? Revision, int? Sequence, DateTimeOffset? BuiltAt,
-    IReadOnlyDictionary<string, string> Migrations,
+    IReadOnlyDictionary<string, string> Migrations, string? ContractStep,
     DateTimeOffset StartedAt, DateTimeOffset LastBeatAt, DateTimeOffset? StoppedAt);

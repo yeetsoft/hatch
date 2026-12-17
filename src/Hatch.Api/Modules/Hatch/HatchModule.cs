@@ -27,6 +27,12 @@ public static class HatchModule
         // runs it after every migration; serving mode never does.
         services.AddScoped<IModuleMigrationStep, IssueTextSplitStep>();
 
+        // The module's destructive contract steps, run apart from EF's own
+        // migrations - see IModuleContractStep. Registered after every other
+        // IModuleMigrationStep above, so one applies only once the steps ahead
+        // of it have already run.
+        services.AddScoped<IModuleMigrationStep, ContractStepsStep>();
+
         // Scoped, because it reads and rewrites rows through the request's own
         // context - a renumbered column and the card that caused it have to
         // land in one SaveChanges.
