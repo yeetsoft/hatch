@@ -441,6 +441,76 @@ public class SearchControllerDatabaseTests
         Assert.All(result.Hits, hit => Assert.Empty(hit.Matched));
     }
 
+    // ---- The CSV route ----
+
+    [SkippableFact]
+    public async Task TheCsv_AnswersEveryMatch_NotAPage_InTheJsonRoutesOrder()
+    {
+        await using var h = await NewAsync();
+        for (var n = 0; n < 201; n++) await h.FileAsync($"issue {n}");
+
+        var first = await h.SearchAsync(null, limit: 200);
+        var second = await h.SearchAsync(null, limit: 200, offset: 200);
+        var file = await h.SearchCsvAsync(null);
+
+        Assert.Equal(201, first.Total);
+        Assert.Equal(201, file.Count);
+        Assert.Equal(first.Hits.Concat(second.Hits).Select(x => x.Card.Key), file.Select(r => r.Key));
+        Assert.All(file, r => Assert.Equal("", r.Matched));
+    }
+
+    [SkippableFact]
+    public async Task TheCsv_WithWords_IsInTheJsonRoutesOrder_AndMatchedIsItsFlagsJoinedBySpace()
+    {
+        await using var h = await NewAsync();
+        var inDescription = await h.FileAsync("something else", "the gasket");
+        var inTitle = await h.FileAsync("gasket");
+        var many = await h.FileAsync("the old gasket", "something else");
+        await h.AddWorkLogAsync(many.Id, title: "tidied up", summary: "the gasket held");
+        await h.AddCommentAsync(many.Id, "the gasket again");
+        await h.RetitleAsync(many.Id, "gasket");
+        await h.FileAsync("no match at all");
+
+        var json = await h.SearchAsync("gasket");
+        var file = await h.SearchCsvAsync("gasket");
+
+        Assert.Equal(3, json.Total);
+        Assert.Equal(json.Hits.Select(x => x.Card.Key), file.Select(r => r.Key));
+        Assert.Equal(json.Hits.Select(x => string.Join(' ', x.Matched)), file.Select(r => r.Matched));
+        Assert.Contains("title previous-title comment work-log", file.Select(r => r.Matched));
+        Assert.Contains(inTitle.Key, file.Select(r => r.Key));
+        Assert.Contains(inDescription.Key, file.Select(r => r.Key));
+    }
+
+    [SkippableFact]
+    public async Task TheCsv_OfAQueryWithItsOwnOrderBy_HonoursIt()
+    {
+        await using var h = await NewAsync();
+        var a = await h.FileAsync("gasket one");
+        var b = await h.FileAsync("gasket two");
+        await h.StampCreatedAsync(a.Id, Now.AddDays(2));
+        await h.StampCreatedAsync(b.Id, Now.AddDays(1));
+
+        var json = await h.SearchAsync("title ~ gasket order by created asc", mode: "hql");
+        var file = await h.SearchCsvAsync("title ~ gasket order by created asc", mode: "hql");
+
+        Assert.Equal([b.Key, a.Key], json.Hits.Select(x => x.Card.Key));
+        Assert.Equal([b.Key, a.Key], file.Select(r => r.Key));
+        Assert.Equal(json.Hits.Select(x => string.Join(' ', x.Matched)), file.Select(r => r.Matched));
+    }
+
+    [SkippableFact]
+    public async Task TheCsv_NamesTheStatusAndTheProject_NotTheirIds()
+    {
+        await using var h = await NewAsync();
+        await h.FileAsync("gasket", statusId: h.DoneStatusId, closedAt: Now);
+
+        var row = Assert.Single(await h.SearchCsvAsync(null));
+
+        Assert.Equal("done", row.Status);
+        Assert.Equal("AER", row.Project);
+    }
+
     // ---- Harness ----
 
     private static async Task<Harness> NewAsync()
@@ -575,12 +645,39 @@ public class SearchControllerDatabaseTests
         /// A search through a context of its own, so nothing it returns was read
         /// through a tracker that already held the rows.
         /// </summary>
-        public async Task<SearchDto> SearchAsync(string? q, int? statusId = null, string? mode = null)
+        public async Task<SearchDto> SearchAsync(string? q, int? statusId = null, string? mode = null, int limit = 50, int offset = 0)
         {
             var search = new SearchController(
                 Connect(), new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now));
 
-            return Value(await search.GetSearch(q, null, null, statusId, null, null, null, null, 50, 0, default, mode));
+            return Value(await search.GetSearch(q, null, null, statusId, null, null, null, null, limit, offset, default, mode));
+        }
+
+        /// <summary>
+        /// The CSV route's rows, read off the file it answers. Nothing here has a comma
+        /// or a newline in a field, so a line splits on commas.
+        /// </summary>
+        public async Task<List<(string Key, string Status, string Project, string Matched)>> SearchCsvAsync(string? q, string? mode = null)
+        {
+            var search = new SearchController(
+                Connect(), new StubActorDirectory(), TestClaims.With(), new FakeTimeProvider(Now));
+
+            var file = Assert.IsType<FileContentResult>(
+                await search.GetSearchCsv(q, null, null, null, null, null, null, null, default, mode));
+
+            var text = System.Text.Encoding.UTF8.GetString(file.FileContents, 3, file.FileContents.Length - 3);
+            var lines = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(string.Join(',', SearchCsv.Header), lines[0]);
+
+            return lines.Skip(1).Select(l => l.Split(',')).Select(c => (c[0], c[3], c[4], c[7])).ToList();
+        }
+
+        public async Task StampCreatedAsync(long issueId, DateTimeOffset createdAt)
+        {
+            var db = Connect();
+            var issue = await db.Issues.SingleAsync(i => i.Id == issueId);
+            issue.CreatedAt = createdAt;
+            await db.SaveChangesAsync();
         }
     }
 

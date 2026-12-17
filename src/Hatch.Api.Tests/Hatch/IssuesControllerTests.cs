@@ -1581,6 +1581,92 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task ABrainstorm_IsFiledWithNoParent_AndARefusalNamesItWhenGivenOne()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "a plan");
+
+        var filed = await h.CreateAsync("brainstorm", "ideas for the quarter");
+        Assert.Equal("brainstorm", filed.Type);
+        Assert.Null(filed.ParentKey);
+
+        var withParent = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "brainstorm", "under a plan", null, "AER-1", null, null), default);
+        Assert.Contains("a brainstorm takes no parent", Reason(withParent.Result));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    [InlineData("reflection")]
+    [InlineData("ambition")]
+    public async Task AnIssue_FiledUnderABrainstorm_IsRefused(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("brainstorm", "ideas for the quarter");
+
+        var under = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, type, "under the brainstorm", null, "AER-1", null, null), default);
+
+        var reason = Reason(under.Result);
+        Assert.Contains(type == "ambition" ? "an ambition takes no parent" : "not a brainstorm", reason);
+    }
+
+    [Fact]
+    public async Task AStory_WithAParent_IsRefusedAsABrainstorm()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "brainstorm"), default);
+
+        Assert.Contains("a brainstorm takes no parent", Reason(result.Result));
+        Assert.Equal("story", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_WithAStoryChild_IsRefusedAsABrainstorm_NamingTheFirstChild()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: "brainstorm"), default);
+
+        var reason = Reason(result.Result);
+        Assert.Contains("AER-2 is a story, which cannot hang under a brainstorm", reason);
+        Assert.DoesNotContain("AER-3", reason);
+        Assert.Equal("epic", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpicWithNeitherParentNorChild_RetypesToABrainstorm_AndBack()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+
+        Assert.Equal("brainstorm", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "brainstorm"), default)).Type);
+        Assert.Equal("epic", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "epic"), default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_CanBeRetypedToABrainstorm_WhileItsParentIsCleared()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("epic", "a part", parentKey: "AER-1");
+
+        var result = Value(await h.Issues.PatchIssue("AER-2", Patch(type: "brainstorm", parentKey: ""), default));
+
+        Assert.Equal("brainstorm", result.Type);
+        Assert.Null(result.ParentKey);
+    }
+
+    [Fact]
     public async Task AnEpicOfEpics_RetypesToAnAmbition_WithOneEventAndItsDescriptionUntouched()
     {
         var h = await NewAsync();
@@ -5350,7 +5436,7 @@ public class IssuesControllerTests
 
         var result = await h.Issues.SearchIssues(null, "epicc", null, null, null, null, null, default);
 
-        Assert.Contains("epic, reflection, story, task, bug", Reason(result.Result));
+        Assert.Contains("epic, reflection, brainstorm, story, task, bug", Reason(result.Result));
     }
 
     [Fact]

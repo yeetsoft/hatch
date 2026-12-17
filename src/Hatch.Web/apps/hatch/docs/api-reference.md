@@ -1115,7 +1115,9 @@ date or pull-request-URL shape, and on an illegal parent - a
 cycle, or a type pairing the issue hierarchy refuses - or a task filed or retyped
 under a story or bug in another project whose tasks share one pull request (the
 sentence names the story). An ambition takes no parent (*an ambition takes no
-parent*), and only an epic hangs under one. A key - never a person - filing or
+parent*), and only an epic hangs under one. A brainstorm takes no parent (*a
+brainstorm takes no parent*) and nothing hangs under one, so filing any issue
+with a brainstorm for its `parentKey` 400s. A key - never a person - filing or
 moving an epic under an ambition whose every capability's newest verdict is
 holds 400s, naming the ambition and saying nothing is left to carve; one
 already hanging under that ambition may re-send its own `parentKey` with no
@@ -1126,6 +1128,8 @@ is spent and naming both amounts; an ambition with no budget is never refused
 this way, and neither is a person. A patch that retypes an issue to
 `ambition` 400s while the issue has a parent (unless the same patch clears
 `ParentKey`) or a child that is not an epic, naming the first such child by key;
+one that retypes an issue to `brainstorm` 400s while it has a parent (unless the
+same patch clears `ParentKey`) or any child, naming the first child by key;
 one that retypes an ambition 400s while a child could not hang under the new
 type, and one that retypes an epic under an ambition to anything but `epic`
 400s. No other retype looks at the children. A parent may otherwise stand in another project. A move into a protected
@@ -1624,6 +1628,7 @@ the `blocks:` line of `hatch show` read as they did before.
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/search` | Full-text search across title, previous titles, description, comments and work log, paged; `q` is words or, where it is one, an [HQL](hql) query, which can name `assignee` and `creator`, and `me` for the caller |
+| GET | `/search.csv` | The same search as `/search`, every match rather than a page, as `issues-<yyyy-MM-dd>.csv` for the UTC day: UTF-8 with a byte-order mark, a header row, CRLF line ends, RFC 4180 quoting, typed `text/csv; charset=utf-8`. Takes what `/search` takes, less `limit` and `offset`, which are not read: one that is given, even a bad one, changes nothing. Rows in `/search`'s own order, no cap. Columns: `key, type, title, status, project, created, closed, matched, parentKey, assignee, priority, ready, due, updated`; `status` is the column's name, dates are instants like `2026-12-17T09:30:00Z` (empty for `closed`, `ready` and `due` where the issue has none), `matched` is the hit's flags joined by a space and empty without words, `assignee` is the name the card shows and `priority` the level it shows; a `title` or `assignee` beginning `=`, `+`, `-` or `@` gets a leading `'`. Open to a key |
 | GET | `/go-to` | The first issues a typed number, key, whole key or title words name, quickly at any size of board |
 | GET | `/plan` | Every epic's and ambition's rollup, the Plan page's one request; a tree may cross projects |
 | GET | `/plan/{key}` | One issue's rollup and its children's, a child in another project included |
@@ -1634,7 +1639,7 @@ the `blocks:` line of `hatch show` read as they did before.
 | GET | `/ambitions/report.pdf` | The same report as a Letter-size PDF, as an attachment named for its project and the last day of the period; takes what `/ambitions/report` takes and `written` (`client` or `team`); a `400` with a sentence for an argument it refuses, and a `503` with a sentence where it cannot print; both bodies are plain text |
 | GET | `/assignees` | Everybody an issue could belong to, plus who the caller is |
 
-All eight a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
+Every one a key's. `/search` takes `q`, a repeatable `projectId`, `type`, `statusId`,
 `createdFrom`/`createdTo`, `closedFrom`/`closedTo`, `limit` (1-200, default
 50), `offset` and `mode`; with `q`, best match first and closed-ahead-of-open among
 equals, without it newest first (closed, else created). `mode` is `auto` (the
@@ -1768,7 +1773,8 @@ negative `offset`, an unparseable date bound, or a `mode` that is not `auto`,
 query, one that cannot be run, in one sentence that opens with the column in `q`
 it is about (see [what HQL refuses](hql#what-is-refused)) - under `mode=hql`
 any `q` that is not a query, and under `auto` a query of fields with a bad value
-or an operator its field does not take. An HQL query can
+or an operator its field does not take. `/search.csv` 400s the same, in the same order
+and with the same sentences, minus the limit and the offset, which it does not read. An HQL query can
 narrow by `priority` - one of `paused`, `economy`, `low`, `normal`, `expedited` or `emergency`, lowest to highest - which is the level the hit's card shows (see [HQL](hql#how-urgent-it-is)). `/plan/{key}` 404s an
 unknown key; `/plan` with a `projectId` naming no project answers an empty
 plan rather than a 404, since an empty or just-deleted project is a legal

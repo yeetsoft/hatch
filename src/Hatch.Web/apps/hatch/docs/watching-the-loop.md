@@ -426,7 +426,8 @@ stories under them; **Rework** shows how much work came back, per project,
 beside the window before; **Decisions owed** shows how many questions and pull
 requests waited on a person, and who answered them; **WIP** shows how full
 each work-in-progress slice was, how much of it was parked, the limit, and how
-many runners sat idle. Cumulative flow carries its own **Projects**
+many runners sat idle; **Where the time went** shows how finished tickets'
+time split between an agent working and each kind of waiting. Cumulative flow carries its own **Projects**
 control (drawn only where there is more than one project) - a checkbox per
 project rather than the Timeline's one at a time - so the scope can be
 narrowed to any of the projects. **All** and **None** sit at the foot of the
@@ -493,7 +494,7 @@ dollars and runner time, the epic's own and everything beneath it - one row to
 an epic. It opens on the last three months, with the same window controls -
 **Earlier**, **Today**, **Later** and a **Length**. **Projects** (drawn only
 where there is more than one) is the same checkbox per project, with **All** and
-**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, story,
+**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, story,
 task, bug, or **All**; **Status** keeps the issues now standing in one column,
 **Any** to begin with. The table is sorted by clicking a column head - **Tokens**,
 **Notional USD**, **Runner time** or **Last session**, the most recent first to
@@ -589,6 +590,29 @@ all come from today's settings, declarations and omissions - not the
 window's own. The no-runner and every-child-parked reasons, a stall's
 let-go, and a pause are not rebuilt either, so parked work here can be fewer
 than the board shows now.
+
+**Where the time went** reads the tickets that finished in the window, from
+the first time each entered a section column to the first time it reached a
+terminal one - its span - and says what that time went to. A bar a project and
+one for the board is cut into seven reasons, always in this order: an agent
+working, waiting on a person, held by a dependency or a date, held by the WIP
+limit, waiting on a build, waiting on the merge train, and waiting for a
+runner. Each reason has its own colour and its own pattern, so a bar reads
+without its colours, and a segment wide enough carries its value. Hovering a
+segment, or moving keyboard focus to it, opens a card with the reason, the
+hours in all, its share of the time and the median ticket's hours; a tap does
+the same, and Escape closes it. **Show** switches the bars between the **Share
+of hours** and the **Median ticket**; medians are each taken on their own, so
+they do not add up to one ticket, and the page says so under the bars. **Type**
+narrows to one kind of ticket. A table under the legend lists the tickets
+longest span first, with what each mostly waited on; pressing a ticket's
+button draws its own bar under the board's. A project with no finished ticket
+says "No tickets" in place of a bar, and a window with none says so in place
+of the chart. It opens on the last seven days, with the same window controls
+as the other reports, and every control - window, **Projects**, **Type**,
+**Show** and the chosen ticket - is kept in the address bar. The gaps in how
+the reasons are judged are listed under `/reports/time-split` in the
+[API reference](api-reference).
 
 ## History and the work log
 

@@ -28,6 +28,7 @@ public static partial class ChatTypeEmoji
         ["task"] = "🔧",
         ["bug"] = "🪲",
         ["reflection"] = "💭",
+        ["brainstorm"] = "💡",
     };
 
     /// <summary>
@@ -42,6 +43,7 @@ public static partial class ChatTypeEmoji
         ["task"] = "wrench",
         ["bug"] = "beetle",
         ["reflection"] = "thought_balloon",
+        ["brainstorm"] = "bulb",
     };
 
     /// <summary>

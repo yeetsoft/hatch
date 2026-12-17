@@ -84,11 +84,13 @@ export const DEFAULT_FILTER: CardFilter = {
     `hatch.board.view` (lib/phoneBoard.ts). */
 export const BOARD_TYPES_STORAGE_KEY = 'hatch.board.types';
 
-/** The five types the board knew before `ambition`, in any order. A browser
-    that saved all of them was saying "every type", and it still is. */
-const isTheFiveOlderTypes = (stored: unknown[]): boolean => {
-  const older = ISSUE_TYPES.filter((type) => type !== 'ambition');
-  return stored.length === older.length && older.every((type) => stored.includes(type));
+/** The types the board knew before `brainstorm`, in any order: either all six, or the five
+    before `ambition` too. A browser that saved one of those lists was saying "every type",
+    and it still is. */
+const isEveryOlderType = (stored: unknown[]): boolean => {
+  const six = ISSUE_TYPES.filter((type) => type !== 'brainstorm');
+  const five = six.filter((type) => type !== 'ambition');
+  return [six, five].some((older) => stored.length === older.length && older.every((type) => stored.includes(type)));
 };
 
 /** The stored types, or the default - try/catch for the same reason
@@ -98,14 +100,14 @@ const isTheFiveOlderTypes = (stored: unknown[]): boolean => {
     does not have dropped. A stored empty list is a choice - none - and reads
     back as `[]`; a non-empty list with no type this build knows is not, and
     falls back to the default. Always a fresh array, so nothing holding the
-    result can mutate `DEFAULT_TYPES`. A list of exactly the five older types
-    reads as all six: it was "every type" when it was saved. */
+    result can mutate `DEFAULT_TYPES`. A list of exactly the six older types, or the five before them,
+    reads as all seven: it was "every type" when it was saved. */
 export function readBoardTypes(): IssueType[] {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(BOARD_TYPES_STORAGE_KEY) ?? 'null');
     if (Array.isArray(stored)) {
       if (stored.length === 0) return [];
-      if (isTheFiveOlderTypes(stored)) return [...DEFAULT_TYPES];
+      if (isEveryOlderType(stored)) return [...DEFAULT_TYPES];
       const known = ISSUE_TYPES.filter((type) => stored.includes(type));
       if (known.length > 0) return known;
     }
@@ -195,6 +197,46 @@ export function scrubbedProject(project: string, offered: { key: string }[]): st
   if (project === '') return '';
   if (offered.length < 2) return '';
   return offered.some((p) => p.key === project) ? project : '';
+}
+
+/** The `location.state` key the board leaves its filter under when a press
+    takes the person off it (Open in Search), so Back finds the filter as it was.
+    History state and not storage: it goes with the entry, and nothing is
+    remembered beyond it. */
+export const BOARD_FILTER_STATE = 'boardFilter';
+
+/** `state` with the filter set aside under `BOARD_FILTER_STATE` and everything
+    else kept. */
+export function withBoardFilter(state: unknown, filter: CardFilter): Record<string, unknown> {
+  return { ...((state ?? {}) as Record<string, unknown>), [BOARD_FILTER_STATE]: filter };
+}
+
+/** The parts of the filter that are local to the page - the box, Needs me,
+    Blocked, the assignee and Filed by - read back off a history entry's state.
+    Each is kept only when it has the shape of its field, so a hand-made or
+    older entry reads as the defaults for what it gets wrong. The types,
+    contributions and project are not read here: storage and the address hold
+    those. */
+export function readBoardFilterState(
+  state: unknown,
+): Pick<CardFilter, 'query' | 'waiting' | 'blocked' | 'assignee' | 'filedBy'> {
+  const saved = (state as Record<string, unknown> | null | undefined)?.[BOARD_FILTER_STATE] as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  const from = saved !== null && typeof saved === 'object' ? saved : {};
+  const { query, waiting, blocked, assignee, filedBy } = from;
+
+  return {
+    query: typeof query === 'string' ? query : DEFAULT_FILTER.query,
+    waiting: typeof waiting === 'boolean' ? waiting : DEFAULT_FILTER.waiting,
+    blocked: typeof blocked === 'boolean' ? blocked : DEFAULT_FILTER.blocked,
+    assignee: typeof assignee === 'string' ? assignee : DEFAULT_FILTER.assignee,
+    filedBy:
+      Array.isArray(filedBy) && filedBy.every((name) => typeof name === 'string')
+        ? (filedBy as string[])
+        : DEFAULT_FILTER.filedBy,
+  };
 }
 
 /** Whether this filter is hiding anything, which is what decides if the board
@@ -379,7 +421,7 @@ export const revealType = (filter: CardFilter, type: IssueType): CardFilter =>
     the reason `assigneeFacets` is: choosing a thing must not shrink the list
     you chose it from. */
 export function typeCounts(cards: IssueCard[]): Record<IssueType, number> {
-  const counts: Record<IssueType, number> = { ambition: 0, epic: 0, reflection: 0, story: 0, task: 0, bug: 0 };
+  const counts: Record<IssueType, number> = { ambition: 0, epic: 0, reflection: 0, brainstorm: 0, story: 0, task: 0, bug: 0 };
   for (const card of cards) counts[card.type] += 1;
   return counts;
 }
@@ -388,6 +430,7 @@ const PLURALS: Record<IssueType, string> = {
   ambition: 'ambitions',
   epic: 'epics',
   reflection: 'reflections',
+  brainstorm: 'brainstorms',
   story: 'stories',
   task: 'tasks',
   bug: 'bugs',

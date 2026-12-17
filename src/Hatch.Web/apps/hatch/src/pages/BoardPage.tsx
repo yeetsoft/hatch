@@ -48,10 +48,12 @@ import {
   initialProject,
   isFiltering,
   readBoardContributions,
+  readBoardFilterState,
   readBoardTypes,
   revealType,
   scrubbedFiledBy,
   scrubbedProject,
+  withBoardFilter,
   writeBoardProject,
   writeBoardContributions,
   writeBoardTypes,
@@ -165,14 +167,18 @@ function BoardContent() {
   const navigate = useNavigate();
   const queue = useRef<QueueHandle>(null);
   const trains = useRef<TrainsHandle>(null);
-  /* Only two halves of the filter outlive the page: the types and the
-     project are both read from the browser's storage (readBoardTypes,
+  /* Three parts of the filter outlive the page: the types, the contributions and the
+     project are read from the browser's storage (readBoardTypes,
      initialProject) on the way into local state, rather than off `params`
      or storage on every render - a pasted link's `?project=` wins over
-     storage when it names one. The write-back for both lives in its own
-     effect, below. */
+     storage when it names one. The write-back lives in its own
+     effect, below. The rest - the box, Needs me, Blocked, the assignee and Filed
+     by - is the page's own and is lost when it unmounts, except that Open in
+     Search leaves it on the history entry (`onBeforeOpen`), so Back reads it
+     here (readBoardFilterState). */
   const [filter, setFilter] = useState<CardFilter>(() => ({
     ...DEFAULT_FILTER,
+    ...readBoardFilterState(location.state),
     types: readBoardTypes(),
     contributions: readBoardContributions(),
     project: initialProject(params.get(PROJECT)),
@@ -874,6 +880,8 @@ function BoardContent() {
         projects={offered}
         scoped={scope.isScoped}
         cards={cards}
+        doneHorizonHours={board.doneHorizonHours ?? null}
+        onBeforeOpen={() => navigate(location, { replace: true, state: withBoardFilter(location.state, shown) })}
         showing={visible.length}
         total={cards.length - carriedKeys.size}
         collapsed={isPhone}

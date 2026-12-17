@@ -66,7 +66,7 @@ describe('TypeSteps', () => {
 
     expect(html).toContain('role="group"');
     expect(html).toContain('aria-label="Set type"');
-    expect(count(html, '<button')).toBe(6);
+    expect(count(html, '<button')).toBe(7);
     for (const type of ISSUE_TYPES) {
       expect(html).toContain(`hatch-type-pill-step ${type}`);
       expect(html).toContain(shape(type));
@@ -77,7 +77,7 @@ describe('TypeSteps', () => {
     const html = steps('task');
 
     expect(count(html, 'aria-pressed="true"')).toBe(1);
-    expect(count(html, 'aria-pressed="false"')).toBe(5);
+    expect(count(html, 'aria-pressed="false"')).toBe(6);
     expect(count(html, 'disabled=""')).toBe(1);
     expect(html).toMatch(/class="hatch-type-pill-step task here"[^>]*aria-pressed="true"[^>]*disabled=""/);
   });

@@ -384,6 +384,7 @@ public class AdminSurfaceTests
         // another cross-issue read, key-accepting and open to a person like
         // IssuesController.SearchIssues, whose cards it returns.
         "SearchController.GetSearch",
+        "SearchController.GetSearchCsv",
 
         // The go-to lookup: the first issues a typed number or key names - a
         // cross-issue read like the search beside it, key-accepting and open to
@@ -1338,6 +1339,7 @@ public class AdminSurfaceTests
         "RunnersController.EndSession",
         "RunnersController.PutRefusedModels",
         "SearchController.GetSearch",
+        "SearchController.GetSearchCsv",
         "GoToController.GetGoTo",
         "SettingsController.GetClaudeToken",
         "SettingsController.GetCredential",
