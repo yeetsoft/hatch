@@ -7126,3 +7126,49 @@ public static class ChatLinkQueries
     public static IQueryable<EfHatchChatLink> Confirmed(this IQueryable<EfHatchChatLink> links) =>
         links.Where(l => l.ConfirmedAt != null);
 }
+
+/// <summary>
+/// One process start of this server: which build it runs, and whether it is
+/// still serving. A row is written as the host starts, its last beat moves
+/// every half minute, and a clean stop records the stop. A process that dies
+/// leaves a row whose beat goes stale, which <see cref="ServingBuilds.Serving"/>
+/// reads as no longer serving.
+/// </summary>
+/// <remarks>
+/// It names no project, so it has no query filter. Rows older than thirty days
+/// are pruned by <see cref="ServingBuildsPruneJob"/>.
+/// </remarks>
+[Table("ServingBuilds")]
+public class EfHatchServingBuild
+{
+    public const int MaxHostLength = 255;
+    public const int MaxRevisionLength = 40;
+
+    /// <summary>Set in code at each start, so no database round trip is needed to name a row.</summary>
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
+
+    /// <summary>The machine name the process ran on.</summary>
+    [MaxLength(MaxHostLength)]
+    public required string Host { get; set; }
+
+    /// <summary>The commit this build was made from, or null for a build from source.</summary>
+    [MaxLength(MaxRevisionLength)]
+    public string? Revision { get; set; }
+
+    /// <summary>The commit count at build time, or null for a build from source.</summary>
+    public int? Sequence { get; set; }
+
+    /// <summary>When the build's assembly was written, or null when that cannot be read.</summary>
+    public DateTimeOffset? BuiltAt { get; set; }
+
+    /// <summary>The newest migration this build knows, one entry per context, each <c>Context=MigrationId</c>.</summary>
+    public string[] Migrations { get; set; } = [];
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset LastBeatAt { get; set; }
+
+    /// <summary>When the process stopped cleanly, or null while it runs or if it died.</summary>
+    public DateTimeOffset? StoppedAt { get; set; }
+}
