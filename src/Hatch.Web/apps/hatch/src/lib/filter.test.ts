@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNASSIGNED, assigneeToken } from './assignee';
 import {
   BOARD_CONTRIBUTIONS_STORAGE_KEY,
+  BOARD_FILTER_STATE,
   BOARD_PROJECT_STORAGE_KEY,
   BOARD_TYPES_STORAGE_KEY,
   DEFAULT_FILTER,
@@ -15,6 +16,7 @@ import {
   matchesContributions,
   matchesQuery,
   readBoardContributions,
+  readBoardFilterState,
   readBoardProject,
   readBoardTypes,
   revealType,
@@ -25,6 +27,7 @@ import {
   toggleWaiting,
   typeCounts,
   typesSummary,
+  withBoardFilter,
   writeBoardContributions,
   writeBoardProject,
   writeBoardTypes,
@@ -807,5 +810,54 @@ describe('contributions', () => {
     stubStorage({}, true);
     expect(readBoardContributions()).toBe('all');
     expect(() => writeBoardContributions('only')).not.toThrow();
+  });
+});
+
+describe('the board filter kept on a history entry', () => {
+  it('reads back the parts that are local to the page', () => {
+    const kept = filter({ query: 'cert', waiting: true, blocked: true, assignee: 'person:p-Ada', filedBy: ['Ada', 'zoe'] });
+    expect(readBoardFilterState(withBoardFilter({ other: 1 }, kept))).toEqual({
+      query: 'cert',
+      waiting: true,
+      blocked: true,
+      assignee: 'person:p-Ada',
+      filedBy: ['Ada', 'zoe'],
+    });
+  });
+
+  it('keeps what else the state held', () => {
+    expect(withBoardFilter({ hatchScopeCleared: true }, DEFAULT_FILTER)).toMatchObject({ hatchScopeCleared: true });
+  });
+
+  it('reads a deliberate none for Filed by as none', () => {
+    expect(readBoardFilterState(withBoardFilter(null, filter({ filedBy: [] }))).filedBy).toEqual([]);
+  });
+
+  it('reads the defaults from no state, or state of another shape', () => {
+    const defaults = {
+      query: '',
+      waiting: false,
+      blocked: false,
+      assignee: '',
+      filedBy: null,
+    };
+    expect(readBoardFilterState(undefined)).toEqual(defaults);
+    expect(readBoardFilterState(null)).toEqual(defaults);
+    expect(readBoardFilterState({})).toEqual(defaults);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: 'cert' })).toEqual(defaults);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: null })).toEqual(defaults);
+  });
+
+  it('checks each field on its own', () => {
+    const state = {
+      [BOARD_FILTER_STATE]: { query: 4, waiting: 'yes', blocked: true, assignee: ['x'], filedBy: ['Ada', 3] },
+    };
+    expect(readBoardFilterState(state)).toEqual({
+      query: '',
+      waiting: false,
+      blocked: true,
+      assignee: '',
+      filedBy: null,
+    });
   });
 });

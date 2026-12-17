@@ -381,7 +381,8 @@ words and it searches as it always has. The page parses none of it - the
 route decides, and the page shows what it decided.
 
 Under the box, a line says how the query was read: **Read as HQL.** or
-**Read as words.** It is not drawn for an empty box. Where the answer carries
+**Read as words.** It is not drawn for an empty box, unless the board sent the
+search (below). Where the answer carries
 an `hqlHint`, that sentence follows on the same line, so a person who meant
 HQL sees what stopped it. A query the route refuses shows the route's
 sentence instead, and no table of hits.
@@ -399,6 +400,15 @@ is neither reads as Auto, a pasted link reproduces the choice, Back undoes a
 change of it, and **Reset** clears it along with everything else. The filters
 beside the box still apply, combined with the query by "and". An **About
 HQL** link beside the control opens this page.
+
+The board's **Open in Search** arrives at `/search?q=…&from=board`, with one
+`left=` for each part of the board's filter that Search cannot ask:
+`needs-me`, `contributions` and `blocked`. The reading line then ends with
+**Carried from the board.**, and says what stayed behind and why, so a search
+that came from the board reads **Read as HQL. Carried from the board.** With an
+empty `q` (only **Blocked** was set) that sentence stands alone. Neither is a
+filter: the first change to the search drops both, **Reset** included, while
+turning **Bulk edit** on or off keeps them. Any other `left` is ignored.
 
 Every hit has a tick, and a **Bulk edit** button on the results line turns on
 the **Change** form above the table, so one edit can be applied to the ticked
