@@ -21,6 +21,10 @@ import {
   defaultTokensOf,
   defaultTokensProblem,
   defaultTokensSave,
+  heavyRowChanged,
+  heavyRowOf,
+  heavyRowProblem,
+  heavyRowSave,
   nameSave,
   peckSave,
   SECRETS_BLOCKED_WORDS,
@@ -40,7 +44,7 @@ import { compactTokens, TOKEN_FIELD_HINT } from '../lib/workLog';
 import type { BackupStatus, HatchSettings, HatchSettingsWriteRequest, MeChat } from '../types';
 
 /** Which of the page's saves is mid-request, or none. */
-type Busy = CredentialField | 'name' | 'defaultTokens' | 'peck' | null;
+type Busy = CredentialField | 'name' | 'defaultTokens' | 'peck' | 'heavyRow' | null;
 
 /** One agent's credential card: what it is called, and how an operator gets one. */
 const AGENT_CREDENTIALS: {
@@ -177,6 +181,8 @@ export function SettingsPage() {
   });
   const [name, setName] = useState<string | null>(null);
   const [tokenDraft, setTokenDraft] = useState<Record<DefaultTokenField, string> | null>(null);
+  const [heavyDraft, setHeavyDraft] = useState<string | null>(null);
+  const heavyDraftValue = heavyDraft ?? (settings ? heavyRowOf(settings) : '');
   const tokenDraftValue =
     tokenDraft ?? (settings ? defaultTokensOf(settings) : { defaultMaxTokens: '', defaultMaxTokensPerHour: '' });
   // Which button is mid-request, so one card's Save does not spin the other's.
@@ -267,8 +273,9 @@ export function SettingsPage() {
       // reload - and that card's input is emptied rather than filled with what
       // came back, which is dots.
       setData(await putHatchSettings(request));
-      if (what !== 'name' && what !== 'defaultTokens' && what !== 'peck') setDrafts((d) => ({ ...d, [what]: '' }));
+      if (what !== 'name' && what !== 'defaultTokens' && what !== 'peck' && what !== 'heavyRow') setDrafts((d) => ({ ...d, [what]: '' }));
       if (what === 'defaultTokens') setTokenDraft(null);
+      if (what === 'heavyRow') setHeavyDraft(null);
       setError(null);
       // The bar is mounted alongside this page and a route change here is
       // not a page load, so it is told rather than left to find out.
@@ -379,6 +386,17 @@ export function SettingsPage() {
           busy={busy}
           onChange={(field, value) => setTokenDraft({ ...tokenDraftValue, [field]: value })}
           onSave={() => void save('defaultTokens', defaultTokensSave(tokenDraftValue))}
+        />
+      )}
+
+      {settings && (
+        <HeavyRowCard
+          settings={settings}
+          editable={editable}
+          draft={heavyDraftValue}
+          busy={busy}
+          onChange={setHeavyDraft}
+          onSave={() => void save('heavyRow', heavyRowSave(heavyDraftValue))}
         />
       )}
 
@@ -553,6 +571,60 @@ export function TokenBudgetCard({
           <p>Default max tokens per run: {tokenWords(settings.defaultMaxTokens)}</p>
           <p>Default max tokens per hour: {tokenWords(settings.defaultMaxTokensPerHour)}</p>
           <p className="text-muted">Admins only.</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * How much of the account's five-hour session window may be used before the
+ * board holds heavy rows back. An admin - and, with the wall off, the person
+ * at the machine - edits it; everybody else is told what it is.
+ */
+export function HeavyRowCard({
+  settings,
+  editable,
+  draft,
+  busy,
+  onChange,
+  onSave,
+}: {
+  settings: HatchSettings;
+  editable: boolean;
+  draft: string;
+  busy: Busy;
+  onChange: (value: string) => void;
+  onSave: () => void;
+}) {
+  const problem = heavyRowProblem(draft);
+  return (
+    <Card>
+      <h2 className="hatch-section-title">Heavy rows</h2>
+      {editable ? (
+        <>
+          <Field
+            label="Session window threshold (%)"
+            hint="How much of the five-hour window may be used before heavy rows wait. 80 until changed."
+          >
+            <input inputMode="numeric" value={draft} onChange={(e) => onChange(e.target.value)} />
+          </Field>
+          {problem && <p className="text-danger">{problem}</p>}
+          <div className="hatch-form-actions">
+            <Button
+              variant="primary"
+              loading={busy === 'heavyRow'}
+              disabled={busy !== null || !heavyRowChanged(draft, settings) || problem !== null}
+              onClick={onSave}
+            >
+              Save threshold
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>Session window threshold: {settings.heavyRowThreshold}%</p>
+          <p className="text-muted">An admin sets this.</p>
         </>
       )}
     </Card>

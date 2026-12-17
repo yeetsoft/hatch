@@ -23,8 +23,12 @@ public record SiteSettingsSnapshot(
     long? RunnerDefaultMaxTokens,
     long? RunnerDefaultMaxTokensPerHour,
     IReadOnlySet<string>? UnreadableSecrets = null,
-    bool PeckEnabled = true)
+    bool PeckEnabled = true,
+    int HeavyRowThreshold = SiteSettingsSnapshot.DefaultHeavyRowThreshold)
 {
+    /// <summary>The percent of the session window heavy rows may start under where nobody has said.</summary>
+    public const int DefaultHeavyRowThreshold = 80;
+
     /// <summary>Whether the setting <paramref name="key"/> holds a stored value that could not be opened.</summary>
     public bool IsUnreadable(string key) => UnreadableSecrets?.Contains(key) == true;
 }
@@ -114,7 +118,10 @@ public class SiteSettingsService(IDbContextFactory<AppDbContext> dbFactory, Time
                 UnreadableSecrets: unreadable,
                 // Only a stored "off" is off: unset, and anything a hand
                 // edited into the row, leave Peck on.
-                PeckEnabled: values.GetValueOrDefault(SiteSettingKeys.Peck) != "off");
+                PeckEnabled: values.GetValueOrDefault(SiteSettingKeys.Peck) != "off",
+                // A whole number from 1 to 100; "" (cleared), junk and
+                // anything out of range read as the default.
+                HeavyRowThreshold: ParseHeavyRowThreshold(values));
 
             cached = snapshot;
             expiresAt = time.GetUtcNow() + CacheTtl;
@@ -162,6 +169,13 @@ public class SiteSettingsService(IDbContextFactory<AppDbContext> dbFactory, Time
 
         return secret;
     }
+
+    private static int ParseHeavyRowThreshold(IReadOnlyDictionary<string, string> values) =>
+        values.TryGetValue(SiteSettingKeys.HeavyRowThreshold, out var raw)
+        && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+        && parsed is >= 1 and <= 100
+            ? parsed
+            : SiteSettingsSnapshot.DefaultHeavyRowThreshold;
 
     private static long? ParseTokens(IReadOnlyDictionary<string, string> values, string key) =>
         values.TryGetValue(key, out var raw) && long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed >= 1

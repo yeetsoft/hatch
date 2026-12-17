@@ -3946,6 +3946,8 @@ export interface HatchSettings {
   secretStates: Record<'claudeSubscriptionToken' | 'codexApiKey' | 'xaiApiKey', SecretState>;
   /** Whether Peck, the app at `/peck/`, is served. True where nobody has chosen. */
   peckEnabled: boolean;
+  /** How much of the five-hour session window, as a whole percent from 1 to 100, may be used before heavy rows wait. 80 where nobody has chosen. */
+  heavyRowThreshold: number;
 }
 
 /** What the server says of a stored secret: nothing stored, stored and opens, or stored and this Hatch cannot open it. */
@@ -3962,6 +3964,8 @@ export interface HatchSettingsWriteRequest {
   defaultMaxTokensPerHour?: string;
   /** Turns Peck on or off. An admin's to send. */
   peckEnabled?: boolean;
+  /** The heavy row threshold, a whole percent from 1 to 100. `''` returns it to 80. An admin's to send. */
+  heavyRowThreshold?: string;
 }
 
 // ---- Backups ----

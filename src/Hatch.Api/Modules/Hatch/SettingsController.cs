@@ -152,6 +152,11 @@ public class SettingsController(
     /// <para><c>PeckEnabled</c> is a switch rather than text: left out leaves
     /// it, true or false is stored as <c>"on"</c> or <c>"off"</c>.</para>
     ///
+    /// <para><c>HeavyRowThreshold</c> is a whole percent from 1 to 100, as
+    /// text: left out leaves it, <c>""</c> returns it to 80, a number sets it,
+    /// and anything else is a <c>400</c> that writes nothing. It is an admin's
+    /// alone, like the caps.</para>
+    ///
     /// <para>The order of the body is the guarantee that a refusal writes
     /// nothing, the way <c>RunnersController.PatchRunner</c> documents it: gate,
     /// then parse every present field, then write. The gates answer before the
@@ -181,6 +186,11 @@ public class SettingsController(
         if (request.PeckEnabled is not null)
         {
             if (await NotAnAdmin("turning Peck on or off is an admin's to do", ct) is { } refusal) return refusal;
+        }
+
+        if (request.HeavyRowThreshold is not null)
+        {
+            if (await NotAnAdmin("the heavy row threshold is an admin's to set", ct) is { } refusal) return refusal;
         }
 
         (string Key, string? Value)[] secrets =
@@ -219,6 +229,27 @@ public class SettingsController(
             }
         }
 
+        // "" returns the threshold to its default, so it is stored as "" and
+        // reads back as 80; a number is stored as the number. NumberStyles.None
+        // refuses a sign, a point and a space, so "1.5" and "-1" are refused.
+        string? heavyRowWrite = null;
+        if (request.HeavyRowThreshold is { } heavySent)
+        {
+            var trimmed = heavySent.Trim();
+            if (trimmed.Length == 0)
+            {
+                heavyRowWrite = "";
+            }
+            else if (int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var percent) && percent is >= 1 and <= 100)
+            {
+                heavyRowWrite = percent.ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                return BadRequest($"the heavy row threshold takes a whole number from 1 to 100 - not \"{trimmed}\"");
+            }
+        }
+
         var wrote = false;
 
         foreach (var (key, value) in secrets)
@@ -251,6 +282,12 @@ public class SettingsController(
             wrote = true;
         }
 
+        if (heavyRowWrite is not null)
+        {
+            await UpsertAsync(SiteSettingKeys.HeavyRowThreshold, heavyRowWrite, ct);
+            wrote = true;
+        }
+
         if (request.PeckEnabled is { } peck)
         {
             await UpsertAsync(SiteSettingKeys.Peck, peck ? "on" : "off", ct);
@@ -268,7 +305,7 @@ public class SettingsController(
     }
 
     /// <summary>
-    /// The default caps and the Peck switch are an admin's: refused to a key or
+    /// The default caps, the heavy row threshold and the Peck switch are an admin's: refused to a key or
     /// a keyless runner whether the wall is up or not, and with the wall up to
     /// anybody who is not an admin. With the wall off there are no roles, so a
     /// caller that is not a program is the operator at their own machine.
@@ -319,7 +356,8 @@ public class SettingsController(
                 ClaudeSubscriptionToken: StateOf(settings, SiteSettingKeys.ClaudeSubscriptionToken, settings.ClaudeSubscriptionToken),
                 CodexApiKey: StateOf(settings, SiteSettingKeys.CodexApiKey, settings.CodexApiKey),
                 XaiApiKey: StateOf(settings, SiteSettingKeys.XaiApiKey, settings.XaiApiKey)),
-            PeckEnabled: settings.PeckEnabled);
+            PeckEnabled: settings.PeckEnabled,
+            HeavyRowThreshold: settings.HeavyRowThreshold);
     }
 
     private static string RedactedIfSet(OpenedSecret? secret) => secret is null ? "" : Redacted;
@@ -357,6 +395,7 @@ public class SettingsController(
 /// this is how a page tells "not set" from "set, but this Hatch cannot open it".
 /// </param>
 /// <param name="PeckEnabled">Whether Peck, the app at <c>/peck/</c>, is served. True where nobody has chosen.</param>
+/// <param name="HeavyRowThreshold">How much of the account's five-hour session window, as a whole percent from 1 to 100, may be used before the board holds heavy rows back. 80 where nobody has chosen.</param>
 public record HatchSettingsDto(
     string ClaudeSubscriptionToken,
     bool LocalPersonNameApplies,
@@ -367,7 +406,8 @@ public record HatchSettingsDto(
     long? DefaultMaxTokensPerHour,
     bool CanSaveSecrets,
     SecretStatesDto SecretStates,
-    bool PeckEnabled = true);
+    bool PeckEnabled = true,
+    int HeavyRowThreshold = 80);
 
 /// <summary>The three states a secret setting reports. One place, so the API and its tests agree on the words.</summary>
 public static class SecretStates
@@ -391,7 +431,8 @@ public record SecretStatesDto(string ClaudeSubscriptionToken, string CodexApiKey
 /// caps trail with defaults, so a request that names only the first two behaves
 /// as it did before they existed. The caps take <see cref="TokenCount"/>'s
 /// notation, as text, and are an admin's alone. So is <c>PeckEnabled</c>, which
-/// turns Peck on or off.
+/// turns Peck on or off. So is <c>HeavyRowThreshold</c>, a whole percent from 1
+/// to 100 as text, where <c>""</c> returns it to 80.
 /// </summary>
 public record HatchSettingsWriteRequest(
     string? ClaudeSubscriptionToken,
@@ -400,4 +441,5 @@ public record HatchSettingsWriteRequest(
     string? XaiApiKey = null,
     string? DefaultMaxTokens = null,
     string? DefaultMaxTokensPerHour = null,
-    bool? PeckEnabled = null);
+    bool? PeckEnabled = null,
+    string? HeavyRowThreshold = null);
