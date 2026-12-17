@@ -126,7 +126,7 @@ public sealed class WipGate(HatchContext db, IActorDirectory actors, IssueClaims
             // general fact, said first - and the only one of the two a
             // caller holding neither limit would ever see.
             return sectionFull
-                ? WipVerdict.Refused(new WipRefusalDto(Wip.Sentence(sectionLoad, slice.Limit!.Value, slice.Types), sectionLoad, slice.Limit.Value))
+                ? WipVerdict.Refused(new WipRefusalDto(Wip.Sentence(sectionLoad, slice.Limit!.Value, slice.Types, slice.PerRunner, slice.Runners), sectionLoad, slice.Limit.Value))
                 : WipVerdict.Refused(new WipRefusalDto(Wip.EpicSentence(epic!.Key, epicLoad, epic.Limit, slice.Types), epicLoad, epic.Limit));
         }
 

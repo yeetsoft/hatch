@@ -3963,6 +3963,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int>("Limit")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("PerRunner")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Types")
                         .IsRequired()
                         .HasMaxLength(60)

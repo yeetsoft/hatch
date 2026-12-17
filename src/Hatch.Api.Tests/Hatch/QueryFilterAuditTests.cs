@@ -62,12 +62,12 @@ public class QueryFilterAuditTests
             + "so a count that left its trail out would read the load differently for two callers. It reads only the "
             + "trail of the ids it is handed, from the one tree, and what leaves is the load's count of parked issues, "
             + "never a key, title or event. List: the read is narrowed to boards, so a list's events never leave it."),
-        ["Wip.ParkedAsync"] = (1, ListRule.LeftOut,
+        ["Wip.ReadAsync"] = (1, ListRule.LeftOut,
             "The repositories every board binds, to build each project's dependency requirement for the WIP load "
             + "(HA-3456), which is the house's and not the reader's: a project the caller cannot see still asks its "
             + "runners for what its repositories declare, and a load that left it out would park less for a scoped "
             + "caller than for an unscoped one. What is read is a canonical name and a base branch, and what leaves "
-            + "is a count of parked issues, never a key or title. List: the read is narrowed to boards, so a list's "
+            + "is a count of parked issues and of runners, never a key or title. List: the read is narrowed to boards, so a list's "
             + "repository never leaves it."),
         ["Questions.WaitingLevelsAsync"] = (1, ListRule.LeftOut,
             "The strictest open question per issue, read for the priority tree. A question on an ancestor in a "
