@@ -183,6 +183,8 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchIssueBreakdown> IssueBreakdowns => Set<EfHatchIssueBreakdown>();
     public DbSet<EfHatchDreamThread> DreamThreads => Set<EfHatchDreamThread>();
     public DbSet<EfHatchDreamRemand> DreamRemands => Set<EfHatchDreamRemand>();
+    public DbSet<EfHatchPitch> Pitches => Set<EfHatchPitch>();
+    public DbSet<EfHatchPitchVerdict> PitchVerdicts => Set<EfHatchPitchVerdict>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
     public DbSet<EfHatchCapabilityLink> CapabilityLinks => Set<EfHatchCapabilityLink>();
     public DbSet<EfHatchCapabilityVerdict> CapabilityVerdicts => Set<EfHatchCapabilityVerdict>();
@@ -817,6 +819,27 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex(f => new { f.ProjectId, f.RetiredAt });
         });
 
+        // A pitch is put to one project and goes with it. A verdict goes with
+        // its pitch. The issue a yes filed may be deleted without the pitch.
+        modelBuilder.Entity<EfHatchPitch>(e =>
+        {
+            e.HasOne(p => p.Project)
+                .WithMany()
+                .HasForeignKey(p => p.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.Issue)
+                .WithMany()
+                .HasForeignKey(p => p.IssueId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+        modelBuilder.Entity<EfHatchPitchVerdict>(e =>
+        {
+            e.HasOne(v => v.Pitch)
+                .WithMany()
+                .HasForeignKey(v => v.PitchId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         // A runner set aside goes with its project. One row per project and
         // runner, so a repeated press is a no-op the controller can see.
         modelBuilder.Entity<EfHatchProjectRunnerAside>(e =>
@@ -1313,6 +1336,10 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchProjectKnownFailure>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchPitch>().HasQueryFilter(e =>
+            e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchPitchVerdict>().HasQueryFilter(e =>
+            e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
         modelBuilder.Entity<EfHatchProjectRunnerAside>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));

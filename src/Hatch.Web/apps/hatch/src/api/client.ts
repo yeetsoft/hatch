@@ -38,6 +38,9 @@ import type {
   DreamCreateRequest,
   DreamPatchRequest,
   DreamsPage,
+  Pitch,
+  PitchCreateRequest,
+  PitchesPage,
   DreamShapeRequest,
   DreamWeaveRequest,
   HatchSettings,
@@ -933,6 +936,17 @@ export const patchDream = (id: number, request: DreamPatchRequest) =>
 export const deleteDream = (id: number) =>
   fetchJson<void>(`/api/dreams/${id}`, { method: 'DELETE' });
 export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/${seg(key)}/dreams`);
+
+// ---- Pitches ----
+
+/** A page of pitches: `params` carries projectId, state, sourceKind, source, limit and offset. */
+export const getPitches = (params: URLSearchParams) =>
+  fetchJson<PitchesPage>(`/api/pitches?${params.toString()}`);
+/** One pitch, with its verdicts newest first and whether the caller may make the call. */
+export const getPitch = (id: number) => fetchJson<Pitch>(`/api/pitches/${id}`);
+/** Files a pitch, waiting. A `brainstormKey` names the brainstorm it came from. */
+export const addPitch = (request: PitchCreateRequest) =>
+  fetchJson<Pitch>('/api/pitches', { method: 'POST', ...asJson(request) });
 
 // ---- Lists ----
 

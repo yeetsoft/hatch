@@ -22,7 +22,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// <see cref="RequestScope.AllowedLists"/> names it: that is what
 /// <see cref="Probe.OfList"/> counts.</para>
 /// </remarks>
-internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, ScopeSeed.ListSeed List)
+internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, long PitchA, long PitchB, ScopeSeed.ListSeed List)
 {
     public const string CanonicalA = "host/a";
     public const string CanonicalB = "host/b";
@@ -70,6 +70,8 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("ProjectKnownFailures", db => db.ProjectKnownFailures.CountAsync(), 2, 1, 0),
         new("Playbooks", db => db.Playbooks.CountAsync(), 3, 2, 1),
         new("Dreams", db => db.Dreams.CountAsync(), 3, 2, 1),
+        new("Pitches", db => db.Pitches.CountAsync(), 2, 1, 0) { OfList = 0 },
+        new("PitchVerdicts", db => db.PitchVerdicts.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("Attachments", db => db.Attachments.CountAsync(), 3, 2, 1),
         new("Comments", db => db.Comments.CountAsync(), 2, 1, 0),
         new("IssueEvents", db => db.IssueEvents.CountAsync(), 2, 1, 0),
@@ -156,6 +158,13 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var dreamGlobal = new EfHatchDream { Body = "dream", Author = "test", CreatedAt = At, UpdatedAt = At };
         var dreamList = new EfHatchDream { Body = "dream l", Author = "test", CreatedAt = At, UpdatedAt = At, ProjectId = list.Id };
         db.AddRange(dreamA, dreamB, dreamGlobal, dreamList);
+
+        // A pitch is put to a board and a list holds none.
+        var pitchA = Pitch(a.Id);
+        var pitchB = Pitch(b.Id);
+        db.AddRange(pitchA, pitchB);
+        db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = 0, Pitch = pitchA, Actor = "test", Call = PitchCalls.No, At = At });
+        db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = 0, Pitch = pitchB, Actor = "test", Call = PitchCalls.No, At = At });
 
         var attachmentA = Attachment(a.Id);
         var attachmentB = Attachment(b.Id);
@@ -314,8 +323,14 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var listSeed = new ListSeed(
             list.Id, issues[list.Id].One.Id, dreamList.Id, playbookList.Id, [onIssueList.Id, onPlaybookList.Id], findings[list.Id].Id, attachmentList.Id);
 
-        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, listSeed);
+        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, pitchA.Id, pitchB.Id, listSeed);
     }
+
+    private static EfHatchPitch Pitch(int projectId) => new()
+    {
+        ProjectId = projectId, Title = "a pitch", Body = "a body", SourceKind = PitchSourceKinds.Person, Source = "test",
+        FiledBy = "test", State = PitchStates.Waiting, CreatedAt = At, UpdatedAt = At,
+    };
 
     private static EfHatchPlaybook Playbook(EfHatchStatus from, EfHatchStatus to, int? projectId) => new()
     {
