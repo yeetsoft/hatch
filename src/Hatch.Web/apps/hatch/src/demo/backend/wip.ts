@@ -3,6 +3,7 @@
    of the reasons Hatch itself knows. Nothing in the sample needs the others. */
 
 import type { IssueType, Wip, WipSlice } from '../../types';
+import { keepsRunnersOff } from '../../lib/humanWork';
 import { wipSection } from '../sample/project';
 import type { DemoState } from './state';
 
@@ -13,7 +14,7 @@ export function wipOf(state: DemoState): Wip {
   const slice = (types: IssueType[]): WipSlice => {
     const of = state.issues.filter((issue) => types.includes(issue.type));
     const parkedIssues = of
-      .filter((issue) => issue.humanWork === 'human')
+      .filter((issue) => keepsRunnersOff(issue.humanWork))
       .map((issue) => ({ key: issue.key, title: issue.title, why: HUMAN_WORK }));
     const parkedKeys = new Set(parkedIssues.map((parked) => parked.key));
     const load = of.filter((issue) => !parkedKeys.has(issue.key) && inWipColumn.has(issue.statusId)).length;
