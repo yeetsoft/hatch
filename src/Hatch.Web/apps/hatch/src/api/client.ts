@@ -29,6 +29,7 @@ import type {
   CommentCreateRequest,
   ConsumptionReport,
   CumulativeFlow,
+  DecisionsOwed,
   Rework,
   DangerousRequest,
   NoCodeRequest,
@@ -122,6 +123,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectDecisionsLimitWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
@@ -136,6 +138,8 @@ import type {
   QuestionOverturn,
   QuestionPromote,
   QueueEntry,
+  Train,
+  TrainRestart,
   TrainsRead,
   Revision,
   Runner,
@@ -153,6 +157,7 @@ import type {
   StatusPatchRequest,
   StatusRunnerTagsWriteRequest,
   Timeline,
+  GooseAction,
   GooseFinding,
   GooseFindingBugRequest,
   GooseRun,
@@ -273,6 +278,9 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with null clears, how many decisions a project may owe at once. */
+export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });
@@ -866,6 +874,22 @@ export const getQueue = (asRunner: string | null = null, takers = false, descrip
 /** Every project's merge train, as the board reads it - `GET /api/trains`. */
 export const getTrains = () => fetchJson<TrainsRead>('/api/trains');
 
+/** Restarts a project's train. Merges, approves and moves nothing. A refusal carries the board's own sentence. */
+export const restartTrain = (project: string) =>
+  fetchJson<TrainRestart>(`/api/trains/${seg(project)}/restart`, { method: 'POST' });
+/** Sets a runner aside from a project's train; answers with the project's entry. */
+export const setRunnerAside = (project: string, runner: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/aside/${seg(runner)}`, { method: 'PUT' });
+/** Puts a runner set aside back. */
+export const putRunnerBack = (project: string, runner: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/aside/${seg(runner)}`, { method: 'DELETE' });
+/** Chooses the runner that drives a project's train. */
+export const chooseDriver = (project: string, runner: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/driver`, { method: 'PUT', ...asJson({ runner }) });
+/** Clears the chosen driver. */
+export const clearDriver = (project: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/driver`, { method: 'DELETE' });
+
 // ---- Comments and events ----
 
 export const getComments = (key: string) => fetchJson<Comment[]>(`/api/issues/${seg(key)}/comments`);
@@ -1033,6 +1057,10 @@ export const getGooseRun = (id: number) => fetchJson<GooseRunDetail>(`/api/goose
 
 /** Every finding the caller's projects have: open ones first, then closed ones, newest first. */
 export const getGooseFindings = () => fetchJson<GooseFinding[]>('/api/goose/findings');
+
+/** What the board did by itself - pauses it set on runners, questions it asked
+    about tickets - newest first, scoped to the caller by the server. */
+export const getGooseActions = () => fetchJson<GooseAction[]>('/api/goose/actions');
 
 /** Files the bug a goose finding's *File a bug* button asks for, or answers the
     one already filed - see GooseFindingBugController. Person-only, as
@@ -1236,6 +1264,29 @@ export const getRework = (query: ReworkQuery) => {
 /** The rework route's query string; it has no DTO. An unset field is left out
     of the URL, not sent empty. */
 export interface ReworkQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
+}
+
+/** What waited on a person, per project and for the board, over a window, from
+    `GET /api/reports/decisions`. Unset fields are left out, and `projectId`
+    repeats once per id, as `getRework` does. */
+export const getDecisionsOwed = (query: DecisionsOwedQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<DecisionsOwed>('/api/reports/decisions' + (qs ? '?' + qs : ''));
+};
+
+/** The decisions route's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface DecisionsOwedQuery {
   from?: string | null;
   to?: string | null;
   /** Narrows the read to these projects; every project when null, undefined or empty. */

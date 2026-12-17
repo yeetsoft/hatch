@@ -481,8 +481,9 @@ first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
 `DecisionsLimit` (`int?`, default null - how many decisions the project may owe a
 person at once, null for no limit), with `DecisionsLimitBy` and `DecisionsLimitAt`
 beside it - who changed it last and when, a clear included, null until the first
-change. Nothing is held by it yet: the board reads what a limited project owes, and
-says so (see below).
+change. A project that owes as many decisions as its limit holds its own stories and
+bugs out of the WIP section ([a project's limit on decisions
+owed](#a-projects-limit-on-decisions-owed)).
 A project may
 also carry an uploaded logo, in its own table — see [Logo](#logo).
 
@@ -3320,6 +3321,22 @@ only while the claim is live — an unclaimed issue in a feeder column counts fo
 nothing — and it drops out of the load the instant the claim does, one second
 past the TTL, same as if it had never been claimed.
 
+**A limit as a multiple of runners.** A slice's limit may be held as a number
+per live runner, so it grows and shrinks with the fleet. Each slice then carries
+`perRunner` (the multiple) and `runners` (how many were counted), and `limit`
+is their product - the number every gate, fold and band compares against, so
+nothing else reads the multiple. A fixed number has both null. The runners that
+count are the live runners that could take at least one issue the slice counts,
+if they were free (`Wip.CountRunners`): a runner is its name, it is bound to a
+project only where its declaration names the issue's project, and one that is
+busy on a live claim still counts, since the limit is how much the fleet can
+hold, not how much of it is idle. The limit therefore shrinks as the fleet
+shrinks. With none counted it is the multiple itself (`Math.Max(1, runners)`),
+so a fleet that has gone quiet still lets one runner's worth of work in. Every
+surface that prints the limit says how a multiple was reached, in the server's
+own words - `(3 × 10 runners)`, `(3 × 1 runner)`, `(3 × 0 runners)` - so a band,
+`hatch board` and a `409` agree.
+
 `board.wip` is null only where no column is flagged at all and no project has a
 decisions limit. Once a column is
 flagged, it is present with every slice's load, whether or not that slice has
@@ -3327,7 +3344,10 @@ a limit — a board that has never turned WIP on reads exactly as one that
 predates it.
 
 Read at `GET /api/board`'s `wip` block, and printed as one line per
-limited slice by `hatch board`.
+limited slice by `hatch board`, whose asides read `(3 × 10 runners, 2 claimed on
+the way in)`. A person sets a multiple on the Statuses page's WIP limits card:
+the box takes a number or `3x`, reads back as `3x`, and shows under it what the
+limit comes to now.
 
 `wip.projects` rides beside the slices: one row for each project with a decisions
 limit that the reader may see, `{ projectKey, owed, limit, questions, pullRequests }`,
@@ -3343,7 +3363,14 @@ both showing the same meter. It is drawn only where at least one slice has a
 limit, and reads one part per limited slice, joined by ` · ` - `WIP 3 of 5`
 for the first, and every part after it prefixed with its own types, pluralised,
 so an epic-only band reads `WIP epics 1 of 2`. Each part carries its own
-claimed-inbound aside, once non-zero - `(1 on the way)`. Tightness is one of
+aside in one pair of parentheses, which begins with how a multiple of runners
+was reached - `WIP 24 of 30 (3 × 10 runners)` - and a plain number has none. It goes on with the claimed-inbound count, once non-zero - `(3 × 10 runners, 1 on the way)` - and the parked
+count joins it the same way once that too is non-zero - `(1 on the way, 8
+parked)`. Once a slice's own `parked` is above zero, the whole parenthetical
+takes the pointer or the keyboard's focus to a list of the parked issues the
+reader may see - the key as a link, the title and why, in the slice's own
+order - ending in a count of however many of `parked` sit past
+`parkedIssues.length` (projects the reader cannot see). Tightness is one of
 four per slice, each its own tint: *room* (two or more left), *tight* (one
 left), *full* (at the limit, said in the band as well as tinted, so the two do
 not depend on colour alone to be told apart), and *over* (past it) - the band
@@ -5577,7 +5604,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/check-approves-merge` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ checkApprovesMerge }` — whether a passing check counts as the approval that lets the project's pull request merge; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `checkApprovesMergeBy`/`checkApprovesMergeAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/runners-work-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ runnersWorkContributions }` — whether a runner works a contribution's branch when it conflicts or its build fails; this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `runnersWorkContributionsBy`/`runnersWorkContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/files-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesContributions }` — whether the board files its repositories' outside pull requests as contributions (on, the project's elected driver files an open pull request nobody on the board knows as a task in review; off, the default, the project is left alone); this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `filesContributionsBy`/`filesContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
-| `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. Nothing is held by it yet; the board reads what each limited project owes. This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
@@ -5597,9 +5624,9 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/statuses/{id}/parent-pulls` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ parentPulls }` — the column a child is carried on out of while its parent stands in the implementation column. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
 | `/statuses/{id}/implementation` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ isImplementation }` — the column where code gets written. Ticking one clears the rest; ticking a deferred or terminal column is refused with a 400, and unticking is always accepted. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
 | `/statuses/{id}/agent-files` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ agentFiles }` — the column a program's issue is born in. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
-| `/wip` | GET | `{ statusIds, slices }` — the flagged columns that are neither deferred nor terminal, in board order, and `slices`: always two entries, `{ types, limit }` for `story,bug` then `epic`, `limit` null where no row is held |
-| `/wip` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action. `{ limit?, epicLimit?, statusIds? }`, the bulk rule throughout: `limit` and `epicLimit` are each a string (`""` clears the slice, a whole number of one or more sets it, and each is validated before anything is touched — a good field beside a bad one changes neither), `statusIds` is the whole section (`[]` clears it) and refuses a column that does not exist, or one that is deferred or terminal. Re-sending what is held writes nothing |
-| `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
+| `/wip` | GET | `{ statusIds, slices }` — the flagged columns that are neither deferred nor terminal, in board order, and `slices`: always two entries, `{ types, limit, perRunner, runners }` for `story,bug` then `epic`, `limit` null where no row is held; where a limit is held as a multiple of the live runners, `perRunner` is the multiple, `runners` the runners it was resolved against and `limit` their product, and for a fixed number both are null |
+| `/wip` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action. `{ limit?, epicLimit?, statusIds? }`, the bulk rule throughout: `limit` and `epicLimit` are each a string (`""` clears the slice, a whole number of one or more sets it, a whole multiple of runners — `3x`, `3 x`, `3×` or `3 x runners`, case and spaces ignored — sets that many per live runner, `0x`, `1.5x`, `x` and `-2x` are refused, and each is validated before anything is touched — a good field beside a bad one changes neither), `statusIds` is the whole section (`[]` clears it) and refuses a column that does not exist, or one that is deferred or terminal. Re-sending what is held writes nothing |
+| `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read (`perRunner` and `runners` included) but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
 | `/board/health` | GET | The board's health in one read for a program: 24 bars over a `window` of `2h`, `4h`, `8h` (default), `12h` or `24h` - moves right by the board, a runner and a person, the bands waiting, in flight and done, and what waits on a person, whose last bar is the attention control's own count, a lane for each runner the caller may see (`runners`), each bar's four `ages` counts against its column's normal, and the issues in flight now (`inFlightIssues`). `project` (repeatable), which the lanes ignore. Open to a key. `400` for another window or an unknown `project` - see [the board health read](#the-board-health-read) |
 | `/issues` | GET, POST | GET filters on `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`, `text`, `filedFromKey` (`""` finds the issues filed from nothing), ANDed, all optional; POST takes `filedFromKey` |
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
@@ -5663,7 +5690,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/changelog-files` | GET | Every stored [changelog file](#changelog-file), ordered by canonical then trunk, with the path itself and the canonicals currently elected; `?remote=` (repeatable) is answered in `ElectedRemotes` |
 | `/changelog-files` | PUT | Keeps a runner's [changelog file](#changelog-file) for one repository's trunk. `{ remote, trunk, sha, content?, url?, runner }` — `content` the blob's exact bytes, base64-encoded, absent for a trunk with nothing at the path. Judges the bytes against the board's own projection rather than trusting a client-sent verdict; where the state is `behind` or `absent` and no [changelog task](#the-changelog-task) for that canonical is open in any column (a stuck one does not count), files one. `404` for a remote no project elects. No event and no question |
 | `/work/review` | GET | Every issue in the review column the caller holds a checkout of, with its bound repositories and the [merge checks](#merge-check) the board holds — what a runner's poll reads before it asks git anything. `?remote=` (repeatable) and `?standing=` as on the queue; no `clones`, because a poll clones nothing. Not narrowed by a claim, a question, a date or an assignee — see [checking the branches in review](#checking-the-branches-in-review) |
-| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, its election, and the bounds and tests the answer used. `election` names every runner the caller may see on the project, how each stood on the walk's seven tests in one sentence apiece, how long the board has watched the head, and whether this caller may change who drives. A moving train's next sentence and a driver mover's words use the driver's interval. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written, `election.press` always asked fresh — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
+| `/trains` | GET | Every merge train the caller may see, in one read: for each board project its lamp, its next sentence, its trunks, its driver (with how often its loop looks, where it said), its approved tickets in merge order and every ticket in review, each with its place (none in review), state, the board's own sentence and who moves it next, why it stands where it does (`why`), the steps until it merges (`steps`), the questions the board asked of it and what each found (`questions`) and its five newest events (`events`), how a ticket boards it, its election, and the bounds and tests the answer used. `election` names every runner the caller may see on the project, how each stood on the walk's seven tests in one sentence apiece, how long the board has watched the head, and whether this caller may change who drives. A moving train's next sentence and a driver mover's words use the driver's interval. A project that lands on its trunk has its lamp from what is in review, and each review row there says the commit it landed at. Built once for each visible-project scope and shared for `Hatch:ReviewShareSeconds` while nothing it reads is written, `election.press` always asked fresh. The merge trains dialog's *How a train runs* page says every number it shows from this read: `bounds` and each driver's `mergeIntervalSeconds`, and types none — see [the merge train](../src/Hatch.Web/apps/hatch/docs/review-pull-requests-and-the-merge-train.md#the-merge-train) |
 | `/trains/{projectKey}/restart` | POST | **Person only** — plain `[RequireRole(User)]`, so a key gets `403`. Restarts one project's merge train: forgets the watch, leaves one restart outstanding for the loops and, where the train has a head, writes one `train_restarted` event on it. An owner of the project or an admin, else `403` ("Only an owner of AER, or an admin, may restart its train."); an unknown or out-of-scope key is `404`. Answers `200` with the new `TrainRestartDto` (`sequence`, `by`, `at`) even with no head — see [Restarting a train](#the-merge-train) |
 | `/trains/{projectKey}/restart/heard` | POST | A loop saying it heard the restart: `{ sequence }`. Open to a key and refused to a person (`403`) - the runner written is the key's own name, never the body's. A `sequence` other than the project's current one writes nothing and answers `204`, as does a runner already heard. `404` for an unknown project |
 | `/playbooks` | GET | **Reads only.** POST/PATCH/DELETE are plain `[RequireRole(User)]`, and checked again in the action by `PlaybookWrites` so the cut holds with the wall off too - a person means a person at the browser, not merely a signed-in session with no UI. Each playbook carries `isCheck`, `quietLimitSeconds` (null inherits `Hatch:StallLapseMinutes`; `POST`/`PATCH` take it as a string, the three states `budget` takes, 400 *a quiet limit is a whole number of one or more, in seconds* otherwise) and `maxRunSeconds` (null means no limit; `POST`/`PATCH` take it as a string, the same three states, 400 *a run limit is a whole number of one or more, in seconds* otherwise - a claim copies it as its run cap, see [Claim](#claim)) and `localModel` (null means the row never runs locally; `POST`/`PATCH` take it as a string, null leaving it alone and blank clearing it, 400 *a local model is an Ollama id ...* for an alias or another agent's id - carried in a runner's work answer beside `model`, not yet read by dispatch); a person's `POST` and `PATCH` take `isCheck?` (absent is false on create and leaves it alone on patch) — see [Check](#check). A response's `prompt` is the effective text and `defaultPrompt` the prescribed one, or null; a `PATCH` of a blank `prompt`, or of one equal to the prescribed text, hands the row back to its prescribed text (400 *a playbook needs a prompt* where there is none) — see [Playbooks](#playbooks) |
@@ -8788,6 +8815,18 @@ runners, the epic's story limit and the local-model level still cross.
    scan already matched - this kind does not fire either: the check's own
    plain advance already carries it, and pre-approval adds nothing past what
    a passing check already would (HA-1592).
+   **Who makes it, and when (HA-3471).** Two callers make this hop, so it does
+   not wait on one. The project's merge-train driver makes it on its own tick
+   ([the merge train](#the-merge-train)), for every review row the board marks
+   `approveHop` on `GET /api/work/review`; a runner's pick between sessions
+   makes it too, and makes it before it claims any row, wherever the queue
+   ranks the hop - a low-priority project's hop sits under every claimable row
+   above it, and a pick stops at the first row it claims. The close kind is
+   made ahead of a claim the same way. The express, epic, under, parent and
+   send-back kinds keep the queue's order, since making them early starts
+   work rather than finishing it. Both callers use the same route, which
+   judges the row again as it writes, so whichever is second gets a `409` and
+   walks on.
 7. **close** — standing in the review column with *no* pull request
    recorded, and every child done by its own type's rule — an epic's own
    fold ignores a deferred child the way [running an epic](#running-an-epic)
@@ -9867,8 +9906,8 @@ right and file a pull request — stops, while the by-hand merge report goes on.
 never said as "told it drives nothing". Two things refresh it: the beat at the
 top of a pass, and the merge train's own ask — `MergeTrain.AskAsync`, its own
 task beside the tick, reading `GET /api/runners/{name}` every third of the
-bound once a first beat has answered. That one answer carries both `drives` and
-`goneAfterSeconds`, so a driver busy on one long ticket keeps driving, and a
+bound once a first beat has answered. That one answer carries `drives`,
+`goneAfterSeconds` and `restarts` (heard, see the restart below), so a driver busy on one long ticket keeps driving, and a
 board set to 30 seconds stops a silent loop at 30. A runner the board no longer
 elects stops within one ask, an empty answer included. The ask never beats and
 moves no last-seen time on the board, neither a session's nor a heartbeat row's,
@@ -9891,6 +9930,21 @@ same holds for every other move that takes no claim - the hops, `verdict`,
 loser gets a `409` ("changed column while this request ran, so nothing was
 written") from `ConcurrentMoveFilter`, not a `500`. `brought-current` never
 moves the issue, so a repeat of it is still deliberate.
+
+**The approve half.** After pushback, and before landing, a tick makes the
+approve hop for every review row the board marked `approveHop` in a project this
+loop drives: one `POST /api/work/{key}/hop` per row, walking on from a `409`. The
+marking is the board's - `Dispatch.ApprovesMerge`, the same condition
+[the approve hop](#the-hop) uses, so the two cannot disagree - and the train
+judges nothing itself. The hop writes only the board, whose route judges the row
+again as it writes, so a row marked a moment before it stopped being clear costs
+one refusal and no wrong move. It is what lets a pre-approved row whose build
+has passed and whose branch merges cleanly reach the merges column within one
+tick of going clear, while every runner is in a session. The board reads the
+tree, the pre-approval gate and the trunk outages for this only where a review
+row has a pull request recorded and a merges column follows review. A check
+playbook is not handed to the marking, so a row one would carry may be marked;
+the route answers `409` and the tick walks on.
 
 **Its own interval, beside the poll's.** `MergeTrain.Start(runtime,
 TimeSpan.FromSeconds(mergeInterval))` (`GoToWork.cs:812`) runs `TickAsync`
@@ -10039,6 +10093,22 @@ is make the board forget and tell the loops: every loop that holds a checkout of
 project is told the restart (`restarts` on its beat) until it says it heard, by
 `POST /api/trains/{projectKey}/restart/heard` with the sequence it was told.
 
+The loop's half. `restarts` (`TrainRestartToldDto`: project and sequence) rides on `GET /api/runners/{name}` and
+on the heartbeat answer. Each answer is heard through `ReadoutState.Hear`, which keeps the
+highest sequence per project above what this loop last confirmed; the merge train's ask and
+the main loop's beat both call it, so whichever answers first is enough. The forgetting is
+`MergeTrain.TickAsync`'s, at the top before a pass reads anything, so nothing is mutated
+under a read: for each pending restart it drops every remembered refusal, update, silent
+skip, build read, review ask, closed ticket, walked-on sentence and said-before line that
+names a ticket of that project, and what the pull request repair and the waiting-pull-request
+opener had told on its tickets (the outside filer is not touched: its keys are other people's
+pull requests). It then says one terminal line, `Terminal.Line` and not a complaint, and
+calls the heard route on the quiet board client. Only a call the board took marks the
+restart confirmed (`ReadoutState.Heard`); one that fails leaves it unconfirmed, so the
+board tells it again and the loop forgets again, which is harmless. The next pass asks
+every question again, so a forge that refuses again meets an empty memory and the driver
+comments again.
+
 `GET /api/trains` reads it back on `election.restart`, null before the first press: the
 `sequence`, `by` and `at`; `heard`, each `{ runner, at }`; `driverSilent`; and `next`,
 what the driver did after `at` - `kind` `act` for the project's stored act
@@ -10073,6 +10143,32 @@ project's `TrainWatchedIssueId` with the person as its actor, in the one save
 that writes the row; with no head it writes no event, and the read still says
 who and when. `EfHatchProjectRunnerAside` is on `BoardVersion.Inputs`, so a
 press ends the shared `/api/trains` answer at once.
+
+**Chosen driver** (`PUT` and `DELETE /api/trains/{projectKey}/driver`,
+`TrainsController.PutDriver` and `ClearDriver`) is a person's way to name the
+runner that drives one project, ahead of the one running longest. Three nullable
+columns on `Projects` hold it - `TrainChosenDriver`, `TrainChosenBy` and
+`TrainChosenAt` - since a project has at most one choice. `DriverWalk.Walk` takes
+it as a last argument and, after it has judged every eligible runner, moves the
+chosen one to the front only if it passes every test; the set-aside and the
+pass-over are tests, so both win over a choice with no line of their own, and
+`DriversAsync`, `ProjectRosterAsync`, `ProjectDriversAsync` and `ElectionAsync`
+follow from the one walk. While it fails a test the usual rule fills in and the
+choice stays stored, so it drives again the moment it passes every test, with no
+press. A runner that fails any test when the press arrives - the set-aside and the
+pass-over included - is refused with a `409` whose body names the test in the
+row's own words, "Annie cannot drive OPS. It holds no checkout of OPS's
+repository.", and nothing is written. Who may press, the `404` and the `400` are
+as for set aside; a key is a `403`. Sending the choice the board already holds,
+or clearing none, writes nothing. A press writes one `driver_chosen` or
+`driver_cleared` event, payload `{ runner }` (the runner cleared, for the
+latter), on the project's `TrainWatchedIssueId` with the person as its actor, in
+the one save that writes the columns; with no head it writes no event, and the
+read still says who and when. `election.chosen` carries `runner`, `by`, `at`,
+`drives`, `failedTest` (an id from the top-level `tests`, null while it passes
+every test), `result` and `instead` (the runner that drives while it does not),
+and the chosen runner's row carries `chosen`. `EfHatchProject` is already on
+`BoardVersion.Inputs`, so a press ends the shared `/api/trains` answer at once.
 
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of

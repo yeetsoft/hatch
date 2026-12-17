@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Modal, ProjectMark, Text } from '@hatch/ui';
@@ -6,32 +6,39 @@ import { projectLogoUrl } from '../lib/projectLogo';
 import {
   actClause,
   approvedHeading,
+  arriveAtLine,
   arrivalWords,
   buildWord,
   cardFor,
+  chosenLine,
   failedLine,
   failingWords,
   folded,
   footWords,
   gateWords,
   heardClause,
+  intervalWords,
   isHead,
   isSpur,
   lampCounts,
   lampWord,
   lastWordsLead,
   lines,
+  MOVERS,
   moverChip,
   openKeyAfterPress,
   priorityLabel,
-  priorityMark,
   readLine,
   reviewHeading,
-  stateChip,
 } from '../lib/trains';
+import { MOVER_KEY, TRAIN_RULES } from '../lib/trainRules';
+import type { RuleNumbers } from '../lib/trainRules';
+import { MoverRing, PriorityMark, StateChip, TagChip } from './TrainChips';
 import { TrainGlyph } from './TrainGlyph';
 import { TrainsDriverPanel } from './TrainsDriverPanel';
 import { TrainsPanel, trainsPanelId } from './TrainsPanel';
+import { NO_PRESSES } from './TrainsPresses';
+import type { PendingAsk, TrainPresses } from './TrainsPresses';
 import type { Lamp } from '../lib/trains';
 import type {
   IssueCard,
@@ -44,6 +51,8 @@ import type {
   TrainTrunk,
   TrainsRead,
 } from '../types';
+
+const RULES_ID = 'hatch-trains-rules';
 
 const LAMP_TONE = { standing: 'danger', waiting: 'warn', moving: 'success', empty: 'muted' } as const;
 
@@ -67,9 +76,12 @@ export function TrainsModal({
   everySeconds,
   onRetry,
   projects,
+  at,
   cards,
   onTake,
   now,
+  rulesOpen,
+  presses = NO_PRESSES,
 }: {
   open: boolean;
   onClose: () => void;
@@ -83,12 +95,20 @@ export function TrainsModal({
   onRetry: () => void;
   /** Each project by key, for its name and colour; a project it lacks is drawn by its key. */
   projects: ReadonlyMap<string, Project>;
+  /** The project whose line to bring into view and focus when the dialog opens: the attention panel's row for a
+      stalled train. Done once for each opening, when the first read is drawn, and never by the re-reads. */
+  at?: string | null;
   /** The board's own cards, for "Show it on the board" on a row's panel. */
   cards: readonly IssueCard[];
   onTake: (card: IssueCard) => void;
   /** The moment the ticking line starts from; left off, the clock's. For a test. */
   now?: number;
+  /** Whether the page of rules starts open. For a test; the button turns it on and off. */
+  rulesOpen?: boolean;
+  /** The calls a press on a standing train makes; left off, none does anything. */
+  presses?: TrainPresses;
 }) {
+  const [showRules, setShowRules] = useState(rulesOpen ?? false);
   const asOf = new Date(readAt ?? 0);
   const name = (key: string) => projects.get(key)?.name ?? key;
   const trains = read?.trains ?? [];
@@ -104,6 +124,21 @@ export function TrainsModal({
     onTake(card);
   };
 
+  /* The dialog opened at one line. A parent's effect runs after its child's, so this follows `Modal`'s own step
+     of focusing the panel, and the line keeps the focus. The read may arrive after the dialog does, so it waits
+     for one, and then does it once: the re-reads every few seconds must not scroll the person back. */
+  const lineList = useRef<HTMLDivElement>(null);
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      arrived.current = false;
+      return;
+    }
+    if (!at || read === null || arrived.current) return;
+    arrived.current = true;
+    arriveAtLine(lineList.current, at);
+  }, [open, at, read]);
+
   return (
     <Modal
       open={open}
@@ -117,24 +152,35 @@ export function TrainsModal({
       }
     >
       <div className="hatch-trains">
-        {read !== null && readAt !== null && (
-          <div className="hatch-trains-top">
-            <ul className="hatch-trains-tally" aria-label="Lines by lamp">
-              {lampCounts(trains).map(({ lamp, words }) => (
-                <li key={lamp}>
-                  <Badge tone={LAMP_TONE[lamp]}>{words}</Badge>
-                </li>
-              ))}
-            </ul>
-            <Ticking now={now}>
-              {(at) => (
-                <Text tone="muted" className="hatch-trains-read">
-                  {readLine(readAt, everySeconds, at)}
-                </Text>
-              )}
-            </Ticking>
-          </div>
-        )}
+        <div className="hatch-trains-top">
+          {read !== null && readAt !== null && (
+            <>
+              <ul className="hatch-trains-tally" aria-label="Lines by lamp">
+                {lampCounts(trains).map(({ lamp, words }) => (
+                  <li key={lamp}>
+                    <Badge tone={LAMP_TONE[lamp]}>{words}</Badge>
+                  </li>
+                ))}
+              </ul>
+              <Ticking now={now}>
+                {(at) => (
+                  <Text tone="muted" className="hatch-trains-read">
+                    {readLine(readAt, everySeconds, at)}
+                  </Text>
+                )}
+              </Ticking>
+            </>
+          )}
+          <Button
+            variant="secondary"
+            className={`hatch-trains-how${read !== null && readAt !== null ? '' : ' hatch-trains-how--alone'}`}
+            aria-expanded={showRules}
+            aria-controls={RULES_ID}
+            onClick={() => setShowRules((on) => !on)}
+          >
+            How a train runs
+          </Button>
+        </div>
 
         {read !== null && readAt !== null && failedAt !== null && (
           <div role="alert" className="hatch-trains-failed">
@@ -161,10 +207,12 @@ export function TrainsModal({
           </p>
         )}
 
+        {showRules && <TrainRules read={read} projects={projects} onClose={onClose} />}
+
         {read !== null && (
           <>
             {shown.length > 0 && (
-              <div className="hatch-trains-lines">
+              <div className="hatch-trains-lines" ref={lineList}>
                 {shown.map((train) => (
                   <TrainLine
                     key={train.project}
@@ -178,6 +226,7 @@ export function TrainsModal({
                     onPress={onPress}
                     cards={cards}
                     onShow={onShow}
+                    presses={presses}
                   />
                 ))}
               </div>
@@ -209,6 +258,76 @@ export function TrainsModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/** A sample of each kind of chip a rule speaks of, drawn by the same components the rows use. */
+function TrainRules({ read, projects, onClose }: { read: TrainsRead | null; projects: ReadonlyMap<string, Project>; onClose: () => void }) {
+  if (read === null) {
+    return (
+      <section id={RULES_ID} className="hatch-trains-how-page" aria-label="How a train runs">
+        <p className="hatch-trains-reading">The rules are written from the board's read of the trains, which has not landed yet.</p>
+      </section>
+    );
+  }
+  const numbers: RuleNumbers = { bounds: read.bounds, interval: intervalWords(read.trains) };
+  const driven = read.trains.find((t) => t.driver.name !== null);
+  const samples: Record<number, ReactNode> = {
+    1: read.trains.slice(0, 3).map((t) => <Mark key={t.project} train={t} project={projects.get(t.project)} small />),
+    2: (
+      <>
+        <PriorityMark priority="emergency" />
+        <PriorityMark priority="expedited" />
+        <TagChip tag="fixes-trunk" />
+        <span className="hatch-trains-place">1, 2, 3</span>
+      </>
+    ),
+    3: ['ready', 'bringing-current', 'waiting-on-checks'].map((state) => <StateChip key={state} state={state} />),
+    4: ['held-person', 'held-trunk', 'going-back'].map((state) => <StateChip key={state} state={state} />),
+    5: ['needs-approval', 'boarding'].map((state) => <StateChip key={state} state={state} />),
+    6: driven && (
+      <>
+        <TrainGlyph className="hatch-trains-driver-glyph" />
+        <strong className="hatch-trains-driver-name">{driven.driver.name} drives</strong>
+        {driven.driver.nextInLine && <span>next in line: {driven.driver.nextInLine}</span>}
+      </>
+    ),
+  };
+
+  return (
+    <section id={RULES_ID} className="hatch-trains-how-page" aria-label="How a train runs">
+      <h3 className="hatch-trains-how-head">How a train runs</h3>
+      <ol className="hatch-trains-rules">
+        {TRAIN_RULES.map((rule) => (
+          <li key={rule.n} className="hatch-trains-rule">
+            <h4 className="hatch-trains-rule-title">
+              <span className="hatch-trains-rule-n" aria-hidden="true">
+                {rule.n}
+              </span>
+              {rule.title}
+            </h4>
+            <div className="hatch-trains-rule-chips">{samples[rule.n]}</div>
+            <p className="hatch-trains-rule-text">{rule.text(numbers)}</p>
+          </li>
+        ))}
+      </ol>
+      <ul className="hatch-trains-key" aria-label="Who moves a ticket next">
+        {MOVER_KEY.map(({ kind, text }) => (
+          <li key={kind} className={`hatch-trains-key-item${kind === 'nobody' ? ' hatch-trains-mover--nobody' : ''}`}>
+            <span className="hatch-trains-key-who">
+              <MoverRing kind={kind} />
+              {MOVERS[kind].words}
+            </span>
+            <span className="hatch-trains-key-says">{text(numbers)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="hatch-trains-how-more">
+        <Link to="/docs/review-pull-requests-and-the-merge-train#the-merge-train" onClick={onClose}>
+          Read more in the docs: review, pull requests and the merge train
+        </Link>
+      </p>
+    </section>
   );
 }
 
@@ -246,6 +365,7 @@ function TrainLine({
   onPress,
   cards,
   onShow,
+  presses,
 }: {
   train: Train;
   project: Project | undefined;
@@ -258,9 +378,12 @@ function TrainLine({
   onPress: (key: string) => void;
   cards: readonly IssueCard[];
   onShow: (card: IssueCard) => void;
+  presses: TrainPresses;
 }) {
   /* The panel's state lives here, under the line's key, so a read that lands while it is open keeps it open. */
   const [open, setOpen] = useState(false);
+  /* A restart asked for from the driver box: the panel opens and confirms it, and focus goes back to the box's button. */
+  const [pending, setPending] = useState<PendingAsk | null>(null);
   const panelId = useId();
   const lamp = train.lamp as Lamp;
   const style: CSSProperties | undefined = project?.color ? ({ '--hue': project.color } as CSSProperties) : undefined;
@@ -268,7 +391,12 @@ function TrainLine({
   const several = train.trunks.length > 1;
 
   return (
-    <section className="hatch-trains-line" style={style} aria-label={`${project?.name ?? train.project} merge train`}>
+    <section
+      className="hatch-trains-line"
+      style={style}
+      tabIndex={-1}
+      data-train={train.project}
+      aria-label={`${project?.name ?? train.project} merge train`}>
       <header className="hatch-trains-line-head">
         <Mark train={train} project={project} />
         <span className="hatch-trains-line-name">{project?.name ?? train.project}</span>
@@ -295,16 +423,25 @@ function TrainLine({
           open={open}
           panelId={panelId}
           onToggle={() => setOpen((was) => !was)}
+          onRestart={(opener) => {
+            setOpen(true);
+            setPending({ opener });
+          }}
+          chosen={chosenLine(train.election.chosen)}
+          mayPress={train.election.press.may}
         />
         {open && (
           <TrainsDriverPanel
             id={panelId}
-            election={train.election}
+            train={train}
             tests={tests}
             readAt={asOf.getTime()}
             bounds={bounds}
             project={train.project}
             driverName={train.driver.name}
+            presses={presses}
+            pending={pending}
+            onTaken={() => setPending(null)}
           />
         )}
         <p className="hatch-trains-counts">
@@ -394,8 +531,6 @@ function TicketRow({
   onShow: (card: IssueCard) => void;
   asOf: Date;
 }) {
-  const chip = stateChip(row.state);
-  const mark = priorityMark(row.priority);
   const head = isHead(row);
   const spur = isSpur(row);
   const back = row.state === 'going-back';
@@ -423,19 +558,14 @@ function TicketRow({
           <Link className="hatch-card-key hatch-trains-row-key" to={`/issues/${row.key}`} onClick={onClose}>
             {row.key}
           </Link>
-          {mark && <span className={`hatch-queue-marker hatch-trains-mark ${row.priority}`}>{mark}</span>}
+          <PriorityMark priority={row.priority} />
           <span className="hatch-trains-row-title">{row.title}</span>
           {row.tags.map((tag) => (
-            <span key={tag} className="hatch-trains-tag">
-              {tag}
-            </span>
+            <TagChip key={tag} tag={tag} />
           ))}
         </div>
         <div className="hatch-trains-row-state">
-          <span className={`hatch-trains-chip hatch-flow-${chip.kind}`}>
-            {back && <span aria-hidden="true">{'\u21A9 '}</span>}
-            {chip.words}
-          </span>
+          <StateChip state={row.state} />
           <span className="hatch-trains-sentence">{row.sentence}</span>
         </div>
         <ul className="hatch-trains-movers" aria-label="Moves it next">
@@ -443,9 +573,7 @@ function TicketRow({
             const m = moverChip(mover);
             return (
               <li key={`${mover.kind}-${n}`} className={`hatch-trains-mover${mover.kind === 'nobody' ? ' hatch-trains-mover--nobody' : ''}`}>
-                <span className="hatch-trains-mover-ring" aria-hidden="true">
-                  {m.letter}
-                </span>
+                <MoverRing kind={mover.kind} />
                 {m.words}
               </li>
             );
@@ -533,6 +661,9 @@ function DriverBox({
   open,
   panelId,
   onToggle,
+  onRestart,
+  chosen,
+  mayPress,
 }: {
   driver: TrainDriver;
   standing: boolean;
@@ -544,6 +675,12 @@ function DriverBox({
   /** The panel's id, for `aria-controls`. */
   panelId: string;
   onToggle: () => void;
+  /** Asks to restart the train: the press that was pressed, so focus can come back to it. */
+  onRestart: (opener: HTMLElement) => void;
+  /** Where the chosen runner is not driving: who, why, and who drives instead. */
+  chosen: string | null;
+  /** Whether the caller may press: the read's, never worked out here. Where not, Restart is greyed, and the panel says why. */
+  mayPress: boolean;
 }) {
   return (
     <div className={`hatch-trains-driver${standing ? ' hatch-trains-driver--standing' : ''}`}>
@@ -558,6 +695,7 @@ function DriverBox({
             </>
           )}
           {driver.nextInLine && <span>next in line: {driver.nextInLine}</span>}
+          {chosen && <span className="hatch-trains-driver-chosen">{chosen}</span>}
         </div>
         {standing && driver.lastWords && (
           <blockquote className="hatch-trains-driver-words">
@@ -565,9 +703,16 @@ function DriverBox({
           </blockquote>
         )}
       </div>
-      <Button variant="secondary" className="hatch-trains-driver-press" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
-        Driver
-      </Button>
+      <div className="hatch-trains-driver-presses">
+        {standing && (
+          <Button variant="primary" className="hatch-trains-driver-restart" disabled={!mayPress} onClick={(e) => onRestart(e.currentTarget)}>
+            Restart the train
+          </Button>
+        )}
+        <Button variant="secondary" className="hatch-trains-driver-press" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={onToggle}>
+          Driver
+        </Button>
+      </div>
     </div>
   );
 }

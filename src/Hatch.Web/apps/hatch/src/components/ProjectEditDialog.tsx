@@ -18,6 +18,7 @@ import {
   putProjectRunnersWorkContributions,
   putProjectFilesContributions,
   putProjectAllowsUnsignedCommits,
+  putProjectDecisionsLimit,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
   putProjectLanding,
@@ -42,6 +43,7 @@ import {
   projectRunnersWorkContributionsDiff,
   projectFilesContributionsDiff,
   projectAllowsUnsignedCommitsDiff,
+  projectDecisionsLimitDiff,
   projectOnePrPolicyDiff,
   projectStoriesOnEpicsDiff,
   projectDraftDiff,
@@ -240,6 +242,7 @@ export function ProjectEditDialog({
     const runnersWorkContributionsDiff = projectRunnersWorkContributionsDiff(draft!);
     const filesContributionsDiff = projectFilesContributionsDiff(draft!);
     const allowsUnsignedCommitsDiff = projectAllowsUnsignedCommitsDiff(draft!);
+    const decisionsLimitDiff = projectDecisionsLimitDiff(draft!);
     const onePrPolicyDiff = projectOnePrPolicyDiff(draft!);
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
     const reflectionDiff = projectReflectionDiff(draft!);
@@ -257,6 +260,7 @@ export function ProjectEditDialog({
       runnersWorkContributionsDiff === null &&
       filesContributionsDiff === null &&
       allowsUnsignedCommitsDiff === null &&
+      decisionsLimitDiff === null &&
       onePrPolicyDiff === null &&
       storiesOnEpicsDiff === null &&
       reflectionDiff === null &&
@@ -285,6 +289,7 @@ export function ProjectEditDialog({
       if (filesContributionsDiff !== null) await putProjectFilesContributions(project!.id, filesContributionsDiff);
       if (allowsUnsignedCommitsDiff !== null)
         await putProjectAllowsUnsignedCommits(project!.id, allowsUnsignedCommitsDiff);
+      if (decisionsLimitDiff !== null) await putProjectDecisionsLimit(project!.id, decisionsLimitDiff);
       if (storiesOnEpicsDiff !== null) await putProjectStoriesOnEpics(project!.id, storiesOnEpicsDiff);
       if (reflectionDiff !== null) await putProjectReflection(project!.id, reflectionDiff.cadenceDays);
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
@@ -777,6 +782,23 @@ export function ProjectEditDialog({
               </p>
             )}
             <label>
+              Decisions limit{' '}
+              <input
+                inputMode="numeric"
+                value={draft.decisionsLimit ?? ''}
+                onChange={(e) => setDraft((d) => d && { ...d, decisionsLimit: e.target.value })}
+              />
+            </label>
+            <p className="hatch-section-hint text-muted">
+              How many decisions this project may owe a person at once. Blank means no limit.
+            </p>
+            {(project.decisionsLimitBy || project.decisionsLimitAt) && (
+              <p className="hatch-section-hint text-muted">
+                set by {project.decisionsLimitBy} on{' '}
+                {project.decisionsLimitAt ? new Date(project.decisionsLimitAt).toLocaleDateString() : ''}
+              </p>
+            )}
+            <label>
               <input
                 type="checkbox"
                 checked={draft.bindsTracker}
@@ -864,6 +886,13 @@ export function ProjectEditDialog({
                 .
               </p>
             )}
+            <p>
+              {project.decisionsLimit == null ? 'No decisions limit' : `Decisions limit of ${project.decisionsLimit}`}
+              {project.decisionsLimit != null && (project.decisionsLimitBy || project.decisionsLimitAt)
+                ? `, set by ${project.decisionsLimitBy ?? 'unknown'} on ${project.decisionsLimitAt ? new Date(project.decisionsLimitAt).toLocaleDateString() : 'an unknown date'}`
+                : ''}
+              .
+            </p>
             {project.bindsTracker && (
               <p>
                 Binds the tracker's own repository

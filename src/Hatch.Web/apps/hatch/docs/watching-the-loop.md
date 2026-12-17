@@ -59,6 +59,11 @@ none. Its shape carries the state, so colour is never the only signal:
 | Idle | hollow ring, grey |
 | Not started | dashed ring, grey |
 
+An out-of-usage stretch keeps the reset and the window the loop reported, and
+the record shows them: hover an out-of-usage cell in the board health strip's
+runner lanes and it reads `out of usage until 14:00`, in your own clock. A
+stretch recorded without a reset reads `out of usage`.
+
 Throttled is amber, not red, because it heals itself when the hour turns and
 nobody has to act. **Not started** is a runner that has never had a session, and
 it is never drawn as **Gone**: a runner that has not started has not gone
@@ -418,7 +423,8 @@ colours; **Cumulative flow** shows how much work sat in each column over time,
 and where it is piling up; **Changelog** lists what landed, bucketed by the
 hour, day, week or month, at the level a stakeholder reads - epics, or the
 stories under them; **Rework** shows how much work came back, per project,
-beside the window before. Cumulative flow carries its own **Projects**
+beside the window before; **Decisions owed** shows how many questions and pull
+requests waited on a person, and who answered them. Cumulative flow carries its own **Projects**
 control (drawn only where there is more than one project) - a checkbox per
 project rather than the Timeline's one at a time - so the scope can be
 narrowed to any of the projects. **All** and **None** sit at the foot of the
@@ -534,6 +540,32 @@ with the glyph and no colour, since more of it is not worse. The glyph and the
 sign carry the change on their own, so the colour is never the only signal. The
 table scrolls sideways where the screen is narrow.
 
+**Decisions owed** shows what waited on a person: the questions open and the
+pull requests in review that nobody had pre-approved. It opens on the last
+seven days, with the same **Earlier**, **Today**, **Later** and **Length**
+controls and the same **Projects** control as Rework, all kept in the address
+bar; with no project chosen the page says so and reads nothing. The chart is
+one stacked bar per step, drawn for the chosen projects together: questions
+waiting solid at the foot and pull requests waiting hatched above, so colour is
+never the only signal. A step is an hour up to forty-eight hours and a day
+beyond, so the default week is seven bars. Hover a bar for the instant it was
+read, both counts and how long the oldest had waited. With exactly one project
+chosen, and only if it has a decisions limit, the limit is drawn as a dashed
+line labelled with its number. With several projects chosen there is no line,
+since a limit belongs to one project. **The limit is the project's setting
+today, not a history**: a limit changed during the window draws at its current
+value for the whole window, and a window from before the limit was set still
+shows it.
+
+Under the chart, a table has a row for each project and one for the board:
+questions asked, answered and lapsed in the window, the median and 90th
+percentile wait from asked to answered, and the pull requests approved. A lapse
+is not an answer, so it is counted apart and its wait is not in the median. A
+wait with no answer behind it reads "none", never 0. A second table names who
+answered and who approved, each marked as a person, a key, the board or
+unknown, with a count; it reads for the chosen projects together. The tables
+scroll sideways where the screen is narrow.
+
 ## History and the work log
 
 These are two different things. **Track → History** is every event across
@@ -645,9 +677,12 @@ sentence says it is in another project and does not name it. **Backups**
 appears only when the configured backup is failing or stale, and links to
 Settings, where the folder is fixed. **Stalled merge trains** appears only when
 a project's train has passed over every live runner that could drive it; each
-row links to the issue at the head of the train, names the runner passed over
-and the one it went to, and under that shows the newest comment on the head, which
-is where a driver that skipped it says why. A runner checking in again does not
+row opens [the merge trains](the-board-and-its-columns#the-merge-trains) on the board,
+at that project's line, scrolled into view and focused, from any page and in the scope
+you have. It names the head ticket, the runner passed over and the one it went to, and
+under that shows the newest comment on the head, which is where a driver that skipped
+it says why. It no longer opens the head ticket. Which rows the panel
+lists is as it was. A runner checking in again does not
 clear it, and a runner passed over is not given the head back until the other one has
 had a full window and been passed over in turn. With two runners and neither acting,
 the row appears within two windows. It clears when the head moves on, and it does not

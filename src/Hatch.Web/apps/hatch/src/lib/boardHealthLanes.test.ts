@@ -20,7 +20,7 @@ const lane = (name: string, over: Partial<BoardHealthLane> = {}): BoardHealthLan
   up: true,
   paused: false,
   lastSeenAt: '2026-11-22T15:40:00.000Z',
-  cells: Array.from({ length: 24 }, () => ({ state: 'idle', why: null })),
+  cells: Array.from({ length: 24 }, () => ({ state: 'idle', why: null, until: null })),
   ...over,
 });
 
@@ -43,7 +43,7 @@ describe('drawnLanes', () => {
 });
 
 describe('cellWords', () => {
-  const words = (cell: BoardHealthCell): string => cellWords(cell);
+  const words = (cell: Omit<BoardHealthCell, 'until'>): string => cellWords({ ...cell, until: null });
 
   it('says each state plainly, apart from paused and the two that carry a reason', () => {
     expect(words({ state: 'moved', why: null })).toBe('moved a ticket');
@@ -51,6 +51,12 @@ describe('cellWords', () => {
     expect(words({ state: 'idle', why: null })).toBe('idle');
     expect(words({ state: 'off', why: null })).toBe('off');
     expect(words({ state: 'blank', why: null })).toBe('no record yet');
+  });
+
+  it('names why an idle cell was idle, and says only idle where no reason was kept', () => {
+    expect(words({ state: 'idle', why: 'wip' })).toBe('idle - held by a WIP limit');
+    expect(words({ state: 'idle', why: 'nothing-clear' })).toBe('idle - nothing clear for it');
+    expect(words({ state: 'idle', why: 'something-newer' })).toBe('idle');
   });
 
   it('says a pause by a person plainly, and a board pause by name', () => {
@@ -71,6 +77,25 @@ describe('cellWords', () => {
     expect(words({ state: 'down', why: 'signed-out' })).toBe('agent needs signing in');
     expect(words({ state: 'down', why: 'agent-down' })).toBe('agent down');
     expect(words({ state: 'down', why: null })).toBe('agent down');
+  });
+
+  describe('an out-of-usage cell', () => {
+    const until = '2026-11-22T14:00:00.000Z';
+    const time = (locale?: string): string =>
+      new Date(until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+
+    it('names the reset, in the viewer\'s own clock', () => {
+      expect(cellWords({ state: 'down', why: 'out-of-usage', until })).toBe(`out of usage until ${time()}`);
+      expect(cellWords({ state: 'down', why: 'out-of-usage', until }, 'en-GB')).toBe(`out of usage until ${time('en-GB')}`);
+    });
+
+    it('says only "out of usage" where the record has no reset', () => {
+      expect(cellWords({ state: 'down', why: 'out-of-usage', until: null })).toBe('out of usage');
+    });
+
+    it('does not borrow a reset for another kind of down', () => {
+      expect(cellWords({ state: 'down', why: 'signed-out', until })).toBe('agent needs signing in');
+    });
   });
 });
 
@@ -218,6 +243,36 @@ describe('lanesMarkedWords', () => {
     const marked = lanesMarkedWords(answer, 0, locale);
 
     for (const l of answer.runners.lanes) expect(marked).toContain(`${l.name} ${cellWords(l.cells[0])}`);
+  });
+});
+
+describe('the reset in a bar\'s words', () => {
+  const until = '2026-11-22T14:00:00.000Z';
+  const locale = 'en-GB';
+  const time = new Date(until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const answer = sampleHealth({
+    runners: {
+      up: 2,
+      paused: 0,
+      withLane: 2,
+      lanes: [
+        lane('spent', { cells: Array.from({ length: 24 }, () => ({ state: 'down', why: 'out-of-usage', until })) }),
+        lane('old', { cells: Array.from({ length: 24 }, () => ({ state: 'down', why: 'out-of-usage', until: null })) }),
+      ],
+    },
+  });
+
+  it('puts it in the hover list for a runner that has one', () => {
+    expect(hoverList(answer, 3, locale).lines).toEqual([
+      { name: 'spent', words: `out of usage until ${time}` },
+      { name: 'old', words: 'out of usage' },
+    ]);
+  });
+
+  it("puts it in the dialog's sentence for the marked bar", () => {
+    const marked = lanesMarkedWords(answer, 3, locale);
+
+    expect(marked).toContain(`spent out of usage until ${time}, old out of usage`);
   });
 });
 

@@ -67,6 +67,37 @@ public class IssueClaimTests
         Assert.Equal(h.PlaybookId, (await h.RowAsync(issue)).ClaimPlaybookId);
     }
 
+    private static async Task<List<EfHatchRunnerIdleReason>> IdleReasonsAsync(Harness h, string runner) =>
+        await h.Connect().RunnerIdleReasons.AsNoTracking().Where(r => r.Runner == runner).OrderBy(r => r.Id).ToListAsync();
+
+    [SkippableFact]
+    public async Task ATakeByAKey_EndsTheReasonItWasIdle_Once()
+    {
+        await using var h = await NewAsync();
+        var key = AKey();
+        h.Caller.Key = key;
+        var seed = h.Connect();
+        seed.RunnerIdleReasons.Add(new EfHatchRunnerIdleReason { Runner = key.Name, At = Now.AddMinutes(-5), Why = RunnerLanes.IdleWip });
+        await seed.SaveChangesAsync();
+
+        await h.TakeAsync(await h.FileAsync());
+
+        var rows = await IdleReasonsAsync(h, key.Name);
+        Assert.Equal([RunnerLanes.IdleWip, null], rows.Select(r => r.Why));
+        Assert.Equal(h.Time.GetUtcNow(), rows[1].At);
+    }
+
+    [SkippableFact]
+    public async Task ATakeByAKeyThatWasNotIdle_WritesNoReasonRow()
+    {
+        await using var h = await NewAsync();
+        h.Caller.Key = AKey();
+
+        await h.TakeAsync(await h.FileAsync());
+
+        Assert.Empty(await IdleReasonsAsync(h, "hatch"));
+    }
+
     /// <summary>A take naming no playbook at all is exactly as it was before this ticket - the column stays blank.</summary>
     [SkippableFact]
     public async Task ATakeNamingNoPlaybook_LeavesTheColumnBlank()

@@ -250,13 +250,19 @@ public static class DriverWalk
     /// from it is unbounded.
     /// </param>
     /// <param name="aside">The names a person has set aside from this project.</param>
+    /// <param name="chosen">
+    /// The runner a person chose to drive this project, if any. It drives ahead of
+    /// the one running longest while it passes every test, the pass-over and
+    /// being set aside included; failing any, the usual rule fills in.
+    /// </param>
     public static ProjectWalk Walk(
         EfHatchProject project,
         IReadOnlyList<DriverRow> rows,
         IEnumerable<string> names,
         IReadOnlyDictionary<int, HashSet<Guid>> people,
         IReadOnlyDictionary<Guid, VisibleProjects> scopes,
-        IReadOnlySet<string> aside)
+        IReadOnlySet<string> aside,
+        string? chosen = null)
     {
         var byName = rows
             .GroupBy(r => r.Name, StringComparer.Ordinal)
@@ -293,6 +299,14 @@ public static class DriverWalk
                 FailedTest = PassedOver,
                 Cause = TrainStalled,
             }).ToList();
+
+        // A person's choice leads, but only a runner that passes every test: the
+        // set-aside and the pass-over are tests, so both still win over it.
+        var pick = chosen is null ? -1 : judged.FindIndex(w => w.Name == chosen && w.FailedTest is null);
+        if (pick > 0)
+        {
+            judged = [judged[pick], .. judged.Where((_, i) => i != pick)];
+        }
 
         var driver = judged.FirstOrDefault(w => w.FailedTest is null)?.Name;
         judged = [.. judged.Select(w => w with { Drives = w.Name == driver })];

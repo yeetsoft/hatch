@@ -14,7 +14,10 @@ import type {
   ProjectTrainAct,
   Train,
   TrainArrival,
+  TrainAside,
+  TrainChosen,
   TrainDriver,
+  TrainRestart,
   TrainRow,
   TrainRunner,
   TrainTrunk,
@@ -31,6 +34,26 @@ export function lampCounts(trains: readonly Train[]): { lamp: Lamp; count: numbe
     const count = trains.filter((t) => t.lamp === lamp).length;
     return count === 0 ? [] : [{ lamp, count, words: `${count} ${lamp}` }];
   });
+}
+
+/** What the train button says while trains stand, after its own label: `1 train is standing`. */
+export function standingWords(count: number): string {
+  return count === 1 ? '1 train is standing' : `${count} trains are standing`;
+}
+
+/**
+ * Brings one project's line into view and gives it focus: the dialog opened at that line. Looked up by the
+ * `data-train` each line wears, so a project not drawn as a line - folded, or unknown - finds nothing and the
+ * dialog is left as it opened. Scrolls first and focuses without scrolling again, so the two cannot disagree
+ * about where the line is. Answers whether the line was there.
+ */
+export function arriveAtLine(root: Pick<ParentNode, 'querySelectorAll'> | null, project: string): boolean {
+  const line = [...(root?.querySelectorAll<HTMLElement>('[data-train]') ?? [])].find((el) => el.dataset.train === project);
+  if (!line) return false;
+
+  line.scrollIntoView({ block: 'start' });
+  line.focus({ preventScroll: true });
+  return true;
 }
 
 /** The lamp as the one word the heading wears: `Standing`. */
@@ -232,6 +255,33 @@ export function isSpur(row: TrainRow): boolean {
   return row.state === 'held-person' || row.state === 'held-trunk';
 }
 
+/** A length of time in the words a rule uses: `90 seconds`, `10 minutes`. Whole minutes from a minute up; anything else in seconds. */
+export function secondsWords(seconds: number): string {
+  if (seconds >= 60 && seconds % 60 === 0) {
+    const minutes = seconds / 60;
+    return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+  }
+  return seconds === 1 ? '1 second' : `${seconds} seconds`;
+}
+
+/** The shortest and longest wait between looks that the named drivers said, or null where none said. */
+export function driverIntervals(trains: readonly Train[]): { min: number; max: number } | null {
+  const said = trains.flatMap((t) => {
+    const n = t.driver.name === null ? null : t.driver.mergeIntervalSeconds;
+    return typeof n === 'number' && n > 0 ? [n] : [];
+  });
+  return said.length === 0 ? null : { min: Math.min(...said), max: Math.max(...said) };
+}
+
+/** How often the drivers look, as `every 5 seconds` or `every 5 to 30 seconds`; null where no driver said. */
+export function intervalWords(trains: readonly Train[]): string | null {
+  const bounds = driverIntervals(trains);
+  if (bounds === null) return null;
+  if (bounds.min === bounds.max) return `every ${secondsWords(bounds.min)}`;
+  if (bounds.max < 60) return `every ${bounds.min} to ${bounds.max} seconds`;
+  return `every ${secondsWords(bounds.min)} to ${secondsWords(bounds.max)}`;
+}
+
 /** One cell of the who-may-drive table: the mark drawn, the words a screen reader hears, and the tone it wears. */
 export function checkCell(check: string): { mark: string; words: string; tone: 'success' | 'danger' | 'muted' } {
   switch (check) {
@@ -310,6 +360,98 @@ export function watchMeter(
 /** What stands under the who-may-drive table. */
 export const PICK_RULE =
   'Of the runners with every tick, the one running longest drives. The tests are asked left to right and stop at the first that fails.';
+
+/** Shown in red before the press that would leave a project with nobody to drive it. */
+export const LEAVES_NONE_WARNING = 'Nobody else can drive this project right now, so its train would stand with no driver.';
+
+/** Where a runner stands on every test: the rule the board re-checks on a choice, and answers 409 to otherwise. */
+export function canChoose(runner: TrainRunner): boolean {
+  return runner.checks.length > 0 && runner.checks.every((c) => c === 'passed');
+}
+
+/** The runners a person may choose. */
+export function ableRunners(runners: readonly TrainRunner[]): TrainRunner[] {
+  return runners.filter(canChoose);
+}
+
+/** What the Choose button says where it cannot be pressed for want of a choice, or null where it can. */
+export function chooseLabel(runners: readonly TrainRunner[]): string | null {
+  const able = ableRunners(runners);
+  if (able.length === 0) return 'No runner is able';
+  if (able.length === 1) return `${able[0].name} is the only one able`;
+  return null;
+}
+
+/** The sentence the confirmation asks before a restart. */
+export function restartAsk(project: string, driverName: string | null, hearSeconds: number): string {
+  const hears =
+    driverName === null
+      ? 'Nobody can drive it now, so nobody will hear it until a runner can.'
+      : hearSeconds > 0
+        ? `${driverName} hears it within ${hearSeconds} seconds.`
+        : `${driverName} hears it on its next beat.`;
+  return `Restart ${project}'s train? ${hears} Nothing is merged by this press.`;
+}
+
+/** The sentence the confirmation asks before a runner is set aside. */
+export function asideAsk(project: string, runner: string): string {
+  return `Set ${runner} aside from ${project}? It stops driving ${project} until somebody puts it back.`;
+}
+
+/**
+ * What came of the newest restart, as the furthest stage it has reached: `asked`, `heard` by the driver,
+ * `next` once the driver acted, or `silent` once the board has stopped waiting. `lead` is the part a person reads
+ * first; `words` is the whole line. As of `now`, so a line stands still between reads.
+ */
+export function restartLine(
+  restart: TrainRestart,
+  driverName: string | null,
+  hearSeconds: number,
+  now: Date,
+): { state: 'asked' | 'heard' | 'next' | 'silent'; lead: string; words: string } {
+  const asked = `Restart asked ${readAge(restart.at, now)}, by ${restart.by || 'a person'}.`;
+  const heard = driverName === null ? undefined : restart.heard.find((h) => h.runner === driverName);
+  const done = (state: 'asked' | 'heard' | 'next' | 'silent', lead: string, rest: string) => ({
+    state,
+    lead,
+    words: rest ? `${lead} ${rest}` : lead,
+  });
+
+  if (restart.driverSilent) {
+    return done(
+      'silent',
+      asked,
+      `${driverName ?? 'The driver'} has not heard it, and the board has stopped waiting. Its loop may be down.`,
+    );
+  }
+  if (heard !== undefined && restart.next) {
+    const lead = restart.next.kind === 'comment' ? `${driverName} restarted its train ${readAge(heard.at, now)}.` : `${restart.next.text} ${readAge(restart.next.at, now)}.`;
+    const rest = restart.next.kind === 'comment' ? `Its newest word on the head, ${readAge(restart.next.at, now)}: ${restart.next.text}` : `${driverName} heard the restart ${readAge(heard.at, now)}.`;
+    return done('next', lead, rest);
+  }
+  if (heard !== undefined) {
+    return done('heard', `${driverName} restarted its train ${readAge(heard.at, now)}.`, 'It has not acted since.');
+  }
+  const within = hearSeconds > 0 ? `, within ${hearSeconds} seconds` : '';
+  return done('asked', asked, driverName === null ? 'Nobody is driving, so nobody can hear it.' : `Waiting for ${driverName}'s loop to hear it${within}.`);
+}
+
+/** Who chose a runner, and when. */
+export function chosenWho(chosen: TrainChosen, now: Date): string {
+  return `${chosen.runner} was chosen by ${chosen.by}, ${readAge(chosen.at, now)}.`;
+}
+
+/** Where the chosen runner is not driving: who is chosen, why it does not drive, and who drives instead. Null where it drives. */
+export function chosenLine(chosen: TrainChosen | null | undefined): string | null {
+  if (!chosen || chosen.drives) return null;
+  const instead = chosen.instead ? ` ${chosen.instead} drives instead.` : ' Nobody drives.';
+  return `${chosen.runner} is chosen to drive, but does not. ${chosen.result}${instead}`;
+}
+
+/** Who set a runner aside, and when. */
+export function asideLine(aside: TrainAside, now: Date): string {
+  return `Set aside by ${aside.by}, ${readAge(aside.at, now)}`;
+}
 
 /** A 1-based position as the word it is read as: `1st`, `2nd`, `3rd`, `11th`-`13th`, `21st`... */
 export function ordinal(n: number): string {

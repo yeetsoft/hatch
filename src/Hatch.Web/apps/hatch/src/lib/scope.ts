@@ -43,9 +43,13 @@ export function withoutOpenQueue(state: unknown): Record<string, unknown> {
     board to have it open, and cleared by the board on arrival. Read with `=== true`. */
 export const OPEN_TRAINS = 'hatchOpenTrains';
 
-/** `state` with the OPEN_TRAINS flag removed and everything else kept. */
+/** The merge trains dialog to open at one project's line: set by the attention panel's row for a stalled train,
+    whose value is that project's key. Cleared by the board on arrival with OPEN_TRAINS. */
+export const OPEN_TRAINS_AT = 'hatchOpenTrainsAt';
+
+/** `state` with the OPEN_TRAINS and OPEN_TRAINS_AT flags removed and everything else kept. */
 export function withoutOpenTrains(state: unknown): Record<string, unknown> {
-  const { [OPEN_TRAINS]: _opened, ...rest } = (state ?? {}) as Record<string, unknown>;
+  const { [OPEN_TRAINS]: _opened, [OPEN_TRAINS_AT]: _at, ...rest } = (state ?? {}) as Record<string, unknown>;
   return rest;
 }
 

@@ -289,6 +289,11 @@ public class AdminSurfaceTests
         // checks and the work log; key-accepting and open to a person, like GetFlow.
         "ReportsController.GetRework",
 
+        // How many decisions a person owed across a range, and who answered them -
+        // counts, seconds and names per project, read off the question and status
+        // trails; key-accepting and open to a person, like GetRework.
+        "ReportsController.GetDecisions",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -878,6 +883,8 @@ public class AdminSurfaceTests
         // owners and admins to say, never a key.
         "TrainsController.SetAside",
         "TrainsController.PutBack",
+        "TrainsController.PutDriver",
+        "TrainsController.ClearDriver",
 
 
         // A weave press spends a breakdown session at the largest model -
@@ -1130,6 +1137,8 @@ public class AdminSurfaceTests
         // owners and admins to say, never a key.
         "TrainsController.SetAside",
         "TrainsController.PutBack",
+        "TrainsController.PutDriver",
+        "TrainsController.ClearDriver",
 
         // The words on a project's progress report are a person's own. See
         // ProjectReportNoteController.
@@ -1304,6 +1313,7 @@ public class AdminSurfaceTests
         "ReportsController.GetConsumption",
         "ReportsController.GetConsumptionCsv",
         "ReportsController.GetCumulativeFlow",
+        "ReportsController.GetDecisions",
         "ReportsController.GetFlow",
         "ReportsController.GetRework",
         "ReportsController.GetTimeline",

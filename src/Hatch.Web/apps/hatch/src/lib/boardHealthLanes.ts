@@ -64,16 +64,23 @@ const DOWN_WORDS: Record<string, string> = {
   'signed-out': 'agent needs signing in',
 };
 
+/** An idle cell's reason, as it reads after the word idle. */
+const IDLE_WORDS: Record<string, string> = {
+  wip: 'idle - held by a WIP limit',
+  'nothing-clear': 'idle - nothing clear for it',
+};
+
 /** One cell's words, from its state and why - the hover list's and the
-    tile's own label's shared sentence for a runner at a bar. */
-export function cellWords(cell: BoardHealthCell): string {
+    tile's own label's shared sentence for a runner at a bar. An out-of-usage
+    cell with a reset names it, in the viewer's own clock. */
+export function cellWords(cell: BoardHealthCell, locale?: string): string {
   switch (cell.state) {
     case 'moved':
       return 'moved a ticket';
     case 'working':
       return 'working';
     case 'idle':
-      return 'idle';
+      return (cell.why && IDLE_WORDS[cell.why]) || 'idle';
     case 'off':
       return 'off';
     case 'paused':
@@ -81,6 +88,7 @@ export function cellWords(cell: BoardHealthCell): string {
     case 'let-go':
       return (cell.why && LET_GO_WORDS[cell.why]) || 'let go';
     case 'down':
+      if (cell.why === 'out-of-usage' && cell.until) return `${DOWN_WORDS['out-of-usage']} until ${clockTime(cell.until, locale)}`;
       return (cell.why && DOWN_WORDS[cell.why]) || 'agent down';
     case 'blank':
       return 'no record yet';
@@ -128,10 +136,10 @@ export interface HoverList {
 
 /** The hover popover's own lines: each drawn runner's name and what it was
     doing at `index`'s bar, then how many were left out. */
-export function hoverList(answer: BoardHealth, index: number): HoverList {
+export function hoverList(answer: BoardHealth, index: number, locale?: string): HoverList {
   const { lanes, omitted } = drawnLanes(answer);
 
-  return { lines: lanes.map((lane) => ({ name: lane.name, words: cellWords(lane.cells[index]) })), omitted };
+  return { lines: lanes.map((lane) => ({ name: lane.name, words: cellWords(lane.cells[index], locale) })), omitted };
 }
 
 /** The legend's seven lines, the mock-up's own words. */
@@ -156,7 +164,7 @@ export function lanesMarkedWords(answer: BoardHealth, index: number | null, loca
     return `${withLane} ${withLane === 1 ? 'runner' : 'runners'}, ${up} up, ${paused} paused`;
   }
 
-  const states = lanes.map((lane) => `${lane.name} ${cellWords(lane.cells[index])}`).join(', ');
+  const states = lanes.map((lane) => `${lane.name} ${cellWords(lane.cells[index], locale)}`).join(', ');
 
   return `${momentLabel(bar.start, answer.barMinutes, locale)}: ${states}`;
 }

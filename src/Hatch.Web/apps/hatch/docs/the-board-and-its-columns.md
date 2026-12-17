@@ -131,6 +131,33 @@ read's own `shareSeconds`, where it gives one), and stops when it closes. Its to
 says how long ago it was read, and counts the lines by lamp: *standing*, *waiting*,
 *moving* and *empty*. Escape closes it and puts focus back on the button.
 
+The **How a train runs** button at the top, which is there even before the first read
+has landed, opens a page of rules above the lines and closes it again. Six numbered
+rules say how a train runs, each in two sentences with the chips it speaks of, and
+under them a key to who moves a ticket next: all seven, with nobody in red. Every
+number in them comes from the read: how often the driver looks, how long a runner may
+go unheard from and how long a ready head is watched. Where the read gives none, the
+sentence does without. A link goes to
+[the same rules in the docs](review-pull-requests-and-the-merge-train#the-merge-train).
+The page stays open while the dialog reads again, and the lines below it do not move.
+On a phone the rules stack one under another and the key is one column.
+
+While any train the reader can see is *standing*, the button wears a red pip on its
+corner, on a phone as well as on the desktop. A train stands when the head has been
+ready longer than the board's watch allows, or when it has tickets that are not held
+and no runner can drive the project. Nothing else lights the pip: a *waiting* train
+does not. The pip is a dot that does not pulse or move, and it is not the only sign:
+the button's tooltip and its name for a screen reader then end in how many trains
+stand (*1 train is standing*, *3 trains are standing*). The board already reads
+[`GET /api/attention`](api-reference), which names the standing trains, so the pip
+costs no request of its own. Where nothing stands, the button is as it was.
+
+The work queue's own short lines about trains stay, and its footer has a link beside
+**Refresh**, **Open the merge trains**. Pressing it closes the queue and opens this
+dialog. A row under **Stalled merge trains** in
+[the attention panel](watching-the-loop#what-is-waiting-on-you) opens this dialog
+too, at that project's line: the line is scrolled into view and takes focus.
+
 Each project with something approved or in review is a line, in the order the read
 gives. A line's heading is the project's mark and name, its lamp as a word, and the
 **Next** sentence, which is the board's own. Under it:
@@ -142,7 +169,10 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
 - The driver's box: who drives, when it was last heard from, its last act and who is
   next in line. On a *standing* line the box is red and carries the driver's last
   words on the head ticket. Where no runner can drive the project, the box says so.
-  The box ends in a **Driver** button, described below.
+  The box ends in a **Driver** button, described below. On a *standing* line it also
+  carries **Restart the train**, which opens the panel and asks first; on a phone it
+  takes the full width. Where a person chose a runner to drive and it does not, the box
+  says who is chosen, why it does not drive and who drives instead.
 - How many tickets are approved and how many are in review.
 - **Approved**, headed "3 tickets, in the order they merge": each approved ticket
   in the order the read gives, never sorted by the dialog. A priority that is not the
@@ -196,6 +226,25 @@ A project folded into the foot row has no driver box, so no panel. The panel is 
   and there is no meter. The meter is measured from when the read was made, so it
   moves only when a read lands.
 - A project nobody can drive opens the same panel, every row saying why.
+- **What you can do**, at the foot of the panel: three presses, each a button.
+  **Restart the train** asks in a row under the cards - *Restart OPS's train? Britta
+  hears it within 30 seconds. Nothing is merged by this press.* - and then a line shows
+  what came of it: *asked*, with who and how long ago; *heard*, once the driver's loop
+  has said so; and what the driver did next. A driver that has not heard it in twice
+  the time a runner may go unheard from is said plainly to be silent, and the line
+  stops waiting. **Set aside** asks first too, and each runner's row has its own press,
+  with who set it aside and when beside **Put back**; where setting a runner aside would
+  leave nobody able to drive, that is said in red before the press. **Choose the
+  driver** lists every runner: one that fails a test is greyed with the reason, and with
+  one runner able the button is greyed and says who the only one is. A chosen runner is
+  marked on its row, and the card says who chose it and when, and offers **Clear the
+  choice**. Choosing acts on one press, with no question first.
+- Who may press: an owner of the project, or an admin, signed in as a person. Anybody
+  else sees all three greyed out, with the board's own sentence once; none is hidden. A
+  press the board refuses (a runner that cannot drive, a name it does not know) shows
+  the board's sentence beside the press, and the dialog reads again at once after any
+  press, done or refused. Each press is written on the head ticket's trail, with who
+  pressed it. None of them merges, approves or moves a ticket.
 
 On a phone, 720px and under, the table folds to each runner and its result.
 
@@ -756,7 +805,9 @@ There are nine, and a column carries whichever of them it needs.
   ship with it ticked, and only a person may tick it. A tick left on a
   Deferred or Done column is ignored. An upgrade ticks the two only where the
   board still has columns of those names. [Flow, WIP and the battery](flow-wip-and-the-battery#wip-limits) covers
-  what the limit is for and how to read the card above the table.
+  what the limit is for and how to read the card above the table. A limit box
+  takes a whole number, or `3x` for three per live runner; it reads back as `3x`
+  and says under the box what it comes to now, `(3 × 10 runners)`.
 - **Express skips** — an express issue standing here with no unanswered
   question is carried to the next column with no session. The Done column is
   never entered, and the flag says nothing about whose column anything is.
@@ -955,8 +1006,12 @@ same moment on all four.
   full bar is **moved a ticket** or **working**, told apart by shade; a
   dotted full bar is **let go or errored** - a stall, a drop or a failed
   session; a striped full bar is **out of usage or agent down**, from the
-  state record; a short bar is **idle** (up, nothing it could take) or **off**
-  (no session open); a hollow bar is **paused**, from the state record, worded
+  state record, and the hover of an out-of-usage one names the reset where
+  the record has one - `out of usage until 14:00`, in your own clock; a short bar is **idle** (up, nothing it could take) or **off**
+  (no session open). An idle bar's hover says why where the board kept it:
+  "idle - held by a WIP limit" when a WIP limit held the work the runner could
+  have taken, "idle - nothing clear for it" when nothing was clear, and plain
+  "idle" for a bar from before the board began keeping the reason; a hollow bar is **paused**, from the state record, worded
   "paused by the board" when the board itself imposed it. No cell is told by
   colour alone - every one is also a word in the hover, the key and the
   tile's own spoken label. Lanes ignore the project scope the rest of the

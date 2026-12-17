@@ -7,7 +7,7 @@
    reading either off a hook, so a toggle or a limit edit is a computation the
    page can test without a server. */
 
-import type { IssueCard, IssueType, Status, Wip, WipSection, WipSliceSetting } from '../types';
+import type { IssueCard, IssueType, Status, Wip, WipSection, WipSlice, WipSliceSetting } from '../types';
 
 /** Why a column's box is disabled, or null when it may be ticked.
 
@@ -68,9 +68,19 @@ export function toggled(section: WipSection, statuses: Status[], id: number, on:
   return statuses.filter((s) => wanted.has(s.id)).map((s) => s.id);
 }
 
-/** What a slice's limit field shows: blank for no limit, the number otherwise. */
+/** What a slice's limit field shows: blank for no limit, `3x` for a multiple
+    of runners, the number otherwise. */
 export function limitDraft(slice: WipSliceSetting): string {
+  if (slice.perRunner !== null) return `${slice.perRunner}x`;
   return slice.limit === null ? '' : String(slice.limit);
+}
+
+/** How a multiple was reached, `3 × 10 runners` - the server's own wording
+    (`Wip.Sentence`), so a band, the CLI and a refusal agree. Null for a plain
+    number. */
+export function multipleAside(slice: { perRunner: number | null; runners: number | null }): string | null {
+  if (slice.perRunner === null || slice.runners === null) return null;
+  return `${slice.perRunner} × ${slice.runners} ${slice.runners === 1 ? 'runner' : 'runners'}`;
 }
 
 /** The field, trimmed, as the wire's `limit`/`epicLimit` - blank clears it. */
@@ -197,22 +207,57 @@ export function preview(wip: Wip, card: IssueCard | null): number[] {
   );
 }
 
-/** The band's text: `WIP 3 of 5 · epics 1 of 2`, with the claimed-inbound
-    count and the tightness word appended per slice where they apply. Every
-    part after the first is prefixed with its own types, pluralised, so a
-    section with only the epic slice limited reads `WIP epics 1 of 2`.
-    `loads` may hold the preview rather than each slice's own load - the
-    wording follows whichever it is given. */
-export function meterText(wip: Wip, loads: number[]): string {
-  const parts = wip.slices
+/** What a slice's parenthetical says about work outside the section: the
+    claimed-inbound half, the parked half, or both, comma-joined - null where
+    neither applies. */
+export function parkedWords(slice: WipSlice): string | null {
+  const words: string[] = [];
+  if (slice.claimedInbound > 0) words.push(`${slice.claimedInbound} on the way`);
+  if (slice.parked > 0) words.push(`${slice.parked} parked`);
+  return words.length > 0 ? words.join(', ') : null;
+}
+
+/** How many of a slice's `parked` issues the reader cannot see, past the
+    ones named in `parkedIssues`. */
+export function parkedHidden(slice: WipSlice): number {
+  return Math.max(0, slice.parked - slice.parkedIssues.length);
+}
+
+/** One band part's worth of a limited slice: the prefix ("" for the first
+    slice, its types pluralised otherwise), the load and limit, the
+    parenthetical words (if any) and the tightness word. */
+export interface MeterPart {
+  slice: WipSlice;
+  prefix: string;
+  load: number;
+  limit: number;
+  words: string | null;
+  state: string;
+}
+
+/** One entry per limited slice, in the band's own order. */
+export function meterParts(wip: Wip, loads: number[]): MeterPart[] {
+  return wip.slices
     .map((slice, i) => ({ slice, load: loads[i], prefix: i > 0 ? `${plural(slice.types)} ` : '' }))
     .filter(({ slice }) => slice.limit !== null)
     .map(({ slice, load, prefix }) => {
       const limit = slice.limit!;
-      const claimed = slice.claimedInbound > 0 ? ` (${slice.claimedInbound} on the way)` : '';
       const state = load > limit ? ' · over' : load === limit ? ' · full' : '';
-      return `${prefix}${load} of ${limit}${claimed}${state}`;
+      const words = [multipleAside(slice), parkedWords(slice)].filter((w): w is string => w !== null);
+      return { slice, prefix, load, limit, words: words.length > 0 ? words.join(', ') : null, state };
     });
+}
+
+/** The band's text: `WIP 3 of 5 · epics 1 of 2`, with how a multiple was
+    reached (`3 × 10 runners`), the claimed-inbound and parked counts and the tightness word appended per slice where they
+    apply. Every part after the first is prefixed with its own types,
+    pluralised, so a section with only the epic slice limited reads `WIP
+    epics 1 of 2`. `loads` may hold the preview rather than each slice's own
+    load - the wording follows whichever it is given. */
+export function meterText(wip: Wip, loads: number[]): string {
+  const parts = meterParts(wip, loads).map(
+    ({ prefix, load, limit, words, state }) => `${prefix}${load} of ${limit}${words ? ` (${words})` : ''}${state}`,
+  );
 
   return `WIP ${parts.join(' · ')}`;
 }

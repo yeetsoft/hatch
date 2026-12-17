@@ -35,6 +35,13 @@ where all of this is read. You do not need the API for it. From top to bottom:
   stopped goose says so in the attention panel's own words.
 - **Open findings**, longest-standing first. A row says what is wrong, which
   check found it, its project, and how long ago the condition began.
+- **What the board did**, newest first: a pause the board set on a runner, or a
+  question it asked about a ticket. A row says what it was, when, where, and the
+  reason or the question's first line. A standing pause links to its runner's
+  page, where **Lift pause** is. An open question links to its ticket, where
+  the answer buttons are. An ended pause and an answered question stay for the
+  days kept, say so (the answer, and who gave it), and link to the same place
+  without asking for a press.
 - **Runs**, newest first. A row says when the run first and last ran, how many
   sweeps it holds, how long the slowest took, how many checks ran (and how many
   of them failed), and how many findings were open at its last sweep. The last
@@ -59,8 +66,10 @@ The page reads again every minute, the attention control's own interval,
 while the tab is on screen; a tab nobody is looking at asks nothing, and asks
 once when it is brought forward. A caller who reaches only some of the
 projects sees the findings of their projects and no runs, with one line saying
-that runs cover the whole board. Each empty list says so: no runs yet, nothing
-open, nothing closed in the days kept.
+that runs cover the whole board, and sees what the board did on the runners and
+projects they reach. Each empty list says so: no runs yet, nothing open, nothing
+closed in the days kept, and the board has done nothing by itself in the days
+kept.
 
 ## How to read a run
 

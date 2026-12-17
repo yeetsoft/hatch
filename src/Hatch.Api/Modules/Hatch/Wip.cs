@@ -24,7 +24,17 @@ public static class Wip
     /// board order, and every slice Hatch knows - <see cref="EfHatchWipLimit.Slices"/>,
     /// always both, in that order - with the limit if one is held.
     /// </summary>
-    public static async Task<WipSectionDto> SectionAsync(HatchContext db, CancellationToken ct)
+    /// <remarks>
+    /// A slice held as a multiple of runners is resolved here only where the
+    /// caller hands over what a load needs - the actors, the claims, the
+    /// dispatcher and the instant - by the same <see cref="LoadAsync"/> the gate
+    /// and the board read, so the number read is the number enforced. Without
+    /// them the slice carries the stored multiple as its limit and no runners
+    /// counted, and the read reads no tree.
+    /// </remarks>
+    public static async Task<WipSectionDto> SectionAsync(
+        HatchContext db, CancellationToken ct,
+        IActorDirectory? actors = null, IssueClaims? claims = null, Dispatch? dispatch = null, DateTimeOffset? now = null)
     {
         var limits = await RowsAsync(db, ct);
 
@@ -34,8 +44,24 @@ public static class Wip
             .Select(s => s.Id)
             .ToListAsync(ct);
 
+        WipSection? load = null;
+        if (limits.Values.Any(l => l.PerRunner is not null) && actors is not null && claims is not null && dispatch is not null && now is { } at)
+        {
+            var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
+            var fleet = await dispatch.LiveFleetAsync(ct);
+            load = await LoadAsync(db, actors, claims, statuses, at, ct, fleet);
+        }
+
         var slices = EfHatchWipLimit.Slices
-            .Select(types => new WipSliceDto(EfHatchPlaybook.SplitTypes(types), limits.GetValueOrDefault(types)))
+            .Select(types =>
+            {
+                var names = EfHatchPlaybook.SplitTypes(types);
+                if (!limits.TryGetValue(types, out var held)) return new WipSliceDto(names, null);
+                if (held.PerRunner is null) return new WipSliceDto(names, held.Limit);
+
+                var resolved = load?.Slices.FirstOrDefault(s => string.Join(",", s.Types) == types);
+                return new WipSliceDto(names, resolved?.Limit ?? held.Limit, held.PerRunner, resolved?.Runners ?? 0);
+            })
             .ToList();
 
         return new WipSectionDto(statusIds, slices);
@@ -112,7 +138,8 @@ public static class Wip
                 rows.Add((id, row.StatusId, row.Type, tree.Claim(id)));
         }
 
-        var parked = await ParkedAsync(db, claims, statuses, now, ct, fleet, tree, family, parents);
+        var reach = await FleetReach.ReadAsync(db, fleet, statuses, tree, ct);
+        var parked = await ParkedAsync(db, claims, statuses, now, ct, reach, tree, family, parents);
 
         var slices = new List<WipSlice>();
         foreach (var types in sliceTypes)
@@ -158,8 +185,26 @@ public static class Wip
             var claimedInbound = ofType.Count(r =>
                 !sectionIds.Contains(r.StatusId) && familyRoots.Contains(r.Id));
 
-            var limit = limits.GetValueOrDefault(string.Join(",", types));
-            slices.Add(new WipSlice(types, limit, counted, familyRoots.Count, claimedInbound, parents, parkedRoots));
+            int? limit = null;
+            int? perRunner = null;
+            int? runners = null;
+            if (limits.TryGetValue(string.Join(",", types), out var held))
+            {
+                limit = held.Limit;
+                perRunner = held.PerRunner;
+
+                // A multiple of runners is resolved here, once, so the board, the
+                // gate and the dispatcher all hold the slice to the same number.
+                // At least one runner is assumed: with none to count, the multiple
+                // itself is the limit, rather than a limit of nothing.
+                if (perRunner is { } multiple)
+                {
+                    runners = reach.CountRunners(counted);
+                    limit = multiple * Math.Max(1, runners.Value);
+                }
+            }
+
+            slices.Add(new WipSlice(types, limit, counted, familyRoots.Count, claimedInbound, parents, parkedRoots, perRunner, runners));
         }
 
         return new WipSection(section, slices);
@@ -181,6 +226,105 @@ public static class Wip
     public const string WhyChildren = "every open child is parked";
 
     /// <summary>
+    /// What the live fleet declares, read once for a load: the runners that
+    /// refuse nothing, and - only where one of them judges its <c>has</c> - what
+    /// each project's repositories and dependency files need. Asked two things
+    /// of an issue: whether no runner can take it (<see cref="WhyNoRunner"/>), and
+    /// how many runners could (<see cref="CountRunners"/>) - the one test, the
+    /// dispatcher's own rules called rather than copied.
+    /// </summary>
+    private sealed class FleetReach
+    {
+        private readonly IReadOnlyList<RunnerDeclaration> _live;
+        private readonly IReadOnlyDictionary<int, DependencyRequirement> _requirements;
+        private readonly Dictionary<int, EfHatchStatus> _statusById;
+        private readonly PriorityTree _tree;
+        private static readonly DependencyRequirement EmptyRequirement = new(null, []);
+
+        private FleetReach(
+            IReadOnlyList<RunnerDeclaration> live, IReadOnlyDictionary<int, DependencyRequirement> requirements,
+            Dictionary<int, EfHatchStatus> statusById, PriorityTree tree)
+        {
+            _live = live;
+            _requirements = requirements;
+            _statusById = statusById;
+            _tree = tree;
+        }
+
+        /// <summary>The runner test: only a fleet that refuses nothing is asked.</summary>
+        public static async Task<FleetReach> ReadAsync(
+            HatchContext db, IReadOnlyList<RunnerDeclaration> fleet, List<EfHatchStatus> statuses, PriorityTree tree, CancellationToken ct)
+        {
+            var live = fleet.Where(d => d.Refusal is null).ToList();
+            var requirements = new Dictionary<int, DependencyRequirement>();
+            if (live.Any(d => d.Has.Judged))
+            {
+                var repositories = await db.ProjectRepositories.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+                    .OrderBy(r => r.SortOrder).ThenBy(r => r.Id)
+                    .Select(r => new { r.ProjectId, r.Canonical, r.BaseBranch })
+                    .ToListAsync(ct);
+                var files = await db.DependencyFiles.AsNoTracking().ToListAsync(ct);
+
+                foreach (var project in repositories.GroupBy(r => r.ProjectId))
+                    requirements[project.Key] = DependencyRequirement.From(project.Select(r => (r.Canonical, r.BaseBranch)).ToList(), files);
+            }
+
+            return new FleetReach(live, requirements, statuses.ToDictionary(s => s.Id), tree);
+        }
+
+        /// <summary>
+        /// Whether a runner lacks what this issue needs: the issue omits it, it
+        /// lacks a required tag, or it lacks a dependency the project needs.
+        /// Returns the test for one issue, so what depends only on the issue is
+        /// worked out once.
+        /// </summary>
+        private Func<RunnerDeclaration, bool> Lacks(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
+        {
+            var omitted = _tree.EffectiveOmittedRunners(id).Select(o => o.Runner).ToHashSet(StringComparer.Ordinal);
+            var tags = _tree.EffectiveRunnerTags(id).All;
+            var required = _statusById.TryGetValue(row.StatusId, out var column) ? Dispatch.RequiredTags(tags, column) : tags;
+            var requirement = _requirements.GetValueOrDefault(row.ProjectId) ?? EmptyRequirement;
+
+            return d => omitted.Contains(d.Name) || Dispatch.LacksTags(required, d.Tags) || Dispatch.LacksNeeds(d.Has, requirement);
+        }
+
+        /// <summary>Whether a live fleet exists and not one runner in it can take the issue, even an idle one.</summary>
+        public bool NoRunnerCanTake(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
+        {
+            if (_live.Count == 0) return false;
+
+            var lacks = Lacks(id, row);
+            return _live.All(lacks);
+        }
+
+        /// <summary>
+        /// How many runners could take at least one of these issues, when free:
+        /// a live claim does not exclude one. A runner is its name, so a runner's
+        /// beat and its sessions are one. It is bound to a project only where its
+        /// declaration names the issue's project, exactly as the dispatcher's
+        /// project fold reads it.
+        /// </summary>
+        public int CountRunners(IEnumerable<long> candidates)
+        {
+            if (_live.Count == 0) return 0;
+
+            var work = new List<(string Project, Func<RunnerDeclaration, bool> Lacks)>();
+            foreach (var id in candidates)
+            {
+                if (!_tree.TryGetFamily(id, out var row)) continue;
+
+                IssueKey.TryParse(row.Key, out var project, out _);
+                work.Add((project, Lacks(id, row)));
+            }
+
+            return _live
+                .GroupBy(d => d.Name, StringComparer.Ordinal)
+                .Count(runner => runner.Any(d =>
+                    work.Any(w => (d.Projects.Count == 0 || d.Projects.Contains(w.Project)) && !w.Lacks(d))));
+        }
+    }
+
+    /// <summary>
     /// Which issues are parked, read once for the load: the first reason that
     /// applies to each, in the order <see cref="WhyHumanWork"/>, <see cref="WhyHeld"/>,
     /// <see cref="WhyQuestion"/>, <see cref="WhyNoRunner"/>, <see cref="WhyChildren"/>;
@@ -198,7 +342,7 @@ public static class Wip
     /// </remarks>
     private static async Task<Func<long, string?>> ParkedAsync(
         HatchContext db, IssueClaims claims, List<EfHatchStatus> statuses, DateTimeOffset now, CancellationToken ct,
-        IReadOnlyList<RunnerDeclaration> fleet, PriorityTree tree, FamilyGate family, IReadOnlyDictionary<long, long?> parents)
+        FleetReach reach, PriorityTree tree, FamilyGate family, IReadOnlyDictionary<long, long?> parents)
     {
         // Every id with a live claim, and every ancestor of one: a runner is
         // on the issue or on something under it.
@@ -238,35 +382,8 @@ public static class Wip
                 heldForPerson.Add(id);
         }
 
-        // The runner test: only a fleet that refuses nothing is asked.
-        var live = fleet.Where(d => d.Refusal is null).ToList();
-        var requirements = new Dictionary<int, DependencyRequirement>();
-        if (live.Any(d => d.Has.Judged))
-        {
-            var repositories = await db.ProjectRepositories.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-                .OrderBy(r => r.SortOrder).ThenBy(r => r.Id)
-                .Select(r => new { r.ProjectId, r.Canonical, r.BaseBranch })
-                .ToListAsync(ct);
-            var files = await db.DependencyFiles.AsNoTracking().ToListAsync(ct);
-
-            foreach (var project in repositories.GroupBy(r => r.ProjectId))
-                requirements[project.Key] = DependencyRequirement.From(project.Select(r => (r.Canonical, r.BaseBranch)).ToList(), files);
-        }
-
-        var emptyRequirement = new DependencyRequirement(null, []);
-        var statusById = statuses.ToDictionary(s => s.Id);
-
-        bool NoRunnerCanTake(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
-        {
-            if (live.Count == 0) return false;
-
-            var omitted = tree.EffectiveOmittedRunners(id).Select(o => o.Runner).ToHashSet(StringComparer.Ordinal);
-            var tags = tree.EffectiveRunnerTags(id).All;
-            var required = statusById.TryGetValue(row.StatusId, out var column) ? Dispatch.RequiredTags(tags, column) : tags;
-            var requirement = requirements.GetValueOrDefault(row.ProjectId) ?? emptyRequirement;
-
-            return live.All(d => omitted.Contains(d.Name) || Dispatch.LacksTags(required, d.Tags) || Dispatch.LacksNeeds(d.Has, requirement));
-        }
+        bool NoRunnerCanTake(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row) =>
+            reach.NoRunnerCanTake(id, row);
 
         string? OwnReason(long id, (long? ParentId, string Type, string Key, int StatusId, int ProjectId, Guid? StartedBy) row)
         {
@@ -304,8 +421,8 @@ public static class Wip
         return Judge;
     }
 
-    private static async Task<Dictionary<string, int?>> RowsAsync(HatchContext db, CancellationToken ct) =>
-        await db.WipLimits.AsNoTracking().ToDictionaryAsync(w => w.Types, w => (int?)w.Limit, ct);
+    private static async Task<Dictionary<string, (int Limit, int? PerRunner)>> RowsAsync(HatchContext db, CancellationToken ct) =>
+        await db.WipLimits.AsNoTracking().ToDictionaryAsync(w => w.Types, w => (w.Limit, w.PerRunner), ct);
 
     /// <summary>
     /// Whether any ancestor of <paramref name="id"/> is in <paramref name="set"/> -
@@ -331,9 +448,12 @@ public static class Wip
     /// 2 of 2 stories and bugs are in it" - built once here from a slice's own
     /// types, pluralised and joined, so no caller spells a type name. The
     /// dispatcher's fold (HA-90) shares it and adds its own tail.
+    /// A slice held as a multiple of runners ends the clause with what it was
+    /// resolved from, <c>(3 × 10 runners)</c>.
     /// </summary>
-    public static string Sentence(int load, int limit, IReadOnlyList<string> types) =>
-        $"the WIP section is full - {load} of {limit} {TypeWords.Plural(types)} are in it";
+    public static string Sentence(int load, int limit, IReadOnlyList<string> types, int? perRunner = null, int? runners = null) =>
+        $"the WIP section is full - {load} of {limit} {TypeWords.Plural(types)} are in it"
+        + (perRunner is { } multiple && runners is { } count ? $" ({multiple} × {count} {(count == 1 ? "runner" : "runners")})" : "");
 
     /// <summary>
     /// The sentence an epic's own limit refuses or overrides with - "E is at
@@ -523,9 +643,11 @@ public sealed class WipSlice
     internal WipSlice(
         IReadOnlyList<string> types, int? limit, IReadOnlySet<long> counted,
         int load, int claimedInbound, IReadOnlyDictionary<long, long?> parents,
-        IReadOnlyList<(long Id, string Why)>? parked = null)
+        IReadOnlyList<(long Id, string Why)>? parked = null, int? perRunner = null, int? runners = null)
     {
         ParkedIssues = parked ?? [];
+        PerRunner = perRunner;
+        Runners = runners;
         Types = types;
         Limit = limit;
         Load = load;
@@ -537,6 +659,13 @@ public sealed class WipSlice
 
     public IReadOnlyList<string> Types { get; }
     public int? Limit { get; }
+
+    /// <summary>The multiple of runners <see cref="Limit"/> was resolved from, or null where it is a fixed number.</summary>
+    public int? PerRunner { get; }
+
+    /// <summary>How many live runners <see cref="PerRunner"/> was resolved against; null where there is no multiple.</summary>
+    public int? Runners { get; }
+
     public int Load { get; }
     public int ClaimedInbound { get; }
 
@@ -615,5 +744,6 @@ public sealed class WipSlice
         ParkedIssues
             .Where(p => visible is not null && visible.ContainsKey(p.Id))
             .Select(p => new ParkedIssueDto(visible![p.Id].Key, visible[p.Id].Title, p.Why))
-            .ToList());
+            .ToList(),
+        PerRunner, Runners);
 }

@@ -136,9 +136,13 @@ public class BoardHealthControllerTests
         public async Task<EfApiKey> KeyAsync(string name, Guid? owner = null) =>
             (await Keys.CreateApiKeyAsync(name, owner, default))!.Key;
 
-        public async Task StateAsync(string runner, DateTimeOffset at, string state, string? kind = null)
+        public async Task StateAsync(
+            string runner, DateTimeOffset at, string state, string? kind = null, DateTimeOffset? exhaustedUntil = null)
         {
-            Db.RunnerStates.Add(new EfHatchRunnerState { Runner = runner, At = at, State = state, Kind = kind });
+            Db.RunnerStates.Add(new EfHatchRunnerState
+            {
+                Runner = runner, At = at, State = state, Kind = kind, ExhaustedUntil = exhaustedUntil,
+            });
             await Db.SaveChangesAsync();
         }
 
@@ -680,6 +684,30 @@ public class BoardHealthControllerTests
         Assert.Equal("paused", lane.Cells[0].State);
         Assert.Equal("paused", CellAt(lane, At(5, 40)).State);
         Assert.Equal("idle", CellAt(lane, At(6, 0)).State);
+    }
+
+    [Fact]
+    public async Task AnOutOfUsageCell_CarriesTheResetItsRowKept_AndNullWhereTheRowHasNone()
+    {
+        var h = await NewAsync();
+        await h.KeyAsync("kept");
+        await h.KeyAsync("old");
+        foreach (var runner in new[] { "kept", "old" })
+        {
+            await h.StateAsync(runner, At(4, 0), "running");
+            await h.StateAsync(runner, At(6, 0), "exhausted", exhaustedUntil: runner == "kept" ? At(7, 0) : null);
+            await h.StateAsync(runner, At(8, 0), "running");
+        }
+
+        var answer = Value(await h.Health.GetBoardHealth(null, null, default));
+
+        var kept = CellAt(Lane(answer, "kept"), At(6, 10));
+        Assert.Equal("out-of-usage", kept.Why);
+        Assert.Equal(At(7, 0), kept.Until);
+        var old = CellAt(Lane(answer, "old"), At(6, 10));
+        Assert.Equal("out-of-usage", old.Why);
+        Assert.Null(old.Until);
+        Assert.Null(CellAt(Lane(answer, "kept"), At(8, 10)).Until);
     }
 
     [Fact]

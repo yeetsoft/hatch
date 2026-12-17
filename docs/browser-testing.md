@@ -184,14 +184,24 @@ whether they pass or fail. A dispatched `e2e` run (`gh workflow run ci.yml
 
 ## When the test host stalls
 
-A case that runs 150 seconds, or a host with no test running for 150 seconds
+The limits nest, so the one nearest a stall speaks first and names it. In order:
+an e2e case's own `Deadline` budget (150 seconds, which names the step that
+did not finish), its xUnit timeout (160 seconds), the run watchdog's case limit
+(210 seconds: the budget, the 45 seconds a case may take to dispose its harness
+and leave evidence, and a margin), then blame's hang limit (4 minutes, from
+`E2E_TEST_CLAMP` in the Makefile and the e2e step in CI). A step that waits on
+the browser, the database or HTTP is bound with the case's `Deadline`; the
+browser's own timeout is off, so an unbound step waits for the watchdog and is
+named by nothing.
+
+A case that runs 210 seconds, or a host with no test running for 150 seconds
 after one has, is a stalled host (`RunWatchdog`, an assembly-level hook in the
 test project). It writes `src/Hatch.Api.Tests/TestResults/e2e/hung-host.txt`
 (the stalled case or the last case to finish, the thread pool's counters and
 the browser and node processes still alive), then fails the host fast. The
 step ends inside its cap with the case's name in the log, and the run leaves a
-trx. 150 seconds is past blame's 2 minute limit, so blame reports first where it
-works. Only cases in the `E2e` namespace are watched for running too long.
+trx. 210 seconds is under blame's 4 minute limit, so the watchdog reports first.
+Only cases in the `E2e` namespace are watched for running too long.
 A debugger attached turns it off.
 
 ## Rendering two checkouts side by side

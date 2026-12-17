@@ -2759,6 +2759,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("TrainActKind")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("TrainChosenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TrainChosenBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("TrainChosenDriver")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<DateTimeOffset?>("TrainOffElectionSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -3367,6 +3378,33 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("RunnerFailureIssues", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchRunnerIdleReason", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Runner")
+                        .IsRequired()
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("Why")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Runner", "At", "Id");
+
+                    b.ToTable("RunnerIdleReasons", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchRunnerSession", b =>
                 {
                     b.Property<int>("Id")
@@ -3627,6 +3665,13 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ExhaustedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExhaustedWindow")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Kind")
                         .HasMaxLength(16)
@@ -3943,6 +3988,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<int>("Limit")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PerRunner")
                         .HasColumnType("integer");
 
                     b.Property<string>("Types")

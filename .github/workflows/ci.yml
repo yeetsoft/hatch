@@ -388,14 +388,17 @@ jobs:
           done
           exit 1
 
-      # Same hang clamp as the api job. The trx is what the next step reads.
+      # Blame's limit is past the longest an e2e case may run (the run
+      # watchdog's 210 s case limit), so a case's own deadline, then the
+      # watchdog, name a stall before blame does (HA-3485; E2E_TEST_CLAMP in
+      # the Makefile is the same number). The trx is what the next step reads.
       - name: Test
         timeout-minutes: 22
         run: |
           dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj \
             --no-build --configuration Release \
             --filter "FullyQualifiedName~E2e" \
-            --blame-hang-timeout 2m \
+            --blame-hang-timeout 4m \
             --blame-hang-dump-type mini \
             --logger "trx;LogFileName=e2e.trx" \
             --results-directory "${{ runner.temp }}/test-results"

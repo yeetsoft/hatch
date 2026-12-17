@@ -16,7 +16,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <remarks>
 /// No class-level attribute, the way <see cref="ProjectsController"/> has none:
 /// <see cref="RequireRoleAttribute"/> is <c>AllowMultiple = false</c>, so a method's own attribute would
-/// replace the class's, and <see cref="Restart"/>, <see cref="SetAside"/> and <see cref="PutBack"/> must stay closed to a key
+/// replace the class's, and <see cref="Restart"/>, <see cref="SetAside"/>, <see cref="PutBack"/>, <see cref="PutDriver"/> and <see cref="ClearDriver"/> must stay closed to a key
 /// whatever else is added beside it. Each carries its own.
 /// </remarks>
 [ApiController]
@@ -45,12 +45,7 @@ public class TrainsController(
     [RequireRole(PersonRole.User, AcceptKey = true)]
     public async Task<ActionResult<TrainsDto>> Get(CancellationToken ct)
     {
-        var reach = await RunnerReach.OfAsync(auth.Value.Enabled, caller, actors, ct);
-        var reachKey = reach.All ? "*" : reach.PersonId?.ToString() ?? "";
-
-        var answer = share is null
-            ? (await BuildAsync(0, ct)).Answer
-            : await share.GetAsync($"{db.ScopeKey}|{reachKey}", token => BuildAsync((int)share.Life.TotalSeconds, token), ct);
+        var answer = await TrainsRead.AnswerAsync(db, _dispatch, runners, keys, actors, caller, auth, time, share, ct);
 
         return await WithPressAsync(answer, ct);
     }
@@ -128,9 +123,6 @@ public class TrainsController(
         return NoContent();
     }
 
-    private Task<TrainShare.Built> BuildAsync(int shareSeconds, CancellationToken ct) =>
-        TrainsRead.BuildAsync(db, _dispatch, runners, keys, actors, caller, auth, time, shareSeconds, ct);
-
     /// <summary>Fills <see cref="TrainElectionDto.Press"/> on every train, the one part of the answer that is never shared.</summary>
     private async Task<TrainsDto> WithPressAsync(TrainsDto answer, CancellationToken ct)
     {
@@ -174,6 +166,102 @@ public class TrainsController(
     [RequireRole(PersonRole.User)]
     public Task<ActionResult<TrainDto>> PutBack(string projectKey, string runner, CancellationToken ct) =>
         PressAsync(projectKey, runner, aside: false, ct);
+
+    /// <summary>
+    /// Chooses the runner that drives one project's train: while it passes every test it drives, whoever has run
+    /// longer. When it fails one the usual rule fills in and the choice stays, so it drives again the moment it passes.
+    /// </summary>
+    /// <remarks>
+    /// Only a person may call it, by the rule <see cref="SetAside"/> keeps, and never a key. A project the caller
+    /// cannot see is a 404, a name no runner has a 400. A runner that fails any test now, being set aside or passed
+    /// over included, is a 409 whose body names the test, and nothing is written. Choosing the runner already chosen
+    /// writes nothing. Otherwise one <c>driver_chosen</c> event is written on the project's head ticket, the person its
+    /// actor; with no head, none. Answers with the project's entry as <c>GET</c> gives it.
+    /// </remarks>
+    [HttpPut("{projectKey}/driver")]
+    [RequireRole(PersonRole.User)]
+    public Task<ActionResult<TrainDto>> PutDriver(string projectKey, TrainDriverRequest request, CancellationToken ct) =>
+        ChooseAsync(projectKey, request?.Runner ?? "", ct);
+
+    /// <summary>
+    /// Clears the chosen driver, so the project returns to the able runner that has run longest. The same refusals as
+    /// <see cref="PutDriver"/>; with nobody chosen it writes nothing. Otherwise one <c>driver_cleared</c> event is
+    /// written on the head ticket, where there is one.
+    /// </summary>
+    [HttpDelete("{projectKey}/driver")]
+    [RequireRole(PersonRole.User)]
+    public Task<ActionResult<TrainDto>> ClearDriver(string projectKey, CancellationToken ct) =>
+        ChooseAsync(projectKey, null, ct);
+
+    private async Task<ActionResult<TrainDto>> ChooseAsync(string projectKey, string? runner, CancellationToken ct)
+    {
+        var wanted = (projectKey ?? "").Trim().ToUpperInvariant();
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Key == wanted, ct);
+        if (project is null) return NotFound();
+
+        var press = await driverPress.ForAsync(ct);
+        if (!press.May(project.Id))
+            return new ObjectResult(press.Refusal(project.Key)) { StatusCode = StatusCodes.Status403Forbidden };
+
+        var clearing = runner is null;
+        var name = (runner ?? "").Trim();
+
+        if (!clearing)
+        {
+            if (!(await Runner.JoinAsync(db, keys, ct)).Any(r => string.Equals(r.Name, name, StringComparison.Ordinal)))
+                return BadRequest($"{(name.Length == 0 ? "That" : $"\"{name}\"")} is not a runner the board knows. Names are the runners' key names; see GET /api/runners.");
+
+            // Only the runner already chosen is let through unjudged: sending what the board holds writes nothing,
+            // whether or not it can drive today.
+            if (!string.Equals(project.TrainChosenDriver, name, StringComparison.Ordinal))
+            {
+                var election = await runners.ElectionAsync(db, keys, time.GetUtcNow(), ct);
+                var row = election.GetValueOrDefault(project.Id, []).FirstOrDefault(r => r.Name == name);
+                if (row is null || row.Tests.Any(t => t.Result != WalkResult.Passed))
+                    return Conflict(await RefusalAsync(project, name, ct));
+            }
+        }
+
+        var held = project.TrainChosenDriver;
+        if (clearing ? held is not null : !string.Equals(held, name, StringComparison.Ordinal))
+        {
+            var now = time.GetUtcNow();
+            var person = await caller.ActorNameAsync(ct);
+
+            project.TrainChosenDriver = clearing ? null : name;
+            project.TrainChosenBy = clearing ? null : person;
+            project.TrainChosenAt = clearing ? null : now;
+
+            if (project.TrainWatchedIssueId is { } headId && await db.Issues.FirstOrDefaultAsync(i => i.Id == headId, ct) is { } head)
+            {
+                head.Events.Add(new EfHatchIssueEvent
+                {
+                    Actor = person,
+                    Kind = clearing ? EfHatchIssueEvent.DriverCleared : EfHatchIssueEvent.DriverChosen,
+                    Payload = JsonSerializer.Serialize(new { runner = clearing ? held : name }),
+                    At = now,
+                });
+                head.UpdatedAt = now;
+            }
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        var built = await TrainsRead.BuildAsync(db, _dispatch, runners, keys, actors, caller, auth, time, 0, ct);
+        var entry = built.Answer.Trains.FirstOrDefault(t => t.Project == project.Key);
+        return entry is null ? NotFound() : WithPress(entry, press, project.Id);
+    }
+
+    /// <summary>Why a runner cannot be chosen to drive a project, in the read's own words: the sentence its row carries, after "Cannot drive.".</summary>
+    private async Task<string> RefusalAsync(EfHatchProject project, string name, CancellationToken ct)
+    {
+        const string cannot = "Cannot drive. ";
+        var built = await TrainsRead.BuildAsync(db, _dispatch, runners, keys, actors, caller, auth, time, 0, ct);
+        var result = built.Answer.Trains.FirstOrDefault(t => t.Project == project.Key)?.Election.Runners.FirstOrDefault(r => r.Name == name)?.Result
+                     ?? $"{cannot}It has never been heard from.";
+
+        return $"{name} cannot drive {project.Key}. {(result.StartsWith(cannot, StringComparison.Ordinal) ? result[cannot.Length..] : result)}";
+    }
 
     private async Task<ActionResult<TrainDto>> PressAsync(string projectKey, string runner, bool aside, CancellationToken ct)
     {

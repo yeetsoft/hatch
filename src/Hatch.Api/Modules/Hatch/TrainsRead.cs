@@ -315,14 +315,18 @@ internal static class TrainsRead
     /// <param name="passedOverAt">When <paramref name="stalledDriver"/> was passed over on the watched head, for the one row that names it.</param>
     /// <param name="driverName">The name of the runner that drives the project today, if any.</param>
     /// <param name="aside">Who set the runner aside and when, where a person has.</param>
+    /// <param name="chosen">Who chose the project's driver, where a person has, so a driver the board did not elect by length reads so.</param>
     internal static string WordsOf(
         ElectedRunner runner, string projectKey, string? stalledDriver, int driverCount, int goneAfterSeconds,
-        DateTimeOffset? passedOverAt, string? driverName, Runners.RunnerAside? aside = null)
+        DateTimeOffset? passedOverAt, string? driverName, Runners.RunnerAside? aside = null, ChosenDriver? chosen = null)
     {
         if (runner.Drives)
         {
             if (runner.Name == stalledDriver)
-                return $"Passed over at {TimeOf(passedOverAt!.Value)}. Nobody else can drive, so the board handed the train back.";
+                return $"{PassedOver(passedOverAt)} Nobody else can drive, so the board handed the train back.";
+
+            if (chosen is not null && chosen.Runner == runner.Name)
+                return $"Drives. {chosen.By} chose it at {When(chosen.At)}.";
 
             return driverCount <= 1
                 ? $"Drives. It is the only runner that can drive {projectKey}."
@@ -344,9 +348,21 @@ internal static class TrainsRead
             DriverWalk.SetAside when aside is not null =>
                 $"Set aside by {aside.By} at {When(aside.At)}. It cannot drive this project until somebody puts it back.",
             DriverWalk.SetAside => "Set aside. It cannot drive this project until somebody puts it back.",
-            DriverWalk.TrainStalled => $"Passed over at {TimeOf(passedOverAt!.Value)}. {driverName} drives instead.",
+            DriverWalk.TrainStalled => $"{PassedOver(passedOverAt)} {driverName} drives instead.",
+            _ when chosen is not null && driverName is not null && chosen.Runner == driverName =>
+                $"Can drive. {driverName} is the chosen driver.",
             _ => $"Can drive. {driverName} has run longer.",
         };
+    }
+
+    /// <summary>The runner a person chose to drive a project, who chose it and when.</summary>
+    internal sealed record ChosenDriver(string Runner, string By, DateTimeOffset At)
+    {
+        /// <summary>The project's own choice, or null where nobody is chosen.</summary>
+        internal static ChosenDriver? Of(EfHatchProject project) =>
+            project.TrainChosenDriver is { } runner && project.TrainChosenAt is { } at
+                ? new ChosenDriver(runner, project.TrainChosenBy ?? "", at)
+                : null;
     }
 
     /// <summary>
@@ -380,6 +396,12 @@ internal static class TrainsRead
         return new TrainWatchDto(true, sentence, headKey, readySince, lastPassedOver, last?.At, nextPassOverAt, headStalls.Count, trainStallSeconds);
     }
 
+    /// <summary>
+    /// "Passed over at 14:05 UTC." - or, where the board holds no stall event for the watched head (the watch was cleared
+    /// after the pass-over), just "Passed over.". The attention panel reads this build too, and must not fail on it.
+    /// </summary>
+    private static string PassedOver(DateTimeOffset? at) => at is { } when ? $"Passed over at {TimeOf(when)}." : "Passed over.";
+
     /// <summary>A time of day, as every sentence here says one: whole minutes, UTC.</summary>
     private static string TimeOf(DateTimeOffset at) => $"{at.UtcDateTime:HH:mm} UTC";
 
@@ -394,12 +416,33 @@ internal static class TrainsRead
     // ---- The read ----
 
     /// <summary>
+    /// The dialog's answer for this caller: the shared one for their scope where there is a <paramref name="share"/>,
+    /// and a build of its own where there is not. <c>GET /api/trains</c> and <c>GET /api/attention</c> both read it,
+    /// so the lamp function and the scope are the same for both. A caller that has already read this request's
+    /// <see cref="ScanLoad"/> hands it over, so the build folds it rather than reading a second one (HA-2797).
+    /// </summary>
+    internal static async Task<TrainsDto> AnswerAsync(
+        HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, IActorDirectory actors, ICallerIdentity caller,
+        IOptions<AuthOptions> auth, TimeProvider time, TrainShare? share, CancellationToken ct, ScanLoad? load = null)
+    {
+        if (share is null) return (await BuildAsync(db, dispatch, runners, keys, actors, caller, auth, time, 0, ct, load)).Answer;
+
+        // Who may see which runner is part of the shared answer, so the share key carries RunnerReach's own answer.
+        var reach = await RunnerReach.OfAsync(auth.Value.Enabled, caller, actors, ct);
+        var reachKey = reach.All ? "*" : reach.PersonId?.ToString() ?? "";
+
+        return await share.GetAsync(
+            $"{db.ScopeKey}|{reachKey}",
+            token => BuildAsync(db, dispatch, runners, keys, actors, caller, auth, time, (int)share.Life.TotalSeconds, token, load), ct);
+    }
+
+    /// <summary>
     /// The answer, and the earliest instant it changes with nothing written: the least of
     /// <see cref="MergeWork.NextFlip"/> over every row's builds and the moment the driver would be heard from no longer.
     /// </summary>
     internal static async Task<TrainShare.Built> BuildAsync(
         HatchContext db, Dispatch dispatch, Runners runners, IAuthService keys, IActorDirectory actors, ICallerIdentity caller,
-        IOptions<AuthOptions> auth, TimeProvider time, int shareSeconds, CancellationToken ct)
+        IOptions<AuthOptions> auth, TimeProvider time, int shareSeconds, CancellationToken ct, ScanLoad? load = null)
     {
         var now = time.GetUtcNow();
         var walk = await dispatch.ReadTrainsAsync(now, ct);
@@ -427,7 +470,7 @@ internal static class TrainsRead
 
         var arrivals = await ArrivalsAsync(db, projects, ct);
         var actKeys = await ActIssueKeysAsync(db, projects, ct);
-        var review = await ReadReviewAsync(dispatch, walk, now, ct);
+        var review = await ReadReviewAsync(dispatch, walk, now, load, ct);
         flips.AddRange(review.Flips);
 
         // One read of every row's newest events, for approved and review rows of every project together.
@@ -579,6 +622,7 @@ internal static class TrainsRead
         // Those that pass every test now. A runner leaves nobody able to drive when it is the only one of these.
         var able = elected.Where(r => r.Tests.All(s => s.Result == WalkResult.Passed)).Select(r => r.Name).ToList();
         var asideOf = asides.ToDictionary(a => a.Name, StringComparer.Ordinal);
+        var chosen = ChosenDriver.Of(project);
 
         var headStalls = project.TrainWatchedIssueId is { } watched
             ? stalls.Where(s => s.IssueId == watched).ToList()
@@ -592,8 +636,9 @@ internal static class TrainsRead
             .Where(r => reach.All || ownerByName.GetValueOrDefault(r.Name) == reach.PersonId)
             .Select(r => new TrainRunnerDto(
                 r.Name, r.RunningSince, r.LastHeardAt, [.. r.Tests.Select(t => CheckOf(t.Result))], r.Drives,
-                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(r.Name)),
-                LeavesNone: able.Count == 1 && able[0] == r.Name))
+                WordsOf(r, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(r.Name), chosen),
+                LeavesNone: able.Count == 1 && able[0] == r.Name,
+                Chosen: chosen is not null && chosen.Runner == r.Name))
             .ToList();
 
         var watch = WatchOf(project, head, driver is not null, runners.TrainStallSeconds, headStalls);
@@ -604,7 +649,23 @@ internal static class TrainsRead
             .Select(a => new TrainAsideDto(a.Name, a.By, a.At))
             .ToList();
 
-        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null), SetAside: listed);
+        // A name is a key's name, so who may see the runner's row may see that it is chosen.
+        TrainChosenDto? chosenDto = null;
+        if (chosen is not null && (reach.All || (ownerByName.TryGetValue(chosen.Runner, out var chosenOwner) && chosenOwner == reach.PersonId)))
+        {
+            var row = elected.FirstOrDefault(r => r.Name == chosen.Runner);
+
+            // A name no runner holds any longer reads as one never heard from, the first test it cannot pass.
+            chosenDto = new TrainChosenDto(
+                chosen.Runner, chosen.By, chosen.At, row?.Drives ?? false,
+                row is null ? DriverWalk.Heard : row.FailedTest,
+                row is null
+                    ? "Cannot drive. It has never been heard from."
+                    : WordsOf(row, project.Key, project.TrainStalledDriver, eligibleCount, runners.GoneAfterSeconds, stalledAt, driver?.Name, asideOf.GetValueOrDefault(row.Name), chosen),
+                row?.Drives == true ? null : driver?.Name);
+        }
+
+        return new TrainElectionDto(runnerRows, watch, new TrainPressDto(false, null), SetAside: listed, Chosen: chosenDto);
     }
 
     /// <summary>
@@ -669,11 +730,11 @@ internal static class TrainsRead
     /// every row at once, so a board with six tickets in review reads exactly what a board with two does.
     /// </summary>
     private static async Task<ReviewRead> ReadReviewAsync(
-        Dispatch dispatch, Dispatch.TrainWalk walk, DateTimeOffset now, CancellationToken ct)
+        Dispatch dispatch, Dispatch.TrainWalk walk, DateTimeOffset now, ScanLoad? given, CancellationToken ct)
     {
         var none = new ReviewRead([], []);
 
-        var load = await dispatch.LoadAsync(ScanCaller.Trains, ct);
+        var load = given ?? await dispatch.LoadAsync(ScanCaller.Trains, ct);
         var scan = await dispatch.ScanAsync(
             ScanCaller.Trains, 0, null, null, RepositoryDeclaration.Undeclared, false, ct, markDeadlocks: true, load: load);
         if (scan.Failure is not null || Columns.AwaitingReview(scan.Statuses) is not { } review) return none;

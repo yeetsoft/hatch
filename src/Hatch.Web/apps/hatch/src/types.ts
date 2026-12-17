@@ -278,6 +278,10 @@ export interface WipSection {
 export interface WipSliceSetting {
   types: IssueType[];
   limit: number | null;
+  /** Set where the limit is held as a multiple of runners: how many per runner. `limit` is then what it comes to. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
 }
 
 /** A write to the section: absent or undefined leaves a field alone, the bulk
@@ -1817,6 +1821,10 @@ export interface WipSlice {
   types: IssueType[];
   /** How many issues of `types` may sit across the counted columns at once, or null for no limit. */
   limit: number | null;
+  /** Set where the limit is a multiple of runners: how many per runner. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
   /** How many counted issues are on the board right now - inside the section, plus `claimedInbound`. */
   load: number;
   /** Of `load`, how many are outside the section but claimed and on their way in. */
@@ -2004,6 +2012,11 @@ export interface ProjectFilesContributionsWriteRequest {
 /** A write to whether a project allows unsigned commits. See ProjectAllowsUnsignedCommitsWriteRequest (Hatch.Contracts). */
 export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
+}
+
+/** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
+export interface ProjectDecisionsLimitWriteRequest {
+  decisionsLimit: number | null;
 }
 
 /** A write to the one-pull-request policy. See ProjectOnePrPolicyWriteRequest (Hatch.Contracts). */
@@ -3011,6 +3024,61 @@ export interface Rework {
   board: ReworkRow;
 }
 
+/** Who answered or approved, and how many times. `kind` is `person`, `key`,
+    `board` or `unknown`. Mirrors DecisionActorDto. */
+export interface DecisionActor {
+  name: string;
+  kind: 'person' | 'key' | 'board' | 'unknown';
+  count: number;
+}
+
+/** What stood waiting on a person at `end`. Mirrors DecisionsOwedStepDto. */
+export interface DecisionsOwedStep {
+  start: string;
+  end: string;
+  questions: number;
+  pullRequests: number;
+  /** Seconds the longest of them had waited at `end`; null when none waited. */
+  oldestWaitSeconds: number | null;
+}
+
+/** The window-wide half of one row. Mirrors DecisionsOwedWindowDto. */
+export interface DecisionsOwedWindow {
+  asked: number;
+  answered: number;
+  lapsed: number;
+  /** Null when no question was answered: a wait with nothing behind it. */
+  medianWaitSeconds: number | null;
+  p90WaitSeconds: number | null;
+  answeredBy: DecisionActor[];
+  approved: number;
+  approvedBy: DecisionActor[];
+}
+
+/** One project's decisions owed, or the board's. `projectId`, `key` and `limit`
+    are null on the board row. Mirrors DecisionsOwedRowDto. */
+export interface DecisionsOwedRow {
+  projectId: number | null;
+  key: string | null;
+  /** The project's limit as it is today, no history kept. */
+  limit: number | null;
+  steps: DecisionsOwedStep[];
+  window: DecisionsOwedWindow;
+}
+
+/** How many decisions a person owed across a window, and who answered them.
+    Mirrors DecisionsOwedDto. */
+export interface DecisionsOwed {
+  from: string;
+  to: string;
+  /** Sixty, or 1440 past forty-eight hours. */
+  stepMinutes: number;
+  /** One per project, in key order. */
+  projects: DecisionsOwedRow[];
+  /** The projects above, summed. */
+  board: DecisionsOwedRow;
+}
+
 // ---- Board health ----
 
 /** Four counts of the in-flight issues with no children at one bar's end. They
@@ -3097,6 +3165,9 @@ export type BoardHealthCellState = 'let-go' | 'down' | 'moved' | 'working' | 'id
 export interface BoardHealthCell {
   state: BoardHealthCellState;
   why: string | null;
+  /** When an out-of-usage cell's account was due back, an ISO instant; null
+      elsewhere, and where the record has none. */
+  until: string | null;
 }
 
 /** One runner's lane over the window: who it is, how it stands now, and a
@@ -3466,6 +3537,27 @@ export interface GooseFinding {
   bugIssueKey: string | null;
 }
 
+/** One thing the board did by itself: a pause it set on a runner, or a question
+    it asked about a ticket. Fields foreign to the kind are null. Mirrors GooseActionDto. */
+export interface GooseAction {
+  /** `pause` or `question`. */
+  kind: string;
+  /** When the pause began, or the question was asked. */
+  at: string;
+  /** `standing` or `ended` for a pause; `open` or `answered` for a question. */
+  state: string;
+  /** The pause's reason, or the question's first line. */
+  line: string;
+  runner: string | null;
+  where: string | null;
+  endedAt: string | null;
+  issueKey: string | null;
+  issueTitle: string | null;
+  runners: string[] | null;
+  answer: string | null;
+  answeredBy: string | null;
+}
+
 /** The goose's own state. Mirrors AttentionGooseDto. */
 export interface AttentionGoose {
   /** When the newest run's last sweep ran, or null when no run is stored. */
@@ -3595,6 +3687,10 @@ export interface Attention {
       checks in, and one that died never does. Absent from a board that
       predates it. */
   trainStalled?: TrainStalled[];
+  /** The key of every project whose merge train stands, by key, for the
+      projects this reader may see: the train button wears its pip while the
+      list is not empty. Counted nowhere. Absent from a board that predates it. */
+  standingTrains?: string[];
   /** The projects whose merge train a runner that was not its elected driver
       has been acting on for longer than the runner-gone bound, newest act
       under two hours old. Counted, like the backup row, and adds no pill.
@@ -5004,6 +5100,53 @@ export interface TrainRunner {
   checks: TrainCheck[];
   drives: boolean;
   result: string;
+  /** True where it passes every test and no other runner does, so setting it aside would leave nobody to drive. */
+  leavesNone?: boolean;
+  /** True where a person chose it to drive this project, whether or not it drives now. */
+  chosen?: boolean;
+}
+
+/** One runner a person set aside from a project's train. Mirrors TrainAsideDto. */
+export interface TrainAside {
+  runner: string;
+  by: string;
+  at: string;
+}
+
+/** The runner a person chose to drive a project's train, and where it stands. Mirrors TrainChosenDto. */
+export interface TrainChosen {
+  runner: string;
+  by: string;
+  at: string;
+  drives: boolean;
+  /** The id of the first test it fails now, or null where it passes every test. */
+  failedTest: string | null;
+  result: string;
+  /** The runner that drives while the chosen one does not, or null. */
+  instead: string | null;
+}
+
+/** A loop saying it heard a restart. Mirrors TrainHeardDto. */
+export interface TrainHeard {
+  runner: string;
+  at: string;
+}
+
+/** What the driver did after a restart. `kind` is `act` or `comment`. Mirrors TrainRestartNextDto. */
+export interface TrainRestartNext {
+  kind: string;
+  text: string;
+  at: string;
+}
+
+/** The newest restart of a project's train. Mirrors TrainRestartDto. */
+export interface TrainRestart {
+  sequence: number;
+  by: string;
+  at: string;
+  heard: TrainHeard[];
+  driverSilent: boolean;
+  next: TrainRestartNext | null;
 }
 
 /** How the board watches a project's head, and when it passes the driver over. Mirrors TrainWatchDto. */
@@ -5030,6 +5173,14 @@ export interface TrainElection {
   runners: TrainRunner[];
   watch: TrainWatch;
   press: TrainPress;
+  /** The newest restart, or null before the first press. */
+  restart?: TrainRestart | null;
+  /** How long a loop is given to hear a restart, in seconds. */
+  hearSeconds?: number;
+  /** The runners a person set aside from this project, oldest first. */
+  setAside?: TrainAside[];
+  /** The runner a person chose to drive, or null. */
+  chosen?: TrainChosen | null;
 }
 
 /** One project's merge train. Mirrors TrainDto. `lamp` is one of `standing`, `waiting`, `moving`, `empty`. */

@@ -360,6 +360,25 @@ public class EfHatchProject
     public string TrainRestartHeard { get; set; } = "[]";
 
     /// <summary>
+    /// The runner an owner or admin chose to drive this project's train, by name,
+    /// ahead of the one running longest. Null when nobody is chosen. It stays
+    /// stored while the runner cannot drive: the usual rule fills in until it
+    /// passes every test again. Written only by <see cref="TrainsController"/>.
+    /// </summary>
+    [MaxLength(240)]
+    public string? TrainChosenDriver { get; set; }
+
+    /// <summary>
+    /// Who chose <see cref="TrainChosenDriver"/>, as a name rather than a
+    /// foreign key. Null exactly when the choice is.
+    /// </summary>
+    [MaxLength(240)]
+    public string? TrainChosenBy { get; set; }
+
+    /// <summary>When <see cref="TrainChosenDriver"/> was chosen. Null exactly when the choice is.</summary>
+    public DateTimeOffset? TrainChosenAt { get; set; }
+
+    /// <summary>
     /// Whether a passing check on this project's pull request counts as the
     /// approval that lets it merge. Off by default. The close arm of
     /// <see cref="Dispatch.HopKind"/> reads it.
@@ -4445,6 +4464,15 @@ public class EfHatchIssueEvent
     public const string RunnerPutBack = "runner_put_back";
 
     /// <summary>
+    /// A person chose the runner that drives this project's train. Written on the
+    /// head ticket, the actor the person; the payload carries <c>{ runner }</c>.
+    /// </summary>
+    public const string DriverChosen = "driver_chosen";
+
+    /// <summary>A person cleared the chosen driver. The payload carries <c>{ runner }</c>, the one cleared.</summary>
+    public const string DriverCleared = "driver_cleared";
+
+    /// <summary>
     /// An owner or admin restarted this project's merge train while this issue
     /// was its head: the watch was forgotten and the loops were told to forget
     /// their refusals. The payload carries <c>{ project, sequence }</c>. Written
@@ -5002,8 +5030,19 @@ public class EfHatchWipLimit
     [MaxLength(EfHatchPlaybook.MaxTypesLength)]
     public required string Types { get; set; }
 
-    /// <summary>How many issues of these types may sit across the WIP columns at once.</summary>
+    /// <summary>
+    /// How many issues of these types may sit across the WIP columns at once.
+    /// Where <see cref="PerRunner"/> is set this holds that multiple too, so
+    /// nothing that ignores <see cref="PerRunner"/> reads a zero.
+    /// </summary>
     public required int Limit { get; set; }
+
+    /// <summary>
+    /// Set where the limit is a whole multiple of the live runners - the
+    /// multiple, one or more - and resolved by <see cref="Wip"/> each time it
+    /// is read. Null for a fixed number.
+    /// </summary>
+    public int? PerRunner { get; set; }
 }
 
 /// <summary>
@@ -6389,6 +6428,47 @@ public class EfHatchRunnerState
     /// <summary>The agent-down kind, set only when <see cref="State"/> is <c>agent-down</c>.</summary>
     [MaxLength(MaxKindLength)]
     public string? Kind { get; set; }
+
+    /// <summary>
+    /// When the account was due back, set only when <see cref="State"/> is <c>exhausted</c>.
+    /// Null on a row written before it was kept.
+    /// </summary>
+    public DateTimeOffset? ExhaustedUntil { get; set; }
+
+    /// <summary>
+    /// The usage window that ran out (<c>session</c> or <c>weekly</c>), set only when
+    /// <see cref="State"/> is <c>exhausted</c> and the beat named one.
+    /// </summary>
+    [MaxLength(MaxKindLength)]
+    public string? ExhaustedWindow { get; set; }
+}
+
+/// <summary>
+/// Why a runner was handed nothing, from the instant the queue first said so.
+/// A kept reason is written by <c>GET /api/work/next</c> answering 204 and
+/// ended by a claim, so a lane's idle cell can say why it was idle. Kept apart
+/// from <see cref="EfHatchRunnerState"/>: that table is one row per state
+/// change and folds neighbours of one state, which would drop a reason.
+/// </summary>
+[Table("RunnerIdleReasons")]
+[Index(nameof(Runner), nameof(At), nameof(Id))]
+public class EfHatchRunnerIdleReason
+{
+    public const int MaxWhyLength = 16;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The runner's name: the calling key's.</summary>
+    [MaxLength(EfHatchRunner.MaxNameLength)]
+    public required string Runner { get; set; }
+
+    /// <summary>When the queue gave this answer, or when a claim ended the last.</summary>
+    public required DateTimeOffset At { get; set; }
+
+    /// <summary>One of <see cref="RunnerLanes.IdleWip"/> and <see cref="RunnerLanes.IdleNothingClear"/>; null when a claim ended the reason.</summary>
+    [MaxLength(MaxWhyLength)]
+    public string? Why { get; set; }
 }
 
 /// <summary>

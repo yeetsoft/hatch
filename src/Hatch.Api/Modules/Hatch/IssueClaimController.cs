@@ -143,6 +143,9 @@ public class IssueClaimController(
         Log(issue, actor, EfHatchIssueEvent.ClaimTaken, null, Holder(actor, runner), now);
         await db.SaveChangesAsync(ct);
 
+        // A claim ends why the runner was idle.
+        if (callerKey is not null) await RunnerIdleLog.EndAsync(db, callerKey.Name, now, ct);
+
         var window = claims.WindowFor(new ClaimSnapshot(null, null, null, null, null, null, null, playbook?.Limit, playbook?.MaxRun));
         return new ClaimTakenDto(token, actor, now, claims.TtlSeconds, window, playbook?.MaxRun ?? 0, runners.GoneAfterSeconds);
     }

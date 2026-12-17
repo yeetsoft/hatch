@@ -151,6 +151,14 @@ public class ReportReadCostTests
         ["GET /api/reports/flow"] = (
             new(10, 2, 1242, 836, "Comments=568;IssueEvents=704;Issues=1422;Projects=14;Statuses=6;WorkLogEntries=500"),
             new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1422;Projects=14;Statuses=6;WorkLogEntries=300")),
+        // The decisions-owed read (HA-3492) is the board health trail's own five reads and the flow
+        // report's question read, each bounded in the query to the window and the newest event before
+        // it, so it does not grow with history: the rows are the same at both sizes. Comments reads
+        // less at the large size for the planner's reason given on the flow report above, not the read's.
+        // The figures are from a Postgres run (make test-api-db).
+        ["GET /api/reports/decisions"] = (
+            new(15, 4, 2147, 1335, "Comments=568;IssueEvents=1204;Issues=2437;Projects=22;Statuses=6"),
+            new(15, 4, 2147, 1335, "Comments=245;IssueEvents=1204;Issues=2437;Projects=22;Statuses=6")),
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
         // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
@@ -237,11 +245,11 @@ public class ReportReadCostTests
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(58, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
-            new(58, 14, 5137, 2648, "Comments=2790;IssueEvents=2607;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
+            new(62, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
+            new(62, 14, 5137, 2648, "Comments=2790;IssueEvents=2607;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(62, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
-            new(62, 15, 5101, 2598, "Comments=2790;IssueEvents=2651;Issues=7323;LegacyRunners=3;Projects=215;RunnerStates=3;Statuses=44")),
+            new(66, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(66, 15, 5101, 2598, "Comments=2790;IssueEvents=2651;Issues=7323;LegacyRunners=3;Projects=215;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -267,6 +275,7 @@ public class ReportReadCostTests
         new("GET /api/reports/cumulative-flow", h => Ok(h.Reports.GetCumulativeFlow(From, To, null, default))),
         new("GET /api/reports/flow", h => Ok(h.Reports.GetFlow(From, To, null, null, default))),
         new("GET /api/reports/rework", h => Ok(h.Reports.GetRework(From, To, null, default))),
+        new("GET /api/reports/decisions", h => Ok(h.Reports.GetDecisions(From, To, null, default))),
         new("GET /api/reports/changelog (epic level)",
             h => Ok(h.Reports.GetChangelogReport(From, To, null, null, 0, null, null, default))),
         new("GET /api/reports/changelog (story level)",

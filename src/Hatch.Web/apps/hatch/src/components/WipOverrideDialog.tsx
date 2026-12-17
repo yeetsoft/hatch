@@ -40,7 +40,9 @@ export function WipOverrideDialog({
         <p>{refusalText(asking.refusal)}</p>
 
         <p className="text-muted">
-          The history will say you moved it in past the limit, and nothing more is pulled in until there is room.
+          {asking.refusal.keys
+            ? 'The history will say you moved it in past the limit, and nothing more is started until these are answered.'
+            : 'The history will say you moved it in past the limit, and nothing more is pulled in until there is room.'}
         </p>
 
         {error && <p className="text-danger">{error}</p>}

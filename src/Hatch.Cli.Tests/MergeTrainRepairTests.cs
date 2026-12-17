@@ -333,4 +333,23 @@ public sealed partial class MergeTrainTests
         Assert.Equal("", Assert.Single(rig.H.Wire.To("PATCH", IssuePath("AER-2"))).Read<IssuePatchRequest>().PullRequestUrl);
         Assert.Equal(RepairUrl, Assert.Single(rig.H.Wire.To("PATCH", IssuePath("AER-1"))).Read<IssuePatchRequest>().PullRequestUrl);
     }
+
+    [Theory]
+    [InlineData("AER", 2)]
+    [InlineData("LAB", 1)]
+    public async Task A_ticket_told_once_is_told_again_after_its_project_is_restarted_and_not_after_another(string project, int told)
+    {
+        var held = new PullRequestHolding { Owner = "AER-2", Kind = "person" };
+        using var rig = Repairing(held, FromBranch(), Candidate());
+        rig.H.Wire.Reply("POST", $"/api/trains/{project}/restart/heard", HttpStatusCode.NoContent);
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+        Assert.Equal(1, rig.H.Wire.Count("POST", CommentsPath("AER-1")));
+
+        rig.H.Runtime.Readout.Hear([new TrainRestartToldDto(project, 1)]);
+        await rig.Later().RunAsync();
+
+        Assert.Equal(told, rig.H.Wire.Count("POST", CommentsPath("AER-1")));
+    }
 }

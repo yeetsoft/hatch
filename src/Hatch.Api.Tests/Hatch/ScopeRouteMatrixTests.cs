@@ -382,6 +382,7 @@ public class ScopeRouteMatrixTests
         ("ReportsController.GetTimeline", Rows(false, t => Get("/api/reports/timeline"), t => Get($"/api/reports/timeline?projectId={t.ProjectId}"))),
         ("ReportsController.GetFlow", Rows(false, t => Get("/api/reports/flow"), t => Get($"/api/reports/flow?projectId={t.ProjectId}"))),
         ("ReportsController.GetRework", Rows(false, t => Get("/api/reports/rework"), t => Get($"/api/reports/rework?projectId={t.ProjectId}"))),
+        ("ReportsController.GetDecisions", Rows(false, t => Get("/api/reports/decisions"), t => Get($"/api/reports/decisions?projectId={t.ProjectId}"))),
 
         // By remote. A remote that only a hidden project binds is read as one
         // nobody binds, so these are listed with the remote of the hidden project.
@@ -590,6 +591,8 @@ public class ScopeRouteMatrixTests
         // answers 400 for a runner nobody has, which is all the matrix asks of it: that it is not a 404.
         ("TrainsController.SetAside", Lookup(t => Put($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
         ("TrainsController.PutBack", Lookup(t => Delete($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
+        ("TrainsController.PutDriver", Lookup(t => Put($"/api/trains/{t.ProjectKey}/driver", new { runner = "probe-runner" }))),
+        ("TrainsController.ClearDriver", Lookup(t => Delete($"/api/trains/{t.ProjectKey}/driver"))),
 
         // ---- Chat: a project named in the body, against the seed's fixed
         // workspace and room (both bound to A and B). Missing and hidden

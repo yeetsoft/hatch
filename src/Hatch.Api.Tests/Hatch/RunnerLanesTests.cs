@@ -23,7 +23,8 @@ public class RunnerLanesTests
     private const string Running = RunnerStateRule.Running;
     private const string Gone = RunnerStateRule.Gone;
 
-    private static RunnerStateRule.Change State(DateTimeOffset at, string state, string? kind = null) => new(at, state, kind);
+    private static RunnerStateRule.Change State(DateTimeOffset at, string state, string? kind = null, DateTimeOffset? until = null) =>
+        new(at, state, kind, until);
 
     /// <summary>A runner heard from at noon, live now, running since before the window opened.</summary>
     private static RunnerLanes.RunnerInput Runner(string name, params RunnerStateRule.Change[] timeline) =>
@@ -176,6 +177,63 @@ public class RunnerLanesTests
         Is(lane, At(7, 0), RunnerLanes.Idle);
     }
 
+    [Fact]
+    public void Down_Exhausted_CarriesItsReset()
+    {
+        var lane = Only(Fold([Runner("r1", State(At(4, 0), Running), State(At(6, 0), RunnerStateRule.Exhausted, until: At(9, 0)), State(At(7, 0), Running))]));
+
+        Assert.Equal(At(9, 0), Cell(lane, At(6, 20)).Until);
+    }
+
+    [Fact]
+    public void Down_Exhausted_TwoStretchesInOneBar_NameTheLaterReset()
+    {
+        // The earlier stretch has the later reset, so this is not just the last one seen.
+        var lane = Only(Fold([Runner("r1",
+            State(At(4, 0), Running),
+            State(At(6, 0), RunnerStateRule.Exhausted, until: At(10, 0)),
+            State(At(6, 5), Running),
+            State(At(6, 10), RunnerStateRule.Exhausted, until: At(8, 0)),
+            State(At(7, 0), Running))]));
+
+        Is(lane, At(6, 0), RunnerLanes.Down, RunnerLanes.OutOfUsage);
+        Assert.Equal(At(10, 0), Cell(lane, At(6, 0)).Until);
+    }
+
+    [Fact]
+    public void Down_Exhausted_WithNoReset_HasNoUntil()
+    {
+        var lane = Only(Fold([Runner("r1", State(At(4, 0), Running), State(At(6, 0), RunnerStateRule.Exhausted), State(At(7, 0), Running))]));
+
+        Is(lane, At(6, 20), RunnerLanes.Down, RunnerLanes.OutOfUsage);
+        Assert.Null(Cell(lane, At(6, 20)).Until);
+    }
+
+    [Fact]
+    public void Down_Exhausted_OneStretchWithAResetAndOneWithout_NamesTheReset()
+    {
+        var lane = Only(Fold([Runner("r1",
+            State(At(4, 0), Running),
+            State(At(6, 0), RunnerStateRule.Exhausted),
+            State(At(6, 5), Running),
+            State(At(6, 10), RunnerStateRule.Exhausted, until: At(8, 0)),
+            State(At(7, 0), Running))]));
+
+        Assert.Equal(At(8, 0), Cell(lane, At(6, 0)).Until);
+    }
+
+    [Fact]
+    public void ACellThatIsNotOutOfUsage_HasNoUntil()
+    {
+        var lane = Only(Fold([Runner("r1",
+            State(At(4, 0), Running, until: At(9, 0)),
+            State(At(6, 0), RunnerStateRule.AgentDown, RunnerAgentDownKinds.SignedOut, until: At(9, 0)),
+            State(At(7, 0), Running))]));
+
+        Is(lane, At(6, 20), RunnerLanes.Down, "signed-out");
+        Assert.All(lane.Cells, c => Assert.Null(c.Until));
+    }
+
     [Theory]
     [InlineData(RunnerAgentDownKinds.NotStarting, "not-starting")]
     [InlineData(RunnerAgentDownKinds.SignedOut, "signed-out")]
@@ -297,6 +355,83 @@ public class RunnerLanesTests
         Is(lane, At(5, 0), RunnerLanes.Idle);
         Is(lane, At(6, 20), RunnerLanes.Idle);
         Is(lane, At(7, 20), RunnerLanes.Off);
+    }
+
+    private static RunnerLanes.RunnerInput UpWithReasons(params RunnerLanes.IdleReason[] reasons) =>
+        new("r1", At(12, 0), true, [State(At(4, 0), Running)], reasons);
+
+    [Fact]
+    public void Idle_NamesTheReasonInForce_WipAndNothingClear()
+    {
+        var lane = Only(Fold([UpWithReasons(
+            new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip),
+            new RunnerLanes.IdleReason(At(7, 5), RunnerLanes.IdleNothingClear))]));
+
+        Is(lane, At(4, 40), RunnerLanes.Idle);
+        Is(lane, At(5, 20), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(6, 40), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(7, 20), RunnerLanes.Idle, RunnerLanes.IdleNothingClear);
+        Is(lane, At(12, 0), RunnerLanes.Idle, RunnerLanes.IdleNothingClear);
+    }
+
+    [Fact]
+    public void Idle_ABarOfSeveralReasons_SaysTheLastInForce()
+    {
+        var lane = Only(Fold([UpWithReasons(
+            new RunnerLanes.IdleReason(At(5, 2), RunnerLanes.IdleWip),
+            new RunnerLanes.IdleReason(At(5, 10), RunnerLanes.IdleNothingClear))]));
+
+        Is(lane, At(5, 0), RunnerLanes.Idle, RunnerLanes.IdleNothingClear);
+    }
+
+    [Fact]
+    public void Idle_FromBeforeTheRecord_HasNoReason()
+    {
+        var lane = Only(Fold([UpWithReasons(new RunnerLanes.IdleReason(At(8, 5), RunnerLanes.IdleWip))]));
+
+        Is(lane, At(5, 0), RunnerLanes.Idle);
+        Is(lane, At(8, 0), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Assert.Null(Fold([Up("r1")]).Lanes[0].Cells[3].Why);
+    }
+
+    [Fact]
+    public void Idle_AReasonEndedByAClaim_HasNone()
+    {
+        var lane = Only(Fold(
+            [UpWithReasons(
+                new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip),
+                new RunnerLanes.IdleReason(At(6, 5), null))],
+            claims: [Take(1, 1, At(6, 5), "r1"), Release(1, 2, At(6, 30), "r1")]));
+
+        Is(lane, At(5, 40), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(6, 40), RunnerLanes.Idle);
+        Is(lane, At(9, 0), RunnerLanes.Idle);
+    }
+
+    [Fact]
+    public void Idle_AGoneStretchAfterTheReason_DropsIt()
+    {
+        var lane = Only(Fold([new RunnerLanes.RunnerInput(
+            "r1", At(12, 0), true,
+            [State(At(4, 0), Running), State(At(6, 0), Gone), State(At(8, 0), Running)],
+            [new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip)])]));
+
+        Is(lane, At(5, 20), RunnerLanes.Idle, RunnerLanes.IdleWip);
+        Is(lane, At(8, 20), RunnerLanes.Idle);
+    }
+
+    [Fact]
+    public void Idle_OutOfUsageAndLetGoRankAboveAReason()
+    {
+        var lane = Only(Fold(
+            [new RunnerLanes.RunnerInput(
+                "r1", At(12, 0), true,
+                [State(At(4, 0), Running), State(At(8, 0), RunnerStateRule.Exhausted, until: At(9, 0)), State(At(9, 0), Running)],
+                [new RunnerLanes.IdleReason(At(5, 5), RunnerLanes.IdleWip)])],
+            claims: [Take(1, 1, At(6, 0), "r1"), Release(1, 2, At(6, 30), "r1", ClaimOutcomes.Dropped)]));
+
+        Is(lane, At(8, 20), RunnerLanes.Down, RunnerLanes.OutOfUsage);
+        Is(lane, At(6, 30), RunnerLanes.LetGo, RunnerLanes.Dropped);
     }
 
     [Fact]

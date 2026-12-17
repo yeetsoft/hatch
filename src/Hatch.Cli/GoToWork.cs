@@ -1989,6 +1989,7 @@ public sealed class GoToWorkCommand(Runtime runtime)
             if (told is not null) under = Fold(told, tally, under);
             if (told?.For is { Length: > 0 } named) forName = named;
             if (told is not null) runtime.Readout.SetDrives(told.Drives ?? []);
+            runtime.Readout.Hear(told?.Restarts);
 
             runtime.Readout.SetRunner(new RunnerSnapshot(
                 runtime.RunnerName, forName, tally.Runs, runtime.Clock.GetUtcNow() - tally.Started, tally.Spent,
@@ -2571,6 +2572,8 @@ public sealed class GoToWorkCommand(Runtime runtime)
                 // loop's own wait out from under it. The API ignores it as well.
                 Exhausted: once ? null : tally.ExhaustedUntil is not null,
                 ExhaustedUntil: once ? null : tally.ExhaustedUntil,
+                // Which window ran out, while the wait stands; none when there is no wait.
+                ExhaustedWindow: once ? null : tally.ExhaustedUntil is not null ? tally.ExhaustedWindow : null,
                 // Null on a once beat - same reason: a once run sending
                 // false would clear the loop's own pause out from under it.
                 AgentDown: once ? null : tally.AgentDownUntil is not null,

@@ -9874,6 +9874,116 @@ input.hatch-inline-title-input {
   color: var(--muted);
 }
 
+/* The decisions-owed report's chart. Questions are solid and pull requests are
+   hatched with an outline, so colour is never the only signal. The plot is
+   stretched with preserveAspectRatio="none": the stripes run along the x axis,
+   which the stretch does not skew, and every stroke is non-scaling. */
+.hatch-decisions {
+  margin: var(--sp-3) 0 var(--sp-4);
+}
+
+.hatch-decisions-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-decisions-peak {
+  margin-left: auto;
+}
+
+.hatch-decisions-key {
+  display: inline-block;
+  width: var(--sp-4);
+  height: var(--sp-3);
+  margin-left: var(--sp-2);
+  border: 1px solid var(--primary);
+}
+
+.hatch-decisions-key--questions {
+  background: var(--primary);
+}
+
+.hatch-decisions-key--pulls {
+  background: repeating-linear-gradient(to bottom, var(--primary) 0 2px, transparent 2px 4px);
+}
+
+/* Room above the plot for the limit's label where the limit is the top of the
+   scale. */
+.hatch-decisions-plotbox {
+  position: relative;
+  margin-top: var(--sp-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-decisions-plot {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+
+.hatch-decisions-slot {
+  fill: transparent;
+}
+
+.hatch-decisions-slot:hover {
+  fill: var(--primary-bg);
+}
+
+.hatch-decisions-questions {
+  fill: var(--primary);
+}
+
+.hatch-decisions-pulls {
+  stroke: var(--primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.hatch-decisions-stripe {
+  fill: var(--primary);
+}
+
+.hatch-decisions-limit-line {
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.hatch-decisions-limit-label {
+  position: absolute;
+  right: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--t-label);
+  color: var(--danger-ink);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.hatch-decisions-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--t-label);
+  margin-top: var(--sp-2);
+}
+
+.hatch-decisions-cell {
+  white-space: nowrap;
+  vertical-align: top;
+  text-align: left;
+  font-weight: normal;
+}
+
+.hatch-decisions-heading {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--t-body);
+}
+
 /* The consumption report's Type cell. The glyph is drawn for the corner of a
    card, so in a cell it is put back in the flow. */
 .hatch-consumption-type .hatch-type-glyph {
@@ -14507,6 +14617,15 @@ button.hatch-option.chosen {
   overflow-wrap: anywhere;
 }
 
+.hatch-goose-action {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+}
+
 .hatch-goose-actions {
   flex: none;
   display: flex;
@@ -14941,6 +15060,24 @@ button.hatch-option.chosen {
   stroke-width: 2.6;
 }
 
+/* The glyph's own box, so the pip can sit on its corner. The pip is a dot and does not move: the tooltip and the
+   label say how many trains stand, so it is not the only sign. */
+.hatch-trains-mark {
+  position: relative;
+  display: inline-flex;
+}
+
+.hatch-trains-pip {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid var(--card);
+}
+
 /* ---- The merge trains ----
 
    The dialog the train button opens: one line for each project with something approved or in review. Every
@@ -15300,6 +15437,173 @@ button.hatch-option.chosen {
   color: var(--muted);
   font-size: var(--t-label);
   font-weight: 400;
+}
+
+/* The presses: what you can do on a standing train, and what came of it. No animation: nothing here spins. */
+.hatch-trains-do {
+  background: var(--card);
+}
+
+.hatch-trains-do-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.hatch-trains-do-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-trains-do-card--rec {
+  border-color: var(--primary);
+}
+
+.hatch-trains-do-card p {
+  margin: 0;
+}
+
+.hatch-trains-do-title {
+  margin: 0;
+  font-size: var(--t-section);
+}
+
+.hatch-trains-do-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.hatch-trains-do-warn {
+  color: var(--danger-ink);
+}
+
+.hatch-trains-do-refused {
+  margin: 0;
+  color: var(--danger-ink);
+  overflow-wrap: anywhere;
+}
+
+.hatch-trains-do-refusal {
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-in);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.hatch-trains-do-chosen,
+.hatch-trains-do-aside,
+.hatch-trains-do-why {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-do-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-do-runner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+
+.hatch-trains-do-runner--greyed .hatch-trains-do-why {
+  color: var(--danger-ink);
+}
+
+.hatch-trains-do-after {
+  margin: var(--sp-3) calc(var(--sp-4) * -1) calc(var(--sp-3) * -1);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.hatch-trains-do-confirm,
+.hatch-trains-do-result,
+.hatch-trains-do-none {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-in);
+  background: var(--card);
+}
+
+.hatch-trains-do-confirm {
+  border-color: var(--primary);
+}
+
+.hatch-trains-do-confirm p {
+  flex: 1;
+  margin: 0;
+}
+
+.hatch-trains-do-result--asked,
+.hatch-trains-do-none {
+  border-style: dashed;
+}
+
+.hatch-trains-do-result--heard,
+.hatch-trains-do-result--next {
+  border-color: var(--success);
+}
+
+.hatch-trains-do-result--silent {
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
+.hatch-trains-do-glyph {
+  flex: none;
+  font-weight: 800;
+}
+
+.hatch-trains-do-note {
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+}
+
+.hatch-trains-do-cell {
+  min-width: 7rem;
+  text-align: right;
+}
+
+.hatch-trains-do-cell .hatch-btn {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-driver-presses {
+  flex: none;
+  display: flex;
+  align-self: flex-start;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-driver-presses .hatch-btn {
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-driver-chosen {
+  color: var(--danger-ink);
 }
 
 .hatch-trains-check {
@@ -15830,6 +16134,122 @@ button.hatch-option.chosen {
   border: 0;
 }
 
+.hatch-trains-how--alone {
+  margin-left: auto;
+}
+
+/* The page of rules: six rules in three columns, then the key in two. A rule's chips are the row's own. */
+.hatch-trains-how-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+
+.hatch-trains-how-head {
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-trains-rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-trains-rule-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-trains-rule-n {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.hatch-trains-rule-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-trains-rule-chips:empty {
+  display: none;
+}
+
+.hatch-trains-rule-chips .hatch-trains-driver-glyph {
+  width: 24px;
+  height: 24px;
+}
+
+.hatch-trains-rule-text {
+  margin: 0;
+  color: var(--muted);
+}
+
+.hatch-trains-key {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2) var(--sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-label);
+}
+
+.hatch-trains-key-item {
+  display: grid;
+  grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-key-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: 700;
+}
+
+.hatch-trains-key-says {
+  color: var(--muted);
+}
+
+.hatch-trains-how-more {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
 /* A phone: the line is already a column, so the head and the top only fold. */
 @media (max-width: 720px) {
   .hatch-trains-line-head {
@@ -15848,6 +16268,29 @@ button.hatch-option.chosen {
   .hatch-trains-driver-facts {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  /* The presses fold to one column; the driver box's Restart takes the full width. */
+  .hatch-trains-do-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hatch-trains-do-confirm {
+    flex-wrap: wrap;
+  }
+
+  .hatch-trains-do-cell {
+    margin-top: var(--sp-1);
+    text-align: left;
+  }
+
+  .hatch-trains-driver {
+    flex-wrap: wrap;
+  }
+
+  .hatch-trains-driver-presses {
+    flex-basis: 100%;
+    flex-direction: column;
   }
 
   /* The panel's table folds to each runner and its result: the ticks go, and the words say the rest. */
@@ -15909,6 +16352,11 @@ button.hatch-option.chosen {
     border-top: 1px solid var(--line);
     padding-left: 0;
     padding-top: var(--sp-3);
+  }
+
+  .hatch-trains-rules,
+  .hatch-trains-key {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -16169,6 +16617,29 @@ button.hatch-option.chosen {
 
 .hatch-queue-reading-note {
   font-size: var(--t-label);
+}
+
+.hatch-queue-foot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+/* A link in the footer that is a button underneath: it closes this dialog and opens another, so it goes nowhere. */
+.hatch-queue-trains-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hatch-queue-trains-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 @media (max-width: 40rem) {

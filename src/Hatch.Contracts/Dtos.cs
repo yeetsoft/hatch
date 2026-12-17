@@ -499,7 +499,11 @@ public record WipSectionDto(IReadOnlyList<int> StatusIds, IReadOnlyList<WipSlice
 /// null where no row is held for it - a slice with no row still exists, and
 /// still has a load, it just gates nothing.
 /// </summary>
-public record WipSliceDto(IReadOnlyList<string> Types, int? Limit);
+/// <param name="Types">The issue types this slice counts.</param>
+/// <param name="Limit">The limit in force, or null for none. Where <paramref name="PerRunner"/> is set, the multiple resolved against the live runners: the number the gate and the dispatcher hold the slice to.</param>
+/// <param name="PerRunner">The multiple of runners the limit is set as, or null where it is a fixed number.</param>
+/// <param name="Runners">How many live runners the multiple was resolved against; null where the limit is not a multiple, 0 where none could be counted.</param>
+public record WipSliceDto(IReadOnlyList<string> Types, int? Limit, int? PerRunner = null, int? Runners = null);
 
 /// <summary>
 /// A write to the section: absent or null leaves a field alone, the bulk rule
@@ -508,7 +512,9 @@ public record WipSliceDto(IReadOnlyList<string> Types, int? Limit);
 /// </summary>
 /// <param name="Limit">
 /// Absent or null leaves the stories-and-bugs limit alone; <c>""</c> (or
-/// whitespace) removes the row; a whole number of one or more sets it.
+/// whitespace) removes the row; a whole number of one or more sets it; a whole
+/// multiple of runners (<c>3x</c>, <c>3 x runners</c>, <c>3×</c>; case and spaces
+/// ignored) sets it as that many per live runner.
 /// Anything else is refused with a sentence.
 /// </param>
 /// <param name="StatusIds">
@@ -3262,6 +3268,13 @@ public record ReviewDto(
 /// usage, a failing runner is a thing a person fixes. Empty, not null, whatever
 /// the board's shape. Defaults to null so an older client still reads.
 /// </param>
+/// <param name="StandingTrains">
+/// The key of every project whose merge train is standing, by key, for the projects
+/// this reader may see: the projects <c>GET /api/trains</c> gives the lamp
+/// <c>standing</c>, decided by the same function. Adds to no count: the train
+/// button's pip reads it. Empty, not null, on every board shape. Defaults to null
+/// so an older client still reads.
+/// </param>
 public record AttentionDto(
     IReadOnlyList<ReviewDto> Reviews,
     int InReviewWithoutPullRequest,
@@ -3287,7 +3300,8 @@ public record AttentionDto(
     IReadOnlyList<AttentionFindingDto>? Findings = null,
     AttentionGooseDto? Goose = null,
     IReadOnlyList<AttentionRunnerFailureDto>? RunnerFailures = null,
-    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null);
+    IReadOnlyList<UnelectedDriverDto>? UnelectedDrivers = null,
+    IReadOnlyList<string>? StandingTrains = null);
 
 /// <summary>
 /// One thing a runner cannot do right now, for the attention panel - see
@@ -3611,9 +3625,11 @@ public record WipProjectDto(string ProjectKey, int Owed, int Limit, IReadOnlyLis
 /// The parked issues the reader may see, ordered as the queue is: tier, rank, id. Shorter than
 /// <paramref name="Parked"/> where a project is out of the reader's sight. Null where none was read.
 /// </param>
+/// <param name="PerRunner">The multiple of runners <paramref name="Limit"/> is set as, or null where it is a fixed number.</param>
+/// <param name="Runners">How many runners <paramref name="Limit"/> was resolved against; null where it is not a multiple.</param>
 public record WipSliceLoadDto(
     IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound,
-    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null);
+    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null, int? PerRunner = null, int? Runners = null);
 
 /// <summary>One parked issue, as the board's <c>wip</c> block lists it.</summary>
 /// <param name="Key">The issue's key.</param>
@@ -5597,6 +5613,7 @@ public record RunnerReasonDto(string Runner, string Reason);
 /// <param name="Branch">The head branch of the issue's recorded pull request - from its contribution where it came from outside, else the one a runner read off the forge - which is the issue's change, and the only branch looked for in place of one named for the key. Null where no pull request is recorded, or none has been read yet, and from a board that predates it.</param>
 /// <param name="WaitingPullRequest">The pull request written on the issue and not yet opened, for the project's driver to open - null where there is none, and from a board that predates it.</param>
 /// <param name="BringCurrent">True on a review row whose build failed only as the trunk did, now that the trunk passes: the driver brings its branch current from the trunk, and no session is sent. False everywhere else, and from a board that predates it.</param>
+/// <param name="ApproveHop">True on a review row whose move into the merges column is a clear approve hop - pre-approved, a pull request recorded, its build passing and its branch merging cleanly - as the board judges it. The driver makes the hop on its tick, so the move does not wait for a runner between two sessions. The train never works this out itself, and a board that flags a row the hop route then refuses costs one refusal. False everywhere else, and from a board that predates it.</param>
 public record ReviewCheckDto(
     string Key,
     IReadOnlyList<WorkRepositoryDto> Repositories,
@@ -5616,7 +5633,8 @@ public record ReviewCheckDto(
     DateTimeOffset? PullRequestHeadSince = null,
     string? Branch = null,
     WaitingPullRequestDto? WaitingPullRequest = null,
-    bool BringCurrent = false);
+    bool BringCurrent = false,
+    bool ApproveHop = false);
 
 /// <summary>The kind of work an issue in the merges column is, and why it is not work where it is not - see <see cref="Hatch.Api.Modules.Hatch.MergeWork.Judgement"/>.</summary>
 /// <param name="IsHead">
@@ -5933,9 +5951,14 @@ public record BoardHealthLaneDto(
 /// <param name="Why">
 /// For <c>let-go</c>: <c>dropped</c>, <c>lapsed</c>, <c>stalled</c> or <c>errored</c>. For <c>down</c>:
 /// <c>out-of-usage</c>, <c>not-starting</c>, <c>signed-out</c>, or <c>agent-down</c> when the kind is not known.
-/// For <c>paused</c>: <c>board</c> when the board imposed it. Otherwise null.
+/// For <c>paused</c>: <c>board</c> when the board imposed it. For <c>idle</c>: <c>wip</c> when a WIP limit held the
+/// work the runner could take, <c>nothing-clear</c> when nothing was clear for it, null when no reason was kept. Otherwise null.
 /// </param>
-public record BoardHealthCellDto(string State, string? Why);
+/// <param name="Until">
+/// Set on an out-of-usage cell only: the latest reset among the exhausted stretches that touch the bar.
+/// Null where the record has none, as in a row written before the reset was kept.
+/// </param>
+public record BoardHealthCellDto(string State, string? Why, DateTimeOffset? Until = null);
 
 /// <summary>One board column's counts over a flow report's window.</summary>
 /// <param name="StatusId">The column's id.</param>
@@ -6066,6 +6089,62 @@ public record ReworkDto(
     DateTimeOffset PreviousTo,
     IReadOnlyList<ReworkRowDto> Projects,
     ReworkRowDto Board);
+
+/// <summary>Who answered or approved, and how many times: a person, a key, the board itself, or a name found nowhere.</summary>
+/// <param name="Name">The actor's name as the trail wrote it; <c>Hatch</c> for the board.</param>
+/// <param name="Kind"><c>person</c>, <c>key</c>, <c>board</c> or <c>unknown</c>.</param>
+public record DecisionActorDto(string Name, string Kind, int Count);
+
+/// <summary>One step of the decisions-owed read: what stood waiting on a person at its end.</summary>
+/// <param name="Start">Where the step begins.</param>
+/// <param name="End">Where the step is read: its end, or the window's end for the last.</param>
+/// <param name="Questions">Questions open at <paramref name="End"/>.</param>
+/// <param name="PullRequests">Pull requests in review, recorded and not pre-approved at <paramref name="End"/>.</param>
+/// <param name="OldestWaitSeconds">The longest any of them had waited at <paramref name="End"/>; null when none waited.</param>
+public record DecisionsOwedStepDto(
+    DateTimeOffset Start, DateTimeOffset End, int Questions, int PullRequests, long? OldestWaitSeconds);
+
+/// <summary>The window-wide half of one row of the decisions-owed read.</summary>
+/// <param name="Asked">Questions asked in the window.</param>
+/// <param name="Answered">Questions a person or key first answered in the window.</param>
+/// <param name="Lapsed">Questions the board let lapse in the window; a lapse is no answer.</param>
+/// <param name="MedianWaitSeconds">Median of asked-to-answered for the answered, in whole seconds; null when none.</param>
+/// <param name="P90WaitSeconds">The same at the 90th percentile; null when none.</param>
+/// <param name="AnsweredBy">Who wrote those answers, with counts.</param>
+/// <param name="Approved">Pull requests approved in the window: moved out of review into a protected column.</param>
+/// <param name="ApprovedBy">Who approved them, with counts.</param>
+public record DecisionsOwedWindowDto(
+    int Asked,
+    int Answered,
+    int Lapsed,
+    long? MedianWaitSeconds,
+    long? P90WaitSeconds,
+    IReadOnlyList<DecisionActorDto> AnsweredBy,
+    int Approved,
+    IReadOnlyList<DecisionActorDto> ApprovedBy);
+
+/// <summary>One project's decisions owed, or the board's.</summary>
+/// <param name="ProjectId">Null on the board row.</param>
+/// <param name="Key">The project key; null on the board row.</param>
+/// <param name="Limit">The project's decisions limit as it is today, no history kept; null on the board row and where none is set.</param>
+public record DecisionsOwedRowDto(
+    int? ProjectId, string? Key, int? Limit, IReadOnlyList<DecisionsOwedStepDto> Steps, DecisionsOwedWindowDto Window);
+
+/// <summary>
+/// How many decisions a person owed across a window, how long the oldest waited,
+/// and who answered them.
+/// </summary>
+/// <param name="From">The start of the window, as resolved.</param>
+/// <param name="To">The end of the window, as resolved.</param>
+/// <param name="StepMinutes">How wide a step is: sixty, or 1440 past forty-eight hours.</param>
+/// <param name="Projects">One row per board project, in key order.</param>
+/// <param name="Board">The projects above, summed.</param>
+public record DecisionsOwedDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int StepMinutes,
+    IReadOnlyList<DecisionsOwedRowDto> Projects,
+    DecisionsOwedRowDto Board);
 
 // ---- The work log ----
 
@@ -7176,9 +7255,25 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="SetAside">The runners a person has set aside from this project, oldest first, each with who and when. Empty where none is.</param>
 /// <param name="Restart">The newest restart, or null before the first press.</param>
 /// <param name="HearSeconds">How long a loop is given to hear a restart: a third of the time a runner is given to be heard from.</param>
+/// <param name="Chosen">The runner a person chose to drive this project, or null where nobody is chosen.</param>
 public record TrainElectionDto(
     IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press, TrainRestartDto? Restart = null,
-    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null);
+    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null, TrainChosenDto? Chosen = null);
+
+/// <summary>The runner a person chose to drive a project's train, and where it stands.</summary>
+/// <param name="Runner">The runner's name.</param>
+/// <param name="By">Who chose it.</param>
+/// <param name="At">When.</param>
+/// <param name="Drives">Whether it drives the project now.</param>
+/// <param name="FailedTest">The id, in <see cref="TrainsDto.Tests"/>, of the first test it fails now; null where it passes every test.</param>
+/// <param name="Result">The runner's standing in words, the sentence its row carries.</param>
+/// <param name="Instead">The runner that drives while the chosen one does not; null where it drives, or nobody can.</param>
+public record TrainChosenDto(
+    string Runner, string By, DateTimeOffset At, bool Drives, string? FailedTest, string Result, string? Instead);
+
+/// <summary>Names the runner to drive a project's train.</summary>
+/// <param name="Runner">The runner's name: its key's name, as <c>GET /api/runners</c> gives it.</param>
+public record TrainDriverRequest(string? Runner);
 
 /// <summary>One runner a person set aside from a project's train.</summary>
 /// <param name="Runner">The runner's name.</param>
@@ -7217,9 +7312,10 @@ public record TrainRestartNextDto(string Kind, string Text, DateTimeOffset At);
 /// <param name="Drives">Whether it is the elected driver.</param>
 /// <param name="Result">What the checks come to, in words.</param>
 /// <param name="LeavesNone">True where it passes every test now and no other runner does, so setting it aside would leave the project with nobody able to drive.</param>
+/// <param name="Chosen">True where a person chose it to drive this project, whether or not it drives now.</param>
 public record TrainRunnerDto(
     string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result,
-    bool LeavesNone);
+    bool LeavesNone, bool Chosen = false);
 
 /// <summary>How the board is watching a project's head, and when it passes the driver over.</summary>
 /// <param name="Watching">Whether the board is watching a head on this project.</param>
@@ -8254,7 +8350,18 @@ public record RunnerDto(
 /// <param name="Kind">Why the agent was down, on an agent-down stretch. Null on every other.</param>
 /// <param name="From">When the runner came to be in this state, even if that was before the range asked for.</param>
 /// <param name="To">When the next state began, or null while this one still stands.</param>
-public record RunnerStateStretchDto(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To);
+/// <param name="Until">
+/// When the account was due back, on an exhausted stretch. Null on every other, and on
+/// a stretch written before it was kept.
+/// </param>
+/// <param name="Window">
+/// The usage window that ran out, <c>session</c> or <c>weekly</c>, on an exhausted
+/// stretch. Null on every other, on a stretch written before it was kept, and where
+/// an older loop sent none.
+/// </param>
+public record RunnerStateStretchDto(
+    string State, string? Kind, DateTimeOffset From, DateTimeOffset? To,
+    DateTimeOffset? Until = null, string? Window = null);
 
 /// <summary>
 /// One session an api key behind a runner has open, read beside the key's
@@ -8410,6 +8517,11 @@ public enum RunnerBoardDrift
 /// carries the value.
 /// </param>
 /// <param name="ExhaustedUntil">When the account resets, read only when <see cref="Exhausted"/> is true.</param>
+/// <param name="ExhaustedWindow">
+/// The usage window that ran out, <c>session</c> or <c>weekly</c>, read only when
+/// <see cref="Exhausted"/> is true. Absent from an older loop, and where the loop
+/// knows when the account resets but not which window; anything else reads as absent.
+/// </param>
 /// <param name="AgentDown">
 /// This runner's own agent is not starting, or is signed out - or, sent
 /// false, it is neither. Absent (an older CLI, or <c>hatch work</c>'s single
@@ -8657,7 +8769,8 @@ public record RunnerHeartbeatRequest(
     string? ForgeWhy = null,
     string? Install = null,
     string? InstallWhy = null,
-    int? MergeIntervalSeconds = null);
+    int? MergeIntervalSeconds = null,
+    string? ExhaustedWindow = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's

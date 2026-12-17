@@ -155,7 +155,7 @@ public class BoardHealthController(
                 lanes.Up, lanes.Paused, lanes.Lanes.Count,
                 lanes.Lanes.Select(l => new BoardHealthLaneDto(
                     l.Name, l.Up, l.Paused, l.LastSeenAt,
-                    l.Cells.Select(c => new BoardHealthCellDto(c.State, c.Why)).ToList())).ToList()),
+                    l.Cells.Select(c => new BoardHealthCellDto(c.State, c.Why, c.Until)).ToList())).ToList()),
             result.InFlightNow
                 .Where(r => titles.ContainsKey(r.Row.Id))
                 .Select(r => new BoardHealthIssueDto(
@@ -186,16 +186,19 @@ public class BoardHealthController(
         var names = visible.Select(r => r.Name).ToList();
         var rows = (await BoardHealthTrail.RunnerStatesAsync(db, names, axis.From, ct))
             .ToLookup(s => s.Runner, StringComparer.Ordinal);
+        var idle = (await BoardHealthTrail.RunnerIdleReasonsAsync(db, names, axis.From, ct))
+            .ToLookup(s => s.Runner, StringComparer.Ordinal);
 
         var inputs = new List<RunnerLanes.RunnerInput>(visible.Count);
         foreach (var r in visible)
         {
-            var recorded = rows[r.Name].Select(s => new RunnerStateRule.Change(s.At, s.State, s.Kind)).ToList();
+            var recorded = rows[r.Name].Select(s => new RunnerStateRule.Change(s.At, s.State, s.Kind, s.ExhaustedUntil)).ToList();
             var tail = recorded.Count > 0
                 ? stateLog.ClockTail(RunnerStateLog.SourcesOf(r), recorded[^1].At, now)
                 : [];
             inputs.Add(new RunnerLanes.RunnerInput(
-                r.Name, r.LastSeenAt ?? r.Key!.CreatedAt, r.IsLive(runners, sessions, now), RunnerStateRule.Timeline(recorded, tail)));
+                r.Name, r.LastSeenAt ?? r.Key!.CreatedAt, r.IsLive(runners, sessions, now), RunnerStateRule.Timeline(recorded, tail),
+                idle[r.Name].Select(i => new RunnerLanes.IdleReason(i.At, i.Why)).ToList()));
         }
 
         var stalls = (await ReadSinceAsync(EfHatchIssueEvent.Stalled, axis.From, ct))

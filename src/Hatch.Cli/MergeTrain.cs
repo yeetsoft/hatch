@@ -96,6 +96,7 @@ public sealed class MergeTrain : IAsyncDisposable
                 try
                 {
                     var answer = await runtime.QuietBoard.RunnerAsync(runtime.RunnerName, ct);
+                    runtime.Readout.Hear(answer?.Restarts);
                     if (answer?.Drives is { } drives)
                     {
                         if (answer.GoneAfterSeconds > 0)
@@ -158,6 +159,9 @@ public sealed class MergeTrain : IAsyncDisposable
     /// </summary>
     public async Task TickAsync(Runtime runtime, CancellationToken ct)
     {
+        // Before anything is read: nothing is mutated while a pass reads it, and the ask only ever hears.
+        await ForgetAsync(runtime, ct);
+
         var saying = new HashSet<string>();
         _walking = [];
 
@@ -184,6 +188,58 @@ public sealed class MergeTrain : IAsyncDisposable
 
         _saidBefore = saying;
         _walkedOn = _walking;
+    }
+
+    /// <summary>
+    /// A restart the board told this loop of: forgets what the train remembers for that project, says one
+    /// line, and tells the board it heard. The next pass asks every question again, so a refusal that stands
+    /// is commented again. A call to the board that fails leaves the restart unconfirmed, and the board
+    /// tells it again.
+    /// </summary>
+    private async Task ForgetAsync(Runtime runtime, CancellationToken ct)
+    {
+        foreach (var restart in runtime.Readout.TakeRestarts())
+        {
+            ct.ThrowIfCancellationRequested();
+            Forget(restart.Project);
+            _repair.Forget(restart.Project);
+            _opener.Forget(restart.Project);
+            runtime.Say.Line($"hatch: the board restarted the train for {restart.Project} - this loop forgot what it had said and will look at the head again");
+
+            try
+            {
+                await runtime.QuietBoard.HeardRestartAsync(restart.Project, restart.Sequence, ct);
+                runtime.Readout.Heard(restart.Project, restart.Sequence);
+            }
+            catch (Exception e) when (e is HttpRequestException or HatchException)
+            {
+                // Unconfirmed: the board tells it again and the loop forgets again, which is harmless.
+            }
+        }
+    }
+
+    /// <summary>Drops everything the train holds about one project's tickets, and every line it said that names one.</summary>
+    private void Forget(string project)
+    {
+        var prefix = project + "-";
+        bool Mine(string key) => key.StartsWith(prefix, StringComparison.Ordinal);
+
+        static void Drop<TValue>(Dictionary<(string, string), TValue> map, Func<string, bool> mine)
+        {
+            foreach (var k in map.Keys.Where(k => mine(k.Item2)).ToList()) map.Remove(k);
+        }
+
+        Drop(_seenMergeRefusal, Mine);
+        Drop(_seenUpdate, Mine);
+        Drop(_seenSilentSkip, Mine);
+        Drop(_seenBuild, Mine);
+        Drop(_reviewAskedAt, Mine);
+        _seenClosed.RemoveWhere(k => Mine(k));
+        foreach (var k in _walkedOn.Keys.Where(Mine).ToList()) _walkedOn.Remove(k);
+        foreach (var k in _walking.Keys.Where(Mine).ToList()) _walking.Remove(k);
+
+        var named = new System.Text.RegularExpressions.Regex($@"\b{System.Text.RegularExpressions.Regex.Escape(project)}-\d+\b");
+        _saidBefore.RemoveWhere(line => named.IsMatch(line));
     }
 
     /// <summary>
@@ -281,6 +337,12 @@ public sealed class MergeTrain : IAsyncDisposable
         // one 409, walked on the same way Board.PushbackAsync documents, and
         // never a wrong move either way.
         await PushbackApprovedAsync(runtime, complain, review, ct);
+
+        // The approve half: a pre-approved row the board marked as a clear approve hop
+        // goes into the merges column now, rather than when a runner between two
+        // sessions comes by. It writes to nothing but the board, whose hop route
+        // judges the row again, so a row that stopped being clear costs one 409.
+        await ApproveClearAsync(runtime, complain, review, ct);
 
         // Last, and for the same reason: it writes to nothing but the board,
         // whose route re-judges the row itself.
@@ -1239,6 +1301,54 @@ public sealed class MergeTrain : IAsyncDisposable
         catch (Exception e) when (e is not OperationCanceledException)
         {
             complain($"hatch: could not push back approved pull requests - {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The approve half: for every review row the board marked
+    /// <see cref="ReviewCheckDto.ApproveHop"/> in a project this loop drives,
+    /// call the hop route that carries it into the merges column. The board
+    /// decides which rows those are - the train judges nothing here.
+    /// </summary>
+    /// <remarks>
+    /// Without this, only a runner between two sessions makes the approve hop,
+    /// and a pre-approved row whose build had passed waited while every runner
+    /// was in one. The hop route judges the row again as it is written, so a
+    /// row that stopped being clear since the read answers <c>409</c> and is
+    /// walked past; a refusal is a line <c>complain</c> keeps from repeating.
+    /// A row is asked about on every tick until it moves, so that a hop is
+    /// never later than one tick behind the row going clear.
+    /// </remarks>
+    private async Task ApproveClearAsync(
+        Runtime runtime, Action<string> complain, IReadOnlyList<ReviewCheckDto> review, CancellationToken ct)
+    {
+        try
+        {
+            foreach (var issue in review)
+            {
+                if (!issue.ApproveHop || !runtime.Readout.Drives(issue.ProjectKey)) continue;
+                ct.ThrowIfCancellationRequested();
+
+                (IssueDto? Issue, string? WalkOn) result;
+                try
+                {
+                    result = await runtime.QuietBoard.HopAsync(runtime.Checkouts, issue.Key, ct);
+                }
+                catch (HatchException e)
+                {
+                    complain($"hatch: {issue.Key} - the board would not take the approval - {e.Message}");
+                    continue;
+                }
+
+                if (result.WalkOn is not null || result.Issue is null) continue;
+
+                var to = await ResolvedColumnNameAsync(runtime, result.Issue.StatusId, ct);
+                runtime.Say.Line($"hatch: {issue.Key} approved -> {to}");
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            complain($"hatch: could not approve clear pull requests - {e.Message}");
         }
     }
 
