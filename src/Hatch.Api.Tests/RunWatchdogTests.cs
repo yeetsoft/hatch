@@ -5,8 +5,8 @@ namespace Hatch.Api.Tests;
 
 /// <summary>
 /// <see cref="RunWatchdog"/> on its own, with no test host and no sleeping -
-/// HA-3396's rule, that a case or the host outside a case stalled for 150
-/// seconds is named, and nothing sooner is, plus a read-back of the attribute
+/// HA-3396's rule, that a case running 210 seconds, or the host outside a case
+/// stalled for 150, is named, and nothing sooner is, plus a read-back of the attribute
 /// that applies it, since xUnit ignores a misnamed hook in silence.
 /// </summary>
 public class RunWatchdogTests
@@ -17,15 +17,19 @@ public class RunWatchdogTests
         new() { [name] = Now.AddSeconds(-secondsAgo) };
 
     [Fact]
-    public void ACaseAt149Seconds_IsLeftAlone() =>
-        Assert.Null(RunWatchdog.Check(Now, Running("SomeTests.TheCase", 149), idleSince: null));
+    public void ACaseAt209Seconds_IsLeftAlone() =>
+        Assert.Null(RunWatchdog.Check(Now, Running("SomeTests.TheCase", 209), idleSince: null));
 
     [Fact]
-    public void ACaseAt150Seconds_IsNamed()
-    {
-        var message = RunWatchdog.Check(Now, Running("SomeTests.TheCase", 150), idleSince: null);
+    public void ACaseAtItsOwn150SecondBudget_IsLeftAlone_SoItsDeadlineCanNameTheStep() =>
+        Assert.Null(RunWatchdog.Check(Now, Running("SomeTests.TheCase", 150), idleSince: null));
 
-        Assert.Equal("SomeTests.TheCase has been running for 150s: the host is stalled in it", message);
+    [Fact]
+    public void ACaseAt210Seconds_IsNamed()
+    {
+        var message = RunWatchdog.Check(Now, Running("SomeTests.TheCase", 210), idleSince: null);
+
+        Assert.Equal("SomeTests.TheCase has been running for 210s: the host is stalled in it", message);
     }
 
     [Fact]
@@ -34,7 +38,7 @@ public class RunWatchdogTests
         var running = new Dictionary<string, DateTimeOffset>
         {
             ["SomeTests.Fresh"] = Now.AddSeconds(-3),
-            ["SomeTests.Stuck"] = Now.AddSeconds(-200),
+            ["SomeTests.Stuck"] = Now.AddSeconds(-300),
         };
 
         var message = RunWatchdog.Check(Now, running, idleSince: null);
