@@ -94,6 +94,30 @@ public class ChatOutboxTests
     }
 
     [Fact]
+    public async Task ABlocker_GoesToTheOneRoomNamed_FiledUnderItsProject_AndNothingElseMayQueueIt()
+    {
+        var h = NewHarness();
+        var project = await h.Seed.ProjectAsync("AER");
+        var workspace = await h.Seed.WorkspaceAsync("TACME", project);
+        var room = await h.Seed.RoomAsync(workspace, "aer-blockers");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueAsync(ChatMessageKind.Blocker, "stuck:1", project, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueAsync(ChatMessageKind.Blocker, "stuck:1", null, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueForProjectsAsync(ChatMessageKind.Blocker, "stuck:1", [project], Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueToRoomAsync(ChatMessageKind.Blocker, "stuck:1", room, Content("x"), default));
+        await Assert.ThrowsAsync<ArgumentException>(() => h.Outbox.QueueToRoomAsync(ChatMessageKind.Report, "report:1", room, Content("x"), default, projectId: project));
+        Assert.Empty(h.Db.ChatMessages.Local);
+        Assert.Empty(h.Db.ChatSubjects.Local);
+
+        await h.Outbox.QueueToRoomAsync(ChatMessageKind.Blocker, "stuck:1", room, Content("Stuck"), default, projectId: project);
+        await h.Db.SaveChangesAsync();
+
+        var row = Assert.Single(h.Db.ChatMessages);
+        Assert.Equal((room, workspace, (int?)project, "blocker", "stuck:1"), (row.RoomId, row.WorkspaceId, row.ProjectId, row.Kind, row.Subject));
+        Assert.Equal(("blocker", "stuck:1"), (Assert.Single(h.Db.ChatSubjects).Kind, Assert.Single(h.Db.ChatSubjects).Subject));
+    }
+
+    [Fact]
     public async Task ARoomInAWorkspaceNotBoundToTheProject_GetsNothing_AllProjectsOrChosen()
     {
         var h = NewHarness();

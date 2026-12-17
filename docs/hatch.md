@@ -7484,25 +7484,38 @@ and comma-joined, or `"none"` - never a time, so two sweeps with the same
 stuck set fold into one run the way `GooseEntry.SameConclusionAs` folds every
 other check's.
 
-**Who is told (`StuckOwnerMessages`, HA-3550).** `GooseStuckCheck` hands every
+**Who is told (`StuckOwnerMessages`, HA-3550 and HA-3551).** `GooseStuckCheck` hands every
 ticket past the bound to `StuckOwnerMessages.PlanAsync` in the read phase, and
 queues what it planned with `QueueAsync` after the sighting changes, so the
 roster's own save (`ChatLinkRoster.ConfirmedAsync` prunes links of people who
-are gone) never lands mid-change. A ticket whose `ChatSubjects` row
-(`direct`, `stuck:{IssueId}`) exists is dropped first. Of the rest, a project
-with exactly one live `owner` member (`ChatLinkRoster.LiveAsync`, not
-`IActorDirectory.LiveAsync`) and a confirmed link for that person in a
-workspace bound to it (`ChatWorkspaceProjects`, read with the filters off, as
-`ChatOutbox` does) gets a direct message through the oldest such link
-(`ConfirmedAt`, then `Id`); every other ticket counts as *nowhere to go* and
-queues and remembers nothing. `QueueToLinksAsync` writes the subject even with
+are gone) never lands mid-change. A ticket whose `ChatSubjects` row (kind
+`direct` or `blocker`, subject `stuck:{IssueId}`) exists is dropped first, so
+either place blocks the other. Of the rest, a project with exactly one live
+`owner` member (`ChatLinkRoster.LiveAsync`, not `IActorDirectory.LiveAsync`) and a
+confirmed link for that person in a workspace bound to it (`ChatWorkspaceProjects`,
+read with the filters off, as `ChatOutbox` does) gets a direct message through the
+oldest such link (`ConfirmedAt`, then `Id`). Every other ticket goes to the
+project's **blockers channel**: a `ChatRooms` row in a bound workspace named
+`{key}-blockers`, or `{name}-blockers` with each space a hyphen, compared in lower
+case (a key match beats a name match, then `CreatedAt`, then `Id`). The room's
+switches are not read; a room with `AllProjects` false needs a `ChatRoomProjects`
+row for the project. Hatch makes no room. A ticket with neither a link nor a room
+counts as *nowhere to go* and queues and remembers nothing, so a room added later is
+told on the next sweep. The post is `ChatMessageKind.Blocker`, queued with
+`ChatOutbox.QueueToRoomAsync(..., projectId:)`, which files it under the project so
+unbinding the project removes a waiting post. It carries the direct message's three
+lines and an `Owners:` line of every live owner (`ChatLinkRoster.NamesAsync`, by name
+then id, at most ten, then *and N more*); an owner with a confirmed link in the
+room's workspace is a `ChatSpan` with a `MemberId`, which the Slack provider writes
+as `<@id>` only when it has the shape of a member id, and any other owner is plain
+text, escaped as every span is. `QueueToLinksAsync` writes the subject even with
 no links, so it is called only with a link. The content is built before it is
 queued, so a throw leaves no subject behind; the exception is logged by key and
 the sweep goes on. The message is never edited. `Looked` gains
-`; N told, M with nowhere to go` when either is nonzero; `Concluded` is
-unchanged. The reason line is `ReadyStep.Untaken` (`No live runner can take it -
-runner: reason; ...`) for a ready step with no taker while a runner is live,
-else `ScanRow.Blocked`, else *"The board cannot move it"*.
+`; N told, M with nowhere to go` when either is nonzero (`N` counts direct and
+channel); `Concluded` is unchanged. The reason line is `ReadyStep.Untaken` (`No live
+runner can take it - runner: reason; ...`) for a ready step with no taker while a
+runner is live, else `ScanRow.Blocked`, else *"The board cannot move it"*.
 
 #### `chat-sends-failing`
 

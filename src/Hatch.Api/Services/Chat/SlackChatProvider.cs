@@ -1201,6 +1201,9 @@ public class SlackChatProvider(
 
     private static string SpanText(ChatSpan span)
     {
+        // The only place a tag is written. Escape never emits one, so text can tag nobody.
+        if (span.MemberId is { } member && IsMemberId(member)) return $"<@{member}>";
+
         // Line breaks become spaces, but the spaces at the ends stay: they part this span from the next.
         var raw = span.Text.Length > MaxSpanLength ? span.Text[..MaxSpanLength] + Ellipsis : span.Text;
         var text = Escape(raw.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' '));
@@ -1210,6 +1213,12 @@ public class SlackChatProvider(
         if (span.Bold) text = $"*{text}*";
         return text;
     }
+
+    private static readonly System.Text.RegularExpressions.Regex MemberId =
+        new(@"^[UW][A-Z0-9]{2,31}\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Whether <paramref name="id"/> has the shape of a Slack member id.</summary>
+    internal static bool IsMemberId(string id) => MemberId.IsMatch(id);
 
     /// <summary>The longest a span's own text runs before it is cut.</summary>
     private const int MaxSpanLength = 600;

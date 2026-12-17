@@ -15,6 +15,9 @@ public enum ChatMessageKind
 
     /// <summary>The progress report, to one room, whatever the room's switches say. No switch chooses it.</summary>
     Report,
+
+    /// <summary>A stuck ticket, told to the project's blockers channel: one room, chosen by name. No switch chooses it.</summary>
+    Blocker,
 }
 
 /// <summary>
@@ -75,6 +78,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             throw new ArgumentException("A direct message goes to links: use QueueToLinksAsync.", nameof(kind));
         if (kind == ChatMessageKind.Report)
             throw new ArgumentException("A report goes to one room: use QueueToRoomAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Blocker)
+            throw new ArgumentException("A blocker goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectId is null && kind != ChatMessageKind.Problem)
             throw new ArgumentException("Only a problem may belong to no project.", nameof(projectId));
 
@@ -106,6 +111,8 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
             throw new ArgumentException("A direct message goes to links: use QueueToLinksAsync.", nameof(kind));
         if (kind == ChatMessageKind.Report)
             throw new ArgumentException("A report goes to one room: use QueueToRoomAsync.", nameof(kind));
+        if (kind == ChatMessageKind.Blocker)
+            throw new ArgumentException("A blocker goes to one room: use QueueToRoomAsync.", nameof(kind));
         if (projectIds.Count == 0)
             throw new ArgumentException("Name at least one project; a message about none is QueueAsync with a null project.", nameof(projectIds));
 
@@ -173,8 +180,12 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// subject row and one message row are added, filed under the room's
     /// workspace and no project; nothing is saved here.
     /// </summary>
-    /// <param name="kind">Only <see cref="ChatMessageKind.Report"/>.</param>
+    /// <param name="kind">
+    /// <see cref="ChatMessageKind.Report"/>, filed under no project, or <see cref="ChatMessageKind.Blocker"/>,
+    /// filed under <paramref name="projectId"/>: unbinding that project from the room's workspace then removes a post still waiting.
+    /// </param>
     /// <param name="subject">Unique to the post, so no later post edits this one.</param>
+    /// <param name="projectId">Required for a blocker, and not allowed for a report.</param>
     /// <param name="file">
     /// A file to send under the message, or the sentence saying why there is none. It is added with the
     /// message, in the same unit of work, and only by a first call: a change attaches nothing.
@@ -184,10 +195,15 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
     /// The route that posts one now never repeats a subject, so it never gets there.
     /// </remarks>
     public async Task QueueToRoomAsync(
-        ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct, ChatFile? file = null)
+        ChatMessageKind kind, string subject, int roomId, ChatMessageContent content, CancellationToken ct,
+        ChatFile? file = null, int? projectId = null)
     {
-        if (kind != ChatMessageKind.Report)
-            throw new ArgumentException("Only a report goes to one chosen room.", nameof(kind));
+        if (kind is not (ChatMessageKind.Report or ChatMessageKind.Blocker))
+            throw new ArgumentException("Only a report or a blocker goes to one chosen room.", nameof(kind));
+        if (kind == ChatMessageKind.Blocker && projectId is null)
+            throw new ArgumentException("A blocker belongs to a project.", nameof(projectId));
+        if (kind == ChatMessageKind.Report && projectId is not null)
+            throw new ArgumentException("A report belongs to no project.", nameof(projectId));
 
         ValidateSubject(subject, content);
         var kindName = KindName(kind);
@@ -208,7 +224,7 @@ public sealed class ChatOutbox(HatchContext db, TimeProvider time)
         {
             RoomId = room.Id,
             WorkspaceId = room.WorkspaceId,
-            ProjectId = null,
+            ProjectId = projectId,
             Kind = kindName,
             Subject = subject,
             Content = json,
