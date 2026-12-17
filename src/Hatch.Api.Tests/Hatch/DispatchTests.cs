@@ -1083,6 +1083,113 @@ public class DispatchTests
         Assert.False(row.DeadEnd);
     }
 
+    // ---- Which blocked reasons count as stuck ----
+
+    private static Task<Scan> ScanAllAsync(Harness h) =>
+        h.Dispatch.ScanAsync(new ScanCaller("test"), 0, null, null, RepositoryDeclaration.Undeclared, false, default);
+
+    [Fact]
+    public async Task ScanAsync_AReviewRowWaitingOnAnApprover_IsStuck_AndSoIsOneThatIsPreApproved()
+    {
+        var h = await NewAsync();
+        var waiting = await h.FileAsync("task", "waiting", h.Review);
+        await h.AddMergeCheckAsync(waiting, MergeVerdicts.Clean);
+        await h.AddBuildCheckAsync(waiting, BuildVerdicts.Passed);
+        var approved = await h.FileAsync("task", "approved", h.Review);
+        await h.PreApprovedAsync(approved);
+        await h.AddMergeCheckAsync(approved, MergeVerdicts.Clean);
+        await h.AddBuildCheckAsync(approved, BuildVerdicts.Passed);
+
+        var scan = await ScanAllAsync(h);
+
+        Assert.True(RowFor(scan, waiting).Stuck);
+        Assert.True(RowFor(scan, approved).Stuck);
+    }
+
+    [Fact]
+    public async Task ScanAsync_AnUnansweredQuestion_IsStuck()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var asked = await h.FileAsync("story", "asked", h.Todo);
+        await QuestionAsync(h, asked, QuestionLevels.HoldName);
+
+        var row = RowFor(await ScanAllAsync(h), asked);
+
+        Assert.Equal(BlockedKinds.Person, row.BlockedKind);
+        Assert.True(row.Stuck);
+    }
+
+    [Fact]
+    public async Task ScanAsync_ADependency_APausedProject_AnAssignedTicket_AndAClearRow_AreNotStuck()
+    {
+        var h = await NewAsync();
+        await h.AddPlaybookAsync(h.Todo, h.InProgress, model: "sonnet");
+        var held = await h.AddProjectAsync("HLD");
+        (await h.Db.Projects.SingleAsync(p => p.Id == held)).Priority = global::Hatch.Contracts.ProjectPriorities.Paused;
+        var blocker = await h.FileAsync("story", "blocker", h.Todo, rank: 1);
+        var dependent = await h.FileAsync("story", "dependent", h.Todo, rank: 2);
+        await h.DependsAsync(dependent, blocker);
+        var paused = await h.FileAsync("story", "paused", h.Todo, projectId: held);
+        var assigned = await h.FileAsync("story", "assigned", h.Todo, rank: 3);
+        assigned.AssigneePersonId = h.Actors.AddPerson("Ada").Id;
+        await h.Db.SaveChangesAsync();
+
+        var scan = await ScanAllAsync(h);
+
+        Assert.NotNull(RowFor(scan, dependent).Blocked);
+        Assert.False(RowFor(scan, dependent).Stuck);
+        Assert.StartsWith("project HLD is paused", RowFor(scan, paused).Blocked);
+        Assert.False(RowFor(scan, paused).Stuck);
+        Assert.StartsWith("assigned to Ada", RowFor(scan, assigned).Blocked);
+        Assert.False(RowFor(scan, assigned).Stuck);
+        Assert.Null(RowFor(scan, blocker).Blocked);
+        Assert.False(RowFor(scan, blocker).Stuck);
+    }
+
+    [Fact]
+    public void BlockedWithKind_TheFoldsNoQueueRowReaches_CarryTheirStuckMark()
+    {
+        static Blocking Fold(EfHatchStatus from) =>
+            Dispatch.BlockedWithKind(
+                null!, from, null, null, 0, 0, null, null, default!, default!, default!, null, null, default!,
+                null!, null!, null, null!, null, null!);
+
+        Assert.False(Fold(new EfHatchStatus { Name = "done", SortOrder = 10, IsTerminal = true }).Stuck);
+        Assert.False(Fold(new EfHatchStatus { Name = "shelved", SortOrder = 20, IsDeferred = true }).Stuck);
+        Assert.True(Fold(new EfHatchStatus { Name = "last", SortOrder = 30 }).Stuck);
+    }
+
+    [Theory]
+    [InlineData(WorkKinds.Hold, MergeReasons.Closed, true)]
+    [InlineData(WorkKinds.Hold, MergeReasons.Draft, true)]
+    [InlineData(WorkKinds.Hold, MergeReasons.ChecksMissing, true)]
+    [InlineData(WorkKinds.Hold, MergeReasons.TrunkBuild, false)]
+    [InlineData(WorkKinds.Hold, MergeReasons.TrunkFailing, false)]
+    [InlineData(WorkKinds.Pushback, MergeReasons.Conflict, false)]
+    public void MergesRowBlocking_AHoldIsStuckUnlessItIsForTheTrunk(string kind, string reason, bool stuck)
+    {
+        var blocking = Dispatch.MergesRowBlocking(
+            new MergeWork.Judgement(kind, "the sentence", reason), null, null,
+            new EfHatchProject { Key = "P", Name = "P", CreatedAt = Now }, Now);
+
+        Assert.Equal(stuck, blocking.Stuck);
+        Assert.Equal(BlockedKinds.Other, blocking.Kind);
+    }
+
+    [Fact]
+    public void MergesRowBlocking_TheHeadOfTheTrain_IsStuckOnlyWhenNoRunnerDrivesIt()
+    {
+        var project = new EfHatchProject { Key = "P", Name = "P", CreatedAt = Now };
+        var judgement = new MergeWork.Judgement(WorkKinds.Merge, "ready to merge", MergeReasons.Ready);
+
+        var undriven = Dispatch.MergesRowBlocking(judgement, null, null, project, Now);
+        var driven = Dispatch.MergesRowBlocking(judgement, null, ("runner", Now), project, Now);
+
+        Assert.True(undriven.Stuck);
+        Assert.False(driven.Stuck);
+    }
+
     [Fact]
     public async Task ScanAsync_APreApprovedReviewRow_IsNotMarkedAsWaitingOnAnApprover()
     {

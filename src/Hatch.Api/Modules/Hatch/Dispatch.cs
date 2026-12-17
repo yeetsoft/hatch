@@ -655,6 +655,7 @@ public sealed class Dispatch(
                         Answering: answering,
                         DeadEnd: blocking.DeadEnd,
                         WaitsOnApprover: sentence is not null && blocking.WaitsOnApprover,
+                        Stuck: sentence is not null && blocking.Stuck,
                         Changing: changing,
                         Design: sentence is null && designStands ? DesignStages.Designing
                             : issue.Design && issue.DesignDoneAt is not null ? DesignStages.Designed
@@ -2862,20 +2863,20 @@ public sealed class Dispatch(
         int letGo, int resumeSeconds, int resumeLimit, DateTimeOffset now)
     {
         if (held)
-            return new Blocking("held - a person told the loop to leave this alone until they say otherwise", BlockedKinds.Person);
+            return new Blocking("held - a person told the loop to leave this alone until they say otherwise", BlockedKinds.Person) { Stuck = false };
 
         if (stalledAt is { } at)
         {
             var why = stalledWhy is { Length: > 0 } w ? $" ({w})" : "";
 
             if (resumeSeconds <= 0)
-                return new Blocking($"stalled{why} - this board never resumes a marked ticket unattended; a person moves it", BlockedKinds.Person);
+                return new Blocking($"stalled{why} - this board never resumes a marked ticket unattended; a person moves it", BlockedKinds.Person) { Stuck = true };
 
             if (now - at < TimeSpan.FromSeconds(resumeSeconds))
-                return new Blocking($"stalled {Minutes((int)(now - at).TotalSeconds)} ago{why} and resumes itself after {Minutes(resumeSeconds)}", BlockedKinds.Other);
+                return new Blocking($"stalled {Minutes((int)(now - at).TotalSeconds)} ago{why} and resumes itself after {Minutes(resumeSeconds)}", BlockedKinds.Other) { Stuck = false };
 
             if (letGo >= resumeLimit)
-                return new Blocking($"stalled {letGo} times in a row, at this board's limit of {resumeLimit} - held for a person now, not resumed again", BlockedKinds.Person);
+                return new Blocking($"stalled {letGo} times in a row, at this board's limit of {resumeLimit} - held for a person now, not resumed again", BlockedKinds.Person) { Stuck = true };
         }
 
         return null;
@@ -3473,7 +3474,7 @@ public sealed class Dispatch(
         if (train is { IsHead: false } slot
             && judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
             return new Blocking($"{judgement.Sentence} - waiting its turn behind {slot.HeadKey}, " +
-                   $"position {slot.Position} in the train", BlockedKinds.Turn);
+                   $"position {slot.Position} in the train", BlockedKinds.Turn) { Stuck = false };
 
         // A held or pushed-back row already explains itself - held,
         // conflicted, a closed pull request, a catch-up timeout - the
@@ -3485,9 +3486,13 @@ public sealed class Dispatch(
         if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
             return new Blocking(
                 MergesDriverSentence(judgement.Sentence, driver, project, now),
-                driver is null ? BlockedKinds.Other : BlockedKinds.Working);
+                driver is null ? BlockedKinds.Other : BlockedKinds.Working) { Stuck = driver is null };
 
-        return new Blocking(judgement.Sentence, BlockedKinds.Other);
+        return new Blocking(judgement.Sentence, BlockedKinds.Other)
+        {
+            Stuck = judgement.Kind == WorkKinds.Hold
+                && judgement.Reason is not (MergeReasons.TrunkBuild or MergeReasons.TrunkFailing),
+        };
     }
 
     /// <summary>
@@ -3541,7 +3546,7 @@ public sealed class Dispatch(
         var hop = hopKind is not null;
 
         if (from.IsTerminal)
-            return new Blocking($"\"{from.Name}\" is where work ends - there is nothing after it", BlockedKinds.Other);
+            return new Blocking($"\"{from.Name}\" is where work ends - there is nothing after it", BlockedKinds.Other) { Stuck = false };
 
         // Said before the column-after test, which would otherwise refuse this
         // with "there is nowhere for this to go" - true, and no use to somebody
@@ -3549,10 +3554,10 @@ public sealed class Dispatch(
         // moving. Nothing comes off the shelf on a pass's say-so: a deferred
         // ticket is waiting on a person deciding it is work again.
         if (from.IsDeferred)
-            return new Blocking($"\"{from.Name}\" is deferred - a person puts it back on the board, not a pass", BlockedKinds.Person);
+            return new Blocking($"\"{from.Name}\" is deferred - a person puts it back on the board, not a pass", BlockedKinds.Person) { Stuck = false };
 
         if (to is null)
-            return new Blocking($"there is no column after \"{from.Name}\", so there is nowhere for this to go", BlockedKinds.Other);
+            return new Blocking($"there is no column after \"{from.Name}\", so there is nowhere for this to go", BlockedKinds.Other) { Stuck = true };
 
         // A task whose work is pushed to its parent's branch has nothing left for
         // an agent to do and no pull request of its own to merge: it waits for the
@@ -3563,7 +3568,7 @@ public sealed class Dispatch(
             return new Blocking(
                 RidesSentence(storyKey),
                 BlockedKinds.Family,
-                gate.SharedStoryOf(issue.Id) is { } storyId ? [storyId] : null);
+                gate.SharedStoryOf(issue.Id) is { } storyId ? [storyId] : null) { Stuck = false };
 
         if (from.MergesPullRequest)
         {
@@ -3583,7 +3588,7 @@ public sealed class Dispatch(
         // assignee) would also fold it. Only the review self-move reaches this -
         // a hop out of the column carries another column as its target.
         if (landing is { } landed && to.Id == from.Id && !IsPass(issue, from, to, implementation))
-            return new Blocking(landed.Sentence, BlockedKinds.Other);
+            return new Blocking(landed.Sentence, BlockedKinds.Other) { Stuck = true };
 
         // A level the walk passed over at a project line, where it would have
         // carried this issue: said in its own words, ahead of the sentences
@@ -3604,11 +3609,11 @@ public sealed class Dispatch(
                 designing: playbook is { Designs: true }, fixOutages: fixOutages) is HopKinds.Express or HopKinds.Approve or HopKinds.Close)
         {
             var across = new AcrossLine(passedOver.Key, true, passedOver.Level);
-            return new Blocking(AcrossSentence(across, issue.Project!.Key, false), BlockedKinds.Person, Across: across);
+            return new Blocking(AcrossSentence(across, issue.Project!.Key, false), BlockedKinds.Person, Across: across) { Stuck = true };
         }
 
         if (to.IsTerminal && hopKind != HopKinds.Close)
-            return new Blocking($"the next column is \"{to.Name}\", and only the operator moves work there", BlockedKinds.Person);
+            return new Blocking($"the next column is \"{to.Name}\", and only the operator moves work there", BlockedKinds.Person) { Stuck = true };
 
         // The second exemption, beside the Approve hop: a check's own claim
         // on the review column runs the session that reads this, and
@@ -3618,11 +3623,11 @@ public sealed class Dispatch(
         // a row ChecksInto covers is not a person's to open the gate on; it
         // is this check's own, read back rather than refused.
         if (to.IsProtected && hopKind != HopKinds.Approve && !ChecksInto(issue, from, to, playbook, statuses))
-            return new Blocking($"the next column is \"{to.Name}\", and only its approvers move work there", BlockedKinds.Person);
+            return new Blocking($"the next column is \"{to.Name}\", and only its approvers move work there", BlockedKinds.Person) { Stuck = true };
 
         var held = claimed.HeldWithKind(issue);
         if (held.Sentence is { } holder)
-            return new Blocking(holder, held.Kind);
+            return new Blocking(holder, held.Kind) { Stuck = false };
 
         if (StalledFold(issue.Held, issue.StalledAt, issue.StalledWhy, letGo,
                 claimed.Claims!.StallResumeSeconds, claimed.Claims!.StallResumeLimit, claimed.Now) is { } stalled)
@@ -3632,13 +3637,13 @@ public sealed class Dispatch(
         // merge judge, claim and stall folds, so a hop still holds and a
         // merge-column row keeps the judge's sentence.
         if (gate.ProjectLevel(issue.Id) == ProjectPriorities.Paused)
-            return new Blocking($"project {issue.Project!.Key} is paused - a person set it aside, and nothing in it picks up until they set it back", BlockedKinds.Person);
+            return new Blocking($"project {issue.Project!.Key} is paused - a person set it aside, and nothing in it picks up until they set it back", BlockedKinds.Person) { Stuck = false };
 
         var (pausedLevel, pausedFrom) = gate.Effective(issue.Id);
         if (pausedLevel == PriorityLevels.Paused)
             return new Blocking(pausedFrom is null
                 ? "paused - a person set it aside, and nothing picks it up until they set it back"
-                : $"paused from {pausedFrom} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person);
+                : $"paused from {pausedFrom} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person) { Stuck = false };
 
         if (gate.EffectiveHumanWork(issue.Id) is { Human: true } human)
         {
@@ -3646,13 +3651,13 @@ public sealed class Dispatch(
             var words = gate.EffectiveHumanWorkIsLocal(issue.Id) ? LocalWorkWords : HumanWorkWords;
             return new Blocking(human.FromKey is null
                 ? words.Own
-                : words.From(human.FromKey), BlockedKinds.Person);
+                : words.From(human.FromKey), BlockedKinds.Person) { Stuck = false };
         }
 
         if (loop is not null)
         {
             if (IsWaiting(issue, loop.Today, loop.OffsetMinutes))
-                return new Blocking($"not workable until {IssueMoment.Format(issue.ReadyAt, issue.ReadyAtHasTime)}", BlockedKinds.Other);
+                return new Blocking($"not workable until {IssueMoment.Format(issue.ReadyAt, issue.ReadyAtHasTime)}", BlockedKinds.Other) { Stuck = false };
 
             // Loop policy, not a fact about the issue - a hop is exempt, the
             // same way it is exempt from needing a playbook, and a named
@@ -3661,10 +3666,10 @@ public sealed class Dispatch(
             // reading. Both windows reset on their own, so both are the
             // board's to clear.
             if (!hop && pausedLevel == PriorityLevels.Economy && pace?.Economy.Fold is { } economyFold)
-                return new Blocking(economyFold, BlockedKinds.Other);
+                return new Blocking(economyFold, BlockedKinds.Other) { Stuck = false };
 
             if (!hop && pausedLevel == PriorityLevels.Low && pace?.Low.Fold is { } lowFold)
-                return new Blocking(lowFold, BlockedKinds.Other);
+                return new Blocking(lowFold, BlockedKinds.Other) { Stuck = false };
 
             if (loop.Mine)
             {
@@ -3678,7 +3683,7 @@ public sealed class Dispatch(
                 if (!isMine)
                     return new Blocking(assignee is null
                         ? "assigned to nobody - a --mine pass takes only your own"
-                        : $"assigned to {assignee.Name}, not to you", BlockedKinds.Other);
+                        : $"assigned to {assignee.Name}, not to you", BlockedKinds.Other) { Stuck = false };
             }
             else if (assignee?.Kind == ActorKind.Person)
             {
@@ -3687,12 +3692,12 @@ public sealed class Dispatch(
                 // thing an agent should pick up, and one whose assignee no
                 // longer resolves is not assigned at all - the liveness rule
                 // reaching the dispatcher without a line of its own.
-                return new Blocking($"assigned to {assignee.Name} - an unattended pass leaves a person's work alone", BlockedKinds.Person);
+                return new Blocking($"assigned to {assignee.Name} - an unattended pass leaves a person's work alone", BlockedKinds.Person) { Stuck = false };
             }
         }
 
         if (QuestionFold(issue, from, to, gate, statuses, implementation) is { } questionBlock)
-            return new Blocking(questionBlock, BlockedKinds.Person);
+            return new Blocking(questionBlock, BlockedKinds.Person) { Stuck = true };
 
         // A marked issue that is not yet designed, on a board with no row that
         // designs: nothing would design it, and the ordinary breakdown must not
@@ -3701,14 +3706,14 @@ public sealed class Dispatch(
         if (designMissing)
             return new Blocking(
                 $"{IssueKey.Format(issue.Project!.Key, issue.Number)} is marked for design, and no row designs here - add one on the Playbooks page, or untick Design",
-                BlockedKinds.Other);
+                BlockedKinds.Other) { Stuck = true };
 
         // Ahead of the repository and tag folds, both of which speak about a
         // project this runner drives - a sentence naming either would mislead
         // about one it does not. Unconditional on hop, as the tag fold below
         // is: a hop in a project outside the bound is still none of this
         // runner's business.
-        if (ProjectFold(issue, projects) is { } projectBlock) return new Blocking(projectBlock, BlockedKinds.Other);
+        if (ProjectFold(issue, projects) is { } projectBlock) return new Blocking(projectBlock, BlockedKinds.Other) { Stuck = false };
 
         // A repository matters wherever a session is spawned, because every
         // session runs in the primary repository's checkout: every move but a
@@ -3722,7 +3727,7 @@ public sealed class Dispatch(
 
         if (!hop || to.Id == implementation?.Id)
         {
-            if (RepositoryFold(issue, repos) is { } repoBlock) return new Blocking(repoBlock, BlockedKinds.Other);
+            if (RepositoryFold(issue, repos) is { } repoBlock) return new Blocking(repoBlock, BlockedKinds.Other) { Stuck = false };
         }
 
         // Every move, hops included: the scan hands a runner a hop's ticket
@@ -3745,39 +3750,39 @@ public sealed class Dispatch(
             && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, ownContribution, reviewJudged);
         var reviewIdle = judged is { Fold: not null } || contributionHeld;
         if (!reviewIdle && TagFold(issue, from, tags ?? TagDeclaration.Unjudged, gate) is { } tagBlock)
-            return new Blocking(tagBlock, BlockedKinds.Other);
+            return new Blocking(tagBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the tag fold, for the same reasons: every move, hops included,
         // and not on an idle review self-move the review judge folds itself.
         if (!reviewIdle && OmissionFold(issue, gate, asking?.Name, claimed.Now) is { } omissionBlock)
-            return new Blocking(omissionBlock, BlockedKinds.Other);
+            return new Blocking(omissionBlock, BlockedKinds.Other) { Stuck = false };
 
         // After the tag fold, so a runner that is wrong on both hears about the
         // tags; before the dependencies, which it cannot be asked to wait on.
         if (CodeGated(issue, from, to, hop, implementation, verdicts, builds, trunks)
             && DangerFold(issue, tags ?? TagDeclaration.Unjudged, gate) is { } dangerBlock)
-            return new Blocking(dangerBlock, BlockedKinds.Other);
+            return new Blocking(dangerBlock, BlockedKinds.Other) { Stuck = false };
 
         // A move the runner cannot spawn. Not a hop, which spawns nothing, and
         // not an idle review self-move, which the review judge speaks for.
         if (!hop && !reviewIdle && ModelFold(issue, from, playbook, models ?? ModelDeclaration.Unjudged, gate.EffectiveLocalModel(issue.Id).Level, leftFor) is { } modelBlock)
-            return new Blocking(modelBlock, BlockedKinds.Other);
+            return new Blocking(modelBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the model fold, and gated as it is: a runner that refuses the
         // model is never dispatched a move on it, from any door.
         if (!hop && !reviewIdle && RefusalFold(issue, from, playbook, refusal, gate.EffectiveLocalModel(issue.Id).Level, models) is { } refusalBlock)
-            return new Blocking(refusalBlock, BlockedKinds.Other);
+            return new Blocking(refusalBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the refusal fold, and gated as it is: a runner that does not
         // work the column is never dispatched a move out of it, from any door.
         if (!hop && !reviewIdle && ColumnFold(issue, from, refusal, statuses) is { } columnBlock)
-            return new Blocking(columnBlock, BlockedKinds.Other);
+            return new Blocking(columnBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the column fold, and gated as it is: a project that allows
         // only signed commits is not worked by a runner that has not said it
         // signs them, from any door.
         if (!hop && !reviewIdle && SigningFold(issue, signing) is { } signingBlock)
-            return new Blocking(signingBlock, BlockedKinds.Other);
+            return new Blocking(signingBlock, BlockedKinds.Other) { Stuck = false };
 
         // After the signing fold: a runner whose forge sign-in fails is not handed
         // a move that ends in a pull request, nor the build work in review that
@@ -3785,25 +3790,25 @@ public sealed class Dispatch(
         if (!hop && !reviewIdle
             && ForgeFold(
                 issue, forge, from, to, hop, judged is { Kind: WorkKinds.Build }, implementation, gate, family) is { } forgeBlock)
-            return new Blocking(forgeBlock, BlockedKinds.Other);
+            return new Blocking(forgeBlock, BlockedKinds.Other) { Stuck = false };
 
         // After the model and refusal folds, before the dependencies: a runner that cannot
         // build the ticket's code is not asked to wait on what blocks it. The
         // move into implementation runs no code, so CodeGated leaves it out.
         if (CodeGated(issue, from, to, hop, implementation, verdicts, builds, trunks)
             && DependencyFold(issue, has ?? HasDeclaration.Unjudged, requirement ?? new DependencyRequirement(null, [])) is { } hasBlock)
-            return new Blocking(hasBlock, BlockedKinds.Other);
+            return new Blocking(hasBlock, BlockedKinds.Other) { Stuck = false };
 
         if (to.Id == implementation?.Id
             || (from.ParentPulls && family.ParentPulling(issue, to, statuses)))
         {
             if (gate.Unmet(issue.Id) is { Count: > 0 } waitingOn)
-                return Blocking.Waiting(WaitingOn(waitingOn), BlockedKinds.Dependency, waitingOn.Select(e => e.BlockerId).ToList());
+                return Blocking.Waiting(WaitingOn(waitingOn), BlockedKinds.Dependency, waitingOn.Select(e => e.BlockerId).ToList(), anyOf: false, stuck: false);
         }
 
         if (to.Id == implementation?.Id
             && family.SharedBranchSiblingId(issue, statuses) is { } siblingId)
-            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(siblingId)), BlockedKinds.Family, [siblingId]);
+            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(siblingId)), BlockedKinds.Family, [siblingId]) { Stuck = false };
 
         // The mirror of the dependency fold above: that one gates the move in,
         // this one gates the move out. An issue standing in the implementation
@@ -3814,7 +3819,7 @@ public sealed class Dispatch(
         // two do not both speak for the same issue.
         if (!IssueTypeKinds.RunsChildren(issue.Type) && from.Id == implementation?.Id
             && family.OpenWorkChildren(issue.Id) is { Count: > 0 } openChildren)
-            return new Blocking("its children are the work, and some are still open", BlockedKinds.Family, openChildren);
+            return new Blocking("its children are the work, and some are still open", BlockedKinds.Family, openChildren) { Stuck = false };
 
         // An epic is verified by its own stories, not merely cleared off one
         // column: it is held wherever it stands at or past the implementation
@@ -3836,13 +3841,13 @@ public sealed class Dispatch(
         if (pass)
         {
             if (!answering && family.PassFold(issue.Id, issue.WipLimit, statuses, claimed.Now, shaping) is { } passBlock)
-                return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open);
+                return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open, anyOf: false, stuck: false);
         }
         else if (IssueTypeKinds.RunsChildren(issue.Type) && !conflicts && wip is not null
             && !(hopKind == HopKinds.SendBack && issue.Type == "ambition")   // sent back to be shaped: its open epics keep running, not a reason to hold it (HA-3168)
             && Columns.AtOrPastImplementation(statuses, from.Id)
             && family.EpicFold(issue.Id, statuses) is { } epicBlock)
-            return Blocking.Waiting(epicBlock, BlockedKinds.Family, family.EpicOpenChildren(issue.Id, statuses));
+            return Blocking.Waiting(epicBlock, BlockedKinds.Family, family.EpicOpenChildren(issue.Id, statuses), anyOf: false, stuck: false);
 
         // A full section, or an epic at its own limit, needs other work to
         // leave, so it is said after a dependency, which needs other work to
@@ -3850,8 +3855,8 @@ public sealed class Dispatch(
         // Wip.LoadAsync.
         if (WipFold(wip, issue, from, to, epics) is { } full)
             return full.Kind == BlockedKinds.Person
-                ? new Blocking(full.Sentence, BlockedKinds.Person)
-                : Blocking.Waiting(full.Sentence, BlockedKinds.Wip, full.Holders, anyOf: true);
+                ? new Blocking(full.Sentence, BlockedKinds.Person) { Stuck = false }
+                : Blocking.Waiting(full.Sentence, BlockedKinds.Wip, full.Holders, anyOf: true, stuck: false);
 
         // Last before the playbook, and after the repository: a question needs a
         // person, a repository needs a clone, and a clean branch with a build
@@ -3870,7 +3875,7 @@ public sealed class Dispatch(
         // A branch that fails only as the trunk does waits on the issue fixing the
         // trunk, as a dependency does: it is not idle, and no check carries it.
         if (judged is { Fold: { } trunkBlock, WaitsOn: { Count: > 0 } trunkFixes })
-            return Blocking.Waiting(trunkBlock, BlockedKinds.Dependency, trunkFixes);
+            return Blocking.Waiting(trunkBlock, BlockedKinds.Dependency, trunkFixes, anyOf: false, stuck: false);
 
         if (judged is { Fold: { } reviewBlock })
         {
@@ -3887,19 +3892,19 @@ public sealed class Dispatch(
                     (repoSourced is { Trunk: { } checkTrunk }
                         ? $"add one to .hatch/playbooks.yaml on {checkTrunk}, or a board-wide one on the Playbooks page"
                         : "add one on the Playbooks page"),
-                    BlockedKinds.Other)
+                    BlockedKinds.Other) { Stuck = true }
                 : new Blocking(
                     judged is { BringCurrent: true }
                         ? BringingCurrent(reviewBlock, driver, claimed.Now)
                         : WaitingToBeOpened(issue, reviewBlock, driver, claimed.Now),
                     waitsOnPerson ? BlockedKinds.Person : BlockedKinds.Other,
-                    DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
+                    DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true }) { Stuck = true };
         }
 
         // A contribution's branch the project has not asked a runner to work:
         // conflict or build work the judge would dispatch, held for a person.
         // A person's own to act on, not a fault in the setup, hence its kind.
-        if (contributionHeld) return new Blocking(ReviewWork.ContributionHeld, BlockedKinds.Person);
+        if (contributionHeld) return new Blocking(ReviewWork.ContributionHeld, BlockedKinds.Person) { Stuck = true };
 
         // A story, bug or task standing left of the implementation column
         // stops where it stands until its own parent reaches it - whatever
@@ -3922,7 +3927,7 @@ public sealed class Dispatch(
         if (!from.MergesPullRequest
             && Columns.SendBack(statuses) is { } feeder
             && family.SentBackAncestor(issue.Id, statuses) is { } sentBack)
-            return new Blocking(FamilyGate.SentBackHold(sentBack.Key, feeder.Name), BlockedKinds.Family, [sentBack.Id]);
+            return new Blocking(FamilyGate.SentBackHold(sentBack.Key, feeder.Name), BlockedKinds.Family, [sentBack.Id]) { Stuck = false };
 
         if (issue.Type is "story" or "bug" or "task"
             && issue.ParentId is not null
@@ -3931,19 +3936,19 @@ public sealed class Dispatch(
             && FamilyGate.PullHeld(heldParent, issue.ProjectId, from, statuses, family.Authority))
             return new Blocking(
                 PullNotHonoured(heldParent.Key, issue.Project!.Key), BlockedKinds.Person,
-                Across: PullAcross(issue, from, to, heldParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages));
+                Across: PullAcross(issue, from, to, heldParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages)) { Stuck = true };
 
         if (issue.Type is "story" or "bug" or "task"
             && issue.ParentId is { } holdParentId
             && !Columns.AtOrPastImplementation(statuses, from.Id)
             && !family.ParentPulling(issue, to, statuses))
-            return new Blocking("its parent has not reached the implementation column, so nothing pulls it forward yet", BlockedKinds.Family, [holdParentId]);
+            return new Blocking("its parent has not reached the implementation column, so nothing pulls it forward yet", BlockedKinds.Family, [holdParentId]) { Stuck = false };
 
         // The hop answers condition 8 and nothing else: an express issue in a
         // column marked ExpressSkips needs no playbook, because the loop
         // carries it on itself rather than spawning a session for it. Every
         // fold above still applies exactly as it applies to any other issue.
-        if (hop) return new Blocking(null, null);
+        if (hop) return new Blocking(null, null) { Stuck = false };
 
         // A stopgap with no cause issue, which express would have carried on
         // this very move but for the mark: said in its own words so the person
@@ -3958,7 +3963,7 @@ public sealed class Dispatch(
             && !IsPass(issue, from, to, implementation)
             && from.ExpressSkips
             && gate.EffectivePreApproval(issue.Id).Level >= PreApprovalLevels.Express)
-            return new Blocking(Stopgap.Sentence, BlockedKinds.Person);
+            return new Blocking(Stopgap.Sentence, BlockedKinds.Person) { Stuck = true };
 
         // Reached only when hop is false and an epic is otherwise entering the
         // implementation column - one of HopKind's own epic branch conditions
@@ -3983,13 +3988,13 @@ public sealed class Dispatch(
                 && FamilyGate.PullHeld(heldEpicParent, issue.ProjectId, from, statuses, family.Authority))
                 return new Blocking(
                     PullNotHonoured(heldEpicParent.Key, issue.Project!.Key), BlockedKinds.Person,
-                    Across: PullAcross(issue, from, to, heldEpicParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages));
+                    Across: PullAcross(issue, from, to, heldEpicParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages)) { Stuck = true };
 
             if (epicParent is not null
                 && (!IssueTypeKinds.RunsChildren(epicParent.Type) || !Columns.AtOrPastImplementation(statuses, epicParent.StatusId)))
-                return new Blocking("its parent epic is not running, so nothing pulls it in", BlockedKinds.Family, [issue.ParentId!.Value]);
+                return new Blocking("its parent epic is not running, so nothing pulls it in", BlockedKinds.Family, [issue.ParentId!.Value]) { Stuck = false };
 
-            return new Blocking(FamilyGate.NothingUnder, BlockedKinds.Family);
+            return new Blocking(FamilyGate.NothingUnder, BlockedKinds.Family) { Stuck = true };
         }
 
         // A column that pulls its children is never "no playbook covers
@@ -4002,28 +4007,28 @@ public sealed class Dispatch(
         // to pull, so it falls through unchanged.
         if (from.ParentPulls && family.ParentPulling(issue, to, statuses)
             && family.SharedBranchSiblingId(issue, statuses) is { } sharedId)
-            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(sharedId)), BlockedKinds.Family, [sharedId]);
+            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(sharedId)), BlockedKinds.Family, [sharedId]) { Stuck = false };
 
         if (SendBackEligible(issue, from, family, statuses, playbook) && sendBackStreak >= claimed.Claims!.StallResumeLimit)
             return new Blocking($"sent back {sendBackStreak} times in a row, at this board's limit of " +
-                   $"{claimed.Claims!.StallResumeLimit} - held for a person now, not sent back again", BlockedKinds.Person);
+                   $"{claimed.Claims!.StallResumeLimit} - held for a person now, not sent back again", BlockedKinds.Person) { Stuck = true };
 
         if (playbook?.BriefLimit is { } limit && family.Children(issue.Id).Count == 0 && IssueBrief.Length(issue) > limit)
             return new Blocking($"its brief is {IssueBrief.Length(issue).ToString("N0", CultureInfo.InvariantCulture)} characters, " +
-                   $"and this move is spawned on at most {limit.ToString("N0", CultureInfo.InvariantCulture)} - cut it into tasks first", BlockedKinds.Other);
+                   $"and this move is spawned on at most {limit.ToString("N0", CultureInfo.InvariantCulture)} - cut it into tasks first", BlockedKinds.Other) { Stuck = true };
 
-        if (repoSourced is { Fold: { } fold }) return new Blocking(fold, BlockedKinds.Other);
+        if (repoSourced is { Fold: { } fold }) return new Blocking(fold, BlockedKinds.Other) { Stuck = true };
 
         // A draft ambition with no row for its move is not missing a playbook:
         // starting it is a person's move into the implementation column.
         if (playbook is null && ShapeStands(issue, from, statuses) && implementation is { } start)
-            return new Blocking($"waits for a person to start it - {MoveItInto(start.Name)}", BlockedKinds.Person);
+            return new Blocking($"waits for a person to start it - {MoveItInto(start.Name)}", BlockedKinds.Person) { Stuck = true };
 
         return playbook is null
             ? new Blocking(repoSourced is { Trunk: { } trunk }
                 ? $"no playbook covers \"{from.Name}\" to \"{to.Name}\" for {An(issue.Type)} - add one to .hatch/playbooks.yaml on {trunk}, or a board-wide one on the Playbooks page"
-                : $"no playbook covers \"{from.Name}\" to \"{to.Name}\" for {An(issue.Type)} - add one on the Playbooks page", BlockedKinds.Other)
-            : new Blocking(null, null);
+                : $"no playbook covers \"{from.Name}\" to \"{to.Name}\" for {An(issue.Type)} - add one on the Playbooks page", BlockedKinds.Other) { Stuck = true }
+            : new Blocking(null, null) { Stuck = false };
     }
 
     /// <summary>
@@ -5015,7 +5020,7 @@ public sealed record ScanRow(
     IReadOnlyList<long>? WaitsOn = null, bool AnyOf = false, bool Deadlocked = false,
     string? ProjectLevel = null, bool ModelIsLocal = false, AcrossLine? Across = null,
     AnswerQuestions.Candidate? Answering = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-    WorkOutChanges.Candidate? Changing = null, string? Design = null);
+    WorkOutChanges.Candidate? Changing = null, string? Design = null, bool Stuck = false);
 
 /// <summary>
 /// What <see cref="Dispatch.WipFoldOf"/> found: the fold's sentence and the issues
@@ -5052,12 +5057,22 @@ public sealed record AcrossLine(string FromKey, bool IsLevel, int? Level = null)
 /// stuck, and so everything waiting on it. <see cref="WaitsOnApprover"/> is true
 /// for a review row that is clean and idle only until an owner or approver
 /// approves it - the review judge's own mark, so nothing reads the sentence.
+/// <see cref="Stuck"/> is the same kind of mark for every reason: true where
+/// nothing on the board will move the issue, or it waits on a person.
 /// </summary>
 public sealed record Blocking(string? Sentence, string? Kind, IReadOnlyList<long>? WaitsOn = null, bool AnyOf = false, AcrossLine? Across = null, bool DeadEnd = false, bool WaitsOnApprover = false)
 {
+    /// <summary>
+    /// True where nothing on the board will move the issue, or it waits on a
+    /// person. Set once, where the reason is decided, so nothing reads a
+    /// sentence's words to learn it. Required, so a branch that forgets to say
+    /// fails the build.
+    /// </summary>
+    public required bool Stuck { get; init; }
+
     /// <summary>A fold on a list that could in principle be empty: empty means it waits on no issue, so null.</summary>
-    public static Blocking Waiting(string sentence, string kind, IReadOnlyList<long> ids, bool anyOf = false) =>
-        new(sentence, kind, ids.Count > 0 ? ids : null, anyOf);
+    public static Blocking Waiting(string sentence, string kind, IReadOnlyList<long> ids, bool anyOf, bool stuck) =>
+        new(sentence, kind, ids.Count > 0 ? ids : null, anyOf) { Stuck = stuck };
 }
 
 /// <summary>
