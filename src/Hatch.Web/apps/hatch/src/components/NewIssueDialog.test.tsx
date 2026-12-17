@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { NewIssueDialog, OnePrField, WhoWorksItField, omitDefault } from './NewIssueDialog';
+import { NewIssueDialog, DesignField, OnePrField, WhoWorksItField, omitDefault } from './NewIssueDialog';
 import { REMEMBERED_PROJECT_STORAGE_KEY } from '../lib/defaultProject';
 import { PROBABLE_KEY_HINT } from '../lib/newIssueHeader';
 import { parentHint } from '../lib/parents';
@@ -680,10 +680,10 @@ describe('NewIssueDialog field order', () => {
     expect(html.indexOf(label('Pre-approval'))).toBeLessThan(description);
   });
 
-  it('gains no new labelled row for the title-level pill or the Dates heading - ten rows', () => {
+  it('gains no new labelled row for the title-level pill or the Dates heading - eleven rows, Design being the latest', () => {
     const html = opened();
 
-    expect(html.match(/hatch-field__label/g)).toHaveLength(10);
+    expect(html.match(/hatch-field__label/g)).toHaveLength(11);
   });
 
   it('puts the title-level pill beside the Title field, in one row', () => {
@@ -981,6 +981,53 @@ describe('WhoWorksItField', () => {
 
   it('shows no button while the directory is still loading', () => {
     const html = renderToStaticMarkup(<WhoWorksItField value="inherit" directory={null} onChange={noop} />);
+
+    expect(html).not.toContain('<button');
+  });
+});
+
+describe('the design a fresh dialog files', () => {
+  it('sends no design property for No, the starting step', () => {
+    // The request the dialog builds sets `design: design || undefined`; JSON
+    // drops an undefined one, and the server refuses a key's raw `design`.
+    const request = { title: 'a thing', design: false || undefined };
+    expect(JSON.parse(JSON.stringify(request))).not.toHaveProperty('design');
+  });
+
+  it('sends true for Yes', () => {
+    const request = { title: 'a thing', design: true || undefined };
+    expect(JSON.parse(JSON.stringify(request))).toHaveProperty('design', true);
+  });
+});
+
+describe('DesignField', () => {
+  const noop = () => undefined;
+
+  it('offers a person No and Yes, No pressed when off', () => {
+    const html = renderToStaticMarkup(<DesignField value={false} directory={directory('person')} onChange={noop} />);
+
+    expect(html).toContain('Design');
+    expect(html.match(/<button/g)).toHaveLength(2);
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*disabled=""[^>]*>No</);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*>Yes</);
+  });
+
+  it('presses Yes when on', () => {
+    const html = renderToStaticMarkup(<DesignField value directory={directory('person')} onChange={noop} />);
+
+    expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*disabled=""[^>]*>Yes</);
+  });
+
+  it('shows a key holder the word and no button', () => {
+    const html = renderToStaticMarkup(<DesignField value={false} directory={directory('key')} onChange={noop} />);
+
+    expect(html).toContain('hatch-design-said');
+    expect(html).toContain('No design');
+    expect(html).not.toContain('<button');
+  });
+
+  it('shows no button while the directory is still loading', () => {
+    const html = renderToStaticMarkup(<DesignField value={false} directory={null} onChange={noop} />);
 
     expect(html).not.toContain('<button');
   });

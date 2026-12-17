@@ -643,23 +643,30 @@ to a new parent changes the live value at once. Unlike priority and dangerous,
 the walk stops at an explicit `agent`, not only at an explicit `human`, so a
 child can opt back out from under a parent a person has claimed.
 
+A fourth name, `local`, says somebody is working the ticket outside the
+runners, on their own machine. To everything but its name and its sentence it is
+human work: it parks in the WIP section and holds the trunk-fix election the
+same way. A child under a `local` parent reads `local`, from the parent.
+
 A `human` ticket — its own value or the nearest ancestor's — is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with a kind sentence: "human
 work - a person does this one, and no runner picks it up", or "human work
-from `HA-12` - ..." when the value is inherited. Moving it by hand, on the
+from `HA-12` - ..." when the value is inherited. A `local` ticket gets
+"worked locally - somebody is working this outside the runners, and no runner
+picks it up", or "worked locally from `HA-12` - ...". Moving it by hand, on the
 board or with `hatch move`, is unaffected — the override is dispatch's own
 reading, not a lock on the column.
 
-Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"agent"|"inherit" }` -
+Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"local"|"agent"|"inherit" }` -
 a person's call, never a key's, the same reach as Local model. Setting the
 value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
-between Starts in and One pull request, offers Inherit, Human and Agent and starts at Inherit,
+between Starts in and Design, offers Inherit, Human and Agent and starts at Inherit,
 which sends nothing. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may
-send `human` and nothing else, which lets a breakdown file a story only a person
+send `human` and nothing else (never `local`), which lets a breakdown file a story only a person
 can do; any other name from a key is refused with the route's sentence and
 nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
@@ -689,8 +696,12 @@ that in the same write. Setting the value a ticket already holds writes nothing
 and leaves its updated time alone. Each change writes one `design_changed`
 event, `{ from, to }`, both sides booleans.
 
-A ticket can also be filed marked, with `design: true` on `POST /issues`. That
-is the one flag with a trail at birth: the same save writes `design_changed`
+A ticket can also be filed marked, with `design: true` on `POST /issues`. The
+New issue dialog's **Design** field, between Who works it and One pull request,
+offers No and Yes for every type and starts at No, which sends nothing: a key
+names `design` at all, even as `false`, and is refused, so a key holder sees the
+word `No design` with no button. Once an issue is filed the next dialog opens at
+No again. That is the one flag with a trail at birth: the same save writes `design_changed`
 beside `created`, where a local-model or title level named at filing is born
 with no second event.
 

@@ -1522,6 +1522,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<bool?>("HumanWork")
                         .HasColumnType("boolean");
 
+                    b.Property<bool?>("HumanWorkLocal")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("InboxAt")
                         .HasColumnType("timestamp with time zone");
 

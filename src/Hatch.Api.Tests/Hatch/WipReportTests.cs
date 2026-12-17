@@ -235,6 +235,15 @@ public class WipReportTests
 
     // ---- parked work ----
 
+    [Theory]
+    [InlineData("""{"from":"inherit","to":"human"}""", true)]
+    [InlineData("""{"from":"human","to":"local"}""", true)]
+    [InlineData("""{"from":"local","to":"agent"}""", false)]
+    [InlineData("""{"from":"local","to":"inherit"}""", null)]
+    [InlineData("""{"from":"inherit","to":"sometimes"}""", null)]
+    public void AnEventsLocalSide_ReadsAsHumanWork(string payload, bool? expected) =>
+        Assert.Equal(expected, WipReport.HumanWorkOf(payload));
+
     [Fact]
     public void HumanWork_IsParked_NotLoaded()
     {

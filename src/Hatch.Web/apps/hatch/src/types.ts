@@ -2138,6 +2138,10 @@ export interface IssueCreateRequest {
   /** Left out for Inherit, the dialog's starting step - the server refuses the
       field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
   humanWork?: HumanWork | null;
+  /** Left out unless `true`, the dialog's starting step is No - the server
+      refuses the field's raw presence from a key even as `false` (see
+      CreateLevelRefusal). */
+  design?: boolean | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or
