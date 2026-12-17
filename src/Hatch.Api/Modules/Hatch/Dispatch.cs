@@ -451,9 +451,22 @@ public sealed class Dispatch(
                         ? null
                         : Match(candidatePlaybooks, status.Id, checkColumn.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
                     var rowTarget = ReviewTarget(issue, statuses, status, checkColumn, checkRow) ?? to;
+
+                    // A brainstorm or a reflection standing left of implementation is
+                    // aimed at the review column where a row naming its type runs
+                    // there; with no such row it keeps the route above.
+                    EfHatchPlaybook? reviewRow = null;
+                    if (checkRow is null && Columns.ReviewReach(statuses, status) is { } reviewReach
+                        && Match(candidatePlaybooks, status.Id, reviewReach.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId) is { } reviewMatch
+                        && RunsToReview(reviewMatch, issue.Type))
+                    {
+                        rowTarget = reviewReach;
+                        reviewRow = reviewMatch;
+                    }
+
                     var playbook = checkRow is { IsCheck: true }
                         ? checkRow
-                        : Match(candidatePlaybooks, status.Id, rowTarget.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
+                        : reviewRow ?? Match(candidatePlaybooks, status.Id, rowTarget.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
 
                     // A draft ambition is matched by the row that shapes it or by none:
                     // never by an unflagged row, whatever its types. Where it stands is
@@ -3049,6 +3062,16 @@ public sealed class Dispatch(
         checkRow is { IsCheck: true } ? checkColumn
         : PassStands(issue, from, Columns.Implementation(statuses)) ? from
         : Columns.Target(statuses, from);
+
+    /// <summary>
+    /// Whether the row matched on the review edge is one a brainstorm or a
+    /// reflection of <paramref name="type"/> runs on: its types name that type
+    /// (<see cref="Columns.ReachesReview"/>). The one test the scan and a named
+    /// dispatch both ask, after <see cref="Columns.ReviewReach"/> has said where
+    /// the review edge is, so the two cannot come to different answers.
+    /// </summary>
+    internal static bool RunsToReview(EfHatchPlaybook? row, string type) =>
+        row is not null && Columns.ReachesReview(row.Types, type);
 
     /// <summary>
     /// Whether an ambition standing in the implementation column is aimed at
