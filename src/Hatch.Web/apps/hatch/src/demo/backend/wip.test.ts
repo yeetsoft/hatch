@@ -20,6 +20,16 @@ describe('wipOf', () => {
     expect(wipOf(state).slices.map((slice) => slice.limit)).toEqual(wipSection.slices.map((slice) => slice.limit));
   });
 
+  it('parks a local story with the same reason as a human one', () => {
+    const local = {
+      ...state,
+      issues: state.issues.map((issue) => (issue.key === 'CAFE-13' ? { ...issue, humanWork: 'local' as const } : issue)),
+    };
+    expect(wipOf(local).slices[0].parkedIssues).toEqual([
+      { key: 'CAFE-13', title: 'See new orders as they arrive', why: 'it is human work' },
+    ]);
+  });
+
   it('gives a slot back and lists nobody once the issue is no longer human work', () => {
     const open = {
       ...state,

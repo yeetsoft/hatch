@@ -651,7 +651,7 @@ export const promoteQuestion = (key: string, id: number, principle: string) =>
     ...asJson({ principle }),
   });
 
-/** Who works an issue - `human`, `agent` or `inherit`. Its own route, closed
+/** Who works an issue - `human`, `local`, `agent` or `inherit`. Its own route, closed
     to an API key the same way `setLocalModel`'s is - see
     IssueHumanWorkController. */
 export const setHumanWork = (key: string, value: HumanWork) =>

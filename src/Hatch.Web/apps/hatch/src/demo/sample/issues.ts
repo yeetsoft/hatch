@@ -178,6 +178,8 @@ export const issuesFirst: IssueSeed[] = [
     createdAt: ago('3h'),
     updatedAt: ago('3h'),
     createdBy: 'Pipette',
+    humanWork: 'local',
+    humanWorkOwn: 'local',
   },
   {
     key: 'CAFE-11',

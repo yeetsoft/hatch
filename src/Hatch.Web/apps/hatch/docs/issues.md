@@ -635,18 +635,19 @@ alone - and `hatch show` says so on a `stand-in:` line.
 
 ## Human work
 
-A three-state override saying who works a ticket: `inherit` (the default),
-`human` or `agent`. The live value is read at request time from the nearest
+A four-state override saying who works a ticket: `inherit` (the default),
+`human`, `local` or `agent`. The live value is read at request time from the nearest
 ticket — itself first, then each ancestor — whose own value is not `inherit`;
 with nothing set anywhere it is `agent`. Nothing is copied, so moving a ticket
 to a new parent changes the live value at once. Unlike priority and dangerous,
 the walk stops at an explicit `agent`, not only at an explicit `human`, so a
 child can opt back out from under a parent a person has claimed.
 
-A fourth name, `local`, says somebody is working the ticket outside the
-runners, on their own machine. To everything but its name and its sentence it is
-human work: it parks in the WIP section and holds the trunk-fix election the
-same way. A child under a `local` parent reads `local`, from the parent.
+`human` says a person does the ticket by hand; `local` says somebody is
+working it outside the runners, on their own machine. To everything but its
+name, its sentence and its mark on the board it is human work: it parks in the
+WIP section and holds the trunk-fix election the same way. A child under a
+`local` parent reads `local`, from the parent.
 
 A `human` ticket — its own value or the nearest ancestor's — is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with a kind sentence: "human
@@ -662,15 +663,18 @@ a person's call, never a key's, the same reach as Local model. Setting the
 value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
-between Starts in and Design, offers Inherit, Human and Agent and starts at Inherit,
-which sends nothing. A key holder sees the word alone, with no button. The same
+between Starts in and Design, offers Inherit, Human, Local and Agent and starts at Inherit,
+which sends nothing. Its hint says what Local means: somebody is working it outside the
+runners, and no runner picks it up. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may
 send `human` and nothing else (never `local`), which lets a breakdown file a story only a person
 can do; any other name from a key is refused with the route's sentence and
 nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
-model; a board card marked human carries the same source.
+model; the status bar and the facts say **Local** for a local ticket, naming the
+ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
+local a ⌂ mark in the primary colour, each with a tooltip carrying the same source.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
@@ -1044,7 +1048,7 @@ beside *An issue*.
 The three new fields offer the choices an issue's own page does, in the same
 words and order: Priority is Inherit, Emergency, Expedited, Normal, Low,
 Economy or Paused; Pre-approval is Inherit, None, Express or Pre-approved;
-Human work is Inherit, Human or Agent. *Leave alone* sends nothing for the
+Human work is Inherit, Human, Local or Agent. *Leave alone* sends nothing for the
 field. Any other choice sends its name, and **Inherit** takes the issue's own
 setting off so it follows its nearest ancestor again. All three go in the same
 request as every other field chosen, so one **Apply** is one request.

@@ -353,10 +353,11 @@ export type LocalModel = 'none' | 'prefer' | 'require';
 /** How far a session may change an issue's title - see TitleLevels. Never inherited. */
 export type TitleLevel = 'rewrite' | 'tidy' | 'locked';
 
-/** Who works an issue: `human` is a person's own, `agent` is the loop's, and
-    `inherit` takes the nearest ancestor's own value, or `agent` with nothing
-    set. See HumanWorkValues. */
-export type HumanWork = 'human' | 'agent' | 'inherit';
+/** Who works an issue: `human` is a person's own, `local` is somebody working
+    it outside the runners, `agent` is the loop's, and `inherit` takes the
+    nearest ancestor's own value, or `agent` with nothing set. Human and local
+    both keep the runners off. See HumanWorkValues. */
+export type HumanWork = 'human' | 'local' | 'agent' | 'inherit';
 
 /** A card on the board. No description and no comments - see IssueCardDto. */
 export interface IssueCard {
@@ -467,11 +468,11 @@ export interface IssueCard {
   /** The ancestor `localModel` was inherited from, or null when the effective
       level is this issue's own, or none. See IssueCardDto.LocalModelFrom. */
   localModelFrom: string | null;
-  /** Who works this issue, live - `'human'` or `'agent'` - walked to the
-      nearest ancestor whose own value is not inherit; `'agent'` with nothing
-      set. See IssueCardDto.HumanWork. */
+  /** Who works this issue, live - `'human'`, `'local'` or `'agent'` - walked
+      to the nearest ancestor whose own value is not inherit; `'agent'` with
+      nothing set. See IssueCardDto.HumanWork. */
   humanWork: HumanWork;
-  /** This issue's own override - `'human'`, `'agent'` or `'inherit'`. See
+  /** This issue's own override - `'human'`, `'local'`, `'agent'` or `'inherit'`. See
       IssueCardDto.HumanWorkOwn. */
   humanWorkOwn: HumanWork;
   /** The ancestor `humanWork` was inherited from, or null when the effective

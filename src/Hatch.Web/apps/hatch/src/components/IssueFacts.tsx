@@ -3,7 +3,7 @@ import { Field, ProjectMark } from '@hatch/ui';
 import { assigneeFact, effortFact, modelFact, wipLimitFact } from '../lib/issueFacts';
 import { dangerousFact } from '../lib/dangerous';
 import { designStateFact } from '../lib/design';
-import { humanWorkFact } from '../lib/humanWork';
+import { humanWorkFact, keepsRunnersOff } from '../lib/humanWork';
 import { inheritedSentences } from '../lib/inherited';
 import { localModelFact } from '../lib/localModel';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -122,7 +122,7 @@ export function IssueFacts({ issue, project, stopped }: { issue: Issue; project:
         </Field>
       )}
 
-      {issue.humanWork === 'human' && (
+      {keepsRunnersOff(issue.humanWork) && (
         <Field label="Human work" as="div">
           {humanWorkFact(issue.humanWork, issue.humanWorkFrom)}
         </Field>

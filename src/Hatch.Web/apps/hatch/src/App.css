@@ -11943,6 +11943,12 @@ input.hatch-inline-title-input {
   line-height: 1.6;
 }
 
+/* Local work wears --primary, so it reads apart from a person's own. */
+.hatch-card-humanwork.local {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
+}
+
 /* Design, beside Human work and drawn the same way, in --success so the two
    marks do not read as one fact. Present only on a card marked for design. */
 .hatch-card-design {
@@ -12371,7 +12377,7 @@ input.hatch-inline-title-input {
   cursor: pointer;
 }
 
-.hatch-humanwork-pill:hover:not(:disabled, .human) {
+.hatch-humanwork-pill:hover:not(:disabled, .human, .local) {
   border-color: var(--flow-person);
   color: var(--flow-person);
 }
@@ -12385,6 +12391,12 @@ input.hatch-inline-title-input {
   border-color: var(--flow-person);
   background: var(--flow-person);
   color: var(--on-flow-person);
+}
+
+.hatch-humanwork-pill.local {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-accent);
 }
 
 /* The pill's button chrome and caret - `.hatch-localmodel-pill-press`/`-caret`, renamed. */
@@ -12435,6 +12447,10 @@ input.hatch-inline-title-input {
   color: var(--flow-person);
 }
 
+.hatch-humanwork-said.local {
+  color: var(--primary);
+}
+
 /* The band under the pill, coloured by the effective value's own class. */
 .hatch-humanwork-band {
   flex-basis: 100%;
@@ -12453,6 +12469,11 @@ input.hatch-inline-title-input {
 .hatch-humanwork-band.human {
   background: color-mix(in srgb, var(--flow-person) 10%, var(--card));
   border-left-color: var(--flow-person);
+}
+
+.hatch-humanwork-band.local {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-left-color: var(--primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12487,6 +12508,10 @@ input.hatch-inline-title-input {
 
 .hatch-humanwork-step.human {
   border-color: var(--flow-person);
+}
+
+.hatch-humanwork-step.local {
+  border-color: var(--primary);
 }
 
 /* The design pill, on the issue page: `.hatch-humanwork-pill` in the same

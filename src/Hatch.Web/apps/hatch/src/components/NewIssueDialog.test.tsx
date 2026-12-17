@@ -953,6 +953,7 @@ describe('the human work a fresh dialog files', () => {
 
   it('sends the value for Human and for Agent, and none again once Inherit is pressed back', () => {
     expect(omitDefault('human', 'inherit')).toBe('human');
+    expect(omitDefault('local', 'inherit')).toBe('local');
     expect(omitDefault('agent', 'inherit')).toBe('agent');
     expect(omitDefault('inherit', 'inherit')).toBeUndefined();
   });
@@ -961,12 +962,13 @@ describe('the human work a fresh dialog files', () => {
 describe('WhoWorksItField', () => {
   const noop = () => undefined;
 
-  it('offers a person Inherit, Human and Agent, the own value marked', () => {
+  it('offers a person Inherit, Human, Local and Agent, the own value marked, and says what Local means', () => {
     const html = renderToStaticMarkup(<WhoWorksItField value="human" directory={directory('person')} onChange={noop} />);
 
     expect(html).toContain('Who works it');
-    expect(html.match(/<button/g)).toHaveLength(3);
-    for (const word of ['Inherit', 'Human', 'Agent']) expect(html).toContain(word);
+    expect(html.match(/<button/g)).toHaveLength(4);
+    for (const word of ['Inherit', 'Human', 'Local', 'Agent']) expect(html).toContain(word);
+    expect(html).toContain('Local: somebody is working it outside the runners, and no runner picks it up.');
     expect(html).toMatch(/<button[^>]*aria-pressed="true"[^>]*disabled=""[^>]*>[^<]*<span[^>]*>◆/);
   });
 

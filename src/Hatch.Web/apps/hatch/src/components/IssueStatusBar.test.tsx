@@ -119,6 +119,14 @@ describe('IssueStatusBar', () => {
     expect(html).toContain('Human work: Human, inherited from HA-4');
   });
 
+  it('says where an inherited local value came from, and the word alone when own', () => {
+    const inherited = render(issue({ humanWork: 'local', humanWorkFrom: 'HA-4' }), directory());
+    expect(inherited).toContain('Human work: Local, inherited from HA-4');
+    const own = render(issue({ humanWork: 'local', humanWorkOwn: 'local' }), directory());
+    expect(own).toContain('Human work: Local.');
+    expect(own).not.toContain('Human work: Local, inherited');
+  });
+
   it('gives a key-holder the words and nothing to press for the three levels', () => {
     const html = render(
       issue({
