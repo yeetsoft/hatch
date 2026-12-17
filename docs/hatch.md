@@ -5597,8 +5597,8 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/statuses/{id}/parent-pulls` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ parentPulls }` — the column a child is carried on out of while its parent stands in the implementation column. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
 | `/statuses/{id}/implementation` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ isImplementation }` — the column where code gets written. Ticking one clears the rest; ticking a deferred or terminal column is refused with a 400, and unticking is always accepted. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
 | `/statuses/{id}/agent-files` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ agentFiles }` — the column a program's issue is born in. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
-| `/wip` | GET | `{ statusIds, slices }` — the flagged columns that are neither deferred nor terminal, in board order, and `slices`: always two entries, `{ types, limit }` for `story,bug` then `epic`, `limit` null where no row is held |
-| `/wip` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action. `{ limit?, epicLimit?, statusIds? }`, the bulk rule throughout: `limit` and `epicLimit` are each a string (`""` clears the slice, a whole number of one or more sets it, and each is validated before anything is touched — a good field beside a bad one changes neither), `statusIds` is the whole section (`[]` clears it) and refuses a column that does not exist, or one that is deferred or terminal. Re-sending what is held writes nothing |
+| `/wip` | GET | `{ statusIds, slices }` — the flagged columns that are neither deferred nor terminal, in board order, and `slices`: always two entries, `{ types, limit, perRunner, runners }` for `story,bug` then `epic`, `limit` null where no row is held; where a limit is held as a multiple of the live runners, `perRunner` is the multiple, `runners` the runners it was resolved against and `limit` their product, and for a fixed number both are null |
+| `/wip` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action. `{ limit?, epicLimit?, statusIds? }`, the bulk rule throughout: `limit` and `epicLimit` are each a string (`""` clears the slice, a whole number of one or more sets it, a whole multiple of runners — `3x`, `3 x`, `3×` or `3 x runners`, case and spaces ignored — sets that many per live runner, `0x`, `1.5x`, `x` and `-2x` are refused, and each is validated before anything is touched — a good field beside a bad one changes neither), `statusIds` is the whole section (`[]` clears it) and refuses a column that does not exist, or one that is deferred or terminal. Re-sending what is held writes nothing |
 | `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
 | `/board/health` | GET | The board's health in one read for a program: 24 bars over a `window` of `2h`, `4h`, `8h` (default), `12h` or `24h` - moves right by the board, a runner and a person, the bands waiting, in flight and done, and what waits on a person, whose last bar is the attention control's own count, a lane for each runner the caller may see (`runners`), each bar's four `ages` counts against its column's normal, and the issues in flight now (`inFlightIssues`). `project` (repeatable), which the lanes ignore. Open to a key. `400` for another window or an unknown `project` - see [the board health read](#the-board-health-read) |
 | `/issues` | GET, POST | GET filters on `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`, `text`, `filedFromKey` (`""` finds the issues filed from nothing), ANDed, all optional; POST takes `filedFromKey` |
@@ -9867,8 +9867,8 @@ right and file a pull request — stops, while the by-hand merge report goes on.
 never said as "told it drives nothing". Two things refresh it: the beat at the
 top of a pass, and the merge train's own ask — `MergeTrain.AskAsync`, its own
 task beside the tick, reading `GET /api/runners/{name}` every third of the
-bound once a first beat has answered. That one answer carries both `drives` and
-`goneAfterSeconds`, so a driver busy on one long ticket keeps driving, and a
+bound once a first beat has answered. That one answer carries `drives`,
+`goneAfterSeconds` and `restarts` (heard, see the restart below), so a driver busy on one long ticket keeps driving, and a
 board set to 30 seconds stops a silent loop at 30. A runner the board no longer
 elects stops within one ask, an empty answer included. The ask never beats and
 moves no last-seen time on the board, neither a session's nor a heartbeat row's,
@@ -10039,6 +10039,22 @@ is make the board forget and tell the loops: every loop that holds a checkout of
 project is told the restart (`restarts` on its beat) until it says it heard, by
 `POST /api/trains/{projectKey}/restart/heard` with the sequence it was told.
 
+The loop's half. `restarts` (`TrainRestartToldDto`: project and sequence) rides on `GET /api/runners/{name}` and
+on the heartbeat answer. Each answer is heard through `ReadoutState.Hear`, which keeps the
+highest sequence per project above what this loop last confirmed; the merge train's ask and
+the main loop's beat both call it, so whichever answers first is enough. The forgetting is
+`MergeTrain.TickAsync`'s, at the top before a pass reads anything, so nothing is mutated
+under a read: for each pending restart it drops every remembered refusal, update, silent
+skip, build read, review ask, closed ticket, walked-on sentence and said-before line that
+names a ticket of that project, and what the pull request repair and the waiting-pull-request
+opener had told on its tickets (the outside filer is not touched: its keys are other people's
+pull requests). It then says one terminal line, `Terminal.Line` and not a complaint, and
+calls the heard route on the quiet board client. Only a call the board took marks the
+restart confirmed (`ReadoutState.Heard`); one that fails leaves it unconfirmed, so the
+board tells it again and the loop forgets again, which is harmless. The next pass asks
+every question again, so a forge that refuses again meets an empty memory and the driver
+comments again.
+
 `GET /api/trains` reads it back on `election.restart`, null before the first press: the
 `sequence`, `by` and `at`; `heard`, each `{ runner, at }`; `driverSilent`; and `next`,
 what the driver did after `at` - `kind` `act` for the project's stored act
@@ -10073,6 +10089,32 @@ project's `TrainWatchedIssueId` with the person as its actor, in the one save
 that writes the row; with no head it writes no event, and the read still says
 who and when. `EfHatchProjectRunnerAside` is on `BoardVersion.Inputs`, so a
 press ends the shared `/api/trains` answer at once.
+
+**Chosen driver** (`PUT` and `DELETE /api/trains/{projectKey}/driver`,
+`TrainsController.PutDriver` and `ClearDriver`) is a person's way to name the
+runner that drives one project, ahead of the one running longest. Three nullable
+columns on `Projects` hold it - `TrainChosenDriver`, `TrainChosenBy` and
+`TrainChosenAt` - since a project has at most one choice. `DriverWalk.Walk` takes
+it as a last argument and, after it has judged every eligible runner, moves the
+chosen one to the front only if it passes every test; the set-aside and the
+pass-over are tests, so both win over a choice with no line of their own, and
+`DriversAsync`, `ProjectRosterAsync`, `ProjectDriversAsync` and `ElectionAsync`
+follow from the one walk. While it fails a test the usual rule fills in and the
+choice stays stored, so it drives again the moment it passes every test, with no
+press. A runner that fails any test when the press arrives - the set-aside and the
+pass-over included - is refused with a `409` whose body names the test in the
+row's own words, "Annie cannot drive OPS. It holds no checkout of OPS's
+repository.", and nothing is written. Who may press, the `404` and the `400` are
+as for set aside; a key is a `403`. Sending the choice the board already holds,
+or clearing none, writes nothing. A press writes one `driver_chosen` or
+`driver_cleared` event, payload `{ runner }` (the runner cleared, for the
+latter), on the project's `TrainWatchedIssueId` with the person as its actor, in
+the one save that writes the columns; with no head it writes no event, and the
+read still says who and when. `election.chosen` carries `runner`, `by`, `at`,
+`drives`, `failedTest` (an id from the top-level `tests`, null while it passes
+every test), `result` and `instead` (the runner that drives while it does not),
+and the chosen runner's row carries `chosen`. `EfHatchProject` is already on
+`BoardVersion.Inputs`, so a press ends the shared `/api/trains` answer at once.
 
 A second clock stands beside this one: the [`train-ready` finding](#train-ready)
 opens a stored row a person can read, on its own bound, independently of

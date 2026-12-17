@@ -360,6 +360,25 @@ public class EfHatchProject
     public string TrainRestartHeard { get; set; } = "[]";
 
     /// <summary>
+    /// The runner an owner or admin chose to drive this project's train, by name,
+    /// ahead of the one running longest. Null when nobody is chosen. It stays
+    /// stored while the runner cannot drive: the usual rule fills in until it
+    /// passes every test again. Written only by <see cref="TrainsController"/>.
+    /// </summary>
+    [MaxLength(240)]
+    public string? TrainChosenDriver { get; set; }
+
+    /// <summary>
+    /// Who chose <see cref="TrainChosenDriver"/>, as a name rather than a
+    /// foreign key. Null exactly when the choice is.
+    /// </summary>
+    [MaxLength(240)]
+    public string? TrainChosenBy { get; set; }
+
+    /// <summary>When <see cref="TrainChosenDriver"/> was chosen. Null exactly when the choice is.</summary>
+    public DateTimeOffset? TrainChosenAt { get; set; }
+
+    /// <summary>
     /// Whether a passing check on this project's pull request counts as the
     /// approval that lets it merge. Off by default. The close arm of
     /// <see cref="Dispatch.HopKind"/> reads it.
@@ -4445,6 +4464,15 @@ public class EfHatchIssueEvent
     public const string RunnerPutBack = "runner_put_back";
 
     /// <summary>
+    /// A person chose the runner that drives this project's train. Written on the
+    /// head ticket, the actor the person; the payload carries <c>{ runner }</c>.
+    /// </summary>
+    public const string DriverChosen = "driver_chosen";
+
+    /// <summary>A person cleared the chosen driver. The payload carries <c>{ runner }</c>, the one cleared.</summary>
+    public const string DriverCleared = "driver_cleared";
+
+    /// <summary>
     /// An owner or admin restarted this project's merge train while this issue
     /// was its head: the watch was forgotten and the loops were told to forget
     /// their refusals. The payload carries <c>{ project, sequence }</c>. Written
@@ -5002,8 +5030,19 @@ public class EfHatchWipLimit
     [MaxLength(EfHatchPlaybook.MaxTypesLength)]
     public required string Types { get; set; }
 
-    /// <summary>How many issues of these types may sit across the WIP columns at once.</summary>
+    /// <summary>
+    /// How many issues of these types may sit across the WIP columns at once.
+    /// Where <see cref="PerRunner"/> is set this holds that multiple too, so
+    /// nothing that ignores <see cref="PerRunner"/> reads a zero.
+    /// </summary>
     public required int Limit { get; set; }
+
+    /// <summary>
+    /// Set where the limit is a whole multiple of the live runners - the
+    /// multiple, one or more - and resolved by <see cref="Wip"/> each time it
+    /// is read. Null for a fixed number.
+    /// </summary>
+    public int? PerRunner { get; set; }
 }
 
 /// <summary>

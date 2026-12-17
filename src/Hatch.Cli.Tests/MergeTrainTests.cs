@@ -2453,4 +2453,98 @@ public sealed partial class MergeTrainTests
 
         Assert.Empty(rig.H.Forge.PullRequestReads);
     }
+
+    // ---- A restart the board tells of ----
+
+    private const string Heard = "/api/trains/AER/restart/heard";
+
+    private static Rig RefusingRig(params ReviewCheckDto[] rows)
+    {
+        var rig = new Rig().Board(rows);
+        rig.H.Workspace.HeadsFor[rig.H.Root] = Heads(branches: [("aer-1-thing", Tip), ("lab-1-thing", Tip2)]);
+        rig.H.Forge.PullRequestFor[PrUrl] = new(PullRequestStates.Open, null, HeadSha: Tip);
+        rig.H.Forge.PullRequestFor[PrUrl2] = new(PullRequestStates.Open, null, HeadSha: Tip2);
+        rig.H.Forge.MergeAnswer = new(false, "a required review is still outstanding");
+        rig.H.Wire.Json("POST", Comments("AER-1"), Fixtures.Comment());
+        rig.H.Wire.Json("POST", Comments("LAB-1"), Fixtures.Comment());
+        rig.H.Wire.Reply("POST", Heard, HttpStatusCode.NoContent);
+        return rig;
+    }
+
+    private static ReviewCheckDto LabRow() => MergeRow("LAB-1", "lab-1-thing", PrUrl2, judgedSha: Tip2, projectKey: "LAB");
+
+    [Fact]
+    public async Task A_restart_of_one_project_makes_its_refusal_comment_again_and_leaves_another_projects_alone()
+    {
+        using var rig = RefusingRig(MergeRow("AER-1", "aer-1-thing", PrUrl), LabRow());
+
+        await rig.RunAsync();
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Wire.To("POST", Comments("AER-1")));
+        Assert.Single(rig.H.Wire.To("POST", Comments("LAB-1")));
+
+        rig.H.Runtime.Readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.Later().RunAsync();
+
+        Assert.Equal(2, rig.H.Wire.To("POST", Comments("AER-1")).Count);
+        Assert.Single(rig.H.Wire.To("POST", Comments("LAB-1")));
+    }
+
+    [Fact]
+    public async Task A_heard_restart_is_told_to_the_board_once_and_said_in_one_line()
+    {
+        using var rig = RefusingRig(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        var readout = rig.H.Runtime.Readout;
+
+        readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.RunAsync();
+
+        Assert.Equal(1, Assert.Single(rig.H.Wire.To("POST", Heard)).Read<TrainRestartHeardRequest>().Sequence);
+        var line = Assert.Single(rig.H.Say.Said, l => l.Contains("restarted the train", StringComparison.Ordinal));
+        Assert.Contains("AER", line, StringComparison.Ordinal);
+
+        readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.Later().RunAsync();
+        Assert.Single(rig.H.Wire.To("POST", Heard));
+
+        readout.Hear([new TrainRestartToldDto("AER", 2)]);
+        await rig.Later().RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Heard).Count);
+        Assert.Equal(2, rig.H.Wire.To("POST", Heard)[1].Read<TrainRestartHeardRequest>().Sequence);
+    }
+
+    [Fact]
+    public async Task A_heard_call_the_board_refuses_leaves_the_restart_unconfirmed_so_it_is_forgotten_and_told_again()
+    {
+        using var rig = RefusingRig(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        rig.H.Wire.Replace("POST", Heard, HttpStatusCode.InternalServerError, "");
+        var readout = rig.H.Runtime.Readout;
+
+        await rig.RunAsync();
+        Assert.Single(rig.H.Wire.To("POST", Comments("AER-1")));
+
+        readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.Later().RunAsync();
+        Assert.Equal(2, rig.H.Wire.To("POST", Comments("AER-1")).Count);
+
+        readout.Hear([new TrainRestartToldDto("AER", 1)]);
+        await rig.Later().RunAsync();
+
+        Assert.Equal(2, rig.H.Wire.To("POST", Heard).Count);
+        Assert.Equal(3, rig.H.Wire.To("POST", Comments("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task Hearing_nothing_forgets_nothing()
+    {
+        using var rig = RefusingRig(MergeRow("AER-1", "aer-1-thing", PrUrl));
+        await rig.RunAsync();
+
+        rig.H.Runtime.Readout.Hear(null);
+        rig.H.Runtime.Readout.Hear([]);
+        await rig.Later().RunAsync();
+
+        Assert.Single(rig.H.Wire.To("POST", Comments("AER-1")));
+        Assert.Empty(rig.H.Wire.To("POST", Heard));
+    }
 }

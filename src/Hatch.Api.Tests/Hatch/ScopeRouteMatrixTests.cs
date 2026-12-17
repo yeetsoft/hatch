@@ -590,6 +590,8 @@ public class ScopeRouteMatrixTests
         // answers 400 for a runner nobody has, which is all the matrix asks of it: that it is not a 404.
         ("TrainsController.SetAside", Lookup(t => Put($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
         ("TrainsController.PutBack", Lookup(t => Delete($"/api/trains/{t.ProjectKey}/aside/probe-runner"))),
+        ("TrainsController.PutDriver", Lookup(t => Put($"/api/trains/{t.ProjectKey}/driver", new { runner = "probe-runner" }))),
+        ("TrainsController.ClearDriver", Lookup(t => Delete($"/api/trains/{t.ProjectKey}/driver"))),
 
         // ---- Chat: a project named in the body, against the seed's fixed
         // workspace and room (both bound to A and B). Missing and hidden

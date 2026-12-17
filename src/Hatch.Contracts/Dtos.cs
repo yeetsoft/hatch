@@ -499,7 +499,11 @@ public record WipSectionDto(IReadOnlyList<int> StatusIds, IReadOnlyList<WipSlice
 /// null where no row is held for it - a slice with no row still exists, and
 /// still has a load, it just gates nothing.
 /// </summary>
-public record WipSliceDto(IReadOnlyList<string> Types, int? Limit);
+/// <param name="Types">The issue types this slice counts.</param>
+/// <param name="Limit">The limit in force, or null for none. Where <paramref name="PerRunner"/> is set, the multiple resolved against the live runners: the number the gate and the dispatcher hold the slice to.</param>
+/// <param name="PerRunner">The multiple of runners the limit is set as, or null where it is a fixed number.</param>
+/// <param name="Runners">How many live runners the multiple was resolved against; null where the limit is not a multiple, 0 where none could be counted.</param>
+public record WipSliceDto(IReadOnlyList<string> Types, int? Limit, int? PerRunner = null, int? Runners = null);
 
 /// <summary>
 /// A write to the section: absent or null leaves a field alone, the bulk rule
@@ -508,7 +512,9 @@ public record WipSliceDto(IReadOnlyList<string> Types, int? Limit);
 /// </summary>
 /// <param name="Limit">
 /// Absent or null leaves the stories-and-bugs limit alone; <c>""</c> (or
-/// whitespace) removes the row; a whole number of one or more sets it.
+/// whitespace) removes the row; a whole number of one or more sets it; a whole
+/// multiple of runners (<c>3x</c>, <c>3 x runners</c>, <c>3×</c>; case and spaces
+/// ignored) sets it as that many per live runner.
 /// Anything else is refused with a sentence.
 /// </param>
 /// <param name="StatusIds">
@@ -3611,9 +3617,11 @@ public record WipProjectDto(string ProjectKey, int Owed, int Limit, IReadOnlyLis
 /// The parked issues the reader may see, ordered as the queue is: tier, rank, id. Shorter than
 /// <paramref name="Parked"/> where a project is out of the reader's sight. Null where none was read.
 /// </param>
+/// <param name="PerRunner">The multiple of runners <paramref name="Limit"/> is set as, or null where it is a fixed number.</param>
+/// <param name="Runners">How many runners <paramref name="Limit"/> was resolved against; null where it is not a multiple.</param>
 public record WipSliceLoadDto(
     IReadOnlyList<string> Types, int? Limit, int Load, int ClaimedInbound,
-    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null);
+    int Parked = 0, IReadOnlyList<ParkedIssueDto>? ParkedIssues = null, int? PerRunner = null, int? Runners = null);
 
 /// <summary>One parked issue, as the board's <c>wip</c> block lists it.</summary>
 /// <param name="Key">The issue's key.</param>
@@ -7180,9 +7188,25 @@ public record TrainWordsDto(string Text, DateTimeOffset At);
 /// <param name="SetAside">The runners a person has set aside from this project, oldest first, each with who and when. Empty where none is.</param>
 /// <param name="Restart">The newest restart, or null before the first press.</param>
 /// <param name="HearSeconds">How long a loop is given to hear a restart: a third of the time a runner is given to be heard from.</param>
+/// <param name="Chosen">The runner a person chose to drive this project, or null where nobody is chosen.</param>
 public record TrainElectionDto(
     IReadOnlyList<TrainRunnerDto> Runners, TrainWatchDto Watch, TrainPressDto Press, TrainRestartDto? Restart = null,
-    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null);
+    int HearSeconds = 0, IReadOnlyList<TrainAsideDto>? SetAside = null, TrainChosenDto? Chosen = null);
+
+/// <summary>The runner a person chose to drive a project's train, and where it stands.</summary>
+/// <param name="Runner">The runner's name.</param>
+/// <param name="By">Who chose it.</param>
+/// <param name="At">When.</param>
+/// <param name="Drives">Whether it drives the project now.</param>
+/// <param name="FailedTest">The id, in <see cref="TrainsDto.Tests"/>, of the first test it fails now; null where it passes every test.</param>
+/// <param name="Result">The runner's standing in words, the sentence its row carries.</param>
+/// <param name="Instead">The runner that drives while the chosen one does not; null where it drives, or nobody can.</param>
+public record TrainChosenDto(
+    string Runner, string By, DateTimeOffset At, bool Drives, string? FailedTest, string Result, string? Instead);
+
+/// <summary>Names the runner to drive a project's train.</summary>
+/// <param name="Runner">The runner's name: its key's name, as <c>GET /api/runners</c> gives it.</param>
+public record TrainDriverRequest(string? Runner);
 
 /// <summary>One runner a person set aside from a project's train.</summary>
 /// <param name="Runner">The runner's name.</param>
@@ -7221,9 +7245,10 @@ public record TrainRestartNextDto(string Kind, string Text, DateTimeOffset At);
 /// <param name="Drives">Whether it is the elected driver.</param>
 /// <param name="Result">What the checks come to, in words.</param>
 /// <param name="LeavesNone">True where it passes every test now and no other runner does, so setting it aside would leave the project with nobody able to drive.</param>
+/// <param name="Chosen">True where a person chose it to drive this project, whether or not it drives now.</param>
 public record TrainRunnerDto(
     string Name, DateTimeOffset? RunningSince, DateTimeOffset? LastHeardAt, IReadOnlyList<string> Checks, bool Drives, string Result,
-    bool LeavesNone);
+    bool LeavesNone, bool Chosen = false);
 
 /// <summary>How the board is watching a project's head, and when it passes the driver over.</summary>
 /// <param name="Watching">Whether the board is watching a head on this project.</param>

@@ -2759,6 +2759,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("TrainActKind")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("TrainChosenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TrainChosenBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("TrainChosenDriver")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<DateTimeOffset?>("TrainOffElectionSince")
                         .HasColumnType("timestamp with time zone");
 
@@ -3950,6 +3961,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<int>("Limit")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PerRunner")
                         .HasColumnType("integer");
 
                     b.Property<string>("Types")
