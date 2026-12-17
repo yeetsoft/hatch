@@ -7,6 +7,7 @@ using Hatch.Api.Modules;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Settings;
 using Hatch.Api.Tests.Chat;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -6335,6 +6336,135 @@ public class WorkControllerTests
         await h.SeedUsageAsync(nathan.Id, Now, ("session", 10, Now + TimeSpan.FromHours(2)));
 
         Assert.Equal(Key(unhurried), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    // ---- Heavy rows wait while the session window is used (HA-3560) ----
+
+    /// <summary>A heavy row: fable at max effort, by the issue's own overrides.</summary>
+    private static async Task<EfHatchIssue> FileHeavyAsync(Harness h, string title = "heavy", long rank = 1024)
+    {
+        var issue = await h.FileAsync("task", title, h.Todo, rank: rank);
+        await h.OverrideAsync(issue, model: "fable", effort: "max");
+        return issue;
+    }
+
+    [Fact]
+    public async Task AHeavyRowPastTheThreshold_IsSkippedByNextForTheLightRowBelowIt()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h, rank: 1024);
+        var light = await h.FileAsync("task", "light", h.Todo, rank: 2048);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 84, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(light), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+
+        var rows = Value(await h.Work.GetQueue(0, null, default));
+        var held = Assert.Single(rows, r => r.Issue.Key == Key(heavy));
+        Assert.Equal("saving usage: 84% of the session window used, past the 80% heavy rows wait under", held.Blocked);
+        Assert.Equal(BlockedKinds.Usage, held.BlockedKind);
+        Assert.False(held.Deadlocked);
+        Assert.Null(Assert.Single(rows, r => r.Issue.Key == Key(light)).Blocked);
+    }
+
+    [Fact]
+    public async Task AHeavyRowPastTheThreshold_WithNothingLighterBelow_Answers204()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 80, Now + TimeSpan.FromHours(2)));
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+    }
+
+    [Fact]
+    public async Task AHeavyRowUnderTheThreshold_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 79, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AHeavyRowWhoseSessionWindowHasReset_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 99, Now - TimeSpan.FromMinutes(1)));
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AHeavyRowWithNoUsageReading_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AHeavyRowOnAnOwnerlessKey_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var heavy = await FileHeavyAsync(h);
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task ALightRowPastTheThreshold_IsHandedOutAsToday()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var light = await h.FileAsync("task", "light", h.Todo);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 99, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(light), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task NamedDispatch_OnAHeldHeavyRow_ReturnsItAnyway()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 99, Now + TimeSpan.FromHours(2)));
+
+        Assert.Null(Value(await h.Work.GetWork(Key(heavy), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task TheBoardsOwnThreshold_ReachesNext()
+    {
+        // 60% is under the default 80, so only a threshold read from the
+        // settings service holds the row - a WorkController that built its
+        // Dispatch without one would hand it out.
+        var h = await NewAsync(siteSettings: new StubSiteSettings(heavyRowThreshold: 50));
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        await FileHeavyAsync(h);
+        var light = await h.FileAsync("task", "light", h.Todo, rank: 2048);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 60, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(light), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Contains("past the 50% heavy rows wait under", Value(await h.Work.GetQueue(0, null, default)).First().Blocked);
     }
 
     // ---- Economy's own pace gate (HA-209) ----
@@ -20982,7 +21112,7 @@ public class WorkControllerTests
     /// three playbook rows these tests reason about - a type-specific one, a
     /// catch-all beside it, and one for the column further right.
     /// </summary>
-    private static async Task<Harness> NewAsync(string publicBaseUrl = "", IssueClaims? claims = null)
+    private static async Task<Harness> NewAsync(string publicBaseUrl = "", IssueClaims? claims = null, ISiteSettingsService? siteSettings = null)
     {
         var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -21038,7 +21168,8 @@ public class WorkControllerTests
             Work = new WorkController(
                 db, actors, claims ?? TestClaims.With(), time, Options.Create(new HatchOptions { PublicBaseUrl = publicBaseUrl }),
                 new RankService(db), caller, runners, keys, sessions,
-                new ChangelogMessages(new ChatOutbox(db, time), new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicBaseUrl })), db)),
+                new ChangelogMessages(new ChatOutbox(db, time), new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicBaseUrl })), db),
+                siteSettings: siteSettings),
             Overturn = new QuestionOverturnController(db, new RankService(db), caller, time),
             Board = new BoardController(db, actors, TestClaims.With(), time, TestClaims.DoneHorizon()),
             Statuses = new StatusesController(db, new StubActorDirectory(), caller, time, NullLogger<StatusesController>.Instance),

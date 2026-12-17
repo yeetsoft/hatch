@@ -2,6 +2,9 @@ using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Chat;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -274,11 +277,16 @@ public class GooseStuckCheckTests
         Assert.Empty(GooseStuckCheck.RingsAndChains(rows));
     }
 
-    private sealed class Harness
+    internal sealed class Harness
     {
         public HatchContext Db { get; }
 
         public FakeTimeProvider Time { get; } = new(Now);
+
+        public AppDbContext AppDb { get; } = RosterSeed.NewAppDb();
+
+        /// <summary>What tells a project's only owner. A test may replace it with a subclass.</summary>
+        public StuckOwnerMessages Owners { get; set; } = null!;
 
         public int ProjectId { get; }
         public int Todo { get; }
@@ -323,6 +331,9 @@ public class GooseStuckCheckTests
             Done = done.Id;
 
             dispatch = new Dispatch(Db, actors, claims, Time);
+            Owners = new StuckOwnerMessages(
+                Db, RosterSeed.For(Db, AppDb), new ChatOutbox(Db, Time), new ChatLinks(Options.Create(goose)),
+                NullLogger<StuckOwnerMessages>.Instance);
             // Wide on purpose, as TrainNoDriverCheckTests' own harness is: a
             // seeded runner must still read as live across a sweep that
             // advances the clock a full bound's worth of minutes.
@@ -345,8 +356,10 @@ public class GooseStuckCheckTests
 
         public string KeyOf(EfHatchIssue issue) => IssueKey.Format("AER", issue.Number);
 
+        public void UsePublicUrl(string url) => goose.PublicBaseUrl = url;
+
         public GooseStuckCheck NewCheck() =>
-            new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Options.Create(goose), Time);
+            new(Db, new ReadyWork(dispatch, Db, runners, claims, Time), Options.Create(goose), Time, Owners);
 
         /// <summary>One sweep, the way a new job scope runs it: a fresh read of the board, and a fresh check.</summary>
         public async Task<GooseObservation> SweepAsync()

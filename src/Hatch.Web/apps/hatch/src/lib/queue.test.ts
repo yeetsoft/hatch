@@ -714,6 +714,17 @@ describe('flowBand', () => {
     expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'wip', words: 'WIP full' });
   });
 
+  it('says Saving usage for a usage block, and does not count it as stuck', () => {
+    const row = entry({
+      fromStatus: status({ id: 1 }),
+      blocked: 'saving usage: 84% of the session window used, past the 80% heavy rows wait under',
+      blockedKind: 'usage',
+    });
+
+    expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'wip', words: 'Saving usage' });
+    expect(isBlocked(row, card({ statusId: 1 }))).toBe(false);
+  });
+
   it('says Dependency for a dependency block', () => {
     const row = entry({ fromStatus: status({ id: 1 }), blocked: 'waiting on HA-2', blockedKind: 'dependency' });
 

@@ -6172,6 +6172,59 @@ public class DispatchTests
     private static string? FoldRequired(ModelDeclaration declared) =>
         Dispatch.ModelFold(ModelIssue(), new EfHatchStatus { Name = "todo", SortOrder = 20 }, ModelRow("sonnet", "alpha:1b"), declared, LocalModelLevels.Require);
 
+    // ---- IsHeavy: a row that spends a lot of the session window (HA-3560) ----
+
+    private static bool Heavy(string? modelOverride, string playbookModel, string playbookEffort, string? effortOverride = null, string? localModel = null, int level = LocalModelLevels.None)
+    {
+        var issue = ModelIssue(modelOverride);
+        issue.EffortOverride = effortOverride;
+        var row = ModelRow(playbookModel, localModel);
+        row.Effort = playbookEffort;
+        return Dispatch.IsHeavy(issue, row, level);
+    }
+
+    [Theory]
+    [InlineData("opus")]
+    [InlineData("fable")]
+    [InlineData("claude-opus-5")]
+    [InlineData("claude-fable-5-2")]
+    public void IsHeavy_AnOpusOrFableModelAtMax_IsHeavy(string model) =>
+        Assert.True(Heavy(null, model, "max"));
+
+    [Theory]
+    [InlineData("sonnet")]
+    [InlineData("haiku")]
+    [InlineData("claude-sonnet-5-5")]
+    [InlineData("claude-haiku-5-5")]
+    [InlineData("gpt-opus-6")]
+    public void IsHeavy_AnyOtherModel_IsNeverHeavy(string model) =>
+        Assert.False(Heavy(null, model, "max"));
+
+    [Theory]
+    [InlineData("xhigh", true)]
+    [InlineData("max", true)]
+    [InlineData("high", false)]
+    [InlineData("medium", false)]
+    [InlineData("low", false)]
+    public void IsHeavy_OnlyXhighAndMaxEffortCount(string effort, bool heavy) =>
+        Assert.Equal(heavy, Heavy(null, "opus", effort));
+
+    [Fact]
+    public void IsHeavy_AnIssuesOwnModelAndEffort_BeatThePlaybooks()
+    {
+        Assert.True(Heavy("fable", "sonnet", "high", effortOverride: "max"));
+        Assert.False(Heavy("sonnet", "opus", "max"));
+        Assert.False(Heavy(null, "opus", "max", effortOverride: "low"));
+    }
+
+    [Fact]
+    public void IsHeavy_ALocalModel_IsNeverHeavy() =>
+        Assert.False(Heavy(null, "opus", "max", localModel: "alpha:1b", level: LocalModelLevels.Require));
+
+    [Fact]
+    public void IsHeavy_NoModelAtAll_IsNotHeavy() =>
+        Assert.False(Dispatch.IsHeavy(ModelIssue(), new EfHatchPlaybook { FromStatusId = 1, ToStatusId = 2, Types = "", Shape = "any", Model = "", Effort = "max", CreatedAt = Now, UpdatedAt = Now }, LocalModelLevels.None));
+
     [Fact]
     public void ResolveModel_AnOverride_BeatsRequire() =>
         Assert.Equal(("opus", false), Dispatch.ResolveModel(ModelIssue("opus"), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Require));
