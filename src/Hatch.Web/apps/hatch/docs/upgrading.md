@@ -359,6 +359,23 @@ Specification, and it does not know to look for the person's description beside
 it. A key that files now files its text as the Specification, so what an older
 runner is handed is what Hatch wrote.
 
+## A board left open across an upgrade
+
+A tab opened before an upgrade keeps working. A read that lands while the old
+copy is stopping - a refused connection, or a `502`, `503` or `504` - is asked
+once more half a second later, so the page shows no error for a gap that short.
+A write is never asked twice: one that was answered `503` may already have
+landed.
+
+Two files load only when they are first needed, the editor behind every markdown
+box and the diagram drawer. A tab opened before the upgrade asks for the files it
+was built with, and the new copy no longer has them. The tab then reloads itself,
+once, and lands on the new copy. It does not reload where a box holds text you
+have typed and not saved: it says "A newer Hatch is running" and leaves the
+reload to you. It never reloads twice within a minute, so a rollout where a tab
+meets both copies cannot loop it. A page that is merely behind the server is not
+reloaded; the gear menu says so, and the choice is yours.
+
 ## Links an older `hatch` wrote
 
 A pull request, a preemption comment or a `hatch work` read-out names an issue

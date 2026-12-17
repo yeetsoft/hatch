@@ -1,5 +1,6 @@
 import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/consumptionReport';
 import { HttpError, refusalSentence } from '../lib/errors';
+import { READ_RETRY_DELAY_MS, retriesRead } from '../lib/readRetry';
 import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
 import { handledRefusal } from '@hatch/ui/signIn';
@@ -175,7 +176,7 @@ import type {
 } from '../types';
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const request: RequestInit = {
     // Only a string body is ours to label. FormData sets its own content type
     // with the multipart boundary in it, and stating one here would produce a
     // header the server cannot parse the body against.
@@ -184,7 +185,21 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
       ...(typeof init?.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
     },
     ...init,
-  });
+  };
+  const method = init?.method ?? 'GET';
+  const aborted = () => init?.signal?.aborted === true;
+  // A read that lands while Hatch is being redeployed is tried once more, so
+  // the page shows no error for a gap of a moment. A write never is.
+  let res: Response | undefined;
+  try {
+    res = await fetch(path, request);
+  } catch (e) {
+    if (!(e instanceof TypeError) || !retriesRead(method, { threw: true }, aborted())) throw e;
+  }
+  if (res === undefined || retriesRead(method, { status: res.status }, aborted())) {
+    await new Promise((resolve) => setTimeout(resolve, READ_RETRY_DELAY_MS));
+    res = await fetch(path, request);
+  }
   if (await handledRefusal(res)) {
     // Navigating away; this promise is abandoned with the document.
     return await new Promise<T>(() => {});

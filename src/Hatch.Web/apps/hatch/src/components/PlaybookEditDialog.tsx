@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Field, Modal, Text } from '@hatch/ui';
 import { createPlaybook, patchPlaybook } from '../api/client';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { boardColumns } from '../lib/columns';
 import { message } from '../lib/errors';
 import { repoSourcedReason } from '../lib/playbookFiles';
@@ -154,6 +155,9 @@ export function PlaybookEditDialog({
       setError(null);
     }
   }
+
+  // Only the prompt is weighed: it is the text a reload would cost the most, and the rest are pickers.
+  useHoldsUnsavedText(open && draft !== null && draft.prompt !== (playbook?.prompt ?? ''));
 
   if (!open || !draft) return <Modal open={false} onClose={onClose} title="" />;
 
