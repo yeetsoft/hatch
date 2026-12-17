@@ -45,6 +45,28 @@ describe('HumanWorkControl', () => {
     expect(html).not.toContain('hatch-humanwork-band');
   });
 
+  it('draws the closed pill for local, in its own class', () => {
+    const html = pill({ humanWork: 'local' });
+
+    expect(html).toContain('hatch-humanwork-pill-press local');
+    expect(html).toContain('Local');
+    expect(html).toContain('aria-label="Human work: Local. Set HA-14&#x27;s human-work override"');
+  });
+
+  it('names the ancestor on a local value this issue inherits', () => {
+    expect(pill({ humanWork: 'local', humanWorkFrom: 'HA-12' })).toContain(
+      'aria-label="Human work: Local, inherited from HA-12. Set HA-14&#x27;s human-work override"',
+    );
+  });
+
+  it('draws the local word alone for a key, with no button', () => {
+    const html = pill({ humanWork: 'local', kind: 'key' });
+
+    expect(html).toContain('hatch-humanwork-said local');
+    expect(html).toContain('Local');
+    expect(html).not.toContain('<button');
+  });
+
   it('draws the pill for agent', () => {
     expect(pill({ humanWork: 'agent' })).toContain('aria-label="Human work: Agent. Set HA-14&#x27;s human-work override"');
   });
@@ -86,14 +108,29 @@ describe('HumanWorkControl', () => {
 });
 
 describe('HumanWorkBand', () => {
-  it('draws three steps, with the own value marked and disabled', () => {
+  it('draws four steps, with the own value marked and disabled', () => {
     const html = band('inherit');
 
-    expect(html.match(/<button/g)).toHaveLength(3);
+    expect(html.match(/<button/g)).toHaveLength(4);
     expect(html.match(/disabled=""/g)).toHaveLength(1);
     expect(html).toContain('hatch-humanwork-step here');
     expect(html).toContain('aria-pressed="true"');
-    expect(html.match(/aria-pressed="false"/g)).toHaveLength(2);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
+  });
+
+  it('draws Local between Human and Agent', () => {
+    const html = band('inherit');
+
+    expect(html.indexOf('>Human<')).toBeLessThan(html.indexOf('>Local<'));
+    expect(html.indexOf('>Local<')).toBeLessThan(html.indexOf('>Agent<'));
+  });
+
+  it('marks Local here, and leaves the other three open, when the own value is local', () => {
+    const html = band('local');
+
+    expect(html).toContain('hatch-humanwork-step local here');
+    expect(html.match(/disabled=""/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
   });
 
   it('leaves every step open when the own value is human', () => {

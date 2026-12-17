@@ -1,5 +1,6 @@
 /* The report reads, joined: the timeline, the cumulative flow, the board
-   health, and the activity, changelog, consumption, rework and decisions-owed reports. */
+   health, and the activity, changelog, consumption, rework, decisions-owed
+   and WIP reports. */
 
 import type { Route } from '../router';
 import { routes as activityReport } from './activityReport';
@@ -9,5 +10,6 @@ import { routes as consumptionReport } from './consumptionReport';
 import { routes as decisionsReport } from './decisionsReport';
 import { routes as flowReports } from './flowReports';
 import { routes as reworkReport } from './reworkReport';
+import { routes as wipReport } from './wipReport';
 
-export const routes: Route[] = [...flowReports, ...boardHealth, ...activityReport, ...changelogReport, ...consumptionReport, ...reworkReport, ...decisionsReport];
+export const routes: Route[] = [...flowReports, ...boardHealth, ...activityReport, ...changelogReport, ...consumptionReport, ...reworkReport, ...decisionsReport, ...wipReport];

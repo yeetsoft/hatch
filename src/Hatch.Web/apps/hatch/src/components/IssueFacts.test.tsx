@@ -231,6 +231,16 @@ describe('IssueFacts', () => {
     expect(render(issue())).not.toContain('Human work');
   });
 
+  it('draws a Human work field at local, naming the ancestor it came from, and just the word when own', () => {
+    const inherited = render(issue({ humanWork: 'local', humanWorkFrom: 'AER-9' }));
+    expect(inherited).toContain('Human work');
+    expect(inherited).toContain('Local (inherited from AER-9)');
+    const own = render(issue({ humanWork: 'local', humanWorkOwn: 'local' }));
+    expect(own).toContain('Human work');
+    expect(own).toContain('Local');
+    expect(own).not.toContain('inherited from');
+  });
+
   it('draws a Design field for a marked issue, and not for an unmarked one', () => {
     const waiting = render(issue({ design: true, designedAt: '2026-12-01T00:00:00Z', designDoneAt: null }));
     expect(waiting).toContain('Design');

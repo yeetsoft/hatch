@@ -111,7 +111,7 @@ export function WhoWorksItField({
     <Field
       label="Who works it"
       as="div"
-      hint="A person, or the loop. Inherit takes the nearest ancestor's setting."
+      hint="Local: somebody is working it outside the runners, and no runner picks it up. Inherit takes the nearest ancestor's setting."
     >
       {directory?.me?.kind === 'person' ? (
         <HumanWorkBand current={value} landing={undefined} onPick={onChange} />
