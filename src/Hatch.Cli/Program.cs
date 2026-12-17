@@ -558,6 +558,8 @@ try
         Checkouts = checkouts,
         Clones = settings.Workspace is not null,
         Has = queueDetection?.Merge(queueDeclaredHas) ?? [],
+        SessionIssue = Environment.GetEnvironmentVariable(Cli.SessionIssueVariable) is { } sessionIssue
+            && !string.IsNullOrWhiteSpace(sessionIssue) ? sessionIssue.Trim() : null,
     };
 
     return command switch
@@ -573,6 +575,7 @@ try
         "comments" => await new IssueCommands(cli).CommentsAsync(rest, cancelling.Token),
         "todos" => await new TodosCommand(cli).RunAsync(rest, cancelling.Token),
         "start" => await new IssueCommands(cli).StartAsync(rest, cancelling.Token),
+        "local" => await new IssueCommands(cli).LocalAsync(rest, cancelling.Token),
         "move" => await new IssueCommands(cli).MoveAsync(rest, cancelling.Token),
         "comment" => await new IssueCommands(cli).CommentAsync(rest, cancelling.Token),
         "pr" => await new IssueCommands(cli).PrAsync(rest, cancelling.Token),
@@ -731,7 +734,7 @@ internal partial class Program
     /// </summary>
     public static readonly string[] Commands =
     [
-        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed", "designed",
+        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
         "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
@@ -810,7 +813,8 @@ internal partial class Program
         "  hatch show AER-12            the brief, plus its comments",
         "  hatch comments AER-12        the thread alone, without the brief you already have",
         "  hatch todos                  the open todos the calling key has, across every list it reaches",
-        "  hatch start AER-12           move it to \"in progress\"",
+        "  hatch start AER-12           work it yourself: mark it local (no runner takes it), then move it to the implementation column",
+        "  hatch local AER-12 [--clear] mark it local; --clear hands it back to the runners",
         "  hatch move AER-12 todo       ...or to any non-terminal column",
         "  hatch comment AER-12 \"sha abc123 on branch aer-12-thing\"",
         "  hatch pr AER-12              where it is being reviewed",

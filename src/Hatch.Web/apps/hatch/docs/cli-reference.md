@@ -44,7 +44,8 @@ without the flag.
 | `show` | No | No |
 | `comments` | No | No |
 | `todos` | No | No |
-| `start` | No | Yes: moves the ticket |
+| `start` | No | Yes: marks the ticket local, then moves it |
+| `local` | No | Yes: marks the ticket local, or lifts the mark |
 | `move` | No | Yes: moves the ticket |
 | `comment` | No | Yes: adds a comment |
 | `pr` | Only with `--title` | Only with a `<url>`, `--clear`, `--none "reason"` or `--title` |
@@ -1008,9 +1009,35 @@ only.
 hatch start AER-12
 ```
 
-Moves the ticket to *In Progress*, so the board says what is being worked on
-right now. That is the board's whole job. The column is found the way
-`move` finds one, and the move is an event under the key's name.
+Works a ticket yourself: it marks the ticket [local](issues#human-work), so no runner
+takes it, then moves it into the board's implementation column, the one the
+board marks as where code gets written. A board with no such column gets one
+sentence saying so and exit `1`. The column is found by that flag, not by its
+name. The terminal, deferred and protected refusals are `move`'s.
+
+The mark is a write the key may make, and it is made only when the ticket's own
+value is not already `human` or `local`: a ticket a person set to `human` is
+only moved. If a runner holds the ticket, the server refuses the mark with the
+holder's sentence; `start` prints it on standard error, moves nothing and exits
+`1`.
+
+Inside a loop session, which is a process with `HATCH_SESSION_ISSUE` set (see
+[the environment variables](environment-variables)), `start` only moves: the
+runner already holds the ticket, so a mark would be refused anyway. A person's
+own shell never has that variable. Hand the ticket back to the runners with
+`hatch local AER-12 --clear`.
+
+### local
+
+```
+hatch local AER-12 [--clear]
+```
+
+Marks the ticket local: human work, done at your own machine, that no runner
+takes. `--clear`, in any position, lifts the mark so the ticket follows its
+parent again. Each prints one line. A key may lift only a mark it could set,
+never a person's `human`. A refusal, such as `409` while a runner holds the
+ticket or `403`, prints the server's sentence on standard error and exits `1`.
 
 ### move
 
@@ -1031,6 +1058,12 @@ outside, is refused a column that merges pull requests, in one line, because
 merging it merges someone else's branch. `--contribution`, in any position, says
 that is meant and moves it. It changes nothing else: a protected column is
 refused exactly as above, flag or not, and an issue with no record needs no flag.
+
+Run from a person's shell (no `HATCH_SESSION_ISSUE`), a move into the
+implementation column of a ticket whose effective value is not `human` or
+`local` still moves, then prints one more line: runners will take it, and
+`hatch start AER-12` is how to work it yourself. The line is not printed inside
+a loop session, for any other column, or for a human or local ticket.
 
 ### comment
 

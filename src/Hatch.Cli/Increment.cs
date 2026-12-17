@@ -1641,6 +1641,7 @@ public sealed class Increment(
             SessionId: facts.SessionId, Settings: settings)
         {
             Unsigned = signing is { State: Signing.Fails, Allows: true },
+            Issue = work.Issue.Key,
         };
 
         // Whichever side wrote hooks.Clamp - the streamed callback below, or a

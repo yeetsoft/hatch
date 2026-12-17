@@ -826,6 +826,13 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<IssueDto?> MoveAsync(string key, int statusId, CancellationToken ct) =>
         Client.PostAsync<IssueDto>($"/api/issues/{key}/move", new IssueMoveRequest(statusId, null, null), ct);
 
+    /// <summary>
+    /// Marks the issue <c>local</c>, or lifts the mark with <c>inherit</c>.
+    /// The server refuses a mark while a runner holds the issue.
+    /// </summary>
+    public Task<IssueDto?> HumanWorkAsync(string key, string value, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/human-work", new HumanWorkRequest(value), ct);
+
     /// <summary>One field at a time, which is all the CLI ever edits.</summary>
     public Task<IssueDto?> PatchAsync(string key, IssuePatchRequest patch, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Patch, $"/api/issues/{key}", patch, ct);
