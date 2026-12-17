@@ -29,11 +29,11 @@ function declarationsOf(selector: string): Record<string, string> {
 }
 
 describe('the board card type tile', () => {
-  it('declares the five type tokens on :root and in both dark blocks, and none for the ambition', () => {
+  it('declares the six type tokens on :root and in both dark blocks, and none for the ambition', () => {
     expect(tokens.light).not.toHaveProperty('--type-ambition');
     expect(tokens.dark).not.toHaveProperty('--type-ambition');
     expect(tokens.darkMedia).not.toHaveProperty('--type-ambition');
-    for (const type of ['epic', 'story', 'task', 'bug', 'reflection']) {
+    for (const type of ['epic', 'story', 'task', 'bug', 'reflection', 'brainstorm']) {
       const token = `--type-${type}`;
       expect(tokens.light, token).toHaveProperty(token);
       expect(tokens.dark, token).toHaveProperty(token);
@@ -48,8 +48,8 @@ describe('the board card type tile', () => {
     }
   });
 
-  it('authors the other three as colours that differ between the themes', () => {
-    for (const token of ['--type-epic', '--type-task', '--type-reflection']) {
+  it('authors the other four as colours that differ between the themes', () => {
+    for (const token of ['--type-epic', '--type-task', '--type-reflection', '--type-brainstorm']) {
       expect(tokens.light[token]).toMatch(/^#[0-9a-f]{6}$/);
       expect(tokens.dark[token]).toMatch(/^#[0-9a-f]{6}$/);
       expect(tokens.dark[token]).not.toBe(tokens.light[token]);

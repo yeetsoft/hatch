@@ -11766,6 +11766,11 @@ input.hatch-inline-title-input {
   border-left-color: var(--type-reflection);
 }
 
+.hatch-type-pill-band.brainstorm {
+  background: color-mix(in srgb, var(--type-brainstorm) 10%, var(--card));
+  border-left-color: var(--type-brainstorm);
+}
+
 .hatch-type-pill-band.story {
   background: color-mix(in srgb, var(--type-story) 10%, var(--card));
   border-left-color: var(--type-story);

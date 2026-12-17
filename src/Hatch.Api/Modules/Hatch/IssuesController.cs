@@ -1689,7 +1689,9 @@ public class IssuesController(
     /// issue becoming an ambition while it has a parent or a child that is not
     /// an epic, an ambition becoming a type its epics cannot hang under, and an
     /// issue under an ambition becoming a type that cannot, and an ambition that
-    /// holds capabilities becoming anything else. Other retypes are
+    /// holds capabilities becoming anything else. A type that takes no parent
+    /// (an ambition, a brainstorm) is refused to an issue that has one, and a
+    /// brainstorm, which takes no children, to an issue that has any. Other retypes are
     /// left to the person making them. Null when none of these applies.
     /// </summary>
     /// <param name="parentKey">The patch's own <c>parentKey</c>: null keeps the parent, empty clears it, else <paramref name="named"/> is the one it is given.</param>
@@ -1708,10 +1710,10 @@ public class IssuesController(
                     + "so it cannot stop being an ambition";
         }
 
-        if (newType == "ambition" && parentAfter is not null)
-            return $"an ambition takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
+        if (EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var noParents) && noParents.Length == 0 && parentAfter is not null)
+            return $"{Article(newType)} {newType} takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
 
-        if (newType == "ambition" || issue.Type == "ambition")
+        if (newType == "ambition" || newType == "brainstorm" || issue.Type == "ambition")
         {
             var children = await db.Issues.Include(i => i.Project)
                 .Where(i => i.ParentId == issue.Id).OrderBy(i => i.Number).ToListAsync(ct);

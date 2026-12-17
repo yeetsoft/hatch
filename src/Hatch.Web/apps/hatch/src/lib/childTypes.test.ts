@@ -8,6 +8,7 @@ describe('childTypes', () => {
     // what a picker starts on, and it should be the ordinary child - a story
     // under an epic, a task under a story, a bug or an epic.
     expect(childTypes('ambition')).toEqual(['epic']);
+    expect(childTypes('brainstorm')).toEqual([]);
     expect(childTypes('epic')).toEqual(['epic', 'reflection', 'story', 'task', 'bug']);
     expect(childTypes('reflection')).toEqual(['epic', 'story', 'task', 'bug']);
     expect(childTypes('story')).toEqual(['task', 'bug']);

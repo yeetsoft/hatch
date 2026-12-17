@@ -37,7 +37,7 @@ export const project: Project = {
   id: PROJECT_ID,
   key: PROJECT_KEY,
   name: 'Comet Café',
-  issueCount: 40,
+  issueCount: 41,
   lastIssueNumber: 40,
   createdAt: ago('45d'),
   color: null,
