@@ -2537,6 +2537,47 @@ public class DispatchTests
     };
 
     [Fact]
+    public void Match_ReturnsTheBrainstormRow_ForABrainstormInBreakdownMovingToTheRowsToColumn()
+    {
+        // Breakdown is 20 and the review column 40, as the stock row seeds them: the row is not a self-edge.
+        const int breakdown = 20, review = 40;
+        var brainstorm = new EfHatchPlaybook
+        {
+            Id = 1,
+            FromStatusId = breakdown,
+            FromStatus = new EfHatchStatus { Name = "Breakdown", SortOrder = breakdown },
+            ToStatusId = review,
+            Types = "brainstorm",
+            Shape = EfHatchPlaybook.AnyShape,
+            Prompt = "file ideas",
+            Model = "fable",
+            Effort = "max",
+            CreatedAt = Now,
+            UpdatedAt = Now,
+        };
+        var epicBreakdown = new EfHatchPlaybook
+        {
+            Id = 2,
+            FromStatusId = breakdown,
+            FromStatus = brainstorm.FromStatus,
+            ToStatusId = review,
+            Types = "epic",
+            Shape = EfHatchPlaybook.AnyShape,
+            Prompt = "break it down",
+            Model = "fable",
+            Effort = "max",
+            CreatedAt = Now,
+            UpdatedAt = Now,
+        };
+        var rows = new List<EfHatchPlaybook> { epicBreakdown, brainstorm };
+
+        Assert.Same(brainstorm, Dispatch.Match(rows, breakdown, review, "brainstorm", isParent: false, projectId: 1));
+        Assert.Same(brainstorm, Dispatch.Match(rows, breakdown, review, "brainstorm", isParent: true, projectId: 1));
+        Assert.Same(epicBreakdown, Dispatch.Match(rows, breakdown, review, "epic", isParent: true, projectId: 1));
+        Assert.Null(Dispatch.Match([epicBreakdown], breakdown, review, "brainstorm", isParent: false, projectId: 1));
+    }
+
+    [Fact]
     public void Match_ReturnsThePassRowForAnAmbition_WhenAFlaggedRowSitsOnTheSameEdge()
     {
         // The flagged row is filed first, so only the flag keeps it from winning the tie on id.

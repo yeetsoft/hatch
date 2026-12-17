@@ -9311,7 +9311,7 @@ repeated here. Tick `ExpressSkips` on `Draft` and on `Backlog`. Leave `To
 Do` unticked - what that costs, and why, is its own sentence under the path,
 below.
 
-**The playbooks the path needs.** [Playbooks](#playbooks) seeds ten rows;
+**The playbooks the path needs.** [Playbooks](#playbooks) seeds eleven rows;
 this path only ever fires six of them, by current identity:
 
 - `Breakdown → Backlog`, `epic` and `Breakdown → Backlog`, `story` -
@@ -10961,12 +10961,29 @@ seeded row to carry a `deniedTools` list. A feature that
 does nothing until somebody fills in a table is the same failure as the loop
 that cannot run, so the review migration seeds its row only where no row from
 the review column to itself exists; an operator who deletes it turns conflict
-and build work off, and nothing puts it back. The other nine cover every
+and build work off, and nothing puts it back. The other ten cover every
 transition an agent owns, so `go-to-work` on a fresh install needs no
 configuration beyond an origin and a key. They are joined on column
 *name*, because a migration cannot know identity-generated ids — so an install
 that renamed its columns first seeds nothing, which is the right failure: a
 playbook wired to the wrong transition is worse than an empty table.
+
+**The brainstorm row.** `SeedBrainstormPlaybook` (20261217160000) adds the stock
+row for a `brainstorm`: `Breakdown` to the
+review column, `any` shape, at the epic-breakdown row's `fable` and `max`, with
+the reflection row's own `deniedTools` list. The review column is measured the
+way `Columns.AwaitingReview` measures it - the column left of the first terminal
+one among the non-deferred columns, stepping back over any protected column, and
+the last non-deferred column where there is no terminal one - and not the way the
+reflection row was first seeded, one column left of the terminal one, which lands
+on a protected column on a board that has one and where a key may not move a
+ticket. Where a row already covers `brainstorm` on that move, because its types
+are empty or list it, nothing is seeded, and rolling back removes only a row
+still saying the stock text. The row's session makes one read,
+`GET /api/issues/{key}/brainstorm`, and files the ideas it asks for as top-level
+epics. The scan does not yet aim a ticket
+in `Breakdown` at the review column, so the board marks the row *this row can
+never run*, as it does the reflection row; HA-3553 teaches the scan to aim at it.
 
 **A row says when its prompt is the operator's own.** Every stock row carries
 its prescribed text, `DefaultPrompt`, beside whatever the operator has made of
@@ -10988,7 +11005,7 @@ every word of its `Prompt`, and where it still opened with a stock text's first
 line learned that text as its `DefaultPrompt`; a row whose opening sentence had
 been rewritten learned none. Neither pass touched `UpdatedAt`.
 
-Every one of the ten either edits the tree or judges it:
+Every one of the eleven either edits the tree or judges it:
 
 | Transition | Types / Shape | Name | Edits or judges |
 |---|---|---|---|
@@ -10996,6 +11013,7 @@ Every one of the ten either edits the tree or judges it:
 | Breakdown → Backlog | `story` | breakdown (story) | judges |
 | Breakdown → Backlog | `task,bug` | breakdown (task/bug) | judges |
 | Breakdown → Review | `reflection` | breakdown (reflection) | judges |
+| Breakdown → Review | `brainstorm` | breakdown (brainstorm) | judges |
 | To Do → In Progress | `epic` | epic-start | judges |
 | To Do → In Progress | `''` (any type) | analysis | judges |
 | In Progress → In Review | `''`, shape `leaf` | implementation | **edits** |
@@ -11004,12 +11022,12 @@ Every one of the ten either edits the tree or judges it:
 | Review → Review | every type | the review row | **edits** |
 
 *Judges* here means by instruction only, with one exception. None of the other
-nine is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
+ten is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
 specify, verify or report rather than to write the code, and nothing but the
-prompt keeps a session to that. The exception is the reflection row, whose
-`deniedTools` list removes the file writers (`Edit`, `Write`, `NotebookEdit`)
+prompt keeps a session to that. The exception is the reflection row and the brainstorm row, whose
+`deniedTools` lists, the same list on both, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
 and the git writers. It is still not a check — no migration sets `IsCheck` on
-it — and it keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
+it — and each keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
 the repository and its files and moves its own ticket. Only a [check
 playbook](#check), paired with denied tools, takes the write tools away.
 
