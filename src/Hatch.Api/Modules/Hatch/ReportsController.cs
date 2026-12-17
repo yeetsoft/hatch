@@ -30,6 +30,9 @@ public class ReportsController(
     /// <summary>The range when a caller names neither bound, on the rework report alone: one week, against the week before.</summary>
     private static readonly TimeSpan DefaultReworkRange = TimeSpan.FromDays(7);
 
+    /// <summary>The range when a caller names neither bound, on the decisions report alone: one week.</summary>
+    private static readonly TimeSpan DefaultDecisionsRange = TimeSpan.FromDays(7);
+
     /// <summary>The most rows a consumption read will list, past which the request is an export rather than a table.</summary>
     public const int MaxConsumptionRows = 500;
 
@@ -370,6 +373,75 @@ public class ReportsController(
             result.From, result.To, result.PreviousFrom, result.PreviousTo,
             result.Projects.Select(ReworkRowOf).ToList(), ReworkRowOf(result.Board));
     }
+
+    /// <summary>
+    /// How many decisions a person owed across a window, how long the oldest
+    /// waited, and who answered them: per board project and for the board, a step
+    /// at a time (hourly up to forty-eight hours, daily past it), then the window's
+    /// questions asked, answered and lapsed, wait times, pull requests approved,
+    /// and who answered and approved. Counts, seconds and names only.
+    /// </summary>
+    /// <param name="from">The start of the window; seven days before <paramref name="to"/> when absent.</param>
+    /// <param name="to">The end of the window; now when absent.</param>
+    /// <param name="projectId">
+    /// Narrows the answer to these projects, repeatable; every board project the
+    /// caller sees when absent or empty. An id naming no project contributes
+    /// nothing and is not a refusal.
+    /// </param>
+    /// <remarks>
+    /// Refused with a 400 for a bound that will not parse, an inverted range, or a
+    /// range of more than <see cref="WorkLogController.MaxBuckets"/> steps. Read for
+    /// the window alone (<see cref="DecisionsReportRead"/>) and folded by
+    /// <see cref="DecisionsReport"/>. A project's limit is today's: no history is kept.
+    /// </remarks>
+    [HttpGet("decisions")]
+    public async Task<ActionResult<DecisionsOwedDto>> GetDecisions(
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] List<int>? projectId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+
+        if (RangeBounds.Resolve(from, to, now, DefaultDecisionsRange, out var start, out var end) is { } refusal)
+            return BadRequest(refusal);
+
+        var steps = DecisionsReport.StepCount(start, end);
+        if (steps > WorkLogController.MaxBuckets)
+            return BadRequest(
+                $"{steps} steps is more than the {WorkLogController.MaxBuckets} this answers in " +
+                "- ask for a shorter range");
+
+        var ids = (projectId ?? []).Distinct().ToList();
+
+        var statuses = await db.Statuses.AsNoTracking()
+            .OrderBy(s => s.SortOrder)
+            .ThenBy(s => s.Id)
+            .ToListAsync(ct);
+
+        var projects = (await db.Projects.AsNoTracking()
+                .Where(p => p.Kind == ProjectKinds.Board && (ids.Count == 0 || ids.Contains(p.Id)))
+                .OrderBy(p => p.Key)
+                .Select(p => new { p.Id, p.Key, p.DecisionsLimit })
+                .ToListAsync(ct))
+            .Select(p => new DecisionsReport.Project(p.Id, p.Key, p.DecisionsLimit))
+            .ToList();
+
+        var scope = ids.Count == 0 ? null : projects.Select(p => p.Key).ToHashSet();
+
+        var result = await DecisionsReportRead.ReadAsync(db, actors, statuses, projects, scope, start, end, ct);
+
+        return new DecisionsOwedDto(
+            result.From, result.To, result.StepMinutes,
+            result.Projects.Select(DecisionsRowOf).ToList(), DecisionsRowOf(result.Board));
+    }
+
+    private static DecisionsOwedRowDto DecisionsRowOf(DecisionsReport.Row row) =>
+        new(row.ProjectId, row.Key, row.Limit,
+            row.Steps.Select(s => new DecisionsOwedStepDto(s.Start, s.End, s.Questions, s.PullRequests, s.OldestWaitSeconds)).ToList(),
+            new DecisionsOwedWindowDto(
+                row.Window.Asked, row.Window.Answered, row.Window.Lapsed,
+                row.Window.MedianWaitSeconds, row.Window.P90WaitSeconds,
+                row.Window.AnsweredBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList(),
+                row.Window.Approved,
+                row.Window.ApprovedBy.Select(a => new DecisionActorDto(a.Name, a.Kind, a.Count)).ToList()));
 
     private static ReworkRowDto ReworkRowOf(ReworkReport.Row row) =>
         new(row.ProjectId, row.Key, ReworkPeriodOf(row.Current), ReworkPeriodOf(row.Previous));
