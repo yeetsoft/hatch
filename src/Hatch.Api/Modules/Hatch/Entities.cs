@@ -2976,6 +2976,142 @@ public class EfHatchComment
 }
 
 /// <summary>
+/// A talk between a person and an agent on a runner the person owns (HA-3601). The board only stores
+/// it and serves it: the person's messages become turns, a runner's key takes each turn and posts the
+/// answer back in pieces.
+/// </summary>
+/// <remarks>
+/// <see cref="ApiKeyId"/> is the runner's key, with no foreign key, as <see cref="EfHatchRunnerSession.ApiKeyId"/>
+/// has none: a key lives in another store. <see cref="PersonId"/> is null only where the wall is off.
+/// </remarks>
+[Table("Conversations")]
+[Index(nameof(PersonId), nameof(CreatedAt))]
+public class EfHatchConversation
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Who started it; null where the wall is off, which makes it everyone's.</summary>
+    public Guid? PersonId { get; set; }
+
+    /// <summary>The key of the runner it runs on.</summary>
+    public required Guid ApiKeyId { get; set; }
+
+    /// <summary>The agent's own session id, which the runner reports so the next turn can resume it. Null until a turn says.</summary>
+    [MaxLength(EfHatchConversationTurn.MaxAgentSessionIdLength)]
+    public string? AgentSessionId { get; set; }
+
+    /// <summary>The machine that took the first turn, and so every later one: an agent session lives on one disk. Null until a turn is taken.</summary>
+    [MaxLength(EfHatchConversationTurn.MaxMachineLength)]
+    public string? Machine { get; set; }
+
+    /// <summary>Tokens spent over every ended turn.</summary>
+    public long Tokens { get; set; }
+
+    /// <summary>What every ended turn cost.</summary>
+    public decimal Cost { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// One message of a conversation, and the runner's answer to it. At most one is open
+/// (<see cref="Queued"/> or <see cref="Claimed"/>) per conversation, which a filtered unique index holds.
+/// </summary>
+[Table("ConversationTurns")]
+public class EfHatchConversationTurn
+{
+    public const int MaxPromptLength = 100_000;
+    public const int MaxAgentSessionIdLength = 200;
+    public const int MaxMachineLength = 200;
+    public const int MaxStateLength = 8;
+    public const int MaxOutcomeLength = 8;
+
+    /// <summary>Waiting for a runner to take it.</summary>
+    public const string Queued = "queued";
+
+    /// <summary>A runner has it.</summary>
+    public const string Claimed = "claimed";
+
+    /// <summary>Finished, one way or another; see <see cref="Outcome"/>.</summary>
+    public const string Ended = "ended";
+
+    public const string Done = "done";
+    public const string Failed = "failed";
+    public const string Stopped = "stopped";
+
+    public static readonly string[] Outcomes = [Done, Failed, Stopped];
+
+    public Guid Id { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public EfHatchConversation? Conversation { get; set; }
+
+    [MaxLength(MaxPromptLength)]
+    public required string Prompt { get; set; }
+
+    [MaxLength(MaxStateLength)]
+    public string State { get; set; } = Queued;
+
+    /// <summary>How it ended; null until it has.</summary>
+    [MaxLength(MaxOutcomeLength)]
+    public string? Outcome { get; set; }
+
+    /// <summary>A person asked it to stop; the runner learns on its next post.</summary>
+    public bool StopRequested { get; set; }
+
+    public long Tokens { get; set; }
+
+    public decimal Cost { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+}
+
+/// <summary>One line of a transcript. The <see cref="Id"/> is the cursor a reader asks "after" of.</summary>
+[Table("ConversationEvents")]
+[Index(nameof(ConversationId), nameof(Id))]
+public class EfHatchConversationEvent
+{
+    public const int MaxBodyLength = 100_000;
+    public const int MaxKindLength = 8;
+
+    /// <summary>What the person said.</summary>
+    public const string User = "user";
+
+    /// <summary>What the agent was doing: a tool it ran, a file it read.</summary>
+    public const string Activity = "activity";
+
+    /// <summary>What the agent said.</summary>
+    public const string Text = "text";
+
+    /// <summary>Something that went wrong.</summary>
+    public const string Error = "error";
+
+    /// <summary>A turn was stopped.</summary>
+    public const string Stopped = "stopped";
+
+    public static readonly string[] PieceKinds = [Activity, Text, Error];
+
+    public long Id { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public required Guid TurnId { get; set; }
+
+    [MaxLength(MaxKindLength)]
+    public required string Kind { get; set; }
+
+    [MaxLength(MaxBodyLength)]
+    public required string Body { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+}
+
+/// <summary>
 /// A half-thought, not yet an issue - see docs/hatch.md, "Dream". No event
 /// trail: <see cref="UpdatedAt"/> is its whole history.
 /// </summary>
@@ -6628,6 +6764,13 @@ public class EfHatchRunnerSession
     /// <summary>What git said, where <see cref="Signing"/> is <c>fails</c>; null otherwise.</summary>
     [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
     public string? SigningWhy { get; set; }
+
+    /// <summary>Whether this session can hold a conversation (HA-3601). Null where it never said.</summary>
+    public bool? Conversations { get; set; }
+
+    /// <summary>Why it cannot, where <see cref="Conversations"/> is false; null otherwise.</summary>
+    [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
+    public string? ConversationsWhy { get; set; }
 
     /// <summary>
     /// Whether this session's loop can sign in to its forge, one of <see cref="RunnerForge.Words"/>,
