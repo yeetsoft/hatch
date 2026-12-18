@@ -52,6 +52,7 @@ public sealed class CliReferenceDocsTests
         ["omit"] = OmitCommand.OmitUsage,
         ["recuse"] = RecuseCommand.RecuseUsage,
         ["dream"] = DreamCommand.DreamUsage,
+        ["area"] = AreaCommands.AreaUsage,
         ["known-failure"] = KnownFailureCommand.KnownFailureUsage,
         ["trunk"] = TrunkCommand.TrunkUsage,
         ["ask"] = QuestionCommands.AskUsage,

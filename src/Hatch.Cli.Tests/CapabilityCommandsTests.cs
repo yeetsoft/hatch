@@ -13,9 +13,9 @@ public sealed class CapabilityCommandsTests : RepoFixture
     private static CapabilityDto Cap(
         long id, int? position, string statement = "It works", string how = "Run it",
         CapabilityVerdictDto? verdict = null, string[]? servedBy = null, string? name = null,
-        string? ambitionKey = null, int projectId = 0) =>
+        string? ambitionKey = null, int projectId = 0, string? areaName = null, int? level = null) =>
         new(id, position, statement, how, name, name ?? statement, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
-            verdict?.Verdict ?? "not_checked", verdict, servedBy ?? [], projectId, ambitionKey);
+            verdict?.Verdict ?? "not_checked", verdict, servedBy ?? [], projectId, ambitionKey, AreaId: areaName is null ? null : 1, AreaName: areaName, Level: level);
 
     private static CapabilityVerdictDto Verdict(string word = "holds", string sha = "0123456789abcdef0123456789abcdef01234567") =>
         new(1, 7, word, "Ran the suite\nand read the page", sha, "Zimm-runner",
@@ -358,6 +358,23 @@ public sealed class CapabilityCommandsTests : RepoFixture
                 served by: no epic
             """.ReplaceLineEndings("\n"),
             h.Said);
+    }
+
+    [Fact]
+    public async Task List_of_a_project_prints_the_area_and_level_of_a_placed_capability_and_none_for_a_loose_one()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("GET", ProjectCaps, new[]
+        {
+            Cap(7, null, "It pages", "Page it", projectId: 3, areaName: "Alerts \u203a Email alerts", level: 5),
+            Cap(41, null, "It stops", "Stop it", projectId: 3),
+        });
+
+        Assert.Equal(0, await Capability(h, "list", "--project", "AER"));
+
+        Assert.Contains("    area: Alerts \u203a Email alerts, level 5", h.Said);
+        Assert.Equal(1, h.Said.Split("area:").Length - 1);
     }
 
     [Fact]
