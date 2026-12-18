@@ -277,6 +277,35 @@ internal sealed class FakeChatProvider : IChatProvider
         return Task.FromResult(ChatMemberFound.Of(Members.GetValueOrDefault(token, []).FirstOrDefault(m => m.Id == memberId)));
     }
 
+    /// <summary>Each channel looked up by id, in order.</summary>
+    public List<(string Token, string ChannelId)> ChannelLookups { get; } = [];
+
+    /// <summary>A channel by id is found in <see cref="Channels"/>, under the token.</summary>
+    public Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        ChannelLookups.Add((token, channelId));
+        return Task.FromResult(ChatChannelFound.Of(Channels.GetValueOrDefault(token, []).FirstOrDefault(c => c.Id == channelId)));
+    }
+
+    /// <summary>The thread a read answers with, keyed <c>channel:thread</c>. An unscripted thread has no messages.</summary>
+    public Dictionary<string, ChatThreadRead> Threads { get; } = new();
+
+    /// <summary>The address of a message, keyed <c>channel:message</c>. An unscripted message has none.</summary>
+    public Dictionary<string, string> Permalinks { get; } = new();
+
+    /// <summary>Every thread read, in order.</summary>
+    public List<(string Token, string ChannelId, string ThreadId, string BeforeMessageId, string? AppMemberId)> ThreadReads { get; } = [];
+
+    public Task<ChatThreadRead> ReadThreadAsync(
+        string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct)
+    {
+        ThreadReads.Add((token, channelId, threadId, beforeMessageId, appMemberId));
+        return Task.FromResult(Threads.GetValueOrDefault($"{channelId}:{threadId}") ?? ChatThreadRead.Of(null, []));
+    }
+
+    public Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
+        Task.FromResult(new ChatPermalinkFound(Permalinks.GetValueOrDefault($"{channelId}:{messageId}"), null));
+
     private Task<ChatSendResult> Send(SendCall call)
     {
         Sends.Add(call);

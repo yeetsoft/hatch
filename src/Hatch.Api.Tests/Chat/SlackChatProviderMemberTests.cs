@@ -261,6 +261,44 @@ public class SlackChatProviderMemberTests
         Assert.Equal("Slack could not be reached; try again", opened.Refusal);
     }
 
+    // ---- conversations.info ----
+
+    [Fact]
+    public async Task AChannel_IsAskedForInAPostBody_AndComesBackWithItsName()
+    {
+        var handler = Stub(Ok("""{"ok":true,"channel":{"id":"C1","name":"demo-bugs","is_private":true,"is_member":true}}"""));
+
+        var found = await NewProvider(handler, out var logs).FindChannelAsync(Token, "C1", default);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("POST", request.Method);
+        Assert.Equal(SlackChatProvider.ConversationsInfoEndpoint, request.Url);
+        Assert.Equal(new Dictionary<string, string> { ["channel"] = "C1" }, handler.LastForm);
+        Assert.Equal(new ChatChannel("C1", "demo-bugs", true, true), found.Channel);
+        Assert.Null(found.Refusal);
+        AssertNothingLeaked(logs);
+    }
+
+    [Theory]
+    [InlineData("""{"ok":false,"error":"channel_not_found"}""")]
+    [InlineData("""{"ok":true,"channel":{"id":"D1","is_im":true}}""")]
+    public async Task NoChannel_OrOneWithNoName_IsANullChannel_NotARefusal(string body)
+    {
+        var found = await NewProvider(Stub(Ok(body)), out _).FindChannelAsync(Token, "C1", default);
+
+        Assert.Null(found.Channel);
+        Assert.Null(found.Refusal);
+    }
+
+    [Fact]
+    public async Task ARefusedChannelLookup_IsASentence()
+    {
+        var found = await NewProvider(Stub(Ok("""{"ok":false,"error":"missing_scope"}""")), out _).FindChannelAsync(Token, "C1", default);
+
+        Assert.Null(found.Channel);
+        Assert.Equal("the app is missing a permission it needs; install it again", found.Refusal);
+    }
+
     // ---- The network ----
 
     [Fact]

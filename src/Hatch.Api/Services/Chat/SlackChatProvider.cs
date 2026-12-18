@@ -36,6 +36,21 @@ public class SlackChatProvider(
     /// <summary>One member, by id: the name of somebody who mentioned the app.</summary>
     public const string UsersInfoEndpoint = "https://slack.com/api/users.info";
 
+    /// <summary>One channel, by id: the name a mention's project can be read from.</summary>
+    public const string ConversationsInfoEndpoint = "https://slack.com/api/conversations.info";
+
+    /// <summary>A thread's messages, oldest first: what a mention inside one is about.</summary>
+    public const string ConversationsRepliesEndpoint = "https://slack.com/api/conversations.replies";
+
+    /// <summary>The address of one message, for a link back to it.</summary>
+    public const string GetPermalinkEndpoint = "https://slack.com/api/chat.getPermalink";
+
+    /// <summary>How many pages of a thread are read before the rest is left.</summary>
+    private const int MaxThreadPages = 5;
+
+    /// <summary>The kinds of reply a person writes. Every other subtype is the service's own notice or a program's.</summary>
+    private static readonly string[] PeopleSubtypes = ["file_share", "thread_broadcast", "me_message"];
+
     /// <summary>A message that mentions the app: the one event the listener acts on.</summary>
     public const string MentionEvent = "app_mention";
 
@@ -484,7 +499,7 @@ public class SlackChatProvider(
                     self = id;
 
         var (plain, members) = PlainText(text, self);
-        return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members);
+        return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members, self);
     }
 
     private static readonly System.Text.RegularExpressions.Regex Markup = new("<([^<>]*)>");
@@ -692,6 +707,120 @@ public class SlackChatProvider(
 
         return ChatMemberFound.Of(
             reply.Root!.Value.TryGetProperty("user", out var user) && MemberOf(user) is { } member ? member : null);
+    }
+
+    public async Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        // In the body, like every other id this class sends.
+        var reply = await CallAsync("conversations.info", token,
+            () => new HttpRequestMessage(HttpMethod.Post, ConversationsInfoEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["channel"] = channelId }),
+            }, ct);
+
+        if (reply.Code == "channel_not_found") return ChatChannelFound.Of(null);
+        if (reply.Refusal is not null) return ChatChannelFound.Refused(reply.Refusal);
+
+        // A direct message has no name, and a name is the only thing asked for here.
+        if (!reply.Root!.Value.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.Object)
+            return ChatChannelFound.Of(null);
+
+        var id = Str(channel, "id");
+        var name = Str(channel, "name");
+        return ChatChannelFound.Of(id is null || string.IsNullOrWhiteSpace(name)
+            ? null
+            : new ChatChannel(id, name, Bool(channel, "is_private"), Bool(channel, "is_member")));
+    }
+
+    public async Task<ChatThreadRead> ReadThreadAsync(
+        string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct)
+    {
+        ChatThreadPost? parent = null;
+        var replies = new List<ChatThreadPost>();
+        var seen = new HashSet<string>();
+        var seenCursors = new HashSet<string>();
+        string? cursor = null;
+
+        // Slack answers oldest first, so the replies nearest the mention are on the last page.
+        for (var page = 0; page < MaxThreadPages; page++)
+        {
+            var form = new Dictionary<string, string>
+            {
+                ["channel"] = channelId,
+                ["ts"] = threadId,
+                ["latest"] = beforeMessageId,
+                ["inclusive"] = "false",
+                ["limit"] = "200",
+            };
+            if (cursor is not null) form["cursor"] = cursor;
+
+            var reply = await CallAsync("conversations.replies", token,
+                () => new HttpRequestMessage(HttpMethod.Post, ConversationsRepliesEndpoint)
+                {
+                    Content = new FormUrlEncodedContent(form),
+                }, ct);
+            if (reply.Refusal is not null) return ChatThreadRead.Refused(reply.Refusal);
+
+            var root = reply.Root!.Value;
+            if (root.TryGetProperty("messages", out var list) && list.ValueKind == JsonValueKind.Array)
+                foreach (var item in list.EnumerateArray())
+                {
+                    // The first message can come again on a later page.
+                    if (item.ValueKind != JsonValueKind.Object || Str(item, "ts") is not { } ts || !seen.Add(ts)) continue;
+
+                    var subtype = Str(item, "subtype");
+                    if (ts == threadId)
+                        parent = ThreadPostOf(item, subtype == "tombstone" ? "" : Str(item, "text"), appMemberId);
+                    else if (Str(item, "bot_id") is null && (subtype is null || PeopleSubtypes.Contains(subtype)))
+                        replies.Add(ThreadPostOf(item, Str(item, "text"), appMemberId));
+                }
+
+            var next = root.TryGetProperty("response_metadata", out var meta) ? Str(meta, "next_cursor") : null;
+            if (string.IsNullOrEmpty(next) || !seenCursors.Add(next)) break;
+
+            cursor = next;
+        }
+
+        return ChatThreadRead.Of(parent, replies);
+    }
+
+    /// <summary>One message of a thread, its markup undone as a mention's is.</summary>
+    private static ChatThreadPost ThreadPostOf(JsonElement message, string? text, string? appMemberId)
+    {
+        // Empty, not null: an unknown app must not cost a person their first mention.
+        var (plain, members) = PlainText(text ?? "", appMemberId ?? "");
+
+        var files = new List<ChatThreadFile>();
+        if (message.TryGetProperty("files", out var list) && list.ValueKind == JsonValueKind.Array)
+            foreach (var file in list.EnumerateArray())
+            {
+                if (file.ValueKind != JsonValueKind.Object) continue;
+
+                var id = Str(file, "id");
+                var url = Str(file, "url_private_download") ?? Str(file, "url_private");
+                if (id is null || url is null) continue;
+
+                files.Add(new ChatThreadFile(id, Str(file, "name") ?? id, Str(file, "mimetype"), url));
+            }
+
+        return new ChatThreadPost(Str(message, "user") ?? "", plain, members, files);
+    }
+
+    public async Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct)
+    {
+        var reply = await CallAsync("chat.getPermalink", token,
+            () => new HttpRequestMessage(HttpMethod.Post, GetPermalinkEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["channel"] = channelId,
+                    ["message_ts"] = messageId,
+                }),
+            }, ct);
+
+        return reply.Refusal is not null
+            ? new ChatPermalinkFound(null, reply.Refusal)
+            : new ChatPermalinkFound(Str(reply.Root!.Value, "permalink"), null);
     }
 
     public async Task<ChatConversationOpened> OpenDirectMessageAsync(string token, string memberId, CancellationToken ct)
