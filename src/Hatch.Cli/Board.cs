@@ -876,6 +876,27 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         string key, long id, CapabilityVerdictRequest request, CancellationToken ct) =>
         Client.PostAsync<CapabilityVerdictDto>($"/api/issues/{key}/capabilities/{id}/verdicts", request, ct);
 
+    /// <summary>A project's capabilities, those under an ambition first and then the loose ones; only the loose ones when <paramref name="loose"/>.</summary>
+    public async Task<IReadOnlyList<CapabilityDto>> ProjectCapabilitiesAsync(int projectId, bool loose, CancellationToken ct) =>
+        await Client.GetAsync<List<CapabilityDto>>(
+            $"/api/projects/{projectId}/capabilities{(loose ? "?loose=true" : "")}", ct) ?? [];
+
+    /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
+    public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>
+        Client.PostAsync<CapabilityDto>($"/api/projects/{projectId}/capabilities", request, ct);
+
+    /// <summary>One or more lines of a capability named by its own id; a field left null keeps its value.</summary>
+    public Task<CapabilityDto?> EditCapabilityByIdAsync(long id, CapabilityPatchRequest request, CancellationToken ct) =>
+        Client.WriteAsync<CapabilityDto>(HttpMethod.Patch, $"/api/capabilities/{id}", request, ct);
+
+    /// <summary>Takes a capability away by its own id. The route answers 204, so there is nothing to read back.</summary>
+    public Task RemoveCapabilityByIdAsync(long id, CancellationToken ct) =>
+        Client.WriteAsync<object>(HttpMethod.Delete, $"/api/capabilities/{id}", null, ct);
+
+    /// <summary>A verdict on a capability named by its own id: whether it holds, as of a sha.</summary>
+    public Task<CapabilityVerdictDto?> JudgeCapabilityByIdAsync(long id, CapabilityVerdictRequest request, CancellationToken ct) =>
+        Client.PostAsync<CapabilityVerdictDto>($"/api/capabilities/{id}/verdicts", request, ct);
+
     /// <summary>The capabilities an epic serves, each with the ambition it belongs to.</summary>
     public async Task<IReadOnlyList<ServedCapabilityDto>> ServesAsync(string key, CancellationToken ct) =>
         await Client.GetAsync<List<ServedCapabilityDto>>($"/api/issues/{key}/serves", ct) ?? [];

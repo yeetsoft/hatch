@@ -828,6 +828,7 @@ internal partial class Program
         "  hatch depends AER-12 AER-11  AER-12 waits on AER-11",
         "  hatch depends AER-12 --remove AER-11        ...no longer",
         "  hatch capability list AER-1  what an ambition needs to be true, and whether it is",
+        "  hatch capability list --project AER [--loose]  ...a project's capabilities, with or without an ambition",
         "  hatch capability add AER-1 \"<statement>\" --how \"<how to tell>\" [--name \"<short name>\"]  ...add one; edit, move and remove change it",
         "  hatch capability judge AER-1 <id> holds|does_not_hold|cannot_tell --looked-at \"...\"  record a verdict",
         "  hatch serves AER-5           the capabilities an epic serves",
