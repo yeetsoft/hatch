@@ -8,6 +8,7 @@ import { TrlDot } from '../components/TrlDot';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
+import { usePrintLight } from '../lib/usePrintLight';
 import { useScope } from '../lib/useScope';
 import type { Project, ReadinessRead } from '../types';
 
@@ -32,6 +33,7 @@ export function ReadinessPage() {
 }
 
 function ReadinessContent() {
+  usePrintLight();
   const scope = useScope();
   const scopeKey = scope.isScoped ? scope.keys.join(',') : '';
 
@@ -127,7 +129,7 @@ export function ReadinessBody({
   const areas = areasOf(read.projects);
 
   return (
-    <div className="hatch-page">
+    <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader />
 
       <p className="hatch-readiness-lead">

@@ -197,6 +197,10 @@ describe('the parts around the chart', () => {
     expect(html).toMatch(/<a href="#about-trl"[^>]*>How TRL works<\/a>/);
   });
 
+  it('carries its own class, for the print rules to hang on', () => {
+    expect(html).toMatch(/<div class="hatch-page hatch-readiness-page">/);
+  });
+
   it('draws the column heads with each level\'s meaning as its title', () => {
     expect(html).toContain('title="What TRL 4 means."');
     expect(html).toContain('hatch-readiness-heads__name">Works in the lab<');

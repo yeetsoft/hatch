@@ -92,6 +92,8 @@ The page has these parts, top to bottom.
 - **The legend.** The five looks of a dot.
 - **About TRL.** A line on the scale and **Show the scale**, which opens the nine levels with their stage, meaning, proof and the count of areas at each. **How TRL works** in the page's heading opens the same thing. Level 0 is a line below the nine.
 
+Printing the page gives one sheet, in the light theme whatever theme the screen was on: the lead, the bands, the chart, the legend and the About TRL line. The nav bar, the confirmations, How TRL works, an open area's detail, a dot's tooltip and the scale itself are left off, so there is nothing to press. A chart too long for one sheet breaks only between rows, never leaving a project's heads or a project's own line alone at the foot of a sheet.
+
 A dot has one of five looks, and the first that is true decides.
 
 | Look | Word | When |
