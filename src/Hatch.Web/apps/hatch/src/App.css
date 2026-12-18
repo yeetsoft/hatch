@@ -5077,6 +5077,26 @@ button.hatch-chip {
   margin: 0;
 }
 
+/* The public channels tick, under the type emoji, and the line that says what it does not reach. The
+   width is held so the line wraps and does not widen the column. */
+.hatch-chat-joinchannels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-width: 13rem;
+  margin-top: var(--sp-3);
+}
+
+.hatch-chat-joinchannels__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-chat-joinchannels__failure {
+  margin: 0;
+}
+
 /* On a phone a row is a small card, not a table row: the name, then the token
    and when it was connected side by side, then the controls full width. A table
    with an input in every row is wider than the screen, and scrolled sideways it
@@ -5106,8 +5126,17 @@ button.hatch-chip {
 
   .hatch-chat-name,
   .hatch-chat-apptoken-cell,
+  .hatch-chat-typeemoji-cell,
   .hatch-chat-actions-cell {
     grid-column: 1 / -1;
+  }
+
+  .hatch-chat-joinchannels {
+    max-width: none;
+  }
+
+  .hatch-chat-joinchannels__label {
+    min-height: 2.75rem;
   }
 
   .hatch-chat-actions-cell {

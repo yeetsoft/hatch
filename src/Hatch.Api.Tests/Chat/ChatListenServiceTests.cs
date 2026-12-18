@@ -602,6 +602,123 @@ public class ChatListenServiceTests
         Assert.Contains(services, d => d.ServiceType == typeof(IChatListenLock) && d.ImplementationType == typeof(PostgresChatListenLock));
     }
 
+    // ---- joining every public channel ----
+
+    private static readonly (string, string)[] BothJoined =
+        [(FakeChatProvider.AcmeToken, "C1"), (FakeChatProvider.AcmeToken, "C2")];
+
+    /// <summary>A workspace with two public channels to join.</summary>
+    private static async Task<int> JoinableAsync(Harness h, bool on)
+    {
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        Assert.True(h.Protector.TrySeal(
+            FakeChatProvider.AcmeToken, SecretStores.ChatWorkspace("fake", "TACME"), out var sealedToken));
+        await h.UpdateAsync(acme, row =>
+        {
+            row.Token = sealedToken;
+            row.JoinPublicChannels = on;
+        });
+        h.Provider.Channels[FakeChatProvider.AcmeToken] =
+        [
+            new ChatChannel("C1", "one", IsPrivate: false, IsMember: false),
+            new ChatChannel("C2", "two", IsPrivate: false, IsMember: false),
+        ];
+        return acme;
+    }
+
+    /// <summary>One sweep of the two channels: the join, the pause, the join.</summary>
+    private static async Task SweptAsync(Harness h, int joins)
+    {
+        var pause = await h.NextWaitAsync();
+        Assert.Equal(ChatListen.JoinPause, pause.Span);
+        Assert.Equal(joins - 1, h.Provider.Joins.Count);
+
+        pause.Release();
+        await h.UntilAsync(() => h.Provider.Joins.Count == joins);
+    }
+
+    [Fact]
+    public async Task AWorkspaceThatJoins_IsSweptOnceItsConnectionIsOpen_AndAgainAnHourOn()
+    {
+        await using var h = new Harness();
+        var acme = await JoinableAsync(h, on: true);
+        await h.OpenAsync(acme);
+
+        await h.Service.TickAsync(default);
+        await SweptAsync(h, joins: 2);
+        Assert.Equal(BothJoined, h.Provider.Joins);
+
+        h.Time.Advance(ChatListen.SweepInterval - TimeSpan.FromMinutes(1));
+        await h.Service.TickAsync(default);
+        Assert.Equal(2, h.Provider.Joins.Count);
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.Service.TickAsync(default);
+        await SweptAsync(h, joins: 4);
+    }
+
+    [Fact]
+    public async Task TurningItOn_SweepsAtTheNextTick_EvenInsideTheHour()
+    {
+        await using var h = new Harness();
+        var acme = await JoinableAsync(h, on: false);
+        await h.OpenAsync(acme);
+        await h.Service.TickAsync(default);
+        Assert.Empty(h.Provider.Joins);
+
+        await h.UpdateAsync(acme, row => row.JoinPublicChannels = true);
+        await h.Service.TickAsync(default);
+        await SweptAsync(h, joins: 2);
+
+        await h.UpdateAsync(acme, row => row.JoinPublicChannels = false);
+        await h.Service.TickAsync(default);
+        await h.UpdateAsync(acme, row => row.JoinPublicChannels = true);
+        await h.Service.TickAsync(default);
+        await SweptAsync(h, joins: 4);
+    }
+
+    [Fact]
+    public async Task AConnectionThatIsNotOpen_IsNotSwept()
+    {
+        await using var h = new Harness();
+        await JoinableAsync(h, on: true);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { CallOpened = false };
+
+        await h.OpenAnyAsync();
+        await h.Service.TickAsync(default);
+        await h.Service.StopAsync(default);
+
+        Assert.Empty(h.Provider.Joins);
+    }
+
+    [Fact]
+    public async Task ASweepWaitingToJoinTheNext_StopsWithTheService()
+    {
+        await using var h = new Harness();
+        var acme = await JoinableAsync(h, on: true);
+        await h.OpenAsync(acme);
+        await h.Service.TickAsync(default);
+        await h.NextWaitAsync();
+
+        await h.Service.StopAsync(default).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Single(h.Provider.Joins);
+    }
+
+    [Fact]
+    public async Task AChannelChange_GoesToTheChannelHandlers()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var opened = new ChatChannelEvent(ChatChannelEventKind.Opened, "C9");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { ChannelEvents = [opened] };
+
+        await h.OpenAsync(acme);
+        await h.UntilAsync(() => !h.Changed.IsEmpty);
+
+        Assert.Equal((acme, opened), Assert.Single(h.Changed));
+    }
+
     /// <summary>One service on one in-memory database, with the lock, the provider and the handlers faked.</summary>
     internal sealed class Harness : IAsyncDisposable
     {
@@ -623,6 +740,11 @@ public class ChatListenServiceTests
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("second", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatMentionHandler>(_ => new RecordingMentionHandler(this));
             collection.AddScoped<IChatMessageHandler>(_ => new RecordingMessageHandler(this));
+            collection.AddScoped<IChatChannelHandler>(_ => new RecordingChannelHandler(this));
+            collection.AddSingleton(Protector);
+            collection.AddSingleton<TimeProvider>(Time);
+            collection.AddLogging();
+            collection.AddScoped<ChatChannelJoiner>();
             services = collection.BuildServiceProvider();
 
             Service = new ChatListenService(
@@ -649,6 +771,8 @@ public class ChatListenServiceTests
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMention Mention)> Mentioned { get; } = new();
 
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMessagePosted Message)> Messaged { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatChannelEvent Channel)> Changed { get; } = new();
 
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
@@ -797,6 +921,15 @@ public class ChatListenServiceTests
         public Task HandleAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
         {
             h.Messaged.Enqueue((workspaceId, message));
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class RecordingChannelHandler(Harness h) : IChatChannelHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatChannelEvent channel, CancellationToken ct)
+        {
+            h.Changed.Enqueue((workspaceId, channel));
             return Task.CompletedTask;
         }
     }
