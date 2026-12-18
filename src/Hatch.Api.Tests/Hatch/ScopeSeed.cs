@@ -70,7 +70,9 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("ProjectKnownFailures", db => db.ProjectKnownFailures.CountAsync(), 2, 1, 0),
         new("Playbooks", db => db.Playbooks.CountAsync(), 3, 2, 1),
         new("Dreams", db => db.Dreams.CountAsync(), 3, 2, 1),
-        new("Pitches", db => db.Pitches.CountAsync(), 2, 1, 0) { OfList = 0 },
+        // Two pitches each: the one a seed link starts from, and the seed it points at.
+        new("Pitches", db => db.Pitches.CountAsync(), 4, 2, 0) { OfList = 0 },
+        new("PitchSeeds", db => db.PitchSeeds.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("PitchVerdicts", db => db.PitchVerdicts.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("Attachments", db => db.Attachments.CountAsync(), 3, 2, 1),
         new("Comments", db => db.Comments.CountAsync(), 2, 1, 0),
@@ -162,7 +164,12 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         // A pitch is put to a board and a list holds none.
         var pitchA = Pitch(a.Id);
         var pitchB = Pitch(b.Id);
-        db.AddRange(pitchA, pitchB);
+        var seedA = Pitch(a.Id);
+        var seedB = Pitch(b.Id);
+        seedA.SourceKind = seedB.SourceKind = PitchSourceKinds.Outside;
+        db.AddRange(pitchA, pitchB, seedA, seedB);
+        db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = 0, Pitch = pitchA, SeedId = 0, Seed = seedA });
+        db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = 0, Pitch = pitchB, SeedId = 0, Seed = seedB });
         db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = 0, Pitch = pitchA, Actor = "test", Call = PitchCalls.No, At = At });
         db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = 0, Pitch = pitchB, Actor = "test", Call = PitchCalls.No, At = At });
 

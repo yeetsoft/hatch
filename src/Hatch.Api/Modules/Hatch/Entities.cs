@@ -3036,6 +3036,12 @@ public static class PitchBatchLimits
     public const string SourcePattern = "^[a-z0-9-]{1,40}$";
 }
 
+/// <summary>The cap on the seeds one pitch names it drew on.</summary>
+public static class PitchSeedLimits
+{
+    public const int Max = 20;
+}
+
 /// <summary>What a batch did with one pitch it was sent.</summary>
 public static class PitchBatchOutcomes
 {
@@ -3153,6 +3159,20 @@ public class EfHatchPitchVerdict
     public EfHatchIssue? SameAsIssue { get; set; }
 
     public required DateTimeOffset At { get; set; }
+}
+
+/// <summary>
+/// One pitch drew on one seed: a waiting pitch from outside the project that
+/// a brainstorm read and used. The seed's own state is never touched by it.
+/// </summary>
+[Table("PitchSeeds")]
+public class EfHatchPitchSeed
+{
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+
+    public required long SeedId { get; set; }
+    public EfHatchPitch? Seed { get; set; }
 }
 
 /// <summary>

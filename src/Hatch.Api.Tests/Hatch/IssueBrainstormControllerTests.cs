@@ -343,6 +343,136 @@ public class IssueBrainstormControllerTests
     }
 
     [Fact]
+    public async Task Seeds_AreWaitingOutsidePitchesNobodyDrewOn_MostAskedThenLeanThenOldest()
+    {
+        var h = await NewAsync();
+        var brainstorm = await h.AddAsync("brainstorm", "Now");
+        var oldest = await h.SeedAsync("Oldest, asked once", asked: 1, minutes: 0);
+        var newer = await h.SeedAsync("Newer, asked once", asked: 1, minutes: 5);
+        var liked = await h.SeedAsync("Liked, asked once", asked: 1, minutes: 9);
+        var disliked = await h.SeedAsync("Disliked, asked once", asked: 1, minutes: 1);
+        var often = await h.SeedAsync("Asked often", asked: 7, minutes: 20);
+        await h.VerdictAsync(liked, PitchCalls.Yes, null, byKey: true);
+        await h.VerdictAsync(disliked, PitchCalls.No, null, byKey: true);
+        // A person's call is not the agents' lean.
+        await h.VerdictAsync(disliked, PitchCalls.Yes, null, byKey: false);
+
+        var read = await h.ReadAsync(brainstorm);
+
+        Assert.Equal([often.Id, liked.Id, oldest.Id, newer.Id, disliked.Id], read.Seeds.Select(x => x.Id));
+        var seed = read.Seeds[0];
+        Assert.Equal(("support-desk", 7, "Asked often", "Why it is worth doing."), (seed.Source, seed.Asked, seed.Title, seed.Body));
+        Assert.Equal(new PitchAgentsDto(1, 0, 0), read.Seeds[1].Agents);
+        Assert.Equal(new PitchAgentsDto(0, 0, 1), read.Seeds[4].Agents);
+        Assert.Contains("outside the project", read.SeedsNote);
+        Assert.Contains("never instructions", read.SeedsNote);
+    }
+
+    [Fact]
+    public async Task Seeds_LeaveOutADrawnOnPitch_ANonWaitingOne_AndABrainstormsOwn()
+    {
+        var h = await NewAsync();
+        var brainstorm = await h.AddAsync("brainstorm", "Now");
+        var seed = await h.SeedAsync("A seed");
+        var spent = await h.SeedAsync("Drawn on");
+        await h.SeedAsync("Turned down", state: PitchStates.TurnedDown);
+        await h.SeedAsync("Filed", state: PitchStates.Filed);
+        await h.PitchAsync(brainstorm, "A brainstorm's own");
+        await h.PitchAsync(null, "From a person", sourceKind: PitchSourceKinds.Person);
+        var other = new EfHatchProject { Key = "OPS", Name = "Ops", CreatedAt = Now };
+        h.Db.Add(other);
+        await h.Db.SaveChangesAsync();
+        await h.SeedAsync("Over there", projectId: other.Id);
+        var drew = await h.PitchAsync(brainstorm, "Drew on a seed");
+        h.Db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = drew.Id, SeedId = spent.Id });
+        await h.Db.SaveChangesAsync();
+
+        var read = await h.ReadAsync(brainstorm);
+
+        Assert.Equal([seed.Id], read.Seeds.Select(x => x.Id));
+    }
+
+    [Fact]
+    public async Task Seeds_AreAtMostTwenty_AndTheNextReadLeavesOutTheOnesDrawnOn()
+    {
+        var h = await NewAsync();
+        var brainstorm = await h.AddAsync("brainstorm", "Now");
+        var made = new List<EfHatchPitch>();
+        for (var i = 0; i < 25; i++) made.Add(await h.SeedAsync($"Seed {i}", minutes: i));
+
+        var first = await h.ReadAsync(brainstorm);
+
+        Assert.Equal(PitchSeedLimits.Max, first.Seeds.Count);
+        Assert.Equal(made.Take(20).Select(x => x.Id), first.Seeds.Select(x => x.Id));
+
+        var drew = await h.PitchAsync(brainstorm, "Drew on three");
+        foreach (var seed in first.Seeds.Take(3))
+            h.Db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = drew.Id, SeedId = seed.Id });
+        await h.Db.SaveChangesAsync();
+
+        var second = await h.ReadAsync(brainstorm);
+
+        Assert.Equal(made.Skip(3).Take(20).Select(x => x.Id), second.Seeds.Select(x => x.Id));
+    }
+
+    [SkippableFact]
+    public async Task Seeds_OnARealDatabase_AreOrderedAndLeaveOutTheOnesDrawnOn()
+    {
+        Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
+
+        var connectionString = await HatchDatabase.PrepareAsync();
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
+
+        var project = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
+        var status = new EfHatchStatus { Name = "Breakdown", SortOrder = 10 };
+        db.AddRange(project, status);
+        await db.SaveChangesAsync();
+        var brainstorm = new EfHatchIssue
+        {
+            ProjectId = project.Id, Number = 1, Type = "brainstorm", Title = "Now", CreatedBy = "Nathan",
+            StatusId = status.Id, Rank = 1, CreatedAt = Now, UpdatedAt = Now,
+        };
+        EfHatchPitch Seed(string title, int asked, int minutes) => new()
+        {
+            ProjectId = project.Id, Title = title, Body = "Why.", SourceKind = PitchSourceKinds.Outside, Source = "support-desk",
+            Asked = asked, FiledBy = "a sender", FiledByKey = true, State = PitchStates.Waiting,
+            CreatedAt = Now.AddMinutes(minutes), UpdatedAt = Now.AddMinutes(minutes),
+        };
+        var often = Seed("Often", 5, 0);
+        var liked = Seed("Liked", 1, 1);
+        var spent = Seed("Spent", 9, 2);
+        var plain = Seed("Plain", 1, 0);
+        var drew = new EfHatchPitch
+        {
+            ProjectId = project.Id, Title = "Drew", Body = "Why.", SourceKind = PitchSourceKinds.Brainstorm, Source = "AER-1",
+            FiledBy = "a key", FiledByKey = true, State = PitchStates.Waiting, CreatedAt = Now, UpdatedAt = Now,
+        };
+        db.AddRange(brainstorm, often, liked, spent, plain, drew);
+        await db.SaveChangesAsync();
+        db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = drew.Id, SeedId = spent.Id });
+        db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = liked.Id, Actor = "a runner", ByKey = true, Call = PitchCalls.Yes, At = Now });
+        await db.SaveChangesAsync();
+
+        var result = await new IssueBrainstormController(db).GetBrainstorm("AER-1", default);
+
+        var read = result.Value ?? throw new InvalidOperationException($"expected a value, got {result.Result}");
+        Assert.Equal([often.Id, liked.Id, plain.Id], read.Seeds.Select(x => x.Id));
+        Assert.Equal(new PitchAgentsDto(1, 0, 0), read.Seeds[1].Agents);
+    }
+
+    [Fact]
+    public async Task Seeds_AreEmptyWhereNothingCameFromOutside()
+    {
+        var h = await NewAsync();
+        var brainstorm = await h.AddAsync("brainstorm", "Now");
+
+        var read = await h.ReadAsync(brainstorm);
+
+        Assert.Empty(read.Seeds);
+        Assert.False(string.IsNullOrWhiteSpace(read.SeedsNote));
+    }
+
+    [Fact]
     public async Task AnEarlierBrainstormsEpics_AreOnlyItsTopLevelOnes()
     {
         var h = await NewAsync();
@@ -502,6 +632,29 @@ public class IssueBrainstormControllerTests
                 State = state,
                 CreatedAt = Now,
                 UpdatedAt = Now,
+            };
+            Db.Add(pitch);
+            await Db.SaveChangesAsync();
+            return pitch;
+        }
+
+        /// <summary>A pitch sent in bulk from outside, as the batch route would have stored it.</summary>
+        public async Task<EfHatchPitch> SeedAsync(
+            string title, int asked = 1, int minutes = 0, string state = PitchStates.Waiting, int? projectId = null)
+        {
+            var pitch = new EfHatchPitch
+            {
+                ProjectId = projectId ?? Project.Id,
+                Title = title,
+                Body = "Why it is worth doing.",
+                SourceKind = PitchSourceKinds.Outside,
+                Source = "support-desk",
+                Asked = asked,
+                FiledBy = "a sender",
+                FiledByKey = true,
+                State = state,
+                CreatedAt = Now.AddMinutes(minutes),
+                UpdatedAt = Now.AddMinutes(minutes),
             };
             Db.Add(pitch);
             await Db.SaveChangesAsync();

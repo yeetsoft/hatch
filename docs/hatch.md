@@ -4842,6 +4842,15 @@ brainstorm's pitch loop.
   insert. The answer is `200`, with each pitch's id and `created`, `raised` or
   `unchanged`, in the order sent, and the three counts. A project the caller
   cannot see is the same `404` as filing one pitch.
+- **A pitch may name the seeds it drew on.** `EfHatchPitchSeed` — `PitchId`,
+  `SeedId`, keyed on both, each cascading on delete, with an index on `SeedId`.
+  `POST /pitches` takes `SeedIds`: up to `PitchSeedLimits.Max` (20) pitches
+  from outside, in the pitch's own project. Each is checked before anything is
+  written, and a refusal is a `400` naming it. A seed's own row is never
+  written. The link is read two ways, `DrewOn` and `DrawnOnBy`
+  (`PitchLinks.ReadAsync`, two queries a page). A brainstorm's read lists the
+  seeds still undrawn-on, so a link is what spends one. A link is filtered by
+  its pitch's project, as a verdict is.
 - **A pitch is born `waiting`.** `State` is `waiting`, `turned_down` or
   `filed` (`PitchStates`), and a verdict is what moves it. `UpdatedAt` stands
   for the time of the decision once there is one, so every verdict sets it.

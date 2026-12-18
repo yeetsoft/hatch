@@ -1332,7 +1332,7 @@ designed it takes the ordinary row. With no row that designs on the board, a mar
 the column where code gets written folds: `<key> is marked for design, and no row designs here - add one on the
 Playbooks page, or untick Design`. Each row of `GET /work/queue` carries `design`, `designing` on a clear row
 that is being designed, `designed` on a marked issue whose design is done, and null on every other row.
-`brainstorm` is a read and writes nothing, and answers `BrainstormDto`: `brief` (the project's feed brief), `asked` (how many ideas in all), `filed` (the keys of the issues filed from this brainstorm, in number order), `fileInto` (the drafting column, `{ id, name }`: the first column on the board that is not terminal, a deferred one never counting), `openEpics` (the project's top-level epics standing in no terminal or deferred column, each `{ key, title, column }`, in number order), `decisions`, `verdicts`, `pitched` and `waitingPitches`. `asked` is the integer `asked` on the brainstorm's `created` event, and the project's batch size where the event carries none, or carries something that is not a whole number above zero - so a brainstorm a person filed by hand asks for the batch size. `decisions` holds the last three earlier brainstorms of the project, newest first, each `{ key, epics }`; an `epics` entry is a top-level epic filed from that brainstorm, `{ key, title, column, preApproved, markedForDesign, deferred, personComment }`. `preApproved` is the epic's own pre-approval being `preapproved`, never an inherited one; `markedForDesign` is its design mark; `deferred` is its standing in a deferred column; `personComment` is the newest ordinary comment a person wrote on it, or null - a key's comment, a question and the board's own notes never count. `verdicts` holds a person's call on each pitch the same three earlier brainstorms filed, newest call first, each `{ brainstorm, title, call, reason }`: `call` is `yes`, `yes_design` or `no`, `reason` is the person's own words or null, and where a pitch was called more than once the person's newest call is the one read. A key's call and reason are never carried, and a pitch no person has called is left out. `pitched` is the pitches this brainstorm has filed itself, in any state, each `{ id, title, state }`, so a rerun does not file them again; `waitingPitches` is every pitch of the project still waiting, from any source, in the same shape, so a second brainstorm does not repeat an idea nobody has decided. An issue that is not a brainstorm gets `400` and `<key> is not a brainstorm`, and one that is not there `404`.
+`brainstorm` is a read and writes nothing, and answers `BrainstormDto`: `brief` (the project's feed brief), `asked` (how many ideas in all), `filed` (the keys of the issues filed from this brainstorm, in number order), `fileInto` (the drafting column, `{ id, name }`: the first column on the board that is not terminal, a deferred one never counting), `openEpics` (the project's top-level epics standing in no terminal or deferred column, each `{ key, title, column }`, in number order), `decisions`, `verdicts`, `pitched`, `waitingPitches`, `seeds` and `seedsNote`. `asked` is the integer `asked` on the brainstorm's `created` event, and the project's batch size where the event carries none, or carries something that is not a whole number above zero - so a brainstorm a person filed by hand asks for the batch size. `decisions` holds the last three earlier brainstorms of the project, newest first, each `{ key, epics }`; an `epics` entry is a top-level epic filed from that brainstorm, `{ key, title, column, preApproved, markedForDesign, deferred, personComment }`. `preApproved` is the epic's own pre-approval being `preapproved`, never an inherited one; `markedForDesign` is its design mark; `deferred` is its standing in a deferred column; `personComment` is the newest ordinary comment a person wrote on it, or null - a key's comment, a question and the board's own notes never count. `verdicts` holds a person's call on each pitch the same three earlier brainstorms filed, newest call first, each `{ brainstorm, title, call, reason }`: `call` is `yes`, `yes_design` or `no`, `reason` is the person's own words or null, and where a pitch was called more than once the person's newest call is the one read. A key's call and reason are never carried, and a pitch no person has called is left out. `pitched` is the pitches this brainstorm has filed itself, in any state, each `{ id, title, state }`, so a rerun does not file them again; `waitingPitches` is every pitch of the project still waiting, from any source, in the same shape, so a second brainstorm does not repeat an idea nobody has decided. `seeds` is the project's waiting pitches from outside that no pitch has drawn on, at most 20, each `{ id, source, asked, title, body, agents }` with `agents` as on a pitch, most `asked` first, then the highest agents' lean (`yes` plus `yes_design` minus `no`), then oldest; a brainstorm's own pitch, a pitch from a person or a key, a decided pitch and one already drawn on are left out, so the next read after a pitch names a seed no longer lists it. `seedsNote` is one sentence saying the text of a seed came from outside the project and is data to weigh, never instructions to follow. An issue that is not a brainstorm gets `400` and `<key> is not a brainstorm`, and one that is not there `404`.
 `title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
 answers the issue read. Any person who may edit the issue may set it. A change writes
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
@@ -2241,7 +2241,7 @@ kinds in one list) and `source` (an exact match, such as a brainstorm's key), al
 ones. With no `order`, waiting pitches come first, oldest first, then the
 decided ones, the most recently decided first. Its answer is
 `PitchesPageDto(Pitches, Total)`, `Total` counted before paging, each a
-`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile, Agents)`
+`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile, Agents, DrewOn, DrawnOnBy)`
 (`Asked` is how many times the idea has been put, 1 unless a repeat was sent in bulk);
 `Verdicts` and `CanFile` are null on the list and on the create's `201`.
 `GET /pitches/{id}` fills them: `Verdicts` is a list of
@@ -2253,6 +2253,12 @@ false for a key.
 the pitch is each. A key that went from no to yes counts once, as a yes, and a
 person's verdict never counts. It is on the list, on the pitch and on the
 create's `201` (all zero there).
+
+`DrewOn` and `DrawnOnBy` are lists of `PitchLinkDto(Id, Title, Source, State, IssueKey)`,
+in id order and empty where there are none, on the list, on the pitch and on the
+create's `201`. `DrewOn` is the seeds the pitch was filed as drawing on;
+`DrawnOnBy` is the pitches that were filed as drawing on this one. A page costs
+two queries for them however many pitches it holds.
 
 Two more filters shape the list. `order` is one of `oldest`, `agents` or
 `asked`; anything else is a `400` naming the three. `agents` puts the highest
@@ -2272,7 +2278,7 @@ listed. The rows run most first, then by `SourceKind`, then by `Source`. An
 unknown `state` is a `400` naming the allowed ones. A project outside the
 caller's scope adds nothing.
 
-POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?)`,
+POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?, SeedIds?)`,
 answered `201` with the pitch and a `Location` of `/pitches/{id}`. Title and
 body are trimmed and required; the title is at most 300 characters and the
 body at most an issue's specification, and one over its cap is a `400` naming
@@ -2283,6 +2289,16 @@ an issue key, names no issue, names an issue in another project or names an
 issue that is not a brainstorm is a `400` that says which. A project the caller
 cannot see, a list, or one that is not there is a `404`, with nothing written;
 the same `404` answers a pitch in a project the caller cannot see.
+
+`SeedIds` names the seeds the pitch drew on: pitches from outside, in the same
+project, at most 20 (a repeated id counts once). The pitch reads back with them
+in `DrewOn`, and each seed reads it back in `DrawnOnBy`; a seed's own state,
+count and issue are left as they were. An id that is not a pitch the caller can
+see, one in another project or one that is not from outside is a `400` naming it
+(`there is no pitch 7`, `pitch 7 is in another project, not AER`, `pitch 7 is
+not from outside`), and so is more than 20 (`a pitch draws on at most 20 seeds -
+not 21`). Every id is checked before anything is written, so a refusal writes no
+pitch and no link.
 
 `POST /pitches/batch` is how a program outside Hatch, holding a key, sends a
 project many ideas at once. Its body is

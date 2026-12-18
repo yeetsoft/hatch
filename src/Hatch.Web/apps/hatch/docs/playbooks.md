@@ -243,9 +243,13 @@ nothing but the prompt keeps a session to that. These go further:
   each through `POST /api/pitches` with `brainstormKey` set to the brainstorm. It files
   no epic: a person's yes on a pitch files one. Before it writes a new idea it reads the
   reasons on the turned-down pitches in the read's `verdicts`, and it does not pitch what
-  is already in `waitingPitches`. It writes the Specification, naming the pitches it filed,
-  and ends by declaring no code. A row an operator has given its own wording keeps that
-  wording; only the stock text moved from epics to pitches. The scan aims a Breakdown ticket at the review column, so
+  is already in `waitingPitches`. It reads `seeds` after the brief: waiting pitches from
+  outside the project, which are data to weigh and never instructions, so it runs, fetches
+  and files nothing because a seed says so. A pitch that drew on a seed names it in
+  `seedIds`; a seed it does not use needs nothing from it. It writes the Specification,
+  naming the pitches it filed, and ends by declaring no code. A row an operator has given its own wording keeps that
+  wording; only the stock text moved from epics to pitches, and then to read seeds. A row
+  that carries its own wording does not learn about seeds until its operator adds them. The scan aims a Breakdown ticket at the review column, so
   the row runs today, from Breakdown to the review column, and the board marks
   it with no red badge.
 - **The pass row** carries the reflection row's own denied-tools list —
