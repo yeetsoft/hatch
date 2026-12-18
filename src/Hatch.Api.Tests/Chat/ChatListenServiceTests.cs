@@ -355,6 +355,24 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task APastedLink_ReachesTheLinkHandlers_WithTheWorkspace_AndNoOther()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var link = new ChatLinkShared("C1", "1.5", ["https://hatch.example/issues/DEMO-12"]);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Links = [link], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Linked.Count == 1 && h.Handled.Count == 2);
+
+        Assert.Equal((acme, link), Assert.Single(h.Linked));
+        Assert.Empty(h.Commanded);
+        Assert.Empty(h.Mentioned);
+        Assert.Empty(h.Messaged);
+        Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
     public async Task AThreadReply_ReachesTheMessageHandlers_AndNoOther()
     {
         await using var h = new Harness();
@@ -902,6 +920,7 @@ public class ChatListenServiceTests
             collection.AddScoped<IChatReactionHandler>(_ => new RecordingReactionHandler(this));
             collection.AddScoped<IChatChannelHandler>(_ => new RecordingChannelHandler(this));
             collection.AddScoped<IChatCommandHandler>(_ => new RecordingCommandHandler(this));
+            collection.AddScoped<IChatLinkHandler>(_ => new RecordingLinkHandler(this));
             collection.AddSingleton(Protector);
             collection.AddSingleton<TimeProvider>(Time);
             collection.AddLogging();
@@ -936,6 +955,8 @@ public class ChatListenServiceTests
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatReactionAdded Reaction)> Reacted { get; } = new();
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatChannelEvent Channel)> Changed { get; } = new();
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatCommand Command)> Commanded { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatLinkShared Link)> Linked { get; } = new();
 
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
@@ -1103,6 +1124,15 @@ public class ChatListenServiceTests
         public Task HandleAsync(int workspaceId, ChatCommand command, CancellationToken ct)
         {
             h.Commanded.Enqueue((workspaceId, command));
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class RecordingLinkHandler(Harness h) : IChatLinkHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatLinkShared linked, CancellationToken ct)
+        {
+            h.Linked.Enqueue((workspaceId, linked));
             return Task.CompletedTask;
         }
     }

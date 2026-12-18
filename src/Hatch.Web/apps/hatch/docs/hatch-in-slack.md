@@ -163,8 +163,8 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
 | `files:write` | Upload a progress report's [PDF](#the-pdf) |
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
-| `links:read` | **Not used yet:** hear links to your Hatch's domain |
-| `links:write` | **Not used yet:** draw a card under such a link |
+| `links:read` | Hear a [link to a ticket](#cards-for-pasted-ticket-links) pasted into a message |
+| `links:write` | Draw a [card](#cards-for-pasted-ticket-links) under such a link |
 | `commands` | Offer the [`/hatch` command](#the-hatch-command) |
 
 The manifest also:
@@ -184,16 +184,17 @@ the [app-level token](#turn-answering-on).
 
 **Slack now sends Hatch every message in the channels the app is in, and every
 direct message and group direct message the app is part of.** Hatch discards
-each one unless it acts on it, and today it acts on six: a message that
+each one unless it acts on it, and today it acts on seven: a message that
 mentions the app, [a reply that follows one](#a-reply-that-follows), a
 [reaction naming the workspace's filing emoji](#with-an-emoji),
 [any message posted in a channel set to file them all](#every-message-in-a-channel),
-[a direct message to the app](#in-a-direct-message), and the
-[`/hatch` command](#the-hatch-command). It does not
+[a direct message to the app](#in-a-direct-message), the
+[`/hatch` command](#the-hatch-command), and a
+[pasted link to a ticket](#cards-for-pasted-ticket-links). It does not
 store or log the text of a message it does not act on. When a mention is inside
 a thread, Hatch also reads that thread up to the mention, and what it quotes is
 stored on the ticket, with the pictures it brings along.
-Somebody joining a channel and a pasted link get no answer yet.
+Somebody joining a channel gets no answer yet.
 
 ### After an upgrade
 
@@ -1149,6 +1150,35 @@ message is queued in the same save as the close, and sent after, as
 A message names its ticket. It links to the ticket only when Hatch knows the
 address people open it at, which is `HATCH_PUBLIC_URL`. Without it, the Chat
 screen says messages name the ticket with no link, and [what to do](#links-are-missing) is above.
+
+## Cards for pasted ticket links
+
+When somebody pastes a link to a ticket into a message, Hatch draws a card
+under it, and everyone in the channel sees the ticket's title, type and column.
+They see it whether or not they use Hatch.
+
+- **Only a ticket that can be shown.** The ticket's project must be bound to the
+  workspace, and its type one the board shows. A link to any other ticket, or to
+  one that does not exist, gets no card and nothing is said.
+- **A snapshot.** The card shows the ticket as it was when the link was pasted.
+  Hatch does not update it afterwards, so a ticket that has since moved to
+  another column still shows the old one.
+- **The link must be one Hatch can read.** `HATCH_PUBLIC_URL` must name a
+  domain, and the link must have its scheme, host and port and be
+  `/issues/KEY`, as in `/issues/DEMO-12`. A query (`?tab=1`) or a `#` part is
+  fine; a trailing slash or a sub-page such as `/edit` is not. A key in lower
+  case is read as upper case. A link to another page, or another host, gets no
+  card.
+- **Up to 20 cards a message.** Where one message has more ticket links, the
+  first 20 get cards.
+- **Nothing is said where there is no card.** Hatch posts no message and files
+  nothing.
+- **Hatch's own messages get no cards.** Slack does not tell an app about links
+  in what it posted itself, and the ticket is already named in them.
+
+An app made before Hatch asked for `links:write` shows no cards. Add the
+permission as [After an upgrade](#after-an-upgrade) says, and install the app
+again.
 
 ## Your own emoji for the types
 
