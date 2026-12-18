@@ -34,6 +34,31 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
     /// <summary>The page for an issue, or null.</summary>
     public string? Issue(string key) => Origin is { } origin ? $"{origin}/issues/{key}" : null;
 
+    /// <summary>
+    /// The key of the ticket an address opens on this install, in upper case, or null. The inverse of
+    /// <see cref="Issue"/>: the address must have this install's scheme, host and port and no user
+    /// information, and its path must be <c>/issues/KEY</c> and nothing more (no trailing slash, no
+    /// sub-page). A query and a <c>#</c> part are fine. Null too where there is no address for this install.
+    /// </summary>
+    public string? KeyOf(string? address)
+    {
+        if (Origin is not { } origin || !Uri.TryCreate(origin, UriKind.Absolute, out var home)) return null;
+        if (address is null || !Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri)) return null;
+
+        if (uri.Scheme != home.Scheme || uri.Port != home.Port || uri.UserInfo.Length > 0) return null;
+        if (!string.Equals(uri.IdnHost, home.IdnHost, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var prefix = home.AbsolutePath.TrimEnd('/') + "/issues/";
+        if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal)) return null;
+
+        var rest = uri.AbsolutePath[prefix.Length..];
+        if (rest.Contains('/') || !IssueKey.TryParse(rest, out var projectKey, out var number)) return null;
+
+        // int.TryParse takes "+5" and leading zeros; only the key as Hatch writes it counts.
+        var key = IssueKey.Format(projectKey, number);
+        return string.Equals(key, rest, StringComparison.OrdinalIgnoreCase) ? key : null;
+    }
+
     /// <summary>The page where questions are answered, or null.</summary>
     public string? Ballot() => Origin is { } origin ? $"{origin}/ballot" : null;
 

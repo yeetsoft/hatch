@@ -100,6 +100,9 @@ public class SlackChatProvider(
 
     public const string UpdateMessageEndpoint = "https://slack.com/api/chat.update";
 
+    /// <summary>Draws cards under the links in a message.</summary>
+    public const string UnfurlEndpoint = "https://slack.com/api/chat.unfurl";
+
     /// <summary>Puts a reaction on a message.</summary>
     public const string ReactionsAddEndpoint = "https://slack.com/api/reactions.add";
 
@@ -430,10 +433,16 @@ public class SlackChatProvider(
         CancellationToken ct) =>
         ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, _ => { }, ct);
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, commanded, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
-        Action<ChatCommand> commanded, CancellationToken ct)
+        Action<ChatCommand> commanded, Action<ChatLinkShared> linked, CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -607,6 +616,17 @@ public class SlackChatProvider(
                                         logger.LogWarning("The Slack listener's channel callback failed: {Kind}", ex.GetType().Name);
                                     }
                                 }
+                                else if (LinkSharedOf(root) is { } shared)
+                                {
+                                    try
+                                    {
+                                        linked(shared);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's linked callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
 
                                 break;
                         }
@@ -705,6 +725,34 @@ public class SlackChatProvider(
         var self = SelfOf(payload);
         var (plain, members) = PlainText(text, self);
         return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members, self);
+    }
+
+    /// <summary>
+    /// The <c>link_shared</c> event of an <c>events_api</c> envelope, with only the addresses that name a
+    /// ticket on this install (<see cref="ChatLinks.KeyOf"/>), as Slack sent them: they are the keys the
+    /// cards are drawn under. Null for any other event, where the app has no address to match, and where
+    /// no address is kept or a part is missing.
+    /// </summary>
+    private ChatLinkShared? LinkSharedOf(JsonElement envelope)
+    {
+        if (links is null) return null;
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != LinkSharedEvent) return null;
+
+        var channel = Str(e, "channel");
+        var ts = Str(e, "message_ts");
+        if (channel is null || ts is null) return null;
+        if (!e.TryGetProperty("links", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+
+        var urls = new List<string>();
+        foreach (var l in list.EnumerateArray())
+        {
+            if (l.ValueKind != JsonValueKind.Object) continue;
+            if (Str(l, "url") is { } url && links.KeyOf(url) is not null) urls.Add(url);
+        }
+
+        return urls.Count == 0 ? null : new ChatLinkShared(channel, ts, urls);
     }
 
     /// <summary>
@@ -1421,6 +1469,24 @@ public class SlackChatProvider(
     public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
+    public async Task UnfurlAsync(
+        string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct)
+    {
+        if (cards.Count == 0) return;
+
+        var unfurls = JsonSerializer.Serialize(cards.ToDictionary(
+            c => c.Key, c => new Dictionary<string, object> { ["blocks"] = new object[] { Section(c.Value) } }));
+
+        // CallAsync logs a refusal by its code - an app made before links:write gets missing_scope - and nothing waits on it.
+        await CallAsync("chat.unfurl", token, () => new HttpRequestMessage(HttpMethod.Post, UnfurlEndpoint)
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["channel"] = channelId, ["ts"] = messageId, ["unfurls"] = unfurls,
+            }),
+        }, ct);
+    }
+
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
         SendAsync(UpdateMessageEndpoint, "chat.update", token,
             new Dictionary<string, string> { ["channel"] = channelId, ["ts"] = messageId }, content, ct);
@@ -1776,14 +1842,17 @@ public class SlackChatProvider(
 
         return JsonSerializer.Serialize(new object[]
         {
-            new Dictionary<string, object>
-            {
-                ["type"] = "section",
-                ["text"] = new Dictionary<string, object> { ["type"] = "mrkdwn", ["text"] = Format(content, MaxBlockTextLength) },
-            },
+            Section(content),
             new Dictionary<string, object> { ["type"] = "actions", ["elements"] = buttons },
         });
     }
+
+    /// <summary>The block that shows a message's words: one section of mrkdwn, cut to what a block may hold.</summary>
+    internal static Dictionary<string, object> Section(ChatMessageContent content) => new()
+    {
+        ["type"] = "section",
+        ["text"] = new Dictionary<string, object> { ["type"] = "mrkdwn", ["text"] = Format(content, MaxBlockTextLength) },
+    };
 
     /// <summary>
     /// A label on one line, at most <paramref name="max"/> characters, ending in an ellipsis when
