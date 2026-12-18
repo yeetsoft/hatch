@@ -35,6 +35,9 @@ public class SlackChatProvider(
     /// <summary>One member, by id: the name of somebody who mentioned the app.</summary>
     public const string UsersInfoEndpoint = "https://slack.com/api/users.info";
 
+    /// <summary>One channel, by id: the name a mention's project can be read from.</summary>
+    public const string ConversationsInfoEndpoint = "https://slack.com/api/conversations.info";
+
     /// <summary>The one event the app subscribes to: a message that mentions it.</summary>
     public const string MentionEvent = "app_mention";
 
@@ -636,6 +639,29 @@ public class SlackChatProvider(
 
         return ChatMemberFound.Of(
             reply.Root!.Value.TryGetProperty("user", out var user) && MemberOf(user) is { } member ? member : null);
+    }
+
+    public async Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        // In the body, like every other id this class sends.
+        var reply = await CallAsync("conversations.info", token,
+            () => new HttpRequestMessage(HttpMethod.Post, ConversationsInfoEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["channel"] = channelId }),
+            }, ct);
+
+        if (reply.Code == "channel_not_found") return ChatChannelFound.Of(null);
+        if (reply.Refusal is not null) return ChatChannelFound.Refused(reply.Refusal);
+
+        // A direct message has no name, and a name is the only thing asked for here.
+        if (!reply.Root!.Value.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.Object)
+            return ChatChannelFound.Of(null);
+
+        var id = Str(channel, "id");
+        var name = Str(channel, "name");
+        return ChatChannelFound.Of(id is null || string.IsNullOrWhiteSpace(name)
+            ? null
+            : new ChatChannel(id, name, Bool(channel, "is_private"), Bool(channel, "is_member")));
     }
 
     public async Task<ChatConversationOpened> OpenDirectMessageAsync(string token, string memberId, CancellationToken ct)

@@ -277,6 +277,16 @@ internal sealed class FakeChatProvider : IChatProvider
         return Task.FromResult(ChatMemberFound.Of(Members.GetValueOrDefault(token, []).FirstOrDefault(m => m.Id == memberId)));
     }
 
+    /// <summary>Each channel looked up by id, in order.</summary>
+    public List<(string Token, string ChannelId)> ChannelLookups { get; } = [];
+
+    /// <summary>A channel by id is found in <see cref="Channels"/>, under the token.</summary>
+    public Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        ChannelLookups.Add((token, channelId));
+        return Task.FromResult(ChatChannelFound.Of(Channels.GetValueOrDefault(token, []).FirstOrDefault(c => c.Id == channelId)));
+    }
+
     private Task<ChatSendResult> Send(SendCall call)
     {
         Sends.Add(call);

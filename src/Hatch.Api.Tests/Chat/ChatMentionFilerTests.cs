@@ -31,8 +31,9 @@ public class ChatMentionFilerTests
     [InlineData(":beetle: The page will not load", "bug", "The page will not load")]
     [InlineData("🪲 The page will not load", "bug", "The page will not load")]
     [InlineData(":issue-epic: Billing", "epic", "Billing")]
-    [InlineData("The page will not load", "task", "The page will not load")]
-    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseATask(string text, string type, string title)
+    [InlineData("The page will not load", "bug", "The page will not load")]
+    [InlineData("A list of runners", "epic", "A list of runners")]
+    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseABugWhereSomethingIsBroken_ElseAnEpic(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], "issue-{type}");
 
@@ -44,8 +45,8 @@ public class ChatMentionFilerTests
     [Theory]
     [InlineData("DEMO bug Login fails", "DEMO", "bug")]
     [InlineData("bug demo: Login fails", "DEMO", "bug")]
-    [InlineData("ha Login fails", "HA", "task")]
-    [InlineData("Login fails", null, "task")]
+    [InlineData("ha Login fails", "HA", "bug")]
+    [InlineData("Login fails", null, "bug")]
     public void ARoomWithSeveralProjects_TakesTheKeyFromTheFront_InEitherOrder(string text, string? key, string type)
     {
         var read = ChatFilingText.Read(text, ["DEMO", "HA"], null);
@@ -80,6 +81,242 @@ public class ChatMentionFilerTests
     public void ATypeAlone_HasNoTitle()
     {
         Assert.Equal("", ChatFilingText.Read("bug", ["HA"], null).Title);
+    }
+
+    // ---- reading a request ----
+
+    [Theory]
+    [InlineData("new issue to push an empty commit", "epic", "Push an empty commit", false)]
+    [InlineData("new task post empty commit", "task", "Post empty commit", false)]
+    [InlineData("create a MAP issue for the OP in this thread", "epic", "", false)]
+    [InlineData("make a MAP epic for the home page sample buttons", "epic", "The home page sample buttons", false)]
+    [InlineData("please file a MAP bug: the export page is blank", "bug", "The export page is blank", false)]
+    [InlineData("YS ticket for the clutch project - mark offending eggs. ", "epic", "Mark offending eggs", false)]
+    [InlineData("new MAP epic my description goes here", "epic", "My description goes here", false)]
+    [InlineData("Add dark mode to the settings page", "epic", "Add dark mode to the settings page", false)]
+    [InlineData("The home page crashes on save", "bug", "The home page crashes on save", false)]
+    [InlineData("could you open a story about faster search", "story", "Faster search", false)]
+    public void ARequest_IsTakenOff_AndTheWorkIsTheTitle(string text, string type, string title, bool guess)
+    {
+        var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
+
+        Assert.Equal(type, read.Type);
+        Assert.Equal(title, read.Title);
+        Assert.Equal(guess, read.TitleIsGuess);
+    }
+
+    [Fact]
+    public void ARequestNamesItsProject_AnywhereInIt()
+    {
+        Assert.Equal("MAP", ChatFilingText.Read("make a MAP epic for search", ["HA", "MAP"], null).ProjectKey);
+    }
+
+    [Fact]
+    public void AGivenTitle_IsTheTitle_AndTheBulletsBecomeAList()
+    {
+        var text = "- create a new RKT ticket for “Ta Da” project\n" +
+            "title - “Clean up first run of Ta Da” with these requirements:\n" +
+            "• remove the time entries posted\n" +
+            "• show larger images\n" +
+            "    ◦ with minimal cropping";
+
+        var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
+
+        Assert.Equal("epic", read.Type);
+        Assert.Equal("Clean up first run of Ta Da", read.Title);
+        Assert.False(read.TitleIsGuess);
+        Assert.Equal("“Ta Da” project\n\n- remove the time entries posted\n- show larger images\n      - with minimal cropping", read.Description);
+    }
+
+    [Theory]
+    [InlineData("title: Faster search\nIt takes ten seconds.", "Faster search", "It takes ten seconds.")]
+    [InlineData("new MAP task\ntitle is \"Faster search\" and more\ndetails in thread", "Faster search", "and more\ndetails in thread")]
+    public void ATitleLine_GivesTheTitle(string text, string title, string description)
+    {
+        var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
+
+        Assert.Equal(title, read.Title);
+        Assert.Equal(description, read.Description);
+    }
+
+    [Fact]
+    public void ARequestAlone_TakesItsTitleFromTheNextLine()
+    {
+        var read = ChatFilingText.Read("new bug\nThe export page is blank\nSince Tuesday.", ["HA"], null);
+
+        Assert.Equal("bug", read.Type);
+        Assert.Equal("The export page is blank", read.Title);
+        Assert.Equal("Since Tuesday.", read.Description);
+    }
+
+    [Fact]
+    public void ARequestWithNothingElse_HasNoTitle()
+    {
+        Assert.Equal("", ChatFilingText.Read("create a MAP ticket", ["HA", "MAP"], null).Title);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("help")]
+    [InlineData("what can you do")]
+    [InlineData("What can you do?")]
+    [InlineData("how do I use this?")]
+    [InlineData("hi!")]
+    public void AQuestionToTheApp_IsHelp_NotATicket(string text)
+    {
+        var read = ChatFilingText.Read(text, ["HA"], null);
+
+        Assert.True(read.IsHelp);
+        Assert.Equal("", read.Title);
+    }
+
+    [Theory]
+    [InlineData("Can we add dark mode to settings?", "Add dark mode to settings")]
+    [InlineData("we need to show the runner's name", "Show the runner's name")]
+    [InlineData("Could someone please make search faster", "Make search faster")]
+    [InlineData("Let's drop the old exporter, thanks!", "Drop the old exporter")]
+    [InlineData("it would be nice to pin a ticket asap", "Pin a ticket")]
+    [InlineData("*Faster search*", "Faster search")]
+    [InlineData("We need text above the bottom row of buttons", "We need text above the bottom row of buttons")]
+    [InlineData("Why is search slow?", "Why is search slow")]
+    public void TheTitle_LosesTheAskingAroundIt(string text, string title)
+    {
+        Assert.Equal(title, ChatFilingText.Read(text, ["HA"], null).Title);
+    }
+
+    [Theory]
+    [InlineData("file this as a bug\nLogin fails on Safari", "bug", "Login fails on Safari")]
+    [InlineData("Login fails on Safari, file it as a bug", "bug", "Login fails on Safari")]
+    [InlineData("Faster search - as a story", "story", "Faster search")]
+    [InlineData("Allow saving a draft as a task", "epic", "Allow saving a draft as a task")]
+    [InlineData("bug report: the export is blank", "bug", "The export is blank")]
+    [InlineData("feature request: dark mode", "epic", "Dark mode")]
+    [InlineData("a regression: search ignores case", "bug", "Search ignores case")]
+    [InlineData("new feature for exporting runs", "epic", "Exporting runs")]
+    [InlineData("Idea: a weekly digest", "brainstorm", "A weekly digest")]
+    [InlineData("Feature flags are slow to load", "epic", "Feature flags are slow to load")]
+    [InlineData("chore ticket to bump the base image", "task", "Bump the base image")]
+    [InlineData("create a bug the export page is blank", "bug", "The export page is blank")]
+    [InlineData("create an epic Faster search", "epic", "Faster search")]
+    [InlineData("create a story: faster search", "story", "Faster search")]
+    [InlineData("new task for bumping the base image", "task", "Bumping the base image")]
+    [InlineData("new story about runner names", "story", "Runner names")]
+    [InlineData("new bug - login fails on Safari", "bug", "Login fails on Safari")]
+    [InlineData("Add a feature flag for search", "epic", "Add a feature flag for search")]
+    public void TheTypeIsHeard_InOtherWords(string text, string type, string title)
+    {
+        var read = ChatFilingText.Read(text, ["HA"], null);
+
+        Assert.Equal(type, read.Type);
+        Assert.Equal(title, read.Title);
+    }
+
+    [Theory]
+    [InlineData("Add error handling to the importer", "epic")]
+    [InlineData("Show clearer errors on sign-in", "epic")]
+    [InlineData("Getting an error when saving a draft", "bug")]
+    [InlineData("The totals are wrong on the report", "bug")]
+    [InlineData("Search stopped working", "bug")]
+    public void BrokenWords_MakeABug_ButAddingErrorsDoesNot(string text, string type)
+    {
+        Assert.Equal(type, ChatFilingText.Read(text, ["HA"], null).Type);
+    }
+
+    [Fact]
+    public void TypeAndProjectLines_AreReadAndDropped_AndADetailsLabelGoes()
+    {
+        var read = ChatFilingText.Read("Faster search\ntype: story\nproject: MAP\ndetails: it takes ten seconds", ["HA", "MAP"], null);
+
+        Assert.Equal("story", read.Type);
+        Assert.Equal("MAP", read.ProjectKey);
+        Assert.Equal("Faster search", read.Title);
+        Assert.Equal("it takes ten seconds", read.Description);
+    }
+
+    [Fact]
+    public void ALongFirstLine_GivesItsFirstSentence_AndTheRestLeadsTheDescription()
+    {
+        var text = "Mark offending eggs red. If two eggs are placed in the same column, mark both so the player knows to move one, and clear it once they do.\nThanks!";
+
+        var read = ChatFilingText.Read(text, ["HA"], null);
+
+        Assert.Equal("Mark offending eggs red", read.Title);
+        Assert.Equal("If two eggs are placed in the same column, mark both so the player knows to move one, and clear it once they do.\nThanks!", read.Description);
+    }
+
+    [Fact]
+    public void ALongFirstLineWithNoSentenceEnd_SplitsAtItsDash()
+    {
+        var text = "Sample buttons need a label - the row of buttons at the bottom of the home page shows features but nothing says that they are samples";
+
+        var read = ChatFilingText.Read(text, ["HA"], null);
+
+        Assert.Equal("Sample buttons need a label", read.Title);
+        Assert.StartsWith("the row of buttons", read.Description);
+    }
+
+    // ---- reading a thread ----
+
+    private static ChatThreadContext Thread(string parent, params (string Author, string Text)[] replies) =>
+        new(new ChatThreadMessage("Pat", parent), replies.Select(r => new ChatThreadMessage(r.Author, r.Text)).ToList());
+
+    [Theory]
+    [InlineData("create a MAP issue for the OP in this thread")]
+    [InlineData("ticket this")]
+    [InlineData("MAP bug")]
+    [InlineData("file this as a bug")]
+    public void AMentionThatOnlyPoints_TakesTheThreadsFirstMessage(string text)
+    {
+        var thread = Thread("The compare page breaks with one product\nIt needs two samples.", ("Sam", "same on mobile"));
+
+        var read = ChatFilingText.Read(text, ["HA", "MAP"], null, thread);
+
+        Assert.Equal("The compare page breaks with one product", read.Title);
+        Assert.Equal("bug", read.Type);
+        Assert.False(read.TitleIsGuess);
+        Assert.Equal("It needs two samples.\n\nFrom the thread:\n\n> **Sam:** same on mobile", read.Description);
+    }
+
+    [Fact]
+    public void AMentionWithItsOwnTitle_QuotesTheWholeThread_UnderItsOwnWords()
+    {
+        var thread = Thread("Haha now I'm just QAing this\n• it says something is not quite right", ("Sam", "needs to call out the eggs"));
+
+        var read = ChatFilingText.Read("story Mark offending eggs\nMake them red.", ["HA"], null, thread);
+
+        Assert.Equal("story", read.Type);
+        Assert.Equal("Mark offending eggs", read.Title);
+        Assert.Equal(
+            "Make them red.\n\nFrom the thread:\n\n> **Pat:** Haha now I'm just QAing this\n> - it says something is not quite right\n\n> **Sam:** needs to call out the eggs",
+            read.Description);
+    }
+
+    [Fact]
+    public void AMentionsOwnTypeAndProject_WinOverTheThreads()
+    {
+        var read = ChatFilingText.Read("MAP task for this", ["HA", "MAP"], null, Thread("HA bug: the export is blank"));
+
+        Assert.Equal("task", read.Type);
+        Assert.Equal("MAP", read.ProjectKey);
+        Assert.Equal("The export is blank", read.Title);
+    }
+
+    [Fact]
+    public void ALongThread_QuotesItsLatestReplies_AndCountsTheRest()
+    {
+        var replies = Enumerable.Range(1, ChatFilingText.MaxQuotedReplies + 5).Select(i => ("Sam", $"reply {i}")).ToArray();
+
+        var read = ChatFilingText.Read("Faster search", ["HA"], null, Thread("search is slow", replies));
+
+        Assert.Contains("_6 earlier messages not shown._", read.Description);
+        Assert.DoesNotContain("reply 5\n", read.Description);
+        Assert.EndsWith($"reply {ChatFilingText.MaxQuotedReplies + 5}", read.Description);
+    }
+
+    [Fact]
+    public void APointingMention_WithNoThreadToRead_HasNoTitle()
+    {
+        Assert.Equal("", ChatFilingText.Read("ticket this", ["HA"], null).Title);
     }
 
     // ---- filing ----
@@ -132,7 +369,7 @@ public class ChatMentionFilerTests
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("grace", issue.CreatedBy);
         Assert.Equal("Ask @Linus about it", issue.Title);
-        Assert.Equal("task", issue.Type);
+        Assert.Equal("epic", issue.Type);
     }
 
     [Fact]
@@ -172,15 +409,154 @@ public class ChatMentionFilerTests
     }
 
     [Fact]
-    public async Task AChannelThatIsNoRoom_IsToldSo_AndFilesNothing()
+    public async Task AChannelThatIsNoRoom_FilesToo_InTheWorkspacesOneProject()
     {
         var t = await NewAsync();
 
         await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load") with { ChannelId = "C404" }, default);
 
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("The page will not load", issue.Title);
+        Assert.Equal((FakeChatProvider.AcmeToken, "C404", "1.5", ChatMentionFiler.FiledReaction), Assert.Single(t.Provider.Reactions));
+    }
+
+    [Fact]
+    public async Task AChannelThatIsNoRoom_FilesInTheProjectItIsNamedFor()
+    {
+        var t = await NewAsync(secondProject: true);
+        t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel("C404", "demo-bugs", false, true)];
+
+        await t.Filer.HandleAsync(t.Workspace, Said("The page will not load") with { ChannelId = "C404" }, default);
+
+        Assert.Equal(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
+    }
+
+    [Fact]
+    public async Task AKeyAnywhereInTheMessage_ChoosesTheProject_AndTheChannelIsNotAsked()
+    {
+        var t = await NewAsync(secondProject: true);
+
+        await t.Filer.HandleAsync(t.Workspace, Said("please file a DEMO bug: the page will not load"), default);
+
+        Assert.Equal(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
+        Assert.Empty(t.Provider.ChannelLookups);
+    }
+
+    [Fact]
+    public async Task AProjectsName_ChoosesIt()
+    {
+        var t = await NewAsync(secondProject: true);
+        (await t.Db.Projects.SingleAsync(p => p.Id == t.Demo)).Name = "Demo Garden";
+        await t.Db.SaveChangesAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("the demo garden page will not load"), default);
+
+        Assert.Equal(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
+    }
+
+    [Fact]
+    public async Task ARoomThatCarriesOneProject_FilesThere_WhenNothingElseSays()
+    {
+        var t = await NewAsync(secondProject: true, roomCarries: "DEMO");
+
+        await t.Filer.HandleAsync(t.Workspace, Said("The page will not load"), default);
+
+        Assert.Equal(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
+    }
+
+    [Fact]
+    public async Task ARoomThatCarriesOneProject_StillFilesInAnotherTheMessageNames()
+    {
+        var t = await NewAsync(secondProject: true, roomCarries: "DEMO");
+
+        await t.Filer.HandleAsync(t.Workspace, Said("an HA bug: the page will not load"), default);
+
+        Assert.NotEqual(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
+    }
+
+    [Fact]
+    public async Task AWorkspaceWithNoProjectBound_IsToldSo_AndFilesNothing()
+    {
+        var t = await NewAsync();
+        t.Db.ChatWorkspaceProjects.RemoveRange(t.Db.ChatWorkspaceProjects);
+        await t.Db.SaveChangesAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("The page will not load"), default);
+
         Assert.Empty(await t.Db.Issues.ToListAsync());
-        Assert.Equal("This channel is not one of Hatch's rooms.", Assert.Single(t.Provider.ThreadPosts).Content.Title);
-        Assert.Empty(t.Provider.Reactions);
+        Assert.StartsWith("No project is bound", Assert.Single(t.Provider.ThreadPosts).Content.Title);
+    }
+
+    // ---- choosing the project ----
+
+    private static readonly ChatProject Ha = new(1, "HA", "Hatch");
+    private static readonly ChatProject Rkt = new(2, "RKT", "Rocket Cannon Club");
+    private static readonly ChatProject Map = new(3, "MAP", "Mapmaker");
+    private static readonly IReadOnlyList<ChatProject> Bound = [Ha, Rkt, Map];
+
+    [Theory]
+    [InlineData("create a MAP issue for the OP in this thread", "MAP")]
+    [InlineData("make a MAP epic for the home page", "MAP")]
+    [InlineData("the mapmaker home page is blank", "MAP")]
+    [InlineData("Rocket Cannon Club: the eggs need marking", "RKT")]
+    [InlineData("a MAP page that says hatch", "MAP")]
+    [InlineData("like HA-12, the page is blank", null)]
+    [InlineData("a map page", null)]
+    [InlineData("YS ticket for the clutch project", null)]
+    public void TheMessage_NamesAProject_ByKeyThenByName(string text, string? key)
+    {
+        Assert.Equal(key, ChatProjectChoice.Named(text, Bound)?.Key);
+    }
+
+    [Theory]
+    [InlineData("hatch", "HA")]
+    [InlineData("hatch-asdf", "HA")]
+    [InlineData("#ha-blockers", "HA")]
+    [InlineData("rocket-cannon-club", "RKT")]
+    [InlineData("rkt-blockers", "RKT")]
+    [InlineData("mapmaker", "MAP")]
+    [InlineData("all-company", null)]
+    [InlineData("", null)]
+    public void TheChannelsName_NamesAProject_DroppingWordsFromTheEnd(string channel, string? key)
+    {
+        Assert.Equal(key, ChatProjectChoice.FromChannel(channel, Bound)?.Key);
+    }
+
+    [Fact]
+    public void TwoProjectsMatchingTheSameChannel_IsNoMatch()
+    {
+        IReadOnlyList<ChatProject> both = [new(1, "WEB", "Site"), new(2, "SITE", "Web")];
+
+        Assert.Null(ChatProjectChoice.FromChannel("web", both));
+    }
+
+    [Fact]
+    public void TheChannelIsAskedOnlyWhenTheMessageNamesNothing()
+    {
+        var asked = 0;
+
+        var chosen = ChatProjectChoice.Choose("a MAP bug", Bound, [], () => { asked++; return "hatch"; });
+
+        Assert.Equal("MAP", chosen?.Key);
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public void TheRoomsOneProject_IsTheLastResort()
+    {
+        Assert.Equal("RKT", ChatProjectChoice.Choose("a bug", Bound, [Rkt], () => "all-company")?.Key);
+        Assert.Null(ChatProjectChoice.Choose("a bug", Bound, [Rkt, Map], () => "all-company"));
+    }
+
+    [Fact]
+    public async Task AQuestion_IsAnswered_BeforeAnyProjectIsAskedFor()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("what can you do?"), default);
+
+        Assert.Empty(await t.Db.Issues.ToListAsync());
+        Assert.Equal("I file tickets.", Assert.Single(t.Provider.ThreadPosts).Content.Title);
     }
 
     [Fact]
@@ -218,7 +594,8 @@ public class ChatMentionFilerTests
     private static ChatMention Said(string text, string member = "U1", IReadOnlyList<string>? members = null) =>
         new(member, Channel, "1.5", "1.5", text, members ?? []);
 
-    private static async Task<Theatre> NewAsync(bool secondProject = false, bool agentFiles = true, string? typeEmoji = null)
+    private static async Task<Theatre> NewAsync(
+        bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null)
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var appDb = RosterSeed.NewAppDb();
@@ -227,7 +604,10 @@ public class ChatMentionFilerTests
         var ha = await seed.ProjectAsync("HA");
         var demo = secondProject ? await seed.ProjectAsync("DEMO") : 0;
         var workspace = secondProject ? await seed.WorkspaceAsync("TACME", ha, demo) : await seed.WorkspaceAsync("TACME", ha);
-        await seed.RoomAsync(workspace, Channel, changelog: true);
+        if (roomCarries is null)
+            await seed.RoomAsync(workspace, Channel, changelog: true);
+        else
+            await seed.RoomAsync(workspace, Channel, changelog: true, allProjects: false, chosen: [roomCarries == "DEMO" ? demo : ha]);
 
         var protector = new SecretProtector(new SecretCipher(RandomNumberGenerator.GetBytes(32), null));
         var row = await db.ChatWorkspaces.SingleAsync(w => w.Id == workspace);
