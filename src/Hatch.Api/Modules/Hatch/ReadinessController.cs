@@ -13,7 +13,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 [ApiController]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class ReadinessController(HatchContext db, TimeProvider time) : ControllerBase
+public class ReadinessController(HatchContext db, IActorDirectory actors, TimeProvider time) : ControllerBase
 {
     /// <summary>
     /// Every area of every project in the caller's scope, or of the one project named. A project the
@@ -24,6 +24,6 @@ public class ReadinessController(HatchContext db, TimeProvider time) : Controlle
     {
         if (projectId is { } id && !await db.Projects.BoardsOnly().AnyAsync(p => p.Id == id, ct)) return NotFound();
 
-        return await ReadinessReads.ReadAsync(db, time, projectId, ct);
+        return await ReadinessReads.ReadAsync(db, actors, time, projectId, ct);
     }
 }

@@ -2502,7 +2502,10 @@ are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the le
 the area's own, each blocker a capability at that level that does not hold with its
 `State`, and is `null` where nothing is written above the area's level, at 9, or for a
 heading. Each `ReadinessCapabilityDto` has its `State` (`holds`, `does_not_hold`,
-`cannot_tell` or `not_checked`), its `Stage`, its `NewestVerdict`, its ambition's key and
+`cannot_tell` or `not_checked`), its `Stage`, `WaitsOnPerson` (true where the capability
+does not hold, an open epic serves it, and every open epic serving it waits on a person: a
+hold-level question, a dangerous flag with an open question, or a hold; an epic in a
+terminal or deferred column is not open), its `NewestVerdict`, its ambition's key and
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
 after its newest holding one, `null` where it holds or never held. The read sends the
 same statements for one area as for twenty.

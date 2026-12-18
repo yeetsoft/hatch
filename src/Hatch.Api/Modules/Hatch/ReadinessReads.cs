@@ -1,4 +1,5 @@
 using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,7 +23,7 @@ internal static class ReadinessReads
     /// The read for the projects in scope, or the one named. The caller has already checked that a
     /// named project is one it can see.
     /// </summary>
-    internal static async Task<ReadinessDto> ReadAsync(HatchContext db, TimeProvider time, int? projectId, CancellationToken ct)
+    internal static async Task<ReadinessDto> ReadAsync(HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, CancellationToken ct)
     {
         var readAt = time.GetUtcNow();
 
@@ -61,17 +62,36 @@ internal static class ReadinessReads
         var serving = await ServingAsync(db, ids, ct);
         var statuses = await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(ct);
 
+        // Waiting on a person is asked of the open epics serving a capability that does not hold, so the
+        // priority tree is read only when there is such an epic: a read with nothing to ask sends no more
+        // statements than it did before. Open is as CapabilityStage.Of counts it: a column neither
+        // terminal nor deferred.
+        //
+        // One caveat. The capability bar (AmbitionReads.OpenEpicsAsync) counts only open epics directly
+        // under the capability's own ambition that serve its position; ServingAsync counts any epic linked
+        // to the capability. They differ only for an epic linked across ambitions. Stage and WaitsOnPerson
+        // here share one set of open epics, so the bar may differ from this read in that one case.
+        var closed = statuses.Where(s => s.IsTerminal || s.IsDeferred).Select(s => s.Id).ToHashSet();
+        List<Epic> OpenOf(long id) => (serving.GetValueOrDefault(id) ?? []).Where(e => !closed.Contains(e.StatusId)).ToList();
+
+        var tree = capabilities.Any(c => !Holds(c.Id) && OpenOf(c.Id).Count > 0)
+            ? await PriorityTree.ForReaderAsync(db, actors, ct)
+            : null;
+
         var read = capabilities
             .OrderBy(c => c.Level).ThenBy(c => c.Id)
             .Select(c =>
             {
                 var holds = Holds(c.Id);
                 var epics = serving.GetValueOrDefault(c.Id) ?? [];
+                var open = OpenOf(c.Id);
+                var waits = tree is not null && !holds && open.Count > 0
+                    && open.All(e => AmbitionReads.WaitingWhy(tree, e.Id, e.Held) is not null);
 
                 return (AreaId: c.AreaId, Capability: new ReadinessCapabilityDto(
                     c.Id, CapabilityShortName.Of(c.Name, c.Statement), c.Statement, c.HowToTell, c.Level,
                     newest.GetValueOrDefault(c.Id)?.Verdict ?? EfHatchCapabilityVerdict.NotChecked,
-                    CapabilityStage.Of(statuses, holds, epics.Select(e => e.StatusId).ToList()),
+                    CapabilityStage.Of(statuses, holds, epics.Select(e => e.StatusId).ToList()), waits,
                     newest.TryGetValue(c.Id, out var v) ? CapabilityWrites.MapVerdict(v) : null,
                     stoppedHolding.TryGetValue(c.Id, out var at) ? at : null,
                     c.AmbitionNumber is { } n ? IssueKey.Format(c.AmbitionProjectKey, n) : null,
@@ -150,7 +170,7 @@ internal static class ReadinessReads
             .ToDictionary(g => g.Key, g => g.OrderBy(v => v.Id).First().CreatedAt);
     }
 
-    private sealed record Epic(string Key, string Title, int StatusId);
+    private sealed record Epic(long Id, string Key, string Title, int StatusId, bool Held);
 
     /// <summary>The epics serving each capability given, in key order: the key, title and column of each.</summary>
     private static async Task<Dictionary<long, List<Epic>>> ServingAsync(HatchContext db, List<long> capabilityIds, CancellationToken ct)
@@ -160,11 +180,11 @@ internal static class ReadinessReads
         var rows = await db.CapabilityLinks.AsNoTracking()
             .Where(l => capabilityIds.Contains(l.CapabilityId))
             .OrderBy(l => l.Issue!.Project!.Key).ThenBy(l => l.Issue!.Number)
-            .Select(l => new { l.CapabilityId, ProjectKey = l.Issue!.Project!.Key, l.Issue!.Number, l.Issue!.Title, l.Issue!.StatusId })
+            .Select(l => new { l.CapabilityId, l.Issue!.Id, ProjectKey = l.Issue!.Project!.Key, l.Issue!.Number, l.Issue!.Title, l.Issue!.StatusId, l.Issue!.Held })
             .ToListAsync(ct);
 
         return rows
             .GroupBy(r => r.CapabilityId)
-            .ToDictionary(g => g.Key, g => g.Select(r => new Epic(IssueKey.Format(r.ProjectKey, r.Number), r.Title, r.StatusId)).ToList());
+            .ToDictionary(g => g.Key, g => g.Select(r => new Epic(r.Id, IssueKey.Format(r.ProjectKey, r.Number), r.Title, r.StatusId, r.Held)).ToList());
     }
 }
