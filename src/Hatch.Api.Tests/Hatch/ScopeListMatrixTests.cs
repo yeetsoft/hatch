@@ -162,6 +162,7 @@ public class ScopeListMatrixTests
         "ActivityController.GetActivity",
         "AmbitionsController.GetAmbitions",
         "AmbitionsController.GetChanges",
+        "ReadinessController.Get",
         "AmbitionsController.GetProgress",
         "AmbitionsController.GetReport",
         "AmbitionsController.GetReportPdf",

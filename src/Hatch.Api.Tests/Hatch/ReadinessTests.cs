@@ -1,0 +1,416 @@
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// <c>GET /api/readiness</c>: each area's level read from its capabilities' newest verdicts, what stops
+/// the next level, and when a capability stopped holding. One test for each line of the ticket's acceptance;
+/// the cost line is <see cref="ReportReadCostTests"/>'s.
+/// </summary>
+public class ReadinessTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+
+    // ---- Acceptance 1: the story's table ----
+
+    [Fact]
+    public async Task EachRowOfTheTable_ReadsAsItSays()
+    {
+        var h = await NewAsync();
+        var none = await h.AreaAsync("None");
+        var seven = await h.AreaAsync("Seven");
+        var five = await h.AreaAsync("Five");
+        var two = await h.AreaAsync("Two");
+
+        await h.CapabilityAsync(seven, 7, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(five, 4, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(five, 5, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(five, 6, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.CapabilityAsync(two, 3, EfHatchCapabilityVerdict.CannotTell);
+        await h.CapabilityAsync(two, 5, EfHatchCapabilityVerdict.Holds);
+
+        var read = await h.ReadAsync();
+        Assert.Equal([0, 7, 5, 2], new[] { none, seven, five, two }.Select(id => read.Area(id).Level));
+
+        // The level carries its name and stage from the scale.
+        Assert.Equal("Shown in operation", read.Area(seven).LevelName);
+        Assert.Equal("Live", read.Area(seven).LevelStage);
+        Assert.Equal("Not yet at level 1", read.Area(none).LevelName);
+        Assert.Equal(ReadinessScale.Levels.Count, read.Levels.Count);
+        Assert.Equal(ReadinessScale.Stages.Count, read.Stages.Count);
+    }
+
+    // ---- Acceptance 2: areas under areas, headings, empty areas ----
+
+    [Fact]
+    public async Task AnAreaUnderAnother_IsReadOnItsOwn_AHeadingReadsNoLevel_AndAnEmptyAreaReadsZero()
+    {
+        var h = await NewAsync();
+        var heading = await h.AreaAsync("Platform");
+        var child = await h.AreaAsync("Alerts", heading);
+        var empty = await h.AreaAsync("Spare");
+        await h.CapabilityAsync(child, 6, EfHatchCapabilityVerdict.Holds);
+
+        var read = await h.ReadAsync();
+
+        Assert.Null(read.Area(heading).Level);
+        Assert.Null(read.Area(heading).LevelName);
+        Assert.Null(read.Area(heading).LevelStage);
+        Assert.Null(read.Area(heading).Stops);
+        Assert.Equal(6, read.Area(child).Level);
+        Assert.Equal(0, read.Area(empty).Level);
+
+        // A heading that holds a capability of its own is read like any other area, and nothing rolls up from beneath.
+        await h.CapabilityAsync(heading, 2, EfHatchCapabilityVerdict.Holds);
+        read = await h.ReadAsync();
+        Assert.Equal(2, read.Area(heading).Level);
+        Assert.Equal(6, read.Area(child).Level);
+    }
+
+    [Fact]
+    public async Task TheAreasComeInOrder_EachTopLevelAreaFollowedByThoseUnderIt()
+    {
+        var h = await NewAsync();
+        var first = await h.AreaAsync("First");
+        var second = await h.AreaAsync("Second");
+        var underFirstB = await h.AreaAsync("B", first);
+        var underFirstA = await h.AreaAsync("A", first);
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal([first, underFirstB, underFirstA, second], read.Projects.Single(p => p.Id == h.A).Areas.Select(a => a.Id));
+    }
+
+    // ---- Acceptance 3: a verdict moves the area, and says when a capability stopped holding ----
+
+    [Fact]
+    public async Task AVerdictThatTurnsACapabilityToHolds_RaisesItsArea_AndOneThatTurnsItAwayLowersIt_SayingWhen()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var steady = await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds);
+        var capability = await h.CapabilityAsync(area, 5);
+
+        var read = await h.ReadAsync();
+        Assert.Equal(4, read.Area(area).Level);
+        Assert.Equal(EfHatchCapabilityVerdict.NotChecked, read.Capability(capability).State);
+        Assert.Null(read.Capability(capability).StoppedHoldingAt);
+
+        await h.JudgeAsync(capability, EfHatchCapabilityVerdict.Holds);
+        read = await h.ReadAsync();
+        Assert.Equal(5, read.Area(area).Level);
+        Assert.Null(read.Capability(capability).StoppedHoldingAt);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var turned = await h.JudgeAsync(capability, EfHatchCapabilityVerdict.DoesNotHold);
+        read = await h.ReadAsync();
+        Assert.Equal(4, read.Area(area).Level);
+        Assert.Equal(turned.CreatedAt, read.Capability(capability).StoppedHoldingAt);
+        Assert.Null(read.Capability(steady).StoppedHoldingAt);
+    }
+
+    [Fact]
+    public async Task StoppedHolding_IsTheFirstVerdictAfterTheNewestHoldingOne()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var capability = await h.CapabilityAsync(area, 4);
+
+        await h.JudgeAsync(capability, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.JudgeAsync(capability, EfHatchCapabilityVerdict.DoesNotHold);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.JudgeAsync(capability, EfHatchCapabilityVerdict.Holds);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var fourth = await h.JudgeAsync(capability, EfHatchCapabilityVerdict.DoesNotHold);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.JudgeAsync(capability, EfHatchCapabilityVerdict.CannotTell);
+
+        // The newest holding verdict is the third; the first after it is the fourth, not the newest.
+        Assert.Equal(fourth.CreatedAt, (await h.ReadAsync()).Capability(capability).StoppedHoldingAt);
+    }
+
+    [Fact]
+    public async Task ACapabilityThatNeverHeld_SaysNoSuchInstant()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var failing = await h.CapabilityAsync(area, 2, EfHatchCapabilityVerdict.DoesNotHold);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.JudgeAsync(failing, EfHatchCapabilityVerdict.CannotTell);
+        var unchecked_ = await h.CapabilityAsync(area, 3);
+
+        var read = await h.ReadAsync();
+
+        Assert.Null(read.Capability(failing).StoppedHoldingAt);
+        Assert.Null(read.Capability(unchecked_).StoppedHoldingAt);
+    }
+
+    // ---- Acceptance 4: what stops the next level ----
+
+    [Fact]
+    public async Task WhatStopsTheNextLevel_NamesTheCapabilitiesNotHoldingAtTheLevelAbove_EachWithItsState()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Two");
+        var cannotTell = await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.CannotTell, name: "Alert routing");
+        var failing = await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.DoesNotHold, name: "Paging");
+        var unchecked_ = await h.CapabilityAsync(area, 3, name: "Quiet hours");
+        await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds, name: "Already fine");
+        await h.CapabilityAsync(area, 5, EfHatchCapabilityVerdict.DoesNotHold, name: "Further up");
+        await h.CapabilityAsync(area, 1, EfHatchCapabilityVerdict.Holds);
+
+        var stops = (await h.ReadAsync()).Area(area).Stops;
+
+        Assert.NotNull(stops);
+        Assert.Equal(3, stops.Level);
+        Assert.Equal("Proof of concept", stops.LevelName);
+        Assert.Equal(
+            [(cannotTell, "Alert routing", "cannot_tell"), (failing, "Paging", "does_not_hold"), (unchecked_, "Quiet hours", "not_checked")],
+            stops.Blockers.Select(b => (b.CapabilityId, b.ShortName, b.State)));
+    }
+
+    [Fact]
+    public async Task NothingStopsAnAreaWithNothingWrittenAbove_OrAtNine_OrAHeading_OrWithNothingWritten()
+    {
+        var h = await NewAsync();
+        var top = await h.AreaAsync("Top");
+        var skipped = await h.AreaAsync("Skipped");
+        var empty = await h.AreaAsync("Empty");
+        var heading = await h.AreaAsync("Heading");
+        await h.AreaAsync("Under", heading);
+        await h.CapabilityAsync(top, 9, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(skipped, 2, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(skipped, 6, EfHatchCapabilityVerdict.Holds);
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal(9, read.Area(top).Level);
+        Assert.Equal(6, read.Area(skipped).Level);
+        Assert.All(new[] { top, skipped, empty, heading }, id => Assert.Null(read.Area(id).Stops));
+    }
+
+    [Fact]
+    public async Task AnAreaAtZero_IsStoppedAtLevelOne()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Fresh");
+        var capability = await h.CapabilityAsync(area, 1, EfHatchCapabilityVerdict.DoesNotHold);
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal(0, read.Area(area).Level);
+        Assert.Equal(1, read.Area(area).Stops!.Level);
+        Assert.Equal(capability, read.Area(area).Stops!.Blockers.Single().CapabilityId);
+    }
+
+    // ---- What a capability carries ----
+
+    [Fact]
+    public async Task ACapability_CarriesItsLevelOrder_VerdictAmbitionServingEpicsAndStage()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var later = await h.CapabilityAsync(area, 5, EfHatchCapabilityVerdict.Holds);
+        var driven = await h.CapabilityAsync(area, 2, EfHatchCapabilityVerdict.DoesNotHold, ambition: true);
+        var loose = await h.CapabilityAsync(area, 2);
+        var epic = await h.EpicAsync("Build paging", h.Doing);
+        await h.LinkAsync(epic, driven);
+        var closed = await h.EpicAsync("Done paging", h.Done);
+        await h.LinkAsync(closed, loose);
+        var reviewed = await h.CapabilityAsync(area, 6);
+        await h.LinkAsync(await h.EpicAsync("Review paging", h.Review), reviewed);
+
+        var read = await h.ReadAsync();
+        var capabilities = read.Area(area).Capabilities;
+
+        Assert.Equal([driven, loose, later, reviewed], capabilities.Select(c => c.Id));
+
+        var d = read.Capability(driven);
+        Assert.Equal("AER-1", d.AmbitionKey);
+        Assert.Equal("an ambition", d.AmbitionTitle);
+        Assert.Equal("does_not_hold", d.NewestVerdict!.Verdict);
+        Assert.Equal("Build paging", Assert.Single(d.ServedBy).Title);
+        Assert.Equal(CapabilityStage.Building, d.Stage);
+        Assert.Equal(CapabilityStage.Delivered, read.Capability(later).Stage);
+        Assert.Equal(CapabilityStage.InReview, read.Capability(reviewed).Stage);
+
+        var l = read.Capability(loose);
+        Assert.Null(l.AmbitionKey);
+        Assert.Null(l.AmbitionTitle);
+        Assert.Null(l.NewestVerdict);
+        Assert.Equal(EfHatchCapabilityVerdict.NotChecked, l.State);
+        Assert.Equal(CapabilityStage.NotStarted, l.Stage);
+    }
+
+    [Fact]
+    public async Task ACapabilityWithNoProjectOfItsOwn_IsReadInItsAreasProject()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var capability = await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.Holds, ambition: true);
+        var row = await h.Db.Capabilities.SingleAsync(c => c.Id == capability);
+        row.ProjectId = null;
+        await h.Db.SaveChangesAsync();
+
+        // As on a row an older build wrote: its own project is null, so its ambition's project and the area's carry it.
+        var read = await h.ReadAsync();
+
+        Assert.Equal(4, read.Area(area).Level);
+    }
+
+    // ---- Acceptance 6: scope ----
+
+    [Fact]
+    public async Task ACallerSeesOnlyTheAreasOfProjectsInScope_AndAProjectOutOfScopeIs404()
+    {
+        var h = await NewAsync();
+        var mine = await h.AreaAsync("Mine");
+        var theirs = await h.AreaAsync("Theirs", project: h.B);
+        await h.CapabilityAsync(mine, 3, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(theirs, 4, EfHatchCapabilityVerdict.Holds);
+
+        var scope = new RequestScope(new ScopeSeed.FixedAccessor(new DefaultHttpContext()))
+        {
+            Current = new VisibleProjects(false, new HashSet<int> { h.A }),
+        };
+        await using var db = new HatchContext(h.Options, scope);
+        var controller = new ReadinessController(db, h.Time);
+
+        var all = (await controller.Get(null, default)).Value!;
+        Assert.Equal([h.A], all.Projects.Select(p => p.Id));
+        Assert.Equal([mine], all.Projects.Single().Areas.Select(a => a.Id));
+
+        Assert.Equal(3, (await controller.Get(h.A, default)).Value!.Projects.Single().Areas.Single().Level);
+        Assert.IsType<NotFoundResult>((await controller.Get(h.B, default)).Result);
+        Assert.IsType<NotFoundResult>((await controller.Get(999_999, default)).Result);
+
+        // Everything in scope sees both, and ?projectId= narrows to one.
+        var everything = new ReadinessController(h.Db, h.Time);
+        Assert.Equal([h.A, h.B], (await everything.Get(null, default)).Value!.Projects.Select(p => p.Id));
+        Assert.Equal([h.B], (await everything.Get(h.B, default)).Value!.Projects.Select(p => p.Id));
+    }
+
+    [Fact]
+    public async Task TheReadIsTakenOnceBeforeAnyRowIsRead()
+    {
+        var h = await NewAsync();
+
+        Assert.Equal(Start, (await h.ReadAsync()).ReadAt);
+        h.Time.Advance(TimeSpan.FromMinutes(5));
+        Assert.Equal(Start.AddMinutes(5), (await h.ReadAsync()).ReadAt);
+    }
+
+    // ---- The harness ----
+
+    private sealed class Harness
+    {
+        public required HatchContext Db { get; init; }
+        public required DbContextOptions<HatchContext> Options { get; init; }
+        public required FakeTimeProvider Time { get; init; }
+        public required int A { get; init; }
+        public required int B { get; init; }
+        public required int Doing { get; init; }
+        public required int Review { get; init; }
+        public required int Done { get; init; }
+
+        private int _issue;
+
+        public async Task<ReadinessDto> ReadAsync() =>
+            (await new ReadinessController(Db, Time).Get(null, default)).Value!;
+
+        public async Task<long> AreaAsync(string name, long? parent = null, int? project = null)
+        {
+            var projectId = project ?? A;
+            var siblings = await Db.Areas.CountAsync(a => a.ProjectId == projectId && a.ParentId == parent);
+            var area = new EfHatchArea
+            {
+                ProjectId = projectId, ParentId = parent, Position = siblings + 1, Name = name, CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start,
+            };
+            Db.Add(area);
+            await Db.SaveChangesAsync();
+            return area.Id;
+        }
+
+        /// <summary>A capability in an area at a level, with one verdict where one is named.</summary>
+        public async Task<long> CapabilityAsync(long area, int level, string? verdict = null, string? name = null, bool ambition = false)
+        {
+            var project = await Db.Areas.Where(a => a.Id == area).Select(a => a.ProjectId).SingleAsync();
+            long? issueId = null;
+            if (ambition) issueId = (await EpicAsync("an ambition", Doing, "ambition")).Id;
+
+            var capability = new EfHatchCapability
+            {
+                ProjectId = project, IssueId = issueId, Position = ambition ? 1 : null, Name = name, Statement = $"statement {level}", HowToTell = "run it",
+                AreaId = area, Level = level, CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start,
+            };
+            Db.Add(capability);
+            await Db.SaveChangesAsync();
+
+            if (verdict is not null) await JudgeAsync(capability.Id, verdict);
+            return capability.Id;
+        }
+
+        public async Task<EfHatchCapabilityVerdict> JudgeAsync(long capability, string verdict)
+        {
+            var row = new EfHatchCapabilityVerdict
+            {
+                CapabilityId = capability, Verdict = verdict, LookedAt = "the code", Sha = "abc1234", Author = "operator", CreatedAt = Time.GetUtcNow(),
+            };
+            Db.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
+        }
+
+        public async Task<EfHatchIssue> EpicAsync(string title, int status, string type = "epic")
+        {
+            var issue = new EfHatchIssue
+            {
+                ProjectId = A, Number = ++_issue, Type = type, Title = title, StatusId = status, Rank = _issue,
+                CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start,
+            };
+            Db.Add(issue);
+            await Db.SaveChangesAsync();
+            return issue;
+        }
+
+        public async Task LinkAsync(EfHatchIssue epic, long capability)
+        {
+            Db.CapabilityLinks.Add(new EfHatchCapabilityLink { IssueId = epic.Id, CapabilityId = capability, Actor = "operator", At = Start });
+            await Db.SaveChangesAsync();
+        }
+    }
+
+    private static async Task<Harness> NewAsync()
+    {
+        var options = new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var db = new HatchContext(options);
+
+        var a = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Start };
+        var b = new EfHatchProject { Key = "OPS", Name = "Ops", CreatedAt = Start };
+        var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
+        var doing = new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true };
+        var review = new EfHatchStatus { Name = "review", SortOrder = 60 };
+        var done = new EfHatchStatus { Name = "done", SortOrder = 90, IsTerminal = true };
+        db.AddRange(a, b, todo, doing, review, done);
+        await db.SaveChangesAsync();
+
+        return new Harness { Db = db, Options = options, Time = new FakeTimeProvider(Start), A = a.Id, B = b.Id, Doing = doing.Id, Review = review.Id, Done = done.Id };
+    }
+}
+
+internal static class ReadinessReadExtensions
+{
+    public static ReadinessAreaDto Area(this ReadinessDto read, long id) =>
+        read.Projects.SelectMany(p => p.Areas).Single(a => a.Id == id);
+
+    public static ReadinessCapabilityDto Capability(this ReadinessDto read, long id) =>
+        read.Projects.SelectMany(p => p.Areas).SelectMany(a => a.Capabilities).Single(c => c.Id == id);
+}

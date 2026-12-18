@@ -312,6 +312,10 @@ public class AdminSurfaceTests
         "WipReportController.GetWipReport",
         "TimeSplitController.GetTimeSplit",
 
+        // Each area's level and what stops the next one: a read, key-accepting
+        // and open to a person - see ReadinessController.
+        "ReadinessController.Get",
+
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
         // asks what it did as readily as a person asks what a runner did.
@@ -1386,6 +1390,7 @@ public class AdminSurfaceTests
         "QuestionOverturnController.Overturn",
         "QuestionsController.GetIssueQuestions",
         "QuestionsController.GetQuestions",
+        "ReadinessController.Get",
         "ReportsController.GetActivityReport",
         "ReportsController.GetChangelogReport",
         "ReportsController.GetConsumption",

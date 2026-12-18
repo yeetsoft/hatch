@@ -2405,6 +2405,7 @@ written either. Two yeses at once file one epic.
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
+| GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
 | POST | `/issues/{key}/changes/{eventId}/outcomes` | Records one epic's outcome on one change |
@@ -2487,6 +2488,23 @@ out of a `PATCH`, the placement is left alone. Only one of the two, a level outs
 to 9 or an area of another project is `400`. A capability an ambition drives can be
 placed and keeps its ambition; a placement writes `capability_placed` on the project
 and no event on the ambition.
+
+`GET /readiness` answers `ReadinessDto(ReadAt, Levels, Stages, Projects)`: the scale, then
+each project in the caller's scope by key, with its areas in order, each top-level area
+followed by those under it. A key may read it. Each `ReadinessAreaDto` carries its
+`Level` with `LevelName` and `LevelStage`, `Stops`, and its `Capabilities` by level and
+then id. The level is read from the capabilities' newest verdicts and stored nowhere:
+the lowest level a capability does not hold at, less one, or the highest level written
+where all hold, or `0` with none written. An area is read on its own, and one with areas
+under it and no capability of its own is a heading, whose three level fields and `Stops`
+are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
+the area's own, each blocker a capability at that level that does not hold with its
+`State`, and is `null` where nothing is written above the area's level, at 9, or for a
+heading. Each `ReadinessCapabilityDto` has its `State` (`holds`, `does_not_hold`,
+`cannot_tell` or `not_checked`), its `Stage`, its `NewestVerdict`, its ambition's key and
+title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
+after its newest holding one, `null` where it holds or never held. The read sends the
+same statements for one area as for twenty.
 
 A key reads every area and is refused each area write, each placement, and each
 patch or delete of a capability that sits in an area, with `403` and a sentence. Its
