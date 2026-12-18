@@ -285,10 +285,24 @@ internal sealed class FakeChatProvider : IChatProvider
     /// <summary>Every member looked up by id, in order.</summary>
     public List<(string Token, string MemberId)> MemberLookups { get; } = [];
 
+    /// <summary>
+    /// Runs before a thread, member, channel or permalink read is answered, with which of
+    /// <c>thread</c>, <c>member</c>, <c>channel</c> or <c>permalink</c> it is and the call's token.
+    /// A token it leaves cancelled cancels the read.
+    /// </summary>
+    public Action<string, CancellationToken>? Lookup { get; set; }
+
+    private void Asked(string call, CancellationToken ct)
+    {
+        Lookup?.Invoke(call, ct);
+        ct.ThrowIfCancellationRequested();
+    }
+
     /// <summary>A member by id is found in <see cref="Members"/>, under the token.</summary>
     public Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct)
     {
         MemberLookups.Add((token, memberId));
+        Asked("member", ct);
 
         if (MemberRefusals.TryGetValue(token, out var refusal)) return Task.FromResult(ChatMemberFound.Refused(refusal));
 
@@ -302,6 +316,7 @@ internal sealed class FakeChatProvider : IChatProvider
     public Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct)
     {
         ChannelLookups.Add((token, channelId));
+        Asked("channel", ct);
         return Task.FromResult(ChatChannelFound.Of(Channels.GetValueOrDefault(token, []).FirstOrDefault(c => c.Id == channelId)));
     }
 
@@ -318,11 +333,15 @@ internal sealed class FakeChatProvider : IChatProvider
         string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct)
     {
         ThreadReads.Add((token, channelId, threadId, beforeMessageId, appMemberId));
+        Asked("thread", ct);
         return Task.FromResult(Threads.GetValueOrDefault($"{channelId}:{threadId}") ?? ChatThreadRead.Of(null, []));
     }
 
-    public Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
-        Task.FromResult(new ChatPermalinkFound(Permalinks.GetValueOrDefault($"{channelId}:{messageId}"), null));
+    public Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct)
+    {
+        Asked("permalink", ct);
+        return Task.FromResult(new ChatPermalinkFound(Permalinks.GetValueOrDefault($"{channelId}:{messageId}"), null));
+    }
 
     /// <summary>The bytes of each file that can be downloaded, by its address. Any other is refused.</summary>
     public Dictionary<string, byte[]> Files { get; } = new();
