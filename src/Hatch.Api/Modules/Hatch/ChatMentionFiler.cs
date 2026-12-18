@@ -14,7 +14,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// <see cref="FiledReaction"/> on the message, so it is plain the ticket exists. Anybody in the
 /// channel may file. The ticket is filed in the name of the person the member is linked to, else in
 /// the member's own name, and lands where a program's ticket does: the column marked for filing,
-/// else the leftmost.
+/// else the leftmost. A mention inside a thread brings the thread along, with a link back to it.
 /// </summary>
 /// <remarks>
 /// Like <see cref="ReflectionCadenceJob"/>, never <see cref="IssuesController.CreateIssueAsync"/>:
@@ -34,6 +34,12 @@ public sealed class ChatMentionFiler(
 
     /// <summary>Who a ticket is filed by when the member can be named no other way.</summary>
     public const string Somebody = "somebody in chat";
+
+    /// <summary>Who wrote a message of a thread, where the service cannot name them.</summary>
+    public const string Unnamed = "Somebody";
+
+    /// <summary>What the reply adds where the thread a mention is in could not be read.</summary>
+    public const string ThreadUnread = "the thread could not be read";
 
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
     private const int MintAttempts = 5;
@@ -68,10 +74,11 @@ public sealed class ChatMentionFiler(
         List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
         var text = await NamedAsync(secret, mention, ct);
+        var keys = bound.Select(p => p.Key).ToList();
         ChatFiling filing;
         try
         {
-            filing = ChatFilingText.Read(text, bound.Select(p => p.Key).ToList(), workspace.TypeEmoji);
+            filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji);
         }
         catch (RegexMatchTimeoutException)
         {
@@ -83,11 +90,38 @@ public sealed class ChatMentionFiler(
             return;
         }
 
+        // A mention that starts its own thread has none to read, and a question is answered without one.
+        ChatThreadContext? thread = null;
+        var unread = false;
+        if (!filing.IsHelp && mention.ThreadId != mention.MessageId)
+        {
+            var read = await provider.ReadThreadAsync(
+                secret, mention.ChannelId, mention.ThreadId, mention.MessageId, mention.AppMemberId, ct);
+            unread = read.Refusal is not null;
+
+            if (read.Parent is { } parent)
+            {
+                var context = await ThreadAsync(secret, parent, read.Replies, ct);
+                try
+                {
+                    filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji, context);
+                    thread = context;
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // The message was read on its own: the thread never stops a filing.
+                    logger.LogWarning("A thread in chat workspace {WorkspaceId} took too long to read.", workspaceId);
+                    unread = true;
+                }
+            }
+        }
+
         // A question, or a message with nothing to file, is answered before any project is asked for.
         if (filing.IsHelp || filing.Title.Length == 0)
         {
             await ReplyAsync(secret, mention, Said(
                 filing.IsHelp ? "I file tickets." : "What should the ticket say?",
+                (unread ? "The thread could not be read. " : "") +
                 "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. " +
                 "Name the type and the project first if you like; without a type it is an epic."), ct);
             return;
@@ -100,14 +134,23 @@ public sealed class ChatMentionFiler(
         if (project is null)
         {
             var offered = roomProjects.Count > 1 ? roomProjects : bound;
-            var keys = string.Join(" or ", offered.Select(p => p.Key));
+            var choices = string.Join(" or ", offered.Select(p => p.Key));
             await ReplyAsync(secret, mention, Said(
                 "Which project is it for?",
-                $"Name one of {keys} in the message, like: {offered[0].Key} bug The page will not load"), ct);
+                $"Name one of {choices} in the message, like: {offered[0].Key} bug The page will not load"), ct);
             return;
         }
 
         var actor = await ActorAsync(workspaceId, secret, mention.MemberId, ct);
+
+        if (thread is not null &&
+            (await provider.GetPermalinkAsync(secret, mention.ChannelId, mention.ThreadId, ct)).Url is { } link)
+        {
+            filing = filing with
+            {
+                Description = filing.Description.Length > 0 ? $"{filing.Description}\n\n{link}" : link,
+            };
+        }
 
         var key = await FileAsync(project.Id, filing, actor, ct);
         if (key is null)
@@ -119,7 +162,7 @@ public sealed class ChatMentionFiler(
         logger.LogInformation("Filed {Key} from a mention in chat workspace {WorkspaceId}.", key, workspaceId);
 
         var reply = ChatTypeEmoji.Apply(
-            new ChatMessageContent($"{key} {filing.Title}", null, [], [],
+            new ChatMessageContent($"{key} {filing.Title}", unread ? ThreadUnread : null, [], [],
                 TitleLink: new ChatLink(key, links.Issue(key)), TitlePrefix: FiledPrefix, TitleType: filing.Type),
             workspace.TypeEmoji);
 
@@ -178,6 +221,50 @@ public sealed class ChatMentionFiler(
         }
 
         return text;
+    }
+
+    /// <summary>
+    /// The thread as a ticket quotes it, each person by the name a reader knows them by. Only the first
+    /// message and the latest replies can be quoted, so only theirs are looked up; the rest are kept,
+    /// unnamed, to be counted.
+    /// </summary>
+    private async Task<ChatThreadContext> ThreadAsync(
+        string token, ChatThreadPost parent, IReadOnlyList<ChatThreadPost> replies, CancellationToken ct)
+    {
+        // By member id; empty where the service cannot name one.
+        var names = new Dictionary<string, string>();
+
+        async Task<string> NameAsync(string id)
+        {
+            if (id.Length == 0) return "";
+            if (names.TryGetValue(id, out var known)) return known;
+
+            var member = (await provider.FindMemberAsync(token, id, ct)).Member;
+            var name = string.IsNullOrWhiteSpace(member?.DisplayName) ? member?.Name : member.DisplayName;
+            return names[id] = name?.Trim() ?? "";
+        }
+
+        async Task<ChatThreadMessage> MessageAsync(ChatThreadPost post)
+        {
+            var text = post.Text;
+            foreach (var id in post.Members)
+                if (await NameAsync(id) is { Length: > 0 } mentioned)
+                    text = text.Replace("@" + id, "@" + mentioned, StringComparison.Ordinal);
+
+            var author = await NameAsync(post.AuthorId);
+            return new ChatThreadMessage(author.Length > 0 ? author : Unnamed, text);
+        }
+
+        var first = await MessageAsync(parent);
+
+        var messages = new ChatThreadMessage[replies.Count];
+        var quotable = 0;
+        for (var i = replies.Count - 1; i >= 0; i--)
+            messages[i] = replies[i].Text.Trim().Length > 0 && quotable++ < ChatFilingText.MaxQuotedReplies
+                ? await MessageAsync(replies[i])
+                : new ChatThreadMessage("", replies[i].Text);
+
+        return new ChatThreadContext(first, messages);
     }
 
     /// <summary>The linked person's name, else the member's name in the service, else <see cref="Somebody"/>.</summary>

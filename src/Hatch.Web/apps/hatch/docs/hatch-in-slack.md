@@ -140,15 +140,15 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `chat:write.customize` | **Not used yet:** post under another name and icon |
 | `channels:read` | List public channels, for **Add a room** |
 | `channels:join` | **Not used yet:** join a public channel |
-| `channels:history` | **Not used yet:** read messages in public channels it is in |
+| `channels:history` | Read the thread a mention is in, in a public channel, to [file a ticket](#file-a-ticket-from-slack) |
 | `groups:read` | List private channels it is in, for **Add a room** |
-| `groups:history` | **Not used yet:** read messages in private channels it is in |
+| `groups:history` | Read the thread a mention is in, in a private channel |
 | `im:write` | Send a direct message to a person |
 | `im:read` | **Not used yet:** see a direct message's details |
 | `im:history` | **Not used yet:** read direct messages sent to it |
 | `mpim:write` | **Not used yet:** open a group direct message |
 | `mpim:read` | **Not used yet:** see a group direct message's details |
-| `mpim:history` | **Not used yet:** read group direct messages it is in |
+| `mpim:history` | Read the thread a mention is in, in a group direct message |
 | `users:read` | List members and their names, for [linking accounts](#link-your-slack-account) and naming who filed a ticket |
 | `users:read.email` | Find a member by email, for linking accounts |
 | `usergroups:read` | **Not used yet:** list user groups |
@@ -180,6 +180,8 @@ the [app-level token](#turn-answering-on).
 direct message and group direct message the app is part of.** Hatch discards
 each one unless it acts on it, and today it acts only on a message that mentions
 the app. It does not store or log the text of a message it does not act on.
+When a mention is inside a thread, Hatch also reads that thread up to the
+mention, and what it quotes is stored on the ticket.
 A direct message, a reaction, somebody joining a channel, a pasted link and
 `/hatch` get no answer yet.
 
@@ -283,6 +285,19 @@ or `title - "Faster search"`. Lines that say only `type: story` or
 `project: DEMO` set those and are dropped, and a `details:` label goes. Slack's
 bullets become a list in the description.
 
+**A mention inside a thread brings the thread with it.** The ticket quotes the
+thread's first message, whoever wrote it, and what people replied before the
+mention, each by their Slack name, and its description ends with a link back to
+the thread. Replies from apps are left out. A long thread is quoted from its
+latest replies, and the earlier ones are counted.
+
+Reading a thread needs the `channels:history`, `groups:history` or
+`mpim:history` scope, for a public channel, a private one or a group direct
+message. Where the app lacks it, or Slack otherwise will not give the thread,
+Hatch files the ticket from the mention alone and the reply says
+`the thread could not be read`. An app installed before these scopes were asked
+for needs installing again: see [After an upgrade](#after-an-upgrade).
+
 A mention that asks what Hatch does, such as `@Hatch help` or
 `@Hatch what can you do?`, gets an answer instead of a ticket.
 Hatch answers in the message's thread, and puts ✅ on the message:
@@ -311,8 +326,11 @@ created 🪲 bug DEMO-12 The export page will not load
   rest as the title, but it quotes the line as written at the top of the
   description, so a misreading never loses words.
 - **A title that only points somewhere**, such as `the OP in this thread`,
-  `ticket this` or `file this`, takes the next line of the message as the title. With nothing
-  beneath it, Hatch asks what the ticket should say and files nothing.
+  `ticket this` or `file this`, takes the thread's first message as the work
+  when the mention is inside a thread. Where there is no thread, or its first
+  message has no words, it takes the next line of the message as the title.
+  With nothing beneath it, Hatch asks what the ticket should say and files
+  nothing.
 - **The project** is the workspace's one bound project, when it has only one.
   Otherwise it is the first of these that names one of the projects bound to the
   workspace:
