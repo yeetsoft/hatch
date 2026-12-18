@@ -705,6 +705,130 @@ public class ChatMentionFilerTests
         Assert.Equal([1, 2], await t.Db.Issues.OrderBy(i => i.Number).Select(i => i.Number).ToListAsync());
     }
 
+    // ---- a mention inside a thread ----
+
+    private const string Link = "https://chat.example.test/archives/C1/p11";
+
+    private static ChatMention InThread(string text) => Said(text) with { MessageId = "1.9", ThreadId = "1.1" };
+
+    private static ChatThreadPost Post(string author, string text, params string[] members) => new(author, text, members, []);
+
+    private static async Task<Theatre> WithThreadAsync(ChatThreadRead read)
+    {
+        var t = await NewAsync();
+        t.Provider.Threads[$"{Channel}:1.1"] = read;
+        t.Provider.Permalinks[$"{Channel}:1.1"] = Link;
+        t.Provider.Members[FakeChatProvider.AcmeToken] =
+        [
+            new ChatMember("U2", "Grace Hopper", "grace"),
+            new ChatMember("U3", "Alan Turing", null),
+        ];
+        return t;
+    }
+
+    [Fact]
+    public async Task TicketThis_InAThread_TakesTheFirstMessage_NamesThePeople_AndLinksBack()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(
+            Post("U2", "bug The export page is blank\nAsk @U3.", "U3"),
+            [Post("U3", "It does it for @U2 too", "U2"), Post("", "and on a phone")]));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this") with { AppMemberId = "UBOT" }, default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("The export page is blank", issue.Title);
+        Assert.Equal("bug", issue.Type);
+        Assert.StartsWith("Ask @Alan Turing.", issue.Description);
+        Assert.Contains("> **Alan Turing:** It does it for @grace too", issue.Description);
+        Assert.Contains("> **Somebody:** and on a phone", issue.Description);
+        Assert.EndsWith("\n\n" + Link, issue.Description);
+        Assert.Equal((FakeChatProvider.AcmeToken, Channel, "1.1", "1.9", "UBOT"), Assert.Single(t.Provider.ThreadReads));
+        Assert.Null(Assert.Single(t.Provider.ThreadPosts).Content.Body);
+    }
+
+    [Fact]
+    public async Task AMentionWithItsOwnTitle_InAThread_QuotesTheFirstMessageToo()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "The export page is blank"), []));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix the export"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("Fix the export", issue.Title);
+        Assert.Equal($"From the thread:\n\n> **grace:** The export page is blank\n\n{Link}", issue.Description);
+    }
+
+    [Fact]
+    public async Task ALongThread_LooksUpOnlyThoseItQuotes_AndCountsTheRest()
+    {
+        var replies = Enumerable.Range(1, ChatFilingText.MaxQuotedReplies + 3)
+            .Select(i => Post(i <= 3 ? "U3" : "U2", $"reply {i}"))
+            .ToList();
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "The export page is blank"), replies));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Contains("_3 earlier messages not shown._", issue.Description);
+        Assert.DoesNotContain(t.Provider.MemberLookups, l => l.MemberId == "U3");
+        Assert.Single(t.Provider.MemberLookups, l => l.MemberId == "U2");
+    }
+
+    [Fact]
+    public async Task TicketThis_OnAFirstMessageWithNoWords_AsksForATitle_AndFilesNothing()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", ""), [Post("U3", "same here")]));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this"), default);
+
+        Assert.Empty(await t.Db.Issues.ToListAsync());
+        var reply = Assert.Single(t.Provider.ThreadPosts).Content;
+        Assert.Equal("What should the ticket say?", reply.Title);
+        Assert.DoesNotContain("could not be read", reply.Body);
+    }
+
+    [Theory]
+    [InlineData("bug The page will not load", "1.9")]
+    [InlineData("help", "1.1")]
+    [InlineData("", "1.1")]
+    public async Task ATopLevelMention_OrAQuestion_ReadsNoThread(string text, string thread)
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "The export page is blank"), []));
+
+        // "1.9" as the thread is the mention's own id: a message that starts its own thread.
+        await t.Filer.HandleAsync(t.Workspace, Said(text) with { MessageId = "1.9", ThreadId = thread }, default);
+
+        Assert.Empty(t.Provider.ThreadReads);
+    }
+
+    [Fact]
+    public async Task AThreadThatCannotBeRead_FilesAnyway_AndTheReplySaysSo()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Refused("the fake refused that thread"));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug The page will not load"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("The page will not load", issue.Title);
+        Assert.DoesNotContain(Link, issue.Description);
+        var reply = Assert.Single(t.Provider.ThreadPosts).Content;
+        Assert.Equal("HA-1 The page will not load", reply.Title);
+        Assert.Equal("the thread could not be read", reply.Body);
+    }
+
+    [Fact]
+    public async Task TicketThis_OnAThreadThatCannotBeRead_SaysSo_AndFilesNothing()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Refused("the fake refused that thread"));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this"), default);
+
+        Assert.Empty(await t.Db.Issues.ToListAsync());
+        var reply = Assert.Single(t.Provider.ThreadPosts).Content;
+        Assert.Equal("What should the ticket say?", reply.Title);
+        Assert.StartsWith("The thread could not be read.", reply.Body);
+    }
+
     private static ChatMention Said(string text, string member = "U1", IReadOnlyList<string>? members = null) =>
         new(member, Channel, "1.5", "1.5", text, members ?? []);
 

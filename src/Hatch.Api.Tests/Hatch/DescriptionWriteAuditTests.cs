@@ -52,6 +52,9 @@ public class DescriptionWriteAuditTests
         [("ChatMentionFiler", "issue.Description = to;")] = (1,
             "A thread reply from the member who filed, appended as that person's edit. Only the listener calls it, "
             + "so no key reaches it."),
+        [("ChatMentionFiler", "Description = filing.Description.Length > 0 ? $\"{filing.Description}\\n\\n{link}\" : link,")] = (1,
+            "Ends the same chat filing with the thread's address, before it is saved. Only the listener calls it, "
+            + "so no key reaches it."),
         [("IssueAttachmentsController", "issue.Description = to;")] = (1,
             "The person's branch only. A key's link ends the Specification instead."),
         [("QuestionPromoteController", "ambition.Description = to;")] = (1,

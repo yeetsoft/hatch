@@ -420,6 +420,7 @@ public class SlackChatProviderListenTests
         Assert.Equal("1.5", got.ThreadId);
         Assert.Equal("bug The page & the @U2 menu", got.Text);
         Assert.Equal(["U2"], got.Members);
+        Assert.Equal("UBOT", got.AppMemberId);
     }
 
     [Fact]

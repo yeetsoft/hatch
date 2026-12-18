@@ -150,6 +150,23 @@ public interface IChatProvider
     /// </summary>
     Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct) =>
         Task.FromResult(ChatChannelFound.Of(null));
+
+    /// <summary>
+    /// The thread a message was posted in: its first message, whoever wrote it, and what people replied
+    /// before <paramref name="beforeMessageId"/>, oldest first. A program's replies are left out. Text is
+    /// plain, as <see cref="ChatMention.Text"/> is, with <paramref name="appMemberId"/>'s mentions taken
+    /// out. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatThreadRead> ReadThreadAsync(
+        string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct) =>
+        Task.FromResult(ChatThreadRead.Of(null, []));
+
+    /// <summary>
+    /// The address a person follows to a message, or null when there is none. Fail-soft like
+    /// <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
+        Task.FromResult(new ChatPermalinkFound(null, null));
 }
 
 /// <summary>
@@ -163,8 +180,10 @@ public interface IChatProvider
 /// <param name="ThreadId">The thread the message belongs to: its own id when it starts none.</param>
 /// <param name="Text">What it says, the app's mention taken out.</param>
 /// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="AppMemberId">The app's own member id, or null where the service did not say.</param>
 public record ChatMention(
-    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members,
+    string? AppMemberId = null)
 {
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>
@@ -188,6 +207,34 @@ public record ChatMessagePosted(
     public override string ToString() =>
         $"ChatMessagePosted {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
 }
+
+/// <summary>
+/// A thread as the service reported it. <see cref="Parent"/> is null where there is none to show.
+/// <see cref="Refusal"/> is a plain sentence where the thread could not be read.
+/// </summary>
+public record ChatThreadRead(ChatThreadPost? Parent, IReadOnlyList<ChatThreadPost> Replies, string? Refusal)
+{
+    public static ChatThreadRead Of(ChatThreadPost? parent, IReadOnlyList<ChatThreadPost> replies) => new(parent, replies, null);
+
+    public static ChatThreadRead Refused(string sentence) => new(null, [], sentence);
+}
+
+/// <summary>One message of a thread, in plain text as <see cref="ChatMention.Text"/> is.</summary>
+/// <param name="AuthorId">Who wrote it, or empty where no member did.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="Files">The files posted with it.</param>
+public record ChatThreadPost(string AuthorId, string Text, IReadOnlyList<string> Members, IReadOnlyList<ChatThreadFile> Files)
+{
+    /// <summary>The author alone, never the text or a file: a message is somebody's words, not a log's.</summary>
+    public override string ToString() => $"ChatThreadPost {{ AuthorId = {AuthorId} }}";
+}
+
+/// <summary>A file posted in a thread. <see cref="Url"/> is where its bytes are read, with the workspace's token.</summary>
+public record ChatThreadFile(string Id, string Name, string? MimeType, string Url);
+
+/// <summary>The address of a message, or why it could not be asked for.</summary>
+public record ChatPermalinkFound(string? Url, string? Refusal);
 
 /// <summary>
 /// One button press, as the service reported it. <see cref="ReplyUrl"/> is an
