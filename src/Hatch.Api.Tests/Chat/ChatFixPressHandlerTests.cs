@@ -287,7 +287,10 @@ public class ChatFixPressHandlerTests
         var row = await w.T.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal(issue.Id, row.IssueId);
         Assert.Null(row.Mention);
-        Assert.Equal((FakeChatProvider.AcmeToken, Channel, "1.5", ChatMentionFiler.FiledReaction), Assert.Single(w.T.Provider.Reactions));
+        // The check, then the filed type's emoji beside it.
+        Assert.Equal(
+            [(FakeChatProvider.AcmeToken, Channel, "1.5", ChatMentionFiler.FiledReaction), (FakeChatProvider.AcmeToken, Channel, "1.5", "beetle")],
+            w.T.Provider.Reactions);
         Assert.Equal(w.T.Backlog, row.StatusId);
         Assert.Empty(w.T.Provider.Replies);
 
