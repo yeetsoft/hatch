@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
+import { AreaFoot } from './AreaFoot';
 import { CapabilityDot } from './CapabilityDot';
 import { getAreaEvents } from '../api/client';
 import { areaEventWords, byLevelDescending, missingAbove, verdictWords } from '../lib/readinessDetail';
@@ -8,7 +9,7 @@ import { lookOf } from '../lib/readiness';
 import { LOOK_WORDS } from '../lib/trl';
 import { scopedPath } from '../lib/scope';
 import { useLoaded } from '../lib/useLoaded';
-import type { ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
+import type { ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel, ReadinessProject } from '../types';
 
 const HISTORY_SHOWN = 3;
 
@@ -91,6 +92,7 @@ export function ReadinessDetail({
   scopeKeys,
   now,
   id,
+  shape,
 }: {
   area: ReadinessArea;
   levels: ReadinessLevel[];
@@ -98,6 +100,9 @@ export function ReadinessDetail({
   /** The reader's clock, for how long ago a capability's newest verdict landed. */
   now: Date;
   id: string;
+  /** Where a person may shape the areas: the area's project, and what reads the page again after a write. Left off,
+      the detail draws no This area line. */
+  shape?: { project: ReadinessProject; onChanged: () => Promise<void> | void };
 }) {
   const groups = byLevelDescending(area, levels);
   const missing = missingAbove(area);
@@ -130,6 +135,7 @@ export function ReadinessDetail({
           </>
         )}
       </div>
+      {shape && <AreaFoot area={area} project={shape.project} onChanged={shape.onChanged} />}
     </div>
   );
 }

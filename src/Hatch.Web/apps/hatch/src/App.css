@@ -9099,6 +9099,65 @@ input.hatch-inline-title-input {
   animation: hatch-readiness-detail-open var(--transition) both;
 }
 
+/* The one quiet line at the foot of an open area, across both columns of the detail: the presses on a row, and under it
+   a sentence for each limit that keeps one away. A press wears no fill until pointed at. */
+.hatch-readiness-areafoot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+
+.hatch-readiness-areafoot > p {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-areafoot__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.hatch-readiness-areafoot__cap {
+  margin-right: var(--sp-2);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hatch-btn.hatch-readiness-areafoot__press {
+  padding: 4px 10px;
+  font-size: var(--t-label);
+  font-weight: 600;
+  background: transparent;
+  color: var(--primary);
+}
+
+.hatch-btn.hatch-readiness-areafoot__press:hover:not(:disabled) {
+  background: var(--line);
+}
+
+.hatch-readiness-areafoot__why {
+  color: var(--muted);
+}
+
+/* The stack inside each of the area dialogs. */
+.hatch-area-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.hatch-area-dialog > p {
+  margin: 0;
+}
+
 @keyframes hatch-readiness-detail-open {
   from {
     opacity: 0;
@@ -9425,7 +9484,9 @@ input.hatch-inline-title-input {
 
   .hatch-readiness-row__title,
   .hatch-readiness-detail__show-all,
-  .hatch-readiness-detail__cap-links a {
+  .hatch-readiness-detail__cap-links a,
+  .hatch-btn.hatch-readiness-areafoot__press,
+  .hatch-readiness-add {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -9497,6 +9558,7 @@ input.hatch-inline-title-input {
   .hatch-readiness-link,
   .hatch-readiness-scale__toggle,
   .hatch-readiness-dot::after,
+  .hatch-readiness-add,
   .hatch-readiness-detail,
   .hatch-readiness-scale {
     display: none;
