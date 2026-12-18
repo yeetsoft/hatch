@@ -502,8 +502,6 @@ public class SlackChatProviderListenTests
 
     public static TheoryData<string> EventsNothingHandlesYet() => new()
     {
-        Message("im"),
-        Message("mpim"),
         Event($"\"type\":\"reaction_added\",\"user\":\"U1\",\"reaction\":\"{Unread}\",\"item\":{{\"channel\":\"C1\",\"ts\":\"1.5\"}}"),
         Event($"\"type\":\"member_joined_channel\",\"user\":\"U1\",\"channel\":\"{Unread}\""),
         Event($"\"type\":\"link_shared\",\"user\":\"U1\",\"channel\":\"C1\",\"links\":[{{\"url\":\"https://hatch.example/{Unread}\"}}]"),
@@ -663,7 +661,11 @@ public class SlackChatProviderListenTests
     [InlineData(ReplyFields)]
     [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.9\",\"text\":\"secret-unread-words\"")]
     [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
-    [InlineData("\"channel_type\":\"im\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData(DirectFields + ",\"bot_id\":\"B1\",\"text\":\"secret-unread-words\"")]
+    [InlineData("\"channel_type\":\"im\",\"user\":\"UBOT\",\"channel\":\"D1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData(DirectFields + ",\"subtype\":\"message_changed\",\"text\":\"secret-unread-words\"")]
+    [InlineData(DirectFields + ",\"text\":\"\"")]
+    [InlineData("\"channel_type\":\"mpim\",\"user\":\"U1\",\"channel\":\"G1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"<@UBOT> secret-unread-words\"")]
     [InlineData("\"channel_type\":\"mpim\",\"user\":\"U1\",\"channel\":\"G1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
     [InlineData(PostFields + ",\"bot_id\":\"B1\",\"text\":\"secret-unread-words\"")]
     [InlineData(PostFields + ",\"subtype\":\"message_changed\",\"text\":\"secret-unread-words\"")]
@@ -699,6 +701,35 @@ public class SlackChatProviderListenTests
         Assert.Equal("1.5", got.ThreadId);
         Assert.Equal(channelType, got.ChannelType);
         Assert.Equal("the menu", got.Text);
+    }
+
+    private const string DirectFields = "\"channel_type\":\"im\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.5\"";
+
+    [Theory]
+    [InlineData("im", "the menu", "the menu")]
+    [InlineData("im", "<@UBOT> the menu", "the menu")]
+    [InlineData("mpim", "<@UBOT> the menu", "the menu")]
+    [InlineData("mpim", "the menu <@UBOT|hatch>", "the menu")]
+    public async Task APersonsDirectMessage_IsRead_AsItsOwnThread(string channelType, string text, string read)
+    {
+        var got = Assert.Single(await Replies(Reply(
+            $"\"channel_type\":\"{channelType}\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.5\",\"text\":\"{text}\"")));
+
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
+        Assert.Equal(channelType, got.ChannelType);
+        Assert.Equal(read, got.Text);
+        Assert.Empty(got.Members);
+    }
+
+    [Fact]
+    public async Task AReplyInADirectMessage_IsReadAsAReply()
+    {
+        var got = Assert.Single(await Replies(Reply(
+            "\"channel_type\":\"im\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"more detail\"")));
+
+        Assert.Equal("1.9", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
     }
 
     [Fact]

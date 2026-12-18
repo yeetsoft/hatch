@@ -709,10 +709,12 @@ public class SlackChatProvider(
 
     /// <summary>
     /// A person's message, from a <c>message</c> event of an <c>events_api</c> envelope: a reply in a
-    /// thread, or a message posted to a public or private channel. Null for any other event: a message
-    /// posted to a direct or group conversation outside a thread, one a bot wrote, an edit or a
-    /// deletion, one with no words, one missing a part, and one that mentions the app, which Slack also
-    /// sends as an <c>app_mention</c> and which files a ticket of its own.
+    /// thread, a message posted to a public or private channel or sent to the app directly, or one in a
+    /// group direct message that mentions the app. Null for any other event: a group direct message's
+    /// post that does not mention the app, one a bot or the app itself wrote, an edit or a deletion, one
+    /// with no words, and one missing a part. Null too for one that mentions the app anywhere else,
+    /// which Slack also sends as an <c>app_mention</c> and which files a ticket of its own; a direct
+    /// message has no <c>app_mention</c>, and a group direct message's post may or may not.
     /// </summary>
     private static ChatMessagePosted? MessageOf(JsonElement envelope)
     {
@@ -732,12 +734,20 @@ public class SlackChatProvider(
 
         var channelType = Str(e, "channel_type");
         var topLevel = thread is null || thread == ts;
-        if (topLevel && channelType is not ("channel" or "group")) return null;
+        if (topLevel && channelType is not ("channel" or "group" or "im" or "mpim")) return null;
 
         var self = SelfOf(payload);
-        if (self is not null
-            && (text.Contains($"<@{self}>", StringComparison.Ordinal) || text.Contains($"<@{self}|", StringComparison.Ordinal)))
-            return null;
+        if (self is not null && member == self) return null;
+
+        var namesSelf = self is not null
+            && (text.Contains($"<@{self}>", StringComparison.Ordinal) || text.Contains($"<@{self}|", StringComparison.Ordinal));
+
+        // Others are in a group direct message: only a post that mentions the app is for it.
+        if (topLevel && channelType == "mpim")
+        {
+            if (!namesSelf) return null;
+        }
+        else if (namesSelf && channelType != "im") return null;
 
         // Empty, never null: null would take the first mention out, and it is somebody else's.
         var (plain, members) = PlainText(text, self ?? "");

@@ -51,6 +51,7 @@ function ReadinessContent() {
       marks={scope.allProjects}
       now={new Date()}
       offsetMinutes={-new Date().getTimezoneOffset()}
+      scopeKeys={scope.isScoped ? scope.keys : []}
     />
   );
 }
@@ -112,6 +113,7 @@ export function ReadinessBody({
   marks,
   now,
   offsetMinutes,
+  scopeKeys,
 }: {
   read: ReadinessRead;
   /** The projects' own marks, for the line above each project's rows. */
@@ -119,6 +121,8 @@ export function ReadinessBody({
   now: Date;
   /** The reader's clock, minutes east of UTC. */
   offsetMinutes: number;
+  /** The tab's scope, for the links an open area's capabilities draw to their ambition and epics. */
+  scopeKeys: string[];
 }) {
   const areas = areasOf(read.projects);
 
@@ -138,7 +142,7 @@ export function ReadinessBody({
       {read.projects.length === 0 ? (
         <EmptyState message="No project in scope has an area yet." />
       ) : (
-        <ReadinessChart projects={read.projects} levels={read.levels} marks={marks} />
+        <ReadinessChart projects={read.projects} levels={read.levels} marks={marks} scopeKeys={scopeKeys} now={now} />
       )}
 
       <ReadinessLegend />

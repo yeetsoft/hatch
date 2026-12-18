@@ -564,12 +564,16 @@ public sealed class ChatListenService(
                                     if (!await RecordOpenedAsync(c, openedCt)) await c.Cts.CancelAsync();
                                 },
                                 press => Enqueue(c, press),
-                                mention => Enqueue(c, mention),
-                                // A reply, or a post in a channel that files them. Every other message goes no further.
+                                mention => { if (c.FirstHeard(mention.ChannelId, mention.MessageId)) Enqueue(c, mention); },
+                                // A reply, a direct message, or a post in a channel that files them. Every other message
+                                // goes no further. A group direct message's post may also arrive as a mention: once.
                                 message =>
                                 {
-                                    if (message.ThreadId != message.MessageId || c.FilingChannels.Contains(message.ChannelId))
-                                        Enqueue(c, message);
+                                    var heard = message.ThreadId != message.MessageId
+                                        || (message.ChannelType is "im" or "mpim"
+                                            ? c.FirstHeard(message.ChannelId, message.MessageId)
+                                            : c.FilingChannels.Contains(message.ChannelId));
+                                    if (heard) Enqueue(c, message);
                                 },
                                 reaction => { if (reaction.Name == c.FilingEmoji) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
@@ -802,6 +806,28 @@ public sealed class ChatListenService(
         }
 
         private volatile IReadOnlySet<string> filingChannels = new HashSet<string>();
+
+        /// <summary>How many posts <see cref="FirstHeard"/> remembers.</summary>
+        private const int HeardKept = 32;
+
+        private readonly Queue<string> heardPosts = new();
+
+        /// <summary>
+        /// Whether a post is not among the last <see cref="HeardKept"/> asked about, and remembers it. The
+        /// service may send one post as a mention and as a message, or either of them twice.
+        /// </summary>
+        public bool FirstHeard(string channelId, string messageId)
+        {
+            var key = $"{channelId}:{messageId}";
+
+            lock (heardPosts)
+            {
+                if (heardPosts.Contains(key)) return false;
+                if (heardPosts.Count == HeardKept) heardPosts.Dequeue();
+                heardPosts.Enqueue(key);
+                return true;
+            }
+        }
 
         public CancellationTokenSource Cts { get; } = new();
 
