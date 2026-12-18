@@ -235,7 +235,8 @@ gets. A list answers without the project's rows, and a search finds nothing of
 it. A key reads through its owner, and a key with no owner is unbounded.
 A runner's `Under` is checked the same way: it must name an issue the caller
 can see, so a hidden issue and a missing one both answer `404`.
-`ScopeRouteMatrixTests` asks every Hatch route this, as a person and as a key.
+`ScopeRouteMatrixTests` holds the probes, and one test class for each caller
+asks every Hatch route this, as a person and as a key.
 
 ## Lists
 
