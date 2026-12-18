@@ -9343,8 +9343,8 @@ input.hatch-inline-title-input {
 }
 
 /* A phone: the bands two by two, the heads and the dots gone, each row stacked, the bar thin, the scale one block a level.
-   Nothing scrolls sideways. */
-@media (max-width: 720px) {
+   Nothing scrolls sideways. On paper this stays off: A4 at the print margins used here (717px) would otherwise match it. */
+@media screen and (max-width: 720px) {
   .hatch-readiness-top {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--sp-2);
@@ -9465,11 +9465,71 @@ input.hatch-inline-title-input {
   }
 }
 
-/* On paper the page is the chart: the links and the disclosure's press go. */
+/* On paper the page is the chart: the nav, the chicklets, the pull indicator, the open detail, a dot's tooltip and the
+   scale all go, and nothing is left to press. The shell is a fixed-height scroller on screen, so it is told to grow
+   with the chart instead, and every fill keeps its colour. Rows, band heads and the legend break only between
+   themselves, never inside. */
 @media print {
+  html:has(.hatch-readiness-page),
+  body:has(.hatch-readiness-page),
+  #root:has(.hatch-readiness-page),
+  .hatch-app:has(.hatch-readiness-page),
+  .hatch-content:has(.hatch-readiness-page) {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .hatch-readiness-page {
+    display: block;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .hatch-readiness-page > * + * {
+    margin-top: var(--sp-4);
+  }
+
+  .hatch-app:has(.hatch-readiness-page) > .hatch-topbar,
+  .hatch-app:has(.hatch-readiness-page) > .hatch-newer-hatch-notice,
+  .hatch-app:has(.hatch-readiness-page) > .hatch-pull-indicator,
+  body:has(.hatch-readiness-page) .hatch-confirmations,
   .hatch-readiness-link,
-  .hatch-readiness-scale__toggle {
+  .hatch-readiness-scale__toggle,
+  .hatch-readiness-dot::after,
+  .hatch-readiness-detail,
+  .hatch-readiness-scale {
     display: none;
+  }
+
+  .hatch-readiness-row--open {
+    box-shadow: none;
+  }
+
+  .hatch-readiness-page :focus-visible {
+    outline: none;
+  }
+
+  .hatch-readiness-page * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .hatch-readiness-row,
+  .hatch-readiness-project__head,
+  .hatch-readiness-legend,
+  .hatch-readiness-about {
+    break-inside: avoid;
+  }
+
+  .hatch-readiness-top,
+  .hatch-readiness-heads,
+  .hatch-readiness-project__head {
+    break-after: avoid;
+  }
+
+  .hatch-readiness-page > * {
+    max-width: none;
   }
 }
 

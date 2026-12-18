@@ -5542,6 +5542,10 @@ public record DreamRemandResultDto(
 /// Where the playbook's model and effort came from. Null on a hop, where no
 /// playbook matched, and on an older board's answer.
 /// </param>
+/// <param name="ChatOrigin">
+/// Where in chat the ticket was filed from. Null on a ticket filed any other way,
+/// on a hop, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5587,7 +5591,8 @@ public record WorkDto(
     IReadOnlyList<WorkFileDto>? Files = null,
     IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
     WorkModelChoiceDto? ModelChoice = null,
-    IReadOnlyList<WorkServedCapabilityDto>? Serving = null);
+    IReadOnlyList<WorkServedCapabilityDto>? Serving = null,
+    WorkChatOriginDto? ChatOrigin = null);
 
 /// <summary>
 /// One capability an epic serves, for the session that verifies the epic: asked
@@ -5656,6 +5661,14 @@ public record WorkChangeDto(
 /// </summary>
 /// <param name="Dreams">The dreams <c>GET /api/issues/{key}/dreams</c> lists.</param>
 public record WorkShapingDto(IReadOnlyList<WorkDreamDto> Dreams);
+
+/// <summary>
+/// Where in chat a ticket was filed from. Its description is a message somebody
+/// posted, with its thread, rather than a written request.
+/// </summary>
+/// <param name="Provider">The chat service, as the workspace names it.</param>
+/// <param name="ChannelName">The channel's name when the ticket was filed, or null where it could not be named.</param>
+public record WorkChatOriginDto(string Provider, string? ChannelName);
 
 /// <summary>
 /// What a person changed since the issue was last broken down: each text as it

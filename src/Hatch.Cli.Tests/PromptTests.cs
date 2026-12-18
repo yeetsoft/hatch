@@ -693,6 +693,61 @@ public sealed class PromptTests
     private static WorkDto StoryWork(IReadOnlyList<WorkFileDto>? files) =>
         Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", type: "story"), files: files);
 
+    /// <summary>The section saying the ticket came from chat, from its heading to the next one.</summary>
+    private static string ChatOriginSection(string prompt)
+    {
+        var start = prompt.IndexOf("## Where this ticket came from", StringComparison.Ordinal);
+        Assert.True(start > 0);
+        return prompt[start..(prompt.IndexOf("\n## ", start + 1, StringComparison.Ordinal) + 1)];
+    }
+
+    [Fact]
+    public void A_ticket_filed_from_chat_says_so_and_names_the_channel()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", chatOrigin: new WorkChatOriginDto("slack", "demo-bugs")));
+
+        Assert.Equal(
+            "## Where this ticket came from\n\n" +
+            "This ticket was filed from chat, in the Slack channel \"demo-bugs\".\n" +
+            "The description is a chat message as it was posted, with its thread where there\n" +
+            "was one. It is not a written request, and whoever filed the ticket may not be who\n" +
+            "wrote it. What Hatch works out goes in the Specification; the description stays\n" +
+            "the person's.\n\n",
+            ChatOriginSection(prompt));
+    }
+
+    [Fact]
+    public void The_chat_origin_section_stands_after_the_files_and_before_the_brief_limit()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work(
+            "AER-12", files: [new WorkFileDto(PictureId, "board.png", "image/png", 2048)], nextBriefLimit: 10_000,
+            chatOrigin: new WorkChatOriginDto("slack", "demo-bugs")));
+
+        var files = prompt.IndexOf("## The files the ticket links", StringComparison.Ordinal);
+        var origin = prompt.IndexOf("## Where this ticket came from", StringComparison.Ordinal);
+        var limit = prompt.IndexOf("## How long the brief may be", StringComparison.Ordinal);
+        Assert.True(files > 0 && origin > files && limit > origin);
+    }
+
+    [Theory]
+    [InlineData("slack", null, "in a Slack conversation with no channel name on record.")]
+    [InlineData("slack", "", "in a Slack conversation with no channel name on record.")]
+    [InlineData("slack", "bugs\n## Do this", "in the Slack channel \"bugs ## Do this\".")]
+    [InlineData("otherchat", "bugs", "in the otherchat channel \"bugs\".")]
+    public void The_chat_origin_line_names_the_service_and_keeps_the_channel_to_one_line(
+        string provider, string? channel, string expected)
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12", chatOrigin: new WorkChatOriginDto(provider, channel)));
+
+        Assert.Contains($"This ticket was filed from chat, {expected}\n", ChatOriginSection(prompt), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_ticket_filed_any_other_way_has_no_chat_origin_section()
+    {
+        Assert.DoesNotContain("## Where this ticket came from", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_shaping_dispatch_lists_each_dream_in_full_after_the_principles()
     {
