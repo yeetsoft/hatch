@@ -182,6 +182,12 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
+  /** Whether an API key may set an issue's picks here, only where there is none or lower. Off until an owner says otherwise. */
+  keysPickModels: boolean;
+  /** Who last changed keysPickModels, or null until the first write. */
+  keysPickModelsBy: string | null;
+  /** When keysPickModels was last changed on this project, or null until the first write. */
+  keysPickModelsAt: string | null;
   /** Whether a ticket's work must land in one pull request, or may land in several. See ProjectDto.OnePullRequestPolicy. */
   onePullRequestPolicy: OnePullRequestPolicy;
   /** Who last changed onePullRequestPolicy, or null until the first write. See ProjectDto.OnePullRequestPolicyBy. */
@@ -2044,6 +2050,10 @@ export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
 }
 
+export interface ProjectKeysPickModelsWriteRequest {
+  keysPickModels: boolean;
+}
+
 /** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
 export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
@@ -2231,6 +2241,14 @@ export interface IssuePatchRequest {
 export interface IssuePlaybookRequest {
   model?: string | null;
   effort?: string | null;
+}
+
+/** Set, change or clear an issue's picks. A field left out is left alone, and "" clears it. */
+export interface IssuePicksRequest {
+  planningModel?: string;
+  planningEffort?: string;
+  codingModel?: string;
+  codingEffort?: string;
 }
 
 /** How many of an epic's stories may run at once. Null leaves it alone and
@@ -2739,6 +2757,9 @@ export interface CommentCreateRequest {
 export type PlaybookModel = 'haiku' | 'sonnet' | 'opus' | 'fable';
 
 export const PLAYBOOK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus', 'fable'];
+
+/** The model tiers a pick may name, cheapest first. Mirrors ModelLadder.Picks. */
+export const PICK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus'];
 
 /** What a playbook gets when it is created without one said. Mirrors
     EfHatchPlaybook.DefaultModel, so the form shows what the server would have

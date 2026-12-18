@@ -18,6 +18,13 @@ export function effortFact(effortOverride: string | null): string {
   return effortOverride ?? 'the playbook decides';
 }
 
+/** One pick in read mode. A clear keeps who made it, so a name alone says nothing. */
+export function pickFact(model: string | null, effort: string | null, by: string | null): string {
+  if (!model && !effort) return 'the playbook decides';
+  const picked = [model, effort && `${effort} effort`].filter(Boolean).join(', ');
+  return by ? `${picked}, set by ${by}` : picked;
+}
+
 export function wipLimitFact(wipLimit: number | null): string {
   return wipLimit === null ? 'no limit' : String(wipLimit);
 }

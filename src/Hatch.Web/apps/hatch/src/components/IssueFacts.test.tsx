@@ -122,6 +122,9 @@ const project = (over: Partial<Project> = {}): Project => ({
   allowsUnsignedCommits: true,
   allowsUnsignedCommitsBy: null,
   allowsUnsignedCommitsAt: null,
+  keysPickModels: false,
+  keysPickModelsBy: null,
+  keysPickModelsAt: null,
   onePullRequestPolicy: 'optional',
   onePullRequestPolicyBy: null,
   onePullRequestPolicyAt: null,
@@ -161,6 +164,16 @@ describe('IssueFacts', () => {
     expect(render(issue({ fromBeyondScope: ['pullPassedOver'] }))).toContain(
       'from an issue outside your scope, not honoured in AER',
     );
+  });
+
+  it('draws both picks for every type, each with who set it', () => {
+    const html = render(
+      issue({ type: 'task', planningModel: 'sonnet', planningEffort: 'medium', planningPickBy: 'Pipette' }),
+    );
+    expect(html).toContain('Planning pick');
+    expect(html).toContain('sonnet, medium effort, set by Pipette');
+    expect(html).toContain('Coding pick');
+    expect(render(issue())).toMatch(/Coding pick<\/[^>]+>(<[^>]+>)*the playbook decides/);
   });
 
   it('draws every field it has, and holds nothing that can write', () => {

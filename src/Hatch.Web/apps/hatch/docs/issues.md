@@ -525,6 +525,23 @@ parent, and the queue says "OPS-1 is in progress, but the person who started it
 has no say in AER, so a person moves it". A parent started by nobody pulls
 nothing across a line.
 
+## Picks
+
+A pick is a model and an effort an issue asks for on one kind of move. The
+**planning pick** covers planning moves and the **coding pick** covers coding
+moves. A pick only lowers what the playbook would otherwise run; it never raises
+it, and the issue's own model or effort override beats it
+([how a pick is read](playbooks#when-one-issue-says-the-matrix-is-wrong-about-it)).
+
+The issue page shows both in its Details card, with who set them. A half that
+was never picked is left to the playbook, and a side with neither reads "the
+playbook decides". **Edit** sets, changes or clears each model and effort, and
+the history says what changed.
+
+A person may set, raise, lower or clear a pick. A session's key may only set one
+where there is none or lower one, and only where the project's owner has turned
+on **Keys may set or lower picks** ([people, roles and keys](people-roles-and-keys)).
+
 ## Local model
 
 Three levels: none, prefer, require — read live from the nearest ancestor

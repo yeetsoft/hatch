@@ -18,6 +18,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
@@ -57,6 +58,7 @@ export interface ProjectDraft {
     runnersWorkContributions: boolean;
     filesContributions: boolean;
     allowsUnsignedCommits: boolean;
+    keysPickModels: boolean;
     onePullRequestPolicy: OnePullRequestPolicy;
     runnerTags: string[];
     reflectionCadenceDays: number | null;
@@ -94,6 +96,7 @@ export interface ProjectDraft {
   runnersWorkContributions: boolean;
   filesContributions: boolean;
   allowsUnsignedCommits: boolean;
+  keysPickModels: boolean;
   onePullRequestPolicy: OnePullRequestPolicy;
   runnerTags: string;
   /** Held as text, so a blank box reads as off rather than as 0. */
@@ -155,6 +158,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
       runnersWorkContributions: project.runnersWorkContributions,
       filesContributions: project.filesContributions,
       allowsUnsignedCommits: project.allowsUnsignedCommits,
+      keysPickModels: project.keysPickModels,
       onePullRequestPolicy: project.onePullRequestPolicy,
       runnerTags,
       reflectionCadenceDays: project.reflectionCadenceDays,
@@ -188,6 +192,7 @@ export function openProjectDraft(project: Project): ProjectDraft {
     runnersWorkContributions: project.runnersWorkContributions,
     filesContributions: project.filesContributions,
     allowsUnsignedCommits: project.allowsUnsignedCommits,
+    keysPickModels: project.keysPickModels,
     onePullRequestPolicy: project.onePullRequestPolicy,
     runnerTags: runnerTagsDraft(runnerTags),
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
@@ -289,6 +294,11 @@ export function projectAllowsUnsignedCommitsDiff(draft: ProjectDraft): ProjectAl
   return draft.allowsUnsignedCommits !== draft.known.allowsUnsignedCommits
     ? { allowsUnsignedCommits: draft.allowsUnsignedCommits }
     : null;
+}
+
+/** Whether keys may set or lower picks, or null when it was not changed. */
+export function projectKeysPickModelsDiff(draft: ProjectDraft): ProjectKeysPickModelsWriteRequest | null {
+  return draft.keysPickModels !== draft.known.keysPickModels ? { keysPickModels: draft.keysPickModels } : null;
 }
 
 /** The one-pull-request policy, or null when it was not changed. Its own route
