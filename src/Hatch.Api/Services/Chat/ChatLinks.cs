@@ -16,6 +16,21 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
     /// <summary>True when links can be built at all.</summary>
     public bool On => Origin is not null;
 
+    /// <summary>
+    /// The domain of this install's address, or null. Only a domain name with a dot in it counts: Slack
+    /// takes no IP address, port or one-word host as a domain to draw link cards for.
+    /// </summary>
+    public string? Domain()
+    {
+        if (Origin is not { } origin) return null;
+
+        var uri = new Uri(origin);
+        if (uri.HostNameType != UriHostNameType.Dns) return null;
+
+        var host = uri.IdnHost.TrimEnd('.');
+        return host.Contains('.') ? host : null;
+    }
+
     /// <summary>The page for an issue, or null.</summary>
     public string? Issue(string key) => Origin is { } origin ? $"{origin}/issues/{key}" : null;
 
