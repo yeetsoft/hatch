@@ -215,6 +215,46 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task AFilingEmoji_IsSet_ThenCleared_AndShownOnTheWorkspace()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        Assert.Null(acme.FilingEmoji);
+
+        var set = Value(await h.Chat.PutFilingEmoji(acme.Id, new ChatFilingEmojiRequest(" :ticket: "), default));
+
+        Assert.Equal("ticket", set.FilingEmoji);
+        Assert.Equal("ticket", (await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingEmoji);
+        Assert.Equal("ticket", Assert.Single(Value(await h.Chat.GetWorkspaces(default))).FilingEmoji);
+
+        var cleared = Value(await h.Chat.PutFilingEmoji(acme.Id, new ChatFilingEmojiRequest(""), default));
+
+        Assert.Null(cleared.FilingEmoji);
+        Assert.Null((await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingEmoji);
+    }
+
+    [Fact]
+    public async Task AFilingEmoji_NamedTheOneQuackerPutsOnAFiledMessage_IsABadRequest_AndKeepsTheOldOne()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        Value(await h.Chat.PutFilingEmoji(acme.Id, new ChatFilingEmojiRequest("ticket"), default));
+
+        var result = await h.Chat.PutFilingEmoji(acme.Id, new ChatFilingEmojiRequest(ChatMentionFiler.FiledReaction), default);
+
+        Assert.Contains(ChatMentionFiler.FiledReaction, (string)Assert.IsType<BadRequestObjectResult>(result.Result).Value!);
+        Assert.Equal("ticket", (await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingEmoji);
+    }
+
+    [Fact]
+    public async Task AFilingEmoji_ForNoWorkspace_IsNotFound()
+    {
+        var h = NewHarness();
+
+        Assert.IsType<NotFoundResult>((await h.Chat.PutFilingEmoji(404, new ChatFilingEmojiRequest("ticket"), default)).Result);
+    }
+
+    [Fact]
     public async Task AnAppToken_IsSet_ThenReplaced_ThenRemoved()
     {
         var h = NewHarness();

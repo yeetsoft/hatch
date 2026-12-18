@@ -354,6 +354,41 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task AReactionNamedTheFilingEmoji_ReachesTheReactionHandlers_AndAnyOther_IsNotQueued()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, filingEmoji: "ticket");
+        var matching = new ChatReactionAdded("U1", "C1", "1.1", "ticket");
+        var other = new ChatReactionAdded("U1", "C1", "1.2", "thumbsup");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Reactions = [matching, other], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal((acme, matching), Assert.Single(h.Reacted));
+    }
+
+    [Fact]
+    public async Task AChangedFilingEmoji_IsPickedUpWithNoReconnect()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, filingEmoji: "ticket");
+        await h.OpenAsync(acme);
+
+        await h.UpdateAsync(acme, row => row.FilingEmoji = "rocket");
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Provider.ReactedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.1", "ticket"));
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.2", "rocket"));
+        await h.UntilAsync(() => h.Reacted.Count == 1);
+
+        // No reconnect: the one listen call from OpenAsync is still the only one.
+        Assert.Equal([FakeChatProvider.AcmeAppToken], h.Provider.ListenCalls);
+        Assert.Equal("rocket", Assert.Single(h.Reacted).Reaction.Name);
+    }
+
+    [Fact]
     public async Task AHandlerThatThrows_DoesNotStopTheNextHandler_OrTheNextPress()
     {
         await using var h = new Harness { ThrowOn = "first" };
@@ -623,6 +658,7 @@ public class ChatListenServiceTests
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("second", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatMentionHandler>(_ => new RecordingMentionHandler(this));
             collection.AddScoped<IChatMessageHandler>(_ => new RecordingMessageHandler(this));
+            collection.AddScoped<IChatReactionHandler>(_ => new RecordingReactionHandler(this));
             services = collection.BuildServiceProvider();
 
             Service = new ChatListenService(
@@ -650,6 +686,8 @@ public class ChatListenServiceTests
 
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMessagePosted Message)> Messaged { get; } = new();
 
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatReactionAdded Reaction)> Reacted { get; } = new();
+
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
 
@@ -658,12 +696,13 @@ public class ChatListenServiceTests
 
         public HatchContext NewContext() => new(options);
 
-        public async Task<int> AddAsync(string externalId, string? appToken)
+        public async Task<int> AddAsync(string externalId, string? appToken, string? filingEmoji = null)
         {
             await using var db = NewContext();
             var row = new EfHatchChatWorkspace
             {
-                Provider = "fake", ExternalId = externalId, Name = externalId, Token = "sealed", CreatedAt = Now, UpdatedAt = Now,
+                Provider = "fake", ExternalId = externalId, Name = externalId, Token = "sealed", FilingEmoji = filingEmoji,
+                CreatedAt = Now, UpdatedAt = Now,
             };
             db.ChatWorkspaces.Add(row);
             await db.SaveChangesAsync();
@@ -797,6 +836,15 @@ public class ChatListenServiceTests
         public Task HandleAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
         {
             h.Messaged.Enqueue((workspaceId, message));
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class RecordingReactionHandler(Harness h) : IChatReactionHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatReactionAdded reaction, CancellationToken ct)
+        {
+            h.Reacted.Enqueue((workspaceId, reaction));
             return Task.CompletedTask;
         }
     }

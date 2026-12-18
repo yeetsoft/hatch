@@ -7038,6 +7038,16 @@ public class EfHatchChatWorkspace
     [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
     public string? TypeEmoji { get; set; }
 
+    public const int MaxFilingEmojiLength = 100;
+
+    /// <summary>
+    /// The emoji name that files a ticket from a message: adding it, with no colons, as a reaction
+    /// files the message's text as a ticket. Null means no emoji files one. See
+    /// <see cref="Services.Chat.ChatTypeEmoji.Normalize"/> for how it is kept.
+    /// </summary>
+    [MaxLength(MaxFilingEmojiLength)]
+    public string? FilingEmoji { get; set; }
+
     public const int MaxRefusalLength = 500;
 
     /// <summary>The sender sends nothing for this workspace until then: a throttle, or the wait after a failure. Null for no wait.</summary>

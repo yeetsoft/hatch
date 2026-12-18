@@ -22,8 +22,8 @@ public class ChatKeyRefusalTests
     private static readonly string[] Actions =
     [
         "ConnectWorkspace", "CreateRoom", "GetChannels", "GetDelivery", "GetLinks", "GetManifest", "GetManifestChanges", "GetRooms", "GetWorkspaces",
-        "PatchRoom", "PostTestMessage", "PutAppToken", "PutProjects", "PutTypeEmoji", "RemoveAppToken", "RemoveLink", "RemoveRoom", "RemoveWorkspace",
-        "ReplaceToken",
+        "PatchRoom", "PostTestMessage", "PutAppToken", "PutFilingEmoji", "PutProjects", "PutTypeEmoji", "RemoveAppToken", "RemoveLink", "RemoveRoom",
+        "RemoveWorkspace", "ReplaceToken",
     ];
 
     [Fact]

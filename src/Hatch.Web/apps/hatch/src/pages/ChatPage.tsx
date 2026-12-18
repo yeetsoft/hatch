@@ -10,6 +10,7 @@ import {
   removeChatAppToken,
   replaceChatToken,
   setChatAppToken,
+  setChatFilingEmoji,
   setChatTypeEmoji,
 } from '../api/client';
 import { ChatBindings } from '../components/ChatBindings';
@@ -117,6 +118,16 @@ export function ChatPage() {
     }
   }
 
+  async function setFilingEmoji(workspace: ChatWorkspace, name: string) {
+    setBusy(true);
+    try {
+      await setChatFilingEmoji(workspace.id, name);
+    } finally {
+      setBusy(false);
+      await loadAll();
+    }
+  }
+
   // No dialog: an app-level token costs nothing to paste again.
   async function removeAppToken(workspace: ChatWorkspace) {
     setBusy(true);
@@ -187,6 +198,7 @@ export function ChatPage() {
             onSetAppToken={setAppToken}
             onRemoveAppToken={removeAppToken}
             onSetTypeEmoji={setTypeEmoji}
+            onSetFilingEmoji={setFilingEmoji}
             onRemove={setPending}
           />
         </Card>
@@ -346,6 +358,7 @@ export function WorkspaceTable({
   onSetAppToken,
   onRemoveAppToken,
   onSetTypeEmoji,
+  onSetFilingEmoji,
   onRemove,
 }: {
   workspaces: ChatWorkspace[];
@@ -363,6 +376,8 @@ export function WorkspaceTable({
   onRemoveAppToken: (workspace: ChatWorkspace) => void;
   /** Rejects with the server's sentence when the pattern is refused. */
   onSetTypeEmoji: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
+  /** Rejects with the server's sentence when the name is refused. */
+  onSetFilingEmoji: (workspace: ChatWorkspace, name: string) => Promise<void>;
   onRemove: (workspace: ChatWorkspace) => void;
 }) {
   return (
@@ -373,6 +388,7 @@ export function WorkspaceTable({
           <th>Token</th>
           <th>App token</th>
           <th>Type emoji</th>
+          <th>Filing emoji</th>
           <th>Projects</th>
           <th>Sending</th>
           <th>Connected</th>
@@ -398,6 +414,9 @@ export function WorkspaceTable({
             <td className="hatch-chat-typeemoji-cell">
               {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
               <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
+            </td>
+            <td className="hatch-chat-filingemoji-cell">
+              <FilingEmojiCell key={workspace.filingEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
             </td>
             <td className="hatch-chat-projects-cell">
               <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
@@ -582,6 +601,54 @@ export function TypeEmojiCell({
         onChange={(e) => setPattern(e.target.value)}
       />
       <Button type="submit" disabled={busy || pattern.trim() === saved}>
+        Save
+      </Button>
+      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
+    </form>
+  );
+}
+
+/** The emoji that files a ticket from a message: adding it as a reaction to a message files that
+    message's text. "Off" while none is set, since no emoji then files anything. */
+export function FilingEmojiCell({
+  workspace,
+  busy,
+  onSet,
+}: {
+  workspace: ChatWorkspace;
+  busy: boolean;
+  /** Rejects with the server's sentence when the name is refused. */
+  onSet: (workspace: ChatWorkspace, name: string) => Promise<void>;
+}) {
+  const saved = workspace.filingEmoji ?? '';
+  const [name, setName] = useState(saved);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await onSet(workspace, name.trim());
+      setFailure(null);
+    } catch (err) {
+      setFailure(message(err));
+    }
+  }
+
+  return (
+    <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
+      <Text tone="muted" className="hatch-chat-filingemoji__state">
+        {saved ? `Adding :${saved}: files a ticket` : 'Off'}
+      </Text>
+      <input
+        type="text"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="ticket"
+        aria-label={`Filing emoji for ${workspace.name}`}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <Button type="submit" disabled={busy || name.trim() === saved}>
         Save
       </Button>
       {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}

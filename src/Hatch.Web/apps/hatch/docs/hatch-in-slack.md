@@ -141,7 +141,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `chat:write.customize` | **Not used yet:** post under another name and icon |
 | `channels:read` | List public channels, for **Add a room** |
 | `channels:join` | **Not used yet:** join a public channel |
-| `channels:history` | Read the thread a mention is in, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows), in a public channel |
+| `channels:history` | Read the thread a mention is in, or the message a [filing emoji](#with-an-emoji) reacts to, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows), in a public channel |
 | `groups:read` | List private channels it is in, for **Add a room** |
 | `groups:history` | Read the thread a mention is in and hear a reply that follows, in a private channel |
 | `im:write` | Send a direct message to a person |
@@ -155,7 +155,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `usergroups:read` | **Not used yet:** list user groups |
 | `app_mentions:read` | Hear messages that mention it, to [file a ticket](#file-a-ticket-from-slack) |
 | `reactions:write` | Put ✅ on an answered question, or ✅ and the type's emoji on a filed ticket, and take it off |
-| `reactions:read` | **Not used yet:** hear reactions added to messages |
+| `reactions:read` | Hear a reaction added to a message, to [file a ticket](#with-an-emoji) when it is the workspace's filing emoji |
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
 | `files:write` | Upload a progress report's [PDF](#the-pdf) |
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
@@ -179,13 +179,14 @@ the [app-level token](#turn-answering-on).
 
 **Slack now sends Hatch every message in the channels the app is in, and every
 direct message and group direct message the app is part of.** Hatch discards
-each one unless it acts on it, and today it acts on two: a message that mentions
-the app, and [a reply that follows one](#a-reply-that-follows). It does not store
-or log the text of a message it does not act on. When a mention is inside a
-thread, Hatch also reads that thread up to the mention, and what it quotes is
+each one unless it acts on it, and today it acts on three: a message that
+mentions the app, [a reply that follows one](#a-reply-that-follows), and a
+[reaction naming the workspace's filing emoji](#with-an-emoji). It does not
+store or log the text of a message it does not act on. When a mention is inside
+a thread, Hatch also reads that thread up to the mention, and what it quotes is
 stored on the ticket, with the pictures it brings along.
-A direct message, a reaction, somebody joining a channel, a pasted link and
-`/hatch` get no answer yet.
+A direct message, somebody joining a channel, a pasted link and `/hatch` get no
+answer yet.
 
 ### After an upgrade
 
@@ -483,6 +484,28 @@ It answers only when the member who filed writes it, in a reply or in a mention
 `cancel`, with or without a closing full stop or exclamation mark, in any case.
 Anything else is read as before: a reply is appended to the description, and a
 mention files a ticket of its own.
+
+### With an emoji
+
+With a **filing emoji** set on the Chat screen, adding it as a reaction to any
+message files a ticket from that message's words, the same way a mention does:
+the title, the type and the project come from the text, a surrounding thread is
+quoted, and its screenshots come along. Hatch answers in the message's own
+thread and puts ✅ and the type's emoji on the message, just as it does for a
+mention. The ticket is filed in the name of whoever added the reaction, not
+whoever wrote the message.
+
+A message that already carries ✅ is not filed again, whoever adds the emoji
+and however often. With no filing emoji set, or a different one added, nothing
+happens and nothing is logged.
+
+Set the filing emoji on the Chat screen, under **Filing emoji**: type a name
+such as `ticket`, with or without colons around it. It cannot be set to
+`white_check_mark`, the one Hatch puts on a message once it has filed it.
+Reacting needs the `reactions:read` scope, and reading the message needs the
+same `channels:history`, `groups:history` or `mpim:history` scope reading a
+mention's thread does. An app made before these scopes were asked for needs
+installing again: see [After an upgrade](#after-an-upgrade).
 
 ## What a message looks like
 

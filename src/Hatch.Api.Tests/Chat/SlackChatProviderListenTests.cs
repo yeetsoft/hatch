@@ -562,6 +562,60 @@ public class SlackChatProviderListenTests
         Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
     }
 
+    // ---- a reaction ----
+
+    private static string Reaction(string eventFields) =>
+        "{\"envelope_id\":\"env-x\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\","
+        + "\"authorizations\":[{\"user_id\":\"UBOT\",\"is_bot\":true}],"
+        + "\"event\":{\"type\":\"reaction_added\"," + eventFields + "}}}";
+
+    private const string ReactionFields = "\"user\":\"U1\",\"reaction\":\"ticket\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+    [Fact]
+    public async Task AReactionIsRead_IntoEveryPart()
+    {
+        var got = Assert.Single(await Reactions(Reaction(ReactionFields)));
+
+        Assert.Equal("U1", got.MemberId);
+        Assert.Equal("C1", got.ChannelId);
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("ticket", got.Name);
+    }
+
+    [Fact]
+    public async Task TheAppsOwnReaction_IsDropped()
+    {
+        var fields = "\"user\":\"UBOT\",\"reaction\":\"ticket\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        Assert.Empty(await Reactions(Reaction(fields)));
+    }
+
+    [Fact]
+    public async Task AReactionOnTheAppsOwnMessage_IsDropped()
+    {
+        var fields = "\"user\":\"U1\",\"item_user\":\"UBOT\",\"reaction\":\"ticket\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        Assert.Empty(await Reactions(Reaction(fields)));
+    }
+
+    [Fact]
+    public async Task ASkinTone_IsCutFromTheName()
+    {
+        var fields = "\"user\":\"U1\",\"reaction\":\"+1::skin-tone-2\",\"item\":{\"type\":\"message\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        var got = Assert.Single(await Reactions(Reaction(fields)));
+
+        Assert.Equal("+1", got.Name);
+    }
+
+    [Fact]
+    public async Task AReactionOnAFileItem_IsDropped()
+    {
+        var fields = "\"user\":\"U1\",\"reaction\":\"ticket\",\"item\":{\"type\":\"file\",\"channel\":\"C1\",\"ts\":\"1.5\"}";
+
+        Assert.Empty(await Reactions(Reaction(fields)));
+    }
+
     [Fact]
     public void AReplyPrintsWithoutItsText()
     {
@@ -628,6 +682,19 @@ public class SlackChatProviderListenTests
         var seen = new List<ChatPress>();
 
         await provider.ListenAsync(AppToken, _ => Task.CompletedTask, seen.Add, default);
+
+        return seen;
+    }
+
+    private static async Task<IReadOnlyList<ChatReactionAdded>> Reactions(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, _, _) = Build(script.ToArray());
+        var seen = new List<ChatReactionAdded>();
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, seen.Add, default);
 
         return seen;
     }

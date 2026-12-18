@@ -1030,6 +1030,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<int>("FailStreak")
                         .HasColumnType("integer");
 
+                    b.Property<string>("FilingEmoji")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTimeOffset?>("HoldUntil")
                         .HasColumnType("timestamp with time zone");
 

@@ -170,6 +170,7 @@ public static class HatchModule
         services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
+        services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
 
         // Scoped, so the filter that resolves the caller's scope and the
         // HatchContext whose query filters read it share one holder for the

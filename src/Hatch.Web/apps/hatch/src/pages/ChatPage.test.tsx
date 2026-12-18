@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingEmojiCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -40,6 +40,7 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetAppToken={async () => {}}
       onRemoveAppToken={noop}
       onSetTypeEmoji={async () => {}}
+      onSetFilingEmoji={async () => {}}
       onRemove={noop}
     />,
   );
@@ -73,6 +74,34 @@ describe('the type emoji cell', () => {
     const html = table([FELLOWSHIP]);
     expect(html).toContain('<th>Type emoji</th>');
     expect(html).toContain('Standard emoji, with the type');
+  });
+});
+
+const filingEmoji = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<FilingEmojiCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the filing emoji cell', () => {
+  it('says Off while no emoji is set, with a ticket hint', () => {
+    const html = filingEmoji(FELLOWSHIP);
+    expect(html).toContain('Off');
+    expect(html).toContain('placeholder="ticket"');
+    expect(html).toContain('aria-label="Filing emoji for Fellowship"');
+  });
+
+  it('shows the saved name, and what adding it does', () => {
+    const html = filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' });
+    expect(html).toContain('value="ticket"');
+    expect(html).toContain('Adding :ticket: files a ticket');
+  });
+
+  it('keeps Save off until the box differs from what is saved', () => {
+    expect(filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
+  });
+
+  it('is a column of the workspace table', () => {
+    const html = table([FELLOWSHIP]);
+    expect(html).toContain('<th>Filing emoji</th>');
+    expect(html).toContain('Off');
   });
 });
 
@@ -124,7 +153,7 @@ describe('the app token cell', () => {
     const html = table([SET]);
     expect(html).toContain('<th>App token</th>');
     expect(html).toContain('class="hatch-chat-apptoken-cell"');
-    expect(html.match(/<td[ >]/g)).toHaveLength(8);
+    expect(html.match(/<td[ >]/g)).toHaveLength(9);
   });
 
   it('says App token set where one is held', () => {
@@ -293,7 +322,7 @@ describe('whether Hatch is listening', () => {
     const cellHtml = html.slice(html.indexOf('hatch-chat-apptoken-cell'), html.indexOf('hatch-chat-projects-cell'));
     expect(cellHtml).toContain('hatch-chat-listen');
     expect(cellHtml).toContain('opened 3 minutes ago');
-    expect(html.match(/<td[ >]/g)).toHaveLength(8);
+    expect(html.match(/<td[ >]/g)).toHaveLength(9);
   });
 });
 
