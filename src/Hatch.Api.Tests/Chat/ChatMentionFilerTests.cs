@@ -455,7 +455,55 @@ public class ChatMentionFilerTests
         Assert.Equal("1.5", thread);
         Assert.StartsWith("created 🪲 bug *<https://hatch.example/issues/HA-1|HA-1> The page will not load*", SlackChatProvider.Format(content));
 
-        Assert.Equal((FakeChatProvider.AcmeToken, Channel, "1.5", ChatMentionFiler.FiledReaction), Assert.Single(t.Provider.Reactions));
+        Assert.Equal(
+            [(FakeChatProvider.AcmeToken, Channel, "1.5", ChatMentionFiler.FiledReaction), (FakeChatProvider.AcmeToken, Channel, "1.5", "beetle")],
+            t.Provider.Reactions);
+    }
+
+    [Fact]
+    public async Task AWorkspaceWithItsOwnEmoji_ReactsWithIt_AfterTheCheck()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+
+        await t.Filer.HandleAsync(t.Workspace, Said("story A list of runners"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-story"], t.Provider.Reactions.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task WhereTheServiceKnowsNotTheWorkspacesEmoji_ReactsWithTheStandardOne()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+        t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-bug", "beetle"], t.Provider.Reactions.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task AnyOtherRefusalOfTheWorkspacesEmoji_IsNotRetried_AndTheTicketStands()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+        t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.Refused : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-bug"], t.Provider.Reactions.Select(r => r.Name));
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(t.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task AStandardEmojiRefused_IsAskedOnce()
+    {
+        var t = await NewAsync();
+        t.Provider.ReactScript = n => n == "beetle" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "beetle"], t.Provider.Reactions.Select(r => r.Name));
+        Assert.Single(await t.Db.Issues.ToListAsync());
     }
 
     [Fact]
@@ -528,7 +576,9 @@ public class ChatMentionFilerTests
 
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("The page will not load", issue.Title);
-        Assert.Equal((FakeChatProvider.AcmeToken, "C404", "1.5", ChatMentionFiler.FiledReaction), Assert.Single(t.Provider.Reactions));
+        Assert.Equal(
+            [(FakeChatProvider.AcmeToken, "C404", "1.5", ChatMentionFiler.FiledReaction), (FakeChatProvider.AcmeToken, "C404", "1.5", "beetle")],
+            t.Provider.Reactions);
     }
 
     [Fact]
