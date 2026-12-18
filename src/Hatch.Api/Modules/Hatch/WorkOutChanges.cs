@@ -63,8 +63,8 @@ public static class WorkOutChanges
             .ToDictionary(i => i.Id);
 
         var serves = (await db.CapabilityLinks.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-                .Where(l => epicIds.Contains(l.IssueId))
-                .Select(l => new { l.IssueId, l.Capability!.Position })
+                .Where(l => epicIds.Contains(l.IssueId) && l.Capability!.IssueId != null)
+                .Select(l => new { l.IssueId, Position = l.Capability!.Position!.Value })
                 .ToListAsync(ct))
             .GroupBy(l => l.IssueId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<int>)g.Select(l => l.Position).Order().ToList());

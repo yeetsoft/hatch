@@ -93,9 +93,9 @@ public class IssuePassesController(HatchContext db) : ControllerBase
             var sha = shas.Count == 1 ? shas[0] : null;
 
             var verdictDtos = entry.Verdicts
-                .OrderBy(v => capabilities[v.CapabilityId].Position)
+                .OrderBy(v => capabilities[v.CapabilityId].Position ?? 0)
                 .Select(v => new AmbitionPassVerdictDto(
-                    v.Id, v.CapabilityId, capabilities[v.CapabilityId].Position, capabilities[v.CapabilityId].Statement,
+                    v.Id, v.CapabilityId, capabilities[v.CapabilityId].Position ?? 0, capabilities[v.CapabilityId].Statement,
                     v.Verdict, v.LookedAt, v.Sha, v.Author, v.CreatedAt,
                     olderWords.TryGetValue(v.CapabilityId, out var olderWord) && olderWord != v.Verdict))
                 .ToList();

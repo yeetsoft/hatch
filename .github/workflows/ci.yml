@@ -9,14 +9,37 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The Hatch.Api.Tests suite, in four slices that run side by side (HA-3621).
+  # Whole, the job took 9-11 minutes on every pull request and the merge train
+  # waits for it: about 3 of them building, 6 running Api tests, and the Cli
+  # tests beside those (the `cli-tests` job now).
+  #
+  # Four because each leg builds for itself, and the build is the floor: a leg
+  # is about 0.5 min of setup, 3 of build and 1.5-2 of tests, so a fifth slice
+  # saves under 20 seconds and costs another build. Three would be about 6.3
+  # minutes, which a slow run takes past the 6.8 the ticket set. Sharing one
+  # build between the legs costs an upload and a download and is no faster.
+  #
+  # The slice is chosen by the test project itself (HATCH_TEST_SHARD, see
+  # src/Hatch.Api.Tests/TestShard.cs), a whole test collection to a slice, and
+  # each leg reports how many cases it ran of how many there are. The `CI` job
+  # fails the run unless those add up, so a case that no slice runs is a red
+  # run and not a green one. A leg is "api (1/4)"; `needs: api` waits for all.
   api:
+    name: api (${{ matrix.shard }}/4)
     # A job that has stopped making progress should cost a coffee break, not
     # an afternoon: GitHub's default is six hours, and these are several times
     # what each of these takes on a green run. Raised alongside the Test
     # step's own cap below (HA-3289), so it stays ahead of it.
-    timeout-minutes: 21
+    timeout-minutes: 15
     runs-on: ubuntu-latest
+    strategy:
+      # A red leg should not hide what the other three found.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
+      HATCH_TEST_SHARD: ${{ matrix.shard }}/4
       # Hatch's claim (docs/hatch.md, "Claim") is built out of conditional
       # UPDATEs, and its tests skip when this is unset - which keeps
       # `make test-api` runnable on a laptop with no Postgres, and makes this
@@ -100,48 +123,59 @@ jobs:
 
       - name: Restore
         timeout-minutes: 2
-        run: dotnet restore src/Hatch.slnx
+        run: dotnet restore src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
 
       - name: Build
         timeout-minutes: 7
-        run: dotnet build src/Hatch.slnx --no-restore --configuration Release
+        run: dotnet build src/Hatch.Api.Tests/Hatch.Api.Tests.csproj --no-restore --configuration Release
 
-      # The solution, so this one step covers both suites: Hatch.Api.Tests
-      # against the Postgres above, and Hatch.Cli.Tests - the runner behind
-      # `hatch.sh work` and `hatch.sh go-to-work` - which needs neither a
-      # database nor a network, since its wire and its sessions are stubs.
+      # This leg's slice of Hatch.Api.Tests against the Postgres above. The
+      # Cli suite is its own job (`cli-tests`), which needs neither a database
+      # nor a network, since its wire and its sessions are stubs.
       #
       # A test that stops making progress is killed at two minutes and named,
       # rather than spending the job's whole timeout in silence - which is how
       # HA-171's hang looked: the Cli suite reported, then nothing for fourteen
       # minutes. The dump of every thread it leaves is uploaded below.
       #
-      # Twice the slowest of the last thirty green trunk runs (~8 minutes),
-      # not three times: three times would already reach the job's own
-      # ceiling below, which this step has to fire inside of to be the one
-      # named rather than the job itself (HA-2428). A slow runner tipped a
-      # green run past the old 8-minute cap with no change to the suite
-      # (HA-3289).
+      # Twice the slowest leg's tests, not three times: three times would
+      # reach the job's own ceiling above, which this step has to fire inside
+      # of to be the one named rather than the job itself (HA-2428). Set from
+      # the legs of HA-3621's first three runs, whose slowest Test step took
+      # 154 s (the job's 15 minutes stands above it); re-set both caps and the warning
+      # line when a slower green leg is seen.
       - name: Test
-        timeout-minutes: 16
+        timeout-minutes: 6
+        env:
+          HATCH_TEST_SHARD_REPORT: ${{ runner.temp }}/shard.txt
         run: |
           # The step says so when it passed more than half of its own cap, while
           # it is still green, rather than the first anyone hears of it being a
-          # step killed at the ceiling. 960 is this step's timeout-minutes times
-          # 60 and half of it, 480, is the warning line - the same number, not a
+          # step killed at the ceiling. 360 is this step's timeout-minutes times
+          # 60 and half of it, 180, is the warning line - the same number, not a
           # second one: change timeout-minutes and change both.
           start=$SECONDS
           set +e
-          dotnet test src/Hatch.slnx --no-build --configuration Release \
+          dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj --no-build --configuration Release \
             --blame-hang-timeout 2m \
             --blame-hang-dump-type mini \
             --results-directory "${{ runner.temp }}/test-results"
           code=$?
           took=$((SECONDS - start))
-          if [ "$took" -gt 480 ]; then
-            echo "::warning title=Test step passed half its cap::${took} s of 960 s"
+          if [ "$took" -gt 180 ]; then
+            echo "::warning title=Test step passed half its cap::${took} s of 360 s"
           fi
           exit $code
+
+      # What this leg ran, of how many cases there are, for the CI job to add
+      # up. Always, so a red leg still says what it held.
+      - name: Upload the shard report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard.txt
+          if-no-files-found: warn
 
       # Only on failure, and only if there is anything: a green run leaves no
       # dump, and a red one that did not hang leaves nothing worth keeping.
@@ -149,7 +183,51 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+
+  # The Hatch.Cli.Tests suite - the runner behind `hatch.sh work` and
+  # `hatch.sh go-to-work` - on its own (HA-3621). It used to be the second half
+  # of the api job's test step, a minute beside the Api suite. It needs no
+  # database and no network (its wire and its sessions are stubs, and
+  # `make test-hatch` runs it with neither), so no service and no PGDG client.
+  cli-tests:
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        timeout-minutes: 2
+        run: dotnet restore src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj
+
+      - name: Build
+        timeout-minutes: 5
+        run: dotnet build src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj --no-restore --configuration Release
+
+      # A test that stops making progress is killed at two minutes and named
+      # (HA-171). Its slowest green run is about 1 min 10 s; the step's cap is
+      # many times that and under the job's own, so the step fires first.
+      - name: Test
+        timeout-minutes: 8
+        run: |
+          dotnet test src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj --no-build --configuration Release \
+            --blame-hang-timeout 2m \
+            --blame-hang-dump-type mini \
+            --results-directory "${{ runner.temp }}/test-results"
+
+      - name: Upload hang dumps
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-cli
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
 
@@ -318,13 +396,13 @@ jobs:
 
   # The board, rendered in a real headless Chromium, on every PR.
   #
-  # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api job,
+  # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api legs,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
   # So here it is a job of its own, with the browser installed and the hatch
   # bundle built, and a step after the test that fails the job unless every case
   # that matched actually passed. Its own job, rather than two more steps in
   # api, so the red check names a rendering rather than a unit test and the api
-  # job's time stays what it is.
+  # legs' time stays what it is.
   #
   # No cache for Playwright's download: `--with-deps` installs apt packages
   # outside any directory worth caching, so the step runs on a hit as well and
@@ -734,14 +812,22 @@ jobs:
 
   # One job that depends on every other, so a merge gate has exactly one
   # check to name instead of one per job (and one per matrix leg).
+  #
+  # A matrix job's result is `failure` if any leg failed, and `cancelled` if
+  # any was, so `api` stays one name here. A job that did not run at all reads
+  # `skipped` and one left out of `needs` reads as nothing, and neither is a
+  # pass: api and cli-tests have to say `success` (HA-3621).
   ci:
     name: CI
     if: always()
-    needs: [api, old-code, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
+    needs: [api, cli-tests, old-code, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - name: Check that every job succeeded
+        env:
+          API: ${{ needs.api.result }}
+          CLI_TESTS: ${{ needs.cli-tests.result }}
         run: |
           if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
             echo "At least one required job failed."
@@ -751,3 +837,55 @@ jobs:
             echo "At least one required job was cancelled."
             exit 1
           fi
+          if [[ "$API" != "success" ]]; then
+            echo "The api legs did not all succeed: '${API}'."
+            exit 1
+          fi
+          if [[ "$CLI_TESTS" != "success" ]]; then
+            echo "The Cli tests did not succeed: '${CLI_TESTS}'."
+            exit 1
+          fi
+
+      # The api legs each run a slice of the Api suite, and a slice that no leg
+      # holds is a case that never ran under a green run. Each leg wrote
+      # `shard=i/4 ran=N of=M`: M, the cases there are, is the same on every
+      # leg, and the N add up to it. Only after the legs all passed; a red run
+      # is already red.
+      - name: Download the api shard reports
+        if: needs.api.result == 'success'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: api-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Add up the api legs
+        if: needs.api.result == 'success'
+        run: |
+          set -euo pipefail
+          cd "${{ runner.temp }}/shards"
+          shopt -s nullglob
+          files=(api-shard-*/shard.txt)
+          reports=${#files[@]}
+          if [ "$reports" -ne 4 ]; then
+            echo "Expected four shard reports and found ${reports}." >&2
+            find . >&2
+            exit 1
+          fi
+          cat api-shard-*/shard.txt
+          for f in api-shard-*/shard.txt; do
+            [ "$(wc -l < "$f")" -eq 1 ] || { echo "$f should hold one line." >&2; exit 1; }
+          done
+          cat api-shard-*/shard.txt | awk '
+            {
+              if ($1 !~ /^shard=[1-4]\/4$/ || $2 !~ /^ran=[0-9]+$/ || $3 !~ /^of=[0-9]+$/) { print "malformed report: " $0 > "/dev/stderr"; bad = 1; next }
+              split($1, s, "[=/]"); seen[s[2]]++
+              ran += substr($2, 5); of[substr($3, 4)]++; n++
+            }
+            END {
+              if (bad) exit 1
+              for (i = 1; i <= 4; i++) if (seen[i] != 1) { print "shard " i " reported " seen[i] + 0 " times, not once" > "/dev/stderr"; exit 1 }
+              distinct = 0; for (k in of) { distinct++; total = k }
+              if (distinct != 1) { print "the legs disagree on how many cases there are" > "/dev/stderr"; exit 1 }
+              if (ran != total) { print "the legs ran " ran " cases of " total > "/dev/stderr"; exit 1 }
+              print "The four legs ran " ran " of " total " cases."
+            }'

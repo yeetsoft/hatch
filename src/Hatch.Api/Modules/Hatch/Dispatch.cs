@@ -7087,8 +7087,8 @@ public sealed class FamilyGate
         HatchContext db, IReadOnlyCollection<long> ambitionIds, Dictionary<long, List<long>> children, CancellationToken ct)
     {
         var capabilities = await db.Capabilities.AsNoTracking()
-            .Where(c => ambitionIds.Contains(c.IssueId))
-            .Select(c => new { c.Id, c.IssueId })
+            .Where(c => c.IssueId != null && ambitionIds.Contains(c.IssueId.Value))
+            .Select(c => new { c.Id, IssueId = c.IssueId!.Value })
             .ToListAsync(ct);
 
         var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, capabilities.Select(c => c.Id), ct);

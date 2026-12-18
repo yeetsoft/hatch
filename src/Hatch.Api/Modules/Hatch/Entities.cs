@@ -3974,10 +3974,27 @@ public class EfHatchCapability
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
-    public long IssueId { get; set; }
+    /// <summary>
+    /// The project the capability belongs to. Null only on a row an older build
+    /// inserted during a rollout, which reads as its ambition's project: see
+    /// <see cref="CapabilityWrites.ProjectOf"/>. Not <c>required</c>, so a test can
+    /// build a row without it.
+    /// </summary>
+    public int? ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>
+    /// The ambition that drives this capability, or null for one that sits on its
+    /// project alone. Deleting an ambition sets it null and the row stays.
+    /// </summary>
+    public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
 
-    public required int Position { get; set; }
+    /// <summary>
+    /// Its place among the ambition's capabilities, 1 to n. Null exactly where
+    /// <see cref="IssueId"/> is: a loose capability has no order.
+    /// </summary>
+    public required int? Position { get; set; }
 
     /// <summary>
     /// An optional short name, one line. Null where none was written - a row
@@ -3999,6 +4016,53 @@ public class EfHatchCapability
     public required DateTimeOffset CreatedAt { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// One thing that happened to a capability, kept on its project so it reads
+/// whether or not an ambition drives the capability, and after the capability
+/// or the ambition is gone. See docs/hatch.md, "ProjectEvents".
+/// </summary>
+/// <remarks>
+/// <see cref="CapabilityId"/> and <see cref="AreaId"/> carry no foreign key: a
+/// removed capability's history stays, and an area is not a table yet. The
+/// payload is the issue event's, as written beside it, with <c>position</c>
+/// null where the capability has no ambition.
+/// </remarks>
+[Table("ProjectEvents")]
+[Index(nameof(CapabilityId))]
+[Index(nameof(ProjectId))]
+public class EfHatchProjectEvent
+{
+    /// <summary>The kinds, all of them. A string, as an issue event's kind is, so a new one is a write.</summary>
+    public const string CapabilityAdded = "capability_added";
+    public const string CapabilityEdited = "capability_edited";
+    public const string CapabilityNamed = "capability_named";
+    public const string CapabilityRemoved = "capability_removed";
+    public const string CapabilityJudged = "capability_judged";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The area the capability sat in, once areas exist. Null until then.</summary>
+    public long? AreaId { get; set; }
+
+    /// <summary>The capability the event is about. No foreign key: the row may be gone.</summary>
+    public long? CapabilityId { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Actor { get; set; }
+
+    [MaxLength(EfHatchIssueEvent.MaxKindLength)]
+    public required string Kind { get; set; }
+
+    /// <summary>What changed, as <c>jsonb</c>, in the shape the matching issue event has.</summary>
+    public string? Payload { get; set; }
+
+    public required DateTimeOffset At { get; set; }
 }
 
 /// <summary>
