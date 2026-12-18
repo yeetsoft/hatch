@@ -52,6 +52,9 @@ public class DescriptionWriteAuditTests
         [("ChatMentionFiler", "filing = filing with { Description = Under(filing.Description, link) };")] = (1,
             "Adds the thread's address to the same chat filing, before it is saved. Only the listener calls it, "
             + "so no key reaches it."),
+        [("ChatMentionFiler", "issue.Description = to;")] = (1,
+            "A thread reply from the member who filed, appended as that person's edit. Only the listener calls it, "
+            + "so no key reaches it."),
         [("ChatMentionFiler", "filing = filing with { Description = Under(filing.Description, $\"![image](/api/images/{image.Id})\") };")] = (1,
             "Ends the same chat filing with a link to each of the thread's screenshots, before it is saved. Only "
             + "the listener calls it, so no key reaches it."),

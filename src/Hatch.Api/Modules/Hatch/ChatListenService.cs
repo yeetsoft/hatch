@@ -119,8 +119,10 @@ public sealed class PostgresChatListenLock(DatabaseConnections connections, ILog
 /// opened again at once and is no failure. One the service refuses is waited
 /// on by <see cref="ChatDelivery.Backoff"/>, or as long as a throttle asked,
 /// and the workspace row says why. What a press does is up to the registered
-/// <see cref="IChatPressHandler"/>s, and what a mention does is up to the
-/// <see cref="IChatMentionHandler"/>s, both run apart from the connection.
+/// <see cref="IChatPressHandler"/>s, what a mention does is up to the
+/// <see cref="IChatMentionHandler"/>s, and what a reply in a thread does is up
+/// to the <see cref="IChatMessageHandler"/>s, all run apart from the
+/// connection.
 ///
 /// <para>The first service in Hatch that runs for the life of the server:
 /// <see cref="SecretReseal"/> runs once. It does nothing in migrate mode or
@@ -483,6 +485,7 @@ public sealed class ChatListenService(
                                 },
                                 press => Enqueue(c, press),
                                 mention => Enqueue(c, mention),
+                                message => Enqueue(c, message),
                                 ct);
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -581,7 +584,8 @@ public sealed class ChatListenService(
         if (!c.Presses.Writer.TryWrite(heard))
             logger.LogWarning(
                 "A {What} for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.",
-                heard is ChatMention ? "mention" : "button press", c.Id, ChatListen.PressQueue);
+                heard switch { ChatMention => "mention", ChatMessagePosted => "thread reply", _ => "button press" },
+                c.Id, ChatListen.PressQueue);
     }
 
     /// <summary>The one reader of a connection's presses: each goes to every handler, in a fresh scope.</summary>
@@ -597,10 +601,11 @@ public sealed class ChatListenService(
                 {
                     if (heard is ChatPress press) await DeliverAsync(c.Id, press, ct);
                     else if (heard is ChatMention mention) await DeliverAsync(c.Id, mention, ct);
+                    else if (heard is ChatMessagePosted message) await DeliverAsync(c.Id, message, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
-                    logger.LogError(e, "Handing a button press for chat workspace {WorkspaceId} to its handlers failed.", c.Id);
+                    logger.LogError(e, "Handing what was heard for chat workspace {WorkspaceId} to its handlers failed.", c.Id);
                 }
             }
         }
@@ -614,6 +619,9 @@ public sealed class ChatListenService(
 
     private Task DeliverAsync(int workspaceId, ChatMention mention, CancellationToken ct) =>
         DeliverAsync<IChatMentionHandler>(workspaceId, "a mention", (h, t) => h.HandleAsync(workspaceId, mention, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct) =>
+        DeliverAsync<IChatMessageHandler>(workspaceId, "a thread reply", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
 
     private async Task DeliverAsync<THandler>(
         int workspaceId, string what, Func<THandler, CancellationToken, Task> handle, CancellationToken ct) where THandler : notnull
@@ -669,7 +677,7 @@ public sealed class ChatListenService(
 
         public CancellationTokenSource Cts { get; } = new();
 
-        /// <summary>The presses and mentions heard, in order: a <see cref="ChatPress"/> or a <see cref="ChatMention"/>.</summary>
+        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/> or a <see cref="ChatMessagePosted"/>.</summary>
         public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 
