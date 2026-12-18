@@ -1,4 +1,6 @@
 using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Services.Settings;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
 using Hatch.Contracts;
@@ -34,7 +36,8 @@ namespace Hatch.Api.Modules.Hatch;
 [Route("api/chat")]
 public class ChatController(
     HatchContext db, IChatProvider provider, ICallerIdentity caller, TimeProvider time,
-    SecretProtector protector, ChatLinks links, ChatLinkRoster roster, ILogger<ChatController> logger) : ControllerBase
+    SecretProtector protector, ChatLinks links, ChatLinkRoster roster, ILogger<ChatController> logger,
+    AppDbContext site, ISiteSettingsService siteSettings) : ControllerBase
 {
     /// <summary>Every connected workspace, oldest first.</summary>
     [HttpGet("workspaces")]
@@ -297,10 +300,40 @@ public class ChatController(
         return NoContent();
     }
 
-    /// <summary>The app manifest to paste into the chat service's own screen to create the app.</summary>
+    /// <summary>
+    /// The app manifest to paste into the chat service's own screen, to create the app or update it.
+    /// The app and its bot carry the name the install chose (<see cref="PutAppName"/>), so pasting it
+    /// over an existing app keeps that app's name.
+    /// </summary>
     [HttpGet("manifest")]
     [RequireAdmin]
-    public ActionResult<ChatManifestDto> GetManifest() => new ChatManifestDto(provider.Name, provider.Manifest());
+    public async Task<ActionResult<ChatManifestDto>> GetManifest(CancellationToken ct)
+    {
+        var chosen = (await siteSettings.GetAsync(ct)).ChatAppName;
+        return new ChatManifestDto(provider.Name, provider.Manifest(chosen), chosen ?? ChatAppName.Default, chosen is not null);
+    }
+
+    /// <summary>
+    /// Names the chat app: what the manifest calls the app and its bot. Blank clears it, and the
+    /// built-in name comes back. The slash command keeps its own name. Answers with the manifest.
+    /// </summary>
+    [HttpPut("app-name")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatManifestDto>> PutAppName(ChatAppNameRequest request, CancellationToken ct)
+    {
+        var (name, refusal) = ChatAppName.Normalize(request.Name);
+        if (refusal is not null) return BadRequest(refusal);
+
+        var row = await site.SiteSettings.FirstOrDefaultAsync(s => s.Key == SiteSettingKeys.ChatAppName, ct);
+        if (row is null) site.SiteSettings.Add(new EfSiteSetting { Key = SiteSettingKeys.ChatAppName, Value = name ?? "" });
+        else row.Value = name ?? "";
+        await site.SaveChangesAsync(ct);
+        siteSettings.Invalidate();
+
+        logger.LogInformation("The chat app was named {Name} by {Actor}", name ?? ChatAppName.Default, await caller.ActorNameAsync(ct));
+
+        return await GetManifest(ct);
+    }
 
     /// <summary>
     /// Replaces the set of projects a workspace is bound to, with what the

@@ -112,6 +112,7 @@ public class ScopeRouteMatrixTests
         ("ServingBuildsController.Get", "the answer is which builds of Hatch are running, one row per process start, and holds no row of any project"),
         ("ChatController.ConnectWorkspace", ChatBoundIdsPinned),
         ("ChatController.GetManifest", ChatWorkspaces),
+        ("ChatController.PutAppName", ChatWorkspaces),
         ("ChatController.GetDelivery", "counts come through the message query filter; pinned in ChatControllerTests"),
         ("ChatController.GetWorkspaces", ChatBoundIdsPinned),
         ("ChatController.RemoveWorkspace", ChatWorkspaces),

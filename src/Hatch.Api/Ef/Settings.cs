@@ -93,6 +93,13 @@ public static class SiteSettingKeys
     public const string Peck = "Peck";
 
     /// <summary>
+    /// What the chat app and its bot are called in the manifest Hatch generates, so that updating an
+    /// existing app never renames it. Plain text. Unset means the built-in name; the slash command
+    /// keeps its own name whatever this is.
+    /// </summary>
+    public const string ChatAppName = "ChatAppName";
+
+    /// <summary>
     /// The settings whose value is a secret, so stored sealed. The list
     /// <c>SecretStores</c> names the table for.
     /// </summary>

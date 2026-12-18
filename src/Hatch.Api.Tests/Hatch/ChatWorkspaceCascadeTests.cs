@@ -321,7 +321,8 @@ public class ChatWorkspaceCascadeDatabaseTests
     private static ChatController NewController(HatchContext db) =>
         new(db, new AcmeProvider(), new StubCaller(), new FakeTimeProvider(new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero)), Protector,
             new ChatLinks(Microsoft.Extensions.Options.Options.Create(new HatchOptions())),
-            global::Hatch.Api.Tests.Chat.RosterSeed.For(db, global::Hatch.Api.Tests.Chat.RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance)
+            global::Hatch.Api.Tests.Chat.RosterSeed.For(db, global::Hatch.Api.Tests.Chat.RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance,
+            global::Hatch.Api.Tests.Chat.RosterSeed.NewAppDb(), new StubSiteSettings())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -349,7 +350,7 @@ public class ChatWorkspaceCascadeDatabaseTests
     {
         public string Name => "fake";
 
-        public string Manifest() => "{}";
+        public string Manifest(string? appName = null) => "{}";
 
         public Task<ChatTokenCheck> CheckTokenAsync(string token, CancellationToken ct) =>
             Task.FromResult(ChatTokenCheck.Workspace("TACME", "Acme"));

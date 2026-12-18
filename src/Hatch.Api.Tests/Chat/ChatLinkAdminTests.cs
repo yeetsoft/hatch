@@ -205,7 +205,7 @@ public class ChatLinkAdminTests
             Roster = RosterSeed.For(Db, appDb, wallOn, anyPerson, localName);
             Chat = new ChatController(
                 Db, Provider, new MeScopeTests.StubCaller(null, null, null), Time, protector, links, Roster,
-                new LoggerFactory([Logs]).CreateLogger<ChatController>())
+                new LoggerFactory([Logs]).CreateLogger<ChatController>(), RosterSeed.NewAppDb(), new StubSiteSettings())
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };

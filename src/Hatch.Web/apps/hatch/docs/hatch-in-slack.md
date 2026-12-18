@@ -36,28 +36,33 @@ You need:
 
 1. **Open the Chat screen.** Open **Manage → Chat**. With no workspace
    connected, it says **No workspace is connected.**
-2. **Make the app from the manifest.** Press **Copy manifest**. The manifest is
+2. **Name the app, if you like.** Under **App name**, type what the app and its
+   bot should be called in Slack, such as the name your team knows it by, and
+   press **Save**. Left empty, the app is called **Hatch**. The name goes into
+   every manifest this screen shows, so updating the app later keeps it. The
+   slash command is `/hatch` whatever the app is called.
+3. **Make the app from the manifest.** Press **Copy manifest**. The manifest is
    also shown in the box under **App manifest**, so it can be selected by hand
    where the browser will not allow a copy. In Slack, create an app **from a
    manifest**, paste the manifest in, and pick the workspace the app is for.
-3. **Install the app to the workspace.** Use the install button on the app's
+4. **Install the app to the workspace.** Use the install button on the app's
    page in Slack.
-4. **Copy the bot token.** On the app's install page, copy the **bot token**. It
+5. **Copy the bot token.** On the app's install page, copy the **bot token**. It
    is `xoxb-` followed by more characters, joined by dots.
-5. **Paste it into Hatch.** Paste the token into **Bot token** on the Chat screen
+6. **Paste it into Hatch.** Paste the token into **Bot token** on the Chat screen
    and press **Connect**. Hatch asks Slack whose token it is and names the
    workspace from the answer, so you type no name. It worked when the workspace
    appears in the table with **Token set** and when it was connected. The box is
    a password field and is emptied after every attempt, whether or not the token
    was accepted. Hatch never shows a token again: the table says only that one
    is held. If Connect refuses, see [Connect refuses](#connect-refuses).
-6. **Bind a project.** The workspace's row has a **Projects** cell with a
+7. **Bind a project.** The workspace's row has a **Projects** cell with a
    checkbox for every project you can see. Tick a project to bind it to the
    workspace. Each tick saves at once, and the list is disabled while it saves.
    Untick to unbind. Binding touches nothing in Slack. A room can only carry
    projects bound to its own workspace, and unbinding a project takes it out of
    every room's chosen list on that workspace.
-7. **Set up a room.** Under the table, each workspace has a **Rooms on** card,
+8. **Set up a room.** Under the table, each workspace has a **Rooms on** card,
    named for it. Press **Add a room** to see the channels the app's token can
    see. Hatch asks Slack every time you press it, so a channel made a minute
    ago is there. While it asks, the card says it is reading. In the list:
@@ -89,7 +94,7 @@ You need:
 
    **Remove room** asks first, and names the channel. Nothing in Slack is
    touched, and the channel can be added again.
-8. **Invite the app to the channel.** In Slack, open the channel and add Hatch
+9. **Invite the app to the channel.** In Slack, open the channel and add Hatch
    to it. Then press **Add a room** again: the channel is no longer marked **Not
    invited yet**. You can do this before step 7 as well. A private channel gets
    nothing until the app is invited. A public channel gets the room's posts
@@ -97,7 +102,7 @@ You need:
    too if anybody is to [file a ticket](#file-a-ticket-from-slack) by mentioning
    the app, or if the room is to get the report's [PDF](#the-pdf), which Slack
    may refuse from an app that is not a member.
-9. **Send a test message.** Press **Send a test message** on the room. It posts
+10. **Send a test message.** Press **Send a test message** on the room. It posts
    one short message to the channel, and the button is disabled while Hatch
    waits for Slack. Under it a line says **Sent** when the channel got it. Open
    the channel in Slack and read it: that is the room working. If the line says
@@ -191,12 +196,16 @@ A direct message, a reaction, somebody joining a channel, a pasted link and
 An app keeps the permissions it was installed with. After upgrading Hatch, an
 admin must install the app again:
 
-1. On the Chat screen, press **Copy manifest**.
-2. In Slack, open the app's manifest page, replace what is there with the new
-   manifest, and save. The manifest names the app **Hatch**. If you gave yours
-   another name, put that name back in the manifest before you save.
-3. Install the app to the workspace again, and approve the permissions.
-4. If Slack shows a new bot token, use **Replace token** on the workspace's row,
+1. On the Chat screen, check that **App name** says what the app is called in
+   Slack. Set it first if not: the manifest carries this name, and pasting one
+   with another name renames the app and its bot.
+2. Press **Copy manifest**.
+3. In Slack, open the app's manifest page, replace what is there with the new
+   manifest, and save. Anything you added to the app in Slack's own screens,
+   such as a description or a background colour, is not in Hatch's manifest:
+   add those lines back before you save, or Slack drops them.
+4. Install the app to the workspace again, and approve the permissions.
+5. If Slack shows a new bot token, use **Replace token** on the workspace's row,
    as in [Change a token](#change-a-token).
 
 Do the same after changing `HATCH_PUBLIC_URL`, since the manifest holds its

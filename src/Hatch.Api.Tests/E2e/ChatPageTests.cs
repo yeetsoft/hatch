@@ -123,6 +123,13 @@ public class ChatPageTests(ITestOutputHelper output)
                 await harness.EvaluateAsync<string>(deadline, "reading the manifest", "() => document.querySelector('pre.hatch-chat-manifest').textContent"));
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-empty"));
 
+            // The app is called Hatch until named; a name is saved and said back.
+            await harness.WaitForVisibleAsync(deadline, "text=Not named, so the app and its bot are called Hatch.");
+            await deadline.BoundAsync("naming the app", () => harness.Page!.FillAsync("input[aria-label=\"App name\"]", "Lantern Bot"));
+            await harness.ClickAsync(deadline, "form:has(input[aria-label=\"App name\"]) button:has-text(\"Save\")");
+            await harness.WaitForVisibleAsync(deadline, "text=The app and its bot are called Lantern Bot.");
+            output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-app-named"));
+
             await ConnectAsync(harness, deadline, FakeChatProvider.AcmeToken);
             await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
             await ConnectAsync(harness, deadline, FakeChatProvider.GlobexToken);

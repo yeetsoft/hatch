@@ -249,7 +249,11 @@ public record ChatDeliveryDto(bool LinksOn, IReadOnlyList<ChatWorkspaceDeliveryD
 public record ChatTokenRequest(string? Token);
 
 /// <summary>The app manifest a chat service's own screen takes, as the JSON text it wants pasted.</summary>
-public record ChatManifestDto(string Provider, string Manifest);
+/// <summary>The manifest to paste into the chat service, and the app name it carries: <c>AppNameSet</c> says the install chose it.</summary>
+public record ChatManifestDto(string Provider, string Manifest, string AppName, bool AppNameSet);
+
+/// <summary>What the chat app is to be called. Blank clears it.</summary>
+public record ChatAppNameRequest(string? Name);
 
 /// <summary>The projects to bind a workspace to, replacing the set it carries now.</summary>
 public record ChatProjectsRequest(IReadOnlyList<int>? ProjectIds);

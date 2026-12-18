@@ -631,7 +631,8 @@ public class ChatReportJobTests
             w.Db, provider, protector, new ChatSendJobTests.InProcessSendLock(), w.H.Time, new ChatSendJobTests.CapturingLogger());
         var chat = new ChatController(
             w.Db, provider, new MeScopeTests.StubCaller(null, null, null), w.H.Time, protector,
-            new ChatLinks(Options.Create(new HatchOptions())), RosterSeed.For(w.Db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance)
+            new ChatLinks(Options.Create(new HatchOptions())), RosterSeed.For(w.Db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance,
+            RosterSeed.NewAppDb(), new StubSiteSettings())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };

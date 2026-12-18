@@ -204,7 +204,8 @@ public class ChatSendJobDatabaseTests
     {
         var chat = new ChatController(
             db, f.Provider, new MeScopeTests.StubCaller(null, null, null), new FakeTimeProvider(Now), f.Protector,
-            new ChatLinks(Options.Create(new HatchOptions())), RosterSeed.For(db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance);
+            new ChatLinks(Options.Create(new HatchOptions())), RosterSeed.For(db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance,
+            RosterSeed.NewAppDb(), new StubSiteSettings());
 
         return (await chat.GetDelivery(default)).Value!.Workspaces.Single();
     }
