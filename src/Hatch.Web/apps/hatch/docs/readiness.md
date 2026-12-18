@@ -25,6 +25,29 @@ Technology Readiness Level (TRL) is the public nine-step maturity scale NASA wro
 
 A level is **proven**, never claimed. An area stands at a level when every capability written at or below it holds by its newest verdict. An area with nothing holding stands at level 0, *Not yet at level 1*, in the Concept stage. No capability is written at level 0.
 
+## How a level is read
+
+A person never types a level for an area, and nobody sets a floor under one. Hatch reads it, each time it is asked, from the capabilities in the area and their newest verdicts. A capability that stops holding lowers its area on the next read.
+
+An area stands at the highest level where every capability written at that level or below holds, and something is written at that level or above. A level with nothing written is passed, so long as something is written above it. A capability that does not hold stops the area just below its own level, wherever else the area holds.
+
+| The area's capabilities | Its level |
+| --- | --- |
+| None | 0 |
+| One at level 7 that holds | 7 |
+| At 4 and 5 that hold, and at 6 one that does not | 5 |
+| At 3 one that cannot tell, and at 5 one that holds | 2 |
+| One at level 1 that does not hold | 0 |
+| At 2 and 6 that hold, and nothing between | 6 |
+
+A capability that has no verdict yet does not hold. An area under another is read on its own, and nothing rolls up from the areas beneath it. An area with areas under it and no capability of its own is a heading: it has no level.
+
+**What stops the next level.** For an area that is stopped, the read names the level above its own and each capability written there that does not hold, with its state: it does not hold, it cannot be told, or it has not been checked. An area at level 9, or with nothing written above its level, has nothing stopping it.
+
+**When it stopped holding.** For a capability that does not hold by its newest verdict, the read says when it stopped holding, where an earlier verdict held: the time of the first verdict after its newest holding one. A capability that never held has none.
+
+[The API reference](api-reference#areas-and-placement) names the route, `GET /readiness`.
+
 ## The four stages
 
 Four **stages** group the nine levels into words a client already knows. A stage is a reading of the level, not a thing anyone sets.

@@ -36,10 +36,10 @@ You need:
 
 1. **Open the Chat screen.** Open **Manage → Chat**. With no workspace
    connected, it says **No workspace is connected.**
-2. **Make the app from the manifest.** Press **Copy manifest**. The manifest is
-   also shown in the box under **App manifest**, so it can be selected by hand
-   where the browser will not allow a copy. In Slack, create an app **from a
-   manifest**, paste the manifest in, and pick the workspace the app is for.
+2. **Make the app from the manifest.** Press **Copy manifest for a new app**.
+   The manifest is also shown in the box under **App manifest**, so it can be
+   selected by hand where the browser will not allow a copy. In Slack, create an
+   app **from a manifest**, paste the manifest in, and pick the workspace the app is for.
 3. **Install the app to the workspace.** Use the install button on the app's
    page in Slack.
 4. **Copy the bot token.** On the app's install page, copy the **bot token**. It
@@ -191,19 +191,38 @@ A direct message, a reaction, somebody joining a channel, a pasted link and
 
 ### After an upgrade
 
-An app keeps the permissions it was installed with. After upgrading Hatch, an
-admin must install the app again:
+An app keeps the permissions it was installed with. A new release of Hatch can
+ask for more, and an admin adds them to the app they already have.
 
-1. On the Chat screen, press **Copy manifest**.
-2. In Slack, open the app's manifest page, replace what is there with the new
-   manifest, and save. The manifest names the app **Hatch**. If you gave yours
-   another name, put that name back in the manifest before you save.
-3. Install the app to the workspace again, and approve the permissions.
-4. If Slack shows a new bot token, use **Replace token** on the workspace's row,
+**Do not replace an app's manifest with the one on the Chat screen.** That one
+is for making a new app. It names the app and its bot **Hatch** and holds no
+description or colour, so pasting it over an existing app renames the app and
+takes away its description, its colour and any setting you made.
+
+1. On the Chat screen, press **What's new in the manifest**. It is beside the
+   copy button while a workspace is connected.
+2. Under each workspace's name are the lines its app lacks, each block headed by
+   its place in the manifest. An app that lacks nothing says **This app has
+   everything. There is nothing to add.**
+3. In Slack, open the app's manifest page and add those lines where each heading
+   says. Put a comma between them and what is already there. Change nothing
+   else, and save.
+4. Install the app to the workspace again, and approve the permissions.
+5. If Slack shows a new bot token, use **Replace token** on the workspace's row,
    as in [Change a token](#change-a-token).
 
-Do the same after changing `HATCH_PUBLIC_URL`, since the manifest holds its
-domain.
+Slack tells Hatch only which permissions an app has. An event or a feature is
+listed when the permission it came with is missing. So a line can be listed
+that the app already holds, and adding it twice does no harm: leave the one that
+is there. An app given a permission by hand, without its event, does not have
+that event listed.
+
+After changing `HATCH_PUBLIC_URL`, change the domain under
+`features.unfurl_domains` in the app's manifest yourself, and check that
+`link_shared` is among its `bot_events`. Where the new address has no domain,
+take both out. **What's new in the manifest** does not see either change.
+
+Where Slack cannot be asked, the workspace's block says why.
 
 ## Turn answering on
 
@@ -216,9 +235,10 @@ without them.
 
 1. **Make sure the app asks for Socket Mode and Interactivity.** A new app made
    from the manifest on the Chat screen already does. An app made from an
-   earlier manifest does not. Either paste the new manifest into the app's
-   manifest page in Slack, or turn on **Socket Mode** and **Interactivity** by
-   hand in the app's settings. If Slack asks you to reinstall the app, do.
+   earlier manifest does not. Either add the lines
+   [**What's new in the manifest**](#after-an-upgrade) lists, or turn on
+   **Socket Mode** and **Interactivity** by hand in the app's settings. If Slack
+   asks you to reinstall the app, do.
 2. **Make an app-level token.** On the app's **Basic Information** page in
    Slack, under **App-Level Tokens**, make one with the `connections:write`
    scope. Copy it. It starts `xapp-`.
@@ -268,7 +288,7 @@ app is in: one it has been invited to, or a public one it
 app-level token as answering, and an app made from a manifest
 that asks for the `app_mentions:read` scope and the `app_mention` event. The
 manifest on the Chat screen asks for both. An app made from an earlier one
-needs the new manifest pasted in, and installing again.
+needs them added, and installing again: see [After an upgrade](#after-an-upgrade).
 
 ```
 @Hatch bug The export page will not load
@@ -414,12 +434,24 @@ as you press it.
 **Private channels still need `/invite`.** No app can join a private channel
 on its own.
 
-**Update an existing app's manifest first.** An app made from an earlier
+**Add four events to an existing app first.** An app made from an earlier
 manifest does not tell Hatch that a channel was created, or that the app was
-removed from one, so a channel you remove it from is joined again. Press **Copy
-manifest**, paste it into the app's manifest page in Slack and save, as in
-[After an upgrade](#after-an-upgrade). It asks for no new permission; install
-the app again if Slack asks you to.
+removed from one, so a channel you remove it from is joined again. In Slack,
+open the app's manifest page and add these under
+`settings.event_subscriptions.bot_events`, with a comma between them and what is
+already there:
+
+```
+"channel_created",
+"channel_unarchive",
+"channel_left",
+"member_left_channel"
+```
+
+Change nothing else, and save. They need no new permission; install the app
+again if Slack asks you to. **What's new in the manifest** does not list them,
+since Slack says only which permissions an app has (see
+[After an upgrade](#after-an-upgrade)).
 
 While it is ticked:
 
@@ -650,7 +682,8 @@ The line under **Send a test message** says why, in these words:
 - **That token has been revoked in Slack; install the app again for a new
   one.** Install the app again, then use **Replace token**.
 - **the app is missing a permission it needs; install it again.** Install the
-  app again from the manifest.
+  app again. Where that changes nothing, add what it lacks first: see
+  [After an upgrade](#after-an-upgrade).
 - Anything else is shown as Slack gave it.
 
 ### Links are missing
@@ -976,8 +1009,8 @@ it taken off. A level change updates the message's level line alone.
 
 The reaction needs the bot scope `reactions:write`, which the manifest on the
 Chat screen asks for. An app made from an earlier manifest does not have it:
-paste the new manifest into the app's manifest page in Slack and install the app
-again. Until then the message is still edited, with no ✅.
+add it as [After an upgrade](#after-an-upgrade) says and install the app again.
+Until then the message is still edited, with no ✅.
 
 A long question is cut to fit Slack's own limit, the same as any message, and
 its links are always kept.
@@ -1447,11 +1480,11 @@ says the Slack app needs the `files:write` permission.
   message went is dropped.
 
 Uploading needs the bot scope `files:write`, which the manifest on the Chat
-screen asks for. An app made from an earlier manifest does not have it: paste the
-new manifest into the app's manifest page in Slack and install the app again.
+screen asks for. An app made from an earlier manifest does not have it: add it as
+[After an upgrade](#after-an-upgrade) says and install the app again.
 Until then a room gets the message and no file, and the Chat screen says **the
-app lacks the files:write permission; paste the new manifest into the app in
-Slack and install it again.**
+app lacks the files:write permission; add it to the app's manifest in Slack and
+install the app again.**
 
 ### Post one now
 

@@ -4986,6 +4986,24 @@ there for the goals story and nothing writes them yet.
   count; a limit or a bad body is `400` with a sentence.
 - **Filtered by its project**, as `ProjectEvents` is: a caller who cannot see the
   project reads none of its areas, and a project that is not a visible board is `404`.
+- **A level is read, never set.** `AreaLevel` is the one rule: the lowest level at
+  which a capability does not hold, less one; the highest level written where every
+  capability holds; 0 with none written. A capability holds by its newest verdict, so
+  one with none does not, and a level outside 1 to 9 is ignored. It is **evidence only**:
+  nobody types a level, no floor sits under one, and nothing is stored, so a verdict that
+  turns a capability away lowers its area on the next read. Each area is read on its own
+  and nothing rolls up. An area with areas under it and no capability of its own is a
+  **heading** and reads no level; one with neither reads 0.
+- **`GET /api/readiness`** (`ReadinessController`, `ReadinessReads`) answers the scale and,
+  for each project in the caller's scope or the one `?projectId=` names (`404` where it
+  is not a visible board), its areas in order with each one's level, what stops the next
+  level (the capabilities at the lowest level not holding, each with its state, or none at
+  9 or with nothing written above) and its capabilities by level. A capability that does
+  not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
+  newest holding one, none for one that never held. `CapabilityState` is untouched. The
+  read is seven statements however many areas there are, and has its row in
+  `ReportReadCostTests`. A capability is read in its **area's** project, never its own
+  `ProjectId`, which an older row leaves null. A key may read it.
 
 ### Capability
 
