@@ -256,8 +256,9 @@ or not Hatch is listening at that moment.
 
 ## File a ticket from Slack
 
-Anybody in a room can file a ticket by mentioning the app in a message. It
-needs the same app-level token as answering, and an app made from a manifest
+Anybody can file a ticket by mentioning the app in a message, in any channel the
+app has been invited to. The channel need not be a room. It needs the same
+app-level token as answering, and an app made from a manifest
 that asks for the `app_mentions:read` scope and the `app_mention` event. The
 manifest on the Chat screen asks for both. An app made from an earlier one
 needs the new manifest pasted in, and installing again.
@@ -267,32 +268,89 @@ needs the new manifest pasted in, and installing again.
 It spins, then shows a blank page.
 ```
 
-The first line, after the type, is the title. The lines under it are the
-description. Hatch answers in the message's thread, and puts ✅ on the message:
+Write it the way you would ask a person. Hatch takes the request off the front,
+so `@Hatch please file a DEMO bug: the export page will not load`,
+`@Hatch create a story faster search` and `@Hatch new issue to push an empty
+commit` file the work, not the request. It only does that when the front names
+a ticket or a type, so `@Hatch add dark mode to settings` keeps its first word.
+The asking around the title goes too: `can we`, `we need to`, `please`,
+`thanks` and a closing question mark.
+
+The first line left is the title, and every line under it is the description.
+A first line too long for a title gives its first sentence, and the rest of it
+opens the description. A line that gives the title wins: `title: Faster search`,
+or `title - "Faster search"`. Lines that say only `type: story` or
+`project: DEMO` set those and are dropped, and a `details:` label goes. Slack's
+bullets become a list in the description.
+
+A mention that asks what Hatch does, such as `@Hatch help` or
+`@Hatch what can you do?`, gets an answer instead of a ticket.
+Hatch answers in the message's thread, and puts ✅ on the message:
 
 ```
 created 🪲 bug DEMO-12 The export page will not load
 ```
 
-- **The type** is the first word: `ambition`, `epic`, `story`, `task`, `bug` or
-  `reflection`, with or without a colon after it. The type's emoji works too:
-  🪲 for a bug, or the workspace's own, such as `:issue-bug:` (see
-  [Your own emoji for the types](#your-own-emoji-for-the-types)). A message
-  that names no type files a **task**.
-- **The project** is the room's, when it carries one. A room that carries
-  several needs the project's key at the front, before or after the type:
-  `@Hatch DEMO bug The export page will not load`. Without it, Hatch asks
-  which, in the thread, and files nothing.
+- **The type** is named at the front or in the request: `ambition`, `epic`,
+  `brainstorm`, `story`, `task`, `bug` or `reflection`, with or without a colon after it, as
+  in `bug The page will not load` or `make a DEMO story for faster search`. The
+  type's emoji works too: 🪲 for a bug, or the workspace's own, such as
+  `:issue-bug:` (see
+  [Your own emoji for the types](#your-own-emoji-for-the-types)). It can come
+  at the end too: `Login fails on Safari, file it as a bug`. Inside the
+  request, other words work: `bug report`, `regression` or `defect` for a bug,
+  `feature request` for an epic, `chore` for a task and `idea` for a
+  brainstorm. A message that names no type files an **epic**: Hatch never
+  guesses the type from the words, so `@Hatch The export page will not load`
+  is an epic. Say `bug` to get a bug.
+- **A front is a request only when it reads as one.** A type or ticket word
+  after `the`, or one that starts a longer name, is part of the work:
+  `@Hatch Make the issue list sortable` and `@Hatch Add a task list to the
+  sidebar` keep every word and file epics. Where nothing marks the end of a
+  request, as in `@Hatch new bug bounty page`, Hatch takes the type and the
+  rest as the title, but it quotes the line as written at the top of the
+  description, so a misreading never loses words.
+- **A title that only points somewhere**, such as `the OP in this thread`,
+  `ticket this` or `file this`, takes the next line of the message as the title. With nothing
+  beneath it, Hatch asks what the ticket should say and files nothing.
+- **The project** is the workspace's one bound project, when it has only one.
+  Otherwise it is the first of these that names one of the projects bound to the
+  workspace:
+  1. A project key in the request. In lower case it counts only before a type,
+     a ticket word or a colon, as in `@Hatch demo bug The export page will not
+     load` or `@Hatch make a demo epic for search`, since a short key is often
+     just a word.
+  2. A project key in the first line, written as the project writes it, where
+     it reads as the project: before a colon, beside a type or ticket word, or
+     after `for`, `in`, `to` or `under`. So `@Hatch please file a DEMO bug` and
+     `@Hatch file this in DEMO` name DEMO, but `@Hatch Fix the UI spacing` does
+     not name a project keyed `UI`, since a key is often an acronym in the work.
+     A key that starts an issue key, such as the `DEMO` in `DEMO-12`, does not
+     count.
+  3. The channel's name. Hatch reads the channel name and each project's key and
+     name as lower-case words joined by hyphens, and drops words from the end of
+     the channel name until exactly one project matches. So `#demo` and
+     `#demo-bugs` both file in the project with the key `DEMO`, or in one named
+     `Demo`.
+  4. A project's name in the first line, in any case. It comes after the
+     channel because a name can be an ordinary word in the work.
+  5. The room's project, when the channel is a room that carries exactly one.
+
+  Lines below the first, and channels or people mentioned (`#demo-ops`,
+  `@sam`), never name the project.
+
+  When none of these names a project, Hatch asks which, in the thread, and
+  files nothing. A room's chosen projects decide only this last step: a message
+  may name any project bound to the workspace.
 - **Who filed it** is the Hatch person the Slack member has
   [linked](#link-your-slack-account), or the member's own Slack name where they
   have not linked. Anybody in the channel may file: Slack decides who is in it.
 - **Where it lands** is the column marked for filing, as a program's ticket
   does, or the leftmost column when none is.
 
-A channel that is not a room, a room that carries no project, and a message with
-no title each get a reply in the thread saying so, and nothing is filed. A
-title longer than a ticket allows is cut, and the whole message goes in the
-description.
+A workspace with no project bound and a message with no title each get a reply
+in the thread saying so, and nothing is filed. A title longer than a ticket
+allows is cut, and the whole message goes in the description.
 
 ## What a message looks like
 

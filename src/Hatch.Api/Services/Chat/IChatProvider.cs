@@ -133,6 +133,13 @@ public interface IChatProvider
     /// </summary>
     Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct) =>
         Task.FromResult(ChatMemberFound.Of(null));
+
+    /// <summary>
+    /// The channel with this id, or a null channel when there is none or it has no name, as a
+    /// direct message has none. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct) =>
+        Task.FromResult(ChatChannelFound.Of(null));
 }
 
 /// <summary>
@@ -231,6 +238,14 @@ public record ChatAppTokenCheck(string? Refusal)
 
 /// <summary>One channel the token can see.</summary>
 public record ChatChannel(string Id, string Name, bool IsPrivate, bool IsMember);
+
+/// <summary>One channel, by id: a null channel is none, or one with no name. At most one side is set.</summary>
+public record ChatChannelFound(ChatChannel? Channel, string? Refusal)
+{
+    public static ChatChannelFound Of(ChatChannel? channel) => new(channel, null);
+
+    public static ChatChannelFound Refused(string sentence) => new(null, sentence);
+}
 
 /// <summary>Every channel, or one plain sentence saying why not. Exactly one side is set.</summary>
 public record ChatChannelList(IReadOnlyList<ChatChannel>? Channels, string? Refusal)

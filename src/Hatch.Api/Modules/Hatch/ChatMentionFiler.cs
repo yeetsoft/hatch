@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
@@ -7,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// Files a ticket from a message that mentions the app in a room, in the room's project, then
+/// Files a ticket from a message that mentions the app in any channel it is in, in the project the
+/// message, the channel's name or the channel's room names (<see cref="ChatProjectChoice"/>), then
 /// answers in the message's thread - "created 🔧 task HA-12 Title" - and puts
 /// <see cref="FiledReaction"/> on the message, so it is plain the ticket exists. Anybody in the
 /// channel may file. The ticket is filed in the name of the person the member is linked to, else in
@@ -49,46 +51,62 @@ public sealed class ChatMentionFiler(
         }
 
         var secret = token.Reveal();
+
+        // Any channel the app is in may file. A room only says what Hatch posts there, and which
+        // project to file in when nothing else does.
+        var bound = await BoundProjectsAsync(workspaceId, ct);
+        if (bound.Count == 0)
+        {
+            await ReplyAsync(secret, mention, Said(
+                "No project is bound to this workspace, so there is nowhere to file a ticket.",
+                "An admin can bind one on Manage → Chat."), ct);
+            return;
+        }
+
         var room = await db.ChatRooms.AsNoTracking()
             .FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.ExternalId == mention.ChannelId, ct);
-        if (room is null)
-        {
-            await ReplyAsync(secret, mention, Said(
-                "This channel is not one of Hatch's rooms.",
-                "An admin can add it on Manage → Chat, with the projects its tickets go to."), ct);
-            return;
-        }
-
-        var projects = await RoomProjectsAsync(room, ct);
-        if (projects.Count == 0)
-        {
-            await ReplyAsync(secret, mention, Said(
-                "This room carries no project, so there is nowhere to file a ticket.",
-                "An admin can choose its projects on Manage → Chat."), ct);
-            return;
-        }
+        List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
         var text = await NamedAsync(secret, mention, ct);
-        var filing = ChatFilingText.Read(text, projects.Select(p => p.Key).ToList(), workspace.TypeEmoji);
-
-        if (filing.ProjectKey is null)
+        ChatFiling filing;
+        try
         {
-            var keys = string.Join(" or ", projects.Select(p => p.Key));
+            filing = ChatFilingText.Read(text, bound.Select(p => p.Key).ToList(), workspace.TypeEmoji);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // The text is somebody's words: never logged, only that it could not be read.
+            logger.LogWarning("A mention in chat workspace {WorkspaceId} took too long to read.", workspaceId);
+            await ReplyAsync(secret, mention, Said(
+                "I could not read that message.",
+                "Try a shorter one, with the title on the first line, like: bug The page will not load"), ct);
+            return;
+        }
+
+        // A question, or a message with nothing to file, is answered before any project is asked for.
+        if (filing.IsHelp || filing.Title.Length == 0)
+        {
+            await ReplyAsync(secret, mention, Said(
+                filing.IsHelp ? "I file tickets." : "What should the ticket say?",
+                "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. " +
+                "Name the type and the project first if you like; without a type it is an epic."), ct);
+            return;
+        }
+
+        var project = filing.ProjectKey is { } named
+            ? bound.First(p => p.Key == named)
+            : await ChooseAsync(secret, mention, text, bound, roomProjects, room, ct);
+
+        if (project is null)
+        {
+            var offered = roomProjects.Count > 1 ? roomProjects : bound;
+            var keys = string.Join(" or ", offered.Select(p => p.Key));
             await ReplyAsync(secret, mention, Said(
                 "Which project is it for?",
-                $"This room carries {keys}. Start with one, like: {projects[0].Key} bug The page will not load"), ct);
+                $"Name one of {keys} in the message, like: {offered[0].Key} bug The page will not load"), ct);
             return;
         }
 
-        if (filing.Title.Length == 0)
-        {
-            await ReplyAsync(secret, mention, Said(
-                "What should the ticket say?",
-                "Mention me with a title, and the type first if it is not a task, like: bug The page will not load"), ct);
-            return;
-        }
-
-        var project = projects.First(p => p.Key == filing.ProjectKey);
         var actor = await ActorAsync(workspaceId, secret, mention.MemberId, ct);
 
         var key = await FileAsync(project.Id, filing, actor, ct);
@@ -109,20 +127,44 @@ public sealed class ChatMentionFiler(
         await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
     }
 
-    /// <summary>The room's projects, by key: those it chose, or every project bound to the workspace.</summary>
-    private async Task<List<(int Id, string Key)>> RoomProjectsAsync(EfHatchChatRoom room, CancellationToken ct)
+    /// <summary>The projects bound to the workspace, by key: every project a message here may be filed in.</summary>
+    private async Task<List<ChatProject>> BoundProjectsAsync(int workspaceId, CancellationToken ct)
     {
-        var ids = room.AllProjects
-            ? db.ChatWorkspaceProjects.Where(p => p.WorkspaceId == room.WorkspaceId).Select(p => p.ProjectId)
-            : db.ChatRoomProjects.Where(p => p.RoomId == room.Id).Select(p => p.ProjectId);
+        var ids = db.ChatWorkspaceProjects.Where(p => p.WorkspaceId == workspaceId).Select(p => p.ProjectId);
 
         var rows = await db.Projects.AsNoTracking()
             .Where(p => ids.Contains(p.Id))
             .OrderBy(p => p.Key)
-            .Select(p => new { p.Id, p.Key })
+            .Select(p => new { p.Id, p.Key, p.Name })
             .ToListAsync(ct);
 
-        return rows.Select(r => (r.Id, r.Key)).ToList();
+        return rows.Select(r => new ChatProject(r.Id, r.Key, r.Name)).ToList();
+    }
+
+    /// <summary>The room's projects among the bound ones: those it chose, or all of them.</summary>
+    private async Task<List<ChatProject>> RoomProjectsAsync(EfHatchChatRoom room, List<ChatProject> bound, CancellationToken ct)
+    {
+        if (room.AllProjects) return bound;
+
+        var chosen = await db.ChatRoomProjects.Where(p => p.RoomId == room.Id).Select(p => p.ProjectId).ToListAsync(ct);
+        return bound.Where(p => chosen.Contains(p.Id)).ToList();
+    }
+
+    /// <summary>
+    /// The project a message that did not open with one is for: see <see cref="ChatProjectChoice"/>.
+    /// The channel's name is asked of the service only when the message writes no key, and is the
+    /// room's stored name where the service cannot say.
+    /// </summary>
+    private async Task<ChatProject?> ChooseAsync(
+        string token, ChatMention mention, string text, List<ChatProject> bound, List<ChatProject> roomProjects,
+        EfHatchChatRoom? room, CancellationToken ct)
+    {
+        if (ChatProjectChoice.ByKey(text, bound) is { } keyed) return keyed;
+
+        var found = await provider.FindChannelAsync(token, mention.ChannelId, ct);
+        var channelName = found.Channel?.Name ?? room?.Name;
+
+        return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
     }
 
     /// <summary>The mention's text, with each member it mentions named where the service can name them.</summary>
