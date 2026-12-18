@@ -5226,6 +5226,17 @@ export interface ChatManifest {
   manifest: string;
 }
 
+/** Lines to add to an existing app's manifest, at the place `path` names. Mirrors ChatManifestAdditionDto. */
+export interface ChatManifestAddition {
+  path: string;
+  lines: string;
+}
+
+/** What a workspace's app lacks of the manifest, empty when nothing. Mirrors ChatManifestChangesDto. */
+export interface ChatManifestChanges {
+  additions: ChatManifestAddition[];
+}
+
 /** The device answering, and who holds it. Mirrors AuthMeDto; the Users page
     reads only which grant is this browser's. */
 export interface AuthMe {

@@ -86,6 +86,7 @@ import type {
   PersonVisit,
   ChatChannel,
   ChatManifest,
+  ChatManifestChanges,
   ChatRoom,
   ChatRoomCreate,
   ChatRoomPatch,
@@ -1618,6 +1619,8 @@ export const removeChatAppToken = (id: number) =>
 export const deleteChatWorkspace = (id: number) =>
   fetchJson<void>(`/api/chat/workspaces/${seg(String(id))}`, { method: 'DELETE' });
 export const getChatManifest = () => fetchJson<ChatManifest>('/api/chat/manifest');
+export const getChatManifestChanges = (id: number) =>
+  fetchJson<ChatManifestChanges>(`/api/chat/workspaces/${seg(String(id))}/manifest-changes`);
 export const getChatDelivery = () => fetchJson<ChatDelivery>('/api/chat/delivery');
 export const setChatProjects = (id: number, projectIds: number[]) =>
   fetchJson<number[]>(`/api/chat/workspaces/${seg(String(id))}/projects`, { method: 'PUT', ...asJson({ projectIds }) });

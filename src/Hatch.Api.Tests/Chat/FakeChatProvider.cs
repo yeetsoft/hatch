@@ -87,6 +87,14 @@ internal sealed class FakeChatProvider : IChatProvider
 
     public string Manifest() => ManifestText;
 
+    /// <summary>What each token's app lacks; a token not listed here lacks nothing.</summary>
+    public Dictionary<string, IReadOnlyList<ChatManifestAddition>> ManifestChanges { get; } = [];
+
+    public Task<ChatManifestChanges> ReadManifestChangesAsync(string token, CancellationToken ct) =>
+        Task.FromResult(Workspaces.ContainsKey(token)
+            ? ChatManifestChanges.Of(ManifestChanges.GetValueOrDefault(token, []))
+            : ChatManifestChanges.Refused(RefusalSentence));
+
     public Task<ChatTokenCheck> CheckTokenAsync(string token, CancellationToken ct)
     {
         Checks++;

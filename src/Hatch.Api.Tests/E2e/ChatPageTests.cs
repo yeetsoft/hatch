@@ -31,6 +31,8 @@ public class ChatPageTests(ITestOutputHelper output)
 
     private const string Form = "form.hatch-chat-add";
 
+    private const string WhatsNew = "button:text-is(\"What's new in the manifest\")";
+
     /// <summary>The sentence <c>SlackChatProvider</c> gives for <c>not_in_channel</c>; the fake refuses C2 with it.</summary>
     private const string NotInvitedSentence = "the app has not been invited to that channel; in Slack, add Hatch to it";
 
@@ -122,6 +124,8 @@ public class ChatPageTests(ITestOutputHelper output)
                 FakeChatProvider.ManifestText,
                 await harness.EvaluateAsync<string>(deadline, "reading the manifest", "() => document.querySelector('pre.hatch-chat-manifest').textContent"));
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-empty"));
+            // With no workspace there is no app to compare with.
+            Assert.Equal(0, await CountAsync(harness, deadline, WhatsNew));
 
             await ConnectAsync(harness, deadline, FakeChatProvider.AcmeToken);
             await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
@@ -137,6 +141,8 @@ public class ChatPageTests(ITestOutputHelper output)
                     deadline, "counting Token set",
                     "() => [...document.querySelectorAll('main tbody td')].filter(td => td.textContent === 'Token set').length"));
             await AssertNoTokenOnPageAsync(harness, deadline);
+
+            await AssertManifestChangesShownAsync(harness, deadline, profile, provider);
 
             // A token the provider refuses says the provider's sentence, adds nothing, and leaves the box empty.
             await ConnectAsync(harness, deadline, FakeChatProvider.RefusedToken);
@@ -219,6 +225,36 @@ public class ChatPageTests(ITestOutputHelper output)
         {
             await harness.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    /// What's new in the manifest: under each workspace's name, the lines that app lacks, or that it lacks
+    /// none. Pressed again, it is put away.
+    /// </summary>
+    private async Task AssertManifestChangesShownAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile, FakeChatProvider provider)
+    {
+        const string acme = "section[aria-label=\"What's new for Acme\"]";
+        const string globex = "section[aria-label=\"What's new for Globex\"]";
+
+        provider.ManifestChanges[FakeChatProvider.AcmeToken] =
+        [
+            new("oauth_config.scopes.bot", "\"reactions:read\",\n\"commands\""),
+            new("settings.event_subscriptions.bot_events", "\"reaction_added\""),
+        ];
+
+        await harness.ClickAsync(deadline, WhatsNew);
+        await harness.WaitForVisibleAsync(deadline, acme + " h4:text-is(\"oauth_config.scopes.bot\")");
+        await harness.WaitForVisibleAsync(deadline, acme + " h4:text-is(\"settings.event_subscriptions.bot_events\")");
+        Assert.Contains("\"commands\"", await TextAsync(harness, deadline, acme + " pre[aria-label=\"oauth_config.scopes.bot\"]"));
+        Assert.Contains("Change nothing else", await TextAsync(harness, deadline, acme));
+        await harness.WaitForVisibleAsync(deadline, globex + " p:text-is(\"This app has everything. There is nothing to add.\")");
+        Assert.Equal(0, await CountAsync(harness, deadline, globex + " pre"));
+        await AssertNoTokenOnPageAsync(harness, deadline);
+        await AssertFitsAsync(harness, deadline, profile);
+        output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-manifest-changes"));
+
+        await harness.ClickAsync(deadline, WhatsNew);
+        await harness.WaitForHiddenAsync(deadline, acme);
     }
 
     /// <summary>
