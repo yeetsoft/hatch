@@ -505,8 +505,6 @@ public class SlackChatProviderListenTests
         Event($"\"type\":\"reaction_added\",\"user\":\"U1\",\"reaction\":\"{Unread}\",\"item\":{{\"channel\":\"C1\",\"ts\":\"1.5\"}}"),
         Event($"\"type\":\"member_joined_channel\",\"user\":\"U1\",\"channel\":\"{Unread}\""),
         Event($"\"type\":\"link_shared\",\"user\":\"U1\",\"channel\":\"C1\",\"links\":[{{\"url\":\"https://hatch.example/{Unread}\"}}]"),
-        "{\"envelope_id\":\"env-e\",\"type\":\"slash_commands\",\"payload\":{\"command\":\"/hatch\",\"user_id\":\"U1\","
-            + $"\"channel_id\":\"C1\",\"text\":\"{Unread}\"}}}}",
     };
 
     [Theory]
@@ -521,6 +519,98 @@ public class SlackChatProviderListenTests
         Assert.Equal(0, handed);
         Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
         Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    // ---- a slash command ----
+
+    private const string CommandUrl = "https://hooks.example/commands/secret-address";
+
+    private static string Command(string payload) =>
+        "{\"envelope_id\":\"env-c\",\"type\":\"slash_commands\",\"payload\":{" + payload + "}}";
+
+    private static string HatchCommand(string text, string extra = "") =>
+        $"\"command\":\"/hatch\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"{CommandUrl}\",\"text\":\"{text}\"{extra}";
+
+    private static async Task<(IReadOnlyList<ChatCommand> Seen, FakeSocketConnector Sockets, CapturedLogs Logs)> Commands(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, sockets, logs) = Build(script.ToArray());
+        var seen = new List<ChatCommand>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, seen.Add, default);
+
+        return (seen, sockets, logs);
+    }
+
+    [Fact]
+    public async Task ACommand_IsReadAndAcknowledged_WithItsWordsAndItsAddress()
+    {
+        var (seen, sockets, _) = await Commands(Command(HatchCommand("bug The export page will not load")));
+
+        var command = Assert.Single(seen);
+        Assert.Equal(("U1", "C1", "bug The export page will not load", CommandUrl), (command.MemberId, command.ChannelId, command.Text, command.ReplyUrl));
+        Assert.Equal(["{\"envelope_id\":\"env-c\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task ACommandWithNoText_IsStillACommand_WithEmptyWords()
+    {
+        var (seen, _, _) = await Commands(Command(
+            $"\"command\":\"/hatch\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"{CommandUrl}\""));
+
+        Assert.Equal("", Assert.Single(seen).Text);
+    }
+
+    [Theory]
+    [InlineData("\"command\":\"/other\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    [InlineData("\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    [InlineData("\"command\":\"/hatch\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"text\":\"x\"")]
+    [InlineData("\"command\":\"/hatch\",\"channel_id\":\"C1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    [InlineData("\"command\":\"/hatch\",\"user_id\":\"U1\",\"response_url\":\"https://hooks.example/a\",\"text\":\"x\"")]
+    public async Task ACommandWithAnotherName_OrMissingAPart_IsAcknowledgedAndDropped(string payload)
+    {
+        var (seen, sockets, _) = await Commands(Command(payload));
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-c\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task NoLogLine_HoldsACommandsWordsOrItsAddress()
+    {
+        var (_, _, logs) = await Commands(
+            Command(HatchCommand(Unread)),
+            Command("\"command\":\"/other\",\"user_id\":\"U1\",\"channel_id\":\"C1\",\"response_url\":\"" + CommandUrl + $"\",\"text\":\"{Unread}\""));
+        var all = string.Join("\n", logs.Messages);
+
+        Assert.DoesNotContain(Unread, all);
+        Assert.DoesNotContain("secret-address", all);
+    }
+
+    [Fact]
+    public async Task ACommandsCallbackThatThrows_IsLoggedByItsType_AndListeningGoesOn()
+    {
+        var script = new[] { Frame.Text(Hello), Frame.Text(Command(HatchCommand(Unread))), Frame.Text(Command(HatchCommand("two"))), Frame.Close() };
+        var (provider, _, _, logs) = Build(script);
+        var texts = new List<string>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
+            c =>
+            {
+                texts.Add(c.Text);
+                if (c.Text == Unread) throw new InvalidOperationException(Unread + CommandUrl);
+            },
+            default);
+
+        Assert.Equal([Unread, "two"], texts);
+        var all = string.Join("\n", logs.Messages);
+        Assert.Contains("InvalidOperationException", all);
+        Assert.DoesNotContain(Unread, all);
+        Assert.DoesNotContain("secret-address", all);
     }
 
     [Fact]

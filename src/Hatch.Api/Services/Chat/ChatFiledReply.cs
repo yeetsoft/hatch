@@ -42,10 +42,14 @@ public static class ChatFiledReply
     }
 
     /// <summary>The reply that asks which project, with a button for each project it may be.</summary>
-    public static ChatMessageContent Ask(IReadOnlyList<ChatProject> offered) =>
+    /// <param name="offered">The projects it may be.</param>
+    /// <param name="askId">Above 0, the row that holds what a command asked, which each button carries.</param>
+    public static ChatMessageContent Ask(IReadOnlyList<ChatProject> offered, long askId = 0) =>
         new(
             WhichProject,
-            $"Name one of {string.Join(" or ", offered.Select(p => p.Key))} in the message, like: {offered[0].Key} bug The page will not load",
+            askId > 0
+                ? $"Name one of {string.Join(" or ", offered.Select(p => p.Key))} in the command, like: /hatch {offered[0].Key} bug The page will not load"
+                : $"Name one of {string.Join(" or ", offered.Select(p => p.Key))} in the message, like: {offered[0].Key} bug The page will not load",
             [], [],
-            [.. offered.Take(MaxProjectButtons).Select(p => new ChatAction(ChatFixAction.WriteAsk(p.Id), p.Key))]);
+            [.. offered.Take(MaxProjectButtons).Select(p => new ChatAction(ChatFixAction.WriteAsk(p.Id, askId), p.Key))]);
 }
