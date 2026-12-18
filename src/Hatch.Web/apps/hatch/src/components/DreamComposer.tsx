@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react';
 import { Button } from '@hatch/ui';
 import { MarkdownEditor } from './MarkdownEditor';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { fadesOnPost, sourceOpen, submitDream } from '../lib/dreamComposer';
 import { currentPlatform, postShortcutLabel } from '../lib/shortcuts';
 
@@ -24,6 +25,7 @@ export function DreamComposer({ onPost }: DreamComposerProps) {
   const sourceInput = useRef<HTMLInputElement>(null);
 
   const open = sourceOpen(sourcePressed, source);
+  useHoldsUnsavedText(body.trim() !== '');
 
   async function post() {
     if (!body.trim() || posting) return;

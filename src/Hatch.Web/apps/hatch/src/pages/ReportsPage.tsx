@@ -34,6 +34,21 @@ const REPORTS: { to: string; title: string; answers: string }[] = [
     title: 'Rework',
     answers: 'How much work came back, per project, beside the window before.',
   },
+  {
+    to: '/reports/decisions',
+    title: 'Decisions owed',
+    answers: 'How many decisions waited on a person, how long the oldest waited, and who answered.',
+  },
+  {
+    to: '/reports/wip',
+    title: 'WIP',
+    answers: 'How full each slice was, how much was parked, and how many runners sat idle.',
+  },
+  {
+    to: '/reports/time-split',
+    title: 'Where the time went',
+    answers: "How finished tickets' time split between work and each kind of waiting.",
+  },
 ];
 
 /** The front door to the Reports area: a card per report, each a link in. */

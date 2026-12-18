@@ -45,6 +45,14 @@ public sealed record SessionRequest(
     /// and <c>tag.gpgsign</c> false in the session's environment - see <see cref="Reach.Unsigned"/>.
     /// </summary>
     public bool Unsigned { get; init; }
+
+    /// <summary>
+    /// The key of the issue this session was spawned for, exported as
+    /// <c>HATCH_SESSION_ISSUE</c> so the <c>hatch</c> the session runs can tell
+    /// it is a loop session and not a person's shell. Null for a spawn with no
+    /// issue (the agent health check): the variable is removed there.
+    /// </summary>
+    public string? Issue { get; init; }
 }
 
 /// <param name="Output">Everything the CLI wrote, on a quiet run. Empty on a streamed one, which was rendered as it arrived.</param>

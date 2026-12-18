@@ -32,6 +32,11 @@ describe('GET /api/attention', () => {
     expect([body.conflicts, body.failingBuilds, body.trunkBuilds, body.reviewsHeldBack]).toEqual([[], [], [], 0]);
   });
 
+  it('names no standing train: the demo has nothing approved, so its one train is empty', async () => {
+    const { body } = await readFrom<Attention>(attentionState, '/api/attention');
+    expect(body.standingTrains).toEqual([]);
+  });
+
   it('names the runners out of usage that are still heard from', async () => {
     const { body } = await readFrom<Attention>(attentionState, '/api/attention');
     expect(body.exhaustedRunners?.map((runner) => runner.name)).toEqual(['Sprocket']);

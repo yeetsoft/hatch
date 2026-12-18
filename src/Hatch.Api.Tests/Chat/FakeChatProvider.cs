@@ -87,6 +87,14 @@ internal sealed class FakeChatProvider : IChatProvider
 
     public string Manifest() => ManifestText;
 
+    /// <summary>What each token's app lacks; a token not listed here lacks nothing.</summary>
+    public Dictionary<string, IReadOnlyList<ChatManifestAddition>> ManifestChanges { get; } = [];
+
+    public Task<ChatManifestChanges> ReadManifestChangesAsync(string token, CancellationToken ct) =>
+        Task.FromResult(Workspaces.ContainsKey(token)
+            ? ChatManifestChanges.Of(ManifestChanges.GetValueOrDefault(token, []))
+            : ChatManifestChanges.Refused(RefusalSentence));
+
     public Task<ChatTokenCheck> CheckTokenAsync(string token, CancellationToken ct)
     {
         Checks++;
@@ -242,6 +250,38 @@ internal sealed class FakeChatProvider : IChatProvider
         return await ListenAsync(appToken, opened, pressed, ct);
     }
 
+    public async Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, CancellationToken ct)
+    {
+        var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
+        foreach (var message in script?.Messages ?? []) messaged(message);
+
+        return await ListenAsync(appToken, opened, pressed, mentioned, ct);
+    }
+
+    public async Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct)
+    {
+        var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
+        foreach (var changed in script?.ChannelEvents ?? []) channelChanged(changed);
+
+        return await ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
+    }
+
+    /// <summary>Every join asked for, in order, whatever the script answered.</summary>
+    public List<(string Token, string ChannelId)> Joins { get; } = [];
+
+    /// <summary>Answers each join, by channel id. Unset, the channel is joined.</summary>
+    public Func<string, ChatSendResult>? JoinScript { get; set; }
+
+    public Task<ChatSendResult> JoinChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        lock (Joins) Joins.Add((token, channelId));
+        return Task.FromResult(JoinScript?.Invoke(channelId) ?? ChatSendResult.Sent(null));
+    }
+
     /// <summary>Every reply in a thread, in order, whatever the script answered.</summary>
     public List<(string Token, string ChannelId, string ThreadId, ChatMessageContent Content)> ThreadPosts { get; } = [];
 
@@ -258,23 +298,93 @@ internal sealed class FakeChatProvider : IChatProvider
     /// <summary>Every reaction put on a message, in order.</summary>
     public List<(string Token, string ChannelId, string MessageId, string Name)> Reactions { get; } = [];
 
-    public Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct)
+    /// <summary>What a reaction by this name comes to. Unset, every one is done.</summary>
+    public Func<string, ChatReactOutcome>? ReactScript { get; set; }
+
+    public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct)
     {
         Reactions.Add((token, channelId, messageId, name));
-        return Task.CompletedTask;
+        return Task.FromResult(ReactScript?.Invoke(name) ?? ChatReactOutcome.Done);
     }
 
     /// <summary>Every member looked up by id, in order.</summary>
     public List<(string Token, string MemberId)> MemberLookups { get; } = [];
 
+    /// <summary>
+    /// Runs before a thread, member, channel or permalink read is answered, with which of
+    /// <c>thread</c>, <c>member</c>, <c>channel</c> or <c>permalink</c> it is and the call's token.
+    /// A token it leaves cancelled cancels the read.
+    /// </summary>
+    public Action<string, CancellationToken>? Lookup { get; set; }
+
+    private void Asked(string call, CancellationToken ct)
+    {
+        Lookup?.Invoke(call, ct);
+        ct.ThrowIfCancellationRequested();
+    }
+
     /// <summary>A member by id is found in <see cref="Members"/>, under the token.</summary>
     public Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct)
     {
         MemberLookups.Add((token, memberId));
+        Asked("member", ct);
 
         if (MemberRefusals.TryGetValue(token, out var refusal)) return Task.FromResult(ChatMemberFound.Refused(refusal));
 
         return Task.FromResult(ChatMemberFound.Of(Members.GetValueOrDefault(token, []).FirstOrDefault(m => m.Id == memberId)));
+    }
+
+    /// <summary>Each channel looked up by id, in order.</summary>
+    public List<(string Token, string ChannelId)> ChannelLookups { get; } = [];
+
+    /// <summary>A channel by id is found in <see cref="Channels"/>, under the token.</summary>
+    public Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        ChannelLookups.Add((token, channelId));
+        Asked("channel", ct);
+        return Task.FromResult(ChatChannelFound.Of(Channels.GetValueOrDefault(token, []).FirstOrDefault(c => c.Id == channelId)));
+    }
+
+    /// <summary>The thread a read answers with, keyed <c>channel:thread</c>. An unscripted thread has no messages.</summary>
+    public Dictionary<string, ChatThreadRead> Threads { get; } = new();
+
+    /// <summary>The address of a message, keyed <c>channel:message</c>. An unscripted message has none.</summary>
+    public Dictionary<string, string> Permalinks { get; } = new();
+
+    /// <summary>Every thread read, in order.</summary>
+    public List<(string Token, string ChannelId, string ThreadId, string BeforeMessageId, string? AppMemberId)> ThreadReads { get; } = [];
+
+    public Task<ChatThreadRead> ReadThreadAsync(
+        string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct)
+    {
+        ThreadReads.Add((token, channelId, threadId, beforeMessageId, appMemberId));
+        Asked("thread", ct);
+        return Task.FromResult(Threads.GetValueOrDefault($"{channelId}:{threadId}") ?? ChatThreadRead.Of(null, []));
+    }
+
+    public Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct)
+    {
+        Asked("permalink", ct);
+        return Task.FromResult(new ChatPermalinkFound(Permalinks.GetValueOrDefault($"{channelId}:{messageId}"), null));
+    }
+
+    /// <summary>The bytes of each file that can be downloaded, by its address. Any other is refused.</summary>
+    public Dictionary<string, byte[]> Files { get; } = new();
+
+    /// <summary>Every address downloaded, in order, whatever the answer.</summary>
+    public List<string> Downloads { get; } = [];
+
+    /// <summary>Runs before each download is answered; may throw.</summary>
+    public Action<string>? DownloadScript { get; set; }
+
+    public Task<ChatFileDownload> DownloadFileAsync(string token, string url, CancellationToken ct)
+    {
+        Downloads.Add(url);
+        DownloadScript?.Invoke(url);
+
+        return Task.FromResult(Files.TryGetValue(url, out var bytes)
+            ? ChatFileDownload.Of(bytes)
+            : ChatFileDownload.Refused("the fake refused that file"));
     }
 
     private Task<ChatSendResult> Send(SendCall call)
@@ -302,6 +412,12 @@ internal sealed class ListenScript
 
     /// <summary>The mentions reported, before the presses.</summary>
     public IReadOnlyList<ChatMention> Mentions { get; init; } = [];
+
+    /// <summary>The thread replies reported, before the mentions.</summary>
+    public IReadOnlyList<ChatMessagePosted> Messages { get; init; } = [];
+
+    /// <summary>The channel changes reported, before the thread replies.</summary>
+    public IReadOnlyList<ChatChannelEvent> ChannelEvents { get; init; } = [];
 
     public ChatListenEnd? End { get; init; }
 

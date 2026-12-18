@@ -45,6 +45,12 @@ public static class RunnerLanes
     public const string AgentDown = "agent-down";
     public const string Board = "board";
 
+    /// <summary>An idle cell's reason: a WIP limit held the work the runner could take.</summary>
+    public const string IdleWip = "wip";
+
+    /// <summary>An idle cell's reason: the queue had nothing clear for the runner.</summary>
+    public const string IdleNothingClear = "nothing-clear";
+
     /// <summary>When a bar holds several let-gos, the first of these is the one it says.</summary>
     private static readonly string[] LetGoOrder = [Dropped, Lapsed, Stalled, Errored];
 
@@ -53,8 +59,13 @@ public static class RunnerLanes
     /// <param name="LastSeenAt">When the runner was last heard from.</param>
     /// <param name="LiveNow">Whether the runner is live now; read only when it has no timeline.</param>
     /// <param name="Timeline">The runner's state changes, oldest first, folded by <see cref="RunnerStateRule.Timeline"/>. Empty when the record never began.</param>
+    /// <param name="IdleReasons">Why the queue handed the runner nothing, oldest first: each row from its instant until the next, a null <c>Why</c> being a claim that ended it. Empty before the record began.</param>
     public sealed record RunnerInput(
-        string Name, DateTimeOffset LastSeenAt, bool LiveNow, IReadOnlyList<RunnerStateRule.Change> Timeline);
+        string Name, DateTimeOffset LastSeenAt, bool LiveNow, IReadOnlyList<RunnerStateRule.Change> Timeline,
+        IReadOnlyList<IdleReason>? IdleReasons = null);
+
+    /// <summary>One kept idle reason: from <c>At</c>, <c>Why</c> is <see cref="IdleWip"/> or <see cref="IdleNothingClear"/>, or null once a claim ended it.</summary>
+    public sealed record IdleReason(DateTimeOffset At, string? Why);
 
     /// <summary>One <c>stalled</c> event: an increment left the ticket where it found it. The actor is the runner that marked it.</summary>
     public sealed record Stall(long IssueId, DateTimeOffset At, string Actor);
@@ -69,9 +80,9 @@ public static class RunnerLanes
     public sealed record Result(int Up, int Paused, IReadOnlyList<Lane> Lanes);
 
     /// <summary>A claim held from <c>Start</c>, to <c>End</c> or still. <c>Unsure</c> when nothing says it was let go.</summary>
-    private sealed record Interval(long IssueId, string Runner, DateTimeOffset Start, DateTimeOffset? End, bool Unsure);
+    internal sealed record Interval(long IssueId, string Runner, DateTimeOffset Start, DateTimeOffset? End, bool Unsure);
 
-    private sealed record LetGoAt(string Runner, DateTimeOffset At, string Why);
+    internal sealed record LetGoAt(string Runner, DateTimeOffset At, string Why);
 
     private sealed record Stretch(string State, string? Kind, DateTimeOffset From, DateTimeOffset? To, DateTimeOffset? Until);
 
@@ -119,7 +130,7 @@ public static class RunnerLanes
 
             var cells = new List<Cell>(BoardHealthReport.BarCount);
             for (var k = 0; k < BoardHealthReport.BarCount; k++)
-                cells.Add(CellOf(starts[k], ends[k], timeline, stretches, own, moved, held));
+                cells.Add(CellOf(starts[k], ends[k], timeline, stretches, own, moved, held, runner.IdleReasons ?? []));
 
             if (cells.All(c => c.State is Off or Blank)) continue;
 
@@ -138,7 +149,8 @@ public static class RunnerLanes
 
     private static Cell CellOf(
         DateTimeOffset start, DateTimeOffset end, IReadOnlyList<RunnerStateRule.Change> timeline, List<Stretch> stretches,
-        List<LetGoAt> letGos, List<BoardHealthReport.ForwardMove> moved, List<(DateTimeOffset Start, DateTimeOffset? End)> held)
+        List<LetGoAt> letGos, List<BoardHealthReport.ForwardMove> moved, List<(DateTimeOffset Start, DateTimeOffset? End)> held,
+        IReadOnlyList<IdleReason> idleReasons)
     {
         var inBar = letGos.Where(l => l.At >= start && l.At < end).Select(l => l.Why).ToList();
         if (inBar.Count > 0) return new Cell(LetGo, LetGoOrder.First(inBar.Contains));
@@ -163,7 +175,7 @@ public static class RunnerLanes
 
         if (held.Any(h => Overlaps(h.Start, h.End, start, end))) return new Cell(Working, null);
 
-        if (seen.Any(t => t.State is RunnerStateRule.Running or RunnerStateRule.Stopping)) return new Cell(Idle, null);
+        if (seen.Any(t => t.State is RunnerStateRule.Running or RunnerStateRule.Stopping)) return new Cell(Idle, IdleReasonAt(end, timeline, idleReasons));
 
         var paused = seen.Where(t => IsPaused(t.State, t.Kind)).ToList();
         if (paused.Count > 0)
@@ -171,6 +183,20 @@ public static class RunnerLanes
 
         // Covered, and none of it up: gone. Before the record began there is nothing to say.
         return timeline.Count > 0 && timeline[0].At < end ? new Cell(Off, null) : new Cell(Blank, null);
+    }
+
+    /// <summary>
+    /// The reason in force at the end of an idle bar: the newest kept before the
+    /// bar's end, unless a claim ended it (a null reason) or the runner went gone
+    /// after it was kept. Null when none holds, as for a bar from before the record.
+    /// </summary>
+    private static string? IdleReasonAt(
+        DateTimeOffset end, IReadOnlyList<RunnerStateRule.Change> timeline, IReadOnlyList<IdleReason> reasons)
+    {
+        var last = reasons.Where(r => r.At < end).OrderBy(r => r.At).LastOrDefault();
+        if (last?.Why is not { } why) return null;
+
+        return timeline.Any(c => c.State == RunnerStateRule.Gone && c.At > last.At && c.At < end) ? null : why;
     }
 
     /// <summary>A pause a person set, or one the board imposed, which is stored as an agent down of its own kind.</summary>
@@ -187,7 +213,7 @@ public static class RunnerLanes
     /// and is the let-go of the holder it lapsed - its actor is whoever took
     /// over.
     /// </summary>
-    private static (List<Interval> Intervals, List<LetGoAt> Releases) Replay(IReadOnlyList<BoardHealthReport.ClaimEvent> claims)
+    internal static (List<Interval> Intervals, List<LetGoAt> Releases) Replay(IReadOnlyList<BoardHealthReport.ClaimEvent> claims)
     {
         var intervals = new List<Interval>();
         var releases = new List<LetGoAt>();
@@ -230,7 +256,7 @@ public static class RunnerLanes
     /// lapse, ends no later than the instant the timeline first says gone after
     /// its start, and one that started while the runner was gone held nothing.
     /// </summary>
-    private static List<(DateTimeOffset Start, DateTimeOffset? End)> Capped(
+    internal static List<(DateTimeOffset Start, DateTimeOffset? End)> Capped(
         IEnumerable<Interval> intervals, IReadOnlyList<RunnerStateRule.Change> timeline)
     {
         var held = new List<(DateTimeOffset Start, DateTimeOffset? End)>();
@@ -252,7 +278,7 @@ public static class RunnerLanes
         return held;
     }
 
-    private static RunnerStateRule.Change? StateAt(IReadOnlyList<RunnerStateRule.Change> timeline, DateTimeOffset t) =>
+    internal static RunnerStateRule.Change? StateAt(IReadOnlyList<RunnerStateRule.Change> timeline, DateTimeOffset t) =>
         timeline.LastOrDefault(c => c.At <= t);
 
     private static List<Stretch> StretchesOf(IReadOnlyList<RunnerStateRule.Change> timeline) =>

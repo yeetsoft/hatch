@@ -36,7 +36,8 @@ You need:
 
 1. **Open the Chat screen.** Open **Manage → Chat**. With no workspace
    connected, it says **No workspace is connected.**
-2. **Make the app from the manifest.** Press **Copy manifest**. The manifest is
+2. **Make the app from the manifest.** The app is called **Quacker** in Slack,
+   and its slash command is `/hatch`. Press **Copy manifest for a new app**. The manifest is
    also shown in the box under **App manifest**, so it can be selected by hand
    where the browser will not allow a copy. In Slack, create an app **from a
    manifest**, paste the manifest in, and pick the workspace the app is for.
@@ -63,13 +64,13 @@ You need:
    ago is there. While it asks, the card says it is reading. In the list:
    - A private channel is marked **Private**.
    - A channel the app has not joined says **Not invited yet. In Slack, open the
-     channel and add Hatch.** Step 8 mends that.
+     channel and add Hatch.** See step 8.
    - A channel that is already a room says **Already a room**, and its **Add**
      button is off. A channel is one room only.
 
    Press **Add** beside a channel. A new room starts with every switch off and
-   **Every bound project** chosen, so nothing is posted until you tick
-   something. Each room has:
+   **Every bound project** chosen, so it posts nothing until you tick something,
+   except a project's [blockers channel](#set-up-a-blockers-channel). Each room has:
    - Four switches: **Changelog**, **Questions**, **Problems**, and **Problems
      that belong to no project**. A change saves at once.
    - A choice of projects. **Every bound project** carries whatever the
@@ -89,19 +90,141 @@ You need:
 
    **Remove room** asks first, and names the channel. Nothing in Slack is
    touched, and the channel can be added again.
-8. **Invite the app to the channel.** Slack only lets the app post where it is a
-   member. In Slack, open the channel and add Hatch to it. Then press **Add a
-   room** again: the channel is no longer marked **Not invited yet**. You can
-   do this before step 7 as well.
+8. **Invite the app to the channel.** In Slack, open the channel and add Hatch
+   to it. Then press **Add a room** again: the channel is no longer marked **Not
+   invited yet**. You can do this before step 7 as well. A private channel gets
+   nothing until the app is invited. A public channel gets the room's posts
+   without an invite, because the app holds `chat:write.public`. Invite it there
+   too if anybody is to [file a ticket](#file-a-ticket-from-slack) by mentioning
+   the app, or if the room is to get the report's [PDF](#the-pdf), which Slack
+   may refuse from an app that is not a member. For public channels,
+   [Join every public channel](#join-every-public-channel) does the inviting for
+   you.
 9. **Send a test message.** Press **Send a test message** on the room. It posts
    one short message to the channel, and the button is disabled while Hatch
    waits for Slack. Under it a line says **Sent** when the channel got it. Open
    the channel in Slack and read it: that is the room working. If the line says
    something else, see [The test message is refused](#the-test-message-is-refused).
 
-A room posts nothing else until a switch is on and a project is carried. After
-that, the board does the posting. [The next section](#what-a-message-looks-like)
+A room posts nothing else until a switch is on and a project is carried, except
+a project's [blockers channel](#set-up-a-blockers-channel), which its name
+chooses. After that, the board does the posting. [The next section](#what-a-message-looks-like)
 shows what it posts.
+
+### Set up a blockers channel
+
+A project's blockers channel hears once about each ticket that has been stuck for
+an hour and has no one owner to tell directly: a project with several owners, or
+an owner who has not linked Slack. See [A stuck ticket](#a-stuck-ticket).
+
+Hatch does not make the channel. Make it in Slack, invite the app, add it as a
+room (steps 6 to 8 above) and bind the project to the workspace. The name is what
+chooses it: the project's key, or its name with each space a hyphen, then
+`-blockers`. Case does not matter. For a project with the key `AER` named
+`Aerie`, `aer-blockers` and `aerie-blockers` both do.
+
+- **Its switches do not matter.** A room with every switch off is used. A room on
+  **Chosen projects** still needs this project ticked, or it is not used.
+- **More than one match.** A room named for the key beats one named for the
+  name. Of the rest, the room added first wins.
+- **No such room.** Nothing is sent and nothing is remembered. Add the room, and
+  a ticket still stuck is sent on the next sweep.
+
+## What the app asks for
+
+The manifest asks for every permission at once, including those for things Hatch
+does not do yet. That way an admin approves the app once, not each time Hatch
+learns something new. A row that starts **Not used yet** changes nothing today.
+
+| Scope | Why the app asks for it |
+|---|---|
+| `chat:write` | Post and edit room messages, direct messages and replies |
+| `chat:write.public` | Post a room's messages in a public channel without an invite |
+| `chat:write.customize` | **Not used yet:** post under another name and icon |
+| `channels:read` | List public channels, for **Add a room** |
+| `channels:join` | [Join every public channel](#join-every-public-channel), where a workspace has that ticked |
+| `channels:history` | Read the thread a mention is in, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows), in a public channel |
+| `groups:read` | List private channels it is in, for **Add a room** |
+| `groups:history` | Read the thread a mention is in and hear a reply that follows, in a private channel |
+| `im:write` | Send a direct message to a person |
+| `im:read` | **Not used yet:** see a direct message's details |
+| `im:history` | **Not used yet:** read direct messages sent to it |
+| `mpim:write` | **Not used yet:** open a group direct message |
+| `mpim:read` | **Not used yet:** see a group direct message's details |
+| `mpim:history` | Read the thread a mention is in and hear a reply that follows, in a group direct message |
+| `users:read` | List members and their names, for [linking accounts](#link-your-slack-account) and naming who filed a ticket |
+| `users:read.email` | Find a member by email, for linking accounts |
+| `usergroups:read` | **Not used yet:** list user groups |
+| `app_mentions:read` | Hear messages that mention it, to [file a ticket](#file-a-ticket-from-slack) |
+| `reactions:write` | Put ✅ on an answered question, or ✅ and the type's emoji on a filed ticket, and take it off |
+| `reactions:read` | **Not used yet:** hear reactions added to messages |
+| `emoji:read` | **Not used yet:** list the workspace's emoji |
+| `files:write` | Upload a progress report's [PDF](#the-pdf) |
+| `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
+| `links:read` | **Not used yet:** hear links to your Hatch's domain |
+| `links:write` | **Not used yet:** draw a card under such a link |
+| `commands` | **Not used yet:** offer the `/hatch` command |
+
+The manifest also:
+
+- Subscribes to these events: `app_mention`, `message.channels`,
+  `message.groups`, `message.im`, `message.mpim`, `reaction_added`,
+  `member_joined_channel`, `member_left_channel`, `channel_left`,
+  `channel_created` and `channel_unarchive`.
+- Gives the app a **Messages** tab a person can type in.
+- Adds the `/hatch` command.
+- Registers the domain of `HATCH_PUBLIC_URL` for link cards, and subscribes to
+  `link_shared`. It does neither where that is unset, or is an IP address or a
+  one-word host such as `localhost`.
+
+Slack sends these events only while Hatch holds a connection to it, which needs
+the [app-level token](#turn-answering-on).
+
+**Slack now sends Hatch every message in the channels the app is in, and every
+direct message and group direct message the app is part of.** Hatch discards
+each one unless it acts on it, and today it acts on two: a message that mentions
+the app, and [a reply that follows one](#a-reply-that-follows). It does not store
+or log the text of a message it does not act on. When a mention is inside a
+thread, Hatch also reads that thread up to the mention, and what it quotes is
+stored on the ticket, with the pictures it brings along.
+A direct message, a reaction, somebody joining a channel, a pasted link and
+`/hatch` get no answer yet.
+
+### After an upgrade
+
+An app keeps the permissions it was installed with. A new release of Hatch can
+ask for more, and an admin adds them to the app they already have.
+
+**Do not replace an app's manifest with the one on the Chat screen.** That one
+is for making a new app. It names the app and its bot **Quacker** and holds no
+description or colour, so pasting it over an existing app takes away its
+description, its colour and any setting you made in Slack's own screens, and
+renames an app you called something else. If you did paste it, add those back.
+
+1. On the Chat screen, press **What's new in the manifest**. It is beside the
+   copy button while a workspace is connected.
+2. Under each workspace's name are the lines its app lacks, each block headed by
+   its place in the manifest. An app that lacks nothing says **This app has
+   everything. There is nothing to add.**
+3. In Slack, open the app's manifest page and add those lines where each heading
+   says. Put a comma between them and what is already there. Change nothing
+   else, and save.
+4. Install the app to the workspace again, and approve the permissions.
+5. If Slack shows a new bot token, use **Replace token** on the workspace's row,
+   as in [Change a token](#change-a-token).
+
+Slack tells Hatch only which permissions an app has. An event or a feature is
+listed when the permission it came with is missing. So a line can be listed
+that the app already holds, and adding it twice does no harm: leave the one that
+is there. An app given a permission by hand, without its event, does not have
+that event listed.
+
+After changing `HATCH_PUBLIC_URL`, change the domain under
+`features.unfurl_domains` in the app's manifest yourself, and check that
+`link_shared` is among its `bot_events`. Where the new address has no domain,
+take both out. **What's new in the manifest** does not see either change.
+
+Where Slack cannot be asked, the workspace's block says why.
 
 ## Turn answering on
 
@@ -114,9 +237,10 @@ without them.
 
 1. **Make sure the app asks for Socket Mode and Interactivity.** A new app made
    from the manifest on the Chat screen already does. An app made from an
-   earlier manifest does not. Either paste the new manifest into the app's
-   manifest page in Slack, or turn on **Socket Mode** and **Interactivity** by
-   hand in the app's settings. If Slack asks you to reinstall the app, do.
+   earlier manifest does not. Either add the lines
+   [**What's new in the manifest**](#after-an-upgrade) lists, or turn on
+   **Socket Mode** and **Interactivity** by hand in the app's settings. If Slack
+   asks you to reinstall the app, do.
 2. **Make an app-level token.** On the app's **Basic Information** page in
    Slack, under **App-Level Tokens**, make one with the `connections:write`
    scope. Copy it. It starts `xapp-`.
@@ -160,43 +284,264 @@ or not Hatch is listening at that moment.
 
 ## File a ticket from Slack
 
-Anybody in a room can file a ticket by mentioning the app in a message. It
-needs the same app-level token as answering, and an app made from a manifest
+Anybody can file a ticket by mentioning the app in a message, in any channel the
+app is in: one it has been invited to, or a public one it
+[joined](#join-every-public-channel). The channel need not be a room. It needs the same
+app-level token as answering, and an app made from a manifest
 that asks for the `app_mentions:read` scope and the `app_mention` event. The
 manifest on the Chat screen asks for both. An app made from an earlier one
-needs the new manifest pasted in, and installing again.
+needs them added, and installing again: see [After an upgrade](#after-an-upgrade).
 
 ```
-@Hatch bug The export page will not load
+@Quacker bug The export page will not load
 It spins, then shows a blank page.
 ```
 
-The first line, after the type, is the title. The lines under it are the
-description. Hatch answers in the message's thread, and puts ✅ on the message:
+Write it the way you would ask a person. Hatch takes the request off the front,
+so `@Quacker please file a DEMO bug: the export page will not load`,
+`@Quacker create a story faster search` and `@Quacker new issue to push an empty
+commit` file the work, not the request. It only does that when the front names
+a ticket or a type, so `@Quacker add dark mode to settings` keeps its first word.
+The asking around the title goes too: `can we`, `we need to`, `please`,
+`thanks` and a closing question mark.
+
+The first line left is the title, and every line under it is the description.
+A first line too long for a title gives its first sentence, and the rest of it
+opens the description. A line that gives the title wins: `title: Faster search`,
+or `title - "Faster search"`. Lines that say only `type: story` or
+`project: DEMO` set those and are dropped, and a `details:` label goes. Slack's
+bullets become a list in the description.
+
+**A mention inside a thread brings the thread with it.** The ticket quotes the
+thread's first message, whoever wrote it, and what people replied before the
+mention, each by their Slack name, with a link back to the thread under the
+quote. Screenshots follow the link. A name Slack does not give in time is
+`Somebody`. Replies from apps are left out. A long thread is quoted from its
+latest replies, and the earlier ones are counted.
+
+Reading a thread needs the `channels:history`, `groups:history` or
+`mpim:history` scope, for a public channel, a private one or a group direct
+message. Where the app lacks it, or Slack otherwise will not give the thread or
+does not give it in time, Hatch files the ticket from the mention alone and the
+reply says `the thread could not be read`. An app installed before these scopes
+were asked for needs installing again: see [After an upgrade](#after-an-upgrade).
+
+**Screenshots in the thread come along.** PNG, JPEG, GIF and WebP pictures on
+the thread's first message and its recent replies are stored on the ticket, as
+a pasted image is, and shown at the end of its description: up to six, each up
+to 25 MB. A reply that is only a picture counts. A picture that cannot be
+fetched in time is left out. Downloading them needs the `files:read` scope;
+without it the ticket is filed without them, and the reply does not say so. A
+picture on the mention itself is not brought along.
+
+A mention that asks what Hatch does, such as `@Quacker help` or
+`@Quacker what can you do?`, gets an answer instead of a ticket.
+Hatch answers in the message's thread, and puts ✅ and the type's emoji on the
+message, the workspace's own where it has one and the standard one otherwise, 🪲
+for a bug:
 
 ```
 created 🪲 bug DEMO-12 The export page will not load
+Project: Demo (DEMO) · Type: bug
+[epic] [story] [task] [bug] [HA]
 ```
 
-- **The type** is the first word: `ambition`, `epic`, `story`, `task`, `bug` or
-  `reflection`, with or without a colon after it. The type's emoji works too:
-  🪲 for a bug, or the workspace's own, such as `:issue-bug:` (see
-  [Your own emoji for the types](#your-own-emoji-for-the-types)). A message
-  that names no type files a **task**.
-- **The project** is the room's, when it carries one. A room that carries
-  several needs the project's key at the front, before or after the type:
-  `@Hatch DEMO bug The export page will not load`. Without it, Hatch asks
-  which, in the thread, and files nothing.
+The reply names the project, the type, the key and the title, and adds
+`Title will be tidied` where Hatch guessed the title. The buttons under it
+[correct the ticket](#correct-a-ticket-from-the-reply).
+
+- **The type** is named at the front or in the request: `ambition`, `epic`,
+  `brainstorm`, `story`, `task`, `bug` or `reflection`, with or without a colon after it, as
+  in `bug The page will not load` or `make a DEMO story for faster search`. The
+  type's emoji works too: 🪲 for a bug, or the workspace's own, such as
+  `:issue-bug:` (see
+  [Your own emoji for the types](#your-own-emoji-for-the-types)). It can come
+  at the end too: `Login fails on Safari, file it as a bug`. Inside the
+  request, other words work: `bug report`, `regression` or `defect` for a bug,
+  `feature request` for an epic, `chore` for a task and `idea` for a
+  brainstorm. A message that names no type files an **epic**: Hatch never
+  guesses the type from the words, so `@Quacker The export page will not load`
+  is an epic. Say `bug` to get a bug.
+- **A front is a request only when it reads as one.** A type or ticket word
+  after `the`, or one that starts a longer name, is part of the work:
+  `@Quacker Make the issue list sortable` and `@Quacker Add a task list to the
+  sidebar` keep every word and file epics. Where nothing marks the end of a
+  request, as in `@Quacker new bug bounty page`, Hatch takes the type and the
+  rest as the title, but it quotes the line as written at the top of the
+  description, so a misreading never loses words.
+- **A title that only points somewhere**, such as `the OP in this thread`,
+  `ticket this` or `file this`, takes the thread's first message as the work
+  when the mention is inside a thread. Where there is no thread, or its first
+  message has no words, it takes the next line of the message as the title.
+  With nothing beneath it, Hatch asks what the ticket should say and files
+  nothing.
+- **The project** is the workspace's one bound project, when it has only one.
+  Otherwise it is the first of these that names one of the projects bound to the
+  workspace:
+  1. A project key in the request. In lower case it counts only before a type,
+     a ticket word or a colon, as in `@Quacker demo bug The export page will not
+     load` or `@Quacker make a demo epic for search`, since a short key is often
+     just a word.
+  2. A project key in the first line, written as the project writes it, where
+     it reads as the project: before a colon, beside a type or ticket word, or
+     after `for`, `in`, `to` or `under`. So `@Quacker please file a DEMO bug` and
+     `@Quacker file this in DEMO` name DEMO, but `@Quacker Fix the UI spacing` does
+     not name a project keyed `UI`, since a key is often an acronym in the work.
+     A key that starts an issue key, such as the `DEMO` in `DEMO-12`, does not
+     count.
+  3. The channel's name. Hatch reads the channel name and each project's key and
+     name as lower-case words joined by hyphens, and drops words from the end of
+     the channel name until exactly one project matches. So `#demo` and
+     `#demo-bugs` both file in the project with the key `DEMO`, or in one named
+     `Demo`.
+  4. A project's name in the first line, in any case. It comes after the
+     channel because a name can be an ordinary word in the work.
+  5. The room's project, when the channel is a room that carries exactly one.
+
+  Lines below the first, and channels or people mentioned (`#demo-ops`,
+  `@sam`), never name the project.
+
+  When none of these names a project, Hatch asks which, in the thread, and
+  files nothing yet. The question has one button for each project the room
+  carries, or for every bound project where the room carries none or is no
+  room; its text also names them, for a workspace whose buttons do not show.
+  Press one and Hatch files the ticket in that project, as the member who
+  asked, and the question becomes the reply to the filed ticket. Anybody in the
+  channel may press. A room's chosen projects decide only this last step: a
+  message may name any project bound to the workspace.
+
+  While the question waits, Hatch keeps the text of the mention it came from,
+  so a press can file it. It keeps it until a press files the ticket, or for 24
+  hours, whichever is first; a later question drops any that have lapsed. A
+  press after that says the question is no longer open, and the mention can be
+  made again.
 - **Who filed it** is the Hatch person the Slack member has
   [linked](#link-your-slack-account), or the member's own Slack name where they
   have not linked. Anybody in the channel may file: Slack decides who is in it.
 - **Where it lands** is the column marked for filing, as a program's ticket
   does, or the leftmost column when none is.
 
-A channel that is not a room, a room that carries no project, and a message with
-no title each get a reply in the thread saying so, and nothing is filed. A
-title longer than a ticket allows is cut, and the whole message goes in the
-description.
+A workspace with no project bound and a message with no title each get a reply
+in the thread saying so, and nothing is filed. A title longer than a ticket
+allows is cut, and the whole message goes in the description.
+
+### A reply that follows
+
+A reply posted just after the mention, such as "details in thread", is added to
+the ticket. Hatch appends it to the description, after a blank line, as an edit
+by the person who filed. It does so only when all of these hold:
+
+- the reply is in the thread the mention is in, or the thread it started;
+- the same Slack member who filed the ticket wrote it;
+- it arrives within ten minutes of filing;
+- the ticket is still in the column it was filed in; and
+- the description still has room for it.
+
+Hatch says nothing and reacts to nothing, except to a reply that says only
+[cancel](#cancel). Editing or deleting a reply in Slack
+changes nothing on the ticket. A reply that mentions the app is not appended: it
+files a ticket of its own. When one member files twice from one thread, their
+replies follow the later ticket. A screenshot or other file on a reply is not
+brought along, though the words beside it are. A reply posted while Hatch holds
+no connection to Slack may be missed. Every other message changes nothing, and
+its text is neither logged nor stored. The one text Hatch keeps is a
+[pending question's](#file-a-ticket-from-slack), as described there.
+
+### Correct a ticket from the reply
+
+The buttons under the reply set the ticket's type or move it to another project,
+with one press. The type buttons are `epic`, `story`, `task` and `bug`, and the
+ticket's current type is shown as the primary button. There is one more button
+for each other project bound to the workspace, by key, up to ten.
+
+A press changes the ticket, edits the reply in place to say so, and writes the
+change on the ticket as a **Retyped** or **Project changed** event, as an edit in
+Hatch does. The event is by the Hatch person the member has
+[linked](#link-your-slack-account), or by the member's Slack name where they
+have not linked. A move gives the ticket the next number in the new project, so
+its key changes, and takes the screenshots stored with it along. Pressing the
+type the ticket already has does nothing.
+
+A press changes nothing, and tells whoever pressed, in a reply only they see, to
+use Hatch, when:
+
+- the ticket has left the column it was filed in;
+- the ticket has a parent or children; or
+- the message is not a reply Hatch can match to a ticket.
+
+A member who has linked a Hatch account that cannot see the ticket's project, or
+the project the button names, is refused. A member who has not linked is not
+refused: anybody in the channel may file, so anybody may correct what they filed.
+Hatch finds the ticket from the message the button is on, never from the button,
+so a press cannot name another ticket. There is no Undo, and nothing here deletes
+a ticket or retitles it.
+
+### Cancel
+
+Where a ticket was filed by mistake, say `cancel` in the same thread. Hatch
+answers in the thread with how to remove it, linked to the ticket: open it in
+Hatch and use **Delete** on the issue page. It changes nothing itself.
+
+It answers only when the member who filed writes it, in a reply or in a mention
+(`@Hatch cancel`), within ten minutes of filing, as a message that says only
+`cancel`, with or without a closing full stop or exclamation mark, in any case.
+Anything else is read as before: a reply is appended to the description, and a
+mention files a ticket of its own.
+
+## Join every public channel
+
+Slack tells an app only about the channels the app is in. To mention Hatch in a
+channel, somebody first has to add it there. An admin can have it add itself to
+every public channel instead: on the Chat screen, tick **Join every public
+channel** on the workspace's row. It is off until ticked, and it saves as soon
+as you press it.
+
+**Private channels still need `/invite`.** No app can join a private channel
+on its own.
+
+**Add four events to an existing app first.** An app made from an earlier
+manifest does not tell Hatch that a channel was created, or that the app was
+removed from one, so a channel you remove it from is joined again. In Slack,
+open the app's manifest page and add these under
+`settings.event_subscriptions.bot_events`, with a comma between them and what is
+already there:
+
+```
+"channel_created",
+"channel_unarchive",
+"channel_left",
+"member_left_channel"
+```
+
+Change nothing else, and save. They need no new permission; install the app
+again if Slack asks you to. **What's new in the manifest** does not list them,
+since Slack says only which permissions an app has (see
+[After an upgrade](#after-an-upgrade)).
+
+While it is ticked:
+
+- Hatch joins every public channel that is not archived and that it is not in,
+  one at a time, about fifty a minute. A large workspace takes a while.
+- A channel created or taken out of the archive is joined as it happens.
+- It looks over the channels again every hour, and each time its connection to
+  Slack opens again, and joins what it missed. Where Slack asks it to slow down,
+  the rest waits for the next look.
+- A channel somebody removes the app from stays out. Inviting the app back
+  forgets that.
+- Hatch posts nothing when it joins. Slack shows its own "joined" line.
+
+Joining happens only while Hatch is listening to the workspace, so it needs the
+[app-level token](#turn-answering-on), and the row reads **Listening**. Mentions
+are answered as usual meanwhile.
+
+- **A removal made while Hatch was not listening is missed**, and the channel is
+  joined again. Remove the app once more.
+- **Hatch then receives every message in every public channel.** It discards
+  them as it does the rest (see
+  [What the app asks for](#what-the-app-asks-for)): it neither stores nor logs
+  one it does not act on.
+
+Untick it and Hatch stops joining. It stays in the channels it joined.
 
 ## What a message looks like
 
@@ -402,7 +747,8 @@ The line under **Send a test message** says why, in these words:
 - **That token has been revoked in Slack; install the app again for a new
   one.** Install the app again, then use **Replace token**.
 - **the app is missing a permission it needs; install it again.** Install the
-  app again from the manifest.
+  app again. Where that changes nothing, add what it lacks first: see
+  [After an upgrade](#after-an-upgrade).
 - Anything else is shown as Slack gave it.
 
 ### Links are missing
@@ -697,12 +1043,13 @@ A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
-on the workspace's row on the Chat screen, set **Type emoji** to the name with
-`{type}` where the type goes, here `issue-{type}`, and save. From then on its
+on the workspace's row on the Chat screen, under **Type emoji and channels**,
+type the name with `{type}` where the type goes, here `issue-{type}`, and save. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
-type with one.
+type with one. The same emoji is the reaction on the message that filed it, and a
+name Slack does not know there falls back to the standard emoji.
 
 The name is lower-case letters, numbers, hyphens and underscores, and colons
 around it are taken off. Clear the box and save to go back to the standard emoji.
@@ -728,8 +1075,8 @@ it taken off. A level change updates the message's level line alone.
 
 The reaction needs the bot scope `reactions:write`, which the manifest on the
 Chat screen asks for. An app made from an earlier manifest does not have it:
-paste the new manifest into the app's manifest page in Slack and install the app
-again. Until then the message is still edited, with no ✅.
+add it as [After an upgrade](#after-an-upgrade) says and install the app again.
+Until then the message is still edited, with no ✅.
 
 A long question is cut to fit Slack's own limit, the same as any message, and
 its links are always kept.
@@ -810,6 +1157,15 @@ message already sent still gets edited when that failure ends. See
 [Direct messages](#direct-messages). A line under the row says what Slack last
 said when it refused to send to this link, and it goes once a send works.
 
+Beside it is a **Stuck tickets** switch, also on by default, for links made
+before it existed too. Off, Hatch treats that link as having nowhere to take a
+direct message about a stuck ticket, so the ticket goes to the project's
+blockers channel instead, by the same rules as for any other project, with you
+still tagged there. Each switch saves on its own and leaves the other alone.
+Hatch reads it when a ticket is about to be told: turning it off takes back
+nothing already sent, and turning it on sends nothing about a ticket already
+told. See [A stuck ticket](#a-stuck-ticket).
+
 An admin can remove anybody's link on **Manage → Users**, in the **Slack**
 column of that person's row. Removing a person removes their links too.
 [People, roles and keys](people-roles-and-keys) has the page.
@@ -859,7 +1215,10 @@ A direct message goes to one person, through the Slack link they confirmed (see
 [Link your Slack account](#link-your-slack-account)). A link still waiting for
 its confirmation is sent nothing but its own confirmation message. A link that
 is removed, or whose workspace is, takes the messages queued for it with it.
-Today a failing runner is the only thing sent this way.
+Two things are sent this way: a failing runner, and a ticket that has been
+stuck. Each has its own switch on the link, **Runner failures** and **Stuck
+tickets**, and a link with the second one off is not a place a stuck ticket is
+sent directly.
 
 ### A failing runner
 
@@ -912,6 +1271,47 @@ The tool said: gh said: token expired
 Began 2026-01-05 09:30 UTC
 Ended 2026-01-05 11:10 UTC
 ```
+
+### A stuck ticket
+
+When a ticket has been stuck for the goose's bound (an hour, unless
+`Hatch__GooseStuckMinutes` says otherwise), it is told once: in a direct message
+to the project's only owner, or else in the project's blockers channel.
+
+- **Direct.** The one person with the role `owner` on the project who is still in
+  Hatch, when they have a confirmed link in a workspace the project is bound to
+  with the **Stuck tickets** switch on. A link with it off counts as no link
+  at all. With two such links, the oldest is used, so one off and one on uses the
+  one on. An approver does not count. The channel hears nothing of that ticket.
+- **The channel.** Every other ticket is posted in the project's
+  [blockers channel](#set-up-a-blockers-channel): a project with several owners,
+  none, or one who has not linked Slack or has turned **Stuck tickets** off on
+  every link. An owner with the switch off is still tagged in the post, since
+  the switch is about direct messages and the channel is how the ticket finds
+  them. With no blockers channel, nothing is sent and nothing is remembered.
+  An owner who links later is not told
+  directly of a ticket the channel has already heard.
+- **Who is named.** Every owner still in Hatch. One with a confirmed link in the
+  channel's workspace is tagged; any other is named in plain text. With no owner
+  the line is left out. Approvers are not named. More than ten owners show ten,
+  then how many more.
+- **Once.** Each ticket is told once, ever, in one of the two places. It is not
+  told again when it sticks again, for a second reason, or for a new owner, and
+  the message is never edited.
+
+```
+DEMO-12 is stuck: The export page will not load
+1 unanswered question - it is waiting on a person, not on an agent
+Since 2026-01-05 09:30 UTC
+Owners: @ada, Grace Hopper
+```
+
+The key links to the ticket; with no public address set, the message has no
+link. The second line is the sentence the queue gives for the ticket. For a step
+no live runner can take, it says that, then why each runner cannot. *Since* is
+when the goose first saw the ticket stuck. A title or a name is sent as plain
+text, so `<@U123>`, `<!channel>` and `&` show as typed and ping nobody. The direct
+message is the first three lines only.
 
 ### When Slack refuses a direct message
 
@@ -1146,11 +1546,11 @@ says the Slack app needs the `files:write` permission.
   message went is dropped.
 
 Uploading needs the bot scope `files:write`, which the manifest on the Chat
-screen asks for. An app made from an earlier manifest does not have it: paste the
-new manifest into the app's manifest page in Slack and install the app again.
+screen asks for. An app made from an earlier manifest does not have it: add it as
+[After an upgrade](#after-an-upgrade) says and install the app again.
 Until then a room gets the message and no file, and the Chat screen says **the
-app lacks the files:write permission; paste the new manifest into the app in
-Slack and install it again.**
+app lacks the files:write permission; add it to the app's manifest in Slack and
+install the app again.**
 
 ### Post one now
 

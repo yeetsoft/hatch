@@ -191,6 +191,24 @@ public class QueryFilterAuditTests
             + "the same figure as everyone else - and the later refusal that stops work on it must not be talked "
             + "past by a narrower read. What leaves is a sum, a count and a flag; no row and no key does."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["QuestionTrail.ReadAsync"] = (2, ListRule.LeftOut,
+            "The questions and answers of every board project, when the caller asks for every project's (HA-3498). The WIP "
+            + "report is the house's, as the limit it reads against is, so a scoped reader must get the same counts as "
+            + "anyone else, and only counts leave. A caller that does not ask reads on its own filters. Two calls, one "
+            + "reason: the comments and the events they are paired with."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
+        ["WipReportRead.ReadAsync"] = (1, ListRule.LeftOut,
+            "The level each question holds today, for the WIP report (HA-3498), which is the house's and not the "
+            + "reader's: a question on an issue in a project the caller cannot see still parks it. What is read is a "
+            + "level for a question id the report already holds, and what leaves is a count of parked issues, never a "
+            + "key, title or body."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
+        ["TimeSplitRead.ReadAsync"] = (1, ListRule.LeftOut,
+            "The level each question holds today, for the time split (HA-3510), which reads the house's trail and not the "
+            + "reader's: a question on an issue in a project the caller cannot see still parks a ticket they can. What is "
+            + "read is a level for a question id the report already holds, and what leaves is seconds, counts, and the key "
+            + "and title of a ticket in a project the caller sees, never a question or its body."
+            + " List: the read is narrowed to boards, so a list's comment never leaves it."),
         ["ColumnNormals.ReadAsync"] = (1, ListRule.LeftOut,
             "Every issue, to work out how long a column's stays normally last. A column "
             + "is shared by every project, as its WIP count is, so a scoped reader must get the same normal as "
@@ -333,6 +351,18 @@ public class QueryFilterAuditTests
             + "the same change would reach different rooms by who made it. What leaves is a room id and its "
             + "workspace id, which become the queued row's."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["StuckOwnerMessages.PlanAsync"] = (3, ListRule.LeftOut,
+            "Who owns a project, which workspaces carry it and the title of a ticket the goose has watched past its "
+            + "bound, read in a sweep with no request and no caller scope at all. A project's owner is told by one "
+            + "rule whoever the sweep runs as, so a scoped read would pick different people. What leaves is a person's "
+            + "id, a workspace id and one title, which become one queued direct message to the owner of that very ticket."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["StuckOwnerMessages.RoomsAsync"] = (3, ListRule.LeftOut,
+            "A project's key and name, the rooms of the workspaces it is bound to and the projects each room has chosen, "
+            + "read in a sweep with no request and no caller scope at all. The blockers channel is chosen by one rule "
+            + "whoever the sweep runs as, so a scoped read would pick different rooms. What leaves is one room id, the "
+            + "room that ticket's own project is bound to and named for."
+            + " List: the project read is narrowed to boards, so a list's key and name never leave it."),
         ["ChatReportSchedulesController.RowsAsync"] = (2, ListRule.Reads,
             "The rooms' bound and chosen project rows, read twice - once through the caller's scope, once past it - "
             + "so a row can say whether its room carries more than the caller may see. What leaves is one bool, "

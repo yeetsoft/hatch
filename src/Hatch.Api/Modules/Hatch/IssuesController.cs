@@ -253,7 +253,6 @@ public class IssuesController(
                 i.Design,
                 i.DesignedAt,
                 i.DesignDoneAt,
-                i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
                 i.StalledAt,
@@ -293,7 +292,7 @@ public class IssuesController(
             var (effectivePreApproval, effectivePreApprovalFrom) = priorities.EffectivePreApproval(i.Id);
             var passedOver = priorities.PassedOver(i.Id);
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
-            var (humanWork, _, humanWorkFrom) = priorities.EffectiveHumanWork(i.Id);
+            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
             var (effectiveRunnerTags, effectiveRunnerTagsFrom) = priorities.EffectiveRunnerTags(i.Id);
             var (dangerous, dangerousFrom) = priorities.EffectiveDangerous(i.Id);
@@ -343,8 +342,8 @@ public class IssuesController(
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(i.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: HumanWorkValues.Name(humanWork),
-                HumanWorkOwn: HumanWorkValues.Name(i.HumanWork),
+                HumanWork: humanWork,
+                HumanWorkOwn: humanWorkOwn,
                 HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
                 StalledAt: i.StalledAt,
                 StalledWhy: i.StalledWhy,
@@ -390,6 +389,23 @@ public class IssuesController(
         // person at the wheel.
         if (await CreateLevelRefusal(request, ct) is { } notAPerson) return notAPerson;
 
+        // Only a filing that names a pick asks anything about picks.
+        IssuePicksRequest? picks = null;
+        if (request.PlanningModel is not null || request.PlanningEffort is not null
+            || request.CodingModel is not null || request.CodingEffort is not null)
+        {
+            picks = new IssuePicksRequest(request.PlanningModel, request.PlanningEffort, request.CodingModel, request.CodingEffort);
+            var program = await caller.IsProgramAsync(ct);
+            if (!program && await PlaybookWrites.Refusal(caller, Request, ct) is { } notABrowser) return notABrowser;
+
+            var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
+            if (project is null) return NotFound();
+
+            if (program && !project.KeysPickModels) return PickWrites.Off(project.Key);
+            if (PickWrites.Invalid(picks) is { } invalidPick) return BadRequest(invalidPick);
+            if (program && PickWrites.KeyRefusal(picks, null) is { } forbiddenPick) return forbiddenPick;
+        }
+
         int? priority = null;
         if (request.Priority is { } priorityName && !PriorityLevels.TryParseOwn(priorityName, out priority))
             return BadRequest(IssueExpediteController.UnknownPriority(priorityName));
@@ -420,13 +436,14 @@ public class IssuesController(
             return BadRequest(IssueTitleLevelController.UnknownLevel(titleLevelName));
 
         bool? humanWork = null;
-        if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork))
+        var humanWorkLocal = false;
+        if (request.HumanWork is { } humanWorkName && !HumanWorkValues.TryParse(humanWorkName, out humanWork, out humanWorkLocal))
             return BadRequest(IssueHumanWorkController.UnknownValue(humanWorkName));
 
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, humanWorkLocal: humanWorkLocal, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct), picks: picks);
     }
 
     /// <summary>
@@ -456,9 +473,11 @@ public class IssuesController(
     /// <paramref name="design"/> is the mark a person filed the issue with; when it is
     /// true the same save also writes one <c>design_changed</c> event, the one
     /// level that gets a trail at birth.
+    /// <paramref name="picks"/> are the picks a filing named, already judged by
+    /// <see cref="CreateIssue"/>; they are saved in the same save, with their events.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool design = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool humanWorkLocal = false, bool design = false, IssuePicksRequest? picks = null)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -589,6 +608,7 @@ public class IssuesController(
                 Design = design,
                 DesignedAt = design ? now : null,
                 HumanWork = humanWork,
+                HumanWorkLocal = humanWorkLocal ? true : null,
                 OnePullRequest = onePr,
                 Priority = priority,
                 PrioritySetBy = priority is null ? null : setBy,
@@ -607,6 +627,8 @@ public class IssuesController(
             project.NextIssueNumber++;
             object createdPayload = new { type = issue.Type, title = issue.Title };
             issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
+            // Staged on this attempt's own issue, so a retried mint stages it again.
+            if (picks is not null) PickWrites.Stage(issue, picks, actor, now);
             if (design) issue.Events.Add(Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);
@@ -823,9 +845,9 @@ public class IssuesController(
 
         if (request.HumanWork is not null)
         {
-            if (!HumanWorkValues.TryParse(request.HumanWork, out var humanWork))
+            if (!HumanWorkValues.TryParse(request.HumanWork, out var humanWork, out var humanWorkLocal))
                 return BadRequest(IssueHumanWorkController.UnknownValue(request.HumanWork));
-            edit = edit with { SetHumanWork = true, HumanWork = humanWork };
+            edit = edit with { SetHumanWork = true, HumanWork = humanWork, HumanWorkLocal = humanWorkLocal };
         }
 
         if (edit.IsEmpty) return BadRequest("a bulk edit has to change something");
@@ -1307,12 +1329,13 @@ public class IssuesController(
             issue.PreApprovalSetBy = edit.PreApproval is null ? null : who;
         }
 
-        if (edit.SetHumanWork && edit.HumanWork != issue.HumanWork)
+        if (edit.SetHumanWork && (edit.HumanWork != issue.HumanWork || edit.HumanWorkLocal != (issue.HumanWorkLocal == true)))
         {
             events.Add(Event(
                 actor, EfHatchIssueEvent.HumanWorkChanged,
-                new { from = HumanWorkValues.Name(issue.HumanWork), to = HumanWorkValues.Name(edit.HumanWork) }, now));
+                new { from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true), to = HumanWorkValues.Name(edit.HumanWork, edit.HumanWorkLocal) }, now));
             issue.HumanWork = edit.HumanWork;
+            issue.HumanWorkLocal = edit.HumanWorkLocal ? true : null;
         }
 
         // Present-but-empty clears, the same as the dates. The event is what
@@ -1427,6 +1450,12 @@ public class IssuesController(
                 rekeyed.Add((oldKeys[m.Id], newKey));
             }
 
+            // A capability belongs to a project, so an ambition's go with it. Done for the rows
+            // an older build wrote with no project too: they now say where they are.
+            var movedIds = moving.Select(m => m.Id).ToList();
+            foreach (var held in await db.Capabilities.Where(c => c.IssueId != null && movedIds.Contains(c.IssueId.Value)).ToListAsync(ct))
+                held.ProjectId = target.Id;
+
             // A story or bug that carries an override and has nothing started
             // under it goes back to inheriting, so the invariant "every override
             // under an enforced project is locked" holds across a move too. In
@@ -1469,6 +1498,16 @@ public class IssuesController(
         // no event, since nothing about the issues filed from it was edited.
         var filed = await db.Issues.Where(i => i.FiledFromId == issue.Id).ToListAsync(ct);
         foreach (var other in filed) other.FiledFromId = null;
+
+        // An ambition's capabilities stay on its project, with no ambition and so no
+        // position, and their verdicts and history with them. The database's SetNull
+        // clears the ambition anyway; done here for the providers that do not apply it.
+        foreach (var capability in await db.Capabilities.Where(c => c.IssueId == issue.Id).ToListAsync(ct))
+        {
+            capability.IssueId = null;
+            capability.Position = null;
+            capability.ProjectId = issue.ProjectId;
+        }
 
         // The same for a stopgap whose cause this was: it is left with no
         // cause, so express stops carrying it until a person approves.
@@ -1687,7 +1726,9 @@ public class IssuesController(
     /// issue becoming an ambition while it has a parent or a child that is not
     /// an epic, an ambition becoming a type its epics cannot hang under, and an
     /// issue under an ambition becoming a type that cannot, and an ambition that
-    /// holds capabilities becoming anything else. Other retypes are
+    /// holds capabilities becoming anything else. A type that takes no parent
+    /// (an ambition, a brainstorm) is refused to an issue that has one, and a
+    /// brainstorm, which takes no children, to an issue that has any. Other retypes are
     /// left to the person making them. Null when none of these applies.
     /// </summary>
     /// <param name="parentKey">The patch's own <c>parentKey</c>: null keeps the parent, empty clears it, else <paramref name="named"/> is the one it is given.</param>
@@ -1706,10 +1747,10 @@ public class IssuesController(
                     + "so it cannot stop being an ambition";
         }
 
-        if (newType == "ambition" && parentAfter is not null)
-            return $"an ambition takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
+        if (EfHatchIssue.LegalParentTypes.TryGetValue(newType, out var noParents) && noParents.Length == 0 && parentAfter is not null)
+            return $"{Article(newType)} {newType} takes no parent, and {await KeyOfAsync(parentAfter, ct)} is above {await KeyOfAsync(issue, ct)}";
 
-        if (newType == "ambition" || issue.Type == "ambition")
+        if (newType == "ambition" || newType == "brainstorm" || issue.Type == "ambition")
         {
             var children = await db.Issues.Include(i => i.Project)
                 .Where(i => i.ParentId == issue.Id).OrderBy(i => i.Number).ToListAsync(ct);
@@ -1751,9 +1792,9 @@ public class IssuesController(
         }
 
         var links = await db.CapabilityLinks.AsNoTracking()
-            .Where(l => subtree.Contains(l.IssueId))
+            .Where(l => subtree.Contains(l.IssueId) && l.Capability!.IssueId != null)
             .OrderBy(l => l.Issue!.Project!.Key).ThenBy(l => l.Issue!.Number).ThenBy(l => l.CapabilityId)
-            .Select(l => new { l.IssueId, l.CapabilityId, AmbitionId = l.Capability!.IssueId, l.Capability!.Statement })
+            .Select(l => new { l.IssueId, l.CapabilityId, AmbitionId = l.Capability!.IssueId!.Value, l.Capability!.Statement })
             .ToListAsync(ct);
         if (links.Count == 0) return null;
 
@@ -1996,8 +2037,8 @@ public class IssuesController(
     /// <see cref="OverrideRefusal"/>. Fires on the raw presence of
     /// <c>priority</c>, <c>preApproval</c>, <c>localModel</c>, <c>titleLevel</c> or <c>design</c>,
     /// even as <c>normal</c>, <c>none</c>, <c>tidy</c> or <c>false</c>, and on <c>humanWork</c>
-    /// unless it is exactly <c>human</c>: a key may narrow what the loop picks up
-    /// and never widen it, so it may mark a story it files as a person's.
+    /// unless it is exactly <c>human</c> or <c>local</c>: a key may narrow what the loop picks up
+    /// and never widen it, so it may mark a story it files as a person's, or as local.
     /// Fires before anything is parsed or the project is looked up, so an
     /// agent learns nothing from the answer (an unknown name or a different
     /// case is a 403, never a 400). When <c>humanWork</c> is the only one
@@ -2007,7 +2048,7 @@ public class IssuesController(
     private async Task<ObjectResult?> CreateLevelRefusal(IssueCreateRequest request, CancellationToken ct)
     {
         var otherLevel = request.Priority is not null || request.PreApproval is not null || request.LocalModel is not null || request.TitleLevel is not null || request.Design is not null;
-        var humanWorkRefused = request.HumanWork is not null && request.HumanWork != HumanWorkValues.Human;
+        var humanWorkRefused = request.HumanWork is not null && request.HumanWork != HumanWorkValues.Human && request.HumanWork != HumanWorkValues.Local;
         if (!otherLevel && !humanWorkRefused) return null;
         if (!await caller.IsProgramAsync(ct)) return null;
 
@@ -2126,7 +2167,8 @@ public class IssuesController(
         bool SetPreApproval = false,
         int? PreApproval = null,
         bool SetHumanWork = false,
-        bool? HumanWork = null)
+        bool? HumanWork = null,
+        bool HumanWorkLocal = false)
     {
         /// <summary>Whether this edit names nothing at all - the request a bulk edit refuses rather than reports as a hundred no-ops.</summary>
         public bool IsEmpty =>

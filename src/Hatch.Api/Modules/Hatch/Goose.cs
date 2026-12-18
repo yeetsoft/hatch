@@ -190,6 +190,14 @@ public static class GooseSettings
     /// </summary>
     public static TimeSpan HopWaitingBound(HatchOptions options) => TimeSpan.FromMinutes(
         options.GooseHopWaitingMinutes >= 0 ? options.GooseHopWaitingMinutes : new HatchOptions().GooseHopWaitingMinutes);
+
+    /// <summary>
+    /// How long <see cref="GooseStuckCheck"/>'s bound is. Zero turns the check
+    /// off, as <see cref="HopWaitingBound"/>'s does; a negative falls back to
+    /// the default.
+    /// </summary>
+    public static TimeSpan StuckBound(HatchOptions options) => TimeSpan.FromMinutes(
+        options.GooseStuckMinutes >= 0 ? options.GooseStuckMinutes : new HatchOptions().GooseStuckMinutes);
 }
 
 /// <summary>One label and value a <see cref="FindingCheck"/> reported for a finding, as stored in <see cref="EfHatchGooseFinding.Evidence"/>.</summary>
@@ -215,8 +223,9 @@ public record GooseFindingEvidence(string Label, string Value)
 /// <summary>
 /// Keeps two sweeps from running at once, on this instance or another.
 /// <see cref="GooseJob"/> has <c>[DisallowConcurrentExecution]</c>, but Quartz
-/// alone is not enough: every instance shares one scheduler instance id (see
-/// <c>SchedulerCheckout</c>), so the lock lives in the database.
+/// only keeps a firing to one copy at a time - a second copy's sweep still
+/// runs on its own schedule, so the lock lives in the database to keep both
+/// copies' sweeps from overlapping.
 /// </summary>
 public interface IGooseLock
 {

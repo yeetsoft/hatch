@@ -82,7 +82,7 @@ public class QuestionTrailTests
         var whole = await QuestionTrail.ReadAsync(b.Db, null, null, default);
         var bounded = await QuestionTrail.ReadAsync(b.Db, From, To, default, laterAnswerBeatsLapse: true);
 
-        var expected = new FlowReport.Question(b.IssueId, asked.Id, From.AddDays(-5), From.AddDays(2));
+        var expected = new FlowReport.Question(b.IssueId, asked.Id, From.AddDays(-5), From.AddDays(2), null, "bo");
         Assert.Equal(expected, Assert.Single(whole));
         Assert.Equal(expected, Assert.Single(bounded));
     }

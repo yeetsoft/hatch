@@ -31,6 +31,8 @@ public class ChatPageTests(ITestOutputHelper output)
 
     private const string Form = "form.hatch-chat-add";
 
+    private const string WhatsNew = "button:text-is(\"What's new in the manifest\")";
+
     /// <summary>The sentence <c>SlackChatProvider</c> gives for <c>not_in_channel</c>; the fake refuses C2 with it.</summary>
     private const string NotInvitedSentence = "the app has not been invited to that channel; in Slack, add Hatch to it";
 
@@ -122,6 +124,8 @@ public class ChatPageTests(ITestOutputHelper output)
                 FakeChatProvider.ManifestText,
                 await harness.EvaluateAsync<string>(deadline, "reading the manifest", "() => document.querySelector('pre.hatch-chat-manifest').textContent"));
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-empty"));
+            // With no workspace there is no app to compare with.
+            Assert.Equal(0, await CountAsync(harness, deadline, WhatsNew));
 
             await ConnectAsync(harness, deadline, FakeChatProvider.AcmeToken);
             await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
@@ -137,6 +141,8 @@ public class ChatPageTests(ITestOutputHelper output)
                     deadline, "counting Token set",
                     "() => [...document.querySelectorAll('main tbody td')].filter(td => td.textContent === 'Token set').length"));
             await AssertNoTokenOnPageAsync(harness, deadline);
+
+            await AssertManifestChangesShownAsync(harness, deadline, profile, provider);
 
             // A token the provider refuses says the provider's sentence, adds nothing, and leaves the box empty.
             await ConnectAsync(harness, deadline, FakeChatProvider.RefusedToken);
@@ -190,6 +196,8 @@ public class ChatPageTests(ITestOutputHelper output)
 
             await AssertListeningShownAsync(harness, deadline, profile, provider);
 
+            await AssertJoiningShownAsync(harness, deadline, profile, provider);
+
             await BindAndSetUpRoomsAsync(harness, deadline, baseUrl, provider, profile);
 
             await AssertDeliveryShownAsync(harness, deadline, profile);
@@ -222,6 +230,36 @@ public class ChatPageTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// What's new in the manifest: under each workspace's name, the lines that app lacks, or that it lacks
+    /// none. Pressed again, it is put away.
+    /// </summary>
+    private async Task AssertManifestChangesShownAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile, FakeChatProvider provider)
+    {
+        const string acme = "section[aria-label=\"What's new for Acme\"]";
+        const string globex = "section[aria-label=\"What's new for Globex\"]";
+
+        provider.ManifestChanges[FakeChatProvider.AcmeToken] =
+        [
+            new("oauth_config.scopes.bot", "\"reactions:read\",\n\"commands\""),
+            new("settings.event_subscriptions.bot_events", "\"reaction_added\""),
+        ];
+
+        await harness.ClickAsync(deadline, WhatsNew);
+        await harness.WaitForVisibleAsync(deadline, acme + " h4:text-is(\"oauth_config.scopes.bot\")");
+        await harness.WaitForVisibleAsync(deadline, acme + " h4:text-is(\"settings.event_subscriptions.bot_events\")");
+        Assert.Contains("\"commands\"", await TextAsync(harness, deadline, acme + " pre[aria-label=\"oauth_config.scopes.bot\"]"));
+        Assert.Contains("Change nothing else", await TextAsync(harness, deadline, acme));
+        await harness.WaitForVisibleAsync(deadline, globex + " p:text-is(\"This app has everything. There is nothing to add.\")");
+        Assert.Equal(0, await CountAsync(harness, deadline, globex + " pre"));
+        await AssertNoTokenOnPageAsync(harness, deadline);
+        await AssertFitsAsync(harness, deadline, profile);
+        output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-manifest-changes"));
+
+        await harness.ClickAsync(deadline, WhatsNew);
+        await harness.WaitForHiddenAsync(deadline, acme);
+    }
+
+    /// <summary>
     /// Binds projects to the workspaces, sets channels up as rooms, narrows a room to chosen projects, and sends
     /// test messages: the part of the page that does something with a connected workspace. Run through the page the
     /// way an admin would, with the fake provider standing in for Slack.
@@ -243,7 +281,9 @@ public class ChatPageTests(ITestOutputHelper output)
         const string general = acmeRooms + " section[aria-label=\"Room general\"]";
         const string generalChosen = general + " [aria-label=\"Projects general carries\"]";
 
-        // Every project is offered, none is bound yet, and there is no room.
+        // Every project is offered, none is bound yet, and there is no room. The projects are read apart from the
+        // workspaces, so wait for them before counting.
+        await harness.WaitForVisibleAsync(deadline, acmeBound + " label:has-text(\"CHC\")");
         Assert.Equal(3, await CountAsync(harness, deadline, acmeBound + " input[type=checkbox]"));
         Assert.Equal(0, await CountAsync(harness, deadline, acmeBound + " input:checked"));
         await harness.WaitForVisibleAsync(deadline, acmeRooms + " :text(\"No room is set up on Acme.\")");
@@ -439,6 +479,58 @@ public class ChatPageTests(ITestOutputHelper output)
             "() => { document.querySelector('main tbody').scrollIntoView(); return true; }");
         output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-listening-rows"));
     }
+
+    /// <summary>
+    /// Every workspace offers joining every public channel, off. Ticking Acme's saves at once, and the listener, which
+    /// Acme already has, joins the one public channel the app is not in. Unticking saves too.
+    /// </summary>
+    private async Task AssertJoiningShownAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile, FakeChatProvider provider)
+    {
+        const string label = "main tbody tr:has-text(\"Acme\") label.hatch-chat-joinchannels__label";
+        const string tick = label + " input";
+
+        Assert.Equal(3, await CountAsync(harness, deadline, "main tbody .hatch-chat-joinchannels__label:has-text(\"Join every public channel\")"));
+        Assert.Equal(0, await CountAsync(harness, deadline, "main tbody .hatch-chat-joinchannels input:checked"));
+        lock (provider.Joins) Assert.Empty(provider.Joins);
+
+        if (profile is not null)
+        {
+            var height = await harness.EvaluateAsync<double>(
+                deadline, "measuring the tick's label",
+                "() => Math.min(...[...document.querySelectorAll('.hatch-chat-joinchannels__label')].map(l => l.getBoundingClientRect().height))");
+            output.WriteLine($"the tick's label is {height}px tall");
+            Assert.True(height >= 44, $"the tick's label is {height}px tall, under 44px");
+        }
+
+        await harness.ClickAsync(deadline, tick);
+        await WaitForTickAsync(harness, deadline, wanted: true);
+
+        while (true)
+        {
+            lock (provider.Joins)
+                if (provider.Joins.Count > 0) break;
+            await deadline.BoundAsync("waiting for the listener to join", () => Task.Delay(500));
+        }
+
+        lock (provider.Joins) Assert.Equal((FakeChatProvider.AcmeNewToken, "C2"), Assert.Single(provider.Joins));
+
+        await AssertFitsAsync(harness, deadline, profile);
+        await harness.EvaluateAsync<bool>(
+            deadline, "bringing the tick into view",
+            "() => { document.querySelector('.hatch-chat-joinchannels').scrollIntoView({ block: 'center' }); return true; }");
+        output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-joining"));
+
+        await harness.ClickAsync(deadline, tick);
+        await WaitForTickAsync(harness, deadline, wanted: false);
+    }
+
+    /// <summary>Until Acme's tick is as wanted and enabled again: a saved change.</summary>
+    private static Task WaitForTickAsync(E2eHarness harness, Deadline deadline, bool wanted) =>
+        harness.WaitForFunctionAsync(
+            deadline, $"waiting for the public channels tick to be {(wanted ? "on" : "off")}",
+            "(w) => { const r = [...document.querySelectorAll('main tbody tr')].find(x => x.textContent.includes('Acme')); " +
+            "const i = r && r.querySelector('.hatch-chat-joinchannels input'); return !!i && i.checked === w && !i.disabled; }",
+            wanted);
 
     /// <summary>
     /// What waits to be sent is shown in the workspace's own row. Acme is given two messages waiting, one dropped and

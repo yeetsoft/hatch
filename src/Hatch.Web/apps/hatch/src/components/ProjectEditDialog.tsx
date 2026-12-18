@@ -18,7 +18,10 @@ import {
   putProjectRunnersWorkContributions,
   putProjectFilesContributions,
   putProjectAllowsUnsignedCommits,
+  putProjectKeysPickModels,
   putProjectDecisionsLimit,
+  putProjectFeed,
+  getProjectFeeds,
   putProjectOnePrPolicy,
   putProjectStoriesOnEpics,
   putProjectLanding,
@@ -32,6 +35,8 @@ import {
 } from '../api/client';
 import { message } from '../lib/errors';
 import { boardColumns } from '../lib/columns';
+import { feedSentence, feedStandingSentence } from '../lib/feedSentence';
+import { feedColumnChoices, suggestedFeedColumns } from '../lib/feedColumns';
 import { changelogSentence } from '../lib/changelogFiles';
 import { declarationSentence, fileForRepository, invalidSentence } from '../lib/dependencyFiles';
 import { fileReflection } from '../lib/projectReflect';
@@ -43,7 +48,9 @@ import {
   projectRunnersWorkContributionsDiff,
   projectFilesContributionsDiff,
   projectAllowsUnsignedCommitsDiff,
+  projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
+  projectFeedDiff,
   projectOnePrPolicyDiff,
   projectStoriesOnEpicsDiff,
   projectDraftDiff,
@@ -79,6 +86,8 @@ import type { Project, ProjectPriority } from '../types';
 import { Choice } from './Choice';
 import { LevelButton } from './LevelButton';
 import { PreApprovalControl } from './PreApprovalControl';
+import { ProjectFeedControls } from './ProjectFeedControls';
+import { ProjectFeedStanding } from './ProjectFeedStanding';
 import { PriorityControl } from './PriorityControl';
 import { ProjectIconPicker } from './ProjectIconPicker';
 import { ProjectKeyField } from './ProjectKeyField';
@@ -126,6 +135,7 @@ export function ProjectEditDialog({
   const { data: statuses } = useLoaded(getStatuses);
   const { data: dependencyFiles } = useLoaded(getDependencyFiles);
   const { data: changelogFiles } = useLoaded(getChangelogFiles);
+  const { data: feeds, reload: reloadFeeds } = useLoaded(getProjectFeeds);
 
   // Reset whenever a different project is picked, so a half-typed
   // confirmation and a stale draft cannot be carried from one project to
@@ -242,10 +252,12 @@ export function ProjectEditDialog({
     const runnersWorkContributionsDiff = projectRunnersWorkContributionsDiff(draft!);
     const filesContributionsDiff = projectFilesContributionsDiff(draft!);
     const allowsUnsignedCommitsDiff = projectAllowsUnsignedCommitsDiff(draft!);
+    const keysPickModelsDiff = projectKeysPickModelsDiff(draft!);
     const decisionsLimitDiff = projectDecisionsLimitDiff(draft!);
     const onePrPolicyDiff = projectOnePrPolicyDiff(draft!);
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
     const reflectionDiff = projectReflectionDiff(draft!);
+    const feedDiff = projectFeedDiff(draft!);
     const runnerTagsDiff = projectRunnerTagsDiff(draft!);
     const levelDiff = projectPriorityDiff(level, project!);
     const membersDiff = projectMembersDiff(membersDraft!);
@@ -260,10 +272,12 @@ export function ProjectEditDialog({
       runnersWorkContributionsDiff === null &&
       filesContributionsDiff === null &&
       allowsUnsignedCommitsDiff === null &&
+      keysPickModelsDiff === null &&
       decisionsLimitDiff === null &&
       onePrPolicyDiff === null &&
       storiesOnEpicsDiff === null &&
       reflectionDiff === null &&
+      feedDiff === null &&
       runnerTagsDiff === null &&
       levelDiff === null &&
       logoPending === null &&
@@ -289,9 +303,14 @@ export function ProjectEditDialog({
       if (filesContributionsDiff !== null) await putProjectFilesContributions(project!.id, filesContributionsDiff);
       if (allowsUnsignedCommitsDiff !== null)
         await putProjectAllowsUnsignedCommits(project!.id, allowsUnsignedCommitsDiff);
+      if (keysPickModelsDiff !== null) await putProjectKeysPickModels(project!.id, keysPickModelsDiff);
       if (decisionsLimitDiff !== null) await putProjectDecisionsLimit(project!.id, decisionsLimitDiff);
       if (storiesOnEpicsDiff !== null) await putProjectStoriesOnEpics(project!.id, storiesOnEpicsDiff);
       if (reflectionDiff !== null) await putProjectReflection(project!.id, reflectionDiff.cadenceDays);
+      if (feedDiff !== null) {
+        await putProjectFeed(project!.id, feedDiff);
+        reloadFeeds();
+      }
       if (runnerTagsDiff !== null) await putProjectRunnerTags(project!.id, runnerTagsDiff);
       if (levelDiff !== null) await putProjectPriority(project!.id, levelDiff);
       for (const put of membersDiff.puts) await putProjectMember(project!.id, put.personId, put.role);
@@ -667,6 +686,13 @@ export function ProjectEditDialog({
                 <em>A no-code declaration closes the ticket</em>, below, and they close themselves.
               </p>
             )}
+            <ProjectFeedControls
+              draft={draft}
+              columns={feedColumnChoices(statuses ?? [])}
+              suggested={suggestedFeedColumns(statuses ?? [])}
+              onChange={(patch) => setDraft((d) => d && { ...d, ...patch })}
+            />
+            <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <label>
               <input
                 type="checkbox"
@@ -782,6 +808,23 @@ export function ProjectEditDialog({
               </p>
             )}
             <label>
+              <input
+                type="checkbox"
+                checked={draft.keysPickModels}
+                onChange={(e) => setDraft((d) => d && { ...d, keysPickModels: e.target.checked })}
+              />
+              Keys may set or lower picks
+            </label>
+            <p className="hatch-section-hint text-muted">
+              A session's key may set a pick where there is none, or lower one. It can never raise or clear one.
+            </p>
+            {(project.keysPickModelsBy || project.keysPickModelsAt) && (
+              <p className="hatch-section-hint text-muted">
+                set by {project.keysPickModelsBy} on{' '}
+                {project.keysPickModelsAt ? new Date(project.keysPickModelsAt).toLocaleDateString() : ''}
+              </p>
+            )}
+            <label>
               Decisions limit{' '}
               <input
                 inputMode="numeric"
@@ -842,6 +885,8 @@ export function ProjectEditDialog({
                 : `reflects every ${project.reflectionCadenceDays} day(s), next due ${project.reflectionNextDueAt ? new Date(project.reflectionNextDueAt).toLocaleDateString() : 'unknown'}`
             }.`}</p>
             <p>{runnerTagsSentence(project.runnerTags ?? [])}</p>
+            <p>{feedSentence(project)}</p>
+            <ProjectFeedStanding sentence={feedStandingSentence(feeds, project.id)} />
             <p>
               {project.checkApprovesMerge ? 'A passing check approves the merge' : 'A passing check does not approve the merge'}
               {project.checkApprovesMergeBy || project.checkApprovesMergeAt
@@ -886,6 +931,13 @@ export function ProjectEditDialog({
                 .
               </p>
             )}
+            <p>
+              {project.keysPickModels ? 'Keys may set or lower picks' : 'Keys may not set picks'}
+              {project.keysPickModelsBy || project.keysPickModelsAt
+                ? `, set by ${project.keysPickModelsBy ?? 'unknown'} on ${project.keysPickModelsAt ? new Date(project.keysPickModelsAt).toLocaleDateString() : 'an unknown date'}`
+                : ''}
+              .
+            </p>
             <p>
               {project.decisionsLimit == null ? 'No decisions limit' : `Decisions limit of ${project.decisionsLimit}`}
               {project.decisionsLimit != null && (project.decisionsLimitBy || project.decisionsLimitAt)

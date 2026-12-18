@@ -247,4 +247,14 @@ export const issuesLater: IssueSeed[] = [
     pullRequestUrl: `${PULL}/20`,
     createdBy: 'Pipette',
   },
+  {
+    key: 'CAFE-41',
+    type: 'brainstorm',
+    title: 'Ideas for the second ring',
+    statusId: STATUS.backlog,
+    createdAt: ago('2d'),
+    updatedAt: ago('2d'),
+    createdBy: 'Pipette',
+    description: 'A round of ideas for what the café offers once the second ring opens, to be filed as epics.',
+  },
 ];

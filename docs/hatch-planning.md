@@ -24,8 +24,17 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   work breaks into. An epic takes stories; a story takes tasks.
   A story only a person can do is filed with `humanWork: "human"` on that same
   call, so pre-approval cannot close it as finished with no code. A key may send
-  `human` and nothing else: `agent` and `inherit` are refused, since a key can
-  narrow what the loop picks up and never widen it.
+  `human` or `local` and nothing else: `agent` and `inherit` are refused, since a key can
+  narrow what the loop picks up and never widen it. `local` is how an agent tracks
+  work it is doing itself. To work an existing ticket, `hatch start <key>`; hand
+  it back with `hatch local <key> --clear`.
+- A project's owner may let keys pick models (`keysPickModels` on the project).
+  Then the same call takes `planningModel`, `planningEffort`, `codingModel` and
+  `codingEffort`: for example `"planningModel": "sonnet"` on a story that needs
+  little planning. A key sets or lowers a pick and never raises or clears one;
+  `./scripts/hatch.sh pick <key>` does the same on an issue that already exists.
+  Where the setting is off, a filing that names a pick is a `403` and nothing is
+  filed.
 - `./scripts/hatch.sh depends <waits> <waited on>` for each pair that must land
   in order. Filing them is not saying so: the loop takes siblings in whatever
   order the board puts them in, so five stories that are a sequence are a chain
@@ -67,7 +76,8 @@ The bulk endpoint takes `keys` and any of `type`, `statusId`, `parentKey`,
 `preApproval` and `humanWork`, with the same rules a
 single `PATCH` follows: a field left out is left alone, and `""` clears one.
 The last three are the exception: each is a name (`inherit` is the clear, and
-`""` or any unknown name is a `400`), and they are a person's call - a key
+`""` or any unknown name is a `400`; `humanWork` takes `human`, `local`, `agent`
+or `inherit`), and they are a person's call - a key
 naming any of them gets a `403`, whatever the value, and nothing is written.
 It answers with `changed`, `unchanged`, `failures` and `rekeyed` — a key that
 refuses the edit is reported with its reason and left exactly as it was, a

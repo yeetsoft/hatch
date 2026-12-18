@@ -7,10 +7,10 @@ describe('ISSUE_TYPE_ROWS', () => {
     expect(ISSUE_TYPE_ROWS.map((row) => row.name)).toEqual(ISSUE_TYPES);
   });
 
-  it('gives each type its own picture, and a disc only to bug and reflection', () => {
+  it('gives each type its own picture, and a disc only to bug, reflection and brainstorm', () => {
     expect(new Set(ISSUE_TYPE_ROWS.map((row) => row.picture)).size).toBe(ISSUE_TYPES.length);
     const discs = ISSUE_TYPE_ROWS.filter((row) => row.outline === 'disc').map((row) => row.name);
-    expect(discs.sort()).toEqual(['bug', 'reflection']);
+    expect(discs.sort()).toEqual(['brainstorm', 'bug', 'reflection']);
   });
 
   it('says what each type is, and prints its own name', () => {

@@ -344,12 +344,27 @@
   --type-task: #0a97a8;
   --type-bug: var(--danger);
   --type-reflection: #b97a00;
+  --type-brainstorm: #b5179e;
 
   /* The flame a tile wears for priority: an amber body with a paler core. Heat
      is amber so that red stays the bug's. The same in both themes, as
      --on-series is: declared here and in neither dark block. */
   --heat: #f08c00;
   --heat-core: #ffd43b;
+
+  /* The four stages of the Technology Readiness Level chart: one blue at four
+     depths. Light runs from a pale blue to a deep navy, dark from dim to light,
+     so a higher level stands out more on either ground. Each fill has an -ink
+     for text, which reads at 4.5:1 on --card; an empty cell is the line. */
+  --trl-concept: #8dbdf2;
+  --trl-concept-ink: #2f6fbf;
+  --trl-prototype: #338ced;
+  --trl-prototype-ink: #1f6fc4;
+  --trl-beta: #1b64be;
+  --trl-beta-ink: #1b64be;
+  --trl-live: #0e3d7e;
+  --trl-live-ink: #0e3d7e;
+  --trl-empty: var(--line);
 
   /* -------------------------------------------------------------------------
      6. Motion and elevation. Calm: nothing moves unless a person moved it. */
@@ -458,6 +473,16 @@
     --type-task: #4fd3d9;
     --type-bug: var(--danger);
     --type-reflection: #f0b93a;
+    --type-brainstorm: #f06ad8;
+    --trl-concept: #3f6fae;
+    --trl-concept-ink: #8db7ee;
+    --trl-prototype: #3f8fe0;
+    --trl-prototype-ink: #7fb8ff;
+    --trl-beta: #6aaef8;
+    --trl-beta-ink: #9ccaff;
+    --trl-live: #b7d6ff;
+    --trl-live-ink: #d6e8ff;
+    --trl-empty: var(--line);
 
     color-scheme: dark;
   }
@@ -548,6 +573,16 @@
   --type-task: #4fd3d9;
   --type-bug: var(--danger);
   --type-reflection: #f0b93a;
+  --type-brainstorm: #f06ad8;
+  --trl-concept: #3f6fae;
+  --trl-concept-ink: #8db7ee;
+  --trl-prototype: #3f8fe0;
+  --trl-prototype-ink: #7fb8ff;
+  --trl-beta: #6aaef8;
+  --trl-beta-ink: #9ccaff;
+  --trl-live: #b7d6ff;
+  --trl-live-ink: #d6e8ff;
+  --trl-empty: var(--line);
 
   color-scheme: dark;
 }

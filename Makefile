@@ -165,6 +165,21 @@ test-api-db: db
 	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
 		dotnet test ./src/Hatch.Api.Tests/Hatch.Api.Tests.csproj $(E2E_TEST_CLAMP)
 
+# Runs the build the trunk is serving on the schema this branch would migrate it
+# to, and fails on the request that returned 5xx (HA-3516): the trunk's build
+# files a project, an issue and a comment, this branch's migrations run over
+# them, and the trunk's build then reads and writes on the result. It catches
+# what the operation check cannot - a value an older reader cannot parse, a
+# default that means something else to old code. What it does and how to read a
+# failure is in docs/migrations.md; the first run builds two APIs and takes a
+# few minutes. Needs git history back to the merge base (`git fetch origin`).
+#
+# The same database as test-api-db, for the same reason: the script makes two
+# scratch databases off its name and drops them, and touches nothing else.
+old-code: db
+	HATCH_TEST_DATABASE_URL="Host=localhost;Port=5432;Database=hatch_test;Username=user;Password=password" \
+		dotnet run ./scripts/old-code-check.cs
+
 # Installs what the e2e cases in src/Hatch.Api.Tests need to drive a real
 # browser: Chromium and WebKit, into Playwright's own per-user cache
 # (%LOCALAPPDATA%\ms-playwright on Windows), not this checkout. WebKit is
@@ -234,6 +249,7 @@ context ?= AppDbContext
 # make ef-migration migration=MyMigrationName
 ef-migration:
 	dotnet ef migrations add $(migration) --context $(context) --project ./src/Hatch.Api/Hatch.Api.csproj
+	@echo "Written. Read docs/migrations.md: a migration may only add; UnsafeMigrationTests refuses the rest."
 
 # Applies pending EF migrations to the running `db` container without starting the full app (no HA/Quartz dependency).
 ef-database-update:

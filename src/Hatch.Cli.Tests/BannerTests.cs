@@ -71,7 +71,8 @@ public sealed class BannerTests
     public void AnOverriddenModel_SaysTheIssueChoseIt()
     {
         var issue = Fixtures.Issue("AER-1", modelOverride: "opus");
-        var work = Fixtures.Work("AER-1", issue: issue);
+        var work = Fixtures.Work("AER-1", issue: issue,
+            modelChoice: new WorkModelChoiceDto(ModelSources.Override, ModelSources.Row, "sonnet", "high"));
         var report = Report();
 
         var lines = Banner.Opening(report, work, "opus", "high", "Chrissy", 1, conflict: null, build: null);

@@ -15,10 +15,13 @@ internal static class HumanWorkWrites
     /// Stages the change on <paramref name="issue"/> - the event and the flag - and
     /// returns whether anything changed. Setting what the issue already holds
     /// stages nothing and does not move <c>UpdatedAt</c>. The caller saves.
+    /// <paramref name="local"/> is the mark beside <paramref name="value"/> true:
+    /// it is kept in step here, so setting any other name clears it.
     /// </summary>
-    public static bool Stage(EfHatchIssue issue, bool? value, string actor, DateTimeOffset now)
+    public static bool Stage(EfHatchIssue issue, bool? value, string actor, DateTimeOffset now, bool local = false)
     {
-        if (value == issue.HumanWork) return false;
+        local &= value == true;
+        if (value == issue.HumanWork && local == (issue.HumanWorkLocal == true)) return false;
 
         issue.Events.Add(new EfHatchIssueEvent
         {
@@ -26,13 +29,14 @@ internal static class HumanWorkWrites
             Kind = EfHatchIssueEvent.HumanWorkChanged,
             Payload = JsonSerializer.Serialize(new
             {
-                from = HumanWorkValues.Name(issue.HumanWork),
-                to = HumanWorkValues.Name(value),
+                from = HumanWorkValues.Name(issue.HumanWork, issue.HumanWorkLocal == true),
+                to = HumanWorkValues.Name(value, local),
             }),
             At = now,
         });
 
         issue.HumanWork = value;
+        issue.HumanWorkLocal = local ? true : null;
         issue.UpdatedAt = now;
         return true;
     }

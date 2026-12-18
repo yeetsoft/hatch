@@ -76,6 +76,12 @@ const entry = (over: Partial<WorkLogEntry> = {}): WorkLogEntry => ({
   issueType: null,
   playbookModel: null,
   playbookEffort: null,
+  modelFrom: null,
+  effortFrom: null,
+  rowModel: null,
+  rowEffort: null,
+  pickSide: null,
+  pickBy: null,
   dispatchModel: null,
   modelPlacement: null,
   modelDigest: null,
@@ -349,11 +355,48 @@ describe('transitionPhrase', () => {
 });
 
 describe('modelEffortPhrase', () => {
-  it('joins the model and the effort', () => {
-    expect(modelEffortPhrase(entry({ playbookModel: 'opus', playbookEffort: 'high' }))).toBe('opus/high');
+  const ran = { playbookModel: 'sonnet', playbookEffort: 'medium' };
+  const fromRow = { modelFrom: 'row', effortFrom: 'row', rowModel: 'sonnet', rowEffort: 'medium' } as const;
+  const phrase = (over: Partial<WorkLogEntry> = {}) => modelEffortPhrase(entry({ ...ran, ...fromRow, ...over }));
+
+  it('names one source once where both halves share it', () => {
+    expect(phrase()).toBe('sonnet/medium (playbook row)');
   });
 
-  it('says nothing for a row with neither - an older runner', () => {
+  it('names each half where a pick lowered one, with the pick, who set it and the row', () => {
+    expect(phrase({ playbookModel: 'haiku', modelFrom: 'pick', pickSide: 'coding', pickBy: 'Bo Perigee' })).toBe(
+      'haiku (coding pick by Bo Perigee, row: sonnet) · medium (playbook row)',
+    );
+  });
+
+  it('leaves off the setter where the pick did not say', () => {
+    expect(phrase({ playbookEffort: 'low', effortFrom: 'pick', pickSide: 'planning' })).toBe(
+      'sonnet (playbook row) · low (planning pick, row: medium)',
+    );
+  });
+
+  it.each([
+    ['override', 'override'],
+    ['trunk', 'trunk-bug setting'],
+    ['local', 'local model'],
+    ['flag', 'runner flag'],
+  ] as const)('says %s set it', (from, words) => {
+    expect(phrase({ playbookModel: 'opus', modelFrom: from })).toBe(
+      `opus (${words}, row: sonnet) · medium (playbook row)`,
+    );
+  });
+
+  it('leaves off the row where its value is what ran', () => {
+    expect(phrase({ modelFrom: 'override', effortFrom: 'override' })).toBe('sonnet/medium (override)');
+  });
+
+  it('reads an older row as unknown, never as the playbook row', () => {
+    expect(modelEffortPhrase(entry({ playbookModel: 'opus', playbookEffort: 'high' }))).toBe(
+      'opus/high (source unknown)',
+    );
+  });
+
+  it('says nothing for a row with neither a model nor an effort', () => {
     expect(modelEffortPhrase(entry({ playbookModel: null, playbookEffort: null }))).toBeNull();
   });
 });

@@ -244,6 +244,7 @@ named anywhere here are `localhost`, `db` and compose's own service names.
 | `Hatch__GooseChatListenMinutes` | `60` | How many minutes a chat workspace's connection may keep failing to open before the goose's `chat-listen-failing` check opens a finding. `0` turns the check off; a negative value falls back to `60`. |
 | `Hatch__GooseStandingHours` | `4` | How many hours a ticket may stand in one column, with no runner on it and nobody it is waiting for, before the goose's `standing-still` check opens a finding. `0` turns the check off; a negative value falls back to `4`. |
 | `Hatch__GooseHopWaitingMinutes` | `10` | How many minutes a pre-approved ticket may stand ready for the board to move, with nothing moving it, before the goose's `hop-waiting` check opens a finding. `0` turns the check off; a negative value falls back to `10`. |
+| `Hatch__GooseStuckMinutes` | `60` | How many minutes the board's own stuck mark, a ready step no live runner can take, or a ring or dead-end chain may stand before the goose's `stuck` check lists the ticket. `0` turns the check off and clears its rows; a negative value falls back to `60`. |
 | **The database** | | |
 | `ConnectionStrings__Hatch` | `Host=localhost` | Where `hatch`'s own schema lives. Under `DOTNET_ENVIRONMENT=Docker`, which `compose.yaml` sets, the default is `Host=db` instead. |
 | `ConnectionStrings__Quartz` | `Host=localhost` | Where Quartz's tables live - created only by `containers/hatch-db/pginit.sql`. Also `Host=db` under `DOTNET_ENVIRONMENT=Docker`. |
@@ -294,13 +295,16 @@ replicas x (Database__HatchPoolSize + Database__QuartzPoolSize) + reserve <= max
 settings (`100` and `3` on the shipped `hatch-db` image, which sets neither).
 The `migrate` container never belongs in the reserve - it finishes before
 `api` starts (`compose.yaml`'s `depends_on: condition:
-service_completed_successfully`) and so never shares the server with it. The
+service_completed_successfully`) and so never shares the server with it, on an
+update as well: Compose stops the old `api` before it starts `migrate` (see
+[The gap while Compose updates](upgrading#the-gap-while-compose-updates)). The
 reserve is whatever else does run alongside `api`: a `pg_dump` backup, and a
-person's own `psql`. [Kubernetes](kubernetes) is one replica today, so the
-shipped defaults (`30 + 10 = 40`) leave `97 - 40 = 57` of a default
-`max_connections=100` for that reserve. A second replica would need `80`
-instead, leaving `17` - at which point the pool sizes, not the reserve, are
-what to turn down.
+person's own `psql`. [Kubernetes](kubernetes) runs one copy in steady
+state, so the shipped defaults (`30 + 10 = 40`) leave `97 - 40 = 57` of a
+default `max_connections=100` for that reserve. A rolling update runs two
+copies at once for the length of the rollout - `2 x (30 + 10) = 80`,
+leaving `17` - at which point the pool sizes, not the reserve, are what to
+turn down.
 
 **Memory per backend.** Each connection is a Postgres backend process, and
 each one holds working memory beyond Postgres's own `shared_buffers` - more

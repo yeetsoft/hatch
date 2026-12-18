@@ -1061,6 +1061,21 @@ public class WorkLogControllerTests
     }
 
     [Fact]
+    public async Task ByPlaybook_SplitsByWhatSetTheModel_AndNamesIt()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        await h.SpendAsync(issue, 3_000, Now.AddHours(-3), playbookKey: "7", model: "haiku", modelFrom: "pick");
+        await h.SpendAsync(issue, 2_000, Now.AddHours(-2), playbookKey: "7", model: "haiku", modelFrom: "override");
+        await h.SpendAsync(issue, 1_000, Now.AddHours(-1), playbookKey: "7", model: "haiku");
+
+        var rows = (await h.ByPlaybookAsync()).Rows;
+
+        Assert.Equal(["pick", "override", null], rows.Select(r => r.ModelFrom));
+    }
+
+    [Fact]
     public async Task Sessions_NarrowToOneOutcome_CostliestFirst_EachNamingItsReason_AndTheTotalsFollow()
     {
         var h = await NewAsync();
@@ -1488,7 +1503,8 @@ public class WorkLogControllerTests
             string? modelPlacement = null,
             string? modelDigest = null,
             string? outcome = null,
-            string? reason = null)
+            string? reason = null,
+            string? modelFrom = null)
         {
             IssueKey.TryParse(issue.Key, out var projectKey, out var number);
             var issueId = await Db.Issues.AsNoTracking().WithKey(projectKey, number).Select(i => i.Id).FirstAsync();
@@ -1518,6 +1534,7 @@ public class WorkLogControllerTests
                 IssueType = issueType,
                 PlaybookModel = model,
                 PlaybookEffort = effort,
+                ModelFrom = modelFrom,
                 DispatchModel = dispatchModel,
                 ModelPlacement = modelPlacement,
                 ModelDigest = modelDigest,

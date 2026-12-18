@@ -4,6 +4,7 @@ using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -30,9 +31,10 @@ public class WorkController(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
     IOptions<HatchOptions> hatchOptions, RankService ranks, ICallerIdentity caller, Runners runners,
     IAuthService? keys = null, RunnerSessions? sessions = null, ChangelogMessages? chat = null,
-    ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null) : ControllerBase
+    ChatOutbox? chatOutbox = null, ChatLinks? links = null, ReviewShare? reviewShare = null,
+    ISiteSettingsService? siteSettings = null) : ControllerBase
 {
-    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners);
+    private readonly Dispatch _dispatch = new(db, actors, claims, time, keys, sessions, runners, siteSettings);
 
     /// <summary>
     /// Null with no key service to elect against - the same guard
@@ -214,13 +216,32 @@ public class WorkController(
         // two loops that could disagree about the order of the board is
         // precisely the bug it exists to expose.
         var clear = scan.Rows.FirstOrDefault(r => r.Blocked is null);
-        if (clear is null) return NoContent();
+        if (clear is null)
+        {
+            await KeepIdleReasonAsync(scan.Rows, ancestorKey, ct);
+            return NoContent();
+        }
 
         // The scan's rows carry no description. The one issue this answers with
         // gets its own, in one statement.
         await ScanCandidates.LoadDescriptionAsync(db, clear.Issue, ct);
 
         return await ResolveAsync(clear.Issue, scan.Statuses, scan.Loop, scan.Pace, scan.Gate, scan.Family, scan.Claims, scan.Repos, scan.Wip, scan.Epics, scan.Tags ?? TagDeclaration.Unjudged, scan.Models ?? ModelDeclaration.Unjudged, hasDeclared, Asking(runner), scan.Refusal, scan.Signing ?? signs, scan.Forge ?? forges, ct, readsSpecification: specification == true);
+    }
+
+    /// <summary>
+    /// Keeps why this runner was handed nothing, for the lane's idle cell: <c>wip</c>
+    /// when a row the runner could have taken was held by a WIP limit, else
+    /// <c>nothing-clear</c>. Only for a keyed caller, and never for a subtree
+    /// answer, which says nothing of the board as a whole.
+    /// </summary>
+    private async Task KeepIdleReasonAsync(List<ScanRow> rows, string? ancestorKey, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(ancestorKey)) return;
+        if (await caller.ApiKeyAsync(ct) is not { } key) return;
+
+        var why = rows.Any(r => r.BlockedKind == BlockedKinds.Wip) ? RunnerLanes.IdleWip : RunnerLanes.IdleNothingClear;
+        await RunnerIdleLog.RecordAsync(db, key.Name, why, time.GetUtcNow(), ct);
     }
 
     /// <summary>
@@ -724,10 +745,25 @@ public class WorkController(
         var reviewOutages = reviewHeld.Count > 0
             ? await _dispatch.OutagesAsync(builds.Where(b => reviewHeld.Any(i => i.Id == b.Key)).Select(b => b.Value), ct)
             : Dispatch.NoOutages;
+        // A review row the board would carry into the merges column on its own - a
+        // clear approve hop - is marked, so the project's driver makes the hop on
+        // its tick rather than waiting for a runner between two sessions. The outages
+        // are read only where some row could be one, and the pre-approval comes from
+        // the chains read above, never a tree over every issue.
+        var approvable = merges is not null && Columns.Advance(statuses, review) is { MergesPullRequest: true }
+            ? reviewHeld.Where(i => i.PullRequestUrl is { Length: > 0 }).ToHashSet()
+            : [];
+        var approvalOutages = approvable.Count > 0
+            ? await TrunkOutages.OpenFixesAsync(db, ct)
+            : TrunkOutageMap.Empty;
         var answer = held.Select(i =>
         {
             var merged = verdicts.TryGetValue(i.Id, out var mv) ? mv : [];
             var built = builds.TryGetValue(i.Id, out var bv) ? bv : [];
+            // No check playbook is handed over, so a row one would carry may be marked;
+            // the hop route then refuses it and the driver walks on - cost, never a wrong move.
+            var approveHop = approvable.Contains(i)
+                && Dispatch.ApprovesMerge(i, review, merges, null, statuses, chains.EffectivePreApproval(i.Id).Level, merged, built, time.GetUtcNow(), approvalOutages);
             var bringCurrent = reviewHeld.Contains(i)
                 && ReviewWork.Judge(
                     i, merged, built, recordedBranches.GetValueOrDefault(i.Id), trunks: reviewOutages,
@@ -770,7 +806,8 @@ public class WorkController(
                 i.PullRequestHeadSince,
                 recordedBranches.GetValueOrDefault(i.Id),
                 WaitingPullRequest.ToDto(i),
-                bringCurrent);
+                bringCurrent,
+                approveHop);
         }).ToList();
 
         return new ReviewShare.Built(answer, flips.Count > 0 ? flips.Min() : null);
@@ -1881,7 +1918,7 @@ public class WorkController(
                 ProjectKey = i.Project!.Key,
                 i.Number, i.Type, i.Title, i.StatusId, i.Rank,
                 i.ReadyAt, i.ReadyAtHasTime, i.DueAt, i.DueAtHasTime,
-                i.AssigneePersonId, i.AssigneeApiKeyId, i.Priority, i.PreApproval, i.LocalModel, i.HumanWork,
+                i.AssigneePersonId, i.AssigneeApiKeyId, i.Priority, i.PreApproval, i.LocalModel,
                 i.StalledAt, i.StalledWhy, i.Held, i.PullRequestUrl,
                 i.PullRequestRecordedBy, i.PullRequestRecordedByKind,
                 i.ClosedAt, i.NoCode, i.CreatedBy,
@@ -1903,7 +1940,7 @@ public class WorkController(
             var passedOver = gate.PassedOver(c.Id);
             var disclosed = reader.Disclose(c.Id);
             var (effectiveLocalModel, effectiveLocalModelFrom) = gate.EffectiveLocalModel(c.Id);
-            var (humanWork, _, humanWorkFrom) = gate.EffectiveHumanWork(c.Id);
+            var (humanWork, humanWorkOwn, humanWorkFrom) = gate.HumanWorkNames(c.Id);
             var (onePr, onePrOwn, onePrFrom) = gate.EffectiveOnePr(c.Id);
             childCards.Add(new IssueCardDto(
                 IssueKey.Format(c.ProjectKey, c.Number),
@@ -1933,8 +1970,8 @@ public class WorkController(
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(c.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: HumanWorkValues.Name(humanWork),
-                HumanWorkOwn: HumanWorkValues.Name(c.HumanWork),
+                HumanWork: humanWork,
+                HumanWorkOwn: humanWorkOwn,
                 HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
                 StalledAt: c.StalledAt,
                 StalledWhy: c.StalledWhy,
@@ -2081,8 +2118,9 @@ public class WorkController(
 
         // A named dispatch runs no scan, so the free-runner question the scan asks
         // of a preferring ticket is asked here. A pass has asked it already.
+        var fixesTrunk = Dispatch.FixesTrunk(issue, fixOutages);
         var leftFor = askPeers && !hop && asking is not null
-            ? await _dispatch.LeftForLocalAsync(ScanCaller.Next, issue, playbook, localModelLevel, models, asking, ct)
+            ? await _dispatch.LeftForLocalAsync(ScanCaller.Next, issue, playbook, localModelLevel, models, asking, fixesTrunk, ct)
             : null;
         var blocked = Dispatch.Blocked(
             issue, from, rowTo, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed, implementationStatus,
@@ -2103,6 +2141,9 @@ public class WorkController(
         var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
         var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
+        var verifies = issue.Type == "epic" && children.Count > 0 && !hopped && kind == WorkKinds.Advance
+            && rowTo is not null && rowTo.Id == review?.Id;
+        var serving = verifies ? await ServingAsync(issue, ct) : null;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
         var offersNoCode = rowTo is null ? (bool?)null : rowTo.IsTerminal || rowTo.IsDeferred || Columns.AtOrPastReview(statuses, rowTo.Id);
 
@@ -2112,44 +2153,35 @@ public class WorkController(
             nextBriefLimit = (await _dispatch.MatchAsync(rowTo.Id, beyond.Id, issue.Type, false, issue.ProjectId, ct))?.Playbook?.BriefLimit;
 
         // The values the increment will actually run on, in place rather than
-        // beside them. An issue's own model and effort beat whichever playbook
-        // speaks for its next move, and a client that had to remember to check
-        // a second pair of fields is a client that will one day spawn sonnet
-        // on a ticket set to opus - silently. Nothing is hidden by folding
-        // them in: issue.modelOverride rides the same payload, and is how a
-        // printed line says where the value came from. Everything else stays
-        // the matched row's own, so the dispatch names the playbook that
-        // spoke *and* the values that won.
+        // beside them - see Dispatch.Resolve. A client that had to remember to
+        // check further fields is a client that will one day spawn sonnet on a
+        // ticket set to opus - silently. ModelChoice says where each value came
+        // from and what the row named, so a printed line can say so. Everything
+        // else stays the matched row's own, so the dispatch names the playbook
+        // that spoke *and* the values that won. The trunk fix's values are
+        // worked out fresh on every dispatch and written nowhere: once the trunk
+        // passes, the playbook speaks again.
         //
         // Null on a hop, even where a playbook covers the move, so no client
         // can spawn a session for it by accident - see WorkDto.Hop.
         PlaybookDto? playbookDto = null;
+        WorkModelChoiceDto? modelChoice = null;
         string? sessionModel = null;
         var sessionModelIsLocal = false;
         var sessionModelFellBack = false;
         if (!hopped && playbook is not null)
         {
             var baseDto = PlaybooksController.ToDto(playbook);
-            (sessionModel, sessionModelIsLocal) = Dispatch.ResolveModel(issue, playbook, localModelLevel, models);
-            sessionModelFellBack = Dispatch.FellBack(issue, playbook, localModelLevel, sessionModelIsLocal);
-
-            // The issue that fixes a failing trunk runs on what the project chose for a trunk bug,
-            // whether it was filed as one or only elected to the fix. Worked out fresh on every
-            // dispatch and written nowhere: once the trunk passes the outage stops naming it, and
-            // the playbook speaks again. A trunk bug's model is flat, so there is no local-model
-            // question to fall back from.
-            var fixesTrunk = outages?.Any(o => o.IsThisIssue) == true;
-            if (fixesTrunk)
-            {
-                sessionModel = !string.IsNullOrWhiteSpace(issue.ModelOverride) ? issue.ModelOverride : issue.Project!.AutoHealBugModel;
-                sessionModelIsLocal = false;
-                sessionModelFellBack = false;
-            }
+            var resolved = Dispatch.Resolve(issue, playbook, from, statuses, localModelLevel, models, fixesTrunk);
+            (sessionModel, sessionModelIsLocal) = (resolved.Model, resolved.Local);
+            sessionModelFellBack = Dispatch.FellBack(playbook, localModelLevel, resolved);
+            modelChoice = new WorkModelChoiceDto(
+                resolved.ModelFrom, resolved.EffortFrom, playbook.Model, playbook.Effort, resolved.PickSide, resolved.PickBy);
 
             playbookDto = baseDto with
             {
-                Model = sessionModel ?? playbook.Model,
-                Effort = issue.EffortOverride ?? (fixesTrunk ? issue.Project!.AutoHealBugEffort : playbook.Effort),
+                Model = resolved.Model ?? playbook.Model,
+                Effort = resolved.Effort ?? playbook.Effort,
                 Source = match!.Source!,
                 ProjectKey = match.Source == "file" ? issue.Project!.Key : baseDto.ProjectKey,
                 ProjectName = match.Source == "file" ? issue.Project!.Name : baseDto.ProjectName,
@@ -2213,7 +2245,31 @@ public class WorkController(
             // Read from the entity's own texts: issueDto may hold the Specification
             // under description. Not on a hop: no session is spawned for one.
             !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
-            outages);
+            outages,
+            modelChoice,
+            serving);
+    }
+
+    /// <summary>
+    /// The capabilities an epic serves, for the session that verifies it - null
+    /// where it serves none, not an empty list. The links it can see, by id.
+    /// </summary>
+    private async Task<IReadOnlyList<WorkServedCapabilityDto>?> ServingAsync(EfHatchIssue issue, CancellationToken ct)
+    {
+        var rows = await db.CapabilityLinks.AsNoTracking()
+            .Where(l => l.IssueId == issue.Id)
+            .Where(IssueServesController.VisibleTo(issue.ProjectId))
+            .OrderBy(l => l.CapabilityId)
+            .Select(l => new { l.CapabilityId, l.Capability!.Name, l.Capability.Statement, l.Capability.HowToTell })
+            .ToListAsync(ct);
+
+        if (rows.Count == 0) return null;
+
+        var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, rows.Select(r => r.CapabilityId), ct);
+
+        return rows.Select(r => new WorkServedCapabilityDto(
+            r.CapabilityId, CapabilityShortName.Of(r.Name, r.Statement), r.Statement, r.HowToTell,
+            newest.TryGetValue(r.CapabilityId, out var verdict) ? verdict.Verdict : EfHatchCapabilityVerdict.NotChecked)).ToList();
     }
 
     /// <summary>
@@ -2375,6 +2431,13 @@ public class WorkController(
         if (to is null) return (null, null);
 
         if (checkMatch?.Playbook is { IsCheck: true }) return (to, checkMatch);
+
+        // A brainstorm or a reflection left of implementation runs to the review column
+        // where a row names its type there - the scan's own rule, asked by name here.
+        if (checkMatch is null && Columns.ReviewReach(statuses, from) is { } review
+            && await _dispatch.MatchAsync(from.Id, review.Id, issue.Type, isParent, issue.ProjectId, ct) is { } reviewMatch
+            && Dispatch.RunsToReview(reviewMatch.Playbook, issue.Type))
+            return (review, reviewMatch);
 
         var match = await _dispatch.MatchAsync(from.Id, to.Id, issue.Type, isParent, issue.ProjectId, ct);
         return (to, match);

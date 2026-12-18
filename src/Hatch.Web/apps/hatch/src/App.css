@@ -319,6 +319,20 @@
   background: var(--bg);
 }
 
+/* Shown above the page when it could not load a file because Hatch was
+   redeployed and the person holds text a reload would lose. */
+.hatch-newer-hatch-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-5);
+  font-size: var(--t-body);
+  color: var(--ink);
+  background: var(--card);
+  border-bottom: 1px solid var(--line-strong);
+}
+
 .hatch-crash-note {
   font-size: var(--t-body);
   font-weight: 500;
@@ -581,6 +595,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-3);
+  }
+
+  /* Open in Search closes the group: a row of its own, as wide as the page. */
+  .hatch-board-filters-group .hatch-filter-open-search {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 
   /* The count rides the line beside the button, so it never shrinks or wraps. */
@@ -2235,6 +2255,37 @@ button.hatch-card-stories:focus-visible {
   width: 18px;
   height: 18px;
   fill: currentColor;
+}
+
+/* Open in Search, last in the row: the reset's frame, with words in it. A link,
+   so it is told not to underline. */
+.hatch-filter-open-search {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--facet-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hatch-filter-open-search:hover {
+  filter: brightness(0.97);
+  text-decoration: none;
+}
+
+.hatch-filter-open-search:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* The "…" button: a facet with only a glyph in it. */
@@ -4983,6 +5034,19 @@ button.hatch-chip {
   font-size: 0.8125rem;
 }
 
+/* What one app lacks. A place in the manifest is one long word, so it breaks
+   anywhere rather than widen a phone's page. */
+.hatch-chat-changes {
+  margin-top: var(--sp-3);
+}
+
+.hatch-chat-path {
+  margin: var(--sp-2) 0 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
 .hatch-chat-actions {
   display: flex;
   flex-wrap: wrap;
@@ -5010,6 +5074,26 @@ button.hatch-chip {
 /* The app-token cell's own line: which state the token is in, above the box. */
 .hatch-chat-apptoken__state {
   flex-basis: 100%;
+  margin: 0;
+}
+
+/* The public channels tick, under the type emoji, and the line that says what it does not reach. The
+   width is held so the line wraps and does not widen the column. */
+.hatch-chat-joinchannels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-width: 13rem;
+  margin-top: var(--sp-3);
+}
+
+.hatch-chat-joinchannels__label {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-chat-joinchannels__failure {
   margin: 0;
 }
 
@@ -5042,8 +5126,17 @@ button.hatch-chip {
 
   .hatch-chat-name,
   .hatch-chat-apptoken-cell,
+  .hatch-chat-typeemoji-cell,
   .hatch-chat-actions-cell {
     grid-column: 1 / -1;
+  }
+
+  .hatch-chat-joinchannels {
+    max-width: none;
+  }
+
+  .hatch-chat-joinchannels__label {
+    min-height: 2.75rem;
   }
 
   .hatch-chat-actions-cell {
@@ -8477,9 +8570,136 @@ input.hatch-inline-title-input {
   border-color: var(--capability-not-started);
 }
 
+/* Stopped holding: the red ring, on the danger tint as waiting sits on its own. */
+.hatch-capability-dot--stopped {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+
 .hatch-capability-dot:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* ---- The readiness chart's bar, band and small dot ---- */
+
+/* Nine cells with a gap, rounded at the two ends alone, so it reads as a row of
+   levels and not as one progress bar. A filled cell takes its stage's colour. */
+.hatch-trl-bar {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.hatch-trl-bar__cell {
+  height: 10px;
+  background: var(--trl-empty);
+}
+
+.hatch-trl-bar__cell:first-child {
+  border-radius: var(--r-in) 0 0 var(--r-in);
+}
+
+.hatch-trl-bar__cell:last-child {
+  border-radius: 0 var(--r-in) var(--r-in) 0;
+}
+
+.hatch-trl-bar__cell--concept {
+  background: var(--trl-concept);
+}
+
+.hatch-trl-bar__cell--prototype {
+  background: var(--trl-prototype);
+}
+
+.hatch-trl-bar__cell--beta {
+  background: var(--trl-beta);
+}
+
+.hatch-trl-bar__cell--live {
+  background: var(--trl-live);
+}
+
+.hatch-trl-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 4px solid;
+  border-radius: var(--r-in);
+  background: var(--bg);
+}
+
+.hatch-trl-band--concept {
+  border-top-color: var(--trl-concept);
+}
+
+.hatch-trl-band--prototype {
+  border-top-color: var(--trl-prototype);
+}
+
+.hatch-trl-band--beta {
+  border-top-color: var(--trl-beta);
+}
+
+.hatch-trl-band--live {
+  border-top-color: var(--trl-live);
+}
+
+.hatch-trl-band__count {
+  font-size: var(--t-heading);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hatch-trl-band__word {
+  font-weight: 700;
+}
+
+.hatch-trl-band__range {
+  flex-basis: 100%;
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* The small dot: the numbered dot's colours at 9px. Not started takes the muted
+   ink, since the line colour vanishes at this size. */
+.hatch-trl-dot {
+  display: inline-block;
+  box-sizing: border-box;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.hatch-trl-dot--holds {
+  border-color: var(--capability-holds);
+  background: var(--capability-holds);
+}
+
+.hatch-trl-dot--stopped {
+  border-color: var(--danger);
+}
+
+.hatch-trl-dot--in-flight {
+  border-color: var(--capability-in-flight);
+}
+
+.hatch-trl-dot--waiting {
+  border-color: var(--capability-waiting);
+  background: var(--warn-ground);
+}
+
+.hatch-trl-dot--not-started {
+  border-style: dashed;
+  border-color: var(--muted);
 }
 
 .hatch-ambition-card__label {
@@ -9872,6 +10092,205 @@ input.hatch-inline-title-input {
 
 .hatch-rework-change--same {
   color: var(--muted);
+}
+
+/* The decisions-owed report's chart. Questions are solid and pull requests are
+   hatched with an outline, so colour is never the only signal. The plot is
+   stretched with preserveAspectRatio="none": the stripes run along the x axis,
+   which the stretch does not skew, and every stroke is non-scaling. */
+.hatch-decisions {
+  margin: var(--sp-3) 0 var(--sp-4);
+}
+
+.hatch-decisions-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-decisions-peak {
+  margin-left: auto;
+}
+
+.hatch-decisions-key {
+  display: inline-block;
+  width: var(--sp-4);
+  height: var(--sp-3);
+  margin-left: var(--sp-2);
+  border: 1px solid var(--primary);
+}
+
+.hatch-decisions-key--questions {
+  background: var(--primary);
+}
+
+.hatch-decisions-key--pulls {
+  background: repeating-linear-gradient(to bottom, var(--primary) 0 2px, transparent 2px 4px);
+}
+
+/* Room above the plot for the limit's label where the limit is the top of the
+   scale. */
+.hatch-decisions-plotbox {
+  position: relative;
+  margin-top: var(--sp-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-decisions-plot {
+  display: block;
+  width: 100%;
+  height: 160px;
+}
+
+.hatch-decisions-slot {
+  fill: transparent;
+}
+
+.hatch-decisions-slot:hover {
+  fill: var(--primary-bg);
+}
+
+.hatch-decisions-questions {
+  fill: var(--primary);
+}
+
+.hatch-decisions-pulls {
+  stroke: var(--primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.hatch-decisions-stripe {
+  fill: var(--primary);
+}
+
+.hatch-decisions-limit-line {
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.hatch-decisions-limit-label {
+  position: absolute;
+  right: 0;
+  padding: 0 var(--sp-1);
+  font-size: var(--t-label);
+  color: var(--danger-ink);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.hatch-decisions-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--t-label);
+  margin-top: var(--sp-2);
+}
+
+.hatch-decisions-cell {
+  white-space: nowrap;
+  vertical-align: top;
+  text-align: left;
+  font-weight: normal;
+}
+
+.hatch-decisions-heading {
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--t-body);
+}
+
+/* The WIP-over-time report: a block per slice, each its own area plot (load
+   solid, parked hatched above it, stacked by paint order rather than a
+   second fill rule - the load area simply covers the bottom of the parked
+   one beneath it) with the limit a dashed line, and an idle-runner strip
+   underneath. Tokens only, as the decisions chart above is. */
+.hatch-wip-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+.hatch-wip-report-block {
+  margin-top: var(--sp-3);
+}
+
+.hatch-wip-report-title {
+  font-size: var(--t-label);
+  font-weight: 700;
+  margin-bottom: var(--sp-1);
+}
+
+.hatch-wip-report-plot-wrap {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-wip-report-plot {
+  display: block;
+  width: 100%;
+  height: clamp(140px, 22vh, 220px);
+  shape-rendering: geometricPrecision;
+  touch-action: pan-y;
+}
+
+.hatch-wip-report-plot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.hatch-wip-report-load {
+  fill: var(--primary);
+}
+
+/* No `fill` here: the element itself carries `fill="url(#...)"`, pointing at
+   the pattern below, and a class that set `fill` would win over that
+   attribute and paint it solid - the same split `.hatch-decisions-pulls`
+   makes from `.hatch-decisions-stripe`. */
+.hatch-wip-report-stripe {
+  fill: var(--primary);
+}
+
+.hatch-wip-report-limit {
+  stroke: var(--danger);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+/* The hover card, in place of a native <title> - fixed and placed in
+   JavaScript, the same technique and the same z-index as the cumulative
+   flow's own. */
+.hatch-wip-report-card {
+  position: fixed;
+  z-index: 95;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  pointer-events: none;
+  background: var(--card);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-wip-report-idle {
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin-top: var(--sp-1);
+  touch-action: pan-y;
+}
+
+.hatch-wip-report-idle-bar {
+  fill: var(--warn);
 }
 
 /* The consumption report's Type cell. The glyph is drawn for the corner of a
@@ -11516,6 +11935,11 @@ input.hatch-inline-title-input {
   border-left-color: var(--type-reflection);
 }
 
+.hatch-type-pill-band.brainstorm {
+  background: color-mix(in srgb, var(--type-brainstorm) 10%, var(--card));
+  border-left-color: var(--type-brainstorm);
+}
+
 .hatch-type-pill-band.story {
   background: color-mix(in srgb, var(--type-story) 10%, var(--card));
   border-left-color: var(--type-story);
@@ -11742,6 +12166,12 @@ input.hatch-inline-title-input {
   font-size: var(--t-micro);
   font-weight: 700;
   line-height: 1.6;
+}
+
+/* Local work wears --primary, so it reads apart from a person's own. */
+.hatch-card-humanwork.local {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
 }
 
 /* Design, beside Human work and drawn the same way, in --success so the two
@@ -12172,7 +12602,7 @@ input.hatch-inline-title-input {
   cursor: pointer;
 }
 
-.hatch-humanwork-pill:hover:not(:disabled, .human) {
+.hatch-humanwork-pill:hover:not(:disabled, .human, .local) {
   border-color: var(--flow-person);
   color: var(--flow-person);
 }
@@ -12186,6 +12616,12 @@ input.hatch-inline-title-input {
   border-color: var(--flow-person);
   background: var(--flow-person);
   color: var(--on-flow-person);
+}
+
+.hatch-humanwork-pill.local {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-accent);
 }
 
 /* The pill's button chrome and caret - `.hatch-localmodel-pill-press`/`-caret`, renamed. */
@@ -12236,6 +12672,10 @@ input.hatch-inline-title-input {
   color: var(--flow-person);
 }
 
+.hatch-humanwork-said.local {
+  color: var(--primary);
+}
+
 /* The band under the pill, coloured by the effective value's own class. */
 .hatch-humanwork-band {
   flex-basis: 100%;
@@ -12254,6 +12694,11 @@ input.hatch-inline-title-input {
 .hatch-humanwork-band.human {
   background: color-mix(in srgb, var(--flow-person) 10%, var(--card));
   border-left-color: var(--flow-person);
+}
+
+.hatch-humanwork-band.local {
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  border-left-color: var(--primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12288,6 +12733,10 @@ input.hatch-inline-title-input {
 
 .hatch-humanwork-step.human {
   border-color: var(--flow-person);
+}
+
+.hatch-humanwork-step.local {
+  border-color: var(--primary);
 }
 
 /* The design pill, on the issue page: `.hatch-humanwork-pill` in the same
@@ -13318,6 +13767,237 @@ button.hatch-option.chosen {
 }
 
 /* ---------------------------------------------------------------------------
+   Pitches: one card at a time, and the decided list.
+
+   See pages/PitchesPage.tsx. The switch is the ballot's. The card is built for
+   a phone first: it may shrink below its content, a long word wraps rather
+   than widens the page, and the calls are thumb-sized and stack below 30rem. */
+.hatch-pitch-card,
+.hatch-pitch-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 68ch;
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--sp-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-card > *,
+.hatch-pitch-row > * {
+  min-width: 0;
+}
+
+.hatch-pitch-card-bar,
+.hatch-pitch-card-foot,
+.hatch-pitch-row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-pitch-position {
+  flex: 1;
+  font-size: var(--t-label);
+}
+
+.hatch-pitch-title,
+.hatch-pitch-row-title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-source {
+  margin: 0;
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-row-key {
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.hatch-pitch-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* An outside pitch is somebody else's text: shown as it came, its line breaks
+   kept, and never read as Markdown. */
+.hatch-pitch-plain {
+  white-space: pre-wrap;
+}
+
+.hatch-pitch-outside {
+  margin: 0;
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-verdicts {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+/* The seeds a pitch drew on, and the pitches that drew on it. */
+.hatch-pitch-links {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-links-label {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+/* Thumb-sized by padding, not line-height: a title that wraps keeps its own line spacing. */
+.hatch-pitch-links a {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding-block: 12px;
+}
+
+/* The agents' line opens and closes the verdicts under it. */
+.hatch-pitch-agents {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-label);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.hatch-pitch-agents[aria-expanded='true'] {
+  background: var(--line);
+}
+
+/* The queue's two switches. The ballot's switch is one nowrap row that clips;
+   these hold more buttons, so they wrap, and each is thumb-sized on a phone. */
+.hatch-pitch-switch {
+  flex-wrap: wrap;
+  max-width: 68ch;
+  border-radius: var(--r);
+}
+
+.hatch-pitch-switch-count {
+  font-weight: 400;
+}
+
+.hatch-pitch-calls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-pitch-reason {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font: inherit;
+}
+
+.hatch-pitch-yes-words,
+.hatch-pitch-note,
+.hatch-pitch-reason-shown,
+.hatch-pitch-filed {
+  margin: 0;
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.hatch-pitch-buttons > * {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+.hatch-pitch-card-foot {
+  justify-content: space-between;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+}
+
+.hatch-pitch-clear {
+  align-items: flex-start;
+}
+
+.hatch-pitch-decided,
+.hatch-pitch-one {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 100%;
+  max-width: 68ch;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.hatch-pitch-decided-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-pitch-filed {
+  max-width: 68ch;
+  margin: 0 auto var(--sp-3);
+}
+
+@media (max-width: 30rem) {
+  .hatch-pitch-card,
+  .hatch-pitch-row {
+    max-width: none;
+    padding: var(--sp-3);
+  }
+
+  .hatch-pitch-buttons {
+    flex-direction: column;
+  }
+
+  .hatch-pitch-buttons > * {
+    width: 100%;
+  }
+
+  .hatch-pitch-switch button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
    The timeline: when the work happened, one row per issue.
 
    See components/TimelineChart.tsx. A label column beside a pane of lanes; the
@@ -13327,11 +14007,13 @@ button.hatch-option.chosen {
    the today line resolve their `left: x%` against the chart and not against
    whatever part of it is on screen.
 
-   The row height is declared on both charts, since the Cumulative flow reuses
-   the ruler and its pane without being inside .hatch-timeline: a reader outside
-   both would resolve it to nothing and lose its height. */
+   The row height is declared on every chart that reuses the ruler and its
+   pane without being inside .hatch-timeline - Cumulative flow and the WIP
+   report both: a reader outside all three would resolve it to nothing and
+   lose its height. */
 .hatch-timeline,
-.hatch-cumulative-flow {
+.hatch-cumulative-flow,
+.hatch-wip-report {
   --hatch-timeline-row: calc(var(--sp-6) + var(--sp-1));
 }
 
@@ -13777,6 +14459,255 @@ button.hatch-option.chosen {
 
   .hatch-cumulative-flow-pin {
     width: auto;
+  }
+}
+
+/* A phone keeps the plot's own touch-action: pan-y, and the hover card drops
+   under the plot rather than floating fixed over it - there is no room to
+   float it without covering the very step it describes. */
+@media (max-width: 40rem) {
+  .hatch-wip-report-card {
+    position: static;
+    width: auto;
+    margin-top: var(--sp-2);
+    box-shadow: none;
+  }
+}
+
+/* The where-the-time-went report: a bar a project, one for the board and one
+   for a chosen ticket, each cut into a segment per reason. Tokens only; each
+   reason has a ground and an ink for its pattern, and a stroke for the
+   segment's edge. No class sets `fill` on the segment rect itself: it would
+   win over the rect's `fill="url(#...)"` attribute and paint it solid - see
+   the note above .hatch-wip-report-stripe. */
+.hatch-time-split {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.hatch-time-split-row {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.hatch-time-split-row--ticket {
+  margin-top: var(--sp-1);
+}
+
+.hatch-time-split-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+  font-weight: 700;
+  min-width: 0;
+}
+
+.hatch-time-split-bar {
+  min-width: 0;
+}
+
+.hatch-time-split-svg {
+  display: block;
+  width: 100%;
+  height: 28px;
+  touch-action: pan-y;
+}
+
+.hatch-time-split-svg g {
+  cursor: default;
+}
+
+.hatch-time-split-svg g:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.hatch-time-split-seg {
+  stroke-width: 1;
+}
+
+.hatch-time-split-ground--agent {
+  fill: var(--primary);
+}
+
+.hatch-time-split-ground--person,
+.hatch-time-split-ground--dependency,
+.hatch-time-split-ground--wip,
+.hatch-time-split-ground--build,
+.hatch-time-split-ground--train,
+.hatch-time-split-ground--runner {
+  fill: var(--card);
+}
+
+.hatch-time-split-ink--agent {
+  fill: var(--primary);
+}
+
+.hatch-time-split-ink--person {
+  fill: var(--type-epic);
+}
+
+.hatch-time-split-ink--dependency {
+  fill: var(--warn);
+}
+
+.hatch-time-split-ink--wip {
+  fill: var(--danger);
+}
+
+.hatch-time-split-ink--build {
+  fill: var(--type-task);
+}
+
+.hatch-time-split-ink--train {
+  fill: var(--success-fill);
+}
+
+.hatch-time-split-ink--runner {
+  fill: var(--muted);
+}
+
+.hatch-time-split-seg--agent {
+  stroke: var(--primary);
+}
+
+.hatch-time-split-seg--person {
+  stroke: var(--type-epic);
+}
+
+.hatch-time-split-seg--dependency {
+  stroke: var(--warn);
+}
+
+.hatch-time-split-seg--wip {
+  stroke: var(--danger);
+}
+
+.hatch-time-split-seg--build {
+  stroke: var(--type-task);
+}
+
+.hatch-time-split-seg--train {
+  stroke: var(--success-fill);
+}
+
+.hatch-time-split-seg--runner {
+  stroke: var(--muted);
+}
+
+.hatch-time-split-value {
+  font-size: var(--t-label);
+  font-weight: 700;
+  fill: var(--ink);
+  stroke: var(--card);
+  stroke-width: 3px;
+  paint-order: stroke;
+  pointer-events: none;
+}
+
+.hatch-time-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-label);
+  color: var(--ink);
+}
+
+.hatch-time-split-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+}
+
+.hatch-time-split-swatch {
+  flex: none;
+  overflow: visible;
+}
+
+/* The hover card, fixed and placed in JavaScript, as the WIP report's is. */
+.hatch-time-split-card {
+  position: fixed;
+  z-index: 95;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  pointer-events: none;
+  background: var(--card);
+  border-radius: var(--r-ctl);
+  box-shadow: var(--shadow);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-time-split-chosen td {
+  background: var(--primary-bg);
+}
+
+.hatch-time-split-pick {
+  font: inherit;
+  font-size: var(--t-label);
+  color: var(--primary);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+}
+
+.hatch-time-split-pick[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+/* A phone stacks a bar's name over it, drops the card under the chart rather
+   than floating it over the very segment it describes, and sets each table
+   row out as a block. */
+@media (max-width: 40rem) {
+  .hatch-time-split-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+
+  .hatch-time-split-card {
+    position: static;
+    width: auto;
+    margin-top: var(--sp-2);
+    box-shadow: none;
+  }
+
+  .hatch-time-split-table thead {
+    display: none;
+  }
+
+  .hatch-time-split-table,
+  .hatch-time-split-table tbody,
+  .hatch-time-split-table tr,
+  .hatch-time-split-table td {
+    display: block;
+  }
+
+  .hatch-time-split-table tr {
+    padding: var(--sp-2) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .hatch-time-split-table td {
+    padding: var(--sp-1) 0;
+    border: 0;
+  }
+
+  .hatch-time-split-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--muted);
   }
 }
 
@@ -14950,6 +15881,24 @@ button.hatch-option.chosen {
   stroke-width: 2.6;
 }
 
+/* The glyph's own box, so the pip can sit on its corner. The pip is a dot and does not move: the tooltip and the
+   label say how many trains stand, so it is not the only sign. */
+.hatch-trains-mark {
+  position: relative;
+  display: inline-flex;
+}
+
+.hatch-trains-pip {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid var(--card);
+}
+
 /* ---- The merge trains ----
 
    The dialog the train button opens: one line for each project with something approved or in review. Every
@@ -15309,6 +16258,173 @@ button.hatch-option.chosen {
   color: var(--muted);
   font-size: var(--t-label);
   font-weight: 400;
+}
+
+/* The presses: what you can do on a standing train, and what came of it. No animation: nothing here spins. */
+.hatch-trains-do {
+  background: var(--card);
+}
+
+.hatch-trains-do-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.hatch-trains-do-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-trains-do-card--rec {
+  border-color: var(--primary);
+}
+
+.hatch-trains-do-card p {
+  margin: 0;
+}
+
+.hatch-trains-do-title {
+  margin: 0;
+  font-size: var(--t-section);
+}
+
+.hatch-trains-do-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+.hatch-trains-do-warn {
+  color: var(--danger-ink);
+}
+
+.hatch-trains-do-refused {
+  margin: 0;
+  color: var(--danger-ink);
+  overflow-wrap: anywhere;
+}
+
+.hatch-trains-do-refusal {
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-in);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.hatch-trains-do-chosen,
+.hatch-trains-do-aside,
+.hatch-trains-do-why {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-do-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-trains-do-runner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+}
+
+.hatch-trains-do-runner--greyed .hatch-trains-do-why {
+  color: var(--danger-ink);
+}
+
+.hatch-trains-do-after {
+  margin: var(--sp-3) calc(var(--sp-4) * -1) calc(var(--sp-3) * -1);
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.hatch-trains-do-confirm,
+.hatch-trains-do-result,
+.hatch-trains-do-none {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-in);
+  background: var(--card);
+}
+
+.hatch-trains-do-confirm {
+  border-color: var(--primary);
+}
+
+.hatch-trains-do-confirm p {
+  flex: 1;
+  margin: 0;
+}
+
+.hatch-trains-do-result--asked,
+.hatch-trains-do-none {
+  border-style: dashed;
+}
+
+.hatch-trains-do-result--heard,
+.hatch-trains-do-result--next {
+  border-color: var(--success);
+}
+
+.hatch-trains-do-result--silent {
+  border-color: var(--danger);
+  color: var(--danger-ink);
+}
+
+.hatch-trains-do-glyph {
+  flex: none;
+  font-weight: 800;
+}
+
+.hatch-trains-do-note {
+  margin: var(--sp-2) 0 0;
+  color: var(--muted);
+}
+
+.hatch-trains-do-cell {
+  min-width: 7rem;
+  text-align: right;
+}
+
+.hatch-trains-do-cell .hatch-btn {
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-driver-presses {
+  flex: none;
+  display: flex;
+  align-self: flex-start;
+  gap: var(--sp-2);
+}
+
+.hatch-trains-driver-presses .hatch-btn {
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--t-label);
+}
+
+.hatch-trains-driver-chosen {
+  color: var(--danger-ink);
 }
 
 .hatch-trains-check {
@@ -15975,6 +17091,29 @@ button.hatch-option.chosen {
     align-items: flex-start;
   }
 
+  /* The presses fold to one column; the driver box's Restart takes the full width. */
+  .hatch-trains-do-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hatch-trains-do-confirm {
+    flex-wrap: wrap;
+  }
+
+  .hatch-trains-do-cell {
+    margin-top: var(--sp-1);
+    text-align: left;
+  }
+
+  .hatch-trains-driver {
+    flex-wrap: wrap;
+  }
+
+  .hatch-trains-driver-presses {
+    flex-basis: 100%;
+    flex-direction: column;
+  }
+
   /* The panel's table folds to each runner and its result: the ticks go, and the words say the rest. */
   .hatch-trains-elect thead {
     display: none;
@@ -16299,6 +17438,29 @@ button.hatch-option.chosen {
 
 .hatch-queue-reading-note {
   font-size: var(--t-label);
+}
+
+.hatch-queue-foot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+/* A link in the footer that is a button underneath: it closes this dialog and opens another, so it goes nowhere. */
+.hatch-queue-trains-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hatch-queue-trains-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 @media (max-width: 40rem) {
@@ -17229,6 +18391,7 @@ button.hatch-option.chosen {
    outside the dialog. The Parent popup is not portalled, so it is inside. */
 .hatch-newissue-form .hatch-status-step,
 .hatch-newissue-form .hatch-humanwork-step,
+.hatch-newissue-form .hatch-design-step,
 .hatch-newissue-form .hatch-one-pr-step,
 .hatch-newissue-form .hatch-priority-step,
 .hatch-newissue-form .hatch-preapproval-step,
@@ -17264,6 +18427,7 @@ button.hatch-option.chosen {
 @media (pointer: coarse) {
   .hatch-newissue-form .hatch-status-step,
   .hatch-newissue-form .hatch-humanwork-step,
+  .hatch-newissue-form .hatch-design-step,
   .hatch-newissue-form .hatch-one-pr-step,
   .hatch-newissue-form .hatch-priority-step,
   .hatch-newissue-form .hatch-preapproval-step,
@@ -17866,6 +19030,44 @@ button.hatch-option.chosen {
 
 /* ---------------------------------------------------------------------------
    Series */
+
+/* The chart's parts stand on a card, which is the ground their inks are checked on. */
+.design-trl-sheet {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.design-trl-bands {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+@media (max-width: 40rem) {
+  .design-trl-bands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.design-trl-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.design-trl-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6);
+}
+
+.design-trl-dot-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
 
 /* Edge to edge with no gaps: the bands touch in a state timeline, which is the
    adjacency the ramp was validated for. */

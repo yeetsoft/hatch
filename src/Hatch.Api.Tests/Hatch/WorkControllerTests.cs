@@ -7,6 +7,7 @@ using Hatch.Api.Modules;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Services.Settings;
 using Hatch.Api.Tests.Chat;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -215,6 +216,106 @@ public class WorkControllerTests
         // Review's only exit is terminal and done has no exit at all, so an
         // unattended run has nothing it may do - which is a 204, not a card.
         Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+    }
+
+    // ---- Why a runner was handed nothing ----
+
+    private static Task<List<EfHatchRunnerIdleReason>> IdleReasonsAsync(Harness h, string runner) =>
+        h.Db.RunnerIdleReasons.AsNoTracking().Where(r => r.Runner == runner).OrderBy(r => r.Id).ToListAsync();
+
+    [Fact]
+    public async Task NextWork_NothingToTakeWhileTheSliceIsFull_KeepsWip()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(2, h.InProgress, h.Review);
+        await h.FileAsync("story", "already inside", h.Review, rank: 512);
+        await h.FileAsync("story", "already inside too", h.Review, rank: 1024);
+        await h.FileAsync("story", "waiting to get in", h.Todo, rank: 2048);
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        var row = Assert.Single(await IdleReasonsAsync(h, key.Name));
+        Assert.Equal((RunnerLanes.IdleWip, Now), (row.Why, row.At));
+    }
+
+    [Fact]
+    public async Task NextWork_NoWorkAtAll_KeepsNothingClear()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "shipped", h.Done);
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Equal([RunnerLanes.IdleNothingClear], (await IdleReasonsAsync(h, key.Name)).Select(r => r.Why));
+    }
+
+    [Fact]
+    public async Task NextWork_AskingAgainWithTheSameAnswer_WritesNothing()
+    {
+        var h = await NewAsync();
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+
+        for (var i = 0; i < 3; i++)
+            Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Single(await IdleReasonsAsync(h, key.Name));
+    }
+
+    [Fact]
+    public async Task NextWork_TheAnswerChanging_WritesTheNewReason()
+    {
+        var h = await NewAsync();
+        var key = await h.AddKeyAsync(RunnerName());
+        h.Caller.Key = key;
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        await h.WipAsync(2, h.InProgress, h.Review);
+        await h.FileAsync("story", "already inside", h.Review, rank: 512);
+        await h.FileAsync("story", "already inside too", h.Review, rank: 1024);
+        await h.FileAsync("story", "waiting to get in", h.Todo, rank: 2048);
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Equal([RunnerLanes.IdleNothingClear, RunnerLanes.IdleWip], (await IdleReasonsAsync(h, key.Name)).Select(r => r.Why));
+    }
+
+    [Fact]
+    public async Task NextWork_WithoutAKey_KeepsNothing()
+    {
+        var h = await NewAsync();
+        h.Caller.Key = null;
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+
+        Assert.Empty(await h.Db.RunnerIdleReasons.ToListAsync());
+    }
+
+    [Fact]
+    public async Task NextWork_UnderAnEpic_KeepsNothing()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        h.Caller.Key = await h.AddKeyAsync(RunnerName());
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, Key(epic), null, default)).Result);
+
+        Assert.Empty(await h.Db.RunnerIdleReasons.ToListAsync());
+    }
+
+    [Fact]
+    public async Task NextWork_HandingOverWork_KeepsNothing()
+    {
+        var h = await NewAsync();
+        await h.FileAsync("story", "can start now", h.Todo, rank: 2048);
+        h.Caller.Key = await h.AddKeyAsync(RunnerName());
+
+        Assert.NotNull(Value(await h.Work.GetNextWork(0, null, null, default)).Issue);
+
+        Assert.Empty(await h.Db.RunnerIdleReasons.ToListAsync());
     }
 
     // ---- Whose work it is ----
@@ -3094,6 +3195,67 @@ public class WorkControllerTests
         Assert.False(work.AsksReleaseNote);
     }
 
+    // ---- Serving: the capabilities an epic's verification judges ----
+
+    private static async Task<EfHatchCapability> ServeAsync(Harness h, EfHatchIssue epic, string statement, string? name = null)
+    {
+        var capability = new EfHatchCapability
+        {
+            ProjectId = h.ProjectId, IssueId = null, Position = null, Name = name, Statement = statement, HowToTell = "run " + statement,
+            CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Capabilities.Add(capability);
+        await h.Db.SaveChangesAsync();
+        h.Db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = capability.Id, IssueId = epic.Id, Actor = "operator", At = Now });
+        await h.Db.SaveChangesAsync();
+        return capability;
+    }
+
+    [Fact]
+    public async Task Serving_ListsEachCapabilityAnEpicServes_WhenItsFinishedStoriesMoveItIntoReview()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        await h.FileAsync("story", "finished", h.Done, parentId: epic.Id);
+        var second = await ServeAsync(h, epic, "second thing holds", name: "Second");
+        var first = await ServeAsync(h, epic, "first thing holds");
+        h.Db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
+        {
+            CapabilityId = second.Id, Verdict = EfHatchCapabilityVerdict.Holds, LookedAt = "x", Sha = "abc1234", Author = "operator", CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(epic), null, default));
+
+        Assert.Equal("review", work.ToStatus!.Name);
+        Assert.NotNull(work.Serving);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), work.Serving.Select(c => c.Id));
+        var named = work.Serving.Single(c => c.Id == second.Id);
+        Assert.Equal(("Second", "second thing holds", "run second thing holds", "holds"), (named.ShortName, named.Statement, named.HowToTell, named.State));
+        Assert.Equal("not_checked", work.Serving.Single(c => c.Id == first.Id).State);
+    }
+
+    [Fact]
+    public async Task Serving_IsNull_ForAnEpicThatServesNothing()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        await h.FileAsync("story", "finished", h.Done, parentId: epic.Id);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(epic), null, default)).Serving);
+    }
+
+    [Fact]
+    public async Task Serving_IsNull_ForAStory()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await h.FileAsync("task", "finished", h.Done, parentId: story.Id);
+        await ServeAsync(h, story, "never listed");
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).Serving);
+    }
+
     // ---- HA-2366: ReleaseNoteFor ----
 
     private static async Task<(EfHatchIssue Source, EfHatchIssue Task)> RecordChangelogTaskAsync(
@@ -4855,6 +5017,81 @@ public class WorkControllerTests
         Assert.False(Value(await h.Work.GetWork(Key(task), null, default)).ModelFellBack);
     }
 
+    // ---- The issue's picks ----
+
+    /// <summary>Every row at opus and xhigh, and a task with a different pick for each side of the board.</summary>
+    private static async Task<EfHatchIssue> PickedAsync(Harness h, int statusId)
+    {
+        foreach (var row in h.Db.Playbooks) (row.Model, row.Effort) = ("opus", "xhigh");
+        var task = await h.FileAsync("task", "cheaper than its row", statusId);
+        (task.PlanningModel, task.PlanningEffort, task.PlanningPickBy) = ("sonnet", "medium", "planner");
+        (task.CodingModel, task.CodingEffort, task.CodingPickBy) = ("haiku", "low", "coder");
+        await h.Db.SaveChangesAsync();
+        return task;
+    }
+
+    [Theory]
+    [InlineData(false, "sonnet", "medium", PickSides.Planning, "planner")]
+    [InlineData(true, "haiku", "low", PickSides.Coding, "coder")]
+    public async Task Work_APick_LowersTheMoveOnItsSide_AndSaysSo(bool coding, string model, string effort, string side, string by)
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, coding ? h.InProgress : h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal((model, effort), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(model, work.Model);
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Pick, ModelSources.Pick, "opus", "xhigh", side, by), work.ModelChoice);
+        Assert.Equal(model, Only(await h.Work.GetQueue(0, null, default)).Model);
+    }
+
+    [Fact]
+    public async Task Work_AnOverride_BeatsThePick_OnItsOwnField()
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, h.Todo);
+        await h.OverrideAsync(task, model: "fable");
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal(("fable", "medium"), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Override, ModelSources.Pick, "opus", "xhigh", PickSides.Planning, "planner"), work.ModelChoice);
+        Assert.Equal("fable", Only(await h.Work.GetQueue(0, null, default)).Model);
+    }
+
+    [Fact]
+    public async Task Work_ALocalRun_IgnoresThePicks()
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, h.Todo);
+        foreach (var row in h.Db.Playbooks) row.LocalModel = "fake:1b";
+        task.LocalModel = LocalModelLevels.Require;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal(("fake:1b", "xhigh"), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Local, ModelSources.Row, "opus", "xhigh"), work.ModelChoice);
+    }
+
+    [Fact]
+    public async Task Work_TheIssueFixingATrunk_RunsOnTheTrunkBugValues_NotItsPicks()
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, h.Todo);
+        await FailTrunkAsync(h, task);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        (project.AutoHealBugModel, project.AutoHealBugEffort) = ("fable", "max");
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal(("fable", "max"), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Trunk, ModelSources.Trunk, "opus", "xhigh"), work.ModelChoice);
+        Assert.Equal("fable", Only(await h.Work.GetQueue(0, null, default)).Model);
+    }
+
     // ---- A preferred local model, when a local runner is free ----
 
     private static readonly List<string> CloudModels = ["haiku", "sonnet"];
@@ -6237,6 +6474,135 @@ public class WorkControllerTests
         Assert.Equal(Key(unhurried), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
     }
 
+    // ---- Heavy rows wait while the session window is used (HA-3560) ----
+
+    /// <summary>A heavy row: fable at max effort, by the issue's own overrides.</summary>
+    private static async Task<EfHatchIssue> FileHeavyAsync(Harness h, string title = "heavy", long rank = 1024)
+    {
+        var issue = await h.FileAsync("task", title, h.Todo, rank: rank);
+        await h.OverrideAsync(issue, model: "fable", effort: "max");
+        return issue;
+    }
+
+    [Fact]
+    public async Task AHeavyRowPastTheThreshold_IsSkippedByNextForTheLightRowBelowIt()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h, rank: 1024);
+        var light = await h.FileAsync("task", "light", h.Todo, rank: 2048);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 84, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(light), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+
+        var rows = Value(await h.Work.GetQueue(0, null, default));
+        var held = Assert.Single(rows, r => r.Issue.Key == Key(heavy));
+        Assert.Equal("saving usage: 84% of the session window used, past the 80% heavy rows wait under", held.Blocked);
+        Assert.Equal(BlockedKinds.Usage, held.BlockedKind);
+        Assert.False(held.Deadlocked);
+        Assert.Null(Assert.Single(rows, r => r.Issue.Key == Key(light)).Blocked);
+    }
+
+    [Fact]
+    public async Task AHeavyRowPastTheThreshold_WithNothingLighterBelow_Answers204()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 80, Now + TimeSpan.FromHours(2)));
+
+        Assert.IsType<NoContentResult>((await h.Work.GetNextWork(0, null, null, default)).Result);
+    }
+
+    [Fact]
+    public async Task AHeavyRowUnderTheThreshold_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 79, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AHeavyRowWhoseSessionWindowHasReset_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 99, Now - TimeSpan.FromMinutes(1)));
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AHeavyRowWithNoUsageReading_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Null(Only(await h.Work.GetQueue(0, null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AHeavyRowOnAnOwnerlessKey_IsHandedOut()
+    {
+        var h = await NewAsync();
+        var heavy = await FileHeavyAsync(h);
+
+        Assert.Equal(Key(heavy), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task ALightRowPastTheThreshold_IsHandedOutAsToday()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var light = await h.FileAsync("task", "light", h.Todo);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 99, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(light), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task NamedDispatch_OnAHeldHeavyRow_ReturnsItAnyway()
+    {
+        var h = await NewAsync();
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        var heavy = await FileHeavyAsync(h);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 99, Now + TimeSpan.FromHours(2)));
+
+        Assert.Null(Value(await h.Work.GetWork(Key(heavy), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task TheBoardsOwnThreshold_ReachesNext()
+    {
+        // 60% is under the default 80, so only a threshold read from the
+        // settings service holds the row - a WorkController that built its
+        // Dispatch without one would hand it out.
+        var h = await NewAsync(siteSettings: new StubSiteSettings(heavyRowThreshold: 50));
+        var nathan = h.Actors.AddPerson("Nathan");
+        h.Actors.Principal = nathan;
+        await FileHeavyAsync(h);
+        var light = await h.FileAsync("task", "light", h.Todo, rank: 2048);
+        await h.SeedUsageAsync(nathan.Id, Now, ("session", 60, Now + TimeSpan.FromHours(2)));
+
+        Assert.Equal(Key(light), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+        Assert.Contains("past the 50% heavy rows wait under", Value(await h.Work.GetQueue(0, null, default)).First().Blocked);
+    }
+
     // ---- Economy's own pace gate (HA-209) ----
 
     [Fact]
@@ -6773,6 +7139,82 @@ public class WorkControllerTests
 
         var entry = Only(await h.Work.GetQueue(0, null, default));
         Assert.Equal("human work - a person does this one, and no runner picks it up", entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+        Assert.False(entry.Hop);
+    }
+
+    private const string LocalSentence = "worked locally - somebody is working this outside the runners, and no runner picks it up";
+
+    [Fact]
+    public async Task ALocalIssue_IsFoldedOnAPassWithItsOwnSentence()
+    {
+        var h = await NewAsync();
+        var local = await h.FileAsync("story", "somebody works this one on their machine", h.Todo, rank: 1024);
+        var next = await h.FileAsync("story", "unrelated", h.Todo, rank: 2048);
+        await h.HumanWorkAsync(local, true, local: true);
+
+        var entry = Value(await h.Work.GetQueue(0, null, default)).Single(e => e.Issue.Key == Key(local));
+        Assert.Equal(LocalSentence, entry.Blocked);
+        Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
+
+        Assert.Equal(LocalSentence, Value(await h.Work.GetWork(Key(local), null, default)).Blocked);
+
+        // Never offered by next, and the pass carries on to the next issue.
+        Assert.Equal(Key(next), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AStoryUnderALocalEpic_IsFoldedNamingTheEpic()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "somebody works this epic locally", h.Todo);
+        await h.HumanWorkAsync(epic, true, local: true);
+        var story = await h.FileAsync("story", "inherits the override", h.InProgress, parentId: epic.Id);
+
+        Assert.Equal(
+            $"worked locally from {Key(epic)} - somebody is working this outside the runners, and no runner picks it up",
+            Value(await h.Work.GetWork(Key(story), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task AnAgentTaskUnderALocalEpic_DispatchesNormally()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "somebody works this epic locally", h.Todo);
+        await h.HumanWorkAsync(epic, true, local: true);
+        var story = await h.FileAsync("story", "inherits the override", h.InProgress, parentId: epic.Id);
+        var task = await h.FileAsync("task", "opts back out", h.Todo, parentId: story.Id);
+        await h.HumanWorkAsync(task, false);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(task), null, default)).Blocked);
+        Assert.Equal(Key(task), Value(await h.Work.GetNextWork(0, null, null, default)).Issue.Key);
+    }
+
+    [Fact]
+    public async Task AHumanTaskUnderALocalEpic_KeepsTheHumanSentence()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "somebody works this epic locally", h.Todo);
+        await h.HumanWorkAsync(epic, true, local: true);
+        var story = await h.FileAsync("story", "a person's own", h.InProgress, parentId: epic.Id);
+        await h.HumanWorkAsync(story, true);
+
+        Assert.Equal(
+            "human work - a person does this one, and no runner picks it up",
+            Value(await h.Work.GetWork(Key(story), null, default)).Blocked);
+    }
+
+    [Fact]
+    public async Task ALocalIssue_InATickedColumn_IsNotHopped()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync("story", "worked locally, would otherwise be carried on", h.Todo);
+        await h.ExpressAsync(issue);
+        await h.TickExpressSkipsAsync(h.Todo);
+        await h.HumanWorkAsync(issue, true, local: true);
+
+        var entry = Only(await h.Work.GetQueue(0, null, default));
+        Assert.Equal(LocalSentence, entry.Blocked);
         Assert.Equal(BlockedKinds.Person, entry.BlockedKind);
         Assert.False(entry.Hop);
     }
@@ -8223,9 +8665,9 @@ public class WorkControllerTests
         issue.Project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
 
-        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", ["fable", "opus", "sonnet", "haiku"])));
-        Assert.Null(Dispatch.RefusalFold(issue, todo, null, null));
-        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", [])));
+        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", ["fable", "opus", "sonnet", "haiku"]), [todo], false));
+        Assert.Null(Dispatch.RefusalFold(issue, todo, null, null, [todo], false));
+        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", []), [todo], false));
     }
 
     [Fact]
@@ -14245,6 +14687,24 @@ public class WorkControllerTests
         Assert.False(Value(await h.Work.GetReview(null, true, default)).Single(r => r.Key == Key(issue)).BringCurrent);
     }
 
+    /// <summary>HA-3471: the board marks the review rows its driver makes the approve hop on.</summary>
+    [Fact]
+    public async Task Review_APreApprovedRowWithAPassingBuildAndACleanBranch_IsMarkedForTheApproveHop()
+    {
+        var h = await NewAsync();
+        await AddApprovedAsync(h);
+        var ready = await ReadyToMergeAsync(h);
+        var notPreApproved = await h.FileAsync("story", "awaiting a person", h.Review);
+        await h.SetPullRequestAsync(notPreApproved, "https://example.com/o/r/pull/2");
+        await h.VerdictAsync(notPreApproved, MergeVerdicts.Clean, holdsTrunk: true);
+        await h.BuildAsync(notPreApproved, BuildVerdicts.Passed);
+
+        var review = Value(await h.Work.GetReview(null, true, default));
+
+        Assert.True(review.Single(r => r.Key == Key(ready)).ApproveHop);
+        Assert.False(review.Single(r => r.Key == Key(notPreApproved)).ApproveHop);
+    }
+
     [Fact]
     public async Task Trunk_AnEndedOutage_ForAContributionRunnersDoNotWork_IsNotMarked()
     {
@@ -20205,9 +20665,10 @@ public class WorkControllerTests
         /// business; these tests are about what <see cref="Dispatch.Blocked"/>
         /// does with it once set. <see langword="null"/> is inherit.
         /// </summary>
-        public async Task HumanWorkAsync(EfHatchIssue issue, bool? value)
+        public async Task HumanWorkAsync(EfHatchIssue issue, bool? value, bool local = false)
         {
             issue.HumanWork = value;
+            issue.HumanWorkLocal = local && value == true ? true : null;
             await Db.SaveChangesAsync();
         }
 
@@ -20787,7 +21248,7 @@ public class WorkControllerTests
     /// three playbook rows these tests reason about - a type-specific one, a
     /// catch-all beside it, and one for the column further right.
     /// </summary>
-    private static async Task<Harness> NewAsync(string publicBaseUrl = "", IssueClaims? claims = null)
+    private static async Task<Harness> NewAsync(string publicBaseUrl = "", IssueClaims? claims = null, ISiteSettingsService? siteSettings = null)
     {
         var db = new HatchContext(
             new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -20843,7 +21304,8 @@ public class WorkControllerTests
             Work = new WorkController(
                 db, actors, claims ?? TestClaims.With(), time, Options.Create(new HatchOptions { PublicBaseUrl = publicBaseUrl }),
                 new RankService(db), caller, runners, keys, sessions,
-                new ChangelogMessages(new ChatOutbox(db, time), new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicBaseUrl })), db)),
+                new ChangelogMessages(new ChatOutbox(db, time), new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicBaseUrl })), db),
+                siteSettings: siteSettings),
             Overturn = new QuestionOverturnController(db, new RankService(db), caller, time),
             Board = new BoardController(db, actors, TestClaims.With(), time, TestClaims.DoneHorizon()),
             Statuses = new StatusesController(db, new StubActorDirectory(), caller, time, NullLogger<StatusesController>.Instance),

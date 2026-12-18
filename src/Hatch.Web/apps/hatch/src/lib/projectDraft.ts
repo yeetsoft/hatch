@@ -18,7 +18,9 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectLandingWriteRequest,
   ProjectPatchRequest,
@@ -56,11 +58,19 @@ export interface ProjectDraft {
     runnersWorkContributions: boolean;
     filesContributions: boolean;
     allowsUnsignedCommits: boolean;
+    keysPickModels: boolean;
     onePullRequestPolicy: OnePullRequestPolicy;
     runnerTags: string[];
     reflectionCadenceDays: number | null;
     /** Absent reads as no limit - see Project.decisionsLimit. */
     decisionsLimit?: number | null;
+    /** Absent reads as off - see Project.feedFloor. */
+    feedFloor: number | null;
+    feedBatchSize: number;
+    /** Sorted, so two lists of the same columns compare equal. */
+    feedColumnIds: number[];
+    feedBrief: string;
+    feedDailyLimit: number;
   };
   name: string;
   key: string;
@@ -86,12 +96,19 @@ export interface ProjectDraft {
   runnersWorkContributions: boolean;
   filesContributions: boolean;
   allowsUnsignedCommits: boolean;
+  keysPickModels: boolean;
   onePullRequestPolicy: OnePullRequestPolicy;
   runnerTags: string;
   /** Held as text, so a blank box reads as off rather than as 0. */
   reflectionCadenceDays: string;
   /** Held as text, so a blank box reads as no limit. Absent reads as blank. */
   decisionsLimit?: string;
+  /** Held as text, so a blank box reads as no feed. */
+  feedFloor: string;
+  feedBatchSize: string;
+  feedColumnIds: number[];
+  feedBrief: string;
+  feedDailyLimit: string;
 }
 
 export interface ProjectDraftDiff {
@@ -141,10 +158,16 @@ export function openProjectDraft(project: Project): ProjectDraft {
       runnersWorkContributions: project.runnersWorkContributions,
       filesContributions: project.filesContributions,
       allowsUnsignedCommits: project.allowsUnsignedCommits,
+      keysPickModels: project.keysPickModels,
       onePullRequestPolicy: project.onePullRequestPolicy,
       runnerTags,
       reflectionCadenceDays: project.reflectionCadenceDays,
       decisionsLimit: project.decisionsLimit ?? null,
+      feedFloor: project.feedFloor ?? null,
+      feedBatchSize: project.feedBatchSize ?? 10,
+      feedColumnIds: [...(project.feedColumnIds ?? [])].sort((a, b) => a - b),
+      feedBrief: project.feedBrief ?? '',
+      feedDailyLimit: project.feedDailyLimit ?? 1,
     },
     name: project.name,
     key: project.key,
@@ -169,10 +192,16 @@ export function openProjectDraft(project: Project): ProjectDraft {
     runnersWorkContributions: project.runnersWorkContributions,
     filesContributions: project.filesContributions,
     allowsUnsignedCommits: project.allowsUnsignedCommits,
+    keysPickModels: project.keysPickModels,
     onePullRequestPolicy: project.onePullRequestPolicy,
     runnerTags: runnerTagsDraft(runnerTags),
     reflectionCadenceDays: project.reflectionCadenceDays === null ? '' : String(project.reflectionCadenceDays),
     decisionsLimit: project.decisionsLimit == null ? '' : String(project.decisionsLimit),
+    feedFloor: project.feedFloor == null ? '' : String(project.feedFloor),
+    feedBatchSize: String(project.feedBatchSize ?? 10),
+    feedColumnIds: [...(project.feedColumnIds ?? [])].sort((a, b) => a - b),
+    feedBrief: project.feedBrief ?? '',
+    feedDailyLimit: String(project.feedDailyLimit ?? 1),
   };
 }
 
@@ -267,6 +296,11 @@ export function projectAllowsUnsignedCommitsDiff(draft: ProjectDraft): ProjectAl
     : null;
 }
 
+/** Whether keys may set or lower picks, or null when it was not changed. */
+export function projectKeysPickModelsDiff(draft: ProjectDraft): ProjectKeysPickModelsWriteRequest | null {
+  return draft.keysPickModels !== draft.known.keysPickModels ? { keysPickModels: draft.keysPickModels } : null;
+}
+
 /** The one-pull-request policy, or null when it was not changed. Its own route
     and request shape, never folded into projectLandingDiff. */
 export function projectOnePrPolicyDiff(draft: ProjectDraft): ProjectOnePrPolicyWriteRequest | null {
@@ -297,6 +331,55 @@ export function projectDecisionsLimitDiff(draft: ProjectDraft): ProjectDecisions
   return decisionsLimit === (draft.known.decisionsLimit ?? null) ? null : { decisionsLimit };
 }
 
+/** Parses a feed box the way projectDecisionsLimitDiff parses its own: text that
+    is no whole number is sent as 0, which the server refuses in its own
+    sentence, rather than being dropped. */
+function wholeNumber(trimmed: string): number {
+  const parsed = Number(trimmed);
+  return Number.isInteger(parsed) ? parsed : 0;
+}
+
+/** The feed, or null when nothing about it changed. Its own route and request
+    shape, an object so no change (null) is told from switching the feed off
+    ({ floor: null }). A blank floor is off, and the server ignores every other
+    field then, so only { floor: null } is sent, and only where a floor was set.
+    Text that is no whole number is sent as 0, which the server refuses in its
+    own sentence, rather than as a null that would quietly switch the feed off.
+    A blank batch size or daily limit is left out, so the server keeps its own. */
+export function projectFeedDiff(draft: ProjectDraft): ProjectFeedWriteRequest | null {
+  const flooredAt = draft.feedFloor.trim();
+  if (flooredAt === '') return draft.known.feedFloor === null ? null : { floor: null };
+  const floor = wholeNumber(flooredAt);
+  const request: ProjectFeedWriteRequest = { floor };
+  let included = false;
+  const batch = draft.feedBatchSize.trim();
+  if (batch !== '') {
+    const batchSize = wholeNumber(batch);
+    if (batchSize !== draft.known.feedBatchSize) {
+      request.batchSize = batchSize;
+      included = true;
+    }
+  }
+  const daily = draft.feedDailyLimit.trim();
+  if (daily !== '') {
+    const dailyLimit = wholeNumber(daily);
+    if (dailyLimit !== draft.known.feedDailyLimit) {
+      request.dailyLimit = dailyLimit;
+      included = true;
+    }
+  }
+  const columnIds = [...draft.feedColumnIds].sort((a, b) => a - b);
+  if (columnIds.length !== draft.known.feedColumnIds.length || columnIds.some((id, i) => id !== draft.known.feedColumnIds[i])) {
+    request.columnIds = columnIds;
+    included = true;
+  }
+  if (draft.feedBrief !== draft.known.feedBrief) {
+    request.brief = draft.feedBrief;
+    included = true;
+  }
+  return floor === draft.known.feedFloor && !included ? null : request;
+}
+
 /** True while the draft sets a cadence and leaves a no-code declaration unable
     to close the ticket: each reflection, and each hypothesis it files, then
     waits in review for a person. Read from the draft, not the saved project, so
@@ -307,6 +390,16 @@ export function reflectionWaitsForPerson(draft: Pick<ProjectDraft, 'reflectionCa
   const trimmed = draft.reflectionCadenceDays.trim();
   const days = Number(trimmed);
   return trimmed !== '' && Number.isFinite(days) && days > 0 && !draft.noCodeCloses;
+}
+
+/** True while the draft sets a feed floor and leaves a no-code declaration unable
+    to close the ticket: each brainstorm then waits in review for a person. Read
+    from the draft, like reflectionWaitsForPerson, and a floor is set on the same
+    terms - a finite number above zero in the trimmed box. */
+export function feedWaitsForPerson(draft: Pick<ProjectDraft, 'feedFloor' | 'noCodeCloses'>): boolean {
+  const trimmed = draft.feedFloor.trim();
+  const floor = Number(trimmed);
+  return trimmed !== '' && Number.isFinite(floor) && floor > 0 && !draft.noCodeCloses;
 }
 
 /** Its own route and its own request shape, like projectRepoSourcedDiff -

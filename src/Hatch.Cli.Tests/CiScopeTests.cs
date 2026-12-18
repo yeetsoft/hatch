@@ -1,0 +1,180 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+
+namespace Hatch.Cli.Tests;
+
+/// <summary>
+/// <c>.github/ci-scope.sh</c> decides which CI jobs a pull request needs from
+/// the paths it changes (HA-3649), and a wrong answer there is a pull request
+/// that merges with a test it never ran. So the script is run here, on the
+/// changes that matter, and a guard reads the two test projects for every web
+/// or docs file they name and fails if the script would let one be skipped.
+/// </summary>
+public sealed class CiScopeTests
+{
+    [Theory]
+    // Web files and docs nothing .NET reads: the .NET and Docker jobs both skip.
+    [InlineData("src/Hatch.Web/apps/site/src/main.ts", false, false)]
+    [InlineData("src/Hatch.Web/apps/hatch/src/pages/Board.tsx", false, false)]
+    [InlineData("docs/ethos.md", false, false)]
+    [InlineData("docs/plans/version.md", false, false)]
+    [InlineData("README.md", false, false)]
+    [InlineData("src/Hatch.Web/apps/site/a.ts\ndocs/ethos.md\nCLAUDE.md", false, false)]
+    // A web or docs file a .NET test or build reads: only the Docker jobs skip.
+    [InlineData("src/Hatch.Web/apps/hatch/docs/cli-reference.md", true, false)]
+    [InlineData("src/Hatch.Web/apps/hatch/src/lib/runnerFailureRows.ts", true, false)]
+    [InlineData("src/Hatch.Web/.nvmrc", true, false)]
+    [InlineData("docs/hatch.md", true, false)]
+    [InlineData("docs/migrations.md", true, false)]
+    [InlineData("docs/hatch-planning.md", true, false)]
+    [InlineData("src/Hatch.Web/apps/chrome/src/topbar.ts", true, false)]
+    [InlineData("src/Hatch.Web/apps/auth/index.html", true, false)]
+    [InlineData("src/Hatch.Web/apps/peck/src/main.ts", true, false)]
+    [InlineData("src/Hatch.Web/packages/ui/src/index.ts", true, false)]
+    [InlineData("src/Hatch.Web/package-lock.json", true, false)]
+    [InlineData("src/Hatch.Web/apps/site/a.ts\ndocs/hatch.md", true, false)]
+    // Anything else runs everything.
+    [InlineData(".github/workflows/ci.yml", true, true)]
+    [InlineData(".github/ci-scope.sh", true, true)]
+    [InlineData("src/Hatch.Api/x.cs", true, true)]
+    [InlineData("src/Hatch.Cli/Hatch.Cli.csproj", true, true)]
+    [InlineData("containers/hatch-runner/Dockerfile", true, true)]
+    [InlineData("containers/hatch-runner/README.md", true, true)]
+    [InlineData("scripts/old-code-check.cs", true, true)]
+    [InlineData("Makefile", true, true)]
+    [InlineData(".gitignore", true, true)]
+    [InlineData("docs/ethos.md\nsrc/Hatch.Api/x.cs", true, true)]
+    [InlineData("src/Hatch.Web/apps/site/a.ts\nMakefile", true, true)]
+    // A path git quoted, because it is not ASCII, matches no list.
+    [InlineData("\"src/Hatch.Web/apps/site/caf\\303\\251.ts\"", true, true)]
+    // Nothing to go on.
+    [InlineData("", true, true)]
+    public void A_change_runs_what_it_reaches(string paths, bool dotnet, bool docker)
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var scope = Run(paths);
+
+        Assert.Equal(dotnet, scope.Dotnet);
+        Assert.Equal(docker, scope.Docker);
+        // The hatch-cli job publishes for the Docker jobs, so they never run without it.
+        Assert.True(scope.Dotnet || !scope.Docker);
+    }
+
+    [Fact]
+    public void Carriage_returns_do_not_change_the_answer()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var scope = Run("docs/ethos.md\r\nsrc/Hatch.Web/apps/site/a.ts\r\n");
+
+        Assert.False(scope.Dotnet);
+        Assert.False(scope.Docker);
+    }
+
+    /// <summary>
+    /// The files the two test projects name that nothing opens, so a change to
+    /// one of them need not run the tests. Each reason is the whole case for it:
+    /// a file listed here without one is a file a test may read.
+    /// </summary>
+    private static readonly Dictionary<string, string> NamedButNotRead = new(StringComparer.Ordinal)
+    {
+        ["docs/ethos.md"] = "BriefPathsTests compares the path a parser returns; it never opens the file.",
+    };
+
+    [Fact]
+    public void Every_web_or_docs_file_a_test_names_runs_the_dotnet_jobs()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var root = Root();
+        var named = new SortedSet<string>(StringComparer.Ordinal);
+        var literal = new Regex("\"((?:src/Hatch\\.Web/|docs/)[^\"\\\\\\s{}]*)\"", RegexOptions.CultureInvariant);
+
+        foreach (var project in new[] { "src/Hatch.Api.Tests", "src/Hatch.Cli.Tests" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(root, project), "*.cs", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(root, file);
+                if (relative.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj")) continue;
+
+                foreach (Match match in literal.Matches(File.ReadAllText(file)))
+                {
+                    var path = match.Groups[1].Value;
+                    if (File.Exists(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)))) named.Add(path);
+                }
+            }
+        }
+
+        // A few are read through Path.Combine of parts, which no literal gives away.
+        named.Add("src/Hatch.Web/apps/hatch/src/lib/runnerFailureRows.ts");
+
+        // The guard has to find something, or a changed pattern would pass it empty.
+        Assert.Contains("docs/hatch.md", named);
+        Assert.Contains("docs/migrations.md", named);
+        Assert.Contains("src/Hatch.Web/.nvmrc", named);
+
+        var skipped = named
+            .Where(path => !NamedButNotRead.ContainsKey(path))
+            .Where(path => !Run(path).Dotnet)
+            .ToList();
+
+        Assert.True(
+            skipped.Count == 0,
+            $".github/ci-scope.sh would skip the .NET jobs for a change to: {string.Join(", ", skipped)}. " +
+            "A test names each of them. Add it to the script, with the test that reads it, or to " +
+            "NamedButNotRead here, with why nothing opens it.");
+
+        foreach (var path in NamedButNotRead.Keys)
+        {
+            Assert.True(File.Exists(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))), $"{path} is gone: drop it from NamedButNotRead.");
+        }
+    }
+
+    private static (bool Dotnet, bool Docker) Run(string paths)
+    {
+        var info = new ProcessStartInfo("/bin/bash")
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        info.ArgumentList.Add(Path.Combine(Root(), ".github", "ci-scope.sh"));
+
+        using var process = Process.Start(info)!;
+        process.StandardInput.Write(paths.Length == 0 ? "" : paths + "\n");
+        process.StandardInput.Close();
+
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+
+        Assert.True(process.ExitCode == 0, $"ci-scope.sh exited {process.ExitCode}: {error.Result}");
+
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("dotnet=", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("docker=", lines[1], StringComparison.Ordinal);
+
+        return (Flag(lines[0]), Flag(lines[1]));
+
+        static bool Flag(string line) => line[(line.IndexOf('=') + 1)..] switch
+        {
+            "true" => true,
+            "false" => false,
+            var other => throw new InvalidOperationException($"'{line}' is not true or false ({other})"),
+        };
+    }
+
+    /// <summary>The repository, found the way the other tests that open a file in it find it.</summary>
+    private static string Root()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, ".github", "ci-scope.sh"))) return directory.FullName;
+        }
+
+        throw new FileNotFoundException($"Could not find .github/ci-scope.sh above {AppContext.BaseDirectory}.");
+    }
+}

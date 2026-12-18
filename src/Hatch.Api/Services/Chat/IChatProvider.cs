@@ -15,6 +15,13 @@ public interface IChatProvider
     string Manifest();
 
     /// <summary>
+    /// The lines of <see cref="Manifest"/> the token's app lacks, so an existing app is upgraded by
+    /// adding them rather than by replacing its manifest. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatManifestChanges> ReadManifestChangesAsync(string token, CancellationToken ct) =>
+        Task.FromResult(ChatManifestChanges.Refused("this chat service cannot say what its app lacks"));
+
+    /// <summary>
     /// Asks the service who the token belongs to. Never throws for a refusal or
     /// an unreachable service, and never puts the token in what it returns.
     /// </summary>
@@ -115,6 +122,35 @@ public interface IChatProvider
         ListenAsync(appToken, opened, pressed, ct);
 
     /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, CancellationToken)"/>,
+    /// with <paramref name="messaged"/> called, and returning at once, for each reply a person posts in a
+    /// thread that does not mention the app. A service that cannot hear replies listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, ct);
+
+    /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
+    /// with <paramref name="channelChanged"/> called, and returning at once, when a public channel is
+    /// opened or the app is removed from or added to a channel. A service that cannot hear channels
+    /// listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
+
+    /// <summary>
+    /// Puts the app in a public channel. Already being in it is done. Never throws, and never puts the
+    /// token in what it returns. A throttle, a dead network and a workspace that refuses every join
+    /// are told apart from a channel that refuses this one.
+    /// </summary>
+    Task<ChatSendResult> JoinChannelAsync(string token, string channelId, CancellationToken ct) =>
+        Task.FromResult(ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "this chat service cannot join a channel"));
+
+    /// <summary>
     /// Posts a message as a reply in a message's thread. Fail-soft like <see cref="PostAsync"/>.
     /// </summary>
     Task<ChatSendResult> PostInThreadAsync(
@@ -123,9 +159,12 @@ public interface IChatProvider
 
     /// <summary>
     /// Puts a reaction, by its emoji name, on a message somebody else posted. Already there is done.
-    /// Never throws; a refusal is logged and dropped, as nothing waits on it.
+    /// Returns <see cref="ChatReactOutcome.UnknownName"/> where the service has no emoji by that name,
+    /// <see cref="ChatReactOutcome.Refused"/> for any other refusal, and <see cref="ChatReactOutcome.Done"/>
+    /// otherwise. Never throws; a refusal is logged, as nothing waits on it.
     /// </summary>
-    Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) => Task.CompletedTask;
+    Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        Task.FromResult(ChatReactOutcome.Done);
 
     /// <summary>
     /// The member with this id, or a null member when there is none. Fail-soft like
@@ -133,6 +172,38 @@ public interface IChatProvider
     /// </summary>
     Task<ChatMemberFound> FindMemberAsync(string token, string memberId, CancellationToken ct) =>
         Task.FromResult(ChatMemberFound.Of(null));
+
+    /// <summary>
+    /// The channel with this id, or a null channel when there is none or it has no name, as a
+    /// direct message has none. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatChannelFound> FindChannelAsync(string token, string channelId, CancellationToken ct) =>
+        Task.FromResult(ChatChannelFound.Of(null));
+
+    /// <summary>
+    /// The thread a message was posted in: its first message, whoever wrote it, and what people replied
+    /// before <paramref name="beforeMessageId"/>, oldest first. A program's replies are left out. Text is
+    /// plain, as <see cref="ChatMention.Text"/> is, with <paramref name="appMemberId"/>'s mentions taken
+    /// out. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatThreadRead> ReadThreadAsync(
+        string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct) =>
+        Task.FromResult(ChatThreadRead.Of(null, []));
+
+    /// <summary>
+    /// The address a person follows to a message, or null when there is none. Fail-soft like
+    /// <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
+        Task.FromResult(new ChatPermalinkFound(null, null));
+
+    /// <summary>
+    /// The bytes of a file posted in a thread, from <see cref="ChatThreadFile.Url"/>, never more than
+    /// <see cref="AttachmentLimit.MaxBytes"/> of them. The token is sent to the service's own addresses
+    /// only. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatFileDownload> DownloadFileAsync(string token, string url, CancellationToken ct) =>
+        Task.FromResult(ChatFileDownload.Refused("this chat service cannot read a file"));
 }
 
 /// <summary>
@@ -146,13 +217,69 @@ public interface IChatProvider
 /// <param name="ThreadId">The thread the message belongs to: its own id when it starts none.</param>
 /// <param name="Text">What it says, the app's mention taken out.</param>
 /// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="AppMemberId">The app's own member id, or null where the service did not say.</param>
 public record ChatMention(
-    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members,
+    string? AppMemberId = null)
 {
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>
         $"ChatMention {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
 }
+
+/// <summary>
+/// One reply in a thread that does not mention the app, as the service reported it, in plain text
+/// as a <see cref="ChatMention"/>'s is.
+/// </summary>
+/// <param name="MemberId">Who wrote the reply.</param>
+/// <param name="ChannelId">The channel it is in.</param>
+/// <param name="MessageId">The service's id for the reply.</param>
+/// <param name="ThreadId">The thread it replies in: the id of the message that started it.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+public record ChatMessagePosted(
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+{
+    /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
+    public override string ToString() =>
+        $"ChatMessagePosted {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
+}
+
+/// <summary>
+/// A thread as the service reported it. <see cref="Parent"/> is null where there is none to show.
+/// <see cref="Refusal"/> is a plain sentence where the thread could not be read.
+/// </summary>
+public record ChatThreadRead(ChatThreadPost? Parent, IReadOnlyList<ChatThreadPost> Replies, string? Refusal)
+{
+    public static ChatThreadRead Of(ChatThreadPost? parent, IReadOnlyList<ChatThreadPost> replies) => new(parent, replies, null);
+
+    public static ChatThreadRead Refused(string sentence) => new(null, [], sentence);
+}
+
+/// <summary>One message of a thread, in plain text as <see cref="ChatMention.Text"/> is.</summary>
+/// <param name="AuthorId">Who wrote it, or empty where no member did.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="Files">The files posted with it.</param>
+public record ChatThreadPost(string AuthorId, string Text, IReadOnlyList<string> Members, IReadOnlyList<ChatThreadFile> Files)
+{
+    /// <summary>The author alone, never the text or a file: a message is somebody's words, not a log's.</summary>
+    public override string ToString() => $"ChatThreadPost {{ AuthorId = {AuthorId} }}";
+}
+
+/// <summary>A file posted in a thread. <see cref="Url"/> is where its bytes are read, with the workspace's token.</summary>
+public record ChatThreadFile(string Id, string Name, string? MimeType, string Url);
+
+/// <summary>A file's bytes, or a plain sentence where they could not be had. What the bytes are is the reader's to tell.</summary>
+public record ChatFileDownload(byte[]? Bytes, string? Refusal)
+{
+    public static ChatFileDownload Of(byte[] bytes) => new(bytes, null);
+
+    public static ChatFileDownload Refused(string sentence) => new(null, sentence);
+}
+
+/// <summary>The address of a message, or why it could not be asked for.</summary>
+public record ChatPermalinkFound(string? Url, string? Refusal);
 
 /// <summary>
 /// One button press, as the service reported it. <see cref="ReplyUrl"/> is an
@@ -230,7 +357,31 @@ public record ChatAppTokenCheck(string? Refusal)
 }
 
 /// <summary>One channel the token can see.</summary>
-public record ChatChannel(string Id, string Name, bool IsPrivate, bool IsMember);
+public record ChatChannel(string Id, string Name, bool IsPrivate, bool IsMember, bool IsArchived = false);
+
+/// <summary>What happened to a channel, as far as joining it is concerned.</summary>
+public enum ChatChannelEventKind
+{
+    /// <summary>A public channel was created, or came back from the archive.</summary>
+    Opened,
+
+    /// <summary>The app was removed from a channel, or left it.</summary>
+    AppRemoved,
+
+    /// <summary>The app was added to a channel.</summary>
+    AppAdded,
+}
+
+/// <summary>One change to a channel, as the service reported it.</summary>
+public record ChatChannelEvent(ChatChannelEventKind Kind, string ChannelId);
+
+/// <summary>One channel, by id: a null channel is none, or one with no name. At most one side is set.</summary>
+public record ChatChannelFound(ChatChannel? Channel, string? Refusal)
+{
+    public static ChatChannelFound Of(ChatChannel? channel) => new(channel, null);
+
+    public static ChatChannelFound Refused(string sentence) => new(null, sentence);
+}
 
 /// <summary>Every channel, or one plain sentence saying why not. Exactly one side is set.</summary>
 public record ChatChannelList(IReadOnlyList<ChatChannel>? Channels, string? Refusal)
@@ -238,6 +389,19 @@ public record ChatChannelList(IReadOnlyList<ChatChannel>? Channels, string? Refu
     public static ChatChannelList Of(IReadOnlyList<ChatChannel> channels) => new(channels, null);
 
     public static ChatChannelList Refused(string sentence) => new(null, sentence);
+}
+
+/// <summary>Lines to add to an app's manifest, at one place in it.</summary>
+/// <param name="Path">Where in the manifest they go, as <c>oauth_config.scopes.bot</c>.</param>
+/// <param name="Lines">The JSON to add there: items of a list, or members of an object.</param>
+public record ChatManifestAddition(string Path, string Lines);
+
+/// <summary>What the app lacks, empty when nothing, or one plain sentence saying why that is not known.</summary>
+public record ChatManifestChanges(IReadOnlyList<ChatManifestAddition>? Additions, string? Refusal)
+{
+    public static ChatManifestChanges Of(IReadOnlyList<ChatManifestAddition> additions) => new(additions, null);
+
+    public static ChatManifestChanges Refused(string sentence) => new(null, sentence);
 }
 
 /// <summary>One member of a workspace. Never carries an email.</summary>

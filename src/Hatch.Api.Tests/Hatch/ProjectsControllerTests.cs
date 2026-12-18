@@ -2172,6 +2172,92 @@ public class ProjectsControllerTests
         Assert.Equal(Now, read.FilesContributionsAt);
     }
 
+    // ---- Keys may set picks ----
+
+    [Fact]
+    public async Task AKey_Is403OnPutKeysPickModels()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutKeysPickModels(h.ProjectId, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.False((await h.Db.Projects.FindAsync(h.ProjectId))!.KeysPickModels);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutKeysPickModelsNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        Assert.Contains("403", Reason(result.Result));
+        Assert.Contains("only an owner of TST may change whether keys may set picks", Reason(result.Result));
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.False(row.KeysPickModels);
+        Assert.Null(row.KeysPickModelsBy);
+        Assert.Null(row.KeysPickModelsAt);
+    }
+
+    [Fact]
+    public async Task PutKeysPickModels_OnAnUnknownProject_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Projects.PutKeysPickModels(h.ProjectId + 1000, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task KeysPickModels_IsOffOnANewProject_AndTheReadShowsWhoTurnedItOnAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.False(created.KeysPickModels);
+        Assert.Null(created.KeysPickModelsBy);
+        Assert.Null(created.KeysPickModelsAt);
+
+        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.True(read.KeysPickModels);
+        Assert.Equal(h.Nathan.Name, read.KeysPickModelsBy);
+        Assert.Equal(Now, read.KeysPickModelsAt);
+    }
+
+    [Fact]
+    public async Task ResendingTheKeysPickModelsSettingAProjectAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var fresh = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
+        Assert.Null(fresh.KeysPickModelsBy);
+        Assert.Null(fresh.KeysPickModelsAt);
+
+        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.KeysPickModelsBy = "someone earlier";
+        row.KeysPickModelsAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var again = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default));
+        Assert.Equal("someone earlier", again.KeysPickModelsBy);
+        Assert.Equal(Now.AddDays(-1), again.KeysPickModelsAt);
+
+        var off = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
+        Assert.False(off.KeysPickModels);
+        Assert.Equal(h.Nathan.Name, off.KeysPickModelsBy);
+        Assert.Equal(Now, off.KeysPickModelsAt);
+    }
+
     // ---- Allows unsigned commits ----
 
     [Fact]
@@ -2533,6 +2619,336 @@ public class ProjectsControllerTests
 
         Assert.Equal(7, read.ReflectionCadenceDays);
         Assert.Equal(Now, read.ReflectionNextDueAt);
+    }
+
+    // ---- Feed ----
+
+    private static async Task<(EfHatchStatus Todo, EfHatchStatus Review, EfHatchStatus Done, EfHatchStatus Later)> AddFeedColumnsAsync(Harness h)
+    {
+        var todo = new EfHatchStatus { Name = "feed todo", SortOrder = 120 };
+        var review = new EfHatchStatus { Name = "feed review", SortOrder = 130 };
+        var done = new EfHatchStatus { Name = "feed done", SortOrder = 140, IsTerminal = true };
+        var later = new EfHatchStatus { Name = "feed later", SortOrder = 150, IsDeferred = true };
+        h.Db.AddRange(todo, review, done, later);
+        await h.Db.SaveChangesAsync();
+        return (todo, review, done, later);
+    }
+
+    [Fact]
+    public async Task AnOwnerTurningTheFeedOn_StoresAllFiveFieldsSortedAndDistinct()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, review, _, _) = await AddFeedColumnsAsync(h);
+
+        var written = Value(await h.Projects.PutFeed(created.Id,
+            new ProjectFeedWriteRequest(5, 3, [review.Id, todo.Id, review.Id], "file about speed", 2), default));
+
+        Assert.Equal(5, written.FeedFloor);
+        Assert.Equal(3, written.FeedBatchSize);
+        Assert.Equal([todo.Id, review.Id], written.FeedColumnIds);
+        Assert.Equal("file about speed", written.FeedBrief);
+        Assert.Equal(2, written.FeedDailyLimit);
+    }
+
+    [Fact]
+    public async Task AFreshProject_CarriesTheFeedDefaults()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.Null(created.FeedFloor);
+        Assert.Equal(ProjectFeed.DefaultBatchSize, created.FeedBatchSize);
+        Assert.Empty(created.FeedColumnIds);
+        Assert.Equal("", created.FeedBrief);
+        Assert.Equal(ProjectFeed.DefaultDailyLimit, created.FeedDailyLimit);
+    }
+
+    [Fact]
+    public async Task AKey_Is403OnPutFeed()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutFeed(h.ProjectId, new ProjectFeedWriteRequest(null), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutFeedNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id]), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.Contains("TST", Reason(result.Result));
+        Assert.Null((await h.Db.Projects.FindAsync(created.Id))!.FeedFloor);
+    }
+
+    [Fact]
+    public async Task AFloorWithNoBrainstormPlaybookRow_IsRefusedNamingThePlaybooksPage()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var (todo, doing) = await AddPlaybookRowsAsync(h, created.Id, 0);
+        h.Db.Add(new EfHatchPlaybook
+        {
+            FromStatusId = todo.Id, ToStatusId = doing.Id, Types = "reflection", Shape = EfHatchPlaybook.AnyShape,
+            Prompt = "reflect", Model = "sonnet", Effort = "high", ProjectId = created.Id, CreatedAt = Now, UpdatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var result = await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id]), default);
+
+        var reason = Reason(result.Result);
+        Assert.Contains("TST has no brainstorm playbook row", reason);
+        Assert.Contains("Playbooks page", reason);
+        var stored = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.Null(stored.FeedFloor);
+        Assert.Equal("[]", stored.FeedColumnIds);
+    }
+
+    public enum BadFeed { FloorZero, BatchSizeZero, DailyLimitZero, BriefTooLong, UnknownColumn, TerminalColumn, DeferredColumn, FloorWithNoColumns }
+
+    [Theory]
+    [InlineData(BadFeed.FloorZero)]
+    [InlineData(BadFeed.BatchSizeZero)]
+    [InlineData(BadFeed.DailyLimitZero)]
+    [InlineData(BadFeed.BriefTooLong)]
+    [InlineData(BadFeed.UnknownColumn)]
+    [InlineData(BadFeed.TerminalColumn)]
+    [InlineData(BadFeed.DeferredColumn)]
+    [InlineData(BadFeed.FloorWithNoColumns)]
+    public async Task ABadFeedBody_Is400AndWritesNothing(BadFeed bad)
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, done, later) = await AddFeedColumnsAsync(h);
+
+        var request = bad switch
+        {
+            BadFeed.FloorZero => new ProjectFeedWriteRequest(0, ColumnIds: [todo.Id]),
+            BadFeed.BatchSizeZero => new ProjectFeedWriteRequest(5, 0, [todo.Id]),
+            BadFeed.DailyLimitZero => new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id], DailyLimit: 0),
+            BadFeed.BriefTooLong => new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id], Brief: new string('x', ProjectFeed.BriefMaxChars + 1)),
+            BadFeed.UnknownColumn => new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id, 999_999]),
+            BadFeed.TerminalColumn => new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id, done.Id]),
+            BadFeed.DeferredColumn => new ProjectFeedWriteRequest(5, ColumnIds: [later.Id]),
+            _ => new ProjectFeedWriteRequest(5),
+        };
+
+        var result = await h.Projects.PutFeed(created.Id, request, default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        var stored = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.Null(stored.FeedFloor);
+        Assert.Equal(ProjectFeed.DefaultBatchSize, stored.FeedBatchSize);
+        Assert.Equal(ProjectFeed.DefaultDailyLimit, stored.FeedDailyLimit);
+        Assert.Equal("", stored.FeedBrief);
+        Assert.Equal("[]", stored.FeedColumnIds);
+    }
+
+    [Fact]
+    public async Task TurningTheFeedOff_ClearsTheFloorAndKeepsTheRest()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, 3, [todo.Id], "a brief", 2), default);
+
+        var written = Value(await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(null), default));
+
+        Assert.Null(written.FeedFloor);
+        Assert.Equal(3, written.FeedBatchSize);
+        Assert.Equal([todo.Id], written.FeedColumnIds);
+        Assert.Equal("a brief", written.FeedBrief);
+        Assert.Equal(2, written.FeedDailyLimit);
+    }
+
+    private static async Task AddWaitingEpicsAsync(Harness h, int projectId, int statusId, int count)
+    {
+        var project = await h.Db.Projects.FirstAsync(p => p.Id == projectId);
+        for (var i = 0; i < count; i++)
+        {
+            h.Db.Add(new EfHatchIssue
+            {
+                ProjectId = projectId, Number = project.NextIssueNumber++, Type = "epic", Title = $"epic {i}",
+                StatusId = statusId, CreatedBy = "someone", CreatedAt = Now, UpdatedAt = Now, Rank = project.NextIssueNumber,
+            });
+        }
+
+        await h.Db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task AKeyReadingTheFeeds_GetsTheVerdictsSentenceAndCount()
+    {
+        var h = await NewAsync(program: true);
+        await AddPlaybookRowsAsync(h, h.ProjectId, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        var project = await h.Db.Projects.FirstAsync(p => p.Id == h.ProjectId);
+        project.FeedFloor = 6;
+        project.FeedColumnIds = RunnerStatusIdsColumn.Write([todo.Id]);
+        await h.Db.SaveChangesAsync();
+        await AddWaitingEpicsAsync(h, h.ProjectId, todo.Id, 4);
+
+        var feed = Assert.Single(Value(await h.Projects.GetFeeds(default)));
+
+        Assert.Equal(h.ProjectId, feed.ProjectId);
+        Assert.Equal("AER", feed.ProjectKey);
+        Assert.Equal(6, feed.Floor);
+        Assert.Equal(4, feed.Count);
+        Assert.Equal("due", feed.Kind);
+        Assert.StartsWith("AER: 4 ideas waiting against a floor of 6.", feed.Sentence);
+    }
+
+    [Fact]
+    public async Task APersonReadingTheFeeds_GetsTheSameAnswer()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        Value(await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(6, ColumnIds: [todo.Id]), default));
+        await AddWaitingEpicsAsync(h, created.Id, todo.Id, 2);
+
+        var feed = Value(await h.Projects.GetFeeds(default)).Single(f => f.ProjectId == created.Id);
+
+        Assert.Equal(6, feed.Floor);
+        Assert.Equal(2, feed.Count);
+        Assert.Equal("due", feed.Kind);
+        Assert.StartsWith("TST: 2 ideas waiting against a floor of 6.", feed.Sentence);
+    }
+
+    [Fact]
+    public async Task AProjectWithTheFeedOff_AnswersNoFloorAndKindOff()
+    {
+        var h = await NewAsync();
+
+        var feed = Assert.Single(Value(await h.Projects.GetFeeds(default)));
+
+        Assert.Null(feed.Floor);
+        Assert.Equal("off", feed.Kind);
+        Assert.Equal(0, feed.Count);
+        Assert.Null(feed.OpenKey);
+        Assert.Null(feed.NextMayFileAt);
+    }
+
+    [Fact]
+    public async Task TheFeeds_AnswerInKeyOrder()
+    {
+        var h = await NewAsync();
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("ZED", "Zed"), default));
+        Created(await h.Projects.CreateProject(new ProjectCreateRequest("BEE", "Bee"), default));
+
+        var keys = Value(await h.Projects.GetFeeds(default)).Select(f => f.ProjectKey).ToList();
+
+        Assert.Equal(["AER", "BEE", "ZED"], keys);
+    }
+
+    [Fact]
+    public async Task TurningTheFeedOff_IsNeverRefusedWhateverElseTheBodyCarries()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, ColumnIds: [todo.Id]), default);
+
+        var written = Value(await h.Projects.PutFeed(created.Id,
+            new ProjectFeedWriteRequest(null, 0, [999_999], new string('x', ProjectFeed.BriefMaxChars + 1), 0), default));
+
+        Assert.Null(written.FeedFloor);
+        Assert.Equal(ProjectFeed.DefaultBatchSize, written.FeedBatchSize);
+        Assert.Equal([todo.Id], written.FeedColumnIds);
+    }
+
+    [Fact]
+    public async Task TheSameFeedBodyTwice_ChangesNothingTheSecondTime()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, review, _, _) = await AddFeedColumnsAsync(h);
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, 3, [todo.Id, review.Id], "a brief", 2), default);
+        h.Db.ChangeTracker.Clear();
+        var before = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id);
+
+        // The same ids in another order are the same body.
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, 3, [review.Id, todo.Id], "a brief", 2), default);
+
+        Assert.Empty(h.Db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged));
+        h.Db.ChangeTracker.Clear();
+        var after = await h.Db.Projects.AsNoTracking().SingleAsync(p => p.Id == created.Id);
+        Assert.Equal(before.FeedFloor, after.FeedFloor);
+        Assert.Equal(before.FeedBatchSize, after.FeedBatchSize);
+        Assert.Equal(before.FeedColumnIds, after.FeedColumnIds);
+        Assert.Equal(before.FeedBrief, after.FeedBrief);
+        Assert.Equal(before.FeedDailyLimit, after.FeedDailyLimit);
+    }
+
+    [Fact]
+    public async Task ANullFieldOtherThanTheFloor_LeavesTheStoredValueAlone()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, 3, [todo.Id], "a brief", 2), default);
+
+        var written = Value(await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(8), default));
+
+        Assert.Equal(8, written.FeedFloor);
+        Assert.Equal(3, written.FeedBatchSize);
+        Assert.Equal([todo.Id], written.FeedColumnIds);
+        Assert.Equal("a brief", written.FeedBrief);
+        Assert.Equal(2, written.FeedDailyLimit);
+    }
+
+    [Fact]
+    public async Task ProjectDto_RoundTripsTheFeedFieldsThroughGetProjects()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, 3, [todo.Id], "a brief", 2), default);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+
+        Assert.Equal(5, read.FeedFloor);
+        Assert.Equal(3, read.FeedBatchSize);
+        Assert.Equal([todo.Id], read.FeedColumnIds);
+        Assert.Equal("a brief", read.FeedBrief);
+        Assert.Equal(2, read.FeedDailyLimit);
+    }
+
+    [Fact]
+    public async Task PatchProject_LeavesFeedFieldsAlone()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        await AddPlaybookRowsAsync(h, created.Id, 1);
+        var (todo, _, _, _) = await AddFeedColumnsAsync(h);
+        await h.Projects.PutFeed(created.Id, new ProjectFeedWriteRequest(5, 3, [todo.Id], "a brief", 2), default);
+
+        var patched = Value(await h.Projects.PatchProject(created.Id, new ProjectPatchRequest("Renamed"), default));
+
+        Assert.Equal(5, patched.FeedFloor);
+        Assert.Equal(3, patched.FeedBatchSize);
+        Assert.Equal([todo.Id], patched.FeedColumnIds);
+        Assert.Equal("a brief", patched.FeedBrief);
+        Assert.Equal(2, patched.FeedDailyLimit);
     }
 
     // ---- Reflect now ----

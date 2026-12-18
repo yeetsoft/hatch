@@ -8,6 +8,8 @@ import type { Wip, WipSlice } from '../types';
 const wipSlice = (over: Partial<WipSlice> = {}): WipSlice => ({
   types: ['story', 'bug'],
   limit: 5,
+  perRunner: null,
+  runners: null,
   load: 3,
   claimedInbound: 0,
   parked: 0,
@@ -32,6 +34,16 @@ describe('WipBands', () => {
     expect(html).toContain('hatch-wip-band hatch-wip-room');
     expect(html).not.toContain('hatch-wip-preview');
     expect(html).toContain('grid-column:3 / span 2');
+  });
+
+  it('carries how a multiple was reached in the band text', () => {
+    const html = render(
+      [{ start: 2, statusIds: [2, 3] }],
+      section({ slices: [wipSlice({ limit: 30, perRunner: 3, runners: 10, load: 24 }), wipSlice({ types: ['epic'], limit: null, load: 0 })] }),
+      [24, 0],
+    );
+
+    expect(html).toContain('WIP 24 of 30 (3 × 10 runners)');
   });
 
   it('draws a preview, tinted and dashed, when a limited slice differs from its own load', () => {

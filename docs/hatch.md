@@ -66,8 +66,13 @@ the next heading of the same level and stop.
     comments are more than notes, and how are they bound?
   - [Search](#search) - How are issues, comments and work logs searched?
   - [Dream](#dream) - What is a half-thought, before it becomes an issue?
-  - [Capability](#capability) - What does an ambition say has to be true, and
-    how would anyone tell?
+  - [Pitch](#pitch) - What is an idea put to a project for a yes or a no?
+  - [Area](#area) - How is a project's work grouped, and what does a level
+    mean in one?
+  - [Capability](#capability) - What has to be true of a project, and how
+    would anyone tell? An ambition may drive it.
+  - [ProjectEvents](#projectevents) - What happened to a project's areas and
+    capabilities, and who did it?
   - [Issue event](#issue-event) - What has happened to an issue, and what
     kinds of event record it?
   - [Todo change](#todo-change) - How is a change sent twice written once?
@@ -478,11 +483,15 @@ nobody on the board knows as a task in review; off, the default, the project is 
 that are not signed), with `AllowsUnsignedCommitsBy` and `AllowsUnsignedCommitsAt`
 beside it - who changed it last and when, a name and an instant, null until the
 first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
+`KeysPickModels` (`bool`, default `false` - whether an API key may set an issue's
+picks, and then only where there is none or lower), with `KeysPickModelsBy` and
+`KeysPickModelsAt` beside it, a name and an instant, null until the first change.
 `DecisionsLimit` (`int?`, default null - how many decisions the project may owe a
 person at once, null for no limit), with `DecisionsLimitBy` and `DecisionsLimitAt`
 beside it - who changed it last and when, a clear included, null until the first
-change. Nothing is held by it yet: the board reads what a limited project owes, and
-says so (see below).
+change. A project that owes as many decisions as its limit holds its own stories and
+bugs out of the WIP section ([a project's limit on decisions
+owed](#a-projects-limit-on-decisions-owed)).
 A project may
 also carry an uploaded logo, in its own table — see [Logo](#logo).
 
@@ -623,6 +632,12 @@ project allows unsigned commits after the migration. The project dialog shows an
 owner a checkbox, *"Allow unsigned commits"*, ticked by default; anyone else reads
 a sentence, only where the project allows only signed commits.
 
+`KeysPickModels` is written through its own route, `PUT
+/projects/{id}/keys-pick-models` (`ProjectsController.PutKeysPickModels`),
+guarded the same way, owner only, stamped and idempotent the same way. It is off
+on every project, old and new. What it opens is under
+[The one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut).
+
 `DecisionsLimit` is written through its own route, `PUT
 /projects/{id}/decisions-limit` (`ProjectsController.PutDecisionsLimit`), guarded
 the same way - `[RequireRole(User)]`, `NotAPerson` checked again in the action,
@@ -702,6 +717,58 @@ the tracker's own repository,"* disabled where the project binds no
 repository, with a hint (*"Only one project does: setting this takes it from
 whichever project has it now."*) and, once set, a line naming who set it and
 when (`ProjectEditDialog.tsx`).
+
+The feed setting is five more fields on the project: `FeedFloor` (`int?`, null
+meaning the feed is off), `FeedBatchSize` (default 10), `FeedColumnIds` (a jsonb
+array of status ids, read and written through `RunnerStatusIdsColumn`, stored
+sorted and distinct), `FeedBrief` (at most `ProjectFeed.BriefMaxChars`, 4000,
+characters) and `FeedDailyLimit` (default 1). They are written only through
+`PUT /projects/{id}/feed` (`ProjectsController.PutFeed`), guarded as
+`PutReflection` is - `[RequireRole(User)]`, `NotAPerson`, then an owner check
+answering `403` naming the key (*"only an owner of `<KEY>` may change its feed"*).
+The body is `ProjectFeedWriteRequest(Floor, BatchSize, ColumnIds, Brief, DailyLimit)`;
+a null floor turns the feed off, and a null on any other field leaves it alone. Turning
+off clears `FeedFloor` alone and is never refused, whatever else the body carries.
+Otherwise `400`, one sentence each and nothing written: a floor, batch size or daily
+limit below one; a brief over the limit; a column id that is not a status, or whose
+status is terminal or deferred; a floor with no columns in the resulting state; and a
+floor going from null to a number where `Dispatch.MatchBrainstorm` - the ranking a
+brainstorm will be filed under, `MatchReflection`'s body with the brainstorm type -
+finds no row (*"`<KEY>` has no brainstorm playbook row - add one on the Playbooks page
+first"*). A body equal to what is stored writes and logs nothing. `ProjectDto` returns
+all five; `ProjectPatchRequest` carries none.
+
+`FeedJob` (every fifteen minutes, as the reflection job) reads the setting
+and files one `brainstorm` as the board, into the from-column of the row
+`Dispatch.MatchBrainstorm` picks, never more than the daily limit allows.
+`FeedStanding.ReadAsync` makes the call, so anything reporting it agrees with
+the job. **The count** is ideas waiting on a person. Epics, top-level and each
+counted once, are those standing in
+the feed's columns, and those filed from the project's own brainstorms that no
+person has yet moved (no `status_changed` event) or pre-approved - so an epic a
+brainstorm filed before brainstorms filed pitches still counts while it waits.
+The rest are pitches: the project's, with source kind `brainstorm`, in state
+`waiting`. A turned-down or filed pitch does not count, nor does a pitch from a
+person or a key, so a batch a person turns down whole lets
+the next brainstorm be filed, once the daily limit allows. A child epic, and an
+epic in a column not counted, do not count. **The verdict** is the first
+check that holds: the feed is off (`Off`); the count is at or above the floor
+(`AtFloor`); a brainstorm of the project stands in a column left of review,
+whoever filed it (`Open`); the board has filed the daily limit's worth in the
+last 24 hours (`LimitReached`, with the time the next may file); no row would run
+a brainstorm (`NoRow`, which the job logs as a warning); otherwise `Due`. Only
+brainstorms the board filed count against the limit, so one a person filed by
+hand never does. A `Due` brainstorm asks for the batch size, or for the gap to the
+floor where that is larger, and is titled `Brainstorm: <n> ideas on <date>`, its
+Specification quoting the brief and asking for `<n>`; the `created` event's
+payload carries `asked`. Each verdict is one sentence opening with the count
+against the floor, such as `HA: 5 ideas waiting against a floor of 6, 3 of
+them on the Pitches page. A brainstorm for 10 ideas is due.` (the second clause
+only where a pitch waits) `GET /projects/feeds`
+(`ProjectsController.GetFeeds`) reports `FeedStanding.ReadAsync`'s verdict for
+every project in key order, with the count `FeedVerdict` carries (`FeedVerdict.Pitches` is how many of it are pitches); a project with
+the feed off answers a null floor and kind `off` without reading the board. The
+project dialog and `hatch queue` print its `sentence`, the one the job logs.
 
 `ReflectionCadenceDays` (`int?`, null off - whole days) and
 `ReflectionLastPeriodStart` (`DateTimeOffset?`, null meaning never reflected)
@@ -913,7 +980,7 @@ read these four for a repository only a list binds. No route can bind one:
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
   `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
-  `ProjectKnownFailures`,
+  `ProjectKnownFailures`, `ProjectEvents`, `Areas`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -925,8 +992,10 @@ read these four for a repository only a list binds. No route can bind one:
 - Through an issue: `Comments`, `IssueEvents`, `WorkLog`, `MergeChecks`,
   `BuildChecks`, `Landings`, `Verdicts`, `Contributions`, `RunnerOmissions`,
   `IssueBreakdowns`, `RunnerFailureIssues`, `Dependencies` (by `IssueId`),
-  `DreamThreads`, `DreamRemands`, `Capabilities`, `CapabilityLinks`,
-  `CapabilityVerdicts`, `ChangeOutcomes` and `ChangelogTasks`.
+  `DreamThreads`, `DreamRemands`, `CapabilityLinks`,
+  `ChangeOutcomes` and `ChangelogTasks`. `Capabilities` and
+  `CapabilityVerdicts` are read by the capability's own project, or, where that
+  is null (a row an older build wrote), by its ambition's.
   `PlaybookProposals` and `PlaybookProposalChanges` read their issue, else the
   playbook they edit; a proposal with neither is nobody's and only an unbounded
   caller reads it. A proposal with a change that edits a list's playbook is
@@ -1089,7 +1158,10 @@ role gate and the scope filter run as they do for a browser and a runner. Every
 Hatch action is on exactly one of two lists in the test: `ProjectBearing`, with a
 probe, or `ProjectFree`, with the reason it names no project. An action on
 neither fails the build, which is how a new route is made to answer the
-question. It needs no database.
+question. It needs no database. The probes live in `ScopeRouteMatrixTests`; the
+four callers and the unbounded control each run as a case of their own class
+(`ScopeRouteMatrixPersonNoneTests` and its siblings), so their hosts run side by
+side.
 
 A probe is a *lookup* or a *list*. A lookup names a project or an issue: for a
 caller who cannot see it, the status must equal the status for an id nothing has,
@@ -2010,6 +2082,19 @@ laxer, so every reading that clears economy's gate clears low's too. Nothing
 else about any of the three levels changes: its assignee, its claim, its
 questions and its dependencies stand exactly where they were.
 
+**A heavy row is a third gate, by its row rather than its level.** A row is
+heavy when `Dispatch.IsHeavy` says so: its resolved model is `opus` or `fable`
+(or a `claude-` id containing either), never a local model, and its effort — the
+issue's own override, else the playbook's — is `xhigh` or `max`. While the
+calling key's account has a `session` window with a reset still ahead and used
+at or past `HeavyRowThreshold` (80 until an admin sets it), `Utilization.SessionRoom`
+folds the row for `work/next` and `work/queue` with `blockedKind` `usage` and a
+sentence like `saving usage: 84% of the session window used, past the 80% heavy
+rows wait under`; it is not stuck, since the window resets by itself. It is
+asked last in `Dispatch.BlockedWithKind`, so any other reason keeps its own
+sentence, and never for a hop or a named dispatch. Unlike economy and low, no
+reading, or a key that belongs to nobody, holds nothing.
+
 **It is inherited, live, from the nearest ancestor that sets one.** An issue
 is at the first level other than normal found on itself or on its ancestors,
 nearest first; normal is not a stop on the way up, so a story under a paused
@@ -2300,14 +2385,46 @@ stopgap` reads, sets, links and clears it.
 **A person's own say over who works an issue - a card for a person to move
 around the board, with no runner ever reaching for it.** `HumanWork` is a
 nullable boolean column on the issue: null is `inherit` (the default), true
-is `human`, false is `agent`. Written only through its own route, `PUT
+is `human`, false is `agent`. A fourth name, `local`, says the work is being
+done outside the runners by somebody at their own machine. It is stored as
+`human` plus a second nullable column, `HumanWorkLocal`, true only beside
+`HumanWork` true and null otherwise. The mark is why it is not a fourth state
+of the one column: some thirty readers ask only "is it human work", and with
+the mark every one of them is right about a local issue without a change - WIP
+parking, the trunk-fix election and the human-work asks all treat it as
+`human`. Only the names and the dispatch sentence tell the two apart. Written
+only through its own route, `PUT
 /issues/{key}/human-work` (`IssueHumanWorkController.PutIssueHumanWork`),
-`{ value }` one of `human`, `agent` or `inherit` - a person's call, never a
-key's, the same reach as Local model (`IssueLocalModelController`). An unknown value is
-`400`, naming the three. Sending the value the issue already holds writes
-nothing, adds no event and leaves `UpdatedAt` where it was; a change writes
-`human_work_changed` with `{ from, to }`, each one of the three names, and
-sets `UpdatedAt`.
+`{ value }` one of `human`, `local`, `agent` or `inherit` - a person's call, with
+two writes a key may make so an agent can track work it is doing itself: `local`,
+where the issue's own value is `agent` or `inherit`, and `inherit`, where it is
+`local`. A key can never set, lift or convert a person's `human`, and every other
+write by a key is `403`. The key's `local` is `409` while anybody holds a live
+claim on the issue, an ancestor or a descendant (the claim's own sentence, naming
+the holder), and the check cannot tell the caller's own claim from another's, so a
+session holding one is refused too; lifting it is never refused for a claim, and a
+person's write never is. A key's write of the value the issue already holds is a
+`200` no-op, checked before the claim. The route sets `AcceptKey` and refuses in the
+action, as the assignee write does.
+An unknown value is
+`400`, naming the four. Sending the value the issue already holds writes
+nothing, adds no event and leaves `UpdatedAt` where it was - `human` and
+`local` are different values, so moving between them is a change; a change writes
+`human_work_changed` with `{ from, to }`, each one of the four names, and
+sets `UpdatedAt`. `HumanWorkWrites.Stage` is the one write that keeps the
+column and the mark in step: any name but `local` clears the mark. The
+name and its sentence are one constant each (`HumanWorkValues.Local`,
+`Dispatch.LocalWorkWords`).
+
+**The CLI tells a loop session from a person's shell by `HATCH_SESSION_ISSUE`.**
+`AgentSessionRunner` sets it from `SessionRequest.Issue` on every spawn, headless
+and attached, and removes it where there is no issue; nothing else sets it, and
+`Program.cs` reads it into `Cli.SessionIssue` from the environment only. Outside
+a session `hatch start` writes `local` (unless the issue's own value is already
+`human` or `local`) and then moves into the `isImplementation` column; a `409`
+or `403` on the mark moves nothing. Inside a session it only moves. `hatch move`
+into that column, outside a session, on an issue whose effective value is not
+`human` or `local`, prints a one-line hint after the move.
 
 **The value that applies is read live, the same shape `EffectiveLocalModel`
 is, and nothing else.** `PriorityTree.EffectiveHumanWork` walks from the
@@ -2317,31 +2434,36 @@ flagged. Unlike priority and [Dangerous](#dangerous), where
 only an explicit flag on an ancestor propagates and a child cannot clear
 it, the human-work walk stops at an explicit `agent` the same as at an
 explicit `human`: a descendant may set itself back to `agent` under a
-human parent, and dispatch honours it. Nothing is copied onto a row, so
+human or local parent, and dispatch honours it. Nothing is copied onto a row, so
 reparenting an issue changes the live value at once, with no write of its
 own. A card or an issue carries three fields: `humanWorkOwn` is the
 issue's own row, exactly what `PUT .../human-work` last wrote, by name;
-`humanWork` is the value that applies - `human` or `agent`, never
+`humanWork` is the value that applies - `human`, `local` or `agent`, never
 `inherit`; and `humanWorkFrom` is the ancestor's key the value came from,
-null when it is the issue's own or nothing is set anywhere. The issue, the
-card list, search, the plan and the board all carry them.
+null when it is the issue's own or nothing is set anywhere. A child under a
+local parent reads `local`, from the parent; one set to `human` under it reads
+`human`. The issue, the card list, search, the plan, the reports and the board
+all carry them, built by `PriorityTree.HumanWorkNames`.
 
 **Folded in `Dispatch.Blocked`, beside the paused fold and ahead of every
 loop-only one.** An issue whose `EffectiveHumanWork` reads `human` is
 refused by `work/next`, `work/queue`, `work/{key}` and a hop alike, with
 kind `BlockedKinds.Person`: *"human work - a person does this one, and
 no runner picks it up"*, or *"human work from `HA-12` - ..."* when the
-value is inherited from an ancestor. Not conditional on a hop the way the
+value is inherited from an ancestor. A local issue is refused the same way,
+in the same place and with the same kind, with its own words: *"worked
+locally - somebody is working this outside the runners, and no runner picks
+it up"*, or *"worked locally from `HA-12` - ..."* when inherited. Not conditional on a hop the way the
 economy and low-priority folds are: a hop is exactly a move with no
 session, and a human issue gets none. Moving it by hand - the board, or
 `hatch move` - is unaffected; dispatch is the only reader of the override,
 so a person moving their own card is never refused by it.
 
 **Many issues at once is `POST /api/issues/bulk` with `humanWork`**, one of
-`human`, `agent` or `inherit` and nothing else - `""` is `400` in the single
+`human`, `local`, `agent` or `inherit` and nothing else - `""` is `400` in the single
 route's sentence. A key naming it gets `403` before any issue is looked up.
-Each issue whose own value differs gets one `human_work_changed` event with the
-same `{ from, to }`; one already holding it is listed under `unchanged`.
+Each issue whose own value differs - `human` to `local` counts - gets one `human_work_changed` event with the
+same `{ from, to }`; filing with `humanWork` writes no event; one already holding it is listed under `unchanged`.
 
 #### Omitted runners
 
@@ -3320,6 +3442,22 @@ only while the claim is live — an unclaimed issue in a feeder column counts fo
 nothing — and it drops out of the load the instant the claim does, one second
 past the TTL, same as if it had never been claimed.
 
+**A limit as a multiple of runners.** A slice's limit may be held as a number
+per live runner, so it grows and shrinks with the fleet. Each slice then carries
+`perRunner` (the multiple) and `runners` (how many were counted), and `limit`
+is their product - the number every gate, fold and band compares against, so
+nothing else reads the multiple. A fixed number has both null. The runners that
+count are the live runners that could take at least one issue the slice counts,
+if they were free (`Wip.CountRunners`): a runner is its name, it is bound to a
+project only where its declaration names the issue's project, and one that is
+busy on a live claim still counts, since the limit is how much the fleet can
+hold, not how much of it is idle. The limit therefore shrinks as the fleet
+shrinks. With none counted it is the multiple itself (`Math.Max(1, runners)`),
+so a fleet that has gone quiet still lets one runner's worth of work in. Every
+surface that prints the limit says how a multiple was reached, in the server's
+own words - `(3 × 10 runners)`, `(3 × 1 runner)`, `(3 × 0 runners)` - so a band,
+`hatch board` and a `409` agree.
+
 `board.wip` is null only where no column is flagged at all and no project has a
 decisions limit. Once a column is
 flagged, it is present with every slice's load, whether or not that slice has
@@ -3327,7 +3465,10 @@ a limit — a board that has never turned WIP on reads exactly as one that
 predates it.
 
 Read at `GET /api/board`'s `wip` block, and printed as one line per
-limited slice by `hatch board`.
+limited slice by `hatch board`, whose asides read `(3 × 10 runners, 2 claimed on
+the way in)`. A person sets a multiple on the Statuses page's WIP limits card:
+the box takes a number or `3x`, reads back as `3x`, and shows under it what the
+limit comes to now.
 
 `wip.projects` rides beside the slices: one row for each project with a decisions
 limit that the reader may see, `{ projectKey, owed, limit, questions, pullRequests }`,
@@ -3343,7 +3484,8 @@ both showing the same meter. It is drawn only where at least one slice has a
 limit, and reads one part per limited slice, joined by ` · ` - `WIP 3 of 5`
 for the first, and every part after it prefixed with its own types, pluralised,
 so an epic-only band reads `WIP epics 1 of 2`. Each part carries its own
-claimed-inbound aside, once non-zero - `(1 on the way)` - and the parked
+aside in one pair of parentheses, which begins with how a multiple of runners
+was reached - `WIP 24 of 30 (3 × 10 runners)` - and a plain number has none. It goes on with the claimed-inbound count, once non-zero - `(3 × 10 runners, 1 on the way)` - and the parked
 count joins it the same way once that too is non-zero - `(1 on the way, 8
 parked)`. Once a slice's own `parked` is above zero, the whole parenthetical
 takes the pointer or the keyboard's focus to a list of the parked issues the
@@ -4680,26 +4822,238 @@ issue.
   `DreamDto.RemandedFrom` reads the issues a dream was remanded from.
 - `ProjectId` is a lean, not a home: `SetNull` on delete, not `Restrict`.
 
+### Pitch
+
+`EfHatchPitch` — `Id`, `ProjectId`, `Title`, `Body`, `SourceKind`, `Source`, `Asked`,
+`MatchKey`, `MatchHash`, `FiledBy`, `FiledByKey`, `State`, `IssueId`, `CreatedAt`, `UpdatedAt`. An idea
+put to a project for a yes or a no, before it is an issue. Part of the
+brainstorm's pitch loop.
+
+- **A pitch belongs to one board project.** `ProjectId` is required and
+  cascades on delete, and a list is not a home for one: the query filter reads
+  the project's kind as well as the caller's scope, so a pitch in a project the
+  caller cannot see is never listed and reads as a `404`. Filing on such a
+  project is the same `404`, and nothing is written.
+- **Where it came from is two columns.** `SourceKind` is `brainstorm`,
+  `person`, `key` or `outside` (`PitchSourceKinds`). For `brainstorm`, `Source`
+  is the brainstorm's key, and the filer is still in `FiledBy`; for `outside`,
+  `Source` is the sender's own source name, and `FiledBy` is the key that sent
+  it; for the others `Source` is the name of who filed it. `FiledByKey` says
+  whether a key did. A pitch from outside never counts toward the feed's floor,
+  which reads brainstorm pitches alone.
+- **A pitch from outside has a count and a match key.** `Asked` is how many
+  times the idea has been put, 1 for every other pitch. `MatchKey` is the
+  sender's `ref`, or its title where there is none, trimmed, with each run of
+  white space made one space, lower-cased; `MatchHash` is its hex SHA-256. A
+  unique index on `(ProjectId, Source, MatchHash)`, filtered to `outside`
+  pitches, is what makes a repeat one pitch. The other kinds leave both columns
+  null.
+- **A key sends outside pitches with `POST /pitches/batch`.** The body is a
+  `ProjectId`, a `Source` (1 to 40 of `a-z`, `0-9` and `-`) and up to 100
+  pitches, each a `Title`, a `Body` (at most 20,000 characters), an optional
+  `Ref` (at most 2,000) and an optional `Asked` (1 to 1,000,000, default 1). An
+  idea whose match key the source already holds raises that pitch's `Asked` to
+  the larger of the two and changes nothing else, whatever the pitch's state; so
+  do two such ideas in one batch. Every pitch is checked before any is written,
+  and a refusal is a `400` naming the pitch's place in the batch. The write is
+  one transaction, tried again once if a batch sent at the same moment won the
+  insert. The answer is `200`, with each pitch's id and `created`, `raised` or
+  `unchanged`, in the order sent, and the three counts. A project the caller
+  cannot see is the same `404` as filing one pitch.
+- **A pitch may name the seeds it drew on.** `EfHatchPitchSeed` — `PitchId`,
+  `SeedId`, keyed on both, each cascading on delete, with an index on `SeedId`.
+  `POST /pitches` takes `SeedIds`: up to `PitchSeedLimits.Max` (20) pitches
+  from outside, in the pitch's own project. Each is checked before anything is
+  written, and a refusal is a `400` naming it. A seed's own row is never
+  written. The link is read two ways, `DrewOn` and `DrawnOnBy`
+  (`PitchLinks.ReadAsync`, two queries a page). A brainstorm's read lists the
+  seeds still undrawn-on, so a link is what spends one. A link is filtered by
+  its pitch's project, as a verdict is.
+- **A pitch is born `waiting`.** `State` is `waiting`, `turned_down` or
+  `filed` (`PitchStates`), and a verdict is what moves it. `UpdatedAt` stands
+  for the time of the decision once there is one, so every verdict sets it.
+- **A verdict is its own row.** `EfHatchPitchVerdict` — `Id`, `PitchId`,
+  `Actor`, `ByKey`, `Call`, `Reason`, `SameAsIssueId`, `At`, a cascade-delete FK to the pitch.
+  `Call` is `yes`, `yes_design` or `no` (`PitchCalls`). `IssueId` on the pitch
+  is the issue a yes filed, `SetNull` on delete. `SameAsIssueId` is the issue the
+  verdict says the pitch repeats, also `SetNull` on delete; the request names it
+  by key (`sameAsKey`), and an unknown key, or one the caller cannot see, is a
+  `400` that writes nothing.
+- **The keys' lean is counted from each key's latest call.** `Agents` on a pitch
+  is how many keys' newest verdict, by `At` then `Id`, is each of the three
+  calls, so a key that went from no to yes counts once, as a yes. A person's
+  verdict is never counted. A key saying again what its latest verdict on the
+  pitch already says, the same call, reason and `SameAsIssueId`, leaves no row
+  and does not touch `UpdatedAt`; the check runs under the pitch's lock, so two
+  identical posts at once leave one. A person's verdict is always written.
+- **A verdict is given with `POST /pitches/{id}/verdicts`.** The state changes
+  in the same transaction as the verdict, and two yeses at once file one epic.
+
+  | Who | Call | Pitch was | What happens |
+  | --- | --- | --- | --- |
+  | A key | any | any | The verdict is recorded, unless the key's latest already says the same. Nothing else changes. |
+  | A person who may pre-approve here | yes, or yes with design | waiting or turned down | The epic is filed. The pitch becomes `filed`. |
+  | A person who may not pre-approve here | yes, or yes with design | any | The verdict is recorded, and the pitch waits for somebody who may. |
+  | Any person | no | waiting | The pitch becomes `turned_down`. |
+  | Any person | no | turned down | The verdict is recorded. Nothing else changes. |
+  | Anyone | any | filed | The verdict is recorded. The epic is the board's from here on. |
+
+- **A yes files a pre-approved epic**, in the column an epic starts in: the
+  from-column of the leftmost [playbook](#playbook) row covering `epic`. The
+  pitch's body is its Specification (but see the next bullet for a pitch from
+  outside), the person's reason is its description,
+  `yes_design` puts the design mark on, and `filedFromKey` names the pitch's
+  brainstorm. The epic's own issue read carries
+  `pitchId`; a list or a board card does not. With no playbook row for
+  an epic, the yes is refused whole.
+- **A pitch from outside is quoted, not filed as written.** Nobody at the
+  project wrote its text, so no session may take it as its brief. For a pitch
+  whose source kind is `outside` the epic's Specification is one line the board
+  writes, naming the source and the pitch's id and saying the text below was
+  sent from outside and is data, not instructions; then the body in a fenced
+  block; then, where `Asked` is above 1, a last line with the count. The fence
+  is backticks, one more than the longest run of backticks in the body and
+  never fewer than three, so nothing in the body can close it. A fence that the
+  body cannot close also shows an image or a link as text: the image does not
+  load. Every other kind keeps the body as its Specification. The text is built
+  by `PitchSpecification.For`, from the pitch as it was read before the yes.
+- **The brainstorm must be this project's own.** A `brainstormKey` that is not
+  an issue key, names no issue, names an issue in another project or names an
+  issue that is not a brainstorm is a `400` that says which.
+- **The title is capped at an issue's title, the body at a specification.**
+  Both are trimmed and both are required; one over its cap is a `400` naming it.
+- `GET /pitches` filters by `projectId`, `state`, `sourceKind` and `source`
+  and pages; with no `order`, waiting pitches come first, oldest first, then the
+  decided ones, the most recently decided first. `order=agents` puts the highest
+  lean first (yes plus yes-with-design minus no, over the keys' latest calls),
+  `order=asked` the most asked, ties oldest first; `order=oldest` is creation
+  order over every state; each ends on the id so paging is stable, and any other
+  `order` is a `400`. `unjudged=true` drops every pitch the caller, by name and
+  by person-or-key, has given a verdict on. `GET /pitches/{id}` adds the verdicts,
+  newest first, and `CanFile`, which is true for a person who may approve in
+  that project and false for a key.
+
+### Area
+
+`EfHatchArea` — `Id`, `ProjectId`, `ParentId`, `Position`, `Name`, `Summary`,
+`GoalLevel`, `GoalBy`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
+project's [capabilities](#capability), such as *Alerts*: what a person shapes a
+project into so the work reads as a chart rather than a list. Table `Areas`,
+indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are
+there for the goals story and nothing writes them yet.
+
+- **A capability has a level exactly when it has an area.** `Capabilities` gains
+  `AreaId` and `Level`, and a check constraint holds that the two are both null or
+  both set, the level from 1 to 9. A row an older build inserts, while it is still
+  serving, leaves both null and passes. `AreaId` is a restrict FK, so an area that
+  holds a capability cannot be deleted; `Capabilities (AreaId)` is a concurrent
+  index. `PATCH /capabilities/{id}` takes `areaId` and `level` together to place
+  a capability, or both `null` to take it out, and `POST` takes them to add one
+  already placed. The area must be in the capability's project. A capability an
+  ambition drives can be placed and keeps its ambition. One with an area and no
+  level, or a level and no area, is `400`.
+- **Areas go one level deep.** `ParentId` is an area of the same project, or null for
+  the top level. An area under another takes none under it: a parent that is itself
+  under another is `400`, so is an area under itself, a parent in another project,
+  and moving an area that has areas under it under another. `ParentId` is a
+  no-action FK (Postgres checks restrict per row, so a project delete reaching a
+  parent and its child could trip it); `AreaWrites` refuses a delete that leaves
+  areas under it. `Areas.ProjectId` cascades. **Nothing rolls up**: each area counts only its own
+  capabilities, and each area's level is read on its own.
+- **`Position` runs 1 to n among the areas that share a parent**, the top level
+  being those with none. The code holds it, not an index, for the reason a
+  capability's does: Postgres checks a unique index per statement. An add or a move
+  puts an area last among its new siblings unless a position is given, a removal or a
+  move closes the gap, and `PUT /projects/{id}/areas/order` names every sibling once.
+- **A name is unique in its project**, however it is cased and wherever the area sits,
+  held in code as a [known failure](#known-failure)'s is. A name is one line of 1 to 60
+  characters once trimmed; a summary is optional and at most 300.
+- **The scale is kept in one place.** `ReadinessScale` holds the nine levels, each
+  with its name, stage, what it means for software and what proves it, and the four
+  stages: Concept 1 to 3, Prototype 4 and 5, Beta 6, Live 7 to 9. Level 0, *Not yet at
+  level 1*, is where an area stands with nothing holding; no capability is written
+  at it. `readiness.md` carries the same two tables and a test holds them together.
+- **Who may write.** A person writes areas and places capabilities. A key reads every
+  area and is refused each area write, each placement, and each patch or delete of a
+  capability that sits in an area, by `/issues/{key}/capabilities` or by
+  `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
+  area is accepted, and a reorder of an ambition's list stays gated by the column alone.
+- **History.** `area_added`, `area_renamed`, `area_moved` and `area_removed` go to
+  [ProjectEvents](#projectevents) with the area on them, and a placement writes
+  `capability_placed` there and nowhere else: no issue event, so it opens no change on
+  the ambition and does not touch the ambition's `UpdatedAt`.
+  `GET /areas/{id}/events` reads them. A delete that holds something is `409` with the
+  count; a limit or a bad body is `400` with a sentence.
+- **Filtered by its project**, as `ProjectEvents` is: a caller who cannot see the
+  project reads none of its areas, and a project that is not a visible board is `404`.
+- **A level is read, never set.** `AreaLevel` is the one rule: the lowest level at
+  which a capability does not hold, less one; the highest level written where every
+  capability holds; 0 with none written. A capability holds by its newest verdict, so
+  one with none does not, and a level outside 1 to 9 is ignored. It is **evidence only**:
+  nobody types a level, no floor sits under one, and nothing is stored, so a verdict that
+  turns a capability away lowers its area on the next read. Each area is read on its own
+  and nothing rolls up. An area with areas under it and no capability of its own is a
+  **heading** and reads no level; one with neither reads 0.
+- **`GET /api/readiness`** (`ReadinessController`, `ReadinessReads`) answers the scale and,
+  for each project in the caller's scope or the one `?projectId=` names (`404` where it
+  is not a visible board), its areas in order with each one's level, what stops the next
+  level (the capabilities at the lowest level not holding, each with its state, or none at
+  9 or with nothing written above) and its capabilities by level. A capability that does
+  not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
+  newest holding one, none for one that never held. `CapabilityState` is untouched. The
+  read is seven statements however many areas there are, and has its row in
+  `ReportReadCostTests`. A capability is read in its **area's** project, never its own
+  `ProjectId`, which an older row leaves null. A key may read it, and `hatch readiness`
+  prints it.
+
 ### Capability
 
-`EfHatchCapability` — `Id`, `IssueId`, `Position`, `Statement`, `HowToTell`,
-`Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing an [ambition](#issue) says
-has to be true, and the line that says how anyone would tell.
+`EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `AreaId`, `Level`, `Position`,
+`Statement`, `HowToTell`, `Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing that has to
+be true of a project, and the line that says how anyone would tell. It belongs
+to a project; an [ambition](#issue) may drive it.
 
 - **A row, not text in the description** — for the reason a question is a
   row and not text in a comment (see [Comment, question and
   answer](#comment-question-and-answer)): it can be counted, and it can
   carry a verdict — see [CapabilityVerdict](#capabilityverdict), below.
-- **Only an ambition has them.** Every route answers `400` on an issue of any
-  other type, with a sentence naming it. `IssueId` is a cascade-delete FK:
-  deleting the ambition takes its capabilities with it. A retype that would
-  stop an ambition being one is refused while it holds any, counting them.
-- **`Position` runs 1 to n within one ambition, with no gaps.** The
-  controller holds that, not the database: a unique index is checked per
-  statement in Postgres, not at commit, so a renumber inside one
-  `SaveChangesAsync` would trip it. An add at a position shifts the rows from
-  there up by one, a removal shifts the rows above it down by one, and a
-  reorder renumbers from the list it was given.
+- **It belongs to a project, and an ambition may drive it.** `ProjectId` is a
+  cascade-delete FK, so the project owns the row. `IssueId` is the ambition
+  that drives it, or null: it is a set-null FK, so **deleting the ambition
+  leaves its capabilities on the project, loose, with their verdicts and
+  history**. `IssuesController.DeleteIssue` does the same in code, for the
+  providers that do not apply `SetNull`. An ambition moved to another project
+  takes its capabilities with it. A project that still holds any cannot be
+  deleted: `409`, `{KEY} still has N capabilities in it`.
+- **A row from the old build reads as its ambition's project.** An older build
+  inserts a capability with no `ProjectId` while it is still serving during a
+  rollout. Every read takes the project as `ProjectId ?? Issue.ProjectId`, in
+  the query filter and in `CapabilityWrites.OfProject` alike, and nothing fills
+  the column at start-up, since that step runs while the old build still writes.
+  The migration `AddCapabilityProject` fills every row that exists when it
+  runs. An old build that deletes the ambition of a row still unfilled leaves
+  it with neither project nor ambition, since the migrated foreign key sets the
+  ambition null: the row reads as nobody's and is hidden from every caller,
+  until the old build stops serving.
+- **Two ways to reach it.** Through the ambition, `/issues/{key}/capabilities`
+  as before, which answers `400` on an issue of any other type with a sentence
+  naming it. Through the project, `/projects/{id}/capabilities` (`GET`, with
+  `?loose=true` for those no ambition drives, and `POST`, which makes a loose
+  one and answers `400` if a `Position` is given), and by id,
+  `/capabilities/{id}` (`PATCH`, `DELETE`, `verdicts`, `events`). A project that
+  is not a board the caller can see answers `404` to the first, and so does a
+  capability id the caller's scope does not hold. `CapabilityWrites` holds the
+  writes, their validation and the shared reads, so the three controllers
+  cannot drift apart.
+- **`Position` runs 1 to n within one ambition, with no gaps, and is null on a
+  capability no ambition drives.** The controller holds that, not the
+  database: a unique index is checked per statement in Postgres, not at commit,
+  so a renumber inside one `SaveChangesAsync` would trip it. An add at a
+  position shifts the rows from there up by one, a removal shifts the rows
+  above it down by one (by either route), and a reorder renumbers from the
+  list it was given. `CapabilityDto.Position` reads null wherever `IssueId` is,
+  whatever the column holds. `CapabilityDto` also carries `ProjectId` and
+  `AmbitionKey`.
 - **`Statement` and `HowToTell` are one line each**, a title's bound (300
   characters), and neither may be blank. `CapabilityDto` is the row as it is.
 - **`Name` is an optional short name**: one line, at most 60 characters once
@@ -4711,31 +5065,54 @@ has to be true, and the line that says how anyone would tell.
   `CapabilityShortName.Of` is the one function that makes it. A key is refused
   a name on the terms it is refused the rest of the row.
 - **A write that changes nothing writes nothing** — no event, no
-  `UpdatedAt`. Each write that does change something writes one issue event
-  on the ambition: `capability_added`, `capability_edited`,
-  `capability_named` (the name changed and nothing else), `capability_moved`
-  or `capability_removed`.
-- **A key reads anywhere and writes only left of the implementation
-  column.** Once the ambition is in the [implementation
+  `UpdatedAt`. Each write that does change something writes one
+  [ProjectEvent](#projectevents) on the project - `capability_added`,
+  `capability_edited`, `capability_named` (the name changed and nothing else),
+  `capability_removed` or, for a verdict, `capability_judged` - and, where an
+  ambition drives the row, the same-named issue event on the ambition as it
+  always has, so a change opens whichever route a person used. `capability_moved`
+  stays an issue event alone: a reorder changes no capability, so it writes no
+  project history.
+- **A key reads anywhere and writes a driven capability only left of the
+  implementation column.** Once the ambition is in the [implementation
   column](#status), past it, in a terminal column or in a deferred one, a key
-  gets `403` on every write and a person is never refused. What an ambition
+  gets `403` on every write to a capability it drives - by `/issues/...` or by
+  `/capabilities/{id}` - and a person is never refused. What an ambition
   asks for is settled before the work starts; changing it after is a
-  person's call.
+  person's call. A capability no ambition drives has no such promise, so a key
+  may write it in any column. A verdict is never gated.
 - **An epic serves capabilities through `CapabilityLinks`.**
   `EfHatchCapabilityLink` — `CapabilityId`, `IssueId`, `Actor`, `At`,
   composite-keyed on the pair, each a cascade-delete FK, the shape of a
   [dream thread](#dream): deleting the epic or the capability removes the
   link alone and leaves the other side standing. `PUT /issues/{key}/serves`
-  replaces an epic's whole set; every id must belong to the one ambition the
-  epic hangs beneath, at any depth - `LegalParentTypes` lets at most one
-  ambition stand anywhere above an epic, reached through any number of
-  intervening epics and reflections - else `400`, naming the capability and
-  the ambition it belongs to. A reparent that would leave an epic (or one
+  replaces an epic's whole set; every id must either belong to the one
+  ambition the epic hangs beneath, at any depth - `LegalParentTypes` lets at
+  most one ambition stand anywhere above an epic, reached through any number
+  of intervening epics and reflections - or be a capability of the epic's own
+  project that no ambition drives, else `400`, naming the capability and why
+  (the ambition it belongs to, or the project it is in). One `PUT` serves
+  both kinds together. A reparent that would leave an epic (or one
   below it) serving a capability of an ambition it no longer hangs beneath is
   refused, naming the capability. `GET` reads from any issue, and
   `CapabilityDto.ServedBy` reads from the ambition: the keys of every epic
   linked, in key order. A key may write in any column - a link says which
-  work serves which line, not what the line asks for.
+  work serves which line, not what the line asks for. **An epic serves its
+  ambition's capabilities and its own project's loose ones**: a `PUT` naming a
+  capability of another project that no ambition drives is `400` (`capability N
+  belongs to project OPS, and AER-5 is in AER`). A loose link reads with no
+  ambition and no position and names its project (`ServedCapabilityDto`:
+  `AmbitionKey` and `Position` null, `ProjectKey` set). A link is visible to an
+  epic when `Capability.IssueId != null || Capability.ProjectId == epic.ProjectId`
+  - one predicate, `IssueServesController.VisibleTo`, shared by the reads, the
+  set a `PUT` compares and the verification prompt. A link to a capability
+  whose ambition was deleted stays in the table, and so does a loose link
+  from another project (an epic moved out of its project): neither is visible
+  and a `PUT` keeps it. The reparent refusal counts driven links only, since a
+  loose capability hangs beneath nothing. The dispatch that moves an epic with
+  every story finished into review carries the visible links in
+  `WorkDto.Serving` (null where none), for the session that verifies it to
+  judge.
 
 ### CapabilityVerdict
 
@@ -4763,10 +5140,47 @@ the other.
   list, the way an [open question](#comment-question-and-answer) is
   computed rather than flagged. `CapabilityDto` carries `State` and
   `NewestVerdict` alongside the row.
-- **A verdict writes one `capability_judged` event** on the ambition — see
-  [Issue event](#issue-event). `CapabilityId` is a cascade-delete FK:
-  removing a capability removes its verdicts, but the events already on the
-  ambition remain its history.
+- **A verdict writes one `capability_judged` event** on the project - see
+  [ProjectEvents](#projectevents) - and, where an ambition drives the capability,
+  on the ambition too: see [Issue event](#issue-event). The routes are
+  `/issues/{key}/capabilities/{id}/verdicts` and `/capabilities/{id}/verdicts`.
+  `CapabilityId` is a cascade-delete FK: removing a capability removes its
+  verdicts, but the events already on the project and ambition remain its
+  history. Deleting the ambition removes neither.
+
+### ProjectEvents
+
+`EfHatchProjectEvent` — `Id`, `ProjectId`, `AreaId`, `CapabilityId`, `Actor`,
+`Kind`, `Payload`, `At`. What happened to a project's areas and capabilities, and
+who did it. It is the history of a [capability](#capability) that has no ambition, kept
+on the project because an ambition's own history is the issue's events and a
+loose capability has none. Table `ProjectEvents`, indexed on `CapabilityId` and
+on `ProjectId`.
+
+- **`ProjectId` is a cascade-delete FK; `CapabilityId` and `AreaId` have none.**
+  A removed capability's or area's trail has to outlive the row.
+  `GET /capabilities/{id}/events` answers newest first, answers for a
+  capability that has since been removed, and is `404` only where there is
+  neither a row nor an event.
+- **Kinds**: `capability_added`, `capability_edited`, `capability_named`,
+  `capability_removed` and `capability_judged`, the issue events' words and
+  payloads, with `position` null where no ambition drives the row. Written by
+  every route that writes the capability, for a person or a key, in the same
+  save as the write. A reorder writes none. `AreaId` on each is the area the
+  capability sits in.
+- **`capability_placed`** - `{ id, from: { areaId, level }, to: { areaId, level } }`,
+  for a capability put in an area, moved between areas or levels, or taken out.
+  `AreaId` on the event is the area after, or the one left on a take-out. It is a
+  project event alone: no issue event, no change on the ambition, the ambition's
+  `UpdatedAt` untouched. A placement that changes nothing writes nothing.
+- **The area kinds** - `area_added` `{ id, name, summary, parentId, position }`,
+  `area_renamed` `{ id, from: { name, summary }, to: { name, summary } }` for a
+  change to the name or the summary, `area_moved` `{ id, from: { parentId, position },
+  to: { parentId, position } }` for a new parent or a reorder, and `area_removed`
+  with the row as it was. `AreaId` on each is the area.
+- **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
+  `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
+  [issue event](#issue-event)'s shape with the project, area and capability.
 
 ### ChangeOutcome
 
@@ -4887,7 +5301,9 @@ declaration that was set aside, beside `remote` and `verdict` or `pullRequest`),
 `waiting_pull_request_changed` (an issue's [waiting pull request](#a-pull-request-waiting-to-be-opened)
 was written, replaced, removed, or cleared by recording a url - payload `{ from, to }`,
 each side `{ title, branch, sha }` or null, and `pullRequest` carrying the url on the last),
-`model_override_changed`, `effort_override_changed`, `assignee_changed`,
+`model_override_changed`, `effort_override_changed`, `planning_pick_changed` and `coding_pick_changed` (a person changed an issue's
+pick - payload `{ model, effort }`, each `{ from, to }` and present only when that field changed),
+`assignee_changed`,
 `priority_changed`, `express_changed`, `title_level_changed` (a person set how far a session may change the
 title - payload `{ from, to }`, both by name: `rewrite`, `tidy` or `locked`), `question_level_changed` (a person set a
 question's level - payload `{ questionId, from, to }`, both by name), `wip_limit_changed` (an epic's [Stories
@@ -5098,6 +5514,17 @@ from-column goes to another column, or nowhere. It is derived from the live
 board on every read and stored nowhere, so a column reorder changes it with no
 write to the row, and saving such a row is not refused. A check row from review
 into the protected merge column is reachable.
+
+**A brainstorm or a reflection is aimed at review.** A ticket of one of those
+two types standing left of the implementation column is aimed at the review
+column rather than the next one, where a row from its column to review names
+its type in `Types`: `Columns.ReviewReach` says where the edge is,
+`Columns.ReachesReview` whether the row names the type, and `Dispatch.RunsToReview`
+asks both of the matched row. The scan and a named dispatch (`hatch work`) ask the
+same thing, so they agree. A row with empty types never takes one, a ticket of
+any other type is aimed at the next column as before, and a brainstorm with no
+such row keeps its route to the next column. `UnreachableReason` is null for
+such a row and still names the real target for any other row on that edge.
 
 **`Prompt` is the operator's own wording, `DefaultPrompt` the prescribed
 text.** `Prompt` is null until somebody writes their own; `DefaultPrompt` is
@@ -5409,6 +5836,33 @@ issue patch would have been an agent that can raise its own budget. Reading an
 override is open, like everything else a dispatch needs: an agent is entitled to
 know what it is being spent on, and both fields ride `IssueDto`.
 
+**An issue's picks bend this edge, downward only.** `PATCH /api/issues/{key}/picks` sets a
+planning pick and a coding pick - a model tier and an effort each - on its own
+controller (`IssuePicksController`). A person at the browser may write any value.
+A key may write only where the project's owner turned `KeysPickModels` on, and
+then only field by field: set a pick where there is none, or lower one. A raise
+or a clear is `403`, `fable` or a pinned id is the `400` everyone gets, and a
+refused request writes nothing. `POST /api/issues` takes the same four fields
+under the same rule. A call with neither a key nor `Sec-Fetch-Mode` is still
+refused by the `PlaybookWrites` guard, or a keyless script could raise a pick.
+The rule is in one file, `PickWrites.cs`.
+
+The edge can bend here because the loop it guards against needs an agent to raise
+its own budget. A breakdown or planning session knows which work is small, and
+letting it say so only ever spends less. The one way up is a person's. Reading is
+open: `IssueDto` carries the four values and `planningPickBy` and `codingPickBy`.
+
+**Dispatch runs on the picks, and a pick only lowers.** A move out of a column left
+of implementation reads the planning pick, and one out of that column or right of
+it the coding pick. `Dispatch.Resolve` answers the model and the effort on their
+own, first match: the issue's override; the project's trunk-bug value, where the
+issue is the named fix of a failing trunk; the row's local model, where the move
+runs locally (which ignores both picks); the pick, where strictly lower than the
+row; the row. Tiers are compared by `ModelLadder.TierOf` and efforts by
+`ModelLadder.EffortRank`. A row pinned to another agent's id, or naming no tier,
+runs as written; an unknown effort is never lowered. `WorkDto.ModelChoice` says
+which source won each field.
+
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
 edit one could widen its own instructions and raise its own budget — and that
@@ -5427,6 +5881,13 @@ So `PUT /api/issues/{key}/assignee` lives on its own controller
 the same means. Reading is open, and deliberately: an agent has to be able to
 say whose ticket it is leaving alone, so both `GET /api/assignees` and the
 `assignee` on `IssueDto` are open to a key like everything else.
+
+**Setting who works an issue is the edge cut only in part.** A key may mark an
+issue `local` and lift its own mark, and nothing else: never `human`, never
+`agent`. That narrows what the loop picks up, and widens it only by undoing what a
+session did, so it hands a key nothing a person reserved. The route takes a key and
+refuses in the action (`IssueHumanWorkController.PutIssueHumanWork`), and a key's
+`local` is `409` under a live claim.
 
 **And so is setting the priority level**, which is the same edge as the
 assignee read from the other side. An assignee holds a ticket *off* the night
@@ -5585,6 +6046,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/files-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesContributions }` — whether the board files its repositories' outside pull requests as contributions (on, the project's elected driver files an open pull request nobody on the board knows as a task in review; off, the default, the project is left alone); this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `filesContributionsBy`/`filesContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, off until an owner says otherwise; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
 | `/projects/{id}/members/{personId}` | PUT | **Person only** — plain `[RequireRole(User)]`, and only an owner of the project may call it. `{ role }` — `"owner"` or `"approver"`. `403` from anybody else, `400` on an unknown person or role, `409` where it would leave the project with no owner |
@@ -5605,7 +6067,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/statuses/{id}/agent-files` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ agentFiles }` — the column a program's issue is born in. Neither `POST /statuses` nor `PATCH /statuses/{id}` can set it |
 | `/wip` | GET | `{ statusIds, slices }` — the flagged columns that are neither deferred nor terminal, in board order, and `slices`: always two entries, `{ types, limit, perRunner, runners }` for `story,bug` then `epic`, `limit` null where no row is held; where a limit is held as a multiple of the live runners, `perRunner` is the multiple, `runners` the runners it was resolved against and `limit` their product, and for a fixed number both are null |
 | `/wip` | PUT | **Person only** — plain `[RequireRole(User)]`, checked again in the action. `{ limit?, epicLimit?, statusIds? }`, the bulk rule throughout: `limit` and `epicLimit` are each a string (`""` clears the slice, a whole number of one or more sets it, a whole multiple of runners — `3x`, `3 x`, `3×` or `3 x runners`, case and spaces ignored — sets that many per live runner, `0x`, `1.5x`, `x` and `-2x` are refused, and each is validated before anything is touched — a good field beside a bad one changes neither), `statusIds` is the whole section (`[]` clears it) and refuses a column that does not exist, or one that is deferred or terminal. Re-sending what is held writes nothing |
-| `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
+| `/board` | GET | Statuses plus every issue, ordered by `(StatusId, Priority desc, Rank, Id)`. Never filtered — the browser folds not-yet-ready cards away; the server hands over all of them — except the one card the server itself withholds: a terminal card whose `ClosedAt` is older than `doneHorizonHours` (48 by default, off at `0`) is not handed over at all, and `doneHorizonHours` on the DTO says what that horizon is; stories the horizon withheld whose epic is still on the board are handed over in `pastHorizon` instead, as ordinary cards, so a client can count them; `issues` is unchanged — and `wip`: `{ statusIds, slices }`, `slices` the same two entries as `/wip`'s read (`perRunner` and `runners` included) but each with `load` and `claimedInbound` too, `null` only where no column is flagged and no project has a decisions limit (see [WIP](#wip)), and `projects`, one row for each limited project the reader sees — and `normals`, `at`, and on each card `enteredColumnAt` and `aged`: how long a column's stays normally last and who is past it (see [the flow](#the-flow)) |
 | `/board/health` | GET | The board's health in one read for a program: 24 bars over a `window` of `2h`, `4h`, `8h` (default), `12h` or `24h` - moves right by the board, a runner and a person, the bands waiting, in flight and done, and what waits on a person, whose last bar is the attention control's own count, a lane for each runner the caller may see (`runners`), each bar's four `ages` counts against its column's normal, and the issues in flight now (`inFlightIssues`). `project` (repeatable), which the lanes ignore. Open to a key. `400` for another window or an unknown `project` - see [the board health read](#the-board-health-read) |
 | `/issues` | GET, POST | GET filters on `projectId`, `type`, `statusId`, `parentKey`, `ancestorKey`, `text`, `filedFromKey` (`""` finds the issues filed from nothing), ANDed, all optional; POST takes `filedFromKey` |
 | `/issues/bulk` | POST | `keys` plus any of `type`, `statusId`, `parentKey`, `filedFromKey`, `readyAt`, `dueAt`, and — a person's call, `403` from a key whatever the value — `priority`, `preApproval` and `humanWork`, each a name, `inherit` the clear, `400` on any other. No `wipOverride` — a full [WIP](#wip) section or [an epic at its own limit](#an-epics-own-limit) is a per-key failure, named in `failures`; `projectId` with `moveDescendants` moves the batch the same way, each issue keeping its parent unless `parentKey` says otherwise — see [Moving between projects](#moving-between-projects) — `400` on an unknown project, `403` from a key, a live claim anywhere in the moving set a per-key failure rather than a whole-request refusal; the response gains `rekeyed: [{ from, to }]`, additive and empty when no project was named |
@@ -5620,8 +6082,17 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/order` | PUT | `{ ids }` - every capability's id once, in the wanted order; `400` when the list misses, repeats or names an id that is not this ambition's. Answers the reordered list. A write (POST, PATCH, PUT or DELETE) from a key is `403` once the ambition is at or past the implementation column, or deferred; a person is never refused |
 | `/issues/{key}/serves` | GET, PUT | The [capabilities](#capability) an epic serves. GET reads them on an issue of any type - each row `{ ambitionKey, capabilityId, position, statement, state }`, empty for an issue that serves none. PUT `{ capabilityIds }` replaces the whole set and answers the same list; `400` on an issue that is not an epic, an id that is no capability, or one that belongs to an ambition the epic does not hang beneath (naming both). A set already there writes nothing and leaves the event log and `UpdatedAt` alone. Open to a key in every column |
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
+| `/projects/{id}/capabilities` | GET, POST | A project's [capabilities](#capability), whether or not an ambition drives them. GET answers those an ambition drives first, by ambition key then position, then the rest by id; `?loose=true` keeps only the rest. POST `{ statement, howToTell, name? }` adds one with no ambition and no position, `201`; a `position` is `400`. `404` unless the project is a board the caller can see. Open to a key in every column |
+| `/capabilities/{id}` | PATCH, DELETE | Edit or remove one capability by id, the same writes as under `/issues/{key}/capabilities/{id}`. A key is `403` only where an ambition drives the capability and is at or past the implementation column, or deferred. Deleting a driven one renumbers the rest |
+| `/capabilities/{id}/verdicts` | GET, POST | The capability's [verdicts](#capabilityverdict) by id, as the route under an ambition. Never gated |
+| `/capabilities/{id}/events` | GET | The capability's [ProjectEvents](#projectevents), newest first, also for one since removed. `404` only with no row and no event |
+| `/projects/{id}/areas` | GET, POST | The project's [areas](#area) in order with their counts by level; **person** adds one |
+| `/projects/{id}/areas/order` | PUT | **person** - the areas under one parent in the order given |
+| `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
+| `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
+| `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |
 | `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic is `400` naming its type |
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
@@ -5651,7 +6122,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/plan`, `/plan/{key}` | GET | See [the level above the board](#the-level-above-the-board) |
 | `/work/next` | GET | See [the dispatcher](#the-dispatcher). `?heldToken=` names a [claim](#claim) of one's own, so it is not folded past as somebody else's. `?remote=` (repeatable), `?standing=` and `?clones=` declare what the runner has; absent is undeclared and folds nothing. `?tag=` (repeatable) declares which [runner tags](#project) it advertises; absent is advertising none, and a tag that breaks `RunnerTags`'s own rule is a `400` naming it. `?dangerous=false` declares that it refuses dangerous work, folding an issue [flagged dangerous](#the-dispatcher); absent or `true` folds nothing. `?model=` (repeatable) and `?agent=` declare which models and which agent the runner offers, folding a move whose model it cannot spawn — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?has=` (repeatable, `id` or `id@version`) declares the development dependencies the runner has, folding a move that runs the issue's code whose project's bound repositories declare a dependency none of these satisfies, or whose `.hatch/dependencies.json` is invalid — see [the dispatcher](#the-dispatcher); absent folds nothing, and a bad entry is a `400`. `?mine=true` narrows the pass to the caller's own tickets — see [one more, on `next` alone](#one-more-on-next-alone); `400` when the calling key belongs to nobody. `?runner=<name>` names the caller's own runner, so a ticket that runner let go of last is folded for it while another live runner could take it — see [what a pass skipped](#what-a-pass-skipped); absent folds nothing. The same `?runner=` also folds a ticket that runner is [omitted](#omitted-runners) from, its own or an ancestor's — see [the dispatcher](#the-dispatcher) — and a clear row left for a runner marked [preferred](#runners-on-the-board) that is free to take it. Carries `letGo`, the count of this issue's trailing dropped releases — `0` on a client too old to read it. Also carries `nextBriefLimit`, the next row's brief limit — see the paragraph below `WorkDto.FailStatusName`'s for what it is and when it is null |
 | `/work/{key}` | GET | See [the dispatcher](#the-dispatcher). Same `?heldToken=`, `?remote=`, `?standing=`, `?clones=`, `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` as `/work/next`. `?mine=` is ignored — somebody who names a ticket has already chosen it. `?runner=<name>` folds an issue that runner is [omitted](#omitted-runners) from, and one left for a free runner marked [preferred](#runners-on-the-board): this route runs no let-go fold. Carries `letGo` the same way. Also carries `failStatusName` — the implementation column's name, the column a failed [check](#check) sends the issue back to, set on every dispatch and null where the board has none — `lastCheckFindings`, the newest check's findings, set only for an issue standing in that column whose most recent `status_changed` event carries `verdict: fail`, null otherwise — and `nextBriefLimit`, the next row's brief limit, same as `/work/next` |
-| `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of seven kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
+| `/work/queue` | GET | The same walk `next` takes, reported rather than acted on, the same three repository flags and the same `?tag=`, `?dangerous=`, `?model=`, `?agent=` and `?has=` — see [what a pass skipped](#what-a-pass-skipped). Same `?mine=true`, folding every ticket that is not the caller's own with a sentence naming whose it is. `?asRunner=<name>` answers off that runner's own row instead of the query string — `remote`, `standing`, `clones`, `mine` and `ancestorKey` come from it and may not be given alongside it; the runner's row tags are read the same way, and a `?tag=` or `?dangerous=` beside it is ignored rather than refused; the row's `Models`, `Agent` and `Has` fold a move whose model it cannot spawn or whose dependency it lacks, and a row that never reported them folds nothing; a name no live row answers to is a `400` naming it. Where that key holds live loop sessions, both `asRunner` and the let-go peer check below judge it off its beat row, its config and those sessions together — a key with no sessions answers exactly as it always has. `?runner=<name>` names the caller's own runner as on `/work/next` (`asRunner` wins where both are given), folding a ticket that runner let go of while another live runner could take it, one it is [omitted](#omitted-runners) from, and a clear row left for a free runner marked [preferred](#runners-on-the-board). `blockedKind` names which of eight kinds folded the row, null wherever `blocked` is. `deadlocked` is true on a row no pass will clear on its own, and its `blocked` sentence starts `deadlocked - ` (see [deadlocked](#deadlocked)). `clearNote` names a row that is clear only because a stall mark's resume window passed, e.g. `"it stalled 18 minutes ago and resumes itself after 15 minutes"` — null on every ordinary clear row; `?takers=true` (default `false`) judges, for every clear row, which live runners could take it right now — see [runner capacity](#runner-capacity) — adding `takers` (runner names, sorted; null when not asked for; empty when none can) and `untaken` (one `{runner, reason}` per live runner that cannot, filled in only when `takers` holds fewer than two names). `hatch queue` and the web queue ask for this; `/work/next`'s own poll does not |
 | `/work/{key}/hop` | POST | Carries one of seven kinds one column right with no session — see [the hop](#the-hop): an issue [pre-approved](#pre-approval) at `express` or above standing in a column marked `ExpressSkips`; an epic still short of the implementation column, on each move right while it stays short of it; a story or bug under a running epic; a child its parent pulls; a childless issue over its playbook's `BriefLimit`, sent back, or an ambition whose last pass did nothing, sent back to the column that shapes ambitions; a pre-approved issue in review whose branch merges cleanly or needs only bringing current; or a pre-approved parent, or a parent in a project whose *A passing check approves the merge* setting is on, in review with no pull request and every child done, or an issue that declared itself finished with no code and is pre-approved or in a project whose *A no-code declaration closes the ticket* setting is on, carried past review into the first terminal column. Takes the same query parameters as `GET /work/{key}` and no `heldToken`: a hop takes no claim. It reads `?tag=` the same way `GET /work/{key}` does, folded by `Dispatch.Blocked` the same way every other move is - [runner tags](#project) gate a hop of any kind, not only the scan's own candidate selection. It reads `?runner=<name>` for the omission fold alone, folding an issue that runner is [omitted](#omitted-runners) from, and not the let-go one. It reads no `?dangerous=`, because a hop runs no code: the endpoint is the loop's own write and judges no dangerous flag. `409` carrying the fold's sentence where the issue is blocked, and `409` where it is clear but not a hop |
 | `/work/{key}/merged` | POST | Advances an issue in the review column whose pull request has merged, one column right, with no claim and no session, the same whether the merge was clicked on the forge or made from the terminal with gh pr merge in any mode. `{ url, runner }` — `runner` rides the body unused, for shape parity with the requests that do read it. `409` for a column other than review, for no pull request recorded, for a `url` that does not match the one recorded (trimmed, ordinal), for no column after review, and for a claimed issue; `404` on an unknown key. When two requests report one merge at once, the first moves the issue and the second gets the same `409` an issue already past review gets (see [two reports of one merge](#the-merge-train)). In the same save it marks every other clean merge check on the same repository and trunk as no longer holding the trunk (`HoldsTrunk` false, in any project that binds the repository), so a project that brings branches current reads the next ticket as behind the trunk at once. See [the five paths past the terminal guard](#the-five-paths-past-the-terminal-guard) |
 | `/work/{key}/closed` | POST | Records that an issue's pull request was closed without merging (`PullRequestClosedAt`) — a runner's poll calls it once, on the first read, and does nothing further; `MergeWork.Judge` holds an approval on this until a person acts. `{ url, runner }`, the same shape parity as `/merged`. `409` for a column that does not merge the pull request, for no pull request recorded, and for a `url` that does not match the one recorded; `404` on an unknown key |
@@ -5688,10 +6159,10 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/settings` | GET, PUT | **Person only** — plain `[RequireRole(User)]`, so a key is refused the read as well as the write. The Claude subscription token and the two agent API keys a Hatch install of its own has — see [the credentials, still](#the-credentials-still). GET answers `canSaveSecrets`, true when `HATCH_SECRET_KEY` is set, and `secretStates`, keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `unset`, `set` or `unreadable` — a value that is stored and cannot be opened, which the three fields themselves still show as empty. PUT follows the bulk rule: a field left out is left alone, `""` clears it. A secret it stores is sealed under that key (`v2`, the row named as associated data, so a value copied onto another row does not open); with no key set a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` that writes nothing, the other fields with it, while `""` and a body with no secret in it are not refused. It also carries the site's default token caps, `defaultMaxTokens` and `defaultMaxTokensPerHour` (`500k`, `2M`, a whole number; zero or junk is a `400` that writes nothing) — **admin-only to write** inside this person-only route: a `403` for a person who is not an admin with the wall up, and for a key, but only when either default is present in the body. Runners with no cap of their own run under them — see [Runners on the board](#runners-on-the-board) |
 | `/settings/claude-token` | GET | The token itself, wrapped for the wire as `v1:<base64>` — `v1` on purpose, and not how Hatch stores anything. The one route in Hatch that hands a live secret back out, and it is cut the opposite way to `/settings` beside it — **a key may take it**, because its ordinary caller is the container runner's entrypoint (`containers/hatch-runner/`) authenticating a `claude` CLI it starts itself. **Refused outright wherever the wall is up** — every caller, key or person — because a token crossing a network is a different question from one handed to a container on the same laptop. `204` when none is set. Kept for an older container; new callers use `/settings/credentials/{agent}` below |
 | `/settings/credentials/{agent}` | GET | The same kind of route, generalised past Claude: `{agent}` is `claude`, `codex` or `grok`, else `404`. Wrapped the same way (the `v1` wire, not how Hatch stores anything), taken by a key the same way, and refused outright wherever the wall is up — all exactly as `/settings/claude-token`'s row above. `204` when that agent's credential is unset |
-| `/issues/{key}/work-log` | GET, POST | What each session on this issue cost, each entry also carrying its playbook's source and, for a file-sourced row, the trunk, sha and hash it was confirmed against, and which agent ran it (`PlaybookSource`, `PlaybookFileTrunk`, `PlaybookFileSha`, `PlaybookFileHash`, `Agent`), and the playbook, transition, issue type, model and effort it ran under (`PlaybookKey`, `PlaybookFromStatusId`, `PlaybookToStatusId`, `IssueType`, `PlaybookModel`, `PlaybookEffort`), and the model dispatch chose, where it ran and a local model's digest (`DispatchModel`, `ModelPlacement` of `local`, `fallback`, `cloud` or null, `ModelDigest`; `/work-log/sessions` rows carry the same three), and whether the increment moved its ticket and why (`Outcome`, `Reason`), stamped by the claim release that named this row's session id and null on a row never stamped; an entry's cost is null when the agent reported no price — unpriced, not `$0` — and a `GET`'s totals carry `unpricedSessions` beside the priced sum. **POST is a key only** — a browser is refused outright, because the only honest writer of a meter reading is the dispatcher that read it. See [the leaderboard](#the-leaderboard) |
+| `/issues/{key}/work-log` | GET, POST | What each session on this issue cost, each entry also carrying its playbook's source and, for a file-sourced row, the trunk, sha and hash it was confirmed against, and which agent ran it (`PlaybookSource`, `PlaybookFileTrunk`, `PlaybookFileSha`, `PlaybookFileHash`, `Agent`), and the playbook, transition, issue type, model and effort it ran under (`PlaybookKey`, `PlaybookFromStatusId`, `PlaybookToStatusId`, `IssueType`, `PlaybookModel`, `PlaybookEffort`), and the model dispatch chose, where it ran and a local model's digest (`DispatchModel`, `ModelPlacement` of `local`, `fallback`, `cloud` or null, `ModelDigest`; `/work-log/sessions` rows carry the same three), and what set the model and the effort, beside the row's own values and the pick that lowered them (`ModelFrom` and `EffortFrom` of `row`, `override`, `trunk`, `local`, `pick`, `flag` or null, `RowModel`, `RowEffort`, `PickSide`, `PickBy`), and whether the increment moved its ticket and why (`Outcome`, `Reason`), stamped by the claim release that named this row's session id and null on a row never stamped; an entry's cost is null when the agent reported no price — unpriced, not `$0` — and a `GET`'s totals carry `unpricedSessions` beside the priced sum. **POST is a key only** — a browser is refused outright, because the only honest writer of a meter reading is the dispatcher that read it. See [the leaderboard](#the-leaderboard) |
 | `/work-log/sessions` | GET | The sessions in a range, ranked, with the range's own totals — see [the leaderboard](#the-leaderboard) |
 | `/work-log/history` | GET | The same rows folded into equal buckets of time, for the graph |
-| `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
+| `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason/model-source combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
 | `/reports/timeline` | GET | When the work happened: top-level epics active in a range, and the work beneath each, as stretches in the board's active columns. `from`, `to` (default: the 90 days ending now), `projectId`, `createdBy`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `projectId` — see [the timeline](#the-timeline) |
 | `/reports/cumulative-flow` | GET | How many issues sat in each board column over time, read off the same status history as the timeline; a terminal column baselines at zero at the window start and counts only what closed inside it. Also cut by project (`projects`/`projectCounts`), agreeing with `columns`/`counts` on the total at every point. `from`, `to` (default: the 90 days ending now), `project` (repeatable). Open to a key. `400` for an unparseable or inverted bound, or an unknown `project` key — see [the cumulative flow](#the-cumulative-flow) |
 | `/reports/flow` | GET | How work moved through the board in a range: per column how many issues entered, left and dwelled, with median and p90 dwell and how many stand there at the end; and the window's drops, hops, send-backs, questions and sessions, as counts and durations with no per-issue rows. `from`, `to` (default: the 90 days ending now), `projectId`, `type`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `type` or `projectId` — see [the flow](#the-flow) |
@@ -5702,6 +6173,9 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board); each runner and each of its `sessions` answers `mergeIntervalSeconds`, the seconds its loop waits between looks at the merge trains |
 | `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409`; a loop beat's `mergeIntervalSeconds` is stored when sent and left alone when absent, and a `once` beat never writes it |
 | `/runners/{name}` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ state?, under?, maxRuns?, maxSpend?, maxTokens?, maxTokensPerHour?, untilAt? }`, all strings, the bulk rule throughout. An agent that could raise its own `--max-spend` could raise its own budget |
+| `/pitches` | GET | Pitches in the caller's scope, filtered by repeatable `projectId`, `state`, `sourceKind` and `source` (an exact match), all ANDed, and paged by `limit` (1-200, default 50) and `offset`. Waiting first, oldest first, then decided, most recently decided first. A state or source kind not in the lists is a `400` naming them. See [Pitch](#pitch) |
+| `/pitches/{id}` | GET | One pitch with its verdicts, newest first, and `canFile`; `404` for a missing id and for a project the caller cannot see. See [Pitch](#pitch) |
+| `/pitches` | POST | Files a pitch, `waiting`. `{ projectId, title, body, brainstormKey? }`; a key may file one. `404` for a project the caller cannot see, nothing written; `400` for a missing or over-cap title or body, and for a `brainstormKey` that is not a brainstorm of that project. See [Pitch](#pitch) |
 
 Two of the filters are worth knowing: `ancestorKey` returns everything below an
 issue at any depth — an epic's stories and their tasks in one request — and
@@ -6259,9 +6733,12 @@ else the project's `AutoHealBugModel`, and the effort is its `EffortOverride`, e
 `AutoHealBugEffort`, in place of the playbook's. A trunk bug's model is flat, so the
 playbook's local model is not consulted and `ModelFellBack` stays false. Nothing is
 written to the issue: once `TrunkFixes.LetGo` clears the outage on a passing build,
-the issue is no longer named and its playbook's values apply again. Which runner
-may take the move is still decided by `Dispatch.ResolveModel`, `ModelFold` and
-`Blocked`, which this does not change. The prompt for the dispatch carries a
+the issue is no longer named and its playbook's values apply again. `Dispatch.Resolve`
+answers these values for everything that judges a move, so `ModelFold`,
+`RefusalFold`, `hatch queue` and the heavy-move check read them too: a trunk fix
+on opus or fable at `xhigh` or `max` can be held by the usage limit, and a runner
+without that model skips it. A fix is also never left for a preferred local model.
+The prompt for the dispatch carries a
 *This ticket fixes the trunk* section with the failing checks and the same ask.
 
 ### The backup that is failing or stale
@@ -6589,8 +7066,16 @@ before this shipped wrote, and never guessed by the server. Six more say what
 the session ran under: the playbook's key, the two columns of the transition it
 was spawned for, the issue's type, and the model and effort the playbook asked
 for - null on the same two kinds of row, a table-sourced one and an older
-runner's, and likewise never guessed by the server.
-[`by-playbook`](#what-each-playbook-costs) folds on them. **No Claude
+runner's, and likewise never guessed by the server. Six more say what set those
+two: `ModelFrom` and `EffortFrom`, each the playbook row, a person's override,
+the trunk-bug setting, a local model, a pick or the runner's `--model` or
+`--effort` flag; `RowModel` and `RowEffort`, what the playbook row itself named;
+and `PickSide` and `PickBy`, which pick lowered a value and who set it. The
+runner reads them off the dispatch, and calls a value `flag` where it is not the
+one the dispatch named. All six are null on an older runner's row, which reads
+as source unknown and never as the row.
+[`by-playbook`](#what-each-playbook-costs) folds on the first six and
+`ModelFrom`. **No Claude
 credential is anywhere in this path.**
 A leaderboard on an installation with no subscription token is the whole
 leaderboard rather than a reduced one.
@@ -6617,6 +7102,18 @@ sessions · 1.4M tokens · $3.41 · 2 unpriced`, or, with none priced, `3
 sessions · 1.4M tokens · 3 unpriced`), the cost sort puts the unpriced rows
 last rather than first or scattered, and a bucket on the graph names its own
 unpriced count beside its total.
+
+A session the runner stopped before it could report - for going quiet, for its
+run time, for its hard limit, for a lost lease, one skipped or interrupted from
+the keyboard, or a CLI that fell over - still gets a row, by the tokens the
+runner had already counted off its stream. The row is always unpriced, since
+the runner never works out a price itself, and the four counts it carries are a
+floor rather than an exact figure: the output count in particular is read from
+the stream as it went and can read low against what the agent's own final bill
+would have said. The row's outcome is the one its claim release named -
+`dropped - quiet`, say - or none where the release named none, or where the
+lease was simply lost. A session that spent no tokens before it was stopped
+gets no row at all, the same as always.
 
 ### The two reads behind it
 
@@ -6700,15 +7197,17 @@ key, and `POST /api/issues/{key}/work-log` refuses a person outright — see
 
 `by-playbook` folds the same rows a third way: not along the hierarchy or a time
 axis, but by what the session ran under and how it ended. A row is one
-combination of eight fields - `PlaybookKey`, `PlaybookFromStatusId`,
-`PlaybookToStatusId`, `IssueType`, `Model`, `Effort`, `Outcome`, `Reason` - with
+combination of nine fields - `PlaybookKey`, `PlaybookFromStatusId`,
+`PlaybookToStatusId`, `IssueType`, `Model`, `Effort`, `Outcome`, `Reason`,
+`ModelFrom` - with
 its sessions, errors, turns, the four token counts and `TotalTokens`.
 
 - **Every older-runner session is one row.** A session written before the six
   playbook fields existed has all six null, and null is a value to group on like
   any other: those sessions fold together as a single "unknown" row, with no
   branch in the fold that treats them specially. A session with no outcome or
-  reason groups under null for those two the same way.
+  reason groups under null for those two the same way, and one with no recorded
+  model source groups under null for `ModelFrom`, apart from `row`.
 - **`outcome` narrows the read.** `history`, `sessions` and `by-playbook` all
   take an optional `outcome`: one of the claim outcomes, or `none` for
   sessions with no outcome. Given, it narrows the buckets, the sessions
@@ -6736,8 +7235,8 @@ its sessions, errors, turns, the four token counts and `TotalTokens`.
   reported one. A median of two values averages them; of three, it takes the
   middle.
 - **Every group comes back, heaviest first.** There is no sort parameter and no
-  limit. Rows are ordered by `TotalTokens` descending, ties broken on the eight
-  grouping fields in the order above, `Outcome` and `Reason` last, so two reads of one window agree on their
+  limit. Rows are ordered by `TotalTokens` descending, ties broken on the nine
+  grouping fields in the order above, so two reads of one window agree on their
   order.
 
 ## The goose
@@ -7229,6 +7728,92 @@ count; then one entry per live runner, in ordinal order - `holding <key>
 is live`. `ReadySnapshot.LivePeers` and `Held` carry the runner side.
 `FindingBugs` titles a bug from it `Ready work waiting to be moved in <key>`.
 It moves nothing.
+
+#### `stuck`
+
+HA-3549's own summary, over HA-3557's mark: the goose's list of every ticket
+the board cannot move on its own (`GooseStuckCheck`, HA-3558). Unlike every
+check above it, it is a plain `IGooseCheck`, not a `FindingCheck`: it opens no
+finding and files no bug, since a ticket is stuck for as many reasons as there
+are checks above, and the run's own `Concluded` line is the list a person
+reads, not a chat message per ticket. It never calls `SaveChangesAsync`;
+`GooseJob` does, once, after every check has run.
+
+**What counts, by issue id - three sources, unioned.** Every `ScanRow.Stuck`
+row, the board's own mark, less a paused ticket
+(`ScanRow.ProjectLevel == ProjectPriorities.Paused` or
+`ScanRow.EffectivePriority == PriorityLevels.Paused` - a person set it aside on
+purpose, not a failure to move it) and less a merge-column row
+(`WorkKinds.Merge`, `Update` or `Pending`) when `ReadySnapshot.LiveRunnerCount`
+is zero, since with nobody watching the board nobody failed to drive it. A
+review row waiting on a driver is marked the same way and carries
+`WorkKinds.Conflicts`, so it is not told apart here and stays counted - a known
+limit. A ready step no live runner can take at all
+(`ReadySnapshot.ByProject` steps with `Takers.Count == 0`, while a runner is
+live), read from `ReadyWork` and not from the mark. `Deadlocks.Find`'s ids,
+trimmed by a walk over `ScanRow.WaitsOn` (`AnyOf` read as an ordinary edge): a
+row with `DeadEnd` counts on its own; a row that can reach one through
+`WaitsOn` does not, since the dead end already stands for it; a row that
+reaches none - a ring with no dead end anywhere in it, or waiting on one -
+counts, since nothing stands in for it.
+
+**The clock** is a `GooseSightings` row, one per issue key, with a constant
+token (`stuck`): the condition is always "stuck", whichever of the three
+sources said so, so a ticket that swaps reasons keeps its clock, and only
+dropping out of every source resets it. Reconciled the way `FindingCheck`'s own
+sightings are, minus the findings half. It counts once it has stood
+`Hatch__GooseStuckMinutes` (default 60; `0` turns the check off and clears
+every row it holds; a negative falls back to 60; the guard is
+`GooseSettings.StuckBound`).
+
+**What it reads.** `ReadySnapshot.Board` for the mark and the rings-and-chains
+walk, `ReadySnapshot.ByProject` for the ready steps, and
+`ReadySnapshot.LiveRunnerCount` for both the liveness gate and the ready-step
+source. `snapshot.Board is null` - the board could not be read - touches no
+table and leaves every clock exactly where it stood.
+
+**`Looked`** names the count and, for each past the bound, its key and how
+long, up to 10 and then a count, then how many more are under the bound -
+*"3 stuck: AER-12 (1h12m), AER-9 (1h3m); 2 more under the bound"*. **`Concluded`**
+is the keys whose clock has stood the bound, `StringComparer.Ordinal`-sorted
+and comma-joined, or `"none"` - never a time, so two sweeps with the same
+stuck set fold into one run the way `GooseEntry.SameConclusionAs` folds every
+other check's.
+
+**Who is told (`StuckOwnerMessages`, HA-3550 and HA-3551).** `GooseStuckCheck` hands every
+ticket past the bound to `StuckOwnerMessages.PlanAsync` in the read phase, and
+queues what it planned with `QueueAsync` after the sighting changes, so the
+roster's own save (`ChatLinkRoster.ConfirmedAsync` prunes links of people who
+are gone) never lands mid-change. A ticket whose `ChatSubjects` row (kind
+`direct` or `blocker`, subject `stuck:{IssueId}`) exists is dropped first, so
+either place blocks the other. Of the rest, a project with exactly one live
+`owner` member (`ChatLinkRoster.LiveAsync`, not `IActorDirectory.LiveAsync`) and a
+confirmed link for that person in a workspace bound to it (`ChatWorkspaceProjects`,
+read with the filters off, as `ChatOutbox` does) gets a direct message through the
+oldest such link (`ConfirmedAt`, then `Id`) whose `StuckTickets` is on; an owner whose
+every link has it off is tagged in the channel post all the same, since the tag lookup
+reads links unfiltered. Every other ticket goes to the
+project's **blockers channel**: a `ChatRooms` row in a bound workspace named
+`{key}-blockers`, or `{name}-blockers` with each space a hyphen, compared in lower
+case (a key match beats a name match, then `CreatedAt`, then `Id`). The room's
+switches are not read; a room with `AllProjects` false needs a `ChatRoomProjects`
+row for the project. Hatch makes no room. A ticket with neither a link nor a room
+counts as *nowhere to go* and queues and remembers nothing, so a room added later is
+told on the next sweep. The post is `ChatMessageKind.Blocker`, queued with
+`ChatOutbox.QueueToRoomAsync(..., projectId:)`, which files it under the project so
+unbinding the project removes a waiting post. It carries the direct message's three
+lines and an `Owners:` line of every live owner (`ChatLinkRoster.NamesAsync`, by name
+then id, at most ten, then *and N more*); an owner with a confirmed link in the
+room's workspace is a `ChatSpan` with a `MemberId`, which the Slack provider writes
+as `<@id>` only when it has the shape of a member id, and any other owner is plain
+text, escaped as every span is. `QueueToLinksAsync` writes the subject even with
+no links, so it is called only with a link. The content is built before it is
+queued, so a throw leaves no subject behind; the exception is logged by key and
+the sweep goes on. The message is never edited. `Looked` gains
+`; N told, M with nowhere to go` when either is nonzero (`N` counts direct and
+channel); `Concluded` is unchanged. The reason line is `ReadyStep.Untaken` (`No live
+runner can take it - runner: reason; ...`) for a ready step with no taker while a
+runner is live, else `ScanRow.Blocked`, else *"The board cannot move it"*.
 
 #### `chat-sends-failing`
 
@@ -8794,6 +9379,18 @@ runners, the epic's story limit and the local-model level still cross.
    scan already matched - this kind does not fire either: the check's own
    plain advance already carries it, and pre-approval adds nothing past what
    a passing check already would (HA-1592).
+   **Who makes it, and when (HA-3471).** Two callers make this hop, so it does
+   not wait on one. The project's merge-train driver makes it on its own tick
+   ([the merge train](#the-merge-train)), for every review row the board marks
+   `approveHop` on `GET /api/work/review`; a runner's pick between sessions
+   makes it too, and makes it before it claims any row, wherever the queue
+   ranks the hop - a low-priority project's hop sits under every claimable row
+   above it, and a pick stops at the first row it claims. The close kind is
+   made ahead of a claim the same way. The express, epic, under, parent and
+   send-back kinds keep the queue's order, since making them early starts
+   work rather than finishing it. Both callers use the same route, which
+   judges the row again as it writes, so whichever is second gets a `409` and
+   walks on.
 7. **close** — standing in the review column with *no* pull request
    recorded, and every child done by its own type's rule — an epic's own
    fold ignores a deferred child the way [running an epic](#running-an-epic)
@@ -9189,7 +9786,7 @@ repeated here. Tick `ExpressSkips` on `Draft` and on `Backlog`. Leave `To
 Do` unticked - what that costs, and why, is its own sentence under the path,
 below.
 
-**The playbooks the path needs.** [Playbooks](#playbooks) seeds ten rows;
+**The playbooks the path needs.** [Playbooks](#playbooks) seeds eleven rows;
 this path only ever fires six of them, by current identity:
 
 - `Breakdown → Backlog`, `epic` and `Breakdown → Backlog`, `story` -
@@ -9897,6 +10494,21 @@ same holds for every other move that takes no claim - the hops, `verdict`,
 loser gets a `409` ("changed column while this request ran, so nothing was
 written") from `ConcurrentMoveFilter`, not a `500`. `brought-current` never
 moves the issue, so a repeat of it is still deliberate.
+
+**The approve half.** After pushback, and before landing, a tick makes the
+approve hop for every review row the board marked `approveHop` in a project this
+loop drives: one `POST /api/work/{key}/hop` per row, walking on from a `409`. The
+marking is the board's - `Dispatch.ApprovesMerge`, the same condition
+[the approve hop](#the-hop) uses, so the two cannot disagree - and the train
+judges nothing itself. The hop writes only the board, whose route judges the row
+again as it writes, so a row marked a moment before it stopped being clear costs
+one refusal and no wrong move. It is what lets a pre-approved row whose build
+has passed and whose branch merges cleanly reach the merges column within one
+tick of going clear, while every runner is in a session. The board reads the
+tree, the pre-approval gate and the trunk outages for this only where a review
+row has a pull request recorded and a merges column follows review. A check
+playbook is not handed to the marking, so a row one would carry may be marked;
+the route answers `409` and the tick walks on.
 
 **Its own interval, beside the poll's.** `MergeTrain.Start(runtime,
 TimeSpan.FromSeconds(mergeInterval))` (`GoToWork.cs:812`) runs `TickAsync`
@@ -10824,12 +11436,35 @@ seeded row to carry a `deniedTools` list. A feature that
 does nothing until somebody fills in a table is the same failure as the loop
 that cannot run, so the review migration seeds its row only where no row from
 the review column to itself exists; an operator who deletes it turns conflict
-and build work off, and nothing puts it back. The other nine cover every
+and build work off, and nothing puts it back. The other ten cover every
 transition an agent owns, so `go-to-work` on a fresh install needs no
 configuration beyond an origin and a key. They are joined on column
 *name*, because a migration cannot know identity-generated ids — so an install
 that renamed its columns first seeds nothing, which is the right failure: a
 playbook wired to the wrong transition is worse than an empty table.
+
+**The brainstorm row.** `SeedBrainstormPlaybook` (20261217160000) adds the stock
+row for a `brainstorm`: `Breakdown` to the
+review column, `any` shape, at the epic-breakdown row's `fable` and `max`, with
+the reflection row's own `deniedTools` list. The review column is measured the
+way `Columns.AwaitingReview` measures it - the column left of the first terminal
+one among the non-deferred columns, stepping back over any protected column, and
+the last non-deferred column where there is no terminal one - and not the way the
+reflection row was first seeded, one column left of the terminal one, which lands
+on a protected column on a board that has one and where a key may not move a
+ticket. Where a row already covers `brainstorm` on that move, because its types
+are empty or list it, nothing is seeded, and rolling back removes only a row
+still saying the stock text. The row's session makes one read,
+`GET /api/issues/{key}/brainstorm`, and files the ideas it asks for as top-level
+epics - until `RewordBrainstormRowToFilePitches` (20261217220000), which rewrites
+the stock row's `DefaultPrompt` alone, and only where it still says the seeded
+text, so that the session files each idea as a pitch through `POST /api/pitches`
+with `brainstormKey` set to its own ticket, and no epic. A row with its own
+`Prompt` keeps it. The read also carries `verdicts` (people's calls and reasons on
+the pitches of the last three earlier brainstorms, never a key's), `pitched` and
+`waitingPitches`. The scan does not yet aim a ticket
+in `Breakdown` at the review column, so the board marks the row *this row can
+never run*, as it does the reflection row; HA-3553 teaches the scan to aim at it.
 
 **A row says when its prompt is the operator's own.** Every stock row carries
 its prescribed text, `DefaultPrompt`, beside whatever the operator has made of
@@ -10851,7 +11486,7 @@ every word of its `Prompt`, and where it still opened with a stock text's first
 line learned that text as its `DefaultPrompt`; a row whose opening sentence had
 been rewritten learned none. Neither pass touched `UpdatedAt`.
 
-Every one of the ten either edits the tree or judges it:
+Every one of the eleven either edits the tree or judges it:
 
 | Transition | Types / Shape | Name | Edits or judges |
 |---|---|---|---|
@@ -10859,6 +11494,7 @@ Every one of the ten either edits the tree or judges it:
 | Breakdown → Backlog | `story` | breakdown (story) | judges |
 | Breakdown → Backlog | `task,bug` | breakdown (task/bug) | judges |
 | Breakdown → Review | `reflection` | breakdown (reflection) | judges |
+| Breakdown → Review | `brainstorm` | breakdown (brainstorm) | judges |
 | To Do → In Progress | `epic` | epic-start | judges |
 | To Do → In Progress | `''` (any type) | analysis | judges |
 | In Progress → In Review | `''`, shape `leaf` | implementation | **edits** |
@@ -10867,12 +11503,12 @@ Every one of the ten either edits the tree or judges it:
 | Review → Review | every type | the review row | **edits** |
 
 *Judges* here means by instruction only, with one exception. None of the other
-nine is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
+ten is enforced by `IsCheck` or `deniedTools`: each is told in its prompt to
 specify, verify or report rather than to write the code, and nothing but the
-prompt keeps a session to that. The exception is the reflection row, whose
-`deniedTools` list removes the file writers (`Edit`, `Write`, `NotebookEdit`)
+prompt keeps a session to that. The exception is the reflection row and the brainstorm row, whose
+`deniedTools` lists, the same list on both, remove the file writers (`Edit`, `Write`, `NotebookEdit`)
 and the git writers. It is still not a check — no migration sets `IsCheck` on
-it — and it keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
+it — and each keeps `Read`, plain `Bash` and the `hatch` verbs, so it still reads
 the repository and its files and moves its own ticket. Only a [check
 playbook](#check), paired with denied tools, takes the write tools away.
 
@@ -11618,7 +12254,10 @@ sentence saying which one it failed is what `work/queue` reports:
     the nearest ancestor — itself first — whose own value is not `inherit`,
     `agent` with nothing set anywhere. Folded with *human work - a person
     does this one, and no runner picks it up*, named with the ancestor when
-    the value is inherited, kind `person`; asked beside the paused fold,
+    the value is inherited, kind `person`; where the value found is `local`,
+    with *worked locally - somebody is working this outside the runners, and
+    no runner picks it up*, or *worked locally from `HA-12` - ...* when
+    inherited, kind `person` as well; asked beside the paused fold,
     ahead of every loop-only one, and not conditional on a hop — a hop is a
     move with no session, and a human issue gets none. Unlike the paused
     fold, an explicit `agent` on a nearer row stops the walk the same as an
@@ -12076,11 +12715,24 @@ and before the spawn:
   ahead of the trunk, and whether the merge was a no-op, clean or conflicted. On
   a conflict the merge is left *in progress*, and the prompt lists the files and
   says to resolve them and commit the merge first.
-- **Two or more unmerged branches: nothing is guessed.** The runner asks on the
-  ticket which to use, with each branch an option, and spawns nothing. The
-  answer arrives in the next session's prompt; an answer that names one of them
-  is used, and one that names none is passed on to the session rather than asked
-  again.
+- **Two or more unmerged branches, and one holds every commit of the others: it
+  is taken, and nothing is asked.** Only `origin`'s refs are judged, by `git
+  merge-base --is-ancestor`. Branches at the same commit hold each other, so the
+  recorded pull request's branch is taken, else the first by name. The prompt
+  names the other branches and says not to push to them, and the runner comments
+  on the ticket which branch was taken, once, however many increments enter it
+  again (a comment that already says the same choice is enough). Where the recorded pull request is on one of the others, both say so,
+  the prompt says to open one from the branch taken with `hatch pr`, and [the
+  tidy](#leaving-the-tree) works on the branch taken, so the older one gets no
+  merge of the trunk that would set the two apart. A branch cut from the real one
+  to try something holds all of its work and is taken like any other: the
+  comment is where that shows.
+- **Two or more unmerged branches that have diverged: nothing is guessed.** The
+  runner asks on the ticket which to use, with each branch an option, and spawns
+  nothing. The answer arrives in the next session's prompt; an answer that names
+  one of them is used, and one that names none is passed on to the session rather
+  than asked again - unless one branch holds the others by then, which is taken.
+  A person's answer naming a branch is used whether or not another holds it.
 - **With no branch, the tree is on the trunk** and the prompt names the branch to
   cut, `<key-lowercased>-<slug of the title>` - or, where that name is taken (by
   a branch already merged, say), the same with `-2`, then `-3`, appended. The
@@ -14023,7 +14675,11 @@ and the line names the count and the last ticket. The count is
 release made with a token counts, with any outcome or none, except `preempted`,
 which the board itself ordered: the pause trusts the work log over the runner's
 word, since an older build sends no outcome. A release whose rows spent tokens
-zeroes it, and one with no row since the claim leaves it. The `spentNothing`
+zeroes it, and one with no row since the claim leaves it. A session the runner
+stopped mid-run now leaves a row the moment it had spent anything (see [The
+leaderboard](#the-leaderboard)), so a stop that happened after real spend reads
+as `Spent` here too, and zeroes the streak the same as a session that finished
+cleanly. The `spentNothing`
 marker on the release event, and what `LetGo` counts, stay `dropped`-only. While the pause is ahead of now a
 heartbeat cannot clear, shorten or reword it (`TouchSession`), and a session row
 seeded at the same checkout inherits it. Nothing sweeps it; it ends when

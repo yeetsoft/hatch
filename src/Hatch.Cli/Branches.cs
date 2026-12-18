@@ -101,6 +101,16 @@ public sealed class BranchEntry
     /// </summary>
     public IReadOnlyList<string> Candidates { get; init; } = [];
 
+    /// <summary>
+    /// The other unmerged branches, where <see cref="Branch"/> was taken because
+    /// it holds every commit of theirs. Empty where there was one branch, or a
+    /// person named it.
+    /// </summary>
+    public IReadOnlyList<string> Held { get; init; } = [];
+
+    /// <summary>The one of <see cref="Held"/> the recorded pull request is on, or empty.</summary>
+    public string PullRequestLeftOn { get; init; } = "";
+
     /// <summary>The branches on origin that name the key and are already in the trunk.</summary>
     public IReadOnlyList<string> Merged { get; init; } = [];
 
@@ -148,7 +158,8 @@ public sealed class BranchEntry
         return Kind switch
         {
             BranchKind.Entered =>
-                $"{where}: {verb} {Branch} at {Sha}, {Ahead} commit(s) ahead of the trunk; {MergeWords()}",
+                $"{where}: {verb} {Branch} at {Sha}, {Ahead} commit(s) ahead of the trunk; {MergeWords()}"
+                    + (Held.Count > 0 ? $"; it holds {string.Join(", ", Held)}" : ""),
             BranchKind.None => TrunkLanding
                 ? $"{where}: {(Planned ? "would stay" : "stays")} on {Trunk} at {Sha} - this project lands on the trunk"
                 : $"{where}: no branch on origin for this issue; {cut} {Cut}",

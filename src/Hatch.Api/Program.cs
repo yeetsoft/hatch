@@ -95,6 +95,7 @@ builder.Services.AddHatchModule(builder.Configuration);
 // Quartz
 builder.Services.AddQuartz(q =>
 {
+    q.SchedulerId = QuartzInstanceId.New();
     q.UsePersistentStore(sb =>
     {
         sb.UseProperties = true;
@@ -118,6 +119,10 @@ builder.Services.AddQuartzHostedService(opt =>
 {
     opt.WaitForJobsToComplete = false;
 });
+// How long a stopping copy lets the requests it holds finish; see ApiShutdown
+// for the sum. Without it the host's own default (30 s) applies, shorter than
+// a backup run on demand.
+builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = ApiShutdown.Timeout);
 // AddQuartz only registers ISchedulerFactory; JobsInit
 // needs IScheduler directly, and GetScheduler() returns the same underlying
 // instance AddQuartzHostedService starts, so this stays in sync with it.
@@ -229,7 +234,10 @@ builder.Services.AddTransient<JobsInit>();
 // Postgres before replicas > 1 - otherwise each replica issues from its own
 // ephemeral ring and can't read what another replica issued.
 builder.Services.AddHealthChecks()
-    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+    .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
+    // Flips /health/ready to 503 once the host starts to stop, so the proxy
+    // moves traffic away while the requests already taken finish.
+    .AddCheck<ShuttingDownHealthCheck>("stopping", tags: ["ready"]);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
@@ -341,6 +349,10 @@ catch (Exception ex) when (DatabaseStartupWait.IsDatabaseFailure(ex))
 
 scheduler.ListenerManager.AddSchedulerListener(
     ActivatorUtilities.CreateInstance<SchedulerCheckout>(app.Services, connections.Quartz!));
+
+// Kestrel starts before the hosted services do, so the first write cannot
+// wait for the beat service: say which build this is now.
+await app.Services.GetRequiredService<ServingBuilds>().RegisterAsync(app.Lifetime.ApplicationStopping);
 
 ////////
 /// HTTP Server

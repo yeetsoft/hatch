@@ -23,12 +23,21 @@ public class SearchIndexPlanTests
     private sealed record Seeded(string ConnectionString, List<long> InTitle, List<long> InComment, List<long> InWorkLog);
 
     /// <summary>
+    /// The board, seeded once for the class. Every case only reads it, and
+    /// seeding three thousand rows then <c>VACUUM (ANALYZE)</c> took longer than
+    /// all seven plans together when each case did it again (HA-3595).
+    /// </summary>
+    private static readonly Lazy<Task<Seeded>> Board = new(SeedCoreAsync);
+
+    private static Task<Seeded> SeedAsync() => Board.Value;
+
+    /// <summary>
     /// A board of thousands of issues, comments and work-log entries that hold
     /// none of the word, and two of each that do, on six different issues; then
     /// <c>VACUUM (ANALYZE)</c>, so the planner has the statistics it would have
     /// on a real one.
     /// </summary>
-    private static async Task<Seeded> SeedAsync()
+    private static async Task<Seeded> SeedCoreAsync()
     {
         var connectionString = await HatchDatabase.PrepareAsync();
         await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);

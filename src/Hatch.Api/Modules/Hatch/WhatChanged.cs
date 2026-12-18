@@ -94,8 +94,8 @@ public static class WhatChanged
         if (named.Count == 0) return [];
 
         var capabilities = await db.Capabilities.AsNoTracking()
-            .Where(c => named.Contains(c.Id) && ambitionIds.Contains(c.IssueId))
-            .Select(c => new { c.Id, c.IssueId, c.Statement })
+            .Where(c => named.Contains(c.Id) && c.IssueId != null && ambitionIds.Contains(c.IssueId.Value))
+            .Select(c => new { c.Id, IssueId = c.IssueId!.Value, c.Statement })
             .ToListAsync(ct);
         if (capabilities.Count == 0) return [];
 
@@ -186,8 +186,8 @@ public static class WhatChanged
         // Only a capability of the epic's own ambition is served: a link
         // written across ambitions is not a position this epic has.
         var links = await db.CapabilityLinks.AsNoTracking()
-            .Where(l => epicIds.Contains(l.IssueId))
-            .Select(l => new { l.IssueId, AmbitionId = l.Capability!.IssueId, l.Capability.Position })
+            .Where(l => epicIds.Contains(l.IssueId) && l.Capability!.IssueId != null)
+            .Select(l => new { l.IssueId, AmbitionId = l.Capability!.IssueId!.Value, Position = l.Capability.Position!.Value })
             .ToListAsync(ct);
 
         return epics

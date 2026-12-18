@@ -14,6 +14,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@hatch/ui';
 import { editDraft, isDirty, openDraft, receiveKnown, revert } from '../lib/draft';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { appendBlock } from '../lib/descriptionImage';
 import { renderMarkdown } from '../lib/markdown';
@@ -127,6 +128,7 @@ export function DescriptionEditor({
   }
 
   const dirty = isDirty(draft);
+  useHoldsUnsavedText(dirty);
 
   return (
     <AttachmentDropZone editor={editorRef} onAppend={append} projectId={projectId}>

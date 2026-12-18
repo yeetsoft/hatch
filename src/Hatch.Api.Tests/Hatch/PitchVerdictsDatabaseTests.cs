@@ -1,0 +1,247 @@
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// The half of a verdict the database owns: two yeses at once on one pitch file
+/// one epic, and two on two pitches that collide on the issue number both file.
+/// The in-memory provider takes no lock and opens no transaction, so only a
+/// real one can show it. Skips without a Postgres; run it with
+/// <c>make test-api-db</c>.
+/// </summary>
+public class PitchVerdictsDatabaseTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Races enough pitches that a missing lock would not pass by luck.</summary>
+    private const int Rounds = 10;
+
+    [SkippableFact]
+    public async Task TwoYesesAtOnceOnOnePitch_FileOneEpic()
+    {
+        var world = await SeedAsync();
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var id = await world.SeedPitchAsync();
+
+            var pitches = await world.RaceAsync(id, id);
+
+            Assert.All(pitches, p => Assert.Equal(PitchStates.Filed, p.State));
+            Assert.Equal(pitches[0].IssueKey, pitches[1].IssueKey);
+            await using var read = world.Open();
+            Assert.Equal(round + 1, await read.Issues.CountAsync());
+            Assert.Equal(2, await read.PitchVerdicts.CountAsync(v => v.PitchId == id));
+        }
+    }
+
+    [SkippableFact]
+    public async Task TwoYesesAtOnceOnTwoPitches_FileBoth_WhenTheyReadTheSameIssueNumber()
+    {
+        var world = await SeedAsync();
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var pitches = await world.RaceAsync(await world.SeedPitchAsync(), await world.SeedPitchAsync());
+
+            Assert.All(pitches, p => Assert.Equal(PitchStates.Filed, p.State));
+            Assert.NotEqual(pitches[0].IssueKey, pitches[1].IssueKey);
+        }
+
+        await using var read = world.Open();
+        Assert.Equal(2 * Rounds, await read.Issues.CountAsync());
+    }
+
+    [SkippableFact]
+    public async Task TwoIdenticalKeyVerdictsAtOnce_LeaveOneRow()
+    {
+        var world = await SeedAsync();
+
+        for (var round = 0; round < Rounds; round++)
+        {
+            var id = await world.SeedPitchAsync();
+
+            await world.RaceAsKeyAsync(id, PitchCalls.No, "we have it");
+
+            await using var read = world.Open();
+            Assert.Equal(1, await read.PitchVerdicts.CountAsync(v => v.PitchId == id));
+        }
+    }
+
+    [SkippableFact]
+    public async Task TheListsOrdersAndUnjudged_RunOnNpgsql()
+    {
+        var world = await SeedAsync();
+        var quiet = await world.SeedPitchAsync(at: Now.AddDays(-3));
+        var favoured = await world.SeedPitchAsync(at: Now.AddDays(-2));
+        var flipped = await world.SeedPitchAsync(at: Now.AddDays(-1));
+        await using (var db = world.Open())
+        {
+            db.PitchVerdicts.AddRange(
+                new EfHatchPitchVerdict { PitchId = favoured, Actor = "k1", ByKey = true, Call = PitchCalls.Yes, At = Now },
+                new EfHatchPitchVerdict { PitchId = favoured, Actor = "k2", ByKey = true, Call = PitchCalls.YesDesign, At = Now },
+                new EfHatchPitchVerdict { PitchId = flipped, Actor = "k1", ByKey = true, Call = PitchCalls.No, At = Now.AddHours(-2) },
+                new EfHatchPitchVerdict { PitchId = flipped, Actor = "k1", ByKey = true, Call = PitchCalls.Yes, At = Now.AddHours(-1) },
+                new EfHatchPitchVerdict { PitchId = flipped, Actor = "Nathan", ByKey = false, Call = PitchCalls.No, At = Now });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<PitchesPageDto> List(string? order, bool unjudged)
+        {
+            await using var db = world.Open();
+            var controller = new PitchesController(
+                db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
+                new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+            var result = await controller.GetPitches(null, null, null, null, 50, 0, order, unjudged, default);
+            return result.Value ?? throw new InvalidOperationException($"expected a page, got {(result.Result as ObjectResult)?.Value ?? result.Result}");
+        }
+
+        var byAgents = await List(PitchOrders.Agents, false);
+        Assert.Equal([favoured, flipped, quiet], byAgents.Pitches.Select(p => p.Id));
+        Assert.Equal(new PitchAgentsDto(1, 1, 0), byAgents.Pitches[0].Agents);
+        Assert.Equal(new PitchAgentsDto(1, 0, 0), byAgents.Pitches[1].Agents);
+        Assert.Equal([quiet, favoured, flipped], (await List(PitchOrders.Oldest, false)).Pitches.Select(p => p.Id));
+        Assert.Equal(3, (await List(PitchOrders.Asked, false)).Pitches.Count);
+
+        var unjudged = await List(null, true);
+        Assert.Equal([quiet, favoured], unjudged.Pitches.Select(p => p.Id));
+        Assert.Equal(2, unjudged.Total);
+    }
+
+    [SkippableFact]
+    public async Task ThePitchSourceCounts_AndRepeatedSourceKinds_RunOnNpgsql()
+    {
+        var world = await SeedAsync();
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Brainstorm, source: "AER-8");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "public-form");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Person, source: "ann");
+
+        await using var db = world.Open();
+        var controller = new PitchesController(
+            db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
+            new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+
+        var counts = await controller.GetPitchSources(null, PitchStates.Waiting, default);
+        var own = await controller.GetPitches(null, null, [PitchSourceKinds.Brainstorm, PitchSourceKinds.Person], null, 50, 0, null, false, default);
+
+        Assert.Equal(
+            [
+                (PitchSourceKinds.Brainstorm, (string?)null, 2),
+                (PitchSourceKinds.Outside, "support-desk", 2),
+                (PitchSourceKinds.Outside, "public-form", 1),
+                (PitchSourceKinds.Person, null, 1),
+            ],
+            counts.Value!.Sources.Select(s => (s.SourceKind, s.Source, s.Count)));
+        Assert.Equal(3, own.Value!.Total);
+    }
+
+    private sealed record World(string Connection, int ProjectId, StubActorDirectory Actors)
+    {
+        public HatchContext Open() => new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(Connection).Options);
+
+        public async Task<long> SeedPitchAsync(
+            DateTimeOffset? at = null, string sourceKind = PitchSourceKinds.Person, string source = "ann")
+        {
+            await using var db = Open();
+            var pitch = new EfHatchPitch
+            {
+                ProjectId = ProjectId, Title = "a title", Body = "a body", SourceKind = sourceKind,
+                Source = source, FiledBy = "ann", State = PitchStates.Waiting, CreatedAt = at ?? Now, UpdatedAt = at ?? Now,
+            };
+            db.Pitches.Add(pitch);
+            await db.SaveChangesAsync();
+            return pitch.Id;
+        }
+
+        /// <summary>The same call from the same key twice, each on its own context, started together.</summary>
+        public async Task RaceAsKeyAsync(long id, string call, string reason)
+        {
+            var gate = new TaskCompletionSource();
+            var runs = Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+            {
+                await using var db = Open();
+                var caller = new PitchVerdictsControllerTests.StubCallerIdentity
+                {
+                    Key = new EfApiKey { Name = "a key", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now },
+                };
+                var controller = new PitchVerdictsController(
+                    db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+                };
+                await gate.Task;
+                var result = await controller.PostVerdict(id, new PitchVerdictRequest(call, reason), default);
+                Assert.NotNull(result.Value);
+            })).ToArray();
+            gate.SetResult();
+            await Task.WhenAll(runs);
+        }
+
+        /// <summary>A yes on each pitch, each on its own context as two requests would be, started together.</summary>
+        public async Task<PitchDto[]> RaceAsync(params long[] ids)
+        {
+            var gate = new TaskCompletionSource();
+            var runs = ids.Select(id => Task.Run(async () =>
+            {
+                await using var db = Open();
+                var caller = new PitchVerdictsControllerTests.StubCallerIdentity
+                {
+                    Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now },
+                };
+                var controller = new PitchVerdictsController(
+                    db, new FakeTimeProvider(Now), caller, new ProjectAccess(db, Actors), Actors, new RankService(db), TestClaims.With())
+                {
+                    ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+                };
+                await gate.Task;
+                var result = await controller.PostVerdict(id, new PitchVerdictRequest(PitchCalls.Yes), default);
+                return result.Value
+                    ?? throw new InvalidOperationException($"expected a pitch, got {(result.Result as ObjectResult)?.Value ?? result.Result}");
+            })).ToArray();
+            gate.SetResult();
+            return await Task.WhenAll(runs);
+        }
+    }
+
+    private static async Task<World> SeedAsync()
+    {
+        Skip.IfNot(
+            HatchDatabase.Available,
+            "HATCH_TEST_DATABASE_URL is unset - the lock and the transaction are Postgres's. Run `make test-api-db`, " +
+            "or point the variable at a scratch database.");
+
+        var connection = await HatchDatabase.PrepareAsync();
+
+        var actors = new StubActorDirectory();
+        var nathan = actors.AddPerson("Nathan");
+        actors.Principal = nathan;
+        actors.Me = nathan;
+
+        await using var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connection).Options);
+        var project = new EfHatchProject { Key = "AER", Name = "Aerie", CreatedAt = Now };
+        var breakdown = new EfHatchStatus { Name = "breakdown", SortOrder = 20 };
+        var done = new EfHatchStatus { Name = "done", SortOrder = 30 };
+        db.AddRange(project, breakdown, done);
+        await db.SaveChangesAsync();
+
+        db.Add(new EfHatchProjectMember { ProjectId = project.Id, PersonId = nathan.Id, Role = ProjectMemberRole.Approver, CreatedAt = Now });
+        db.Add(new EfHatchPlaybook
+        {
+            FromStatusId = breakdown.Id, ToStatusId = done.Id, Types = "epic", Shape = EfHatchPlaybook.AnyShape,
+            Prompt = "break it down", Model = "sonnet", Effort = "high", CreatedAt = Now, UpdatedAt = Now,
+        });
+        await db.SaveChangesAsync();
+
+        return new World(connection, project.Id, actors);
+    }
+}

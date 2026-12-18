@@ -5,9 +5,12 @@ import type {
   ChangelogReport,
   ConsumptionReport,
   CumulativeFlow,
+  DecisionsOwed,
   IssueEvent,
   Rework,
+  TimeSplit,
   Timeline,
+  WipReport,
 } from '../../../types';
 import { buildRunner } from '../../sample/build';
 import { createDemoState, type DemoState } from '../state';
@@ -380,5 +383,168 @@ describe('GET /api/reports/rework', () => {
 
     expect(body.projects).toEqual([]);
     expect(body.board.current.ticketsDone).toBe(0);
+  });
+});
+
+describe('GET /api/reports/time-split', () => {
+  const REASON_ORDER = ['agent', 'person', 'dependency', 'wip', 'build', 'train', 'runner'];
+  const wide = `from=${encodeURIComponent(before(60 * DAY))}`;
+
+  it('answers every ticket with seconds that add up to its span, and seven reasons in order on every row', async () => {
+    const { status, body } = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+
+    expect(status).toBe(200);
+    expect(body.tickets.length).toBeGreaterThan(0);
+    for (const ticket of body.tickets) {
+      const span = (Date.parse(ticket.spanEnd) - Date.parse(ticket.spanStart)) / 1000;
+      expect(Object.keys(ticket.seconds)).toEqual(REASON_ORDER);
+      expect(Object.values(ticket.seconds).reduce((sum, n) => sum + n, 0)).toBe(Math.round(span));
+    }
+    for (const row of [...body.projects, body.board]) expect(row.reasons.map((r) => r.reason)).toEqual(REASON_ORDER);
+    expect(body.board.key).toBeNull();
+    expect(body.board.tickets).toBe(body.tickets.length);
+  });
+
+  it('answers the tickets oldest finish first', async () => {
+    const { body } = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+    const ends = body.tickets.map((ticket) => Date.parse(ticket.spanEnd));
+
+    expect(ends).toEqual([...ends].sort((a, b) => a - b));
+  });
+
+  it('narrows to the projects asked for', async () => {
+    const state = createDemoState(NOW);
+    const none = await readFrom<TimeSplit>(state, `/api/reports/time-split?${wide}&projectId=9999`);
+    expect(none.body.projects).toEqual([]);
+    expect(none.body.tickets).toEqual([]);
+    expect(none.body.board.tickets).toBe(0);
+    expect(none.body.board.reasons.map((r) => r.medianHours)).toEqual(Array(7).fill(null));
+
+    const mine = await readFrom<TimeSplit>(state, `/api/reports/time-split?${wide}&projectId=${state.project.id}`);
+    expect(mine.body.projects).toHaveLength(1);
+    expect(mine.body.projects[0].projectId).toBe(state.project.id);
+  });
+
+  it('narrows to a type', async () => {
+    const all = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}`);
+    const epics = await readFrom<TimeSplit>(createDemoState(NOW), `/api/reports/time-split?${wide}&type=epic`);
+
+    expect(epics.body.tickets.length).toBeLessThan(all.body.tickets.length);
+  });
+});
+
+describe('GET /api/reports/wip', () => {
+  it('answers two slices, each stepped the same as the top-level steps, with load + parked at the end as the board counts today', async () => {
+    const state = createDemoState(NOW);
+    const { status, body } = await readFrom<WipReport>(state, '/api/reports/wip');
+
+    expect(status).toBe(200);
+    expect(body.stepMinutes).toBe(1440);
+    expect(body.steps).toHaveLength(7);
+    expect(body.slices).toHaveLength(2);
+    for (const slice of body.slices) expect(slice.steps).toHaveLength(body.steps.length);
+
+    const wipIds = new Set(state.statuses.filter((status) => status.isWip).map((status) => status.id));
+    const countOf = (types: string[]) =>
+      state.issues.filter((issue) => types.includes(issue.type) && wipIds.has(issue.statusId)).length;
+
+    const [storiesAndBugs, epics] = body.slices;
+    const lastStories = storiesAndBugs.steps[storiesAndBugs.steps.length - 1];
+    expect(lastStories.load + lastStories.parked).toBe(countOf(['story', 'bug']));
+
+    const lastEpics = epics.steps[epics.steps.length - 1];
+    expect(lastEpics.load + lastEpics.parked).toBe(countOf(['epic']));
+    expect(lastEpics.perRunner).toBe(2);
+    expect(lastEpics.runners).toBe(state.runners.length);
+    expect(lastEpics.limit).toBe(2 * state.runners.length);
+  });
+
+  it('is hourly up to forty-eight hours and daily past it', async () => {
+    const hourly = await readFrom<WipReport>(createDemoState(NOW), `/api/reports/wip?from=${encodeURIComponent(before(2 * HOUR))}`);
+    expect(hourly.body.stepMinutes).toBe(60);
+
+    const daily = await readFrom<WipReport>(createDemoState(NOW), '/api/reports/wip');
+    expect(daily.body.stepMinutes).toBe(1440);
+  });
+});
+
+describe('GET /api/reports/decisions', () => {
+  const answered = (id: number, askedAgo: number, answerAfter: number, author: string, authorKind: 'person' | 'key') => ({
+    ...questionOf(id, 'D-1', askedAgo),
+    answers: [
+      {
+        id: 900 + id,
+        author,
+        authorKind,
+        body: 'Yes',
+        kind: 'answer',
+        answersId: id,
+        options: null,
+        createdAt: before(askedAgo - answerAfter),
+        deliveredAt: null,
+        answeredAfter: false,
+      },
+    ],
+  });
+
+  const decisionsState = {
+    ...blankState(),
+    issues: issuesOf([
+      { key: 'D-1', type: 'task', title: 'Waiting on a person', statusId: COLUMN.review, pullRequestUrl: 'https://forge.example.com/x/pull/1' },
+    ]),
+    questions: [
+      answered(1, 3 * DAY, 2 * HOUR, 'Ada', 'person'),
+      answered(2, 2 * DAY, 4 * HOUR, 'Pipette', 'key'),
+      questionOf(3, 'D-1', 1 * DAY),
+    ],
+  } as unknown as DemoState;
+
+  it('answers a row for the project and one for the board, a bar a day over a week, with no limit the sample has none of', async () => {
+    const { status, body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions');
+
+    expect(status).toBe(200);
+    expect(body.projects).toHaveLength(1);
+    expect(body.board.key).toBeNull();
+    expect(body.board.limit).toBeNull();
+    expect(body.stepMinutes).toBe(1440);
+    expect(body.board.steps).toHaveLength(7);
+  });
+
+  it('counts what was asked, answered and waited, and who answered', async () => {
+    const { body } = await readFrom<DecisionsOwed>(decisionsState, '/api/reports/decisions');
+    const { window } = body.board;
+
+    expect(window.asked).toBe(3);
+    expect(window.answered).toBe(2);
+    expect(window.medianWaitSeconds).toBe(2 * 3600);
+    expect(window.p90WaitSeconds).toBe(4 * 3600);
+    expect(window.answeredBy).toEqual([
+      { name: 'Ada', kind: 'person', count: 1 },
+      { name: 'Pipette', kind: 'key', count: 1 },
+    ]);
+  });
+
+  it('reads a wait with nothing behind it as null', async () => {
+    const { body } = await readFrom<DecisionsOwed>(blankState(), '/api/reports/decisions');
+
+    expect(body.board.window.medianWaitSeconds).toBeNull();
+    expect(body.board.window.p90WaitSeconds).toBeNull();
+    expect(body.board.steps.every((step) => step.oldestWaitSeconds === null)).toBe(true);
+  });
+
+  it('stacks the open question and the pull request in review on the last step', async () => {
+    const { body } = await readFrom<DecisionsOwed>(decisionsState, '/api/reports/decisions');
+    const last = body.board.steps[body.board.steps.length - 1];
+
+    expect(last.questions).toBe(1);
+    expect(last.pullRequests).toBe(1);
+    expect(last.oldestWaitSeconds).not.toBeNull();
+  });
+
+  it('reads nothing for a project that is not there', async () => {
+    const { body } = await readFrom<DecisionsOwed>(createDemoState(NOW), '/api/reports/decisions?projectId=9999');
+
+    expect(body.projects).toEqual([]);
+    expect(body.board.window.asked).toBe(0);
   });
 });

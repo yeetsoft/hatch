@@ -110,10 +110,10 @@ public class AmbitionsController(HatchContext db, IActorDirectory actors, ICalle
         var ambitionIds = ambitions.Select(a => a.Id).ToList();
 
         var capabilities = await db.Capabilities.AsNoTracking()
-            .Where(c => ambitionIds.Contains(c.IssueId))
+            .Where(c => c.IssueId != null && ambitionIds.Contains(c.IssueId.Value))
             .OrderBy(c => c.Position)
             .ThenBy(c => c.Id)
-            .Select(c => new AmbitionReads.CapabilityAt(c.Id, c.IssueId, c.Position))
+            .Select(c => new AmbitionReads.CapabilityAt(c.Id, c.IssueId!.Value, c.Position!.Value))
             .ToListAsync(ct);
         var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, capabilities.Select(c => c.Id), ct);
 

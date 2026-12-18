@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { BoardFilters } from './BoardFilters';
 import { DEFAULT_FILTER } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
@@ -15,22 +16,31 @@ const projects = [
 function render(
   filter: CardFilter = DEFAULT_FILTER,
   collapsed = false,
-  over: { scoped?: boolean; projects?: Project[]; cards?: IssueCard[] } = {},
+  over: {
+    scoped?: boolean;
+    projects?: Project[];
+    cards?: IssueCard[];
+    showing?: number;
+    doneHorizonHours?: number | null;
+  } = {},
 ) {
   return renderToStaticMarkup(
+    <MemoryRouter>
     <BoardFilters
       filter={filter}
       onChange={noop}
       assignees={[]}
       projects={over.projects ?? projects}
       cards={over.cards ?? []}
-      showing={3}
+      showing={over.showing ?? 3}
+      doneHorizonHours={over.doneHorizonHours ?? null}
       total={9}
       collapsed={collapsed}
       scoped={over.scoped}
       trailing={<span>trail</span>}
       inSection={<div className="hatch-board-filters-group">in the section</div>}
-    />,
+    />
+    </MemoryRouter>,
   );
 }
 
@@ -208,6 +218,50 @@ describe('BoardFilters', () => {
       expect(html).not.toContain('hatch-board-filters-toggle');
       expect(html).not.toContain('in the section');
       expect(html).toContain('<span>trail</span>');
+    });
+  });
+
+  describe('Open in Search', () => {
+    const open = (html: string) => html.match(/<a [^>]*hatch-filter-open-search[^>]*>Open in Search<\/a>/)?.[0] ?? '';
+
+    it('is not drawn with no filter set', () => {
+      expect(render()).not.toContain('Open in Search');
+      expect(render(DEFAULT_FILTER, true)).not.toContain('Open in Search');
+    });
+
+    it('is not drawn when the filter shows no card', () => {
+      expect(render({ ...DEFAULT_FILTER, types: [] }, false, { showing: 0 })).not.toContain('Open in Search');
+      expect(render({ ...DEFAULT_FILTER, filedBy: [] }, false, { showing: 0 })).not.toContain('Open in Search');
+    });
+
+    it('links to the filter as HQL, from the board, with a tooltip', () => {
+      const link = open(render({ ...DEFAULT_FILTER, types: ['bug'], query: 'cert' }));
+      expect(link).toContain('href="/search?q=type+%3D+bug+and+title+%7E+%22cert%22&amp;from=board"');
+      expect(link).toContain('title="Open these in Search."');
+    });
+
+    it('carries the Done fold', () => {
+      const link = open(render({ ...DEFAULT_FILTER, types: ['bug'] }, false, { doneHorizonHours: 48 }));
+      expect(decodeURIComponent(link.replace(/\+/g, ' '))).toContain('closed >= -48h');
+    });
+
+    it('names what stays behind, one left each, in the tooltip', () => {
+      const link = open(render({ ...DEFAULT_FILTER, blocked: true, waiting: true }));
+      expect(link).toContain('href="/search?q=question+is+not+empty&amp;from=board&amp;left=blocked"');
+      expect(link).toContain('Blocked stays behind: Search cannot ask the work queue.');
+    });
+
+    it('is the last thing in the desktop row\'s controls, after Reset and before trailing', () => {
+      const html = render({ ...DEFAULT_FILTER, blocked: true });
+      expect(html.indexOf('Open in Search')).toBeGreaterThan(html.indexOf('aria-label="Reset filters"'));
+      expect(html.indexOf('Open in Search')).toBeLessThan(html.indexOf('<span>trail</span>'));
+    });
+
+    it('is inside the phone section, after Reset and before what the page adds', () => {
+      const html = render({ ...DEFAULT_FILTER, blocked: true }, true);
+      expect(line(html)).not.toContain('Open in Search');
+      expect(section(html).indexOf('Open in Search')).toBeGreaterThan(section(html).indexOf('aria-label="Reset filters"'));
+      expect(section(html).indexOf('Open in Search')).toBeLessThan(section(html).indexOf('in the section'));
     });
   });
 });

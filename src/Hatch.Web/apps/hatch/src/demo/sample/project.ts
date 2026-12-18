@@ -7,7 +7,7 @@
    the work in progress limit; Done is terminal. Names and colours are product
    defaults, not board data. */
 
-import type { IssueType, KnownFailure, Playbook, Project, Status } from '../../types';
+import type { IssueType, KnownFailure, Playbook, Project, Status, WipSection } from '../../types';
 import { buildPlaybook, buildStatus, PROJECT_ID, PROJECT_KEY } from './build';
 import { ago, ahead } from './time';
 
@@ -23,11 +23,21 @@ export const statuses: Status[] = [
   buildStatus({ id: STATUS.done, name: 'Done', sortOrder: 70, color: '#22c55e', isTerminal: true }),
 ];
 
+/** The WIP section: both flagged columns, a limit on each slice. Chosen so each
+    slice reads "room" once the human-work issues are parked aside. */
+export const wipSection: WipSection = {
+  statusIds: [STATUS.inProgress, STATUS.inReview],
+  slices: [
+    { types: ['story', 'bug'], limit: 4, perRunner: null, runners: null },
+    { types: ['epic'], limit: 2, perRunner: null, runners: null },
+  ],
+};
+
 export const project: Project = {
   id: PROJECT_ID,
   key: PROJECT_KEY,
   name: 'Comet Café',
-  issueCount: 40,
+  issueCount: 41,
   lastIssueNumber: 40,
   createdAt: ago('45d'),
   color: null,
@@ -84,6 +94,9 @@ export const project: Project = {
   allowsUnsignedCommits: true,
   allowsUnsignedCommitsBy: null,
   allowsUnsignedCommitsAt: null,
+  keysPickModels: true,
+  keysPickModelsBy: 'Ada Quasar',
+  keysPickModelsAt: ago('6d'),
   onePullRequestPolicy: 'optional',
   onePullRequestPolicyBy: null,
   onePullRequestPolicyAt: null,

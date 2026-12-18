@@ -133,11 +133,73 @@ export function searchRequest(
   return params;
 }
 
+/** The CSV route's address for the same search: `searchRequest` less `limit` and `offset`. A plain link, so the browser and the server's own file name do the download. */
+export const searchCsvHref = (filters: SearchFilters, scopeIds: number[] = []): string => {
+  const params = searchRequest(filters, 0, scopeIds);
+  params.delete('limit');
+  params.delete('offset');
+  return `/api/search.csv?${params}`;
+};
+
 /** The page's `bulk` switch, off the URL. It is not a filter: it is not in
     `SearchFilters`, so `isSearching`, `searchRequest` and the page's reload key
     never see it. Only the exact value `1` turns it on. */
 export function readBulk(params: URLSearchParams): boolean {
   return params.get('bulk') === '1';
+}
+
+/** A part of the board's filter that did not travel to Search: carried in the
+    link as one `left` each (lib/boardSearch.ts writes them). */
+export type LeftValue = 'blocked';
+
+const LEFT_VALUES: LeftValue[] = ['blocked'];
+
+/** What the board calls each, and why Search cannot ask it: one table, so the
+    link's tooltip and the reading line say the same words. */
+const LEFT_WORDS: Record<LeftValue, { name: string; reason: string }> = {
+  blocked: { name: 'Blocked', reason: 'the work queue' },
+};
+
+/** The `left` values off the URL: unknown ones dropped, repeats kept once, in
+    the order written. Like `bulk`, not a filter: `writeSearch` does not write
+    it, so the first change of the search drops it. */
+export function readLeft(params: URLSearchParams): LeftValue[] {
+  const read = params.getAll('left').filter((v): v is LeftValue => LEFT_VALUES.includes(v as LeftValue));
+  return [...new Set(read)];
+}
+
+/** Whether the search arrived from the board's Open in Search. */
+export function readFromBoard(params: URLSearchParams): boolean {
+  return params.get('from') === 'board';
+}
+
+/** `left`, grouped by the reason Search cannot ask it, in the order first met. */
+function behindGroups(left: LeftValue[]): { names: string[]; reason: string }[] {
+  const groups: { names: string[]; reason: string }[] = [];
+  for (const value of left) {
+    const { name, reason } = LEFT_WORDS[value];
+    const group = groups.find((g) => g.reason === reason);
+    if (group) group.names.push(name);
+    else groups.push({ names: [name], reason });
+  }
+  return groups;
+}
+
+/** The reading line's sentence for a search that came from the board, and what
+    stayed behind. */
+export function carriedLine(left: LeftValue[]): string {
+  const behind = behindGroups(left).map(
+    (g) => `${g.names.join(' and ')} stayed behind, since Search cannot ask ${g.reason}`,
+  );
+  return behind.length === 0 ? 'Carried from the board.' : `Carried from the board; ${behind.join('; ')}.`;
+}
+
+/** The Open in Search button's tooltip: what it does, and what it will leave. */
+export function behindTooltip(left: LeftValue[]): string {
+  const behind = behindGroups(left).map(
+    (g) => `${g.names.join(' and ')} ${g.names.length > 1 ? 'stay' : 'stays'} behind: Search cannot ask ${g.reason}.`,
+  );
+  return ['Open these in Search.', ...behind].join(' ');
 }
 
 /** `params` with `bulk` set as asked, written last so the filters' own order

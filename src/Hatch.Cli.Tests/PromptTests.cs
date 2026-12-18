@@ -167,6 +167,30 @@ public sealed class PromptTests
     }
 
     private const string MachineFaultSentence = "A tool or a sign-in this runner lacks is not a decision, so do not ask about it.";
+    [Theory]
+    [InlineData("ordinary", true)]
+    [InlineData("check", false)]
+    [InlineData("trunk", true)]
+    [InlineData("conflict", true)]
+    [InlineData("build", true)]
+    [InlineData("denied", true)]
+    public void What_a_session_decides_for_itself_comes_before_how_to_ask(string prompt, bool ordersAndFiles)
+    {
+        var text = WorkOf(prompt);
+
+        var cannotDecide = text.IndexOf("## When you cannot decide", StringComparison.Ordinal);
+        var yours = text.IndexOf("Most calls are yours.", StringComparison.Ordinal);
+        var decide = text.IndexOf("Decide the rest", StringComparison.Ordinal);
+        var never = text.IndexOf("Never ask for more than an earlier answer gave", StringComparison.Ordinal);
+        var ask = text.IndexOf("hatch ask AER-12 \"the question, in one sentence\"", StringComparison.Ordinal);
+
+        Assert.True(cannotDecide >= 0 && cannotDecide < yours && yours < decide && decide < never && never < ask, text);
+        Assert.Equal(yours, text.LastIndexOf("Most calls are yours.", StringComparison.Ordinal));
+        Assert.Contains("give the decision and why in one line", text, StringComparison.Ordinal);
+        Assert.Equal(ordersAndFiles, text.Contains("use `hatch depends`", StringComparison.Ordinal));
+        Assert.Equal(ordersAndFiles, text.Contains("file that part as a task", StringComparison.Ordinal));
+    }
+
     private const string MachineFaultPullRequestSentence = "To open a pull request, use `hatch pr` with a title and a body";
 
     [Theory]
@@ -273,6 +297,25 @@ public sealed class PromptTests
 
         Assert.DoesNotContain("hatch readme --file", prompt, StringComparison.Ordinal);
         Assert.Contains("## Opening a pull request", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_branch_holding_several_others_names_them_and_says_not_to_push_to_them()
+    {
+        var branches = new[]
+        {
+            new BranchEntry
+            {
+                Path = "/checkouts/repo", Kind = BranchKind.Entered, Branch = "aer-12-c", Sha = "abc123", Ahead = 4,
+                Merge = MergeOutcome.NoOp, Held = ["aer-12-a", "aer-12-b"],
+            },
+        };
+
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12"), branches: branches);
+
+        Assert.Contains("origin also has `aer-12-a`, `aer-12-b`; this branch holds all of them. Do not push to them.", prompt, StringComparison.Ordinal);
+        Assert.Contains("so the pull request follows", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("The recorded pull request is from", prompt, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1395,7 +1438,9 @@ public sealed class PromptTests
     [Fact]
     public void The_ticket_says_when_it_chose_the_model_rather_than_the_playbook()
     {
-        var pinned = Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", modelOverride: "opus"));
+        var pinned = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", modelOverride: "opus"),
+            modelChoice: new WorkModelChoiceDto(ModelSources.Override, ModelSources.Row, "sonnet", "high"));
 
         Assert.Equal("model from AER-12, not the playbook", Prompt.OverrideLine(pinned, "opus", "high"));
 
@@ -1428,9 +1473,58 @@ public sealed class PromptTests
     public void Both_overrides_read_as_one_sentence()
     {
         var pinned = Fixtures.Work("AER-12",
-            issue: Fixtures.Issue("AER-12", modelOverride: "opus", effortOverride: "xhigh"));
+            issue: Fixtures.Issue("AER-12", modelOverride: "opus", effortOverride: "high"),
+            modelChoice: new WorkModelChoiceDto(ModelSources.Override, ModelSources.Override, "sonnet", "low"));
 
-        Assert.Equal("model and effort from AER-12, not the playbook", Prompt.OverrideLine(pinned, "opus", "xhigh"));
+        Assert.Equal("model and effort from AER-12, not the playbook", Prompt.OverrideLine(pinned, "opus", "high"));
+    }
+
+    private static WorkDto Picked(string modelFrom, string effortFrom, string? by = "Jane") =>
+        Fixtures.Work("AER-12", model: "sonnet", modelChoice: new WorkModelChoiceDto(
+            modelFrom, effortFrom, "opus", "xhigh", PickSides.Coding, by));
+
+    [Fact]
+    public void A_pick_that_lowered_the_session_is_named_with_who_set_it_and_what_the_row_named()
+    {
+        var both = Picked(ModelSources.Pick, ModelSources.Pick);
+
+        Assert.Equal(
+            "model and effort lowered by AER-12's coding pick, set by Jane - the playbook names opus, xhigh",
+            Prompt.OverrideLine(both, "sonnet", "high"));
+        Assert.Equal(
+            "model lowered by AER-12's coding pick, set by Jane - the playbook names opus",
+            Prompt.PickLine(Picked(ModelSources.Pick, ModelSources.Row), "sonnet", "high"));
+        Assert.Equal(
+            "effort lowered by AER-12's coding pick - the playbook names xhigh",
+            Prompt.PickLine(Picked(ModelSources.Row, ModelSources.Pick, by: null), "sonnet", "high"));
+    }
+
+    [Fact]
+    public void A_pick_and_an_override_are_both_named()
+    {
+        Assert.Equal(
+            "model from AER-12, not the playbook; effort lowered by AER-12's coding pick, set by Jane - the playbook names xhigh",
+            Prompt.OverrideLine(Picked(ModelSources.Override, ModelSources.Pick), "sonnet", "high"));
+    }
+
+    [Fact]
+    public void A_flag_that_names_something_else_claims_nothing_for_the_pick()
+    {
+        var both = Picked(ModelSources.Pick, ModelSources.Pick);
+
+        Assert.Equal(
+            "effort lowered by AER-12's coding pick, set by Jane - the playbook names xhigh",
+            Prompt.PickLine(both, "fable", "high"));
+        Assert.Null(Prompt.OverrideLine(both, "fable", "max"));
+    }
+
+    [Fact]
+    public void The_prompt_names_the_pick_that_lowered_the_session()
+    {
+        Assert.Contains(
+            "picks:    model and effort lowered by AER-12's coding pick, set by Jane - the playbook names opus, xhigh",
+            Prompt.Compose(Picked(ModelSources.Pick, ModelSources.Pick)), StringComparison.Ordinal);
+        Assert.DoesNotContain("picks:", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
     }
 
     // ---- Which checkouts the dispatch carries ----
@@ -1832,6 +1926,58 @@ public sealed class PromptTests
         Assert.Contains("it is a new failure and is yours", section, StringComparison.Ordinal);
         Assert.Contains("hatch known-failure retire <id> --project AER", section, StringComparison.Ordinal);
         Assert.Contains("hatch known-failure add", section, StringComparison.Ordinal);
+    }
+
+    private static WorkServedCapabilityDto AServed(long id, string name, string statement = "it holds", string howToTell = "run it", string state = "not_checked") =>
+        new(id, name, statement, howToTell, state);
+
+    private static string ServingSection(string prompt)
+    {
+        var start = prompt.IndexOf("## Capabilities this epic serves", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the section is present");
+        return prompt[start..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void Serving_lists_each_capability_with_its_statement_and_how_to_tell_and_asks_for_a_verdict()
+    {
+        var section = ServingSection(Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            Serving = [AServed(41, "Starts up", "the server starts", "run make run", "holds"), AServed(42, "Shuts down")],
+        }));
+
+        Assert.Contains("- #41 Starts up (holds)", section, StringComparison.Ordinal);
+        Assert.Contains("  statement: the server starts", section, StringComparison.Ordinal);
+        Assert.Contains("  how to tell: run make run", section, StringComparison.Ordinal);
+        Assert.Contains("- #42 Shuts down (not_checked)", section, StringComparison.Ordinal);
+        Assert.Contains("Every story under this epic is finished", section, StringComparison.Ordinal);
+        Assert.Contains("trunk's tip", section, StringComparison.Ordinal);
+        Assert.Contains("hatch capability judge <id> holds|does_not_hold|cannot_tell --looked-at", section, StringComparison.Ordinal);
+        Assert.Contains("--sha <trunk sha>", section, StringComparison.Ordinal);
+        Assert.Contains("comment on the epic", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Serving_nothing_leaves_the_section_out()
+    {
+        Assert.DoesNotContain("## Capabilities this epic serves", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "## Capabilities this epic serves", Prompt.Compose(Fixtures.Work("AER-12") with { Serving = [] }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_served_capability_with_a_line_break_cannot_open_a_heading_or_a_fence()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            Serving = [AServed(41, "Name\n## Heading", "line one\n```\nline three", "a\r\nb")],
+        });
+
+        var section = ServingSection(prompt);
+        Assert.Contains("- #41 Name ## Heading (not_checked)", section, StringComparison.Ordinal);
+        Assert.Contains("  statement: line one ``` line three", section, StringComparison.Ordinal);
+        Assert.Contains("  how to tell: a b", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Heading", prompt, StringComparison.Ordinal);
     }
 
     [Fact]

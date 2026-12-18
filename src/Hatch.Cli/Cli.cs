@@ -41,6 +41,17 @@ public sealed record Cli(
     /// </summary>
     public bool Clones { get; init; }
 
+    /// <summary>The environment variable a loop sets on every session it spawns, naming the issue the session is for.</summary>
+    public const string SessionIssueVariable = "HATCH_SESSION_ISSUE";
+
+    /// <summary>
+    /// The issue key of the loop session this process runs inside, or null in a
+    /// person's own shell. <c>start</c> marks a ticket local only when this is
+    /// null: a session's runner already holds the claim. Read from the
+    /// environment only, never from a settings file.
+    /// </summary>
+    public string? SessionIssue { get; init; }
+
     /// <summary>What this runner advertises: detected once at start, merged with what it declares.</summary>
     public IReadOnlyList<string> Has { get; init; } = [];
 

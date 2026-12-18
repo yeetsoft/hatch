@@ -80,6 +80,43 @@ public static class Columns
             : Advance(statuses, from);
 
     /// <summary>
+    /// The review column a brainstorm or a reflection standing in
+    /// <paramref name="from"/> may be aimed at instead of <see cref="Target"/>:
+    /// <see cref="AwaitingReview"/>, when <paramref name="from"/> is on the board,
+    /// is not terminal or deferred, is not the review column itself, stands left
+    /// of <see cref="Implementation"/>, and <see cref="Target"/> is not already
+    /// that column. Null otherwise.
+    /// </summary>
+    /// <remarks>
+    /// <para>These two types file their work as tickets and as comments rather than as
+    /// code, so their one row runs from the breakdown column straight to review.
+    /// The rule is written once, here, for the scan, the named dispatch and the
+    /// unreachable-row flag to share. Whether a ticket takes the route is
+    /// <see cref="ReachesReview"/>'s question, asked of the row's types. Nothing
+    /// compares a column's name.</para>
+    /// </remarks>
+    public static EfHatchStatus? ReviewReach(List<EfHatchStatus> statuses, EfHatchStatus from)
+    {
+        if (from.IsTerminal || from.IsDeferred) return null;
+        if (Board(statuses).All(s => s.Id != from.Id)) return null;
+        if (AwaitingReview(statuses) is not { } review || review.Id == from.Id) return null;
+        if (!LeftOfImplementation(statuses, from.Id)) return null;
+
+        return Target(statuses, from)?.Id == review.Id ? null : review;
+    }
+
+    /// <summary>
+    /// Whether a row's <paramref name="types"/> name <paramref name="type"/>, which
+    /// must be <c>brainstorm</c> or <c>reflection</c> - the two types that run
+    /// to the review column from the breakdown column. Empty types do not count:
+    /// a row that covers everything is not one an operator wrote for these two,
+    /// and counting it would take every default-types row on that edge out of the
+    /// unreachable flag.
+    /// </summary>
+    public static bool ReachesReview(string types, string type) =>
+        type is "brainstorm" or "reflection" && EfHatchPlaybook.SplitTypes(types).Contains(type);
+
+    /// <summary>
     /// The last stop before shipped: the column immediately left of the first
     /// terminal one, or the rightmost column on a board with no terminal column
     /// at all - stepping back further over any protected columns standing in
@@ -174,6 +211,11 @@ public static class Columns
     /// its first epic and a parent after. A row that answers questions or works
     /// out changes is reachable there and nowhere else.</para>
     ///
+    /// <para>A brainstorm or a reflection is the other: standing left of the implementation
+    /// column it is aimed at the review column (<see cref="ReviewReach"/>), so a plain row on
+    /// that edge is reachable when its <paramref name="types"/> name one of the two. Empty
+    /// types do not count, and a row naming any other type there keeps the sentence.</para>
+    ///
     /// <para>It reads the list it is handed, with no database call.</para>
     /// </summary>
     public static string? UnreachableReason(
@@ -200,6 +242,13 @@ public static class Columns
         }
 
         if (ambitionRuns && !isCheck && !shapesAmbition && !designs) return null;
+
+        // A brainstorm or a reflection runs from the breakdown column to review, where
+        // the scan aims it (Dispatch.RunsToReview): a plain row naming one of the two on
+        // that edge is reachable. A check or a flagged row never is.
+        if (!isCheck && !shapesAmbition && !designs
+            && ReviewReach(statuses, from)?.Id == toStatusId
+            && (ReachesReview(types, "brainstorm") || ReachesReview(types, "reflection"))) return null;
 
         var target = Target(statuses, from);
         if (target?.Id == toStatusId) return null;

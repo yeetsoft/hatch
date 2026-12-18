@@ -14,9 +14,11 @@ namespace Hatch.Api.Tests.E2e;
 /// <see cref="SkipException"/> on every case, naming the command that installs it
 /// - CI's api job has none and relies on the skip.</para>
 ///
-/// <para>On macOS the WebKit browser is replaced every <see cref="WebKitCasesPerBrowser"/> cases, and one
-/// WebKit case at a time uses it (<see cref="WebKit"/>): its GPU process otherwise holds more and more
-/// IOSurfaces, a machine-wide resource whose exhaustion ends the person's login session (HA-3392).</para>
+/// <para>On every platform the WebKit browser is replaced every <see cref="WebKitCasesPerBrowser"/> cases, and
+/// one WebKit case at a time uses it (<see cref="WebKit"/>). On macOS its GPU process otherwise holds more and
+/// more IOSurfaces, a machine-wide resource whose exhaustion ends the person's login session (HA-3392). On
+/// Linux, up to one case per core ran side by side in the one browser, and phone pages at device scale 3
+/// crashed there (HA-3490).</para>
 ///
 /// <para><see cref="Deadline.BoundAsync{T}"/> abandons a wait without cancelling the
 /// work, so a case that gives up on a slow launch leaves the cached task running
@@ -29,17 +31,19 @@ internal static class SharedBrowsers
     private static readonly TimeSpan CloseBudget = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// On macOS, WebKit cannot open more surfaces than the machine allows, so one case at a time uses
-    /// the shared WebKit browser; elsewhere this is no lease at all. See <see cref="WebKitGate"/> and
-    /// docs/browser-testing.md, "WebKit on macOS" (HA-3392).
+    /// One WebKit case at a time uses the shared WebKit browser, on every platform: macOS cannot open more
+    /// surfaces than the machine allows (HA-3392), and WebKit pages in Playwright's Linux image crashed
+    /// with several of them open at once (HA-3490). Other engines are not held by it. See
+    /// <see cref="WebKitGate"/> and docs/browser-testing.md, "WebKit runs one case at a time".
     /// </summary>
-    public static readonly WebKitGate WebKit = new(OperatingSystem.IsMacOS());
+    public static readonly WebKitGate WebKit = new(oneAtATime: true);
 
     /// <summary>
-    /// How many cases share one WebKit browser on macOS before it is closed and a new one launched.
-    /// Over 65 phone cases the count of IOSurfaces its GPU process held, once a case had closed its
+    /// How many cases share one WebKit browser before it is closed and a new one launched. On macOS,
+    /// over 65 phone cases the count of IOSurfaces its GPU process held, once a case had closed its
     /// context, climbed from 10 to over 40 and was still rising; relaunched every 10 it stayed at 6
-    /// (HA-3392). The 65-case run took no longer with the relaunches.
+    /// (HA-3392). The 65-case run took no longer with the relaunches. The same relaunch runs on Linux,
+    /// where it bounds how long one WebKit process lives (HA-3490).
     /// </summary>
     internal const int WebKitCasesPerBrowser = 10;
 
@@ -77,7 +81,7 @@ internal static class SharedBrowsers
         lock (Gate)
         {
             if (Browsers.TryGetValue(engine, out launch!) && launch.IsCompletedSuccessfully
-                && RelaunchDue(engine, Served.GetValueOrDefault(engine), OperatingSystem.IsMacOS()))
+                && RelaunchDue(engine, Served.GetValueOrDefault(engine)))
             {
                 worn = launch;
                 Browsers.Remove(engine);
@@ -92,7 +96,7 @@ internal static class SharedBrowsers
             Served[engine] = Served.GetValueOrDefault(engine) + 1;
         }
 
-        // Nobody is using it: on macOS a WebKit case holds the WebKit lease from before it asks for the
+        // Nobody is using it: a WebKit case holds the WebKit lease from before it asks for the
         // browser until its context is closed, and the lease is one at a time.
         if (worn is not null) await CloseAsync(worn.Result);
 
@@ -113,8 +117,8 @@ internal static class SharedBrowsers
     }
 
     /// <summary>Whether the browser of <paramref name="engine"/>, having served <paramref name="served"/> cases, is to be replaced before the next.</summary>
-    internal static bool RelaunchDue(string engine, int served, bool macOs) =>
-        macOs && engine == "webkit" && served >= WebKitCasesPerBrowser;
+    internal static bool RelaunchDue(string engine, int served) =>
+        engine == "webkit" && served >= WebKitCasesPerBrowser;
 
     private static bool Unusable(Task<IBrowser> launch) =>
         launch.IsFaulted || launch.IsCanceled || (launch.IsCompletedSuccessfully && !launch.Result.IsConnected);

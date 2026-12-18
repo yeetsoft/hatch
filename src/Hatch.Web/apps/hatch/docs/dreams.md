@@ -24,6 +24,10 @@ A dream is not an issue. It carries no status, sits in no column and has no assi
 never dispatches it and the loop never picks it up. It is a place to put a thought down until it is
 worth turning into a ticket, or never is.
 
+What comes after a dream is up to you: weave it into an epic (see [Weaving an epic](#weaving-an-epic)),
+or put an idea to a project as a [pitch](pitches), to be given a yes or a no.
+
+
 ## Writing one
 
 Above the box sits the page's one **Project** picker, with a first tile, **No project**, for none.

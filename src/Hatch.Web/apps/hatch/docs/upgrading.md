@@ -51,12 +51,74 @@ serving, it does the following on every start (`Program.cs`), in this order:
 1. Applies the core schema's migrations.
 2. Applies the module context's migrations (Hatch's own, in the `hatch`
    schema), logging `Migrating module context {Context}`.
-3. Says what the wall needs: whether an Administrator has to be made, and how.
+3. Applies any pending destructive contract step - a drop or a rename a
+   migration alone cannot wait on. A step is written apart from the
+   migrations above it, with an id that sorts by time and a sentence saying
+   what it removes. It applies only once every copy still serving carries
+   it, in id order, each in its own transaction; a step the fleet is not
+   ready for yet is left for the next deploy, and nothing after it in the
+   same run is attempted either. With every copy stopped, nothing is
+   serving, so every pending step applies at once - there is no override
+   flag, because stopping every copy already is one. See [Removing a
+   column](#removing-a-column).
+4. Says what the wall needs: whether an Administrator has to be made, and how.
 
 Then it exits. `api` is gated on it: `compose.yaml` makes `api` depend on
 `migrate` with `condition: service_completed_successfully`, so `api` starts
 only after `migrate` exits 0. With nothing to apply, `migrate` changes nothing
 and says the same things.
+
+### The gap while Compose updates
+
+Compose has one copy of `api`, and no proxy reading readiness, so an update
+that changes the image leaves a gap. `docker compose up -d` does these in
+order:
+
+1. Stops the old `api`. Compose stops it first because `migrate`, which it
+   waits on, has a new image too.
+2. Starts `migrate` and waits for it to exit.
+3. Starts the new `api`.
+
+The old `api` is not serving while `migrate` runs. `migrate` never shares the
+server with a serving `api` on this stack.
+
+Measured on an empty board, with a request to `/health/live` once a second,
+from the moment `up -d` began: the old `api` stopped by about 5 seconds,
+`migrate` ran from about 6 to 21 seconds, and the new `api` answered readiness
+at about 37 seconds. The first failed request was at 4.7 seconds and the last
+at 36.2 seconds, so the board was unreachable for about 32 seconds, every
+failure a refused connection. A board with a migration to apply waits longer,
+by as long as that migration takes.
+
+Two things to know about the stop:
+
+- Docker waits 10 seconds for a container to stop before it kills it, and the
+  API itself will wait up to 150 seconds for the requests it holds
+  ([Kubernetes](kubernetes) has the sum). A request that takes longer than
+  10 seconds, such as a backup run on demand with `Hatch__BackupPath` set, is cut
+  off by an update. To give it the time, put `stop_grace_period: 180s` on `api` in
+  your `compose.override.yaml`. An idle `api` stopped in under a second, so the
+  longer grace costs nothing on a quiet board.
+- A runner's call or a browser that arrives in the gap gets a refused
+  connection, and has to try again.
+
+`scripts/rollout-probe.sh` measures this gap directly: start it against
+`http://localhost:8080` before `docker compose up -d --build` and stop it once
+the new `api` answers, and its output is the same gap, every failure
+`refused`, over about the same 32 seconds.
+
+Two callers ride that gap with nothing to restart. The runner (`--profile
+runner`) calls Hatch over `HATCH_BASE`, and keeps retrying a refused
+connection for up to `HATCH_RETRY_SECONDS` seconds - 90 by default
+([every variable](environment-variables#every-variable) has it) - comfortably
+past the roughly 32 seconds above, so its call outlasts the gap rather than
+failing and waiting for its next pass. A board tab left open rides a read the
+same way: it is asked once more half a second later (see [A board left open
+across an upgrade](#a-board-left-open-across-an-upgrade)), so the gap shows
+there as a single retry, not an error, unless the gap runs past that one.
+
+For a cluster instead of Compose, see [Rolling out with no
+gap](kubernetes#rolling-out-with-no-gap).
 
 ### Migrations that build an index
 
@@ -104,6 +166,22 @@ because the column is gone for part of it. Time grows with the size of the
 issue texts, not only with the number of issues. The same advice holds: stop
 `api` first, run `migrate`, then start `api` again.
 
+### Removing a column
+
+Dropping or renaming a column is a destructive contract step (step 4 above),
+not a plain migration: a migration alone cannot wait for an older copy, still
+serving, that still reads the column. The release that stops using a column
+makes it nullable in the same release, so an old build and a new one can both
+write a row to the table. A later release - the next one, or one much
+further on, for an operator who upgrades rarely - ships the step that drops
+it, with no change needed on top: `migrate` applies it on its own once every
+copy serving is a build that carries it. See [Reading its log](#reading-its-log)
+for what a step waiting on an older copy looks like.
+
+A migration that drops, renames or narrows anything an older copy reads fails
+the build; the repository's `docs/migrations.md` has the rule and each case written
+the safe way.
+
 ## Reading its log
 
 ```
@@ -113,6 +191,17 @@ docker compose logs migrate
 These lines mean it worked:
 
 - `Migrating module context …`, once.
+- `Contract step {id} applied: {what it removes}.`, once per contract step
+  this run applied - normal to see none, since most deploys have no pending
+  step.
+- `Contract step {id} waits: {what it removes}. {host} ({revision}) is still
+  serving without it.`, a warning, if a destructive step is waiting on an
+  older copy still serving. **This is normal, not a failure**: it means the
+  step above the warning, and everything after it, is left for a later
+  deploy, once every copy has rolled to a build that carries it. The same
+  warning, worded `No copy has ever checked in` in place of a host, means
+  the board is upgrading from a build before the serving-builds table
+  existed, and waits one deploy for the first copy to check in.
 - One line about the wall, and which one depends on how the wall is set:
   - Wall off: `Auth is disabled, so there is no wall to get through and no Administrator is needed.`
   - Wall on and nobody is an Administrator yet, a warning: `No Administrator exists yet. The next person to sign in with Google becomes the Administrator.`
@@ -358,6 +447,23 @@ texts as they are. The older runner's prompt still says nothing of the
 Specification, and it does not know to look for the person's description beside
 it. A key that files now files its text as the Specification, so what an older
 runner is handed is what Hatch wrote.
+
+## A board left open across an upgrade
+
+A tab opened before an upgrade keeps working. A read that lands while the old
+copy is stopping - a refused connection, or a `502`, `503` or `504` - is asked
+once more half a second later, so the page shows no error for a gap that short.
+A write is never asked twice: one that was answered `503` may already have
+landed.
+
+Two files load only when they are first needed, the editor behind every markdown
+box and the diagram drawer. A tab opened before the upgrade asks for the files it
+was built with, and the new copy no longer has them. The tab then reloads itself,
+once, and lands on the new copy. It does not reload where a box holds text you
+have typed and not saved: it says "A newer Hatch is running" and leaves the
+reload to you. It never reloads twice within a minute, so a rollout where a tab
+meets both copies cannot loop it. A page that is merely behind the server is not
+reloaded; the gear menu says so, and the choice is yours.
 
 ## Links an older `hatch` wrote
 

@@ -110,7 +110,8 @@ public static class Fixtures
         WorkChangeDto? changing = null,
         WorkShapingDto? shaping = null,
         WorkSinceBreakdownDto? sinceBreakdown = null,
-        IReadOnlyList<WorkFileDto>? files = null) =>
+        IReadOnlyList<WorkFileDto>? files = null,
+        WorkModelChoiceDto? modelChoice = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -147,7 +148,8 @@ public static class Fixtures
             Changing: changing,
             Shaping: shaping,
             SinceBreakdown: sinceBreakdown,
-            Files: files);
+            Files: files,
+            ModelChoice: modelChoice);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(
@@ -183,12 +185,12 @@ public static class Fixtures
         string? hopKind = null, string? hopUnder = null, string? model = null,
         IReadOnlyList<string>? deniedTools = null, IReadOnlyList<string>? takers = null,
         IReadOnlyList<RunnerReasonDto>? untaken = null, string? trainNote = null, string? projectPriority = null,
-        bool selfMove = false) =>
+        bool selfMove = false, string? blockedKind = null) =>
         new(
             Issue(key, expedited: expedited, express: hop, priority: priority), Status(3, "In Progress"),
             selfMove ? Status(3, "In Progress") : Status(4, "In Review"), blocked, Hop: hop, HopKind: hop ? hopKind ?? HopKinds.Express : null,
             HopUnder: hop ? hopUnder : null, Model: model, DeniedTools: deniedTools, Takers: takers,
-            Untaken: untaken, TrainNote: trainNote, ProjectPriority: projectPriority);
+            Untaken: untaken, TrainNote: trainNote, ProjectPriority: projectPriority, BlockedKind: blockedKind);
 
     /// <summary>A verdict as a runner would have put it, conflicted unless said otherwise.</summary>
     public static MergeCheckDto MergeCheck(
@@ -428,13 +430,14 @@ public static class Fixtures
     /// message id, however many times a test plays it.
     /// </summary>
     public static string AssistantUsage(
-        string messageId, long input = 0, long output = 0, long cacheCreate = 0, long cacheRead = 0) =>
+        string messageId, long input = 0, long output = 0, long cacheCreate = 0, long cacheRead = 0, string? model = null) =>
         JsonSerializer.Serialize(new
         {
             type = "assistant",
             message = new
             {
                 id = messageId,
+                model,
                 content = new[] { new { type = "text", text = "" } },
                 usage = new
                 {

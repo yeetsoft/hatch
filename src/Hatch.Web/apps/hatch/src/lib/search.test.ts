@@ -4,7 +4,9 @@ import {
   SEARCH_MODES,
   SEARCH_PAGE,
   SEARCH_ROUTE_MAX,
+  behindTooltip,
   bulkRedirectPath,
+  carriedLine,
   countLine,
   hasMore,
   headTick,
@@ -12,11 +14,14 @@ import {
   loadAllPages,
   matchedWords,
   readBulk,
+  readFromBoard,
+  readLeft,
   previousTitlesShown,
   readingLine,
   readSearch,
   scrubbedProjectId,
   searchPath,
+  searchCsvHref,
   searchRequest,
   statusPath,
   tickedLine,
@@ -189,6 +194,50 @@ describe('searchRequest', () => {
 
   it('carries the mode', () => {
     expect(searchRequest({ ...EMPTY_SEARCH, mode: 'hql' }, 0).get('mode')).toBe('hql');
+  });
+});
+
+describe('searchCsvHref', () => {
+  it('points at the CSV route', () => {
+    expect(searchCsvHref(EMPTY_SEARCH).startsWith('/api/search.csv?')).toBe(true);
+  });
+
+  it('is a blank search with nothing after the question mark', () => {
+    expect(searchCsvHref(EMPTY_SEARCH)).toBe('/api/search.csv?');
+  });
+
+  it("carries searchRequest's query less limit and offset", () => {
+    const filters = { ...EMPTY_SEARCH, q: 'status = Done', mode: 'hql' as const };
+    const expected = searchRequest(filters, 0, [3, 7]);
+    expected.delete('limit');
+    expected.delete('offset');
+
+    expect(searchCsvHref(filters, [3, 7])).toBe(`/api/search.csv?${expected}`);
+    expect(searchCsvHref(filters, [3, 7])).not.toMatch(/limit|offset/);
+  });
+
+  it('appends each scope id as a repeated projectId', () => {
+    expect(searchCsvHref(EMPTY_SEARCH, [3, 7])).toBe('/api/search.csv?projectId=3&projectId=7');
+  });
+
+  it('sends a chosen project alone, dropping the scope ids', () => {
+    const chosen = { ...EMPTY_SEARCH, projectId: '7' };
+
+    expect(searchCsvHref(chosen, [3, 7])).toBe('/api/search.csv?projectId=7');
+  });
+
+  it('carries the mode and a trimmed q', () => {
+    const href = searchCsvHref({ ...EMPTY_SEARCH, q: '  status = Done ', mode: 'hql' });
+    const params = new URLSearchParams(href.split('?')[1]);
+
+    expect(params.get('q')).toBe('status = Done');
+    expect(params.get('mode')).toBe('hql');
+  });
+
+  it("writes the fields in writeSearch's order", () => {
+    const filters = { ...EMPTY_SEARCH, q: 'x', mode: 'text' as const };
+
+    expect(searchCsvHref(filters)).toBe(`/api/search.csv?${writeSearch(filters)}`);
   });
 });
 
@@ -436,5 +485,50 @@ describe('bulkRedirectPath', () => {
   it('keeps the old address\'s scope and nothing else', () => {
     expect(bulkRedirectPath('?scope=CLO&q=x')).toBe('/search?scope=CLO&bulk=1');
     expect(bulkRedirectPath('?scope=AER,FIL')).toBe('/search?scope=AER%2CFIL&bulk=1');
+  });
+});
+
+describe('what the board carried', () => {
+  it('reads each left, drops the unknown and keeps a repeat once', () => {
+    const p = new URLSearchParams('left=blocked&left=nonsense&left=needs-me&left=blocked');
+    expect(readLeft(p)).toEqual(['blocked']);
+    expect(readLeft(params({}))).toEqual([]);
+  });
+
+  it('reads from=board and nothing else as from the board', () => {
+    expect(readFromBoard(params({ from: 'board' }))).toBe(true);
+    expect(readFromBoard(params({ from: 'elsewhere' }))).toBe(false);
+    expect(readFromBoard(params({}))).toBe(false);
+  });
+
+  it('is not part of the filter, so the first change of the search drops it', () => {
+    const p = new URLSearchParams('q=x&from=board&left=blocked');
+    expect(readSearch(p)).toEqual({ ...EMPTY_SEARCH, q: 'x' });
+    expect(writeSearch(readSearch(p)).toString()).toBe('q=x');
+    expect(searchRequest(readSearch(p), 0).has('from')).toBe(false);
+  });
+
+  it('keeps it through the bulk switch', () => {
+    const p = new URLSearchParams('q=x&from=board&left=blocked');
+    const on = withBulk(p, true);
+    expect(readFromBoard(on)).toBe(true);
+    expect(readLeft(on)).toEqual(['blocked']);
+  });
+
+  it('says it was carried when nothing stayed behind', () => {
+    expect(carriedLine([])).toBe('Carried from the board.');
+  });
+
+  it('says what stayed behind, and why', () => {
+    expect(carriedLine(['blocked'])).toBe(
+      'Carried from the board; Blocked stayed behind, since Search cannot ask the work queue.',
+    );
+  });
+
+  it('words the tooltip by reason too', () => {
+    expect(behindTooltip([])).toBe('Open these in Search.');
+    expect(behindTooltip(['blocked'])).toBe(
+      'Open these in Search. Blocked stays behind: Search cannot ask the work queue.',
+    );
   });
 });

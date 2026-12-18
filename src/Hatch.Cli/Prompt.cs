@@ -48,6 +48,7 @@ public static class Prompt
         };
 
         if (issue.ParentKey is { Length: > 0 }) lines.Add($"parent:   {issue.ParentKey}");
+        if (work.Playbook is { } row && PickLine(work, row.Model, row.Effort) is { } picks) lines.Add($"picks:    {picks}");
         if (issue.ReadyAt is { Length: > 0 }) lines.Add($"ready:    {issue.ReadyAt}");
         if (issue.DueAt is { Length: > 0 }) lines.Add($"due:      {issue.DueAt}");
 
@@ -277,6 +278,11 @@ public static class Prompt
             lines.Add("");
         }
 
+        // An epic moving into review with every story finished: the capabilities it
+        // serves, each for a verdict.
+        if (work.Serving is { Count: > 0 } serving)
+            lines.AddRange(CapabilitiesToJudge(serving));
+
         // Failures confirmed on the trunk before any change, so a session does
         // not spend its budget diagnosing one again.
         if (work.KnownFailures is { Count: > 0 } knownFailures)
@@ -397,6 +403,31 @@ public static class Prompt
                 ? "serves no capability"
                 : $"serves {(epic.Serves.Count == 1 ? "capability" : "capabilities")} {string.Join(", ", epic.Serves)}";
             yield return $"- {Reference(issueUrl, ambitionKey, epic.Key)} {epic.Title} ({epic.Column}) {serves}";
+        }
+
+        yield return "";
+    }
+
+    /// <summary>
+    /// The capabilities an epic serves, for the session that verifies it: each
+    /// with its statement and how to tell, and a verdict asked for against the
+    /// trunk's tip. Every free-text field is folded to one line.
+    /// </summary>
+    internal static IEnumerable<string> CapabilitiesToJudge(IReadOnlyList<WorkServedCapabilityDto> capabilities)
+    {
+        yield return "## Capabilities this epic serves";
+        yield return "";
+        yield return "Every story under this epic is finished. Judge each capability below against the trunk's tip,";
+        yield return "not this branch: read what it says to check, or run it, then record the verdict with";
+        yield return "`hatch capability judge <id> holds|does_not_hold|cannot_tell --looked-at \"what you read or ran\" --sha <trunk sha>`.";
+        yield return "Then say the verdicts in your comment on the epic.";
+        yield return "";
+
+        foreach (var capability in capabilities)
+        {
+            yield return $"- #{capability.Id} {Folded(capability.ShortName)} ({Folded(capability.State)})";
+            yield return $"  statement: {Folded(capability.Statement)}";
+            yield return $"  how to tell: {Folded(capability.HowToTell)}";
         }
 
         yield return "";
@@ -1067,7 +1098,20 @@ public static class Prompt
                         yield return "  This row's playbook denies git writes: it does not cut a branch, push, or open a pull request.";
                         break;
                     }
-                    yield return "  Continue on it: do not cut a new branch, and push to it, so the pull request follows.";
+                    if (entry.Held.Count > 0)
+                    {
+                        var them = entry.Held.Count == 1 ? "it" : "them";
+                        yield return $"  origin also has {string.Join(", ", entry.Held.Select(h => $"`{h}`"))}; this branch holds all of {them}. Do not push to {them}.";
+                    }
+                    if (entry.PullRequestLeftOn.Length > 0)
+                    {
+                        yield return $"  The recorded pull request is from `{entry.PullRequestLeftOn}`, which will not get your commits: open one from this branch with `hatch pr`.";
+                        yield return "  Continue on it: do not cut a new branch, and push to it.";
+                    }
+                    else
+                    {
+                        yield return "  Continue on it: do not cut a new branch, and push to it, so the pull request follows.";
+                    }
                     if (entry.TrunkLanding)
                         yield return $"  This project lands on the trunk: finish on this branch, then merge it into `{entry.Trunk}`, push `{entry.Trunk}`, delete the branch on origin, and record the landing.";
                     break;
@@ -1354,31 +1398,18 @@ public static class Prompt
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
         "## When you cannot decide",
         "",
-        "Some things are not yours to choose: a product call, a name that will be",
-        "lived with for years, a tradeoff with no technically correct side. When you",
-        "reach one, do not guess, and do not quietly pick whichever option is easiest",
-        "to build.",
-        "",
+        ..YoursToDecide(isCheck),
         "```",
         $"hatch ask {key} \"the question, in one sentence\" \\",
         "    --recommend \"The one you would take: what it means, and what it costs\" \\",
         "    --option \"The alternative: what it means, and what it costs\"",
         "```",
         "",
-        "**Name the choices.** Nearly every decision worth asking about is a choice",
-        "between two or three things you can already name, and each `--option` becomes",
-        "something the operator presses, rather than a paragraph they have to read",
-        "twice and compose a reply to. The body is the question alone; the tradeoffs",
-        "go inside the options they belong to; `--recommend` is the one you would",
-        "take, of which there may be one. A label is short enough to press and reads",
-        "as a decision on its own - `child-weighted`, not \"weight each child",
-        "equally\" - because it becomes the answer's own text. Ask in prose only when",
-        "the answer is genuinely open-ended.",
-        "",
-        "One call per question, so each can be answered on its own. Then stop. An open",
-        "question blocks this ticket from being dispatched at all, so nothing further",
-        "will be spawned at it until somebody answers - and anything built past an",
-        "unanswered question is built on a guess.",
+        "**Name the choices.** Each `--option` becomes something the operator presses, so",
+        "its label reads as a decision on its own - `child-weighted`, not \"weight each",
+        "child equally\". The body is the question; tradeoffs go in the options, and",
+        "`--recommend` marks the one you would take. Ask in prose only when the answer is",
+        "open-ended. One call per question. Then stop: the ticket waits for an answer.",
         "",
         "What the repository can answer, answer by reading the repository. A question",
         "the code already settles is a round trip through a person for nothing.",
@@ -1566,6 +1597,34 @@ public static class Prompt
     ];
 
     /// <summary>
+    /// What a session decides for itself, said before it is told how to ask. An
+    /// open question stops the ticket until a person answers, so a question the
+    /// session could have settled costs hours of a stopped ticket and buys
+    /// nothing. The never-ask list is the calls sessions kept asking and people
+    /// kept settling the same way. A check files nothing and orders nothing, so
+    /// it is not told to.
+    /// </summary>
+    private static string[] YoursToDecide(bool isCheck) =>
+    [
+        "Most calls are yours. Ask only when the brief, the ticket's answers and the",
+        "repository leave it open and it is what a user sees, agrees to or pays, their",
+        "privacy or a legal line; hard to undo once merged; or only a person can do it,",
+        "a device check or a secret. Never guess at those.",
+        "",
+        "Decide the rest - how it is built, an internal name, a time limit, which branch,",
+        "a small breakage - and give the decision and why in one line of your comment.",
+        "Never ask for more than an earlier answer gave: write what is recorded. Never",
+        "wait on a person the work can go on without: go on, and say what was left out.",
+        ..(isCheck ? Array.Empty<string>() : new[]
+        {
+            "Never ask whether to wait for another ticket: use `hatch depends`. Where part",
+            "of the work needs a key, site or device this runner lacks, land the rest and",
+            "file that part as a task, unless it is the point.",
+        }),
+        "",
+    ];
+
+    /// <summary>
     /// What a session is told about its own machine: a tool or a sign-in this runner lacks is
     /// not a question for the operator. The <c>hatch pr</c> sentence is said only where the
     /// prompt has a pull request to open.
@@ -1694,33 +1753,58 @@ public static class Prompt
             : "";
 
     /// <summary>
-    /// Which of the model and the effort the ticket chose rather than the
-    /// playbook, as half a sentence - or nothing at all, which is every issue
-    /// on a stock board.
+    /// Where the model and effort being spawned on came from, when the playbook
+    /// row did not name them: the issue's own override, a pick that lowered it,
+    /// or both. Null when neither, and on a board older than
+    /// <see cref="WorkDto.ModelChoice"/>.
     /// </summary>
     /// <remarks>
-    /// The server has already folded an issue's overrides into the playbook it
-    /// hands back, so the playbook's model is the value that won and there is
-    /// nothing here to decide. What is left is saying where it came from, and
-    /// that is decided by comparing the value being spawned on against the
-    /// override the issue carries - not by tracking whether a flag was given.
-    /// The comparison is derivable from what the caller already holds, it is
-    /// exactly right on every unattended path, and the one case it softens - an
-    /// operator typing <c>--model opus</c> at a ticket already set to
-    /// <c>opus</c> - prints a sentence that is still true.
+    /// The server has already folded the override and the pick into the playbook
+    /// it hands back, so the playbook's model is the value that won and there is
+    /// nothing here to decide. A value is spoken for only where the one being
+    /// spawned on equals the playbook's, so a <c>--model</c> or <c>--effort</c>
+    /// flag naming something else claims nothing.
     /// </remarks>
     public static string? OverrideLine(WorkDto work, string model, string effort)
     {
-        var which = new StringBuilder();
+        if (work.ModelChoice is not { } choice) return null;
 
-        if (work.Issue.ModelOverride is { Length: > 0 } m && m == model) which.Append("model");
-        if (work.Issue.EffortOverride is { Length: > 0 } e && e == effort)
+        var which = Spoken(work, choice, ModelSources.Override, model, effort);
+        var chose = which.Length == 0 ? null : $"{which} from {work.Issue.Key}, not the playbook";
+        var picked = PickLine(work, model, effort);
+
+        return chose is null ? picked : picked is null ? chose : $"{chose}; {picked}";
+    }
+
+    /// <summary>
+    /// The pick that lowered what is being spawned on, who set it and what the
+    /// playbook row named for the lowered fields. Null where no pick did.
+    /// </summary>
+    public static string? PickLine(WorkDto work, string model, string effort)
+    {
+        if (work.ModelChoice is not { PickSide: { } side } choice) return null;
+
+        var which = Spoken(work, choice, ModelSources.Pick, model, effort);
+        if (which.Length == 0) return null;
+
+        var by = choice.PickBy is { Length: > 0 } setter ? $", set by {setter}" : "";
+        var named = new[]
         {
-            if (which.Length > 0) which.Append(" and ");
-            which.Append("effort");
-        }
+            which.StartsWith("model", StringComparison.Ordinal) ? choice.RowModel : null,
+            which.EndsWith("effort", StringComparison.Ordinal) ? choice.RowEffort : null,
+        };
 
-        return which.Length == 0 ? null : $"{which} from {work.Issue.Key}, not the playbook";
+        return $"{which} lowered by {work.Issue.Key}'s {side} pick{by} - the playbook names {string.Join(", ", named.OfType<string>())}";
+    }
+
+    /// <summary>"model", "effort", "model and effort" or nothing: which of the two came from <paramref name="source"/> and is being spawned on.</summary>
+    private static string Spoken(WorkDto work, WorkModelChoiceDto choice, string source, string model, string effort)
+    {
+        var spoken = new List<string>(2);
+        if (choice.ModelFrom == source && work.Playbook?.Model == model) spoken.Add("model");
+        if (choice.EffortFrom == source && work.Playbook?.Effort == effort) spoken.Add("effort");
+
+        return string.Join(" and ", spoken);
     }
 
     /// <summary>

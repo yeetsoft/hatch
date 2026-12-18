@@ -193,6 +193,15 @@ public interface IAgentStreamReader
     /// <summary>The four counts added up, over every message seen so far in this session.</summary>
     long TokensSoFar { get; }
 
+    /// <summary>
+    /// The four counts added up so far, broken down by model, for the row a
+    /// session that ends with no <c>result</c> event still gets - see HA-3555.
+    /// Empty by default: a reader that counts only at its own result event
+    /// (<see cref="CodexStreamReader"/>) never has a stopped-session count to
+    /// report, so it need not override this.
+    /// </summary>
+    IReadOnlyList<WorkLogModelUseDto> ModelsSoFar => [];
+
     /// <summary>One request per distinct message seen so far.</summary>
     int Requests { get; }
 

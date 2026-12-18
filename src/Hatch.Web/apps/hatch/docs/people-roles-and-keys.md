@@ -119,6 +119,14 @@ project rather than globally.
   playbooks come from its repository or the board, and its one-pull-request
   policy, and its level (paused, low, normal or expedited), are an owner's call; an
   approver has no say in either.
+- **Keys may set picks.** Also an owner's alone, and off on every project until
+  one turns it on: **Keys may set or lower picks**, on Manage → Projects under
+  **Edit** (`PUT /api/projects/{id}/keys-pick-models`). Anyone else reads it
+  there. An issue's [picks](issues#picks) are the model and effort asked for on
+  its planning and coding moves. On, a key may set a pick where there is none, or
+  lower one, so a breakdown session can mark small work as small. A key can never
+  raise or clear a pick, and a person can always do either. See
+  [`hatch pick`](cli-reference#pick).
 - **Keys never count.** A program — an API key — is refused a Protected move
   regardless of membership. With the wall off, the one local person is a real
   person rather than a program, and may move work into a Protected column
@@ -225,10 +233,11 @@ projects not there.
   dropped from the caller's view of the runner, so the page does not name an
   issue the caller cannot open.
 
-One test holds this for every route. `ScopeRouteMatrixTests` boots the real
-server with the wall up and asks every Hatch route as a person and as a key, for
-a scope of `none` and a scope of `some`. A route added without being listed in
-it fails the build.
+Tests hold this for every route. `ScopeRouteMatrixTests` holds the probes, and a
+test class for each caller (`ScopeRouteMatrixPersonNoneTests` and its three
+siblings) boots the real server with the wall up and asks every Hatch route as a
+person or as a key, for a scope of `none` or `some`. A route added without being
+listed in it fails the build.
 
 ## Runners and their keys
 

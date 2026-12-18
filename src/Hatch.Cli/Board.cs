@@ -307,6 +307,9 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     /// <summary>What the Attention panel draws, so a terminal reading the same list cannot disagree with it.</summary>
     public Task<AttentionDto?> AttentionAsync(CancellationToken ct) => Client.GetAsync<AttentionDto>("/api/attention", ct);
 
+    /// <summary>Where each project's feed stands - the sentence the project dialog and the feed job's log say too.</summary>
+    public Task<List<ProjectFeedStandingDto>?> FeedStandingsAsync(CancellationToken ct) => Client.GetAsync<List<ProjectFeedStandingDto>>("/api/projects/feeds", ct);
+
     /// <summary>
     /// A verdict on one issue's branch in one repository - see
     /// <see cref="MergeCheckRequest"/>. The remote is spelled the way this
@@ -826,6 +829,13 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<IssueDto?> MoveAsync(string key, int statusId, CancellationToken ct) =>
         Client.PostAsync<IssueDto>($"/api/issues/{key}/move", new IssueMoveRequest(statusId, null, null), ct);
 
+    /// <summary>
+    /// Marks the issue <c>local</c>, or lifts the mark with <c>inherit</c>.
+    /// The server refuses a mark while a runner holds the issue.
+    /// </summary>
+    public Task<IssueDto?> HumanWorkAsync(string key, string value, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/human-work", new HumanWorkRequest(value), ct);
+
     /// <summary>One field at a time, which is all the CLI ever edits.</summary>
     public Task<IssueDto?> PatchAsync(string key, IssuePatchRequest patch, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Patch, $"/api/issues/{key}", patch, ct);
@@ -865,6 +875,35 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<CapabilityVerdictDto?> JudgeCapabilityAsync(
         string key, long id, CapabilityVerdictRequest request, CancellationToken ct) =>
         Client.PostAsync<CapabilityVerdictDto>($"/api/issues/{key}/capabilities/{id}/verdicts", request, ct);
+
+    /// <summary>A project's capabilities, those under an ambition first and then the loose ones; only the loose ones when <paramref name="loose"/>.</summary>
+    public async Task<IReadOnlyList<CapabilityDto>> ProjectCapabilitiesAsync(int projectId, bool loose, CancellationToken ct) =>
+        await Client.GetAsync<List<CapabilityDto>>(
+            $"/api/projects/{projectId}/capabilities{(loose ? "?loose=true" : "")}", ct) ?? [];
+
+    /// <summary>A project's areas in render order: a top-level area, then those under it.</summary>
+    public async Task<IReadOnlyList<AreaDto>> ProjectAreasAsync(int projectId, CancellationToken ct) =>
+        await Client.GetAsync<List<AreaDto>>($"/api/projects/{projectId}/areas", ct) ?? [];
+
+    /// <summary>Each area's TRL and what stops the next level, for the one project or every one the key can see.</summary>
+    public Task<ReadinessDto?> ReadinessAsync(int? projectId, CancellationToken ct) =>
+        Client.GetAsync<ReadinessDto>($"/api/readiness{(projectId is { } id ? $"?projectId={id}" : "")}", ct);
+
+    /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
+    public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>
+        Client.PostAsync<CapabilityDto>($"/api/projects/{projectId}/capabilities", request, ct);
+
+    /// <summary>One or more lines of a capability named by its own id; a field left null keeps its value.</summary>
+    public Task<CapabilityDto?> EditCapabilityByIdAsync(long id, CapabilityPatchRequest request, CancellationToken ct) =>
+        Client.WriteAsync<CapabilityDto>(HttpMethod.Patch, $"/api/capabilities/{id}", request, ct);
+
+    /// <summary>Takes a capability away by its own id. The route answers 204, so there is nothing to read back.</summary>
+    public Task RemoveCapabilityByIdAsync(long id, CancellationToken ct) =>
+        Client.WriteAsync<object>(HttpMethod.Delete, $"/api/capabilities/{id}", null, ct);
+
+    /// <summary>A verdict on a capability named by its own id: whether it holds, as of a sha.</summary>
+    public Task<CapabilityVerdictDto?> JudgeCapabilityByIdAsync(long id, CapabilityVerdictRequest request, CancellationToken ct) =>
+        Client.PostAsync<CapabilityVerdictDto>($"/api/capabilities/{id}/verdicts", request, ct);
 
     /// <summary>The capabilities an epic serves, each with the ambition it belongs to.</summary>
     public async Task<IReadOnlyList<ServedCapabilityDto>> ServesAsync(string key, CancellationToken ct) =>
@@ -937,6 +976,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<IssueDto?> SetStopgapAsync(string key, string reason, string? causeKey, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/stopgap", new StopgapRequest(reason, causeKey), ct);
 
+    /// <summary>Sets the issue's picks; a null field is left alone.</summary>
+    public Task<IssueDto?> SetPicksAsync(string key, IssuePicksRequest request, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Patch, $"/api/issues/{key}/picks", request, ct);
+
     /// <summary>
     /// Stores the pull request a session wrote but could not open, on the issue. A `409` - a url is
     /// already recorded - is the program's ordinary error exit.
@@ -965,6 +1008,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
 /// </remarks>
 public static class Digest
 {
+    /// <summary>
+    /// The sentence of the first row folded because heavy rows are waiting on the
+    /// session window, or null when no row is. Told apart by the row's kind, never
+    /// by its words.
+    /// </summary>
+    public static string? Saving(IReadOnlyList<QueueEntryDto>? queue) =>
+        queue?.FirstOrDefault(q => q.BlockedKind == BlockedKinds.Usage && q.Blocked is { Length: > 0 })?.Blocked;
+
     /// <summary>The folded rows, grouped by reason, commonest first and then alphabetically.</summary>
     public static IReadOnlyList<string> Of(IReadOnlyList<QueueEntryDto> queue)
     {

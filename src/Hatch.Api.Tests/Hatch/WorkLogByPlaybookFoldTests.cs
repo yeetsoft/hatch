@@ -27,9 +27,10 @@ public class WorkLogByPlaybookFoldTests
         decimal? usd = 0m,
         long? peak = null,
         int? promptChars = null,
-        string? reads = null) => new(
+        string? reads = null,
+        string? modelFrom = null) => new(
             key, from, to, type, model, effort, outcome, reason, isError, described, turns,
-            input, output, cacheCreation, cacheRead, usd, peak, promptChars, reads);
+            input, output, cacheCreation, cacheRead, usd, peak, promptChars, reads, modelFrom);
 
     private static WorkLogRollup.ByPlaybookRow Unknown(long input = 0, decimal? usd = 0m) =>
         Row(key: null, from: null, to: null, type: null, model: null, effort: null, outcome: null, reason: null,
@@ -40,7 +41,7 @@ public class WorkLogByPlaybookFoldTests
         Assert.Empty(WorkLogRollup.FoldByPlaybook([]));
 
     [Fact]
-    public void SessionsSharingTheEightFields_FoldIntoOneGroup()
+    public void SessionsSharingTheNineFields_FoldIntoOneGroup()
     {
         var rows = WorkLogRollup.FoldByPlaybook([Row(), Row(), Row()]);
 
@@ -62,6 +63,15 @@ public class WorkLogByPlaybookFoldTests
 
         Assert.Equal(7, rows.Count);
         Assert.All(rows, r => Assert.Equal(1, r.Sessions));
+    }
+
+    [Fact]
+    public void WhatSetTheModel_SplitsAGroup_AndUnknownIsItsOwn()
+    {
+        var rows = WorkLogRollup.FoldByPlaybook(
+            [Row(modelFrom: "row"), Row(modelFrom: "row"), Row(modelFrom: "pick"), Row()]);
+
+        Assert.Equal([(null, 1), ("pick", 1), ("row", 2)], rows.Select(r => (r.ModelFrom, r.Sessions)));
     }
 
     [Fact]

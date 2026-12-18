@@ -81,6 +81,7 @@ public class AdminSurfaceTests
         "BoardController.GetBoard",
         "BoardHealthController.GetBoardHealth",
         "ProjectsController.GetProjects",
+        "ProjectsController.GetFeeds",
         "ProjectsController.CreateProject",
         "ProjectsController.PatchProject",
         "ProjectsController.DeleteProject",
@@ -255,6 +256,16 @@ public class AdminSurfaceTests
         "TrainsController.Restart",
         "TrainsController.RestartHeard",
 
+        // Pitches: an idea put to a project for a yes or a no. Key-accepting
+        // like the module around it, reads included - a brainstorm's session
+        // files one with a key. The scope filters hide another project's.
+        "PitchesController.GetPitches",
+        "PitchesController.GetPitchSources",
+        "PitchesController.GetPitch",
+        "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
+        "PitchVerdictsController.PostVerdict",
+
         // The read a meter is drawn from, key-accepting like the rest of the
         // module: it says how far along a subtree is, which is exactly what a
         // key holder asking "what is left under this epic" is entitled to.
@@ -288,6 +299,22 @@ public class AdminSurfaceTests
         // dollars and issue keys per project, read off the status history, the
         // checks and the work log; key-accepting and open to a person, like GetFlow.
         "ReportsController.GetRework",
+
+        // How many decisions a person owed across a range, and who answered them -
+        // counts, seconds and names per project, read off the question and status
+        // trails; key-accepting and open to a person, like GetRework.
+        "ReportsController.GetDecisions",
+
+        // How full each WIP slice was across a range, how much of it was parked and how many
+        // runners sat idle - counts only, house-wide; key-accepting and open to a person, like
+        // GetDecisions: it reads the trail, and a runner stalled behind a full section is
+        // entitled to know how long it has been so.
+        "WipReportController.GetWipReport",
+        "TimeSplitController.GetTimeSplit",
+
+        // Each area's level and what stops the next one: a read, key-accepting
+        // and open to a person - see ReadinessController.
+        "ReadinessController.Get",
 
         // One actor's events over a range, counts and rows - key-accepting and
         // open to a person, like GetFlow: it reads the trail, and a runner
@@ -372,6 +399,7 @@ public class AdminSurfaceTests
         // another cross-issue read, key-accepting and open to a person like
         // IssuesController.SearchIssues, whose cards it returns.
         "SearchController.GetSearch",
+        "SearchController.GetSearchCsv",
 
         // The go-to lookup: the first issues a typed number or key names - a
         // cross-issue read like the search beside it, key-accepting and open to
@@ -485,6 +513,26 @@ public class AdminSurfaceTests
         // A file put onto an issue: stored under its project, linked at the end
         // of its description. Key-accepting - see IssueAttachmentsController.
         "IssueAttachmentsController.PostIssueAttachment",
+
+        // A project's areas. Key-accepting like the
+        // module around them; the action refuses a key every write - see AreasController.
+        "AreasController.DeleteArea",
+        "AreasController.GetAreas",
+        "AreasController.GetEvents",
+        "AreasController.PatchArea",
+        "AreasController.PostArea",
+        "AreasController.PutOrder",
+
+        // A capability by its id, and a project's capabilities with or without an
+        // ambition. Key-accepting like the module around them; the gate applies in the
+        // action, and only where an ambition drives the row - see CapabilityWrites.
+        "CapabilitiesController.DeleteCapability",
+        "CapabilitiesController.GetEvents",
+        "CapabilitiesController.GetVerdicts",
+        "CapabilitiesController.PatchCapability",
+        "CapabilitiesController.PostVerdict",
+        "ProjectCapabilitiesController.GetCapabilities",
+        "ProjectCapabilitiesController.PostCapability",
 
         // An ambition's capabilities. Key-accepting like the module around it,
         // with the write refused in the action once the ambition has reached
@@ -601,6 +649,11 @@ public class AdminSurfaceTests
         // IssuePlaybookController.
         "IssuePlaybookController.PatchIssuePlaybook",
 
+        // An issue's planning and coding picks. Reading them is open - they ride
+        // IssueDto - and only the write is here, key-accepting on the project
+        // owner's say. See IssuePicksController.
+        "IssuePicksController.PatchIssuePicks",
+
         // How many of an epic's stories may be in progress at once, cut the
         // same way as the playbook override just above: a key that could
         // raise its own epic's ceiling could pull more of its own stories
@@ -617,6 +670,8 @@ public class AdminSurfaceTests
         // ceiling. The read is open to a key - see AcceptsKey. See
         // IssueBudgetController.
         "IssueBudgetController.PatchIssueBudget",
+        // What a session handed a brainstorm reads, in one call. Key-accepting and a read. See IssueBrainstormController.
+        "IssueBrainstormController.GetBrainstorm",
         "IssueBudgetController.GetIssueBudget",
 
         // The runners, and the same split drawn a third time. The heartbeat and
@@ -673,8 +728,10 @@ public class AdminSurfaceTests
         "ChatController.GetManifest",
         "ChatController.GetDelivery",
         "ChatController.PutProjects",
+        "ChatController.PutJoinPublicChannels",
         "ChatController.PutTypeEmoji",
         "ChatController.GetChannels",
+        "ChatController.GetManifestChanges",
         "ChatController.GetRooms",
         "ChatController.CreateRoom",
         "ChatController.PatchRoom",
@@ -735,10 +792,10 @@ public class AdminSurfaceTests
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
 
-        // Who works this issue: human or agent. A person's call, not an
-        // agent's - a key that could set it could keep a runner off its own
-        // ticket, or hand itself one meant for a person. No approver is
-        // needed - it passes no gate.
+        // Who works this issue: human, local, agent or inherit. A person's
+        // call, with two writes a key may make (local, and lifting it), which
+        // the action allows by name - see AcceptsKey. No approver is needed -
+        // it passes no gate.
         "IssueHumanWorkController.PutIssueHumanWork",
 
         // A story's own say over whether its tasks share one branch and one
@@ -862,6 +919,7 @@ public class AdminSurfaceTests
         "ProjectsController.PostReflect",
         "ProjectsController.PutPlaybooksSource",
         "ProjectsController.PutReflection",
+        "ProjectsController.PutFeed",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutStoriesOnEpics",
@@ -870,6 +928,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
@@ -927,6 +986,7 @@ public class AdminSurfaceTests
         // Every list that exists, for an admin alone: it reads past the filters and carries no TakesLists, so
         // a key is refused. See ListsController.GetAllLists and PersonOnly. The hand-over and the delete are an admin's too.
         "ListsController.GetAllLists",
+        "ServingBuildsController.Get",
         "ListsController.HandListOver",
         "ListsController.DeleteListForAdmin",
     ];
@@ -1014,8 +1074,10 @@ public class AdminSurfaceTests
         "ChatController.GetManifest",
         "ChatController.GetDelivery",
         "ChatController.PutProjects",
+        "ChatController.PutJoinPublicChannels",
         "ChatController.PutTypeEmoji",
         "ChatController.GetChannels",
+        "ChatController.GetManifestChanges",
         "ChatController.GetRooms",
         "ChatController.CreateRoom",
         "ChatController.PatchRoom",
@@ -1083,7 +1145,6 @@ public class AdminSurfaceTests
         "IssueTitleLevelController.PutIssueTitleLevel",
         "QuestionLevelController.PutQuestionLevel",
         "QuestionPromoteController.Promote",
-        "IssueHumanWorkController.PutIssueHumanWork",
         "IssueStallController.PutHold",
         "StatusesController.PutExpressSkips",
         "StatusesController.PutParentPulls",
@@ -1116,6 +1177,7 @@ public class AdminSurfaceTests
         "ProjectsController.PostReflect",
         "ProjectsController.PutPlaybooksSource",
         "ProjectsController.PutReflection",
+        "ProjectsController.PutFeed",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutStoriesOnEpics",
@@ -1124,6 +1186,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
@@ -1151,6 +1214,7 @@ public class AdminSurfaceTests
         "SettingsController.PutHatchSettings",
         // An admin's read of which lists exist: no key's, since a key has no business knowing a list is there.
         "ListsController.GetAllLists",
+        "ServingBuildsController.Get",
         "ListsController.HandListOver",
         "ListsController.DeleteListForAdmin",
     ];
@@ -1166,6 +1230,8 @@ public class AdminSurfaceTests
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",
+        // Like the assignee write: the gate lets a key in and the action refuses all but two of its writes.
+        "IssueHumanWorkController.PutIssueHumanWork",
         "AttachmentsController.GetAttachment",
         "AttachmentsController.GetAttachments",
         "AttachmentsController.PostAttachment",
@@ -1199,9 +1265,24 @@ public class AdminSurfaceTests
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
+        "AreasController.DeleteArea",
+        "AreasController.GetAreas",
+        "AreasController.GetEvents",
+        "AreasController.PatchArea",
+        "AreasController.PostArea",
+        "AreasController.PutOrder",
+        "CapabilitiesController.DeleteCapability",
+        "CapabilitiesController.GetEvents",
+        "CapabilitiesController.GetVerdicts",
+        "CapabilitiesController.PatchCapability",
+        "CapabilitiesController.PostVerdict",
+        "ProjectCapabilitiesController.GetCapabilities",
+        "ProjectCapabilitiesController.PostCapability",
         "IssueCapabilitiesController.DeleteCapability",
         "IssueCapabilitiesController.GetCapabilities",
         "IssueCapabilitiesController.GetVerdicts",
+        // What a session handed a brainstorm reads: a read, open to a key because the session on the brainstorm row is the one that wants it.
+        "IssueBrainstormController.GetBrainstorm",
         "IssueBudgetController.GetIssueBudget",
         "IssueCapabilitiesController.PatchCapability",
         "IssueCapabilitiesController.PostCapability",
@@ -1225,6 +1306,9 @@ public class AdminSurfaceTests
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
         "IssueStopgapController.PutIssueStopgap",
+        // Open to a key, on a narrower rule than a person's: the project's owner
+        // turns it on, and a key may only set or lower. See IssuePicksController.
+        "IssuePicksController.PatchIssuePicks",
         "IssueWaitingPullRequestController.PutWaitingPullRequest",
         "IssueOnePrController.PutIssueOnePr",
         "IssuePassesController.GetPasses",
@@ -1280,6 +1364,12 @@ public class AdminSurfaceTests
         "MeController.GetMe",
         "MergeCheckController.PutMergeCheck",
         "PeckController.GetPeck",
+        "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
+        "PitchVerdictsController.PostVerdict",
+        "PitchesController.GetPitch",
+        "PitchesController.GetPitches",
+        "PitchesController.GetPitchSources",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",
@@ -1294,6 +1384,7 @@ public class AdminSurfaceTests
         "ProjectReportNoteController.GetReportNote",
         "ProjectsController.CreateProject",
         "ProjectsController.DeleteProject",
+        "ProjectsController.GetFeeds",
         "ProjectsController.GetLogo",
         "ProjectsController.GetMembers",
         "ProjectsController.GetProjects",
@@ -1303,11 +1394,13 @@ public class AdminSurfaceTests
         "QuestionOverturnController.Overturn",
         "QuestionsController.GetIssueQuestions",
         "QuestionsController.GetQuestions",
+        "ReadinessController.Get",
         "ReportsController.GetActivityReport",
         "ReportsController.GetChangelogReport",
         "ReportsController.GetConsumption",
         "ReportsController.GetConsumptionCsv",
         "ReportsController.GetCumulativeFlow",
+        "ReportsController.GetDecisions",
         "ReportsController.GetFlow",
         "ReportsController.GetRework",
         "ReportsController.GetTimeline",
@@ -1322,6 +1415,7 @@ public class AdminSurfaceTests
         "RunnersController.EndSession",
         "RunnersController.PutRefusedModels",
         "SearchController.GetSearch",
+        "SearchController.GetSearchCsv",
         "GoToController.GetGoTo",
         "SettingsController.GetClaudeToken",
         "SettingsController.GetCredential",
@@ -1339,6 +1433,8 @@ public class AdminSurfaceTests
         "DiagnosticsController.GetProcess",
         "VerdictsController.PostVerdict",
         "WipController.GetWip",
+        "WipReportController.GetWipReport",
+        "TimeSplitController.GetTimeSplit",
         "WorkController.ClosedWork",
         "WorkController.GetNextWork",
         "WorkController.GetQueue",
@@ -1376,8 +1472,10 @@ public class AdminSurfaceTests
         "ChatController.GetManifest",
         "ChatController.GetDelivery",
         "ChatController.PutProjects",
+        "ChatController.PutJoinPublicChannels",
         "ChatController.PutTypeEmoji",
         "ChatController.GetChannels",
+        "ChatController.GetManifestChanges",
         "ChatController.GetRooms",
         "ChatController.CreateRoom",
         "ChatController.PatchRoom",
@@ -1390,6 +1488,7 @@ public class AdminSurfaceTests
         "ChatReportSchedulesController.GetNextPost",
         "ChatReportSchedulesController.PostReport",
         "ListsController.GetAllLists",
+        "ServingBuildsController.Get",
         "ListsController.HandListOver",
         "ListsController.DeleteListForAdmin",
     ];

@@ -104,6 +104,9 @@ const project = (over: Partial<Project> = {}): Project => ({
   allowsUnsignedCommits: true,
   allowsUnsignedCommitsBy: null,
   allowsUnsignedCommitsAt: null,
+  keysPickModels: false,
+  keysPickModelsBy: null,
+  keysPickModelsAt: null,
   onePullRequestPolicy: 'optional',
   onePullRequestPolicyBy: null,
   onePullRequestPolicyAt: null,
@@ -392,6 +395,32 @@ describe('BoardCard CardFace', () => {
     const own = draw({ humanWork: 'human', humanWorkOwn: 'human' });
     expect(own).toContain('hatch-card-humanwork');
     expect(own).toContain('title="Human work - a person does this one, and no runner picks it up"');
+    expect(
+      renderToStaticMarkup(
+        <CardPreview card={card({ humanWork: 'agent' })} waiting={false} terminal={false} project={project()} />,
+      ),
+    ).not.toContain('hatch-card-humanwork');
+  });
+
+  it('wears the local mark when local, naming the ancestor, in a class apart from human', () => {
+    const draw = (over: Partial<IssueCard>) =>
+      between(
+        renderToStaticMarkup(
+          <CardPreview card={card(over)} waiting={false} terminal={false} project={project()} />,
+        ),
+        '<div class="hatch-card-marks">',
+      );
+
+    const own = draw({ humanWork: 'local', humanWorkOwn: 'local' });
+    expect(own).toContain('hatch-card-humanwork local');
+    expect(own).toContain('title="Local work - somebody is working this outside the runners, and no runner picks it up"');
+    expect(own).toContain('⌂');
+    expect(own).not.toContain('◆');
+    const inherited = draw({ humanWork: 'local', humanWorkFrom: 'HA-5' });
+    expect(inherited).toContain(
+      'title="Local work - somebody is working this outside the runners, and no runner picks it up, inherited from HA-5"',
+    );
+    expect(draw({ humanWork: 'human' })).toContain('◆');
     expect(
       renderToStaticMarkup(
         <CardPreview card={card({ humanWork: 'agent' })} waiting={false} terminal={false} project={project()} />,

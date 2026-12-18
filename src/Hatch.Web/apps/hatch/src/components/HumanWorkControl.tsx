@@ -13,7 +13,7 @@ const INHERIT = VALUES.find((value) => value.name === 'inherit')!;
 const valueOf = (name: HumanWork): HumanWorkValue => VALUES.find((value) => value.name === name) ?? INHERIT;
 
 /** The band's one button per value - `LocalModelBand` without the level
-    table, since human work has three names rather than three steps. The own
+    table, since human work has four names rather than levels. The own
     value (`current`) is the marked, disabled step. */
 export function HumanWorkBand({
   current,
@@ -71,8 +71,8 @@ export function HumanWorkBand({
  * drawn the same shape as `LocalModelControl` for the same reason - one
  * press names exactly the value it sets.
  *
- * A pill that at rest wears the effective value (`humanWork`, human or
- * agent) and, pressed, opens a band holding one step per `VALUES` entry, the
+ * A pill that at rest wears the effective value (`humanWork`, human, local
+ * or agent) and, pressed, opens a band holding one step per `VALUES` entry, the
  * issue's own value (`humanWorkOwn`) marked. `open` and `landing` are its
  * only state, so the caller mounting this fresh per issue (`key={issue.key}`)
  * always starts folded.
@@ -97,7 +97,7 @@ export function HumanWorkControl({
   onChange,
 }: {
   issueKey: string;
-  /** The value in effect - what the pill wears. Always `human` or `agent`. */
+  /** The value in effect - what the pill wears. Always `human`, `local` or `agent`. */
   humanWork: HumanWork;
   /** This issue's own value - the step the band marks as current. */
   humanWorkOwn: HumanWork;

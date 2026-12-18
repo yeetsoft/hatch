@@ -1,0 +1,143 @@
+/* How the time of finished tickets split, per project and for the board. A
+   ticket's span runs from its first stay in a column of the WIP section to its
+   first move into a terminal column, and it counts when that move falls in the
+   window. Inside the span, the time an agent had a session on the ticket is
+   `agent`; the rest is `person` where the ticket is marked for human work and
+   `runner` otherwise. The demo keeps no claims, no builds, no dependencies and
+   no merge train, so the other four reasons are always none - which is not the
+   server's answer, only the one the sample can honestly give. */
+
+import type { Issue, Project, TimeSplit, TimeSplitReason, TimeSplitRow, TimeSplitTicket } from '../../../types';
+import { REASONS, type Reason } from '../../../lib/timeSplit';
+import { numbersOf } from '../filters';
+import { wipSection } from '../../sample/project';
+import { get, json, type Route } from '../router';
+import type { DemoState } from '../state';
+import { columnsOf } from './columns';
+import { childIndexOf } from './rollup';
+import { movesOf, numberOf, staysOf } from './stays';
+import { allSessions } from './workLogRange';
+
+const DAY = 86_400_000;
+const iso = (at: number): string => new Date(at).toISOString();
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/** A finished ticket with the span it took and how the seconds divided. */
+interface Finished {
+  ticket: TimeSplitTicket;
+  projectId: number;
+  end: number;
+}
+
+/** When `issue` first moved into a terminal column, or null if it never has. */
+function firstDoneAt(state: DemoState, issue: Issue): number | null {
+  const terminal = new Set(columnsOf(state).filter((status) => status.isTerminal).map((status) => status.id));
+
+  for (const move of movesOf(state, issue)) {
+    const to = numberOf(move.payload?.toId);
+    if (to !== null && terminal.has(to)) return Date.parse(move.at);
+  }
+
+  return null;
+}
+
+/** When `issue` first stood in a column of the WIP section, or null if it never did. */
+function firstSectionAt(state: DemoState, issue: Issue): number | null {
+  const section = new Set(wipSection.statusIds);
+
+  return staysOf(state, issue).find((stay) => section.has(stay.statusId))?.from ?? null;
+}
+
+/** The milliseconds of `[start, end]` that `issue` had a session running. */
+function sessionMs(state: DemoState, issue: Issue, start: number, end: number): number {
+  let total = 0;
+  for (const { entry, issue: owner } of allSessions(state)) {
+    if (owner.key !== issue.key) continue;
+    const from = Math.max(start, Date.parse(entry.startedAt));
+    const to = Math.min(end, Date.parse(entry.startedAt) + entry.durationMs);
+    if (to > from) total += to - from;
+  }
+
+  return total;
+}
+
+function finishedIn(state: DemoState, issue: Issue, from: number, to: number): Finished | null {
+  const end = firstDoneAt(state, issue);
+  const start = firstSectionAt(state, issue);
+  if (end === null || start === null || end < from || end >= to) return null;
+
+  const span = Math.round((end - start) / 1000);
+  if (span <= 0) return null;
+
+  const agent = Math.min(span, Math.round(sessionMs(state, issue, start, end) / 1000));
+  const seconds: Record<Reason, number> = { agent, person: 0, dependency: 0, wip: 0, build: 0, train: 0, runner: 0 };
+  seconds[issue.humanWork === 'human' ? 'person' : 'runner'] = span - agent;
+
+  return {
+    projectId: issue.projectId,
+    end,
+    ticket: { key: issue.key, title: issue.title, spanStart: iso(start), spanEnd: iso(end), seconds },
+  };
+}
+
+/** The median of `values`, or null where there are none. */
+function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function rowOf(finished: Finished[], project: Project | null): TimeSplitRow {
+  const tickets = finished.map(({ ticket }) => ticket);
+  const total = tickets.reduce((sum, ticket) => sum + REASONS.reduce((s, reason) => s + ticket.seconds[reason], 0), 0);
+
+  const reasons = REASONS.map((reason): TimeSplitReason => {
+    const each = tickets.map((ticket) => ticket.seconds[reason]);
+    const seconds = each.reduce((sum, n) => sum + n, 0);
+    const mid = median(each);
+
+    return {
+      reason,
+      totalHours: round2(seconds / 3600),
+      share: total === 0 ? 0 : round2(seconds / total),
+      medianHours: mid === null ? null : round2(mid / 3600),
+    };
+  });
+
+  return { projectId: project?.id ?? null, key: project?.key ?? null, tickets: tickets.length, reasons };
+}
+
+function timeSplitOf(state: DemoState, query: URLSearchParams): TimeSplit {
+  const to = Date.parse(query.get('to') ?? '');
+  const end = Number.isNaN(to) ? state.now.getTime() : to;
+  const from = Date.parse(query.get('from') ?? '');
+  const start = Number.isNaN(from) ? end - 7 * DAY : from;
+
+  const asked = numbersOf(query, 'projectId');
+  const type = query.get('type');
+  const ordered = [state.project]
+    .filter((project) => asked.length === 0 || asked.includes(project.id))
+    .sort((a, b) => a.key.localeCompare(b.key));
+
+  const parents = new Set(childIndexOf(state).keys());
+  const finished = state.issues
+    .filter((issue) => !parents.has(issue.key) && (type === null || type === '' || issue.type === type))
+    .flatMap((issue) => {
+      const found = finishedIn(state, issue, start, end);
+      return found === null ? [] : [found];
+    })
+    .filter(({ projectId }) => ordered.some((project) => project.id === projectId))
+    .sort((a, b) => a.end - b.end || a.ticket.key.localeCompare(b.ticket.key));
+
+  return {
+    from: iso(start),
+    to: iso(end),
+    projects: ordered.map((project) => rowOf(finished.filter(({ projectId }) => projectId === project.id), project)),
+    board: rowOf(finished, null),
+    tickets: finished.map(({ ticket }) => ticket),
+  };
+}
+
+export const routes: Route[] = [get('/api/reports/time-split', ({ state, query }) => json(timeSplitOf(state, query)))];

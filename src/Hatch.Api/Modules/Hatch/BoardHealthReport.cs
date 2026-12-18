@@ -250,43 +250,13 @@ public static class BoardHealthReport
             }
 
             // Waiting on a person.
-            DateTimeOffset? TerminalEntryAfter(DateTimeOffset after) => stretches
-                .Where(s => board[slot[s.Id]].IsTerminal && s.Opens > after)
-                .Select(s => (DateTimeOffset?)s.Opens)
-                .Min();
-
-            foreach (var q in questionsByIssue[row.Id])
+            foreach (var waiter in WaitersOf(
+                         issue, stretches, questionsByIssue[row.Id], recordsByIssue[row.Id], levelsByIssue,
+                         everyone, review, board, slot, reads))
             {
-                if (stretches.Any(s => board[slot[s.Id]].IsTerminal && Reads(s, q.AskedAt))) continue;
-
-                var ends = new[] { q.AnsweredAt, q.LapsedAt, TerminalEntryAfter(q.AskedAt) }.Where(e => e is not null).Select(e => e!.Value).ToList();
-                var end = ends.Count == 0 ? (DateTimeOffset?)null : ends.Min();
-
-                for (var k = 0; k < BarCount; k++)
-                {
-                    var r = reads[k];
-                    if (q.AskedAt > r || (end is { } e && e <= r)) continue;
-                    waitingQuestions[k]++;
-                    Longest(oldestWait, k, q.AskedAt, r);
-                }
-            }
-
-            if (review is { } reviewColumn)
-            {
-                for (var k = 0; k < BarCount; k++)
-                {
-                    var r = reads[k];
-                    var entered = stretches.Where(s => s.Id == reviewColumn.Id && Reads(s, r)).Select(s => (DateTimeOffset?)s.Opens).FirstOrDefault();
-                    if (entered is not { } enteredAt) continue;
-
-                    var (recorded, recordedAt) = RecordedAt(issue, recordsByIssue[row.Id], r);
-                    if (!recorded) continue;
-                    if (EffectiveLevel(issue.Row.Id, everyone, levelsByIssue, r) == PreApprovalLevels.PreApprovedName) continue;
-
-                    var since = recordedAt > enteredAt ? recordedAt : enteredAt;
-                    waitingPrs[k]++;
-                    Longest(oldestWait, k, since, r);
-                }
+                if (waiter.IsQuestion) waitingQuestions[waiter.Read]++;
+                else waitingPrs[waiter.Read]++;
+                Longest(oldestWait, waiter.Read, waiter.Since, reads[waiter.Read]);
             }
         }
 
@@ -316,13 +286,70 @@ public static class BoardHealthReport
         return new Result(axis.From, axis.To, axis.BarMinutes, bars, bars.Sum(b => b.Moved), previousTotal, pastNormal, hasWork, inFlightNow);
     }
 
+    /// <summary>One person's decision owed at one read: which read, whether it is a question, and since when.</summary>
+    internal readonly record struct Waiter(int Read, bool IsQuestion, DateTimeOffset Since);
+
+    /// <summary>
+    /// Every decision one issue has waiting on a person at each of
+    /// <paramref name="reads"/>: its open questions, then its pull request when it
+    /// stands in review, was recorded and is not pre-approved. The one rule
+    /// behind <see cref="Fold"/>'s waiting counts and the decisions report's steps,
+    /// so the two cannot disagree.
+    /// </summary>
+    internal static IEnumerable<Waiter> WaitersOf(
+        Issue issue, List<(int Id, DateTimeOffset Opens, DateTimeOffset? To)> stretches,
+        IEnumerable<FlowReport.Question> questions, IEnumerable<PullRequestChange> records,
+        ILookup<long, PreApprovalChange> levels, Dictionary<long, Issue> everyone,
+        EfHatchStatus? review, List<EfHatchStatus> board, Dictionary<int, int> slot,
+        IReadOnlyList<DateTimeOffset> reads)
+    {
+        static bool Reads((int Id, DateTimeOffset Opens, DateTimeOffset? To) s, DateTimeOffset r) =>
+            s.Opens <= r && (s.To is null || s.To > r);
+
+        DateTimeOffset? TerminalEntryAfter(DateTimeOffset after) => stretches
+            .Where(s => board[slot[s.Id]].IsTerminal && s.Opens > after)
+            .Select(s => (DateTimeOffset?)s.Opens)
+            .Min();
+
+        foreach (var q in questions)
+        {
+            if (stretches.Any(s => board[slot[s.Id]].IsTerminal && Reads(s, q.AskedAt))) continue;
+
+            var ends = new[] { q.AnsweredAt, q.LapsedAt, TerminalEntryAfter(q.AskedAt) }.Where(e => e is not null).Select(e => e!.Value).ToList();
+            var end = ends.Count == 0 ? (DateTimeOffset?)null : ends.Min();
+
+            for (var k = 0; k < reads.Count; k++)
+            {
+                var r = reads[k];
+                if (q.AskedAt > r || (end is { } e && e <= r)) continue;
+                yield return new Waiter(k, true, q.AskedAt);
+            }
+        }
+
+        if (review is not { } reviewColumn) yield break;
+
+        var recordTrail = records.ToList();
+        for (var k = 0; k < reads.Count; k++)
+        {
+            var r = reads[k];
+            var entered = stretches.Where(s => s.Id == reviewColumn.Id && Reads(s, r)).Select(s => (DateTimeOffset?)s.Opens).FirstOrDefault();
+            if (entered is not { } enteredAt) continue;
+
+            var (recorded, recordedAt) = RecordedAt(issue, recordTrail, r);
+            if (!recorded) continue;
+            if (EffectiveLevel(issue.Row.Id, everyone, levels, r) == PreApprovalLevels.PreApprovedName) continue;
+
+            yield return new Waiter(k, false, recordedAt > enteredAt ? recordedAt : enteredAt);
+        }
+    }
+
     /// <summary>
     /// An issue's stretches, cut as the cumulative flow cuts them: a zero-length
     /// stretch dropped, an unresolved or off-board one dropped, and a stretch
     /// never opening before the issue was created. <see cref="Fold"/> and
     /// <see cref="LastWaited"/> read the same stretches.
     /// </summary>
-    private static List<(int Id, DateTimeOffset Opens, DateTimeOffset? To)> StretchesOf(
+    internal static List<(int Id, DateTimeOffset Opens, DateTimeOffset? To)> StretchesOf(
         TimelineReport.Row row, IEnumerable<Move> moves, TimelineReport.BoardIndex index, Dictionary<int, int> slot)
     {
         var changes = moves

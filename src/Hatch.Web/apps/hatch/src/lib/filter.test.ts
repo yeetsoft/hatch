@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNASSIGNED, assigneeToken } from './assignee';
 import {
   BOARD_CONTRIBUTIONS_STORAGE_KEY,
+  BOARD_FILTER_STATE,
   BOARD_PROJECT_STORAGE_KEY,
   BOARD_TYPES_STORAGE_KEY,
   DEFAULT_FILTER,
@@ -15,6 +16,7 @@ import {
   matchesContributions,
   matchesQuery,
   readBoardContributions,
+  readBoardFilterState,
   readBoardProject,
   readBoardTypes,
   revealType,
@@ -25,6 +27,7 @@ import {
   toggleWaiting,
   typeCounts,
   typesSummary,
+  withBoardFilter,
   writeBoardContributions,
   writeBoardProject,
   writeBoardTypes,
@@ -497,8 +500,8 @@ describe('toggleType', () => {
     expect(toggleType(filter({ types: ['bug'] }), 'epic').types).toEqual(['epic', 'bug']);
   });
 
-  it('removes one of six and leaves five', () => {
-    expect(toggleType(DEFAULT_FILTER, 'bug').types).toEqual(['ambition', 'epic', 'reflection', 'story', 'task']);
+  it('removes one of seven and leaves six', () => {
+    expect(toggleType(DEFAULT_FILTER, 'bug').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task']);
   });
 
   it('removes the only type left, giving an empty choice in a new object', () => {
@@ -517,7 +520,7 @@ describe('toggleType', () => {
 
 describe('revealType', () => {
   it('adds a type that is missing, in canonical order', () => {
-    expect(revealType(DEFAULT_FILTER, 'task').types).toEqual(['ambition', 'epic', 'reflection', 'story', 'task', 'bug']);
+    expect(revealType(DEFAULT_FILTER, 'task').types).toEqual(['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug']);
   });
 
   it('hands back the same filter when the type is already drawn', () => {
@@ -541,10 +544,10 @@ describe('typesSummary', () => {
   it('says All for every type and All but for the one missing', () => {
     expect(typesSummary([...ISSUE_TYPES])).toBe('All');
     expect(typesSummary(DEFAULT_FILTER.types)).toBe('All');
-    expect(typesSummary(['ambition', 'epic', 'reflection', 'story', 'bug'])).toBe('All but tasks');
-    expect(typesSummary(['ambition', 'epic', 'reflection', 'task', 'bug'])).toBe('All but stories');
-    expect(typesSummary(['ambition', 'epic', 'story', 'task', 'bug'])).toBe('All but reflections');
-    expect(typesSummary(['epic', 'reflection', 'story', 'task', 'bug'])).toBe('All but ambitions');
+    expect(typesSummary(['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'bug'])).toBe('All but tasks');
+    expect(typesSummary(['ambition', 'epic', 'reflection', 'brainstorm', 'task', 'bug'])).toBe('All but stories');
+    expect(typesSummary(['ambition', 'epic', 'brainstorm', 'story', 'task', 'bug'])).toBe('All but reflections');
+    expect(typesSummary(['epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'])).toBe('All but ambitions');
   });
 
   it('lists one or two types, plural and capitalised, in canonical order', () => {
@@ -567,7 +570,7 @@ describe('typeCounts', () => {
   ];
 
   it('counts every type, and says zero for one with no cards', () => {
-    expect(typeCounts(board)).toEqual({ ambition: 0, epic: 1, reflection: 0, story: 0, task: 2, bug: 0 });
+    expect(typeCounts(board)).toEqual({ ambition: 0, epic: 1, reflection: 0, brainstorm: 0, story: 0, task: 2, bug: 0 });
   });
 
   it('counts the cards a filter would hide', () => {
@@ -627,20 +630,33 @@ describe('readBoardTypes / writeBoardTypes', () => {
     },
   );
 
-  it('reads a saved list of exactly the five older types as all six, in any order', () => {
+  it('reads a saved list of every type but brainstorm as all seven, in any order', () => {
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","story","task","bug"]' });
+    expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
+
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["bug","task","story","reflection","epic","ambition"]' });
+    expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
+    expect(readBoardTypes()).toContain('brainstorm');
+  });
+
+  it('reads a saved list of the five before ambition as all seven, in any order', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["epic","reflection","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
 
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["bug","task","story","reflection","epic"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
     expect(readBoardTypes()).toContain('ambition');
+    expect(readBoardTypes()).toContain('brainstorm');
   });
 
-  it('leaves a saved four as four, and a saved six as six', () => {
+  it('leaves a saved four as four, a saved six with a brainstorm as six, and a saved seven as seven', () => {
     stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["epic","reflection","story","task"]' });
     expect(readBoardTypes()).toEqual(['epic', 'reflection', 'story', 'task']);
 
-    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","story","task","bug"]' });
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["epic","reflection","brainstorm","story","task","bug"]' });
+    expect(readBoardTypes()).toEqual(['epic', 'reflection', 'brainstorm', 'story', 'task', 'bug']);
+
+    stubStorage({ [BOARD_TYPES_STORAGE_KEY]: '["ambition","epic","reflection","brainstorm","story","task","bug"]' });
     expect(readBoardTypes()).toEqual(DEFAULT_TYPES);
   });
 
@@ -807,5 +823,54 @@ describe('contributions', () => {
     stubStorage({}, true);
     expect(readBoardContributions()).toBe('all');
     expect(() => writeBoardContributions('only')).not.toThrow();
+  });
+});
+
+describe('the board filter kept on a history entry', () => {
+  it('reads back the parts that are local to the page', () => {
+    const kept = filter({ query: 'cert', waiting: true, blocked: true, assignee: 'person:p-Ada', filedBy: ['Ada', 'zoe'] });
+    expect(readBoardFilterState(withBoardFilter({ other: 1 }, kept))).toEqual({
+      query: 'cert',
+      waiting: true,
+      blocked: true,
+      assignee: 'person:p-Ada',
+      filedBy: ['Ada', 'zoe'],
+    });
+  });
+
+  it('keeps what else the state held', () => {
+    expect(withBoardFilter({ hatchScopeCleared: true }, DEFAULT_FILTER)).toMatchObject({ hatchScopeCleared: true });
+  });
+
+  it('reads a deliberate none for Filed by as none', () => {
+    expect(readBoardFilterState(withBoardFilter(null, filter({ filedBy: [] }))).filedBy).toEqual([]);
+  });
+
+  it('reads the defaults from no state, or state of another shape', () => {
+    const defaults = {
+      query: '',
+      waiting: false,
+      blocked: false,
+      assignee: '',
+      filedBy: null,
+    };
+    expect(readBoardFilterState(undefined)).toEqual(defaults);
+    expect(readBoardFilterState(null)).toEqual(defaults);
+    expect(readBoardFilterState({})).toEqual(defaults);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: 'cert' })).toEqual(defaults);
+    expect(readBoardFilterState({ [BOARD_FILTER_STATE]: null })).toEqual(defaults);
+  });
+
+  it('checks each field on its own', () => {
+    const state = {
+      [BOARD_FILTER_STATE]: { query: 4, waiting: 'yes', blocked: true, assignee: ['x'], filedBy: ['Ada', 3] },
+    };
+    expect(readBoardFilterState(state)).toEqual({
+      query: '',
+      waiting: false,
+      blocked: true,
+      assignee: '',
+      filedBy: null,
+    });
   });
 });

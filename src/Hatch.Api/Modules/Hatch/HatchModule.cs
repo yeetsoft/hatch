@@ -27,6 +27,12 @@ public static class HatchModule
         // runs it after every migration; serving mode never does.
         services.AddScoped<IModuleMigrationStep, IssueTextSplitStep>();
 
+        // The module's destructive contract steps, run apart from EF's own
+        // migrations - see IModuleContractStep. Registered after every other
+        // IModuleMigrationStep above, so one applies only once the steps ahead
+        // of it have already run.
+        services.AddScoped<IModuleMigrationStep, ContractStepsStep>();
+
         // Scoped, because it reads and rewrites rows through the request's own
         // context - a renumbered column and the card that caused it have to
         // land in one SaveChanges.
@@ -68,6 +74,7 @@ public static class HatchModule
         services.AddScoped<FindingMessages>();
         services.AddScoped<TrunkBuildMessages>();
         services.AddScoped<RunnerFailureMessages>();
+        services.AddScoped<StuckOwnerMessages>();
         services.AddScoped<ChangelogMessages>();
         services.AddSingleton<RequestTable>();
         services.AddSingleton<ControlGroupReader>();
@@ -158,7 +165,14 @@ public static class HatchModule
         services.AddScoped<QuestionAnswers>();
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
+        services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
+        services.AddScoped<ChatFilingFixes>();
+        services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
+        services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
+        // By its own type too: the listener asks for it to sweep.
+        services.AddScoped<ChatChannelJoiner>();
+        services.AddScoped<IChatChannelHandler>(sp => sp.GetRequiredService<ChatChannelJoiner>());
 
         // Scoped, so the filter that resolves the caller's scope and the
         // HatchContext whose query filters read it share one holder for the
@@ -191,10 +205,17 @@ public static class HatchModule
         // context and is a module's own, not the house's.
         services.AddScoped<IAppJob, ReflectionCadenceJob>();
 
+        // Files a brainstorm where a project's feed is on and it runs low on waiting
+        // epics. Scoped for the same reason as ReflectionCadenceJob, and a module's own.
+        services.AddScoped<IAppJob, FeedJob>();
+
         // Scoped like ReflectionCadenceJob, though it holds only singletons: a
         // module's own job, not one of Program.cs's house jobs. Its "on start,
         // then daily" is JobsInit's, not a trigger of its own.
         services.AddScoped<IAppJob, BackupJob>();
+
+        // Which builds are serving: a singleton writer, a hosted beat and a daily prune.
+        services.AddScoped<IAppJob, ServingBuildsPruneJob>();
 
         // Singletons, both: the status must outlive the scoped job that
         // writes to it between runs, and the service itself holds only
@@ -225,6 +246,10 @@ public static class HatchModule
         services.AddSingleton<IChatListenLock, PostgresChatListenLock>();
         services.AddHostedService<ChatListenService>();
 
+        // Registered by Program.cs as the host comes up, then kept beating here.
+        services.AddSingleton<ServingBuilds>();
+        services.AddHostedService<ServingBuildBeat>();
+
         // Scoped like Dispatch: it holds a scoped HatchContext, and its one
         // cached ReadySnapshot is meant to live no longer than the sweep that
         // built it - see ReadyWork's own remarks.
@@ -243,6 +268,7 @@ public static class HatchModule
         services.AddScoped<IGooseCheck, HopWaitingCheck>();
         services.AddScoped<IGooseCheck, ChatSendsFailingCheck>();
         services.AddScoped<IGooseCheck, ChatListenFailingCheck>();
+        services.AddScoped<IGooseCheck, GooseStuckCheck>();
 
         return services;
     }

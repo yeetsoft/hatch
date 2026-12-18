@@ -26,7 +26,8 @@ public static class IssueProjection
     /// </summary>
     /// <remarks>
     /// The one read that carries <see cref="IssueDto.Todos"/>: a card, the work scan and the dispatch prompt go through
-    /// <see cref="ToDtosAsync"/> and never name a todo.
+    /// <see cref="ToDtosAsync"/> and never name a todo. Nor do they carry <see cref="IssueDto.PitchId"/>, which only a
+    /// page shows and no scan should pay a query for.
     /// </remarks>
     public static async Task<IssueDto> ToDtoAsync(
         HatchContext db, IActorDirectory actors, EfHatchIssue issue, IssueClaims claims, DateTimeOffset now,
@@ -36,6 +37,10 @@ public static class IssueProjection
         {
             Todos = await LinkedTodos.ForAsync(db, issue, ct),
             FailingTrunks = await FailingTrunksAsync(db, issue.ProjectId, ct),
+            PitchId = await db.Pitches.AsNoTracking()
+                .Where(p => p.IssueId == issue.Id)
+                .Select(p => (long?)p.Id)
+                .FirstOrDefaultAsync(ct),
         };
 
     /// <summary>
@@ -266,7 +271,7 @@ public static class IssueProjection
             var passedOver = priorities.PassedOver(issue.Id);
             var pullPassedOver = priorities.PullPassedOver(issue.Id);
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(issue.Id);
-            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.EffectiveHumanWork(issue.Id);
+            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(issue.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(issue.Id);
             var (effectiveRunnerTags, effectiveRunnerTagsFrom) = priorities.EffectiveRunnerTags(issue.Id);
             var (dangerous, dangerousFrom) = priorities.EffectiveDangerous(issue.Id);
@@ -356,8 +361,8 @@ public static class IssueProjection
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(issue.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: HumanWorkValues.Name(humanWork),
-                HumanWorkOwn: HumanWorkValues.Name(humanWorkOwn),
+                HumanWork: humanWork,
+                HumanWorkOwn: humanWorkOwn,
                 HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
                 PullRequestHeadBranch: issue.PullRequestHeadBranch,
                 PreApprovalPassedOver: disclosed.Key(DisclosedValues.PreApprovalPassedOver, passedOver.PreApproval?.Key),
@@ -395,7 +400,13 @@ public static class IssueProjection
                 LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null,
                 Design: issue.Design,
                 DesignedAt: issue.DesignedAt,
-                DesignDoneAt: issue.DesignDoneAt);
+                DesignDoneAt: issue.DesignDoneAt,
+                PlanningModel: issue.PlanningModel,
+                PlanningEffort: issue.PlanningEffort,
+                PlanningPickBy: issue.PlanningPickBy,
+                CodingModel: issue.CodingModel,
+                CodingEffort: issue.CodingEffort,
+                CodingPickBy: issue.CodingPickBy);
         });
     }
 

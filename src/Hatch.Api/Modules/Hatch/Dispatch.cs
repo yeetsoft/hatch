@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Services.Settings;
 using Hatch.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,7 +19,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public sealed class Dispatch(
     HatchContext db, IActorDirectory actors, IssueClaims claims, TimeProvider time,
-    IAuthService? keys = null, RunnerSessions? sessions = null, Runners? runners = null)
+    IAuthService? keys = null, RunnerSessions? sessions = null, Runners? runners = null,
+    ISiteSettingsService? siteSettings = null)
 {
     /// <summary>The seconds a stalled issue resumes itself after, as <see cref="IssueClaims"/> reads it.</summary>
     public int StallResumeSeconds => claims.StallResumeSeconds;
@@ -50,6 +52,7 @@ public sealed class Dispatch(
     // handed the very same load, as every peer of one request is, share this.
     private readonly Dictionary<ScanLoad, Dictionary<string, Task<FoldBundle>>> foldBundles = new(ReferenceEqualityComparer.Instance);
     private Task<PaceReadings>? paceCache;
+    private Task<EconomyPace>? usageCache;
 
     // A named runner's own config row - its refused models and whether it is
     // preferred - is one more thing this request shares rather than re-reads:
@@ -451,9 +454,22 @@ public sealed class Dispatch(
                         ? null
                         : Match(candidatePlaybooks, status.Id, checkColumn.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
                     var rowTarget = ReviewTarget(issue, statuses, status, checkColumn, checkRow) ?? to;
+
+                    // A brainstorm or a reflection standing left of implementation is
+                    // aimed at the review column where a row naming its type runs
+                    // there; with no such row it keeps the route above.
+                    EfHatchPlaybook? reviewRow = null;
+                    if (checkRow is null && Columns.ReviewReach(statuses, status) is { } reviewReach
+                        && Match(candidatePlaybooks, status.Id, reviewReach.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId) is { } reviewMatch
+                        && RunsToReview(reviewMatch, issue.Type))
+                    {
+                        rowTarget = reviewReach;
+                        reviewRow = reviewMatch;
+                    }
+
                     var playbook = checkRow is { IsCheck: true }
                         ? checkRow
-                        : Match(candidatePlaybooks, status.Id, rowTarget.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
+                        : reviewRow ?? Match(candidatePlaybooks, status.Id, rowTarget.Id, issue.Type, family.Children(issue.Id).Count > 0, issue.ProjectId);
 
                     // A draft ambition is matched by the row that shapes it or by none:
                     // never by an unflagged row, whatever its types. Where it stands is
@@ -518,18 +534,27 @@ public sealed class Dispatch(
                     }
 
                     var localLevel = gate.EffectiveLocalModel(issue.Id).Level;
+                    var fixesTrunk = FixesTrunk(issue, fixOutages);
+                    var resolved = Resolve(issue, playbook, status, statuses, localLevel, models, fixesTrunk);
 
                     // A preferred local model some other runner is free to run: the
                     // move is left for it, so the cloud never waits on a GPU but
                     // never spends a move a free one could have taken. A peer's own
                     // scan asks nobody, so the peers never ask each other in turn.
                     (string Runner, string Model)? leftFor = null;
-                    if (!hop && foldLetGo && asking is not null && PreferredElsewhere(issue, playbook, localLevel, models) is { } preferred)
+                    if (!hop && foldLetGo && asking is not null && PreferredElsewhere(issue, playbook, localLevel, models, fixesTrunk) is { } preferred)
                     {
                         peers ??= new PeerScans(this, caller, asking, now, offsetMinutes, load);
                         if (await peers.FreeLocalAsync(issue.Id, preferred, ct) is { } free)
                             leftFor = (free, preferred);
                     }
+
+                    // A heavy row is held while the session window is used past the
+                    // threshold. Asked only for a row a pass would run: a hop is the
+                    // loop's own move and spends no session.
+                    var usage = !hop && playbook is not null && IsHeavy(issue, playbook, status, statuses, localLevel, fixesTrunk, models)
+                        ? await UsageHoldAsync(ct)
+                        : null;
 
                     var blocking = BlockedWithKind(
                         issue, status, rowTo, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed,
@@ -540,9 +565,9 @@ public sealed class Dispatch(
                         has: has, requirement: requirement, refusal: refusal, leftFor: leftFor, answering: answering is not null || changing is not null,
                         signing: signing, forge: forge, shaping: shapingColumn,
                         designMissing: DesignPending(issue, status, statuses) && designingColumn is null,
-                        trunks: outages, fixOutages: fixOutages);
-                    if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
-                                  || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
+                        trunks: outages, fixOutages: fixOutages, usage: usage);
+                    if (!hop && (ModelFold(issue, status, playbook, models, statuses, fixesTrunk, localLevel, leftFor) is not null
+                                  || RefusalFold(issue, status, playbook, refusal, statuses, fixesTrunk, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
                                   || SigningFold(issue, signing) is not null
                                   || forge.Fails))
@@ -632,16 +657,17 @@ public sealed class Dispatch(
                             : null,
                         effective[issue.Id].Level,
                         effective[issue.Id].FromKey,
-                        Model: ResolveModel(issue, playbook, localLevel, models).Model,
+                        Model: resolved.Model,
                         DeniedTools: playbook is null ? null : EfHatchPlaybook.ReadDeniedTools(playbook.DeniedTools) ?? [],
                         WaitsOn: blocking.WaitsOn,
                         AnyOf: blocking.AnyOf,
                         ProjectLevel: gate.ProjectLevel(issue.Id),
-                        ModelIsLocal: ResolveModel(issue, playbook, localLevel, models).Local,
+                        ModelIsLocal: resolved.Local,
                         Across: blocking.Across,
                         Answering: answering,
                         DeadEnd: blocking.DeadEnd,
                         WaitsOnApprover: sentence is not null && blocking.WaitsOnApprover,
+                        Stuck: sentence is not null && blocking.Stuck,
                         Changing: changing,
                         Design: sentence is null && designStands ? DesignStages.Designing
                             : issue.Design && issue.DesignDoneAt is not null ? DesignStages.Designed
@@ -935,6 +961,31 @@ public sealed class Dispatch(
         }
 
         return new PaceReadings(Utilization.Pace(reading, time.GetUtcNow()), Utilization.SessionPace(reading, time.GetUtcNow()));
+    }
+
+    /// <summary>
+    /// Whether the calling key's account has used the session window past the
+    /// board's heavy-row threshold, read once per request like
+    /// <see cref="PaceReadingsAsync"/>. Unlike that one, a key that belongs to
+    /// nobody and an account with no reading hold nothing: a heavy row waits on
+    /// a reading that says the window is used up, never on the lack of one.
+    /// </summary>
+    private Task<EconomyPace> UsageHoldAsync(CancellationToken ct) => usageCache ??= UsageHoldCoreAsync(ct);
+
+    private async Task<EconomyPace> UsageHoldCoreAsync(CancellationToken ct)
+    {
+        var principal = await actors.PrincipalAsync(ct);
+        if (principal is null) return EconomyPace.Clear(null);
+
+        var now = time.GetUtcNow();
+        var reading = await Utilization.ReadAsync(db, keys, principal.Id, now, ct);
+        if (reading is null) return EconomyPace.Clear(null);
+
+        var threshold = siteSettings is null
+            ? SiteSettingsSnapshot.DefaultHeavyRowThreshold
+            : (await siteSettings.GetAsync(ct)).HeavyRowThreshold;
+
+        return Utilization.SessionRoom(reading, threshold, now);
     }
 
     /// <summary>
@@ -2413,27 +2464,112 @@ public sealed class Dispatch(
     }
 
     /// <summary>
-    /// The model a move runs on, and whether it is the row's local model. The
-    /// issue's own override is the most specific thing said about it and wins.
-    /// Else a ticket whose live level is <see cref="LocalModelLevels.Require"/>
-    /// runs a row that names a local model on that model, and nowhere else; and
-    /// one at <see cref="LocalModelLevels.Prefer"/> runs it there when
-    /// <paramref name="asker"/> is a runner that can - see <see cref="RunsLocally"/>.
-    /// Anything else - a row with no local model, a level of
-    /// <see cref="LocalModelLevels.None"/>, or a preferring ticket asked by a
-    /// runner that cannot run the model, or by none - runs on the row's own model.
+    /// What a move runs on: the model, whether it is the row's local one, the
+    /// effort, where each came from (<see cref="ModelSources"/>), and which pick
+    /// lowered one, set only where a source is <see cref="ModelSources.Pick"/>.
     /// </summary>
-    internal static (string? Model, bool Local) ResolveModel(
-        EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration? asker = null)
+    internal readonly record struct Resolution(
+        string? Model, bool Local, string? Effort, string ModelFrom, string EffortFrom, string? PickSide, string? PickBy);
+
+    /// <summary>
+    /// The model and effort a move runs on. Each takes the first of these that
+    /// speaks: the issue's own override; the project's trunk-bug choice where
+    /// <paramref name="fixesTrunk"/>; for the model, the row's local model where
+    /// the move runs locally; the issue's pick for this side of the board, where
+    /// strictly lower than the row; and the row as written.
+    /// </summary>
+    /// <remarks>
+    /// <para>A move runs locally where the ticket's live level is
+    /// <see cref="LocalModelLevels.Require"/> and the row names a local model, or
+    /// is <see cref="LocalModelLevels.Prefer"/> and <paramref name="asker"/> is a
+    /// runner that can run it - see <see cref="RunsLocally"/>. A local run costs
+    /// the account nothing, so it ignores both picks.</para>
+    /// <para>A pick only lowers. A row pinned to another agent's id, or naming no
+    /// tier, runs as written. With no playbook, only the override answers.</para>
+    /// </remarks>
+    internal static Resolution Resolve(
+        EfHatchIssue issue, EfHatchPlaybook? playbook, EfHatchStatus from, List<EfHatchStatus> statuses,
+        int localModelLevel, ModelDeclaration? asker, bool fixesTrunk)
     {
-        if (!string.IsNullOrWhiteSpace(issue.ModelOverride)) return (issue.ModelOverride, false);
-        if (!string.IsNullOrWhiteSpace(playbook?.LocalModel))
+        var overrideModel = string.IsNullOrWhiteSpace(issue.ModelOverride) ? null : issue.ModelOverride;
+        var overrideEffort = string.IsNullOrWhiteSpace(issue.EffortOverride) ? null : issue.EffortOverride;
+
+        var model = playbook?.Model;
+        var effort = playbook?.Effort;
+        var modelFrom = ModelSources.Row;
+        var effortFrom = ModelSources.Row;
+        var local = false;
+        string? pickSide = null;
+        string? pickBy = null;
+
+        if (playbook is not null && fixesTrunk)
         {
-            if (localModelLevel == LocalModelLevels.Require) return (playbook.LocalModel, true);
-            if (localModelLevel == LocalModelLevels.Prefer && RunsLocally(asker, playbook.LocalModel)) return (playbook.LocalModel, true);
+            (model, modelFrom) = (issue.Project!.AutoHealBugModel, ModelSources.Trunk);
+            (effort, effortFrom) = (issue.Project!.AutoHealBugEffort, ModelSources.Trunk);
+        }
+        else if (playbook is not null && overrideModel is null && !string.IsNullOrWhiteSpace(playbook.LocalModel)
+                 && (localModelLevel == LocalModelLevels.Require
+                     || (localModelLevel == LocalModelLevels.Prefer && RunsLocally(asker, playbook.LocalModel))))
+        {
+            (model, modelFrom, local) = (playbook.LocalModel, ModelSources.Local, true);
+        }
+        else if (playbook is not null && RowTier(playbook.Model) is { } rowTier)
+        {
+            var side = Columns.LeftOfImplementation(statuses, from.Id) ? PickSides.Planning
+                : Columns.AtOrPastImplementation(statuses, from.Id) ? PickSides.Coding
+                : null;
+            var (picked, pickedEffort, by) = side switch
+            {
+                PickSides.Planning => (issue.PlanningModel, issue.PlanningEffort, issue.PlanningPickBy),
+                PickSides.Coding => (issue.CodingModel, issue.CodingEffort, issue.CodingPickBy),
+                _ => (null, null, null),
+            };
+
+            if (overrideModel is null && ModelLadder.TierOf(picked) is { } tier && tier < rowTier)
+                (model, modelFrom, pickSide, pickBy) = (picked, ModelSources.Pick, side, by);
+
+            if (overrideEffort is null && ModelLadder.EffortRank(pickedEffort) is { } rank
+                && ModelLadder.EffortRank(playbook.Effort) is { } rowRank && rank < rowRank)
+                (effort, effortFrom, pickSide, pickBy) = (pickedEffort, ModelSources.Pick, side, by);
         }
 
-        return (playbook?.Model, false);
+        if (overrideModel is not null) (model, modelFrom) = (overrideModel, ModelSources.Override);
+        if (overrideEffort is not null) (effort, effortFrom) = (overrideEffort, ModelSources.Override);
+
+        return new Resolution(model, local, effort, modelFrom, effortFrom, pickSide, pickBy);
+    }
+
+    /// <summary>
+    /// The tier a pick is compared with: that of an alias or a pinned Claude id.
+    /// Null for another agent's id and for one naming no tier.
+    /// </summary>
+    private static int? RowTier(string? model) =>
+        model is not null && (ModelFamilies.Aliases.Contains(model) || ModelFamilies.Default.AgentOf(model) == "claude")
+            ? ModelLadder.TierOf(model)
+            : null;
+
+    /// <summary>Whether <paramref name="issue"/> is the named fix of a failing trunk in its own project's repositories.</summary>
+    internal static bool FixesTrunk(EfHatchIssue issue, TrunkOutageMap? fixOutages) =>
+        fixOutages?.IsFixing(issue.Id, issue.Project!.Repositories.Select(r => r.Canonical)) == true;
+
+    /// <summary>
+    /// Whether a move spends a lot of the session window: it runs on opus or
+    /// fable, at xhigh or max effort, both as <see cref="Resolve"/> answers. A
+    /// local model costs the account nothing, so it is never heavy.
+    /// </summary>
+    internal static bool IsHeavy(
+        EfHatchIssue issue, EfHatchPlaybook playbook, EfHatchStatus from, List<EfHatchStatus> statuses,
+        int localModelLevel, bool fixesTrunk, ModelDeclaration? asker = null)
+    {
+        var resolved = Resolve(issue, playbook, from, statuses, localModelLevel, asker, fixesTrunk);
+        var model = resolved.Model;
+        if (resolved.Local || string.IsNullOrWhiteSpace(model)) return false;
+
+        var heavyModel = model is "opus" or "fable"
+            || (ModelFamilies.Default.AgentOf(model) == "claude"
+                && (model.Contains("opus", StringComparison.Ordinal) || model.Contains("fable", StringComparison.Ordinal)));
+
+        return heavyModel && resolved.Effort is "xhigh" or "max";
     }
 
     /// <summary>
@@ -2451,10 +2587,12 @@ public sealed class Dispatch(
     /// the asker is a judged runner that cannot run it itself - the only case
     /// another runner being free to run it changes what the asker is told.
     /// Null for any other level, a row with no local model, an issue with its
-    /// own model, and an asker that runs the model or declared nothing.
+    /// own model, one fixing a failing trunk, and an asker that runs the model
+    /// or declared nothing.
     /// </summary>
-    internal static string? PreferredElsewhere(EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration models) =>
-        localModelLevel == LocalModelLevels.Prefer && models.Judged
+    internal static string? PreferredElsewhere(
+        EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration models, bool fixesTrunk) =>
+        localModelLevel == LocalModelLevels.Prefer && models.Judged && !fixesTrunk
         && string.IsNullOrWhiteSpace(issue.ModelOverride)
         && playbook?.LocalModel is { Length: > 0 } preferred
         && !RunsLocally(models, preferred)
@@ -2468,9 +2606,9 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<(string Runner, string Model)?> LeftForLocalAsync(
         ScanCaller caller, EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration models, RunnerAsking asking,
-        CancellationToken ct)
+        bool fixesTrunk, CancellationToken ct)
     {
-        if (PreferredElsewhere(issue, playbook, localModelLevel, models) is not { } preferred) return null;
+        if (PreferredElsewhere(issue, playbook, localModelLevel, models, fixesTrunk) is not { } preferred) return null;
 
         var free = await new PeerScans(this, caller, asking, time.GetUtcNow(), 0).FreeLocalAsync(issue.Id, preferred, ct);
         return free is null ? null : (free, preferred);
@@ -2490,21 +2628,19 @@ public sealed class Dispatch(
     }
 
     /// <summary>
-    /// True where a preferring ticket's move runs on the row's ordinary model
-    /// though the row names a local one: the level is
-    /// <see cref="LocalModelLevels.Prefer"/>, the row names a local model, the
-    /// issue has no override, and <paramref name="local"/> - what
-    /// <see cref="ResolveModel"/> answered - is false.
+    /// True where a preferring ticket's move runs on the row's own side though
+    /// the row names a local model: the level is
+    /// <see cref="LocalModelLevels.Prefer"/>, the row names a local model, and
+    /// <paramref name="resolved"/> took its model from the row or a pick.
     /// </summary>
-    internal static bool FellBack(EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, bool local) =>
+    internal static bool FellBack(EfHatchPlaybook? playbook, int localModelLevel, Resolution resolved) =>
         localModelLevel == LocalModelLevels.Prefer
         && !string.IsNullOrWhiteSpace(playbook?.LocalModel)
-        && string.IsNullOrWhiteSpace(issue.ModelOverride)
-        && !local;
+        && resolved.ModelFrom is ModelSources.Row or ModelSources.Pick;
 
     /// <summary>
     /// Why this caller's runner cannot spawn the move: the model it runs on -
-    /// the issue's override, else the matched playbook's - is an alias the
+    /// see <see cref="Resolve"/> - is an alias the
     /// runner does not offer, or a pinned id of an agent other than the
     /// runner's. Null for a scan that is <see cref="ModelDeclaration.Unjudged"/>,
     /// and for a move that names no model. <paramref name="playbook"/> is the
@@ -2512,18 +2648,20 @@ public sealed class Dispatch(
     /// </summary>
     internal static string? ModelFold(
         EfHatchIssue issue, EfHatchStatus from, EfHatchPlaybook? playbook, ModelDeclaration models,
+        List<EfHatchStatus> statuses, bool fixesTrunk,
         int localModelLevel = LocalModelLevels.None, (string Runner, string Model)? leftFor = null)
     {
         if (!models.Judged) return null;
 
-        var (model, local) = ResolveModel(issue, playbook, localModelLevel, models);
+        var resolved = Resolve(issue, playbook, from, statuses, localModelLevel, models, fixesTrunk);
+        var (model, local) = (resolved.Model, resolved.Local);
         if (string.IsNullOrWhiteSpace(model)) return null;
 
         // A preferred local model that another runner is free to run: this
         // asker cannot run it itself, so the move is left for that runner
         // rather than spent on the row's ordinary model.
         if (localModelLevel == LocalModelLevels.Prefer && !local && leftFor is { } left
-            && string.IsNullOrWhiteSpace(issue.ModelOverride))
+            && resolved.ModelFrom is not (ModelSources.Override or ModelSources.Trunk))
             return ModelFamilies.LeftForLocal(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, left.Runner, left.Model);
 
         // A required local model is not an alias: only a runner of its agent
@@ -2558,19 +2696,20 @@ public sealed class Dispatch(
         || !declared.Has.Any(m => ModelFamilies.Default.AgentOf(m) == owner);
 
     /// <summary>
-    /// Why the asking runner will not take the move: the model it runs on - the
-    /// issue's override, else the matched playbook's - is one the runner
+    /// Why the asking runner will not take the move: the model it runs on - see
+    /// <see cref="Resolve"/> - is one the runner
     /// refuses, see <see cref="RunnerModels.Refuses"/>. Null for a scan with no
     /// refusal, for a runner that refuses nothing, and for a move that names no
     /// model.
     /// </summary>
     internal static string? RefusalFold(
         EfHatchIssue issue, EfHatchStatus from, EfHatchPlaybook? playbook, RunnerRefusal? refusal,
+        List<EfHatchStatus> statuses, bool fixesTrunk,
         int localModelLevel = LocalModelLevels.None, ModelDeclaration? models = null)
     {
         if (refusal is null || refusal.Models.Count == 0) return null;
 
-        var model = ResolveModel(issue, playbook, localModelLevel, models).Model;
+        var model = Resolve(issue, playbook, from, statuses, localModelLevel, models, fixesTrunk).Model;
         return RunnerModels.Refuses(refusal.Models, model)
             ? ModelFamilies.Refused(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, model!, refusal.Runner)
             : null;
@@ -2849,20 +2988,20 @@ public sealed class Dispatch(
         int letGo, int resumeSeconds, int resumeLimit, DateTimeOffset now)
     {
         if (held)
-            return new Blocking("held - a person told the loop to leave this alone until they say otherwise", BlockedKinds.Person);
+            return new Blocking("held - a person told the loop to leave this alone until they say otherwise", BlockedKinds.Person) { Stuck = false };
 
         if (stalledAt is { } at)
         {
             var why = stalledWhy is { Length: > 0 } w ? $" ({w})" : "";
 
             if (resumeSeconds <= 0)
-                return new Blocking($"stalled{why} - this board never resumes a marked ticket unattended; a person moves it", BlockedKinds.Person);
+                return new Blocking($"stalled{why} - this board never resumes a marked ticket unattended; a person moves it", BlockedKinds.Person) { Stuck = true };
 
             if (now - at < TimeSpan.FromSeconds(resumeSeconds))
-                return new Blocking($"stalled {Minutes((int)(now - at).TotalSeconds)} ago{why} and resumes itself after {Minutes(resumeSeconds)}", BlockedKinds.Other);
+                return new Blocking($"stalled {Minutes((int)(now - at).TotalSeconds)} ago{why} and resumes itself after {Minutes(resumeSeconds)}", BlockedKinds.Other) { Stuck = false };
 
             if (letGo >= resumeLimit)
-                return new Blocking($"stalled {letGo} times in a row, at this board's limit of {resumeLimit} - held for a person now, not resumed again", BlockedKinds.Person);
+                return new Blocking($"stalled {letGo} times in a row, at this board's limit of {resumeLimit} - held for a person now, not resumed again", BlockedKinds.Person) { Stuck = true };
         }
 
         return null;
@@ -3051,6 +3190,16 @@ public sealed class Dispatch(
         : Columns.Target(statuses, from);
 
     /// <summary>
+    /// Whether the row matched on the review edge is one a brainstorm or a
+    /// reflection of <paramref name="type"/> runs on: its types name that type
+    /// (<see cref="Columns.ReachesReview"/>). The one test the scan and a named
+    /// dispatch both ask, after <see cref="Columns.ReviewReach"/> has said where
+    /// the review edge is, so the two cannot come to different answers.
+    /// </summary>
+    internal static bool RunsToReview(EfHatchPlaybook? row, string type) =>
+        row is not null && Columns.ReachesReview(row.Types, type);
+
+    /// <summary>
     /// Whether an ambition standing in the implementation column is aimed at
     /// that column itself, the way the review column is aimed at itself: its
     /// work there is a pass over the epics under it, not a move to another
@@ -3123,6 +3272,25 @@ public sealed class Dispatch(
         to.Id != from.Id
         && playbook is { IsCheck: true }
         && Columns.Approves(statuses, from, issue.Project!.CheckApprovesMerge)?.Id == to.Id;
+
+    /// <summary>
+    /// The words a human-work fold uses, for the issue's own and for one inherited from an ancestor.
+    /// </summary>
+    internal sealed record HumanWorkSentence(string Own, string Inherited)
+    {
+        /// <summary>The inherited sentence, naming the ancestor.</summary>
+        public string From(string key) => string.Format(Inherited, key);
+    }
+
+    /// <summary>The fold's words for human work - a person does this one.</summary>
+    internal static readonly HumanWorkSentence HumanWorkWords = new(
+        "human work - a person does this one, and no runner picks it up",
+        "human work from {0} - a person does this one, and no runner picks it up");
+
+    /// <summary>The fold's words for local work - the mark <see cref="HumanWorkValues.Local"/> names.</summary>
+    internal static readonly HumanWorkSentence LocalWorkWords = new(
+        "worked locally - somebody is working this outside the runners, and no runner picks it up",
+        "worked locally from {0} - somebody is working this outside the runners, and no runner picks it up");
 
     /// <summary>
     /// Why an agent should not be spawned for this issue, or null when it
@@ -3431,7 +3599,7 @@ public sealed class Dispatch(
         if (train is { IsHead: false } slot
             && judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
             return new Blocking($"{judgement.Sentence} - waiting its turn behind {slot.HeadKey}, " +
-                   $"position {slot.Position} in the train", BlockedKinds.Turn);
+                   $"position {slot.Position} in the train", BlockedKinds.Turn) { Stuck = false };
 
         // A held or pushed-back row already explains itself - held,
         // conflicted, a closed pull request, a catch-up timeout - the
@@ -3443,9 +3611,13 @@ public sealed class Dispatch(
         if (judgement.Kind is WorkKinds.Merge or WorkKinds.Update or WorkKinds.Pending)
             return new Blocking(
                 MergesDriverSentence(judgement.Sentence, driver, project, now),
-                driver is null ? BlockedKinds.Other : BlockedKinds.Working);
+                driver is null ? BlockedKinds.Other : BlockedKinds.Working) { Stuck = driver is null };
 
-        return new Blocking(judgement.Sentence, BlockedKinds.Other);
+        return new Blocking(judgement.Sentence, BlockedKinds.Other)
+        {
+            Stuck = judgement.Kind == WorkKinds.Hold
+                && judgement.Reason is not (MergeReasons.TrunkBuild or MergeReasons.TrunkFailing),
+        };
     }
 
     /// <summary>
@@ -3494,12 +3666,13 @@ public sealed class Dispatch(
         EfHatchStatus? shaping = null,
         bool designMissing = false,
         IReadOnlyDictionary<(string Canonical, string Trunk), TrunkOutage>? trunks = null,
-        TrunkOutageMap? fixOutages = null)
+        TrunkOutageMap? fixOutages = null,
+        EconomyPace? usage = null)
     {
         var hop = hopKind is not null;
 
         if (from.IsTerminal)
-            return new Blocking($"\"{from.Name}\" is where work ends - there is nothing after it", BlockedKinds.Other);
+            return new Blocking($"\"{from.Name}\" is where work ends - there is nothing after it", BlockedKinds.Other) { Stuck = false };
 
         // Said before the column-after test, which would otherwise refuse this
         // with "there is nowhere for this to go" - true, and no use to somebody
@@ -3507,10 +3680,10 @@ public sealed class Dispatch(
         // moving. Nothing comes off the shelf on a pass's say-so: a deferred
         // ticket is waiting on a person deciding it is work again.
         if (from.IsDeferred)
-            return new Blocking($"\"{from.Name}\" is deferred - a person puts it back on the board, not a pass", BlockedKinds.Person);
+            return new Blocking($"\"{from.Name}\" is deferred - a person puts it back on the board, not a pass", BlockedKinds.Person) { Stuck = false };
 
         if (to is null)
-            return new Blocking($"there is no column after \"{from.Name}\", so there is nowhere for this to go", BlockedKinds.Other);
+            return new Blocking($"there is no column after \"{from.Name}\", so there is nowhere for this to go", BlockedKinds.Other) { Stuck = true };
 
         // A task whose work is pushed to its parent's branch has nothing left for
         // an agent to do and no pull request of its own to merge: it waits for the
@@ -3521,7 +3694,7 @@ public sealed class Dispatch(
             return new Blocking(
                 RidesSentence(storyKey),
                 BlockedKinds.Family,
-                gate.SharedStoryOf(issue.Id) is { } storyId ? [storyId] : null);
+                gate.SharedStoryOf(issue.Id) is { } storyId ? [storyId] : null) { Stuck = false };
 
         if (from.MergesPullRequest)
         {
@@ -3541,7 +3714,7 @@ public sealed class Dispatch(
         // assignee) would also fold it. Only the review self-move reaches this -
         // a hop out of the column carries another column as its target.
         if (landing is { } landed && to.Id == from.Id && !IsPass(issue, from, to, implementation))
-            return new Blocking(landed.Sentence, BlockedKinds.Other);
+            return new Blocking(landed.Sentence, BlockedKinds.Other) { Stuck = true };
 
         // A level the walk passed over at a project line, where it would have
         // carried this issue: said in its own words, ahead of the sentences
@@ -3562,11 +3735,11 @@ public sealed class Dispatch(
                 designing: playbook is { Designs: true }, fixOutages: fixOutages) is HopKinds.Express or HopKinds.Approve or HopKinds.Close)
         {
             var across = new AcrossLine(passedOver.Key, true, passedOver.Level);
-            return new Blocking(AcrossSentence(across, issue.Project!.Key, false), BlockedKinds.Person, Across: across);
+            return new Blocking(AcrossSentence(across, issue.Project!.Key, false), BlockedKinds.Person, Across: across) { Stuck = true };
         }
 
         if (to.IsTerminal && hopKind != HopKinds.Close)
-            return new Blocking($"the next column is \"{to.Name}\", and only the operator moves work there", BlockedKinds.Person);
+            return new Blocking($"the next column is \"{to.Name}\", and only the operator moves work there", BlockedKinds.Person) { Stuck = true };
 
         // The second exemption, beside the Approve hop: a check's own claim
         // on the review column runs the session that reads this, and
@@ -3576,11 +3749,11 @@ public sealed class Dispatch(
         // a row ChecksInto covers is not a person's to open the gate on; it
         // is this check's own, read back rather than refused.
         if (to.IsProtected && hopKind != HopKinds.Approve && !ChecksInto(issue, from, to, playbook, statuses))
-            return new Blocking($"the next column is \"{to.Name}\", and only its approvers move work there", BlockedKinds.Person);
+            return new Blocking($"the next column is \"{to.Name}\", and only its approvers move work there", BlockedKinds.Person) { Stuck = true };
 
         var held = claimed.HeldWithKind(issue);
         if (held.Sentence is { } holder)
-            return new Blocking(holder, held.Kind);
+            return new Blocking(holder, held.Kind) { Stuck = false };
 
         if (StalledFold(issue.Held, issue.StalledAt, issue.StalledWhy, letGo,
                 claimed.Claims!.StallResumeSeconds, claimed.Claims!.StallResumeLimit, claimed.Now) is { } stalled)
@@ -3590,23 +3763,27 @@ public sealed class Dispatch(
         // merge judge, claim and stall folds, so a hop still holds and a
         // merge-column row keeps the judge's sentence.
         if (gate.ProjectLevel(issue.Id) == ProjectPriorities.Paused)
-            return new Blocking($"project {issue.Project!.Key} is paused - a person set it aside, and nothing in it picks up until they set it back", BlockedKinds.Person);
+            return new Blocking($"project {issue.Project!.Key} is paused - a person set it aside, and nothing in it picks up until they set it back", BlockedKinds.Person) { Stuck = false };
 
         var (pausedLevel, pausedFrom) = gate.Effective(issue.Id);
         if (pausedLevel == PriorityLevels.Paused)
             return new Blocking(pausedFrom is null
                 ? "paused - a person set it aside, and nothing picks it up until they set it back"
-                : $"paused from {pausedFrom} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person);
+                : $"paused from {pausedFrom} - a person set it aside, and nothing picks it up until they set it back", BlockedKinds.Person) { Stuck = false };
 
         if (gate.EffectiveHumanWork(issue.Id) is { Human: true } human)
+        {
+            // Local is human work with a mark: same kind, same place, its own words.
+            var words = gate.EffectiveHumanWorkIsLocal(issue.Id) ? LocalWorkWords : HumanWorkWords;
             return new Blocking(human.FromKey is null
-                ? "human work - a person does this one, and no runner picks it up"
-                : $"human work from {human.FromKey} - a person does this one, and no runner picks it up", BlockedKinds.Person);
+                ? words.Own
+                : words.From(human.FromKey), BlockedKinds.Person) { Stuck = false };
+        }
 
         if (loop is not null)
         {
             if (IsWaiting(issue, loop.Today, loop.OffsetMinutes))
-                return new Blocking($"not workable until {IssueMoment.Format(issue.ReadyAt, issue.ReadyAtHasTime)}", BlockedKinds.Other);
+                return new Blocking($"not workable until {IssueMoment.Format(issue.ReadyAt, issue.ReadyAtHasTime)}", BlockedKinds.Other) { Stuck = false };
 
             // Loop policy, not a fact about the issue - a hop is exempt, the
             // same way it is exempt from needing a playbook, and a named
@@ -3615,10 +3792,10 @@ public sealed class Dispatch(
             // reading. Both windows reset on their own, so both are the
             // board's to clear.
             if (!hop && pausedLevel == PriorityLevels.Economy && pace?.Economy.Fold is { } economyFold)
-                return new Blocking(economyFold, BlockedKinds.Other);
+                return new Blocking(economyFold, BlockedKinds.Other) { Stuck = false };
 
             if (!hop && pausedLevel == PriorityLevels.Low && pace?.Low.Fold is { } lowFold)
-                return new Blocking(lowFold, BlockedKinds.Other);
+                return new Blocking(lowFold, BlockedKinds.Other) { Stuck = false };
 
             if (loop.Mine)
             {
@@ -3632,7 +3809,7 @@ public sealed class Dispatch(
                 if (!isMine)
                     return new Blocking(assignee is null
                         ? "assigned to nobody - a --mine pass takes only your own"
-                        : $"assigned to {assignee.Name}, not to you", BlockedKinds.Other);
+                        : $"assigned to {assignee.Name}, not to you", BlockedKinds.Other) { Stuck = false };
             }
             else if (assignee?.Kind == ActorKind.Person)
             {
@@ -3641,12 +3818,12 @@ public sealed class Dispatch(
                 // thing an agent should pick up, and one whose assignee no
                 // longer resolves is not assigned at all - the liveness rule
                 // reaching the dispatcher without a line of its own.
-                return new Blocking($"assigned to {assignee.Name} - an unattended pass leaves a person's work alone", BlockedKinds.Person);
+                return new Blocking($"assigned to {assignee.Name} - an unattended pass leaves a person's work alone", BlockedKinds.Person) { Stuck = false };
             }
         }
 
         if (QuestionFold(issue, from, to, gate, statuses, implementation) is { } questionBlock)
-            return new Blocking(questionBlock, BlockedKinds.Person);
+            return new Blocking(questionBlock, BlockedKinds.Person) { Stuck = true };
 
         // A marked issue that is not yet designed, on a board with no row that
         // designs: nothing would design it, and the ordinary breakdown must not
@@ -3655,14 +3832,14 @@ public sealed class Dispatch(
         if (designMissing)
             return new Blocking(
                 $"{IssueKey.Format(issue.Project!.Key, issue.Number)} is marked for design, and no row designs here - add one on the Playbooks page, or untick Design",
-                BlockedKinds.Other);
+                BlockedKinds.Other) { Stuck = true };
 
         // Ahead of the repository and tag folds, both of which speak about a
         // project this runner drives - a sentence naming either would mislead
         // about one it does not. Unconditional on hop, as the tag fold below
         // is: a hop in a project outside the bound is still none of this
         // runner's business.
-        if (ProjectFold(issue, projects) is { } projectBlock) return new Blocking(projectBlock, BlockedKinds.Other);
+        if (ProjectFold(issue, projects) is { } projectBlock) return new Blocking(projectBlock, BlockedKinds.Other) { Stuck = false };
 
         // A repository matters wherever a session is spawned, because every
         // session runs in the primary repository's checkout: every move but a
@@ -3676,7 +3853,7 @@ public sealed class Dispatch(
 
         if (!hop || to.Id == implementation?.Id)
         {
-            if (RepositoryFold(issue, repos) is { } repoBlock) return new Blocking(repoBlock, BlockedKinds.Other);
+            if (RepositoryFold(issue, repos) is { } repoBlock) return new Blocking(repoBlock, BlockedKinds.Other) { Stuck = false };
         }
 
         // Every move, hops included: the scan hands a runner a hop's ticket
@@ -3699,39 +3876,40 @@ public sealed class Dispatch(
             && ReviewWork.HeldContribution(issue.Project!.RunnersWorkContributions, ownContribution, reviewJudged);
         var reviewIdle = judged is { Fold: not null } || contributionHeld;
         if (!reviewIdle && TagFold(issue, from, tags ?? TagDeclaration.Unjudged, gate) is { } tagBlock)
-            return new Blocking(tagBlock, BlockedKinds.Other);
+            return new Blocking(tagBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the tag fold, for the same reasons: every move, hops included,
         // and not on an idle review self-move the review judge folds itself.
         if (!reviewIdle && OmissionFold(issue, gate, asking?.Name, claimed.Now) is { } omissionBlock)
-            return new Blocking(omissionBlock, BlockedKinds.Other);
+            return new Blocking(omissionBlock, BlockedKinds.Other) { Stuck = false };
 
         // After the tag fold, so a runner that is wrong on both hears about the
         // tags; before the dependencies, which it cannot be asked to wait on.
         if (CodeGated(issue, from, to, hop, implementation, verdicts, builds, trunks)
             && DangerFold(issue, tags ?? TagDeclaration.Unjudged, gate) is { } dangerBlock)
-            return new Blocking(dangerBlock, BlockedKinds.Other);
+            return new Blocking(dangerBlock, BlockedKinds.Other) { Stuck = false };
 
         // A move the runner cannot spawn. Not a hop, which spawns nothing, and
         // not an idle review self-move, which the review judge speaks for.
-        if (!hop && !reviewIdle && ModelFold(issue, from, playbook, models ?? ModelDeclaration.Unjudged, gate.EffectiveLocalModel(issue.Id).Level, leftFor) is { } modelBlock)
-            return new Blocking(modelBlock, BlockedKinds.Other);
+        var fixesTrunk = FixesTrunk(issue, fixOutages);
+        if (!hop && !reviewIdle && ModelFold(issue, from, playbook, models ?? ModelDeclaration.Unjudged, statuses, fixesTrunk, gate.EffectiveLocalModel(issue.Id).Level, leftFor) is { } modelBlock)
+            return new Blocking(modelBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the model fold, and gated as it is: a runner that refuses the
         // model is never dispatched a move on it, from any door.
-        if (!hop && !reviewIdle && RefusalFold(issue, from, playbook, refusal, gate.EffectiveLocalModel(issue.Id).Level, models) is { } refusalBlock)
-            return new Blocking(refusalBlock, BlockedKinds.Other);
+        if (!hop && !reviewIdle && RefusalFold(issue, from, playbook, refusal, statuses, fixesTrunk, gate.EffectiveLocalModel(issue.Id).Level, models) is { } refusalBlock)
+            return new Blocking(refusalBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the refusal fold, and gated as it is: a runner that does not
         // work the column is never dispatched a move out of it, from any door.
         if (!hop && !reviewIdle && ColumnFold(issue, from, refusal, statuses) is { } columnBlock)
-            return new Blocking(columnBlock, BlockedKinds.Other);
+            return new Blocking(columnBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the column fold, and gated as it is: a project that allows
         // only signed commits is not worked by a runner that has not said it
         // signs them, from any door.
         if (!hop && !reviewIdle && SigningFold(issue, signing) is { } signingBlock)
-            return new Blocking(signingBlock, BlockedKinds.Other);
+            return new Blocking(signingBlock, BlockedKinds.Other) { Stuck = false };
 
         // After the signing fold: a runner whose forge sign-in fails is not handed
         // a move that ends in a pull request, nor the build work in review that
@@ -3739,25 +3917,25 @@ public sealed class Dispatch(
         if (!hop && !reviewIdle
             && ForgeFold(
                 issue, forge, from, to, hop, judged is { Kind: WorkKinds.Build }, implementation, gate, family) is { } forgeBlock)
-            return new Blocking(forgeBlock, BlockedKinds.Other);
+            return new Blocking(forgeBlock, BlockedKinds.Other) { Stuck = false };
 
         // After the model and refusal folds, before the dependencies: a runner that cannot
         // build the ticket's code is not asked to wait on what blocks it. The
         // move into implementation runs no code, so CodeGated leaves it out.
         if (CodeGated(issue, from, to, hop, implementation, verdicts, builds, trunks)
             && DependencyFold(issue, has ?? HasDeclaration.Unjudged, requirement ?? new DependencyRequirement(null, [])) is { } hasBlock)
-            return new Blocking(hasBlock, BlockedKinds.Other);
+            return new Blocking(hasBlock, BlockedKinds.Other) { Stuck = false };
 
         if (to.Id == implementation?.Id
             || (from.ParentPulls && family.ParentPulling(issue, to, statuses)))
         {
             if (gate.Unmet(issue.Id) is { Count: > 0 } waitingOn)
-                return Blocking.Waiting(WaitingOn(waitingOn), BlockedKinds.Dependency, waitingOn.Select(e => e.BlockerId).ToList());
+                return Blocking.Waiting(WaitingOn(waitingOn), BlockedKinds.Dependency, waitingOn.Select(e => e.BlockerId).ToList(), anyOf: false, stuck: false);
         }
 
         if (to.Id == implementation?.Id
             && family.SharedBranchSiblingId(issue, statuses) is { } siblingId)
-            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(siblingId)), BlockedKinds.Family, [siblingId]);
+            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(siblingId)), BlockedKinds.Family, [siblingId]) { Stuck = false };
 
         // The mirror of the dependency fold above: that one gates the move in,
         // this one gates the move out. An issue standing in the implementation
@@ -3768,7 +3946,7 @@ public sealed class Dispatch(
         // two do not both speak for the same issue.
         if (!IssueTypeKinds.RunsChildren(issue.Type) && from.Id == implementation?.Id
             && family.OpenWorkChildren(issue.Id) is { Count: > 0 } openChildren)
-            return new Blocking("its children are the work, and some are still open", BlockedKinds.Family, openChildren);
+            return new Blocking("its children are the work, and some are still open", BlockedKinds.Family, openChildren) { Stuck = false };
 
         // An epic is verified by its own stories, not merely cleared off one
         // column: it is held wherever it stands at or past the implementation
@@ -3790,13 +3968,13 @@ public sealed class Dispatch(
         if (pass)
         {
             if (!answering && family.PassFold(issue.Id, issue.WipLimit, statuses, claimed.Now, shaping) is { } passBlock)
-                return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open);
+                return Blocking.Waiting(passBlock.Sentence, passBlock.Kind, passBlock.Open, anyOf: false, stuck: false);
         }
         else if (IssueTypeKinds.RunsChildren(issue.Type) && !conflicts && wip is not null
             && !(hopKind == HopKinds.SendBack && issue.Type == "ambition")   // sent back to be shaped: its open epics keep running, not a reason to hold it (HA-3168)
             && Columns.AtOrPastImplementation(statuses, from.Id)
             && family.EpicFold(issue.Id, statuses) is { } epicBlock)
-            return Blocking.Waiting(epicBlock, BlockedKinds.Family, family.EpicOpenChildren(issue.Id, statuses));
+            return Blocking.Waiting(epicBlock, BlockedKinds.Family, family.EpicOpenChildren(issue.Id, statuses), anyOf: false, stuck: false);
 
         // A full section, or an epic at its own limit, needs other work to
         // leave, so it is said after a dependency, which needs other work to
@@ -3804,8 +3982,8 @@ public sealed class Dispatch(
         // Wip.LoadAsync.
         if (WipFold(wip, issue, from, to, epics) is { } full)
             return full.Kind == BlockedKinds.Person
-                ? new Blocking(full.Sentence, BlockedKinds.Person)
-                : Blocking.Waiting(full.Sentence, BlockedKinds.Wip, full.Holders, anyOf: true);
+                ? new Blocking(full.Sentence, BlockedKinds.Person) { Stuck = false }
+                : Blocking.Waiting(full.Sentence, BlockedKinds.Wip, full.Holders, anyOf: true, stuck: false);
 
         // Last before the playbook, and after the repository: a question needs a
         // person, a repository needs a clone, and a clean branch with a build
@@ -3824,7 +4002,7 @@ public sealed class Dispatch(
         // A branch that fails only as the trunk does waits on the issue fixing the
         // trunk, as a dependency does: it is not idle, and no check carries it.
         if (judged is { Fold: { } trunkBlock, WaitsOn: { Count: > 0 } trunkFixes })
-            return Blocking.Waiting(trunkBlock, BlockedKinds.Dependency, trunkFixes);
+            return Blocking.Waiting(trunkBlock, BlockedKinds.Dependency, trunkFixes, anyOf: false, stuck: false);
 
         if (judged is { Fold: { } reviewBlock })
         {
@@ -3841,19 +4019,19 @@ public sealed class Dispatch(
                     (repoSourced is { Trunk: { } checkTrunk }
                         ? $"add one to .hatch/playbooks.yaml on {checkTrunk}, or a board-wide one on the Playbooks page"
                         : "add one on the Playbooks page"),
-                    BlockedKinds.Other)
+                    BlockedKinds.Other) { Stuck = true }
                 : new Blocking(
                     judged is { BringCurrent: true }
                         ? BringingCurrent(reviewBlock, driver, claimed.Now)
                         : WaitingToBeOpened(issue, reviewBlock, driver, claimed.Now),
                     waitsOnPerson ? BlockedKinds.Person : BlockedKinds.Other,
-                    DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true });
+                    DeadEnd: judged is { DeadEnd: true }, WaitsOnApprover: judged is { WaitsOnApprover: true }) { Stuck = true };
         }
 
         // A contribution's branch the project has not asked a runner to work:
         // conflict or build work the judge would dispatch, held for a person.
         // A person's own to act on, not a fault in the setup, hence its kind.
-        if (contributionHeld) return new Blocking(ReviewWork.ContributionHeld, BlockedKinds.Person);
+        if (contributionHeld) return new Blocking(ReviewWork.ContributionHeld, BlockedKinds.Person) { Stuck = true };
 
         // A story, bug or task standing left of the implementation column
         // stops where it stands until its own parent reaches it - whatever
@@ -3876,7 +4054,7 @@ public sealed class Dispatch(
         if (!from.MergesPullRequest
             && Columns.SendBack(statuses) is { } feeder
             && family.SentBackAncestor(issue.Id, statuses) is { } sentBack)
-            return new Blocking(FamilyGate.SentBackHold(sentBack.Key, feeder.Name), BlockedKinds.Family, [sentBack.Id]);
+            return new Blocking(FamilyGate.SentBackHold(sentBack.Key, feeder.Name), BlockedKinds.Family, [sentBack.Id]) { Stuck = false };
 
         if (issue.Type is "story" or "bug" or "task"
             && issue.ParentId is not null
@@ -3885,19 +4063,19 @@ public sealed class Dispatch(
             && FamilyGate.PullHeld(heldParent, issue.ProjectId, from, statuses, family.Authority))
             return new Blocking(
                 PullNotHonoured(heldParent.Key, issue.Project!.Key), BlockedKinds.Person,
-                Across: PullAcross(issue, from, to, heldParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages));
+                Across: PullAcross(issue, from, to, heldParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages)) { Stuck = true };
 
         if (issue.Type is "story" or "bug" or "task"
             && issue.ParentId is { } holdParentId
             && !Columns.AtOrPastImplementation(statuses, from.Id)
             && !family.ParentPulling(issue, to, statuses))
-            return new Blocking("its parent has not reached the implementation column, so nothing pulls it forward yet", BlockedKinds.Family, [holdParentId]);
+            return new Blocking("its parent has not reached the implementation column, so nothing pulls it forward yet", BlockedKinds.Family, [holdParentId]) { Stuck = false };
 
         // The hop answers condition 8 and nothing else: an express issue in a
         // column marked ExpressSkips needs no playbook, because the loop
         // carries it on itself rather than spawning a session for it. Every
         // fold above still applies exactly as it applies to any other issue.
-        if (hop) return new Blocking(null, null);
+        if (hop) return new Blocking(null, null) { Stuck = false };
 
         // A stopgap with no cause issue, which express would have carried on
         // this very move but for the mark: said in its own words so the person
@@ -3912,7 +4090,7 @@ public sealed class Dispatch(
             && !IsPass(issue, from, to, implementation)
             && from.ExpressSkips
             && gate.EffectivePreApproval(issue.Id).Level >= PreApprovalLevels.Express)
-            return new Blocking(Stopgap.Sentence, BlockedKinds.Person);
+            return new Blocking(Stopgap.Sentence, BlockedKinds.Person) { Stuck = true };
 
         // Reached only when hop is false and an epic is otherwise entering the
         // implementation column - one of HopKind's own epic branch conditions
@@ -3937,13 +4115,13 @@ public sealed class Dispatch(
                 && FamilyGate.PullHeld(heldEpicParent, issue.ProjectId, from, statuses, family.Authority))
                 return new Blocking(
                     PullNotHonoured(heldEpicParent.Key, issue.Project!.Key), BlockedKinds.Person,
-                    Across: PullAcross(issue, from, to, heldEpicParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages));
+                    Across: PullAcross(issue, from, to, heldEpicParent, family, playbook, sendBackStreak, wip, gate, verdicts, builds, claimed, statuses, fixOutages)) { Stuck = true };
 
             if (epicParent is not null
                 && (!IssueTypeKinds.RunsChildren(epicParent.Type) || !Columns.AtOrPastImplementation(statuses, epicParent.StatusId)))
-                return new Blocking("its parent epic is not running, so nothing pulls it in", BlockedKinds.Family, [issue.ParentId!.Value]);
+                return new Blocking("its parent epic is not running, so nothing pulls it in", BlockedKinds.Family, [issue.ParentId!.Value]) { Stuck = false };
 
-            return new Blocking(FamilyGate.NothingUnder, BlockedKinds.Family);
+            return new Blocking(FamilyGate.NothingUnder, BlockedKinds.Family) { Stuck = true };
         }
 
         // A column that pulls its children is never "no playbook covers
@@ -3956,29 +4134,61 @@ public sealed class Dispatch(
         // to pull, so it falls through unchanged.
         if (from.ParentPulls && family.ParentPulling(issue, to, statuses)
             && family.SharedBranchSiblingId(issue, statuses) is { } sharedId)
-            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(sharedId)), BlockedKinds.Family, [sharedId]);
+            return new Blocking(FamilyGate.SharedBranchHold(family.KeyOf(sharedId)), BlockedKinds.Family, [sharedId]) { Stuck = false };
 
         if (SendBackEligible(issue, from, family, statuses, playbook) && sendBackStreak >= claimed.Claims!.StallResumeLimit)
             return new Blocking($"sent back {sendBackStreak} times in a row, at this board's limit of " +
-                   $"{claimed.Claims!.StallResumeLimit} - held for a person now, not sent back again", BlockedKinds.Person);
+                   $"{claimed.Claims!.StallResumeLimit} - held for a person now, not sent back again", BlockedKinds.Person) { Stuck = true };
 
         if (playbook?.BriefLimit is { } limit && family.Children(issue.Id).Count == 0 && IssueBrief.Length(issue) > limit)
             return new Blocking($"its brief is {IssueBrief.Length(issue).ToString("N0", CultureInfo.InvariantCulture)} characters, " +
-                   $"and this move is spawned on at most {limit.ToString("N0", CultureInfo.InvariantCulture)} - cut it into tasks first", BlockedKinds.Other);
+                   $"and this move is spawned on at most {limit.ToString("N0", CultureInfo.InvariantCulture)} - cut it into tasks first", BlockedKinds.Other) { Stuck = true };
 
-        if (repoSourced is { Fold: { } fold }) return new Blocking(fold, BlockedKinds.Other);
+        if (repoSourced is { Fold: { } fold }) return new Blocking(fold, BlockedKinds.Other) { Stuck = true };
 
         // A draft ambition with no row for its move is not missing a playbook:
         // starting it is a person's move into the implementation column.
         if (playbook is null && ShapeStands(issue, from, statuses) && implementation is { } start)
-            return new Blocking($"waits for a person to start it - {MoveItInto(start.Name)}", BlockedKinds.Person);
+            return new Blocking($"waits for a person to start it - {MoveItInto(start.Name)}", BlockedKinds.Person) { Stuck = true };
+
+        // A heavy row waits while the session window is used past the threshold.
+        // Last, so any other reason keeps its own sentence; not stuck, since the
+        // window resets by itself.
+        if (loop is not null && playbook is not null && usage?.Fold is { } usageFold)
+            return new Blocking(usageFold, BlockedKinds.Usage) { Stuck = false };
 
         return playbook is null
             ? new Blocking(repoSourced is { Trunk: { } trunk }
                 ? $"no playbook covers \"{from.Name}\" to \"{to.Name}\" for {An(issue.Type)} - add one to .hatch/playbooks.yaml on {trunk}, or a board-wide one on the Playbooks page"
-                : $"no playbook covers \"{from.Name}\" to \"{to.Name}\" for {An(issue.Type)} - add one on the Playbooks page", BlockedKinds.Other)
-            : new Blocking(null, null);
+                : $"no playbook covers \"{from.Name}\" to \"{to.Name}\" for {An(issue.Type)} - add one on the Playbooks page", BlockedKinds.Other) { Stuck = true }
+            : new Blocking(null, null) { Stuck = false };
     }
+
+    /// <summary>
+    /// Whether moving <paramref name="issue"/> out of the review column into the
+    /// merges column is a clear approve hop: pre-approved, a pull request
+    /// recorded, no check playbook claiming the move, and the judge saying the
+    /// pull request is ready to merge or to be brought current. This is
+    /// <see cref="HopKinds.Approve"/>'s whole condition, so
+    /// <see cref="HopKind"/> and the review read that tells a project's driver
+    /// which rows to approve (<c>ReviewCheckDto.ApproveHop</c>) share one
+    /// definition.
+    /// </summary>
+    public static bool ApprovesMerge(
+        EfHatchIssue issue, EfHatchStatus from, EfHatchStatus? to, EfHatchPlaybook? playbook,
+        List<EfHatchStatus> statuses, int effectivePreApproval,
+        IReadOnlyList<EfHatchMergeCheck> verdicts, IReadOnlyList<EfHatchBuildCheck> builds, DateTimeOffset now,
+        TrunkOutageMap? fixOutages = null) =>
+        Columns.AwaitingReview(statuses)?.Id == from.Id
+        && Columns.Advance(statuses, from) is { MergesPullRequest: true }
+        && effectivePreApproval == PreApprovalLevels.PreApproved
+        && issue.PullRequestUrl is { Length: > 0 }
+        && !(to is not null && ChecksInto(issue, from, to, playbook, statuses))
+        && MergeWork.Judge(
+               issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
+               verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
+               pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
+               outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Kind is WorkKinds.Merge or WorkKinds.Update;
 
     /// <summary>
     /// Whether this issue crosses the column it stands in with no session, and
@@ -4084,16 +4294,7 @@ public sealed class Dispatch(
         if (SendBackEligible(issue, from, family, statuses, playbook) && sendBackStreak < sendBackStreakLimit)
             return HopKinds.SendBack;
 
-        if (Columns.AwaitingReview(statuses)?.Id == from.Id
-            && Columns.Advance(statuses, from) is { MergesPullRequest: true }
-            && effectivePreApproval == PreApprovalLevels.PreApproved
-            && issue.PullRequestUrl is { Length: > 0 }
-            && !(to is not null && ChecksInto(issue, from, to, playbook, statuses))
-            && MergeWork.Judge(
-                   issue.Project!.Repositories.OrderBy(r => r.SortOrder).ToList(),
-                   verdicts, builds, issue.PullRequestClosedAt, issue.Project!.ChecksRequired, issue.PullRequestMergeState, issue.PullRequestHeadSha, now,
-                   pullRequestHeadSince: issue.PullRequestHeadSince, updateBeforeMerge: issue.Project!.UpdateBeforeMerge,
-                   outages: fixOutages, issueKey: IssueKey.Format(issue.Project!.Key, issue.Number)).Kind is WorkKinds.Merge or WorkKinds.Update)
+        if (ApprovesMerge(issue, from, to, playbook, statuses, effectivePreApproval, verdicts, builds, now, fixOutages))
             return HopKinds.Approve;
 
         if (Columns.AwaitingReview(statuses)?.Id == from.Id
@@ -4678,6 +4879,23 @@ public sealed class Dispatch(
             .FirstOrDefault();
 
     /// <summary>
+    /// The playbook that would run a brainstorm for this project - the ranking
+    /// a brainstorm will be filed under. The same body as
+    /// <see cref="MatchReflection"/> with the brainstorm type in its place:
+    /// no from/to to pin since filing is not a transition, and shape not
+    /// checked. Null when nothing covers it.
+    /// </summary>
+    public static EfHatchPlaybook? MatchBrainstorm(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
+                        && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("brainstorm"))
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
     /// The playbook a weave press files its epic into the column of: the row
     /// covering <c>epic</c> whose from-column sits leftmost on the board, since
     /// that is where an epic is born. Ties on the column break as
@@ -4935,7 +5153,7 @@ public sealed record ScanRow(
     IReadOnlyList<long>? WaitsOn = null, bool AnyOf = false, bool Deadlocked = false,
     string? ProjectLevel = null, bool ModelIsLocal = false, AcrossLine? Across = null,
     AnswerQuestions.Candidate? Answering = null, bool DeadEnd = false, bool WaitsOnApprover = false,
-    WorkOutChanges.Candidate? Changing = null, string? Design = null);
+    WorkOutChanges.Candidate? Changing = null, string? Design = null, bool Stuck = false);
 
 /// <summary>
 /// What <see cref="Dispatch.WipFoldOf"/> found: the fold's sentence and the issues
@@ -4972,12 +5190,22 @@ public sealed record AcrossLine(string FromKey, bool IsLevel, int? Level = null)
 /// stuck, and so everything waiting on it. <see cref="WaitsOnApprover"/> is true
 /// for a review row that is clean and idle only until an owner or approver
 /// approves it - the review judge's own mark, so nothing reads the sentence.
+/// <see cref="Stuck"/> is the same kind of mark for every reason: true where
+/// nothing on the board will move the issue, or it waits on a person.
 /// </summary>
 public sealed record Blocking(string? Sentence, string? Kind, IReadOnlyList<long>? WaitsOn = null, bool AnyOf = false, AcrossLine? Across = null, bool DeadEnd = false, bool WaitsOnApprover = false)
 {
+    /// <summary>
+    /// True where nothing on the board will move the issue, or it waits on a
+    /// person. Set once, where the reason is decided, so nothing reads a
+    /// sentence's words to learn it. Required, so a branch that forgets to say
+    /// fails the build.
+    /// </summary>
+    public required bool Stuck { get; init; }
+
     /// <summary>A fold on a list that could in principle be empty: empty means it waits on no issue, so null.</summary>
-    public static Blocking Waiting(string sentence, string kind, IReadOnlyList<long> ids, bool anyOf = false) =>
-        new(sentence, kind, ids.Count > 0 ? ids : null, anyOf);
+    public static Blocking Waiting(string sentence, string kind, IReadOnlyList<long> ids, bool anyOf, bool stuck) =>
+        new(sentence, kind, ids.Count > 0 ? ids : null, anyOf) { Stuck = stuck };
 }
 
 /// <summary>
@@ -5508,6 +5736,10 @@ public sealed class PriorityTree
     // including an issue with no entry, reads as inherit.
     private readonly Dictionary<long, bool?> _humanWork;
 
+    // The issues whose own human work is the local mark - EfHatchIssue.HumanWorkLocal.
+    // Only ever an issue that is also true in _humanWork.
+    private readonly HashSet<long> _humanWorkLocal;
+
     // Each issue's project id. The walks that carry a level down the parent
     // chain stop at a project line with it: an ancestor in another project is
     // skipped, not read. An issue with no entry reads as in the same project.
@@ -5626,6 +5858,7 @@ public sealed class PriorityTree
         Dictionary<long, string>? projectLevels = null,
         Dictionary<long, int>? localModels = null,
         Dictionary<long, bool?>? humanWork = null,
+        HashSet<long>? humanWorkLocal = null,
         Dictionary<long, int>? projects = null,
         Dictionary<long, (Guid?, Guid?)>? setters = null,
         SetterAuthority? authority = null,
@@ -5655,6 +5888,7 @@ public sealed class PriorityTree
         _statuses = statuses ?? [];
         _localModels = localModels ?? new();
         _humanWork = humanWork ?? new();
+        _humanWorkLocal = humanWorkLocal ?? new();
         _projectLevels = projectLevels ?? new();
         _onePr = onePr ?? new();
         _runnerTags = runnerTags ?? new();
@@ -5687,6 +5921,7 @@ public sealed class PriorityTree
         _questions = whole._questions;
         _localModels = whole._localModels;
         _humanWork = whole._humanWork;
+        _humanWorkLocal = whole._humanWorkLocal;
         _projects = whole._projects;
         _setters = whole._setters;
         _authority = whole._authority;
@@ -5777,7 +6012,7 @@ public sealed class PriorityTree
                 i.StatusId, HasPr = (i.PullRequestUrl != null && i.PullRequestUrl != "") || (i.NoCode != null && i.NoCode != ""), Terminal = i.Status!.IsTerminal,
                 i.Rank, i.CreatedAt, i.CreatedBy, i.PullRequestUrl,
                 i.RunnerTags, ProjectRunnerTags = i.Project!.RunnerTags, i.Dangerous, ProjectPriority = i.Project!.Priority,
-                i.LocalModel, i.HumanWork, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
+                i.LocalModel, i.HumanWork, i.HumanWorkLocal, i.ProjectId, i.PreApprovalSetBy, i.PrioritySetBy, i.StartedBy, i.StartedAt, i.WipLimit,
                 i.Held, i.StalledAt, i.StalledWhy,
                 ProjectDecisionsLimit = i.Project!.DecisionsLimit,
                 Claim = new ClaimSnapshot(
@@ -5813,6 +6048,7 @@ public sealed class PriorityTree
             rows.ToDictionary(r => r.Id, r => r.ProjectPriority),
             rows.ToDictionary(r => r.Id, r => r.LocalModel),
             rows.ToDictionary(r => r.Id, r => r.HumanWork),
+            rows.Where(r => r.HumanWorkLocal == true).Select(r => r.Id).ToHashSet(),
             rows.ToDictionary(r => r.Id, r => r.ProjectId),
             rows.ToDictionary(r => r.Id, r => (r.PreApprovalSetBy, r.PrioritySetBy)),
             authority,
@@ -6095,19 +6331,50 @@ public sealed class PriorityTree
     public (bool Human, bool? Own, string? FromKey) EffectiveHumanWork(long issueId)
     {
         _humanWork.TryGetValue(issueId, out var own);
+        var (human, _, fromKey) = HumanWorkWalk(issueId);
+        return (human, own, fromKey);
+    }
 
+    /// <summary>
+    /// The walk <see cref="EffectiveHumanWork"/> makes, and the id it stopped at
+    /// (null where nothing was set), so a caller can ask whether that issue is
+    /// local. Reading the mark here, off the stopping issue, is what lets a
+    /// child under a local parent read local, and a child set to agent not.
+    /// </summary>
+    private (bool Human, long? StoppedAt, string? FromKey) HumanWorkWalk(long issueId)
+    {
         var seen = new HashSet<long>();
         long? at = issueId;
 
         while (at is { } id && seen.Add(id))
         {
             if (_humanWork.TryGetValue(id, out var value) && value is { } human)
-                return (human, own, id == issueId || !TryGet(id, out var row) ? null : row.Key);
+                return (human, id, id == issueId || !TryGet(id, out var row) ? null : row.Key);
 
             at = TryGet(id, out var found) ? found.ParentId : null;
         }
 
-        return (false, own, null);
+        return (false, null, null);
+    }
+
+    /// <summary>Whether the value <see cref="EffectiveHumanWork"/> found is the local one.</summary>
+    public bool EffectiveHumanWorkIsLocal(long issueId) =>
+        HumanWorkWalk(issueId) is { Human: true, StoppedAt: { } at } && _humanWorkLocal.Contains(at);
+
+    /// <summary>
+    /// <see cref="EffectiveHumanWork"/> and this issue's own override as wire
+    /// names - <see cref="HumanWorkValues"/> - for a DTO: <c>human</c>,
+    /// <c>local</c>, <c>agent</c>, or for <c>Own</c> also <c>inherit</c>.
+    /// <c>FromKey</c> is as <see cref="EffectiveHumanWork"/> has it.
+    /// </summary>
+    public (string Effective, string Own, string? FromKey) HumanWorkNames(long issueId)
+    {
+        _humanWork.TryGetValue(issueId, out var own);
+        var (human, stoppedAt, fromKey) = HumanWorkWalk(issueId);
+        return (
+            HumanWorkValues.Name(human, stoppedAt is { } at && _humanWorkLocal.Contains(at)),
+            HumanWorkValues.Name(own, _humanWorkLocal.Contains(issueId)),
+            fromKey);
     }
 
     /// <summary>
@@ -6533,6 +6800,12 @@ public sealed class DependencyGate
     /// <summary>Who works this issue, live - see <see cref="PriorityTree.EffectiveHumanWork"/>.</summary>
     public (bool Human, bool? Own, string? FromKey) EffectiveHumanWork(long issueId) => _tree.EffectiveHumanWork(issueId);
 
+    /// <summary>Whether that value is local - see <see cref="PriorityTree.EffectiveHumanWorkIsLocal"/>.</summary>
+    public bool EffectiveHumanWorkIsLocal(long issueId) => _tree.EffectiveHumanWorkIsLocal(issueId);
+
+    /// <summary>The wire names, for a DTO - see <see cref="PriorityTree.HumanWorkNames"/>.</summary>
+    public (string Effective, string Own, string? FromKey) HumanWorkNames(long issueId) => _tree.HumanWorkNames(issueId);
+
     /// <summary>Whether one pull request is shared across the story or bug this issue sits under - see <see cref="PriorityTree.EffectiveOnePr"/>.</summary>
     public (bool OnePr, bool? Own, string? FromKey) EffectiveOnePr(long issueId) => _tree.EffectiveOnePr(issueId);
 
@@ -6814,8 +7087,8 @@ public sealed class FamilyGate
         HatchContext db, IReadOnlyCollection<long> ambitionIds, Dictionary<long, List<long>> children, CancellationToken ct)
     {
         var capabilities = await db.Capabilities.AsNoTracking()
-            .Where(c => ambitionIds.Contains(c.IssueId))
-            .Select(c => new { c.Id, c.IssueId })
+            .Where(c => c.IssueId != null && ambitionIds.Contains(c.IssueId.Value))
+            .Select(c => new { c.Id, IssueId = c.IssueId!.Value })
             .ToListAsync(ct);
 
         var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, capabilities.Select(c => c.Id), ct);

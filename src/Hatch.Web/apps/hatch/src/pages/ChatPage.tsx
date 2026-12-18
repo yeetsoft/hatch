@@ -5,10 +5,12 @@ import {
   deleteChatWorkspace,
   getChatDelivery,
   getChatManifest,
+  getChatManifestChanges,
   getChatWorkspaces,
   removeChatAppToken,
   replaceChatToken,
   setChatAppToken,
+  setChatJoinPublicChannels,
   setChatTypeEmoji,
 } from '../api/client';
 import { ChatBindings } from '../components/ChatBindings';
@@ -16,15 +18,16 @@ import { ChatRooms } from '../components/ChatRooms';
 import { CopyMarkdownButton } from '../components/CopyMarkdownButton';
 import { agoPhrase } from '../lib/claim';
 import { message } from '../lib/errors';
+import { facetClass } from '../lib/facet';
 import { POLL_MS } from '../lib/refresh';
 import { useLoaded } from '../lib/useLoaded';
 import { useProjects } from '../lib/useProjects';
-import type { ChatDelivery, ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
+import type { ChatDelivery, ChatManifestAddition, ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 /**
  * An Admin's view of the chat workspaces Hatch is connected to: connect one by
- * pasting its bot token, replace a token, remove a workspace, and copy the app
- * manifest the workspace's app is created from.
+ * pasting its bot token, replace a token, remove a workspace, copy the app
+ * manifest a new app is created from, and see what an existing app lacks of it.
  *
  * The server checks every token with the chat service and answers with the
  * workspace's own name, so this page asks for nothing but the token. A token is
@@ -115,6 +118,16 @@ export function ChatPage() {
     }
   }
 
+  async function setJoinPublicChannels(workspace: ChatWorkspace, on: boolean) {
+    setBusy(true);
+    try {
+      await setChatJoinPublicChannels(workspace.id, on);
+    } finally {
+      setBusy(false);
+      await loadAll();
+    }
+  }
+
   // No dialog: an app-level token costs nothing to paste again.
   async function removeAppToken(workspace: ChatWorkspace) {
     setBusy(true);
@@ -155,7 +168,7 @@ export function ChatPage() {
       />
 
       <Card>
-        <ManifestBlock manifest={manifest} />
+        <ManifestBlock manifest={manifest} workspaces={workspaces} />
       </Card>
 
       <Card>
@@ -185,6 +198,7 @@ export function ChatPage() {
             onSetAppToken={setAppToken}
             onRemoveAppToken={removeAppToken}
             onSetTypeEmoji={setTypeEmoji}
+            onSetJoinPublicChannels={setJoinPublicChannels}
             onRemove={setPending}
           />
         </Card>
@@ -204,8 +218,13 @@ export function ChatPage() {
 
 /** The app manifest, to paste into the chat service's "create an app from a
     manifest" screen. A read-only block, so it stays selectable where the
-    clipboard button is not drawn. */
-export function ManifestBlock({ manifest }: { manifest: string | null }) {
+    clipboard button is not drawn. An app already made is not given this text,
+    which would rename it: with a workspace connected, a second button shows
+    what each app lacks. */
+export function ManifestBlock({ manifest, workspaces }: { manifest: string | null; workspaces?: ChatWorkspace[] | null }) {
+  const [showingNew, setShowingNew] = useState(false);
+  const connected = workspaces ?? [];
+
   return (
     <div>
       <h2 className="hatch-chat-heading">App manifest</h2>
@@ -221,11 +240,72 @@ export function ManifestBlock({ manifest }: { manifest: string | null }) {
             {manifest}
           </pre>
           <div className="hatch-form-actions">
-            <CopyMarkdownButton markdown={manifest} label="Copy manifest" />
+            <CopyMarkdownButton markdown={manifest} label="Copy manifest for a new app" />
+            {connected.length > 0 && (
+              <button
+                type="button"
+                className={facetClass(showingNew)}
+                aria-expanded={showingNew}
+                onClick={() => setShowingNew((shown) => !shown)}
+              >
+                What&apos;s new in the manifest
+              </button>
+            )}
           </div>
+          {showingNew && connected.map((workspace) => <ManifestChanges key={workspace.id} workspace={workspace} />)}
         </>
       )}
     </div>
+  );
+}
+
+/** One workspace's read of what its app lacks, asked for when it is shown and
+    again when the tab is focused, as after installing the app in Slack. */
+function ManifestChanges({ workspace }: { workspace: ChatWorkspace }) {
+  const load = useCallback(() => getChatManifestChanges(workspace.id), [workspace.id]);
+  const { data, error } = useLoaded(load);
+
+  return <ManifestChangesView name={workspace.name} additions={data?.additions ?? null} failure={error} />;
+}
+
+/** The lines to add to one workspace's app, each block headed by its place in
+    the manifest; or that there is nothing to add; or why that is not known. */
+export function ManifestChangesView({
+  name,
+  additions,
+  failure,
+}: {
+  name: string;
+  additions: ChatManifestAddition[] | null;
+  failure: string | null;
+}) {
+  return (
+    <section className="hatch-chat-changes" aria-label={`What's new for ${name}`}>
+      <h3 className="hatch-chat-heading">{name}</h3>
+      {failure !== null ? (
+        <p className="text-danger">{failure}</p>
+      ) : additions === null ? (
+        <Text tone="muted">Asking what the app has…</Text>
+      ) : additions.length === 0 ? (
+        <p>This app has everything. There is nothing to add.</p>
+      ) : (
+        <>
+          <p>
+            Add these lines to your app&apos;s own manifest in Slack, where each heading says. Change nothing else, then
+            install the app again. Slack tells Hatch only the app&apos;s permissions, so an event or feature is listed
+            when the permission it came with is missing.
+          </p>
+          {additions.map((addition) => (
+            <div key={addition.path}>
+              <h4 className="hatch-chat-path">{addition.path}</h4>
+              <pre className="hatch-chat-manifest" aria-label={addition.path}>
+                {addition.lines}
+              </pre>
+            </div>
+          ))}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -278,6 +358,7 @@ export function WorkspaceTable({
   onSetAppToken,
   onRemoveAppToken,
   onSetTypeEmoji,
+  onSetJoinPublicChannels,
   onRemove,
 }: {
   workspaces: ChatWorkspace[];
@@ -295,6 +376,8 @@ export function WorkspaceTable({
   onRemoveAppToken: (workspace: ChatWorkspace) => void;
   /** Rejects with the server's sentence when the pattern is refused. */
   onSetTypeEmoji: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
+  /** Rejects with the server's sentence when the change is refused. */
+  onSetJoinPublicChannels: (workspace: ChatWorkspace, on: boolean) => Promise<void>;
   onRemove: (workspace: ChatWorkspace) => void;
 }) {
   return (
@@ -304,7 +387,7 @@ export function WorkspaceTable({
           <th>Workspace</th>
           <th>Token</th>
           <th>App token</th>
-          <th>Type emoji</th>
+          <th>Type emoji and channels</th>
           <th>Projects</th>
           <th>Sending</th>
           <th>Connected</th>
@@ -330,6 +413,8 @@ export function WorkspaceTable({
             <td className="hatch-chat-typeemoji-cell">
               {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
               <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
+              {/* In the same cell, not a column of its own: one more column pushes Remove off a laptop's screen. */}
+              <JoinChannelsCell workspace={workspace} busy={busy} onSet={onSetJoinPublicChannels} />
             </td>
             <td className="hatch-chat-projects-cell">
               <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
@@ -518,6 +603,49 @@ export function TypeEmojiCell({
       </Button>
       {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
     </form>
+  );
+}
+
+/** Whether the workspace's app joins every public channel on its own. The tick is what is saved: it
+    is sent at once, and a refusal's sentence is shown under it. */
+export function JoinChannelsCell({
+  workspace,
+  busy,
+  onSet,
+}: {
+  workspace: ChatWorkspace;
+  busy: boolean;
+  /** Rejects with the server's sentence when the change is refused. */
+  onSet: (workspace: ChatWorkspace, on: boolean) => Promise<void>;
+}) {
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function toggle(on: boolean) {
+    try {
+      await onSet(workspace, on);
+      setFailure(null);
+    } catch (err) {
+      setFailure(message(err));
+    }
+  }
+
+  return (
+    <div className="hatch-chat-joinchannels">
+      <label className="hatch-chat-joinchannels__label">
+        <input
+          type="checkbox"
+          checked={workspace.joinPublicChannels ?? false}
+          disabled={busy}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        <span>Join every public channel</span>
+      </label>
+      <Text tone="muted" className="hatch-chat-joinchannels__note">
+        Private channels still need /invite. An older app needs new events in its manifest, or a channel you remove it
+        from is joined again.
+      </Text>
+      {failure && <p className="text-danger hatch-chat-joinchannels__failure">{failure}</p>}
+    </div>
   );
 }
 

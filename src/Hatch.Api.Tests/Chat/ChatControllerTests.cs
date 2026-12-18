@@ -215,6 +215,35 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task JoiningEveryPublicChannel_IsOffUntilTurnedOn_AndOffAgain()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        Assert.False(acme.JoinPublicChannels);
+        Value(await h.Chat.PutTypeEmoji(acme.Id, new ChatTypeEmojiRequest("issue-{type}"), default));
+        h.Time.Advance(TimeSpan.FromHours(1));
+
+        var on = Value(await h.Chat.PutJoinPublicChannels(acme.Id, new ChatJoinPublicChannelsRequest(true), default));
+
+        Assert.True(on.JoinPublicChannels);
+        // A route of its own, so it never clears the emoji.
+        Assert.Equal("issue-{type}", on.TypeEmoji);
+        var row = await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync();
+        Assert.True(row.JoinPublicChannels);
+        Assert.Equal(Now.AddHours(1), row.UpdatedAt);
+        Assert.True(Assert.Single(Value(await h.Chat.GetWorkspaces(default))).JoinPublicChannels);
+        // The listener does the joining, not the request.
+        Assert.Empty(h.Provider.Joins);
+
+        var off = Value(await h.Chat.PutJoinPublicChannels(acme.Id, new ChatJoinPublicChannelsRequest(false), default));
+
+        Assert.False(off.JoinPublicChannels);
+        Assert.False((await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).JoinPublicChannels);
+        Assert.IsType<NotFoundResult>(
+            (await h.Chat.PutJoinPublicChannels(404, new ChatJoinPublicChannelsRequest(true), default)).Result);
+    }
+
+    [Fact]
     public async Task AnAppToken_IsSet_ThenReplaced_ThenRemoved()
     {
         var h = NewHarness();
@@ -821,6 +850,40 @@ public class ChatControllerTests
         h.Provider.Workspaces.Remove(AcmeToken); // the fake refuses a token it does not know
 
         var result = await h.Chat.GetChannels(acme.Id, default);
+
+        var bad = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status502BadGateway, bad.StatusCode);
+        Assert.Equal(FakeChatProvider.RefusalSentence, bad.Value);
+    }
+
+    [Fact]
+    public async Task GetManifestChanges_ListsWhatTheProviderSaysTheAppLacks()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        h.Provider.ManifestChanges[AcmeToken] = [new ChatManifestAddition("oauth_config.scopes.bot", "\"commands\"")];
+
+        var changes = Value(await h.Chat.GetManifestChanges(acme.Id, default));
+
+        Assert.Equal([new ChatManifestAdditionDto("oauth_config.scopes.bot", "\"commands\"")], changes.Additions);
+    }
+
+    [Fact]
+    public async Task GetManifestChanges_AnUnknownWorkspace_IsNotFound()
+    {
+        var h = NewHarness();
+
+        Assert.IsType<NotFoundResult>((await h.Chat.GetManifestChanges(404, default)).Result);
+    }
+
+    [Fact]
+    public async Task GetManifestChanges_AProviderRefusal_Is502WithTheSentence()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        h.Provider.Workspaces.Remove(AcmeToken); // the fake refuses a token it does not know
+
+        var result = await h.Chat.GetManifestChanges(acme.Id, default);
 
         var bad = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status502BadGateway, bad.StatusCode);

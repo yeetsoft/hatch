@@ -1627,6 +1627,64 @@ public sealed partial class MergeTrainTests
         Assert.Empty(rig.H.Say.Said);
     }
 
+    // ---- The approve half ----
+
+    private static string Hop(string key) => $"/api/work/{key}/hop";
+
+    /// <summary>An ordinary review row the board marked as a clear approve hop (<paramref name="marked"/>), or did not.</summary>
+    private static ReviewCheckDto ApproveRow(string key, bool marked = true) =>
+        Fixtures.Review(key, pullRequestUrl: PrUrl) with { ApproveHop = marked };
+
+    [Fact]
+    public async Task A_marked_review_row_in_a_driven_project_is_hopped_once_and_announced()
+    {
+        using var rig = new Rig().Board(ApproveRow("AER-1"));
+        rig.H.Wire.Json("POST", Hop("AER-1"), Fixtures.Issue("AER-1") with { StatusId = 5 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(5, "Approved") });
+
+        await rig.RunAsync();
+
+        Assert.Single(rig.H.Wire.To("POST", Hop("AER-1")));
+        Assert.Contains("hatch: AER-1 approved -> Approved", rig.H.Say.Said);
+    }
+
+    [Fact]
+    public async Task An_approve_row_in_a_project_this_runner_does_not_drive_is_left_alone()
+    {
+        using var rig = new Rig().Board(ApproveRow("AER-1"));
+        rig.Runtime.Readout.SetDrives([]);
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Wire.To("POST", Hop("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_review_row_the_board_did_not_mark_is_never_hopped_by_this_half()
+    {
+        using var rig = new Rig().Board(ApproveRow("AER-1", marked: false));
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Wire.To("POST", Hop("AER-1")));
+    }
+
+    [Fact]
+    public async Task A_409_from_the_hop_route_is_walked_past_and_the_next_row_is_still_tried()
+    {
+        using var rig = new Rig().Board(ApproveRow("AER-1"), ApproveRow("AER-2"));
+        rig.H.Wire.Reply("POST", Hop("AER-1"), HttpStatusCode.Conflict, "\"AER-1 moved\"");
+        rig.H.Wire.Json("POST", Hop("AER-2"), Fixtures.Issue("AER-2") with { StatusId = 5 });
+        rig.H.Wire.Json("GET", Statuses, new[] { Fixtures.Status(5, "Approved") });
+
+        await rig.RunAsync();
+
+        Assert.Empty(rig.H.Say.Complained);
+        Assert.Single(rig.H.Wire.To("POST", Hop("AER-1")));
+        Assert.Single(rig.H.Wire.To("POST", Hop("AER-2")));
+        Assert.Contains("hatch: AER-2 approved -> Approved", rig.H.Say.Said);
+    }
+
     // ---- The landing half ----
 
     private static string Landed(string key) => $"/api/work/{key}/landed";

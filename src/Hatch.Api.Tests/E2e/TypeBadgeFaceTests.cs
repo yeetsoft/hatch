@@ -26,7 +26,7 @@ public class TypeBadgeFaceTests(ITestOutputHelper output)
     /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
     private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
-    private static readonly string[] Types = ["epic", "reflection", "story", "task", "bug"];
+    private static readonly string[] Types = ["epic", "reflection", "brainstorm", "story", "task", "bug"];
 
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
@@ -132,14 +132,14 @@ public class TypeBadgeFaceTests(ITestOutputHelper output)
                 seen[type] = badge.GetProperty("tile").GetString()!;
             }
 
-            // Five types, five tile fills.
+            // Six types, six tile fills.
             Assert.Equal(Types.Length, seen.Values.Distinct().Count());
 
             await harness.OpenAsync(deadline, baseUrl, "/search");
             await harness.WaitForFunctionAsync(
                 deadline,
                 "waiting for a badge of every type on the search page",
-                "() => document.querySelectorAll('.hatch-type-badge').length >= 5");
+                "() => document.querySelectorAll('.hatch-type-badge').length >= 6");
             var badges = await harness.EvaluateAsync<JsonElement>(deadline, "reading the search badges", BadgesScript);
             await harness.ScreenshotAsync(deadline, $"{name}-search");
             output.WriteLine(badges.ToString());

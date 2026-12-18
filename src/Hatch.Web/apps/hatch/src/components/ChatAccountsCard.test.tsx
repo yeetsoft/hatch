@@ -16,6 +16,7 @@ const waiting: MeChatLink = {
   memberName: 'Bo Tan',
   expiresAt: '2026-06-01T13:00:00Z',
   runnerFailures: true,
+  stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
 };
@@ -25,6 +26,7 @@ const linked: MeChatLink = {
   memberName: 'Ada Reed',
   expiresAt: null,
   runnerFailures: true,
+  stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
 };
@@ -114,6 +116,9 @@ describe('ChatAccountsCard', () => {
         runnerFailuresChecked={false}
         runnerFailuresSaving={false}
         onSwitchRunnerFailures={noop}
+        stuckTicketsChecked={false}
+        stuckTicketsSaving={false}
+        onSwitchStuckTickets={noop}
         onLink={noop}
         onClose={noop}
         onUnlink={noop}
@@ -131,15 +136,25 @@ describe('ChatAccountsCard', () => {
     expect(globexHtml).not.toContain('Runner failures');
   });
 
-  it('draws no switch on an empty row', () => {
-    expect(draw({ linksOn: true, workspaces: [globex(null)] })).not.toContain('Runner failures');
+  it('draws the Stuck tickets switch only on a linked row', () => {
+    const html = draw({ linksOn: true, workspaces: [acme(linked), globex(waiting)] });
+    expect(html).toContain('Stuck tickets');
+    expect(html).toContain('blockers channel is told instead');
+    expect(draw({ linksOn: true, workspaces: [globex(waiting)] })).not.toContain('Stuck tickets');
   });
 
-  it('checks the switch when runnerFailures is true, and leaves it unchecked when false', () => {
-    const on = draw({ linksOn: true, workspaces: [acme(linked)] });
-    expect(on).toContain('checked=""');
-    const off = draw({ linksOn: true, workspaces: [acme({ ...linked, runnerFailures: false })] });
-    expect(off).not.toContain('checked=""');
+  it('draws no switch on an empty row', () => {
+    const html = draw({ linksOn: true, workspaces: [globex(null)] });
+    expect(html).not.toContain('Runner failures');
+    expect(html).not.toContain('Stuck tickets');
+  });
+
+  it('checks each switch from its own field, and leaves it unchecked when false', () => {
+    const ticks = (html: string) => (html.match(/checked=""/g) ?? []).length;
+    expect(ticks(draw({ linksOn: true, workspaces: [acme(linked)] }))).toBe(2);
+    expect(ticks(draw({ linksOn: true, workspaces: [acme({ ...linked, runnerFailures: false })] }))).toBe(1);
+    expect(ticks(draw({ linksOn: true, workspaces: [acme({ ...linked, stuckTickets: false })] }))).toBe(1);
+    expect(ticks(draw({ linksOn: true, workspaces: [acme({ ...linked, runnerFailures: false, stuckTickets: false })] }))).toBe(0);
   });
 
   it('draws the refusal line with its sentence and when, and hides it once a send works', () => {

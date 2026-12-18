@@ -493,6 +493,28 @@ public class EfHatchProject
     public DateTimeOffset? AllowsUnsignedCommitsAt { get; set; }
 
     /// <summary>
+    /// Whether an API key may set an issue's picks in this project, and then
+    /// only where there is none or lower than the one held. Off by default.
+    /// The rule is <see cref="PickWrites"/>. Written only by
+    /// <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    public bool KeysPickModels { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="KeysPickModels"/>, as a name rather than a
+    /// foreign key - the same shape as <see cref="RepoSourcedBy"/>. Null until
+    /// the first change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? KeysPickModelsBy { get; set; }
+
+    /// <summary>
+    /// When <see cref="KeysPickModels"/> was last changed. Null until the first
+    /// change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    public DateTimeOffset? KeysPickModelsAt { get; set; }
+
+    /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
     /// limit. A decision is a question waiting on an answer, or a pull request
     /// waiting on an approver. The board reads how many a limited project owes
@@ -514,6 +536,37 @@ public class EfHatchProject
     /// change. Written only by <see cref="ProjectsController.PutDecisionsLimit"/>.
     /// </summary>
     public DateTimeOffset? DecisionsLimitAt { get; set; }
+
+    /// <summary>
+    /// The lowest number of open tickets this project wants waiting in the
+    /// feed's columns before a brainstorm is filed, or null for a feed that is
+    /// off. Read by <see cref="FeedJob"/>. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public int? FeedFloor { get; set; }
+
+    /// <summary>
+    /// How many tickets one feed files at once. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public int FeedBatchSize { get; set; } = ProjectFeed.DefaultBatchSize;
+
+    /// <summary>
+    /// The columns the feed counts, as a jsonb array of status ids, sorted and
+    /// distinct; read and written through <see cref="RunnerStatusIdsColumn"/>.
+    /// Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public string FeedColumnIds { get; set; } = "[]";
+
+    /// <summary>
+    /// What the feed is told to file about, in the person's words. Empty until
+    /// written. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    [MaxLength(ProjectFeed.BriefMaxChars)]
+    public string FeedBrief { get; set; } = "";
+
+    /// <summary>
+    /// How many feeds this project may file in a day. Written only by <see cref="ProjectsController.PutFeed"/>.
+    /// </summary>
+    public int FeedDailyLimit { get; set; } = ProjectFeed.DefaultDailyLimit;
 
     /// <summary>
     /// Whether this project binds the tracker's own repository - the project a
@@ -1593,7 +1646,7 @@ public class EfHatchIssue
     /// report's filter - it is this set that is meant. Declared before
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
-    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "story", "task", "bug"];
+    public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "story", "task", "bug"];
 
     /// <summary>The type of an issue that lives on a list and never on a board.</summary>
     public const string Todo = "todo";
@@ -1615,6 +1668,8 @@ public class EfHatchIssue
         new Dictionary<string, string[]>
         {
             ["ambition"] = [],
+            // A brainstorm files epics by filedFromKey, never as children: it hangs under nothing, and no type lists it.
+            ["brainstorm"] = [],
             ["epic"] = ["epic", "reflection", "ambition"],
             ["reflection"] = ["epic"],
             ["story"] = ["epic", "reflection"],
@@ -1972,6 +2027,40 @@ public class EfHatchIssue
     public string? EffortOverride { get; set; }
 
     /// <summary>
+    /// A pick of model tier for the moves that leave a column left of the
+    /// implementation column - the planning side. A tier word, one of
+    /// <see cref="ModelLadder.Picks"/>, or null for none. Dispatch runs such a
+    /// move on it only where it is lower than the playbook row's model - see
+    /// <see cref="Dispatch.Resolve"/>.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string? PlanningModel { get; set; }
+
+    /// <summary>The effort of the planning pick, or null for none. See <see cref="PlanningModel"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string? PlanningEffort { get; set; }
+
+    /// <summary>Who last changed either planning field, as a name. Null until the first change.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? PlanningPickBy { get; set; }
+
+    /// <summary>
+    /// A person's pick of model tier for the moves that leave the
+    /// implementation column or one right of it - the coding side. See
+    /// <see cref="PlanningModel"/>.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string? CodingModel { get; set; }
+
+    /// <summary>The effort of the coding pick, or null for none. See <see cref="CodingModel"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string? CodingEffort { get; set; }
+
+    /// <summary>Who last changed either coding field, as a name. Null until the first change.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? CodingPickBy { get; set; }
+
+    /// <summary>
     /// <em>This one first.</em> Set by a person, honoured by both halves of
     /// Hatch: the board floats the card to the top of its column, and the
     /// dispatcher considers every issue at a higher level before anything at a
@@ -2256,6 +2345,15 @@ public class EfHatchIssue
     /// at read and never copies it: reparenting changes it at once.
     /// </summary>
     public bool? HumanWork { get; set; }
+
+    /// <summary>
+    /// True only beside <see cref="HumanWork"/> true, else null: the person
+    /// who set it says it is worked locally, outside the runners. Every reader
+    /// that asks only "is it human work" is right about a local issue without
+    /// a change; the name <c>local</c> and its sentence read this mark. Written
+    /// only by <c>HumanWorkWrites.Stage</c>, which keeps the two in step.
+    /// </summary>
+    public bool? HumanWorkLocal { get; set; }
 
     /// <summary>
     /// The sentence or two the changelog shows for this issue when it is
@@ -2958,6 +3056,179 @@ public class EfHatchDreamRemand
 
     /// <summary>True for the issue the remand was made from; false for the descendants shelved with it.</summary>
     public bool Root { get; set; }
+}
+
+/// <summary>The states of a pitch - see docs/hatch.md, "Pitch".</summary>
+public static class PitchStates
+{
+    public const string Waiting = "waiting";
+    public const string TurnedDown = "turned_down";
+    public const string Filed = "filed";
+
+    public static readonly IReadOnlyList<string> All = [Waiting, TurnedDown, Filed];
+}
+
+/// <summary>Where a pitch came from.</summary>
+public static class PitchSourceKinds
+{
+    public const string Brainstorm = "brainstorm";
+    public const string Person = "person";
+    public const string Key = "key";
+
+    /// <summary>Sent in bulk by a program outside Hatch, under a source name.</summary>
+    public const string Outside = "outside";
+
+    public static readonly IReadOnlyList<string> All = [Brainstorm, Person, Key, Outside];
+}
+
+/// <summary>The caps on a batch of pitches sent to <c>POST /api/pitches/batch</c>.</summary>
+public static class PitchBatchLimits
+{
+    public const int MaxBatchSize = 100;
+    public const int MaxBodyLength = 20_000;
+    public const int MaxRefLength = 2000;
+    public const int MinAsked = 1;
+    public const int MaxAsked = 1_000_000;
+    public const string SourcePattern = "^[a-z0-9-]{1,40}$";
+}
+
+/// <summary>The cap on the seeds one pitch names it drew on.</summary>
+public static class PitchSeedLimits
+{
+    public const int Max = 20;
+}
+
+/// <summary>What a batch did with one pitch it was sent.</summary>
+public static class PitchBatchOutcomes
+{
+    public const string Created = "created";
+    public const string Raised = "raised";
+    public const string Unchanged = "unchanged";
+}
+
+/// <summary>The calls a person or key can make on a waiting pitch.</summary>
+public static class PitchCalls
+{
+    public const string Yes = "yes";
+    public const string YesDesign = "yes_design";
+    public const string No = "no";
+
+    public static readonly IReadOnlyList<string> All = [Yes, YesDesign, No];
+}
+
+/// <summary>The orders the pitch list can take. No order at all is the default: waiting first.</summary>
+public static class PitchOrders
+{
+    public const string Oldest = "oldest";
+    public const string Agents = "agents";
+    public const string Asked = "asked";
+
+    public static readonly IReadOnlyList<string> All = [Oldest, Agents, Asked];
+}
+
+/// <summary>
+/// An idea put to a project for a yes or a no, before it is an issue - see
+/// docs/hatch.md, "Pitch". Filed <c>waiting</c>; the verdict moves it on.
+/// <see cref="UpdatedAt"/> is the time of the last verdict once it is decided.
+/// </summary>
+[Table("Pitches")]
+[Index(nameof(ProjectId), nameof(State))]
+public class EfHatchPitch
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    [MaxLength(EfHatchIssue.MaxTitleLength)]
+    public required string Title { get; set; }
+
+    public required string Body { get; set; }
+
+    /// <summary>One of <see cref="PitchSourceKinds"/>.</summary>
+    [MaxLength(20)]
+    public required string SourceKind { get; set; }
+
+    /// <summary>
+    /// The brainstorm's key for <c>brainstorm</c>, the sender's own source name
+    /// for <c>outside</c>, else the name of who filed it.
+    /// </summary>
+    [MaxLength(500)]
+    public required string Source { get; set; }
+
+    /// <summary>How many times the idea has been put. A repeat sent in bulk raises it.</summary>
+    public int Asked { get; set; } = 1;
+
+    /// <summary>For <c>outside</c> only: the normalised ref, or title, a repeat is matched on.</summary>
+    [MaxLength(PitchBatchLimits.MaxRefLength)]
+    public string? MatchKey { get; set; }
+
+    /// <summary>For <c>outside</c> only: the hex SHA-256 of <see cref="MatchKey"/>, which the unique index holds.</summary>
+    [MaxLength(64)]
+    public string? MatchHash { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string FiledBy { get; set; }
+
+    /// <summary>True when a key filed it, not a person.</summary>
+    public bool FiledByKey { get; set; }
+
+    /// <summary>One of <see cref="PitchStates"/>.</summary>
+    [MaxLength(20)]
+    public required string State { get; set; }
+
+    /// <summary>The issue a yes filed, or null.</summary>
+    public long? IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>One call made on one pitch. A pitch may carry several, newest last.</summary>
+[Table("PitchVerdicts")]
+public class EfHatchPitchVerdict
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Actor { get; set; }
+
+    public bool ByKey { get; set; }
+
+    /// <summary>One of <see cref="PitchCalls"/>.</summary>
+    [MaxLength(20)]
+    public required string Call { get; set; }
+
+    public const int MaxReasonLength = 500;
+
+    [MaxLength(MaxReasonLength)]
+    public string? Reason { get; set; }
+
+    /// <summary>The issue the verdict says the pitch repeats, or null. Cleared if that issue is deleted.</summary>
+    public long? SameAsIssueId { get; set; }
+    public EfHatchIssue? SameAsIssue { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+}
+
+/// <summary>
+/// One pitch drew on one seed: a waiting pitch from outside the project that
+/// a brainstorm read and used. The seed's own state is never touched by it.
+/// </summary>
+[Table("PitchSeeds")]
+public class EfHatchPitchSeed
+{
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+
+    public required long SeedId { get; set; }
+    public EfHatchPitch? Seed { get; set; }
 }
 
 /// <summary>
@@ -3678,6 +3949,57 @@ public class EfHatchVerdict
 }
 
 /// <summary>
+/// One area of a project: a named group of capabilities, put in order, and one level
+/// deep - an area under another takes no area under it. See docs/hatch.md, "Area".
+/// </summary>
+/// <remarks>
+/// <see cref="Position"/> runs 1 to n among the areas that share a <see cref="ParentId"/>
+/// (the top level being those with none), and a name is unique in its project however
+/// it is cased. Both are held by <see cref="AreaWrites"/>, not by an index: Postgres
+/// checks a unique index per statement, so a renumber inside one save would trip it.
+/// </remarks>
+[Table("Areas")]
+[Index(nameof(ProjectId), nameof(ParentId), nameof(Position))]
+public class EfHatchArea
+{
+    /// <summary>A name is one line, so a capability name's bound.</summary>
+    public const int MaxNameLength = 60;
+
+    public const int MaxSummaryLength = 300;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The area this one sits under, in the same project, or null for the top level.</summary>
+    public long? ParentId { get; set; }
+    public EfHatchArea? Parent { get; set; }
+
+    public required int Position { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    [MaxLength(MaxSummaryLength)]
+    public string? Summary { get; set; }
+
+    /// <summary>The level the area is aimed at, 1 to 9. Nothing writes it yet.</summary>
+    public int? GoalLevel { get; set; }
+
+    /// <summary>The day the goal is for. Nothing writes it yet.</summary>
+    public DateOnly? GoalBy { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string CreatedBy { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
 /// One capability of an ambition: a statement of what has to be true, and a
 /// line saying how anyone would tell - see docs/hatch.md, "Capability".
 /// </summary>
@@ -3703,10 +4025,27 @@ public class EfHatchCapability
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
-    public long IssueId { get; set; }
+    /// <summary>
+    /// The project the capability belongs to. Null only on a row an older build
+    /// inserted during a rollout, which reads as its ambition's project: see
+    /// <see cref="CapabilityWrites.ProjectOf"/>. Not <c>required</c>, so a test can
+    /// build a row without it.
+    /// </summary>
+    public int? ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>
+    /// The ambition that drives this capability, or null for one that sits on its
+    /// project alone. Deleting an ambition sets it null and the row stays.
+    /// </summary>
+    public long? IssueId { get; set; }
     public EfHatchIssue? Issue { get; set; }
 
-    public required int Position { get; set; }
+    /// <summary>
+    /// Its place among the ambition's capabilities, 1 to n. Null exactly where
+    /// <see cref="IssueId"/> is: a loose capability has no order.
+    /// </summary>
+    public required int? Position { get; set; }
 
     /// <summary>
     /// An optional short name, one line. Null where none was written - a row
@@ -3715,6 +4054,17 @@ public class EfHatchCapability
     /// </summary>
     [MaxLength(MaxNameLength)]
     public string? Name { get; set; }
+
+    /// <summary>
+    /// The area the capability sits in, or null for one placed in none. Set exactly
+    /// when <see cref="Level"/> is: a check constraint holds that, and an older
+    /// build's insert leaves both null. An area that holds a capability cannot be deleted.
+    /// </summary>
+    public long? AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    /// <summary>The readiness level it is written at, 1 to 9: see <see cref="ReadinessScale"/>. Null exactly where <see cref="AreaId"/> is.</summary>
+    public int? Level { get; set; }
 
     [MaxLength(MaxStatementLength)]
     public required string Statement { get; set; }
@@ -3728,6 +4078,62 @@ public class EfHatchCapability
     public required DateTimeOffset CreatedAt { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// One thing that happened to a capability, kept on its project so it reads
+/// whether or not an ambition drives the capability, and after the capability
+/// or the ambition is gone. See docs/hatch.md, "ProjectEvents".
+/// </summary>
+/// <remarks>
+/// <see cref="CapabilityId"/> and <see cref="AreaId"/> carry no foreign key: a
+/// removed capability's or area's history stays. The
+/// payload is the issue event's, as written beside it, with <c>position</c>
+/// null where the capability has no ambition.
+/// </remarks>
+[Table("ProjectEvents")]
+[Index(nameof(CapabilityId))]
+[Index(nameof(ProjectId))]
+public class EfHatchProjectEvent
+{
+    /// <summary>The kinds, all of them. A string, as an issue event's kind is, so a new one is a write.</summary>
+    public const string CapabilityAdded = "capability_added";
+    public const string CapabilityEdited = "capability_edited";
+    public const string CapabilityNamed = "capability_named";
+    public const string CapabilityRemoved = "capability_removed";
+    public const string CapabilityJudged = "capability_judged";
+    public const string CapabilityPlaced = "capability_placed";
+    public const string AreaAdded = "area_added";
+    public const string AreaRenamed = "area_renamed";
+    public const string AreaMoved = "area_moved";
+    public const string AreaRemoved = "area_removed";
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>
+    /// The area the event is about: for an area's own kinds, the area; for a capability's,
+    /// the one it sat in (after a placement, the one it was put in - the one left, on a take-out).
+    /// No foreign key: a removed area's history stays.
+    /// </summary>
+    public long? AreaId { get; set; }
+
+    /// <summary>The capability the event is about. No foreign key: the row may be gone.</summary>
+    public long? CapabilityId { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string Actor { get; set; }
+
+    [MaxLength(EfHatchIssueEvent.MaxKindLength)]
+    public required string Kind { get; set; }
+
+    /// <summary>What changed, as <c>jsonb</c>, in the shape the matching issue event has.</summary>
+    public string? Payload { get; set; }
+
+    public required DateTimeOffset At { get; set; }
 }
 
 /// <summary>
@@ -4031,6 +4437,15 @@ public class EfHatchIssueEvent
     public const string EffortOverrideChanged = "effort_override_changed";
 
     /// <summary>
+    /// The planning pick on the issue changed - see <see cref="EfHatchIssue.PlanningModel"/>.
+    /// The payload carries <c>model</c> and <c>effort</c>, each <c>{ from, to }</c>, for the fields that changed.
+    /// </summary>
+    public const string PlanningPickChanged = "planning_pick_changed";
+
+    /// <summary>The same, for the coding pick - see <see cref="EfHatchIssue.CodingModel"/>.</summary>
+    public const string CodingPickChanged = "coding_pick_changed";
+
+    /// <summary>
     /// The issue's priority level changed - see
     /// <see cref="EfHatchIssue.Priority"/>. The payload carries both sides by
     /// name, so the trail says which way it went rather than only that
@@ -4103,7 +4518,7 @@ public class EfHatchIssueEvent
     /// <summary>
     /// An issue's human-work override changed - see
     /// <see cref="EfHatchIssue.HumanWork"/>. The payload carries both sides
-    /// as <c>human</c>, <c>agent</c> or <c>inherit</c>.
+    /// as <c>human</c>, <c>local</c>, <c>agent</c> or <c>inherit</c>.
     /// </summary>
     public const string HumanWorkChanged = "human_work_changed";
 
@@ -5191,11 +5606,21 @@ public class EfHatchWorkLogEntry
     public const int MaxSummaryLength = 2000;
     public const int MaxModelPlacementLength = 8;
     public const int MaxModelDigestLength = 80;
+    public const int MaxModelSourceLength = 10;
+    public const int MaxPickSideLength = 10;
     public const int MaxOutcomeLength = 13;
     public const int MaxReasonLength = 8;
 
     /// <summary>The placements a row may carry. Anything else is stored as null, never guessed.</summary>
     public static readonly string[] ModelPlacements = ["local", "fallback", "cloud"];
+
+    /// <summary>What may have set a row's model or effort. Anything else is stored as null, never guessed.</summary>
+    public static readonly string[] ModelSourceNames =
+    [
+        Contracts.ModelSources.Row, Contracts.ModelSources.Override, Contracts.ModelSources.Trunk,
+        Contracts.ModelSources.Local, Contracts.ModelSources.Pick, Contracts.ModelSources.Flag,
+    ];
+
     public const int MaxReads = 50;
     public const int MaxReadPathLength = 300;
 
@@ -5311,6 +5736,24 @@ public class EfHatchWorkLogEntry
 
     /// <summary>The effort the session ran at. Null on a row posted by an older runner.</summary>
     [MaxLength(EfHatchPlaybook.MaxEffortLength)] public string? PlaybookEffort { get; set; }
+
+    /// <summary>What set <see cref="PlaybookModel"/>, one of <see cref="ModelSourceNames"/>. Null is unknown: a row posted by an older runner.</summary>
+    [MaxLength(MaxModelSourceLength)] public string? ModelFrom { get; set; }
+
+    /// <summary>What set <see cref="PlaybookEffort"/>, read the same way as <see cref="ModelFrom"/>.</summary>
+    [MaxLength(MaxModelSourceLength)] public string? EffortFrom { get; set; }
+
+    /// <summary>The model the playbook row named, whatever the session ran on.</summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)] public string? RowModel { get; set; }
+
+    /// <summary>The effort the playbook row named.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)] public string? RowEffort { get; set; }
+
+    /// <summary><c>planning</c> or <c>coding</c> where a pick lowered a value, and null otherwise.</summary>
+    [MaxLength(MaxPickSideLength)] public string? PickSide { get; set; }
+
+    /// <summary>Who set that pick.</summary>
+    [MaxLength(Common.PersonName.MaxChars)] public string? PickBy { get; set; }
 
     /// <summary>
     /// The model dispatch chose for the move. It differs from <see cref="PlaybookModel"/>
@@ -6444,6 +6887,34 @@ public class EfHatchRunnerState
 }
 
 /// <summary>
+/// Why a runner was handed nothing, from the instant the queue first said so.
+/// A kept reason is written by <c>GET /api/work/next</c> answering 204 and
+/// ended by a claim, so a lane's idle cell can say why it was idle. Kept apart
+/// from <see cref="EfHatchRunnerState"/>: that table is one row per state
+/// change and folds neighbours of one state, which would drop a reason.
+/// </summary>
+[Table("RunnerIdleReasons")]
+[Index(nameof(Runner), nameof(At), nameof(Id))]
+public class EfHatchRunnerIdleReason
+{
+    public const int MaxWhyLength = 16;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    /// <summary>The runner's name: the calling key's.</summary>
+    [MaxLength(EfHatchRunner.MaxNameLength)]
+    public required string Runner { get; set; }
+
+    /// <summary>When the queue gave this answer, or when a claim ended the last.</summary>
+    public required DateTimeOffset At { get; set; }
+
+    /// <summary>One of <see cref="RunnerLanes.IdleWip"/> and <see cref="RunnerLanes.IdleNothingClear"/>; null when a claim ended the reason.</summary>
+    [MaxLength(MaxWhyLength)]
+    public string? Why { get; set; }
+}
+
+/// <summary>
 /// One thing a runner could not do, from when it began to when it ended. A
 /// row hangs off the key and the checkout, not a session row, so a loop that
 /// restarts continues the open row it finds.
@@ -6566,6 +7037,9 @@ public class EfHatchChatWorkspace
     /// </summary>
     [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
     public string? TypeEmoji { get; set; }
+
+    /// <summary>Whether the app joins every public channel on its own. See <see cref="ChatChannelJoiner"/>.</summary>
+    public bool JoinPublicChannels { get; set; }
 
     public const int MaxRefusalLength = 500;
 
@@ -6785,7 +7259,7 @@ public class EfHatchChatSubject
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
-    /// <summary>The message kind, lower case: <c>changelog</c>, <c>question</c>, <c>problem</c> or <c>direct</c>.</summary>
+    /// <summary>The message kind, lower case: <c>changelog</c>, <c>question</c>, <c>problem</c>, <c>direct</c>, <c>report</c> or <c>blocker</c>.</summary>
     [MaxLength(MaxKindLength)]
     public required string Kind { get; set; }
 
@@ -6794,6 +7268,121 @@ public class EfHatchChatSubject
     public required string Subject { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// The last ticket a member filed by mentioning the app in one thread, kept so that a reply they
+/// post just after can be appended to its description (<see cref="ChatMentionFiler"/>). Ids
+/// alone: no message's text is stored here.
+/// </summary>
+[Table("ChatFiledThreads")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), nameof(MemberId), IsUnique = true)]
+public class EfHatchChatFiledThread
+{
+    /// <summary>The longest of the chat service's ids kept here.</summary>
+    public const int MaxExternalIdLength = 64;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    [MaxLength(MaxExternalIdLength)]
+    public required string ThreadId { get; set; }
+
+    [MaxLength(MaxExternalIdLength)]
+    public required string MemberId { get; set; }
+
+    /// <summary>The last message taken from the thread: the mention, then each reply appended.</summary>
+    [MaxLength(MaxExternalIdLength)]
+    public required string LastMessageId { get; set; }
+
+    public long IssueId { get; set; }
+
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The column the ticket was filed in. A ticket that has left it takes no more replies.</summary>
+    public int StatusId { get; set; }
+
+    public DateTimeOffset FiledAt { get; set; }
+}
+
+/// <summary>
+/// One reply the app made to a ticket filed from chat, or to a mention it could not file without asking
+/// which project. Kept so a press on a button of that reply finds its ticket by the reply's own message
+/// id, and so a press cannot name another ticket. A ticket filed twice from one thread has two rows,
+/// where <see cref="EfHatchChatFiledThread"/> has one.
+/// </summary>
+/// <remarks>
+/// A row waiting on a project has no <see cref="IssueId"/> and holds the mention that asked, until a
+/// press files it or <see cref="ChatMentionFiler.AskLifetime"/> passes. That is the one place a
+/// message's words are kept here; filing clears them.
+/// </remarks>
+[Table("ChatFilingReplies")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(MessageId), IsUnique = true)]
+public class EfHatchChatFilingReply
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    /// <summary>The reply's own id in the service: its timestamp in Slack.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string MessageId { get; set; }
+
+    /// <summary>The ticket the reply is about, or null while the reply is asking which project.</summary>
+    public long? IssueId { get; set; }
+
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The mention that asked, as JSON, while <see cref="IssueId"/> is null; null once filed.</summary>
+    public string? Mention { get; set; }
+
+    /// <summary>The column the ticket was filed in. A ticket that has left it is corrected in Hatch.</summary>
+    public int StatusId { get; set; }
+
+    /// <summary>Whether the title was a guess: the reply says it will be tidied.</summary>
+    public bool TitleIsGuess { get; set; }
+
+    /// <summary>Whether the thread the mention was in could not be read: the reply says so.</summary>
+    public bool ThreadUnread { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A channel somebody removed the app from, so <see cref="ChatChannelJoiner"/> does not join it
+/// again. The row goes when somebody invites the app back. Ids alone.
+/// </summary>
+[Table("ChatLeftChannels")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), IsUnique = true)]
+public class EfHatchChatLeftChannel
+{
+    /// <summary>The longest of the chat service's channel ids kept here.</summary>
+    public const int MaxChannelIdLength = 64;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(MaxChannelIdLength)]
+    public required string ChannelId { get; set; }
+
+    public DateTimeOffset RemovedAt { get; set; }
 }
 
 /// <summary>
@@ -7046,6 +7635,12 @@ public class EfHatchChatLink
     /// <summary>Whether a failing runner is told to this person here. Read once, when a failure opens.</summary>
     public bool RunnerFailures { get; set; } = true;
 
+    /// <summary>
+    /// Whether a stuck ticket may be told to this person in a direct message. Off, the link counts as nowhere to take one
+    /// and the project's blockers channel is told instead, with the person still tagged there. Read when a ticket is about to be told.
+    /// </summary>
+    public bool StuckTickets { get; set; } = true;
+
     /// <summary>What the chat service last said when it refused a direct message to this member. Cleared on a send.</summary>
     [MaxLength(MaxRefusalLength)]
     public string? LastRefusal { get; set; }
@@ -7088,4 +7683,86 @@ public static class ChatLinkQueries
     /// </summary>
     public static IQueryable<EfHatchChatLink> Confirmed(this IQueryable<EfHatchChatLink> links) =>
         links.Where(l => l.ConfirmedAt != null);
+}
+
+/// <summary>
+/// One process start of this server: which build it runs, and whether it is
+/// still serving. A row is written as the host starts, its last beat moves
+/// every half minute, and a clean stop records the stop. A process that dies
+/// leaves a row whose beat goes stale, which <see cref="ServingBuilds.Serving"/>
+/// reads as no longer serving.
+/// </summary>
+/// <remarks>
+/// It names no project, so it has no query filter. Rows older than thirty days
+/// are pruned by <see cref="ServingBuildsPruneJob"/>.
+/// </remarks>
+[Table("ServingBuilds")]
+public class EfHatchServingBuild
+{
+    public const int MaxHostLength = 255;
+    public const int MaxRevisionLength = 40;
+
+    /// <summary>Set in code at each start, so no database round trip is needed to name a row.</summary>
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid Id { get; set; }
+
+    /// <summary>The machine name the process ran on.</summary>
+    [MaxLength(MaxHostLength)]
+    public required string Host { get; set; }
+
+    /// <summary>The commit this build was made from, or null for a build from source.</summary>
+    [MaxLength(MaxRevisionLength)]
+    public string? Revision { get; set; }
+
+    /// <summary>The commit count at build time, or null for a build from source.</summary>
+    public int? Sequence { get; set; }
+
+    /// <summary>When the build's assembly was written, or null when that cannot be read.</summary>
+    public DateTimeOffset? BuiltAt { get; set; }
+
+    /// <summary>The newest migration this build knows, one entry per context, each <c>Context=MigrationId</c>.</summary>
+    public string[] Migrations { get; set; } = [];
+
+    /// <summary>The newest contract step (<see cref="EfHatchContractStep"/>) this build carries, or null for none.</summary>
+    [MaxLength(EfHatchContractStep.MaxIdLength)]
+    public string? ContractStep { get; set; }
+
+    public DateTimeOffset StartedAt { get; set; }
+
+    public DateTimeOffset LastBeatAt { get; set; }
+
+    /// <summary>When the process stopped cleanly, or null while it runs or if it died.</summary>
+    public DateTimeOffset? StoppedAt { get; set; }
+}
+
+/// <summary>
+/// A destructive contract step (<see cref="Modules.IModuleContractStep"/>) that the
+/// migrate step has applied: when, and which build applied it.
+/// </summary>
+/// <remarks>
+/// It names no project, so it has no query filter. <see cref="Id"/> is the step's
+/// own id and is never generated: the runner sets it from the registered step it
+/// just applied, and an id already here is how a second run knows not to apply it
+/// again.
+/// </remarks>
+[Table("ContractSteps")]
+public class EfHatchContractStep
+{
+    public const int MaxIdLength = 100;
+    public const int MaxRemovesLength = 500;
+    public const int MaxRevisionLength = 40;
+
+    /// <summary>The step's own id, <c>yyyyMMddHHmmss_Name</c>.</summary>
+    [Key, MaxLength(MaxIdLength), DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public required string Id { get; set; }
+
+    /// <summary>One sentence saying what it removed.</summary>
+    [MaxLength(MaxRemovesLength)]
+    public required string Removes { get; set; }
+
+    public DateTimeOffset AppliedAt { get; set; }
+
+    /// <summary>The commit the build that applied it was made from, or null for a build from source.</summary>
+    [MaxLength(MaxRevisionLength)]
+    public string? Revision { get; set; }
 }

@@ -16,6 +16,50 @@ public class SlackChatProviderTests
     private const string Token = "xoxb-1234-secret-value";
 
     [Fact]
+    public void ATaggedSpan_IsWrittenAsAMention_AndABadMemberIdIsShownAsItsText()
+    {
+        static string Said(params ChatSpan[] spans) =>
+            SlackChatProvider.Format(new ChatMessageContent("T", null, [], [], Rich: [spans]));
+
+        Assert.Contains("Owners: <@U1ABC>, Grace", Said(new ChatSpan("Owners: "), new ChatSpan("@ada", MemberId: "U1ABC"), new ChatSpan(", Grace")));
+        Assert.Contains("<@W1ABC>", Said(new ChatSpan("@ada", Bold: true, MemberId: "W1ABC")));
+        Assert.DoesNotContain("<@U1>", Said(new ChatSpan("@ada", MemberId: "U1")));
+        Assert.Contains("@ada", Said(new ChatSpan("@ada", MemberId: "U1")));
+
+        foreach (var bad in new[] { "u1abc", "U1ABC> <!channel", "!channel", "", "C1ABC", "U1ABC\n" })
+        {
+            var said = Said(new ChatSpan("@ada", MemberId: bad));
+            Assert.DoesNotContain("<@", said);
+            Assert.DoesNotContain("<!", said);
+            Assert.Contains("@ada", said);
+        }
+    }
+
+    [Fact]
+    public void ASpanWithSlackSyntaxInItsText_TagsNobody()
+    {
+        var said = SlackChatProvider.Format(new ChatMessageContent(
+            "<@U123> <!channel>", null, [], [], Rich: [[new ChatSpan("<@U123> and <!here>")]]));
+
+        Assert.DoesNotContain("<@", said);
+        Assert.DoesNotContain("<!", said);
+        Assert.Contains("&lt;@U123&gt;", said);
+    }
+
+    [Fact]
+    public void ALongMessage_KeepsATagWhole()
+    {
+        var lines = Enumerable.Range(0, 400).Select(i => $"line {i} " + new string('x', 40)).ToList();
+        var content = new ChatMessageContent(
+            "T", null, lines, [], Rich: [[new ChatSpan("Owners: "), new ChatSpan("@ada", MemberId: "U1ABC")]]);
+
+        var said = SlackChatProvider.Format(content);
+
+        Assert.True(said.Length <= SlackChatProvider.MaxTextLength);
+        Assert.Contains("Owners: <@U1ABC>", said);
+    }
+
+    [Fact]
     public async Task ATokenIsSentToAuthTest_AsABearerHeader_AndInNoUrlOrBody()
     {
         var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, """{"ok":true,"team_id":"T1","team":"Acme"}"""));

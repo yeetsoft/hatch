@@ -53,11 +53,12 @@ public sealed class BoardCommandsTests
     private static WipDto WipBoard(
         int? storyLimit, int storyLoad, int storyClaimed, int? epicLimit = null, int epicLoad = 0, int epicClaimed = 0,
         int storyParked = 0, IReadOnlyList<ParkedIssueDto>? storyParkedIssues = null,
-        int epicParked = 0, IReadOnlyList<ParkedIssueDto>? epicParkedIssues = null) =>
+        int epicParked = 0, IReadOnlyList<ParkedIssueDto>? epicParkedIssues = null,
+        int? storyPerRunner = null, int? storyRunners = null) =>
         new(
             [3, 4],
             [
-                new WipSliceLoadDto(["story", "bug"], storyLimit, storyLoad, storyClaimed, storyParked, storyParkedIssues),
+                new WipSliceLoadDto(["story", "bug"], storyLimit, storyLoad, storyClaimed, storyParked, storyParkedIssues, storyPerRunner, storyRunners),
                 new WipSliceLoadDto(["epic"], epicLimit, epicLoad, epicClaimed, epicParked, epicParkedIssues),
             ]);
 
@@ -88,6 +89,26 @@ public sealed class BoardCommandsTests
     {
         using var h = new CliHarness();
         h.Wire.Json("GET", "/api/board", WithWip(WipBoard(limit, load, claimedInbound)));
+
+        Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
+
+        Assert.Equal(line, h.Said.Split('\n').Last());
+    }
+
+    /// <summary>
+    /// A limit held as a multiple of runners says how it was reached, in the
+    /// same parentheses as the claim and ahead of it; a plain number is untouched.
+    /// </summary>
+    [Theory]
+    [InlineData(24, 30, 0, 3, 10, "WIP: 24 of 30 stories and bugs (3 × 10 runners) across In Progress, In Review")]
+    [InlineData(24, 30, 2, 3, 10, "WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across In Progress, In Review")]
+    [InlineData(1, 3, 0, 3, 1, "WIP: 1 of 3 stories and bugs (3 × 1 runner) across In Progress, In Review")]
+    [InlineData(1, 3, 0, 3, 0, "WIP: 1 of 3 stories and bugs (3 × 0 runners) across In Progress, In Review")]
+    public async Task TheWipLine_SaysHowAMultipleOfRunnersWasReached(
+        int load, int limit, int claimedInbound, int perRunner, int runners, string line)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", WithWip(WipBoard(limit, load, claimedInbound, storyPerRunner: perRunner, storyRunners: runners)));
 
         Assert.Equal(0, await new BoardCommands(h.Cli).BoardAsync([], default));
 
@@ -540,6 +561,21 @@ public sealed class BoardCommandsTests
             JsonSerializer.Serialize(idle.Single(q => q.Blocked is null), Fixtures.Json));
     }
 
+    [Fact]
+    public void Saving_is_the_first_usage_rows_sentence_and_nothing_else()
+    {
+        Assert.Null(Digest.Saving(null));
+        Assert.Null(Digest.Saving([]));
+        Assert.Null(Digest.Saving([
+            Fixtures.Row("AER-1", "saving usage: by its words only", blockedKind: BlockedKinds.Other),
+            Fixtures.Row("AER-2")]));
+        Assert.Null(Digest.Saving([Fixtures.Row("AER-1", blockedKind: BlockedKinds.Usage)]));
+        Assert.Equal("first", Digest.Saving([
+            Fixtures.Row("AER-1", "other", blockedKind: BlockedKinds.Person),
+            Fixtures.Row("AER-2", "first", blockedKind: BlockedKinds.Usage),
+            Fixtures.Row("AER-3", "second", blockedKind: BlockedKinds.Usage)]));
+    }
+
     /// <summary>Nothing the idle report, the queue command or the pick prints or reads is a queue entry's description.</summary>
     [Fact]
     public async Task The_queue_command_and_the_idle_report_send_descriptions_false()
@@ -742,6 +778,113 @@ public sealed class BoardCommandsTests
         await new BoardCommands(h.Cli).QueueAsync([], default);
 
         Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
+    }
+
+    private static ProjectFeedStandingDto Standing(string key, int? floor, string sentence) =>
+        new(1, key, floor, 4, floor is null ? "off" : "due", sentence, null, null);
+
+    private static void OneRow(CliHarness h) =>
+        h.Wire.Json("GET", "/api/work/queue", new[]
+        {
+            new QueueEntryDto(
+                Fixtures.Issue("AER-1", type: "task"), Fixtures.Status(3, "In Progress"),
+                Fixtures.Status(4, "In Review"), null),
+        });
+
+    [Fact]
+    public async Task A_feed_line_prints_between_the_waiting_lines_and_the_rows()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention(
+        [
+            new WaitingOnARunnerDto("AER-2", "AER-2's title", "task", "In Progress", "no live runner offers fable"),
+        ]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[]
+        {
+            Standing("AER", 6, "AER: 4 ideas waiting against a floor of 6. AER-9 is brainstorming."),
+            Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3."),
+        });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            1 issue waits for a runner that offers fable
+            AER: 4 ideas waiting against a floor of 6. AER-9 is brainstorming.
+            HA: 3 ideas waiting against a floor of 3.
+            AER-1  [task]  In Progress  -> In Review
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task A_project_whose_feed_is_off_prints_no_line()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[]
+        {
+            Standing("AER", null, "AER: the feed is off."),
+            Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3."),
+        });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            HA: 3 ideas waiting against a floor of 3.
+            AER-1  [task]  In Progress  -> In Review
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Theory]
+    [InlineData("--mine")]
+    [InlineData("AER-1")]
+    public async Task A_narrowed_queue_prints_no_feed_line_and_asks_for_none(string arg)
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([arg], default);
+
+        Assert.DoesNotContain("floor", h.Said);
+        Assert.Equal(0, h.Wire.Count("GET", "/api/projects/feeds"));
+    }
+
+    [Fact]
+    public async Task A_feeds_route_too_old_to_answer_prints_the_rows_only()
+    {
+        using var h = new CliHarness();
+        OneRow(h);
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        // /api/projects/feeds is left unscripted: the wire answers 404.
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal("AER-1  [task]  In Progress  -> In Review", h.Said);
+    }
+
+    [Fact]
+    public async Task A_feed_line_prints_over_an_empty_queue()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/work/queue", Array.Empty<QueueEntryDto>());
+        h.Wire.Json("GET", "/api/attention", Attention([]));
+        h.Wire.Json("GET", "/api/projects/feeds", new[] { Standing("HA", 3, "HA: 3 ideas waiting against a floor of 3.") });
+
+        await new BoardCommands(h.Cli).QueueAsync([], default);
+
+        Assert.Equal(
+            """
+            HA: 3 ideas waiting against a floor of 3.
+            hatch: nothing on the board is on the dispatcher's path
+            """.ReplaceLineEndings("\n"),
+            h.Said);
     }
 
     [Fact]

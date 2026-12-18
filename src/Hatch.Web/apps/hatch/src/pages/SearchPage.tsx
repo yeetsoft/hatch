@@ -20,12 +20,16 @@ import {
   isSearching,
   loadAllPages,
   PREVIOUS_TITLES_LABEL,
+  carriedLine,
   matchedWords,
   previousTitlesShown,
   readBulk,
+  readFromBoard,
+  readLeft,
   readingLine,
   readSearch,
   scrubbedProjectId,
+  searchCsvHref,
   searchRequest,
   tickedLine,
   withBulk,
@@ -67,6 +71,10 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const filters = readSearch(params);
   const bulk = readBulk(params);
+  // Like bulk, not a filter: what the board's Open in Search carried, kept until
+  // the first change of the search (`write` drops it, `setBulk` keeps it).
+  const carried = readFromBoard(params);
+  const left = readLeft(params);
   // A change of the search is written through here so the `bulk` switch rides
   // along: it is not part of what `writeSearch` writes.
   const write = (next: URLSearchParams, options?: { replace?: boolean }) =>
@@ -276,9 +284,11 @@ export function SearchPage() {
           <Link to="/docs/hql#the-search-page">About HQL</Link>
         </div>
 
-        {readAs !== null && (
+        {(readAs !== null || carried) && (
           <p className="text-muted hatch-search-reading" aria-live="polite">
-            {readingLine(readAs)}
+            {readAs !== null && readingLine(readAs)}
+            {readAs !== null && carried && ' '}
+            {carried && carriedLine(left)}
             {hqlHint !== null && ` ${hqlHint}`}
           </p>
         )}
@@ -375,6 +385,14 @@ export function SearchPage() {
           Bulk edit
         </Button>
         {!canBulk && !loading && <span className="text-muted">Bulk edit needs results.</span>}
+        {canBulk && (
+          <>
+            <a className="hatch-search-csv" href={searchCsvHref(filters, scope.ids)} download title="Every match, ticked or not">
+              Download CSV
+            </a>
+            <span className="text-muted">every match, ticked or not</span>
+          </>
+        )}
       </div>
 
       {loading && <p className="text-muted">Searching…</p>}

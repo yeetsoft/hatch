@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Field, Modal, Text, markVars } from '@hatch/ui';
 import { modalAnswersKey } from '@hatch/ui/modalFocus';
 import { createIssue } from '../api/client';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { removeAttachmentLinks } from '../lib/attachmentList';
 import { resolveDefaultProject, readRememberedProject, writeRememberedProject } from '../lib/defaultProject';
 import { appendBlock } from '../lib/descriptionImage';
@@ -19,6 +20,7 @@ import { useIssueConfirmations } from '../lib/useIssueConfirmations';
 import { useCoarsePointer } from '../lib/viewport';
 import { AttachmentDropZone } from './AttachmentDropZone';
 import { AttachmentList } from './AttachmentList';
+import { DesignBand } from './DesignControl';
 import { HumanWorkBand } from './HumanWorkControl';
 import { IssuePicker } from './IssuePicker';
 import { MarkdownEditor, type MarkdownEditorHandle } from './MarkdownEditor';
@@ -110,7 +112,7 @@ export function WhoWorksItField({
     <Field
       label="Who works it"
       as="div"
-      hint="A person, or the loop. Inherit takes the nearest ancestor's setting."
+      hint="Local: somebody is working it outside the runners, and no runner picks it up. Inherit takes the nearest ancestor's setting."
     >
       {directory?.me?.kind === 'person' ? (
         <HumanWorkBand current={value} landing={undefined} onPick={onChange} />
@@ -121,10 +123,38 @@ export function WhoWorksItField({
   );
 }
 
+/** The "Design" Field: `No` and `Yes` for a person, and for a key holder the
+    word alone - the server refuses a key's `design` even as `false`, so a
+    press could only be refused. Exported so a test can render it without
+    driving the dialog. */
+export function DesignField({
+  value,
+  directory,
+  onChange,
+}: {
+  value: boolean;
+  directory: AssigneeDirectory | null;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <Field
+      label="Design"
+      as="div"
+      hint="Whether a design session runs before this is broken down."
+    >
+      {directory?.me?.kind === 'person' ? (
+        <DesignBand design={value} landing={false} onPick={onChange} />
+      ) : (
+        <span className={`hatch-design-said${value ? ' on' : ''}`}>{value ? 'Design' : 'No design'}</span>
+      )}
+    </Field>
+  );
+}
+
 /**
  * Filing an issue: a band under the title bar naming the project, then the type, a title, the
  * two levels (priority and pre-approval, on one row), somewhere to start writing, the parent it
- * hangs under, the column it starts in, who works it, the one-PR setting for a story or a
+ * hangs under, the column it starts in, who works it, whether it is marked for design, the one-PR setting for a story or a
  * bug, and last the two dates, folded until wanted.
  * No position - the server puts a new issue at the bottom of its column. The column is
  * the leftmost unless the person chooses another, and a choice is sent only then.
@@ -171,6 +201,7 @@ export function NewIssueDialog({
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
   const [titleLevel, setTitleLevel] = useState<TitleLevel>('tidy');
   const [humanWork, setHumanWork] = useState<HumanWork>('inherit');
+  const [design, setDesign] = useState(false);
   const [parentPick, setParentPick] = useState<PickedRow | null>(null);
   const [startPick, setStartPick] = useState<number | null>(null);
   const [title, setTitle] = useState('');
@@ -222,6 +253,7 @@ export function NewIssueDialog({
   // closed: the project picked is dropped, and the dates fold. A cancelled draft keeps its dates and
   // reopens folded, the heading naming them. Adjusted in render, not in the close handler, since a row
   // of dialogs closes one on the scrim's click without going through it.
+  useHoldsUnsavedText(open && description.trim() !== '');
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
@@ -264,6 +296,7 @@ export function NewIssueDialog({
         preApproval: omitDefault(clampedPreApproval, 'inherit'),
         titleLevel: omitDefault(titleLevel, 'tidy'),
         humanWork: omitDefault(humanWork, 'inherit'),
+        design: design || undefined,
         statusId: statusIdToFile(starts, startId),
       });
       // Only here, on the way out of the success path: a filing the server
@@ -280,6 +313,7 @@ export function NewIssueDialog({
       setPreApproval('inherit');
       setTitleLevel('tidy');
       setHumanWork('inherit');
+      setDesign(false);
       setTitle('');
       setDescription('');
       setReadyAt('');
@@ -466,6 +500,8 @@ export function NewIssueDialog({
               )}
 
               <WhoWorksItField value={humanWork} directory={directory} onChange={setHumanWork} />
+
+              <DesignField value={design} directory={directory} onChange={setDesign} />
 
               <OnePrField
                 type={type}

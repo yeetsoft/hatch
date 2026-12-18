@@ -546,7 +546,8 @@ public static class WorkLogRollup
                 w.CostUsd,
                 w.PeakContextTokens,
                 w.PromptChars,
-                w.Reads))
+                w.Reads,
+                w.ModelFrom))
             .ToListAsync(ct);
 
         var names = (await db.Statuses.AsNoTracking().ToListAsync(ct)).ToDictionary(s => s.Id, s => s.Name);
@@ -818,7 +819,7 @@ public static class WorkLogRollup
     }
 
     /// <summary>
-    /// One session as the by-playbook fold reads it: the eight fields it groups on,
+    /// One session as the by-playbook fold reads it: the nine fields it groups on,
     /// and the figures it adds up.
     /// </summary>
     internal readonly record struct ByPlaybookRow(
@@ -840,14 +841,15 @@ public static class WorkLogRollup
         decimal? CostUsd,
         long? PeakContextTokens,
         int? PromptChars,
-        string? Reads);
+        string? Reads,
+        string? ModelFrom = null);
 
     /// <summary>
     /// Folds sessions into one row per distinct playbook, transition, issue
-    /// type, model, effort, outcome and reason. Pure: no database, so it is tested directly.
+    /// type, model, effort, outcome, reason and model source. Pure: no database, so it is tested directly.
     /// </summary>
     /// <remarks>
-    /// A plain <c>GroupBy</c> on the eight-tuple already treats an all-null tuple as
+    /// A plain <c>GroupBy</c> on the nine-tuple already treats an all-null tuple as
     /// one group, so every row an older runner wrote folds into a single
     /// "unknown" row with no special case. The status names are left null for
     /// the caller to resolve - they come from the board, not from the rows.
@@ -860,7 +862,7 @@ public static class WorkLogRollup
     internal static IReadOnlyList<WorkLogByPlaybookRowDto> FoldByPlaybook(IReadOnlyList<ByPlaybookRow> rows) =>
         rows
             .GroupBy(r => (r.PlaybookKey, r.PlaybookFromStatusId, r.PlaybookToStatusId, r.IssueType,
-                r.PlaybookModel, r.PlaybookEffort, r.Outcome, r.Reason))
+                r.PlaybookModel, r.PlaybookEffort, r.Outcome, r.Reason, r.ModelFrom))
             .Select(g =>
             {
                 var input = g.Sum(r => r.InputTokens);
@@ -894,7 +896,8 @@ public static class WorkLogRollup
                     g.Count(r => r.CostUsd is null),
                     Median(peaks.ConvertAll(p => (double)p)),
                     peaks.Count == 0 ? null : peaks.Max(),
-                    Median(prompts));
+                    Median(prompts),
+                    g.Key.ModelFrom);
             })
             .OrderByDescending(r => r.TotalTokens)
             .ThenBy(r => r.PlaybookKey, StringComparer.Ordinal)
@@ -905,6 +908,7 @@ public static class WorkLogRollup
             .ThenBy(r => r.Effort, StringComparer.Ordinal)
             .ThenBy(r => r.Outcome, StringComparer.Ordinal)
             .ThenBy(r => r.Reason, StringComparer.Ordinal)
+            .ThenBy(r => r.ModelFrom, StringComparer.Ordinal)
             .ToList();
 
     /// <summary>

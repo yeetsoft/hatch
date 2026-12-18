@@ -35,7 +35,8 @@ Each row opens that runner's detail, and has three lines:
   badge when it cannot do something now - never two, whatever the number of
   things. What failed is on its page.
 - What it is doing: `Working HA-12 - <its last line>` (with `+1 more` when
-  several sessions work), `Idle - seen 4 minutes ago`, `Paused`, `Stopping`,
+  several sessions work), `Idle - <its last line>` (`Idle - seen 4 minutes ago` when
+  it has sent none), `Paused`, `Stopping`,
   `Over 200k tokens/hour until 3:40am`, `Out of usage until …`, `Agent not
   starting until … - <what it said>`, `Agent needs signing in - <what it
   said>`, `Gone - last seen …`, or `Not started`. The full line is its tooltip.
@@ -233,7 +234,8 @@ or `go-to-work --once` never takes bounds from that heartbeat.
 **Live sessions.** One block per live session, oldest first, so a block never
 moves as it beats: its checkout, its state and how long ago it was heard from, and, when its
 usage probe is off, `probe off: ` and the reason beside the state;
-the ticket it holds, as a link, and the last line it printed (or `nothing yet`);
+the ticket it holds, as a link, and the last line it printed (or `nothing yet`;
+an idle session with no ticket shows its last line in that place);
 its controls; its runs, spend and token budget; and its own bounds, narrowed by
 its flags. A `go-to-work` loop that stops at one of its own bounds ends on
 `Stopped: <why>`, for example `Stopped: --max-runs 3 reached`. The token budget
@@ -423,7 +425,11 @@ colours; **Cumulative flow** shows how much work sat in each column over time,
 and where it is piling up; **Changelog** lists what landed, bucketed by the
 hour, day, week or month, at the level a stakeholder reads - epics, or the
 stories under them; **Rework** shows how much work came back, per project,
-beside the window before. Cumulative flow carries its own **Projects**
+beside the window before; **Decisions owed** shows how many questions and pull
+requests waited on a person, and who answered them; **WIP** shows how full
+each work-in-progress slice was, how much of it was parked, the limit, and how
+many runners sat idle; **Where the time went** shows how finished tickets'
+time split between an agent working and each kind of waiting. Cumulative flow carries its own **Projects**
 control (drawn only where there is more than one project) - a checkbox per
 project rather than the Timeline's one at a time - so the scope can be
 narrowed to any of the projects. **All** and **None** sit at the foot of the
@@ -490,7 +496,7 @@ dollars and runner time, the epic's own and everything beneath it - one row to
 an epic. It opens on the last three months, with the same window controls -
 **Earlier**, **Today**, **Later** and a **Length**. **Projects** (drawn only
 where there is more than one) is the same checkbox per project, with **All** and
-**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, story,
+**None**. **Type** picks what a row is, epic to begin with, or ambition, reflection, brainstorm, story,
 task, bug, or **All**; **Status** keeps the issues now standing in one column,
 **Any** to begin with. The table is sorted by clicking a column head - **Tokens**,
 **Notional USD**, **Runner time** or **Last session**, the most recent first to
@@ -539,6 +545,77 @@ with the glyph and no colour, since more of it is not worse. The glyph and the
 sign carry the change on their own, so the colour is never the only signal. The
 table scrolls sideways where the screen is narrow.
 
+**Decisions owed** shows what waited on a person: the questions open and the
+pull requests in review that nobody had pre-approved. It opens on the last
+seven days, with the same **Earlier**, **Today**, **Later** and **Length**
+controls and the same **Projects** control as Rework, all kept in the address
+bar; with no project chosen the page says so and reads nothing. The chart is
+one stacked bar per step, drawn for the chosen projects together: questions
+waiting solid at the foot and pull requests waiting hatched above, so colour is
+never the only signal. A step is an hour up to forty-eight hours and a day
+beyond, so the default week is seven bars. Hover a bar for the instant it was
+read, both counts and how long the oldest had waited. With exactly one project
+chosen, and only if it has a decisions limit, the limit is drawn as a dashed
+line labelled with its number. With several projects chosen there is no line,
+since a limit belongs to one project. **The limit is the project's setting
+today, not a history**: a limit changed during the window draws at its current
+value for the whole window, and a window from before the limit was set still
+shows it.
+
+Under the chart, a table has a row for each project and one for the board:
+questions asked, answered and lapsed in the window, the median and 90th
+percentile wait from asked to answered, and the pull requests approved. A lapse
+is not an answer, so it is counted apart and its wait is not in the median. A
+wait with no answer behind it reads "none", never 0. A second table names who
+answered and who approved, each marked as a person, a key, the board or
+unknown, with a count; it reads for the chosen projects together. The tables
+scroll sideways where the screen is narrow.
+
+**WIP** is house-wide: unlike the reports above, it carries no **Projects**
+control at all, and it ignores a scoped tab's own narrowing too - it always
+reads every project together. It opens on the last seven days, with the same
+**Earlier**, **Today**, **Later** and **Length** controls as the other
+reports, kept in the address bar. A block draws one slice: its load as a solid
+area, what was parked stacked above it and hatched, the limit as a dashed
+line (labelled "N per runner × M runners" where it is a multiple), and beneath
+it a strip of how many runners sat idle - all sharing one time axis, stepped
+rather than smoothed, so a step holds its value flat until the next one.
+Hovering a step, or moving keyboard focus to one with ←/→, shows the same
+card: load, parked, the limit and idle runners; a step at its limit says so.
+A tap does what a hover does. Dragging across the ruler frames the window the
+same way Cumulative flow's does. A window with no slice set up at all says so
+in place of the chart.
+
+A footnote under the chart says what is read today rather than at each
+instant: the WIP columns, the limits and whether a runner could take an issue
+all come from today's settings, declarations and omissions - not the
+window's own. The no-runner and every-child-parked reasons, a stall's
+let-go, and a pause are not rebuilt either, so parked work here can be fewer
+than the board shows now.
+
+**Where the time went** reads the tickets that finished in the window, from
+the first time each entered a section column to the first time it reached a
+terminal one - its span - and says what that time went to. A bar a project and
+one for the board is cut into seven reasons, always in this order: an agent
+working, waiting on a person, held by a dependency or a date, held by the WIP
+limit, waiting on a build, waiting on the merge train, and waiting for a
+runner. Each reason has its own colour and its own pattern, so a bar reads
+without its colours, and a segment wide enough carries its value. Hovering a
+segment, or moving keyboard focus to it, opens a card with the reason, the
+hours in all, its share of the time and the median ticket's hours; a tap does
+the same, and Escape closes it. **Show** switches the bars between the **Share
+of hours** and the **Median ticket**; medians are each taken on their own, so
+they do not add up to one ticket, and the page says so under the bars. **Type**
+narrows to one kind of ticket. A table under the legend lists the tickets
+longest span first, with what each mostly waited on; pressing a ticket's
+button draws its own bar under the board's. A project with no finished ticket
+says "No tickets" in place of a bar, and a window with none says so in place
+of the chart. It opens on the last seven days, with the same window controls
+as the other reports, and every control - window, **Projects**, **Type**,
+**Show** and the chosen ticket - is kept in the address bar. The gaps in how
+the reasons are judged are listed under `/reports/time-split` in the
+[API reference](api-reference).
+
 ## History and the work log
 
 These are two different things. **Track → History** is every event across
@@ -553,6 +630,22 @@ An issue's own **Work log** section is different: one row per session run
 against that issue, its title and summary - or *A session that did not say
 what it did*, when it left neither - then its tokens, its notional cost, how
 long it took, how many turns, and a command to resume it.
+
+A session the runner stopped before it could report still gets a row, by the
+tokens the runner had already counted off its stream - its cost always a dash,
+since the runner never prices a session itself. Only a session that spent no
+tokens before it was stopped, or one that never reported a session id, has no
+row at all.
+
+Beside the model and effort, a row says what set each: the **playbook row**, a
+person's **override**, the project's **trunk-bug setting**, a playbook's **local
+model**, a **pick** (planning or coding, with who set it), or the **runner
+flag** (`--model` or `--effort`). Where something other than the playbook row
+set a different value, the row's own value is named too. Where one thing set
+both, it is said once, as in `sonnet/medium (playbook row)`. Where not, each is
+said on its own, as in `haiku (coding pick by Bo Perigee, row: sonnet) ·
+medium (playbook row)`. A row posted by a runner too old to say reads **source
+unknown**, which does not mean the playbook row.
 
 A row also says which model the session ran on. A cloud session names the
 model and nothing more. A session that ran on a local model says it ran
@@ -650,9 +743,12 @@ sentence says it is in another project and does not name it. **Backups**
 appears only when the configured backup is failing or stale, and links to
 Settings, where the folder is fixed. **Stalled merge trains** appears only when
 a project's train has passed over every live runner that could drive it; each
-row links to the issue at the head of the train, names the runner passed over
-and the one it went to, and under that shows the newest comment on the head, which
-is where a driver that skipped it says why. A runner checking in again does not
+row opens [the merge trains](the-board-and-its-columns#the-merge-trains) on the board,
+at that project's line, scrolled into view and focused, from any page and in the scope
+you have. It names the head ticket, the runner passed over and the one it went to, and
+under that shows the newest comment on the head, which is where a driver that skipped
+it says why. It no longer opens the head ticket. Which rows the panel
+lists is as it was. A runner checking in again does not
 clear it, and a runner passed over is not given the head back until the other one has
 had a full window and been passed over in turn. With two runners and neither acting,
 the row appears within two windows. It clears when the head moves on, and it does not

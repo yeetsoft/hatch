@@ -17,6 +17,7 @@ public sealed class ReadmeFileTests
     private static readonly SortedDictionary<int, string> Shipped = new()
     {
         [1] = "1da38eac5868772a86331acdca0418aa5dc500d718f6d40754593d5835d5865d",
+        [2] = "2716e8b3fdbf1b1b2f63eda6b4c85f94c88101dfd4299a073bedc09429e804a1",
     };
 
     private static string Hash(string text) =>

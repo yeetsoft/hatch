@@ -2,6 +2,8 @@ import { createMemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import {
   OPEN_QUEUE,
+  OPEN_TRAINS,
+  OPEN_TRAINS_AT,
   SCOPE_CLEARED,
   cardsInScope,
   keepScope,
@@ -12,6 +14,7 @@ import {
   scopeProjectIds,
   scopeSearch,
   withoutOpenQueue,
+  withoutOpenTrains,
   scopeTitle,
   issueTitle,
   scopeWithProject,
@@ -68,6 +71,9 @@ const project = (over: Partial<Project>): Project => ({
   allowsUnsignedCommits: true,
   allowsUnsignedCommitsBy: null,
   allowsUnsignedCommitsAt: null,
+  keysPickModels: false,
+  keysPickModelsBy: null,
+  keysPickModelsAt: null,
   onePullRequestPolicy: 'optional',
   onePullRequestPolicyBy: null,
   onePullRequestPolicyAt: null,
@@ -463,5 +469,16 @@ describe('withoutOpenQueue', () => {
   it('turns no state into an empty one', () => {
     expect(withoutOpenQueue(null)).toEqual({});
     expect(withoutOpenQueue(undefined)).toEqual({});
+  });
+});
+
+describe('withoutOpenTrains', () => {
+  it('takes both flags off - the dialog and the line - and keeps the rest', () => {
+    expect(withoutOpenTrains({ [OPEN_TRAINS]: true, [OPEN_TRAINS_AT]: 'AER', [SCOPE_CLEARED]: true })).toEqual({ [SCOPE_CLEARED]: true });
+    expect(withoutOpenTrains({ [OPEN_TRAINS_AT]: 'AER' })).toEqual({});
+  });
+
+  it('turns no state into an empty one', () => {
+    expect(withoutOpenTrains(null)).toEqual({});
   });
 });

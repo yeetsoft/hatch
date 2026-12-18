@@ -1,18 +1,17 @@
 namespace Hatch.Api.Tests.E2e;
 
 /// <summary>
-/// Lets one WebKit case at a time use the shared WebKit browser on macOS, and every case at once
-/// elsewhere (HA-3392).
+/// Lets one WebKit case at a time use the shared WebKit browser, on every platform (HA-3392, HA-3490).
 ///
 /// <para>Why: on macOS, WebKit's GPU process draws into IOSurfaces - graphics buffers the kernel
 /// counts across the whole machine and caps. A full run once spent the cap, the kernel logged
 /// <c>IOSurface: init error - failed to alloc surface id</c>, and WindowServer aborted, which closes
 /// every app the person has open. Two WebKit cases side by side double what the browser holds at its
 /// peak, and the cases were only ever serial because they shared one collection, which HA-3360
-/// took away. Linux has no such cap and keeps its parallelism.</para>
+/// took away. Linux has no such cap, but with the cases side by side up to four phone pages at device
+/// scale 3 shared one WebKit browser, and two of them crashed on CI (HA-3490); so the gate holds there too.</para>
 ///
-/// <para>The decision whether this host is macOS is a parameter, so a test can run the macOS branch on
-/// any host.</para>
+/// <para>Whether the gate holds is a parameter, so a test can run either branch on any host.</para>
 /// </summary>
 internal sealed class WebKitGate(bool oneAtATime)
 {

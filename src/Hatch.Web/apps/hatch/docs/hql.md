@@ -193,6 +193,41 @@ by a key counts as held only while the key still reaches the todo's list.
 `createdBy` shows it. A name that filed nothing lists nothing and is not
 refused: whoever filed an issue may be long gone.
 
+### Where it came from
+
+| Field | What it reads | Takes |
+|---|---|---|
+| `contribution` | Whether the issue carries a record of coming from outside | `is empty` `is not empty` |
+| `question` | Whether the issue holds a question nobody has answered | `is empty` `is not empty` |
+
+```
+contribution is not empty
+contribution is empty
+contribution is not empty and closed is empty
+```
+
+`contribution is not empty` lists every issue with a contribution record, and
+`contribution is empty` every issue without one. The first is the board's
+**Contributions** filter at **Alone**, and the second is **Hidden**. The last
+example lists the outside work still open. The field takes no value, so
+`contribution = x` is refused.
+
+```
+question is not empty
+question is empty
+assignee = me and question is not empty
+```
+
+`question is not empty` lists every issue holding a question nobody has
+answered, and `question is empty` every issue that holds none. The first is the
+board's **Needs me**, read by the same rule: a question a person has answered
+does not count, nor one on an issue in a deferred column, nor a look back on an
+issue a person closed; a question only a program has answered still counts. The
+last example is a morning query for what waits on you. The field takes no value,
+so `question = x` is refused. An epic is not grouped with its stories here: the
+field is per issue, so Search may list more issues than the board's **Needs me**
+count.
+
 ### Dates
 
 | Field | What it reads |
@@ -352,6 +387,8 @@ is allowed:
 | `assignee = nobody` | `column 12: nobody is called "nobody"` |
 | `assignee = me`, where the caller is not live | `column 12: there is nobody to be me` |
 | `creator is empty` | `column 9: creator does not take is empty - it takes =, !=, in, not in` |
+| `contribution = x` | `column 14: contribution does not take = - it takes is empty, is not empty` |
+| `question = x` | `column 10: question does not take = - it takes is empty, is not empty` |
 | `text = x` | `column 6: text does not take = - it takes ~, !~` |
 | `text ~ "!!"` | `column 8: words need a letter or a digit - "!!" has none` |
 | `order by` | `column 9: order by is missing a field` |
@@ -381,7 +418,8 @@ words and it searches as it always has. The page parses none of it - the
 route decides, and the page shows what it decided.
 
 Under the box, a line says how the query was read: **Read as HQL.** or
-**Read as words.** It is not drawn for an empty box. Where the answer carries
+**Read as words.** It is not drawn for an empty box, unless the board sent the
+search (below). Where the answer carries
 an `hqlHint`, that sentence follows on the same line, so a person who meant
 HQL sees what stopped it. A query the route refuses shows the route's
 sentence instead, and no table of hits.
@@ -400,6 +438,15 @@ change of it, and **Reset** clears it along with everything else. The filters
 beside the box still apply, combined with the query by "and". An **About
 HQL** link beside the control opens this page.
 
+The board's **Open in Search** arrives at `/search?q=…&from=board`, with one
+`left=` for each part of the board's filter that Search cannot ask: only
+`blocked`. The reading line then ends with
+**Carried from the board.**, and says what stayed behind and why, so a search
+that came from the board reads **Read as HQL. Carried from the board.** With an
+empty `q` (only **Blocked** was set) that sentence stands alone. Neither is a
+filter: the first change to the search drops both, **Reset** included, while
+turning **Bulk edit** on or off keeps them. Any other `left` is ignored.
+
 Every hit has a tick, and a **Bulk edit** button on the results line turns on
 the **Change** form above the table, so one edit can be applied to the ticked
 hits (see [Import and bulk edit](issues#import-and-bulk-edit)). It puts `bulk=1` in
@@ -407,6 +454,12 @@ the address, which is not a filter and which **Reset** leaves alone. The
 Find filters the old Bulk edit page had are the box's now: `parent = KEY` finds
 what hangs directly under an issue, `under = KEY` everything below it at every
 level, and `title ~ "words"` a title's words. The page parses none of it.
+
+**Download CSV**, beside **Bulk edit** on the results line, saves every match of
+the search as one file, `issues-<date>.csv`, whatever is ticked and however many
+pages are loaded. A script with a key can pull the same file from
+`GET /api/search.csv` with the same `q`; see
+[the API reference](api-reference#search-the-plan-and-assignees).
 
 [The console](the-board-and-its-columns#the-console)'s **Search everything**
 row carries what was typed to this box verbatim, so a query typed there opens

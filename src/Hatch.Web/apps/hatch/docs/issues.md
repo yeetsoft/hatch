@@ -10,11 +10,13 @@ page is about the fields that travel with it along the way.
 
 ## Types, and what may hang under what
 
-Six types: ambition, epic, reflection, story, task, bug. On the issue page the type is a pill in the Details card's edit mode; pressing it opens the six types under it, each as its tile and its word. The tile is a coloured outline with a picture on it, a rounded square for ambition, epic, story and task and a disc for reflection and bug, so the type reads without the colour. The ambition wears the Hatch egg on the brand gradient, where the other five wear a picture on a colour of their own. A list that mixes columns - an issue's children, a search, the bulk page - draws the tile as an outline before work starts, solid while it is under way, and with a small tick once it has landed; the board keeps it solid, since its column already says so. The type badge, the pill and every step wear the page's own plain face, and only the tile carries the colour. Picking one sets it and folds the band, as the Priority and Pre-approval sections say of theirs. The New issue dialog's Type field is the same pill, drawn a size larger, as are that dialog's Priority and Pre-approval pills, its steps, its Parent picker and its project tiles. The Progress card's composer (titled Epics on an ambition's page, where the Progress name belongs to the forecast section), where a child is filed under an ambition, epic, reflection, story or bug, picks the child's type the same way, and its band offers only what that parent may take: under an ambition it offers `epic` alone. Any type but an ambition may have no parent at all —
+Seven types: ambition, epic, reflection, brainstorm, story, task, bug. On the issue page the type is a pill in the Details card's edit mode; pressing it opens the seven types under it, each as its tile and its word. The tile is a coloured outline with a picture on it, a rounded square for ambition, epic, story and task and a disc for reflection, brainstorm and bug (a light bulb), so the type reads without the colour. The ambition wears the Hatch egg on the brand gradient, where the other six wear a picture on a colour of their own. A list that mixes columns - an issue's children, a search, the bulk page - draws the tile as an outline before work starts, solid while it is under way, and with a small tick once it has landed; the board keeps it solid, since its column already says so. The type badge, the pill and every step wear the page's own plain face, and only the tile carries the colour. Picking one sets it and folds the band, as the Priority and Pre-approval sections say of theirs. The New issue dialog's Type field is the same pill, drawn a size larger, as are that dialog's Priority and Pre-approval pills, its steps, its Parent picker and its project tiles. The Progress card's composer (titled Epics on an ambition's page, where the Progress name belongs to the forecast section), where a child is filed under an ambition, epic, reflection, story or bug, picks the child's type the same way, and its band offers only what that parent may take: under an ambition it offers `epic` alone. Any type but an ambition may have no parent at all —
 the ordinary state of a freshly captured bug, or an epic with nothing broken
 out of it yet. Where one does have a parent, the model allows exactly this:
 an epic hangs under an epic, a reflection or an ambition, a story hangs under an epic, a task hangs under
 a story, a bug or an epic, and a bug hangs under an epic or a story.
+
+A brainstorm is a round of ideas for a project, and its session files them as pitches, for a person to decide on [the Pitches page](pitches). It takes no parent and no children, so the issue page and the New issue dialog draw no Parent field and no child composer for one, and no type hangs under it. The pitches it files name it as their source, and the epics a yes on one files point back at it as the issue they were filed from; neither is its child. The server refuses filing a brainstorm under anything, filing anything under a brainstorm, and retyping an issue to a brainstorm while it has a parent or a child. Retyping one with neither works, and so does retyping while the same patch clears the parent. Nothing files a brainstorm by itself yet: one filed by hand is a leaf to the loop, like a parentless task.
 
 An ambition is the largest aim, broken out into epics. It takes no parent, so the issue page and the New issue dialog draw no Parent field for one, and it takes only epics: an epic's Parent picker lists ambitions beside epics and reflections. An epic of epics becomes an ambition by retyping it on its page. The server refuses the retype while the issue has a parent, or a child that is not an epic, and it refuses retyping an epic under an ambition to anything but `epic`. The Plan page draws every epic and ambition, an ambition with its tile and its epics beneath it. [The Ambitions page](ambitions#the-ambitions-page) lists every ambition across projects with where it stands. [Ambitions](ambitions) is the place to start: it walks from an idea to a running ambition, and holds everything else written about them.
 
@@ -523,6 +525,23 @@ parent, and the queue says "OPS-1 is in progress, but the person who started it
 has no say in AER, so a person moves it". A parent started by nobody pulls
 nothing across a line.
 
+## Picks
+
+A pick is a model and an effort an issue asks for on one kind of move. The
+**planning pick** covers planning moves and the **coding pick** covers coding
+moves. A pick only lowers what the playbook would otherwise run; it never raises
+it, and the issue's own model or effort override beats it
+([how a pick is read](playbooks#when-one-issue-says-the-matrix-is-wrong-about-it)).
+
+The issue page shows both in its Details card, with who set them. A half that
+was never picked is left to the playbook, and a side with neither reads "the
+playbook decides". **Edit** sets, changes or clears each model and effort, and
+the history says what changed.
+
+A person may set, raise, lower or clear a pick. A session's key may only set one
+where there is none or lower one, and only where the project's owner has turned
+on **Keys may set or lower picks** ([people, roles and keys](people-roles-and-keys)).
+
 ## Local model
 
 Three levels: none, prefer, require — read live from the nearest ancestor
@@ -635,35 +654,50 @@ alone - and `hatch show` says so on a `stand-in:` line.
 
 ## Human work
 
-A three-state override saying who works a ticket: `inherit` (the default),
-`human` or `agent`. The live value is read at request time from the nearest
+A four-state override saying who works a ticket: `inherit` (the default),
+`human`, `local` or `agent`. The live value is read at request time from the nearest
 ticket — itself first, then each ancestor — whose own value is not `inherit`;
 with nothing set anywhere it is `agent`. Nothing is copied, so moving a ticket
 to a new parent changes the live value at once. Unlike priority and dangerous,
 the walk stops at an explicit `agent`, not only at an explicit `human`, so a
 child can opt back out from under a parent a person has claimed.
 
+`human` says a person does the ticket by hand; `local` says somebody is
+working it outside the runners, on their own machine. To everything but its
+name, its sentence and its mark on the board it is human work: it parks in the
+WIP section and holds the trunk-fix election the same way. A child under a
+`local` parent reads `local`, from the parent.
+
 A `human` ticket — its own value or the nearest ancestor's — is refused by
 `work/next`, `work/queue`, `work/{key}` and a hop with a kind sentence: "human
 work - a person does this one, and no runner picks it up", or "human work
-from `HA-12` - ..." when the value is inherited. Moving it by hand, on the
+from `HA-12` - ..." when the value is inherited. A `local` ticket gets
+"worked locally - somebody is working this outside the runners, and no runner
+picks it up", or "worked locally from `HA-12` - ...". Moving it by hand, on the
 board or with `hatch move`, is unaffected — the override is dispatch's own
 reading, not a lock on the column.
 
-Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"agent"|"inherit" }` -
-a person's call, never a key's, the same reach as Local model. Setting the
-value a ticket already holds writes nothing.
+Set with `PUT /issues/{key}/human-work`, `{ "value": "human"|"local"|"agent"|"inherit" }` -
+a person's call, with two writes a key may make: `local`, where the ticket's own
+value is `agent` or `inherit`, and `inherit`, where it is `local`. A key can never
+set, lift or convert `human`; every other write by a key is refused. A key's `local` is
+refused (`409`, naming who is working) while anybody holds a live claim on the
+ticket, an ancestor or a descendant; the check cannot tell a session's own claim
+from another's. Setting the value a ticket already holds writes nothing.
 
 It may also be set when filing: the New issue dialog's **Who works it** field,
-between Starts in and One pull request, offers Inherit, Human and Agent and starts at Inherit,
-which sends nothing. A key holder sees the word alone, with no button. The same
+between Starts in and Design, offers Inherit, Human, Local and Agent and starts at Inherit,
+which sends nothing. Its hint says what Local means: somebody is working it outside the
+runners, and no runner picks it up. A key holder sees the word alone, with no button. The same
 choice is `humanWork` on `POST /issues`. It is born in the one save with the
 issue, so the history holds `created` and no `human_work_changed` event. A key may
-send `human` and nothing else, which lets a breakdown file a story only a person
-can do; any other name from a key is refused with the route's sentence and
+send `human` or `local` and nothing else, which lets a breakdown file a story only a person
+can do, or one the agent does itself; any other name from a key is refused with the route's sentence and
 nothing is filed. An unknown name from a person is a 400. The issue page shows the live
 value, its own value and the ticket it was inherited from, beside Local
-model; a board card marked human carries the same source.
+model; the status bar and the facts say **Local** for a local ticket, naming the
+ancestor when inherited. A board card marked human wears a ◆ mark, and one marked
+local a ⌂ mark in the primary colour, each with a tooltip carrying the same source.
 
 Many issues can be set at once from Search: **Bulk edit** has a **Human work** field (see [Import and bulk edit](#import-and-bulk-edit)).
 
@@ -689,8 +723,12 @@ that in the same write. Setting the value a ticket already holds writes nothing
 and leaves its updated time alone. Each change writes one `design_changed`
 event, `{ from, to }`, both sides booleans.
 
-A ticket can also be filed marked, with `design: true` on `POST /issues`. That
-is the one flag with a trail at birth: the same save writes `design_changed`
+A ticket can also be filed marked, with `design: true` on `POST /issues`. The
+New issue dialog's **Design** field, between Who works it and One pull request,
+offers No and Yes for every type and starts at No, which sends nothing: a key
+names `design` at all, even as `false`, and is refused, so a key holder sees the
+word `No design` with no button. Once an issue is filed the next dialog opens at
+No again. That is the one flag with a trail at birth: the same save writes `design_changed`
 beside `created`, where a local-model or title level named at filing is born
 with no second event.
 
@@ -835,7 +873,7 @@ nearest of these, and carries the pull request itself on its own record.
 
 Mirroring never refuses a pairing: `reflection` folds to `epic` since a
 reflection is a board's own cadence artefact and has no standing as anyone
-else's ancestor, and a type this board does not know folds to `task`. Where
+else's ancestor, and a type this board does not know folds to `task`, as does a `brainstorm`. Where
 the type a chain gives still cannot legally hang under its natural parent
 here, the issue hangs under the nearest ancestor it can instead, and its
 description says so. A pull request whose body carries none of this - no
@@ -1004,7 +1042,8 @@ results. Turning it on puts `bulk=1` in the address, so Back turns it off and a
 pasted link opens Search with it on. It is not a filter: it does not light
 **Reset**, and Reset leaves it as it is. The old **Manage → Bulk edit** address,
 `/bulk`, opens Search with it on, keeping a `scope` it was given; the menu row
-and the page are gone.
+and the page are gone. Turning bulk edit on or off keeps the sentence the board's
+**Open in Search** put under the box, which only a changed search drops.
 
 Every row on Search has a tick, with bulk edit on or off, and no hit starts
 ticked: a bulk edit changes the ticked issues and no others. The tick in the
@@ -1033,7 +1072,7 @@ beside *An issue*.
 The three new fields offer the choices an issue's own page does, in the same
 words and order: Priority is Inherit, Emergency, Expedited, Normal, Low,
 Economy or Paused; Pre-approval is Inherit, None, Express or Pre-approved;
-Human work is Inherit, Human or Agent. *Leave alone* sends nothing for the
+Human work is Inherit, Human, Local or Agent. *Leave alone* sends nothing for the
 field. Any other choice sends its name, and **Inherit** takes the issue's own
 setting off so it follows its nearest ancestor again. All three go in the same
 request as every other field chosen, so one **Apply** is one request.

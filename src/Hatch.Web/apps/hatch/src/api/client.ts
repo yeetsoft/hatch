@@ -1,5 +1,6 @@
 import { consumptionFilterQuery, type ConsumptionFilterQuery } from '../lib/consumptionReport';
 import { HttpError, refusalSentence } from '../lib/errors';
+import { READ_RETRY_DELAY_MS, retriesRead } from '../lib/readRetry';
 import type { PreApprovalOwn } from '../lib/preApproval';
 import type { PriorityOwn } from '../lib/priority';
 import { handledRefusal } from '@hatch/ui/signIn';
@@ -24,11 +25,13 @@ import type {
   Capability,
   CapabilityCreateRequest,
   CapabilityPatchRequest,
+  LooseCapability,
   ChangelogReport,
   Comment,
   CommentCreateRequest,
   ConsumptionReport,
   CumulativeFlow,
+  DecisionsOwed,
   Rework,
   DangerousRequest,
   NoCodeRequest,
@@ -36,6 +39,11 @@ import type {
   DreamCreateRequest,
   DreamPatchRequest,
   DreamsPage,
+  Pitch,
+  PitchCreateRequest,
+  PitchVerdictRequest,
+  PitchesPage,
+  PitchSources,
   DreamShapeRequest,
   DreamWeaveRequest,
   HatchSettings,
@@ -58,6 +66,7 @@ import type {
   DreamRemandRequest,
   DreamRemandResult,
   IssuePatchRequest,
+  IssuePicksRequest,
   IssuePlaybookRequest,
   IssueRollup,
   IssueRunnerTagsWriteRequest,
@@ -77,6 +86,7 @@ import type {
   PersonVisit,
   ChatChannel,
   ChatManifest,
+  ChatManifestChanges,
   ChatRoom,
   ChatRoomCreate,
   ChatRoomPatch,
@@ -122,7 +132,10 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
+  ProjectFeedStanding,
+  ProjectFeedWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
@@ -137,6 +150,8 @@ import type {
   QuestionOverturn,
   QuestionPromote,
   QueueEntry,
+  Train,
+  TrainRestart,
   TrainsRead,
   Revision,
   Runner,
@@ -160,7 +175,9 @@ import type {
   GooseRun,
   GooseRunDetail,
   TrunkBuildBugRequest,
+  TimeSplit,
   Utilization,
+  WipReport,
   WipSection,
   WipSectionRequest,
   Work,
@@ -171,7 +188,7 @@ import type {
 } from '../types';
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const request: RequestInit = {
     // Only a string body is ours to label. FormData sets its own content type
     // with the multipart boundary in it, and stating one here would produce a
     // header the server cannot parse the body against.
@@ -180,7 +197,21 @@ async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
       ...(typeof init?.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
     },
     ...init,
-  });
+  };
+  const method = init?.method ?? 'GET';
+  const aborted = () => init?.signal?.aborted === true;
+  // A read that lands while Hatch is being redeployed is tried once more, so
+  // the page shows no error for a gap of a moment. A write never is.
+  let res: Response | undefined;
+  try {
+    res = await fetch(path, request);
+  } catch (e) {
+    if (!(e instanceof TypeError) || !retriesRead(method, { threw: true }, aborted())) throw e;
+  }
+  if (res === undefined || retriesRead(method, { status: res.status }, aborted())) {
+    await new Promise((resolve) => setTimeout(resolve, READ_RETRY_DELAY_MS));
+    res = await fetch(path, request);
+  }
   if (await handledRefusal(res)) {
     // Navigating away; this promise is abandoned with the document.
     return await new Promise<T>(() => {});
@@ -275,9 +306,15 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets whether an API key may set or lower an issue's picks. */
+export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickModelsWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/keys-pick-models`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
+/** Sets, or with a null floor clears, a project's feed. */
+export const putProjectFeed = (id: number, request: ProjectFeedWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/feed`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });
@@ -426,6 +463,7 @@ export const getPlaybookFiles = () => fetchJson<PlaybookFilesDto>('/api/playbook
 
 export const getDependencyFiles = () => fetchJson<DependencyFilesDto>('/api/dependency-files');
 export const getChangelogFiles = () => fetchJson<ChangelogFilesDto>('/api/changelog-files');
+export const getProjectFeeds = () => fetchJson<ProjectFeedStanding[]>('/api/projects/feeds');
 
 // ---- Runners ----
 //
@@ -647,7 +685,7 @@ export const promoteQuestion = (key: string, id: number, principle: string) =>
     ...asJson({ principle }),
   });
 
-/** Who works an issue - `human`, `agent` or `inherit`. Its own route, closed
+/** Who works an issue - `human`, `local`, `agent` or `inherit`. Its own route, closed
     to an API key the same way `setLocalModel`'s is - see
     IssueHumanWorkController. */
 export const setHumanWork = (key: string, value: HumanWork) =>
@@ -717,6 +755,9 @@ export const clearClaim = (key: string) =>
 
 export const patchIssuePlaybook = (key: string, request: IssuePlaybookRequest) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/playbook`, { method: 'PATCH', ...asJson(request) });
+/** Sets, changes or clears an issue's planning and coding picks. */
+export const patchIssuePicks = (key: string, request: IssuePicksRequest) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/picks`, { method: 'PATCH', ...asJson(request) });
 /** How many of an epic's stories may run at once. Its own route for
     IssuePlaybookController's reason: writing it is closed to an API key,
     because a key that could raise its own epic's ceiling could pull more of
@@ -871,6 +912,22 @@ export const getQueue = (asRunner: string | null = null, takers = false, descrip
 /** Every project's merge train, as the board reads it - `GET /api/trains`. */
 export const getTrains = () => fetchJson<TrainsRead>('/api/trains');
 
+/** Restarts a project's train. Merges, approves and moves nothing. A refusal carries the board's own sentence. */
+export const restartTrain = (project: string) =>
+  fetchJson<TrainRestart>(`/api/trains/${seg(project)}/restart`, { method: 'POST' });
+/** Sets a runner aside from a project's train; answers with the project's entry. */
+export const setRunnerAside = (project: string, runner: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/aside/${seg(runner)}`, { method: 'PUT' });
+/** Puts a runner set aside back. */
+export const putRunnerBack = (project: string, runner: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/aside/${seg(runner)}`, { method: 'DELETE' });
+/** Chooses the runner that drives a project's train. */
+export const chooseDriver = (project: string, runner: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/driver`, { method: 'PUT', ...asJson({ runner }) });
+/** Clears the chosen driver. */
+export const clearDriver = (project: string) =>
+  fetchJson<Train>(`/api/trains/${seg(project)}/driver`, { method: 'DELETE' });
+
 // ---- Comments and events ----
 
 export const getComments = (key: string) => fetchJson<Comment[]>(`/api/issues/${seg(key)}/comments`);
@@ -892,6 +949,26 @@ export const deleteDream = (id: number) =>
   fetchJson<void>(`/api/dreams/${id}`, { method: 'DELETE' });
 export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/${seg(key)}/dreams`);
 
+// ---- Pitches ----
+
+/**
+ * A page of pitches: `params` carries projectId, state, sourceKind, source, limit, offset,
+ * `order` (a PitchOrder) and `unjudged` (true drops what the caller has given a verdict on).
+ */
+export const getPitches = (params: URLSearchParams) =>
+  fetchJson<PitchesPage>(`/api/pitches?${params.toString()}`);
+/** The pitches counted by source: `params` carries projectId and state. */
+export const getPitchSources = (params: URLSearchParams) =>
+  fetchJson<PitchSources>(`/api/pitches/sources?${params.toString()}`);
+/** One pitch, with its verdicts newest first and whether the caller may make the call. */
+export const getPitch = (id: number) => fetchJson<Pitch>(`/api/pitches/${id}`);
+/** Files a pitch, waiting. A `brainstormKey` names the brainstorm it came from. */
+export const addPitch = (request: PitchCreateRequest) =>
+  fetchJson<Pitch>('/api/pitches', { method: 'POST', ...asJson(request) });
+/** Gives a verdict on a pitch and answers with it as it now stands. An approver's yes files its epic. */
+export const addPitchVerdict = (id: number, request: PitchVerdictRequest) =>
+  fetchJson<Pitch>(`/api/pitches/${id}/verdicts`, { method: 'POST', ...asJson(request) });
+
 // ---- Lists ----
 
 /** The caller's lists, for Pull in's choice of where a todo lands. */
@@ -902,6 +979,10 @@ export const addTodo = (listKey: string, request: PullInRequest) =>
 /** An ambition's capabilities, each with its state, its newest verdict and the
     epics serving it. 400 off an ambition - see IssueCapabilitiesController. */
 export const getIssueCapabilities = (key: string) => fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities`);
+/** The capabilities of a project that no ambition drives, each with its state.
+    Takes a person's session - see ProjectCapabilitiesController. */
+export const getLooseCapabilities = (projectId: number) =>
+  fetchJson<LooseCapability[]>(`/api/projects/${projectId}/capabilities?loose=true`);
 /** Adds a capability, last unless the server is given a position. A
     refusal past the implementation column is a key's alone - see
     IssueCapabilitiesController. */
@@ -1251,6 +1332,76 @@ export interface ReworkQuery {
   projectId?: number[] | null;
 }
 
+/** What waited on a person, per project and for the board, over a window, from
+    `GET /api/reports/decisions`. Unset fields are left out, and `projectId`
+    repeats once per id, as `getRework` does. */
+export const getDecisionsOwed = (query: DecisionsOwedQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<DecisionsOwed>('/api/reports/decisions' + (qs ? '?' + qs : ''));
+};
+
+/** The decisions route's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface DecisionsOwedQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
+}
+
+/** How full each WIP slice was, how much was parked, and how many runners
+    sat idle, over a window, from `GET /api/reports/wip`. House-wide: no
+    project narrows it. Unset fields are left out, as `getDecisionsOwed`
+    does. */
+export const getWipReport = (query: WipReportQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<WipReport>('/api/reports/wip' + (qs ? '?' + qs : ''));
+};
+
+/** The WIP report's query string; it has no DTO. An unset field is left out
+    of the URL, not sent empty. */
+export interface WipReportQuery {
+  from?: string | null;
+  to?: string | null;
+}
+
+/** How the time of finished tickets split between an agent working and each
+    kind of waiting, over a window, from `GET /api/reports/time-split`. Unset
+    fields are left out, and `projectId` repeats once per id, as `getRework`
+    does. */
+export const getTimeSplit = (query: TimeSplitQuery) => {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(query)) {
+    if (value === null || value === undefined) continue;
+    if (Array.isArray(value)) for (const v of value) params.append(name, String(v));
+    else params.set(name, String(value));
+  }
+  const qs = params.toString();
+  return fetchJson<TimeSplit>('/api/reports/time-split' + (qs ? '?' + qs : ''));
+};
+
+/** The time split's query string; it has no DTO. An unset field is left out of
+    the URL, not sent empty. */
+export interface TimeSplitQuery {
+  from?: string | null;
+  to?: string | null;
+  /** Narrows the read to these projects; every project when null, undefined or empty. */
+  projectId?: number[] | null;
+  /** Counts only tickets of this board type. */
+  type?: string | null;
+}
+
 /** The board's health over a window, from `GET /api/board/health`. `window` and
     `project` are sent only when set, `project` repeated once per key, so the
     server's own window and every project stand when they are left out. */
@@ -1422,7 +1573,7 @@ export const confirmChatLink = (secret: string) =>
   fetchJson<MeChatLink>('/api/me/chat/links/confirm', { method: 'POST', ...asJson({ secret }) });
 export const unlinkChat = (linkId: number) =>
   fetchJson<void>(`/api/me/chat/links/${seg(String(linkId))}`, { method: 'DELETE' });
-export const setChatLinkSwitches = (linkId: number, body: { runnerFailures: boolean }) =>
+export const setChatLinkSwitches = (linkId: number, body: { runnerFailures?: boolean; stuckTickets?: boolean }) =>
   fetchJson<MeChatLink>(`/api/me/chat/links/${seg(String(linkId))}`, { method: 'PUT', ...asJson(body) });
 
 /** Every person's Slack links, for an admin; a key is refused. */
@@ -1463,11 +1614,15 @@ export const setChatAppToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'PUT', ...asJson({ token }) });
 export const setChatTypeEmoji = (id: number, pattern: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
+export const setChatJoinPublicChannels = (id: number, on: boolean) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/join-public-channels`, { method: 'PUT', ...asJson({ on }) });
 export const removeChatAppToken = (id: number) =>
   fetchJson<void>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'DELETE' });
 export const deleteChatWorkspace = (id: number) =>
   fetchJson<void>(`/api/chat/workspaces/${seg(String(id))}`, { method: 'DELETE' });
 export const getChatManifest = () => fetchJson<ChatManifest>('/api/chat/manifest');
+export const getChatManifestChanges = (id: number) =>
+  fetchJson<ChatManifestChanges>(`/api/chat/workspaces/${seg(String(id))}/manifest-changes`);
 export const getChatDelivery = () => fetchJson<ChatDelivery>('/api/chat/delivery');
 export const setChatProjects = (id: number, projectIds: number[]) =>
   fetchJson<number[]>(`/api/chat/workspaces/${seg(String(id))}/projects`, { method: 'PUT', ...asJson({ projectIds }) });

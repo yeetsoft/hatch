@@ -6,6 +6,7 @@ import { AttentionProvider } from './components/AttentionProvider';
 import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
 import { NavAttention } from './components/NavAttention';
+import { NewerHatchNotice } from './components/NewerHatchNotice';
 import { NavBuild } from './components/NavBuild';
 import { NewIssueButton } from './components/NewIssueButton';
 import { NavLocalPerson } from './components/NavLocalPerson';
@@ -22,6 +23,7 @@ import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
 import { PlanPage } from './pages/PlanPage';
 import { DreamsPage } from './pages/DreamsPage';
+import { PitchesPage } from './pages/PitchesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { bulkRedirectPath } from './lib/search';
 import { SearchPage } from './pages/SearchPage';
@@ -30,7 +32,10 @@ import { CumulativeFlowPage } from './pages/CumulativeFlowPage';
 import { ActivityReportPage } from './pages/ActivityReportPage';
 import { ChangelogReportPage } from './pages/ChangelogReportPage';
 import { ConsumptionReportPage } from './pages/ConsumptionReportPage';
+import { DecisionsOwedReportPage } from './pages/DecisionsOwedReportPage';
 import { ReworkReportPage } from './pages/ReworkReportPage';
+import { WipReportPage } from './pages/WipReportPage';
+import { TimeSplitReportPage } from './pages/TimeSplitReportPage';
 import { LeaderboardPage } from './pages/LeaderboardPage';
 import { IssueRoute } from './pages/IssueRoute';
 import { ProjectsPage } from './pages/ProjectsPage';
@@ -216,6 +221,7 @@ function AppShell() {
             }
           />
   
+          <NewerHatchNotice />
           <main className="hatch-content">
             <Routes>
               <Route path="/" element={<HomeRoute />} />
@@ -224,6 +230,7 @@ function AppShell() {
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/ambitions" element={<AmbitionsPage />} />
               <Route path="/dreams" element={<DreamsPage />} />
+              <Route path="/pitches" element={<PitchesPage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/reports/timeline" element={<TimelinePage />} />
               <Route path="/reports/cumulative-flow" element={<CumulativeFlowPage />} />
@@ -231,6 +238,9 @@ function AppShell() {
               <Route path="/reports/consumption" element={<ConsumptionReportPage />} />
               <Route path="/reports/activity" element={<ActivityReportPage />} />
               <Route path="/reports/rework" element={<ReworkReportPage />} />
+              <Route path="/reports/decisions" element={<DecisionsOwedReportPage />} />
+              <Route path="/reports/wip" element={<WipReportPage />} />
+              <Route path="/reports/time-split" element={<TimeSplitReportPage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/leaderboard" element={<LeaderboardPage />} />
               <Route path="/bulk" element={<BulkRedirect />} />

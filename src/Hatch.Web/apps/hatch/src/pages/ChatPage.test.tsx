@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -40,6 +40,7 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetAppToken={async () => {}}
       onRemoveAppToken={noop}
       onSetTypeEmoji={async () => {}}
+      onSetJoinPublicChannels={async () => {}}
       onRemove={noop}
     />,
   );
@@ -71,8 +72,38 @@ describe('the type emoji cell', () => {
 
   it('is a column of the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Type emoji</th>');
+    expect(html).toContain('<th>Type emoji and channels</th>');
     expect(html).toContain('Standard emoji, with the type');
+  });
+});
+
+const joinChannels = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<JoinChannelsCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the public channels cell', () => {
+  it('is a labelled tick, off until the workspace asks', () => {
+    const html = joinChannels(FELLOWSHIP);
+    expect(html).toContain('<span>Join every public channel</span>');
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('checked');
+    expect(html).not.toContain('disabled');
+  });
+
+  it('is ticked where the workspace asks, and off while a write is in flight', () => {
+    expect(joinChannels({ ...FELLOWSHIP, joinPublicChannels: true })).toContain('checked=""');
+    expect(joinChannels(FELLOWSHIP, true)).toContain('disabled=""');
+  });
+
+  it('says what it does not reach', () => {
+    const html = joinChannels(FELLOWSHIP);
+    expect(html).toContain('Private channels still need /invite.');
+    expect(html).toContain('An older app needs new events in its manifest');
+  });
+
+  it('is drawn in the type emoji cell of the workspace table', () => {
+    const html = table([FELLOWSHIP]);
+    const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
+    expect(cellHtml).toContain('Join every public channel');
   });
 });
 
@@ -107,7 +138,8 @@ describe('the workspace table', () => {
     expect(html).toContain('aria-label="Projects bound to Fellowship"');
     expect(html).toContain('Aerie');
     expect(html).toContain('Hive');
-    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    // The two projects, and the public channels tick.
+    expect(html.match(/type="checkbox"/g)).toHaveLength(3);
     expect(html.match(/checked=""/g)).toHaveLength(1);
   });
 
@@ -360,5 +392,51 @@ describe('the manifest block', () => {
     const html = renderToStaticMarkup(<ManifestBlock manifest={null} />);
     expect(html).toContain('Reading the manifest');
     expect(html).not.toContain('<pre');
+  });
+});
+
+describe('what is new in the manifest', () => {
+  const block = (workspaces: ChatWorkspace[]) =>
+    renderToStaticMarkup(<ManifestBlock manifest="{}" workspaces={workspaces} />);
+  const view = (over: Partial<Parameters<typeof ManifestChangesView>[0]>) =>
+    renderToStaticMarkup(<ManifestChangesView name="Fellowship" additions={null} failure={null} {...over} />);
+
+  it('is offered once a workspace is connected, and not before', () => {
+    expect(block([FELLOWSHIP])).toContain('What&#x27;s new in the manifest');
+    expect(block([])).not.toContain('What&#x27;s new in the manifest');
+  });
+
+  it('copies under a label that says the manifest is for a new app', () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } });
+    try {
+      expect(block([])).toContain('Copy manifest for a new app');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('heads each block of lines with its place, under the workspace name, with what to do', () => {
+    const html = view({ additions: [{ path: 'oauth_config.scopes.bot', lines: '"commands"' }] });
+    expect(html).toMatch(/<h3[^>]*>Fellowship<\/h3>/);
+    expect(html).toMatch(/<h4[^>]*>oauth_config\.scopes\.bot<\/h4>/);
+    expect(html).toMatch(/<pre[^>]*>&quot;commands&quot;<\/pre>/);
+    expect(html).toContain('Change nothing else, then install the app again.');
+  });
+
+  it('says there is nothing to add where the app lacks nothing', () => {
+    const html = view({ additions: [] });
+    expect(html).toContain('There is nothing to add.');
+    expect(html).not.toContain('<pre');
+    expect(html).not.toContain('Change nothing else');
+  });
+
+  it('says why where Slack could not be asked', () => {
+    const html = view({ failure: 'Slack could not be reached; try again' });
+    expect(html).toContain('<p class="text-danger">Slack could not be reached; try again</p>');
+    expect(html).not.toContain('<pre');
+  });
+
+  it('says it is asking while the answer has not come', () => {
+    expect(view({})).toContain('Asking what the app has');
   });
 });

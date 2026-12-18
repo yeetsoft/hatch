@@ -95,8 +95,10 @@ public sealed class BoardVersion
         typeof(EfHatchIssueEvent), typeof(EfHatchComment), typeof(EfHatchWorkLogEntry), typeof(EfHatchAttachment),
         typeof(EfHatchListAgent), typeof(EfHatchListTodayLine), typeof(EfHatchTodoChange), typeof(EfHatchTodoTime),
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
-        typeof(EfHatchProjectLogo), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure),
+        typeof(EfHatchProjectLogo), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea),
         typeof(EfHatchDream), typeof(EfHatchDreamThread), typeof(EfHatchDreamRemand),
+        typeof(EfHatchPitch), typeof(EfHatchPitchVerdict), typeof(EfHatchPitchSeed),
+        typeof(EfHatchRunnerIdleReason),
         typeof(EfHatchPlaybook), typeof(EfHatchLocalModel), typeof(EfHatchPlaybookProposal), typeof(EfHatchPlaybookProposalChange),
         typeof(EfHatchWipLimit), typeof(EfHatchIssueDependency), typeof(EfHatchIssueRunnerOmission), typeof(EfHatchIssueBreakdown),
         typeof(EfHatchCapability), typeof(EfHatchCapabilityLink), typeof(EfHatchCapabilityVerdict), typeof(EfHatchChangeOutcome),
@@ -106,8 +108,13 @@ public sealed class BoardVersion
         typeof(EfHatchRunnerFailure), typeof(EfHatchRunnerFailureIssue),
         typeof(EfHatchChatWorkspace), typeof(EfHatchChatWorkspaceProject), typeof(EfHatchChatRoom), typeof(EfHatchChatRoomProject),
         typeof(EfHatchChatRoomReportSchedule), typeof(EfHatchChatRoomReportPost), typeof(EfHatchChatSubject),
+        typeof(EfHatchChatFiledThread), typeof(EfHatchChatFilingReply), typeof(EfHatchChatLeftChannel),
         typeof(EfHatchChatMessage), typeof(EfHatchChatMessageFile), typeof(EfHatchChatProblem),
         typeof(EfHatchChatLink), typeof(EfHatchChatLinkSend),
+        // Beats every half minute and says nothing the review answer reads.
+        typeof(EfHatchServingBuild),
+        // Written once by the migrate step, never by a request; says nothing the review answer reads.
+        typeof(EfHatchContractStep),
         // Core schema.
         typeof(EfSiteSetting), typeof(EfOAuthState), typeof(EfAuthGrant), typeof(EfAuthInvite),
         typeof(EfExternalIdentity), typeof(EfPersonPhoto),

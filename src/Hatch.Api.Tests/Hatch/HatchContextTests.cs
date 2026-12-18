@@ -30,12 +30,12 @@ public class HatchContextTests
     }
 
     [Fact]
-    public void TheModuleOwnsSixtySixTables()
+    public void TheModuleOwnsSeventySixTables()
     {
         using var db = NewContext();
 
         Assert.Equal(
-            ["Attachments", "BuildChecks", "Capabilities", "CapabilityLinks", "CapabilityVerdicts", "ChangeOutcomes", "ChangelogFiles", "ChangelogTasks", "ChatLinkSends", "ChatLinks", "ChatMessageFiles", "ChatMessages", "ChatProblems", "ChatRoomProjects", "ChatRoomReportPosts", "ChatRoomReportSchedules", "ChatRooms", "ChatSubjects", "ChatWorkspaceProjects", "ChatWorkspaces", "Comments", "Contributions", "DependencyFiles", "DreamRemands", "DreamThreads", "Dreams", "GooseFindings", "GooseRuns", "GooseSightings", "IssueBreakdowns", "IssueDependencies", "IssueEvents", "IssueRunnerOmissions", "Issues", "Landings", "LegacyRunners", "ListAgents", "ListTodayLines", "LocalModels", "MergeChecks", "PersonClocks", "PersonHomes", "PersonRoundings", "PersonScopeProjects", "PersonScopes", "PersonVisits", "PlaybookFiles", "PlaybookProposalChanges", "PlaybookProposals", "Playbooks", "ProjectKnownFailures", "ProjectLogos", "ProjectMembers", "ProjectReportNotes", "ProjectRepositories", "ProjectRunnerAsides", "Projects", "RunnerConfigs", "RunnerFailureIssues", "RunnerFailures", "RunnerSessions", "RunnerStates", "Statuses", "TodoChanges", "TodoTimes", "TrunkBuilds", "Verdicts", "WipLimits", "WorkLogEntries", "WorkSessionEntries", "WorkSessions"],
+            ["Areas", "Attachments", "BuildChecks", "Capabilities", "CapabilityLinks", "CapabilityVerdicts", "ChangeOutcomes", "ChangelogFiles", "ChangelogTasks", "ChatFiledThreads", "ChatFilingReplies", "ChatLeftChannels", "ChatLinkSends", "ChatLinks", "ChatMessageFiles", "ChatMessages", "ChatProblems", "ChatRoomProjects", "ChatRoomReportPosts", "ChatRoomReportSchedules", "ChatRooms", "ChatSubjects", "ChatWorkspaceProjects", "ChatWorkspaces", "Comments", "ContractSteps", "Contributions", "DependencyFiles", "DreamRemands", "DreamThreads", "Dreams", "GooseFindings", "GooseRuns", "GooseSightings", "IssueBreakdowns", "IssueDependencies", "IssueEvents", "IssueRunnerOmissions", "Issues", "Landings", "LegacyRunners", "ListAgents", "ListTodayLines", "LocalModels", "MergeChecks", "PersonClocks", "PersonHomes", "PersonRoundings", "PersonScopeProjects", "PersonScopes", "PersonVisits", "PitchSeeds", "PitchVerdicts", "Pitches", "PlaybookFiles", "PlaybookProposalChanges", "PlaybookProposals", "Playbooks", "ProjectEvents", "ProjectKnownFailures", "ProjectLogos", "ProjectMembers", "ProjectReportNotes", "ProjectRepositories", "ProjectRunnerAsides", "Projects", "RunnerConfigs", "RunnerFailureIssues", "RunnerFailures", "RunnerIdleReasons", "RunnerSessions", "RunnerStates", "ServingBuilds", "Statuses", "TodoChanges", "TodoTimes", "TrunkBuilds", "Verdicts", "WipLimits", "WorkLogEntries", "WorkSessionEntries", "WorkSessions"],
             db.Model.GetEntityTypes().Select(TableName).OrderBy(n => n, StringComparer.Ordinal));
     }
 
@@ -251,18 +251,38 @@ public class HatchContextTests
     }
 
     /// <summary>
-    /// A capability has no meaning without its ambition, so deleting the issue
-    /// takes its rows. Pinned as model metadata, as <see cref="DreamThreadEdges_CascadeWithEitherSide"/> is,
-    /// since the in-memory provider's cascade is not Postgres's.
+    /// A capability belongs to its project, and an ambition only drives it, so deleting the
+    /// issue leaves its rows where they are, with no ambition. Pinned as model metadata, as
+    /// <see cref="DreamThreadEdges_CascadeWithEitherSide"/> is, since the in-memory provider's
+    /// cascade is not Postgres's.
     /// </summary>
     [Fact]
-    public void ACapability_CascadesWithItsIssue()
+    public void ACapability_SurvivesItsIssue_AndGoesWithItsProject()
+    {
+        using var db = NewContext();
+
+        Assert.Equal(
+            DeleteBehavior.SetNull,
+            ForeignKeyOn(db, typeof(EfHatchCapability), nameof(EfHatchCapability.IssueId)).DeleteBehavior);
+        Assert.Equal(
+            DeleteBehavior.Cascade,
+            ForeignKeyOn(db, typeof(EfHatchCapability), nameof(EfHatchCapability.ProjectId)).DeleteBehavior);
+    }
+
+    /// <summary>
+    /// A project's history goes with the project and with nothing narrower: the capability
+    /// and area it names are plain ids, so a removed capability's events stay.
+    /// </summary>
+    [Fact]
+    public void AProjectEvent_GoesWithItsProject_AndNamesTheRestWithNoKey()
     {
         using var db = NewContext();
 
         Assert.Equal(
             DeleteBehavior.Cascade,
-            ForeignKeyOn(db, typeof(EfHatchCapability), nameof(EfHatchCapability.IssueId)).DeleteBehavior);
+            ForeignKeyOn(db, typeof(EfHatchProjectEvent), nameof(EfHatchProjectEvent.ProjectId)).DeleteBehavior);
+        var foreignKeys = db.Model.FindEntityType(typeof(EfHatchProjectEvent))!.GetForeignKeys().Select(f => f.Properties.Single().Name);
+        Assert.Equal([nameof(EfHatchProjectEvent.ProjectId)], foreignKeys);
     }
 
     /// <summary>

@@ -18,6 +18,7 @@ import { localModelLevel } from '../lib/localModel';
 import { PRE_APPROVAL_LEVELS } from '../lib/preApproval';
 import { tileMarks } from '../lib/tileMarks';
 import { PRIORITY_LEVELS } from '../lib/priority';
+import { humanWorkValue, keepsRunnersOff } from '../lib/humanWork';
 import { projectLogoUrl } from '../lib/projectLogo';
 import { isPlainClick, type ClickIntent } from '../lib/pointer';
 import type { FlowBandKind } from '../lib/queue';
@@ -115,7 +116,7 @@ const hasMarks = (card: IssueCard, age?: CardAge | null) =>
   !!card.preApprovalPassedOverLevel ||
   !!card.priorityPassedOverLevel ||
   card.localModel !== 'none' ||
-  card.humanWork === 'human' ||
+  keepsRunnersOff(card.humanWork) ||
   !!card.design ||
   !!card.dangerous ||
   hasTrunkFix(card.trunkFix) ||
@@ -425,12 +426,12 @@ function CardFace({
               {localModelLevel(card.localModel).glyph}
             </span>
           )}
-          {card.humanWork === 'human' && (
+          {keepsRunnersOff(card.humanWork) && (
             <span
-              className="hatch-card-humanwork"
-              title={`Human work - a person does this one, and no runner picks it up${card.humanWorkFrom ? `, inherited from ${card.humanWorkFrom}` : ''}`}
+              className={`hatch-card-humanwork ${humanWorkValue(card.humanWork).class}`}
+              title={`${card.humanWork === 'local' ? 'Local work - somebody is working this outside the runners' : 'Human work - a person does this one'}, and no runner picks it up${card.humanWorkFrom ? `, inherited from ${card.humanWorkFrom}` : ''}`}
             >
-              ◆
+              {humanWorkValue(card.humanWork).glyph}
             </span>
           )}
           {card.design && (

@@ -120,6 +120,10 @@ export function refusalLine(link: MeChatLink, locale?: string, timeZone?: string
   return `Slack could not send to this account: ${sentence} (${when})`;
 }
 
+/** The line under the Stuck tickets switch. */
+export const STUCK_TICKETS_HINT =
+  'A direct message when a ticket you are the only owner of is stuck. Off, the project\'s blockers channel is told instead, with you tagged.';
+
 /** What a flip of the Runner failures switch comes to: the updated link, or a refusal's words. */
 export type RunnerFailuresSave = { ok: true; link: MeChatLink } | { ok: false; words: string };
 
@@ -132,6 +136,23 @@ export async function saveRunnerFailures(
 ): Promise<RunnerFailuresSave> {
   try {
     const updated = await send(link.id, { runnerFailures: on });
+    return { ok: true, link: updated };
+  } catch (err) {
+    return { ok: false, words: refusalWords(err) };
+  }
+}
+
+/** What a flip of the Stuck tickets switch comes to: the updated link, or a refusal's words. */
+export type StuckTicketsSave = { ok: true; link: MeChatLink } | { ok: false; words: string };
+
+/** Saves the Stuck tickets switch through `send`, the same way {@link saveRunnerFailures} does. */
+export async function saveStuckTickets(
+  link: MeChatLink,
+  on: boolean,
+  send: (linkId: number, body: { stuckTickets: boolean }) => Promise<MeChatLink>,
+): Promise<StuckTicketsSave> {
+  try {
+    const updated = await send(link.id, { stuckTickets: on });
     return { ok: true, link: updated };
   } catch (err) {
     return { ok: false, words: refusalWords(err) };

@@ -147,6 +147,8 @@ internal static class HqlFields
 
     private static readonly HqlOp[] SetsAndEmpty = [.. Sets, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
 
+    private static readonly HqlOp[] EmptyOnly = [HqlOp.IsEmpty, HqlOp.IsNotEmpty];
+
     private static readonly HqlOp[] Dates =
         [HqlOp.Eq, HqlOp.Ne, HqlOp.Lt, HqlOp.Le, HqlOp.Gt, HqlOp.Ge, HqlOp.IsEmpty, HqlOp.IsNotEmpty];
 
@@ -246,6 +248,30 @@ internal static class HqlFields
                 var held = HeldBy(whos);
                 return Expression.Lambda<Func<EfHatchIssue, bool>>(Expression.Not(held.Body), held.Parameters);
             },
+        },
+        new()
+        {
+            Names = ["question"],
+            Operators = EmptyOnly,
+            // Nothing is read: only is empty and is not empty reach the field, and the check refuses the rest first.
+            Read = (_, _) => Task.FromResult(HqlRead.No("question takes only is empty and is not empty")),
+            InSet = (_, _) => throw new InvalidOperationException("question takes only is empty and is not empty"),
+            // No question waiting on an answer: the board's Needs me reads the same call, so there is one rule for waiting.
+            Empty = async r =>
+            {
+                var waiting = (await Questions.WaitingAsync(r.Db, r.Ct)).Select(c => c.IssueId);
+                return i => !waiting.Contains(i.Id);
+            },
+        },
+        new()
+        {
+            Names = ["contribution"],
+            Operators = EmptyOnly,
+            // Nothing is read: only is empty and is not empty reach the field, and the check refuses the rest first.
+            Read = (_, _) => Task.FromResult(HqlRead.No("contribution takes only is empty and is not empty")),
+            InSet = (_, _) => throw new InvalidOperationException("contribution takes only is empty and is not empty"),
+            // No record of coming from outside: the one table the card's contribution is read from.
+            Empty = Plain(i => i.Contribution == null),
         },
         new()
         {

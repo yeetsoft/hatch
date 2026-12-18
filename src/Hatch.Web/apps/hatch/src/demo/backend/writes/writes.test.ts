@@ -218,21 +218,21 @@ describe('filing an issue', () => {
   it('puts a new card, keyed one past the highest, in the first column', async () => {
     const before = await read<IssueCard[]>('/api/issues');
     const issue = await made<Issue>('POST', '/api/issues', { projectId: 1, type: 'story', title: '  Oat milk  ', parentKey: 'CAFE-2', priority: 'expedited' });
-    expect(issue).toMatchObject({ key: 'CAFE-41', title: 'Oat milk', type: 'story', statusId: 1, createdBy: 'Ada Quasar', parentKey: 'CAFE-2' });
+    expect(issue).toMatchObject({ key: 'CAFE-42', title: 'Oat milk', type: 'story', statusId: 1, createdBy: 'Ada Quasar', parentKey: 'CAFE-2' });
 
     const cards = await read<IssueCard[]>('/api/issues');
     expect(cards).toHaveLength(before.length + 1);
-    const card = cards.find((candidate) => candidate.key === 'CAFE-41');
+    const card = cards.find((candidate) => candidate.key === 'CAFE-42');
     expect(card).toMatchObject({ statusId: 1, priorityOwn: 'expedited' });
-    const draft = cards.filter((candidate) => candidate.statusId === 1 && candidate.key !== 'CAFE-41');
+    const draft = cards.filter((candidate) => candidate.statusId === 1 && candidate.key !== 'CAFE-42');
     expect(card?.rank).toBeGreaterThan(Math.max(...draft.map((other) => other.rank)));
-    expect((await read<Issue>('/api/issues/CAFE-2')).childKeys).toContain('CAFE-41');
-    expect((await read<IssueEvent[]>('/api/issues/CAFE-41/events'))[0]).toMatchObject({ kind: 'created', payload: { type: 'story', title: 'Oat milk' } });
+    expect((await read<Issue>('/api/issues/CAFE-2')).childKeys).toContain('CAFE-42');
+    expect((await read<IssueEvent[]>('/api/issues/CAFE-42/events'))[0]).toMatchObject({ kind: 'created', payload: { type: 'story', title: 'Oat milk' } });
 
-    expect((await made<Issue>('POST', '/api/issues', { projectId: 1, type: 'task', title: 'Next' })).key).toBe('CAFE-42');
+    expect((await made<Issue>('POST', '/api/issues', { projectId: 1, type: 'task', title: 'Next' })).key).toBe('CAFE-43');
 
     open();
-    expect((await send('GET', '/api/issues/CAFE-41')).status).toBe(404);
+    expect((await send('GET', '/api/issues/CAFE-42')).status).toBe(404);
     expect(await read<IssueCard[]>('/api/issues')).toEqual(before);
   });
 

@@ -43,14 +43,57 @@ API expects of a cluster, and what an operator writes.
     crash-loops until the Job completes.
 - **Probes.**
   - Liveness is `GET /health/live`. It has no checks, so it is up whenever
-    the process is.
+    the process is, and it stays up while the pod stops.
   - Readiness is `GET /health/ready`: the `hatch` database is reachable
-    (`Common/DatabaseHealthCheck.cs`, registered at `Program.cs:342` with
-    the `ready` tag). Quartz's database is not checked.
-  - Both stay open with the wall up (`Services/Auth/AuthGate.cs:120-121`).
+    (`Common/DatabaseHealthCheck.cs`, with the `ready` tag), and the process
+    is not stopping (`Common/ShuttingDownHealthCheck.cs`). Quartz's database
+    is not checked.
+  - Both stay open with the wall up (`Services/Auth/AuthGate.cs`).
   - They are split so a database blip takes a pod out of the Service
-    without restarting it (`Program.cs:587-591`).
+    without restarting it.
   - The image has no `HEALTHCHECK`.
+  - **Starting.** The API listens only after both databases answer and its
+    own background services have started, so readiness cannot answer 200
+    early. On an empty scratch board the process took 9 to 11 seconds from
+    launch to the first `200` (three runs). It waits up to two minutes for a
+    database that is not up yet, so size the start-up probe for that, not for
+    the 10 seconds:
+
+    ```yaml
+    startupProbe:
+      httpGet: { path: /health/ready, port: 8080 }
+      periodSeconds: 5
+      failureThreshold: 30   # 150 s: the two-minute database wait, and the start
+    ```
+
+  - **Stopping.** When the pod gets `SIGTERM`, `/health/ready` answers `503`
+    at once and `/health/live` keeps answering `200`. The API then stops
+    listening in the same step and finishes the requests it already holds,
+    for at most **150 seconds** (`Common/ApiShutdown.cs`): the two-minute cap
+    on a backup run on demand, plus the 30 seconds a report print is allowed.
+    It is a constant, not a setting; the lever is the pod's grace period. The
+    chat listener (5 seconds) and Quartz (which does not wait for running
+    jobs) stop inside that and do not add to it.
+  - **The wait before the stop is yours.** The API cannot wait before it
+    stops listening: readiness and the closed port arrive together, and a
+    request the Service still sends in between is refused. A `preStop` sleep
+    holds the `SIGTERM` back until the Service has stopped sending. Start from
+    10 seconds; it has to cover how long your Ingress or Service takes to drop
+    an endpoint, which is a figure of your cluster's, not this repository's.
+    In a local run, two copies behind a forwarder that polled readiness every
+    100 ms, with one copy drained, held for 0.2 seconds, stopped and replaced,
+    lost none of 399 requests. The copy took 0.3 seconds to stop when idle.
+  - Grace is the sum: `terminationGracePeriodSeconds` = `preStop` + 150 +
+    20 seconds of headroom, which is **180** with a 10 second `preStop`. A
+    grace shorter than that has the kubelet kill a request the API was still
+    finishing.
+
+    ```yaml
+    terminationGracePeriodSeconds: 180
+    lifecycle:
+      preStop:
+        sleep: { seconds: 10 }
+    ```
 - **Port 8080, plain http,** with TLS at the Ingress. See [Behind a reverse
   proxy](the-wall-off-on-and-required#behind-a-reverse-proxy).
 - **Configuration through environment.**
@@ -63,15 +106,41 @@ API expects of a cluster, and what an operator writes.
 - **One origin** serving `/`, `/auth/`, `/api/*`,
   `/.well-known/assetlinks.json` and `/health/*`: one Ingress host to one
   Service.
-- **One replica.** Quartz's scheduler instance id is never configured, so
-  every replica's check-in collapses onto one cluster row
-  (`Jobs/SchedulerCheckout.cs:21-25`). The sign-in rate limiter is per
-  process (`Program.cs:284-288`). The board version that decides when
-  `GET /work/review` may share its answer is a counter in the process, so with
-  more than one replica a write made through another is seen only when
-  `Hatch__ReviewShareSeconds` runs out (5 seconds by default; `0` turns the
-  sharing off). The database pool defaults are sized for
-  one replica too - more than one divides them: [Sizing
+- **One copy in steady state, two for the length of a rollout.** A rolling
+  update starts the new copy before the old one leaves, so for a minute two
+  copies share one database. Several replicas running at once in steady
+  state stay out of scope; this is about that minute's overlap of two, not
+  a fleet. What a copy holds and what two copies at once do to it:
+  - **Quartz.** Each copy generates its own scheduler instance id at start
+    (`Jobs/QuartzInstanceId.cs`), so each has its own row in
+    `qrtz_scheduler_state` and a firing runs on one copy, never two.
+  - **The sign-in rate limiter** (`Program.cs:196-217`) is per process, so a
+    client gets up to twice the budget during the overlap. Safe: the budget
+    is generous against a single-use, time-limited code, and the Warning
+    logged on every refused redemption is the detector, not the limiter.
+  - **The board version** behind `GET /work/review`'s and the trains'
+    sharing (`BoardVersion.cs`, `ReviewShare.cs`): a write through the other
+    copy is seen within `Hatch__ReviewShareSeconds` (5 seconds by default;
+    `0` turns the sharing off).
+  - **The Slack listener, the goose sweep, chat send and the secret
+    reseal** each take a Postgres advisory lock before doing their work
+    (`ChatListenService.cs`, `Modules/Hatch/Goose.cs`, `SecretReseal.cs`):
+    the copy that does not hold the lock retries on its own interval, and a
+    stopped copy's session frees it.
+  - **`SecretKeyWarning`** logs its warning once per copy at start, so two
+    lines rather than one.
+  - **What a copy keeps in memory for a time** - site settings (30
+    seconds), column normals and wait history, the Flux reader (30
+    seconds) - lags the other copy's write by that long.
+  - **Per-process only, and never meant to be shared:** `BackupStatus` (the
+    copy that did not run the backup says none yet until its own next
+    look), `RequestTable` and `ProcessPressure` (each copy reports itself),
+    and the revision-log throttle (`Common/HatchRevisionMiddleware.cs:74`,
+    at most one line per five minutes per copy).
+  - **Not used at all:** DataProtection keys, cookies, sessions.
+
+  The database pool defaults are sized for one copy in steady state - a
+  rollout's overlap of two divides them: [Sizing
   Postgres](deployment-overview#sizing-postgres).
 - **The pod's CPU and memory limits.** The API reports whether it is held
   back by either, and how to tell which: [Sizing the
@@ -116,6 +185,10 @@ without it.
   `cluster` field of `GET /api/hatch-revision`. That field goes to signed-in
   callers, or to everyone with the wall off
   (`Controllers/HatchRevisionController.cs:51-52`).
+- **Which pods are serving** is a separate read, `GET /api/serving-builds`, an
+  admin's alone. Each pod writes a row as it starts, beats every 30 seconds
+  and records a clean stop, so a pod that is killed drops out two minutes
+  after its last beat. It does not use the cluster's Flux objects.
 - **No screen in the Hatch app draws it today.** The `cluster` field is
   typed `unknown` (`src/Hatch.Web/apps/hatch/src/types.ts:2061-2070`). Read
   it from the API.
@@ -134,6 +207,95 @@ without it.
 
   Nothing else breaks.
 
+## Rolling out with no gap
+
+What to set so a rollout hands traffic from the old copy to the new one with
+no failed request, gathered from [What the API expects](#what-the-api-expects)
+above - each subsection links back to the bullet that carries the reasoning
+rather than repeat it. [Proving it](#proving-it) below is how to check your
+own cluster does this, with the same probe this page's figures came from.
+
+### Strategy
+
+A new copy ready before the old one leaves, never the other way round: see
+[one copy in steady state, two for a rollout](#what-the-api-expects).
+
+```yaml
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+```
+
+### Probes
+
+Startup, readiness and liveness, from [What the API
+expects](#what-the-api-expects)'s own probes bullet:
+
+```yaml
+startupProbe:
+  httpGet: { path: /health/ready, port: 8080 }
+  periodSeconds: 5
+  failureThreshold: 30   # 150 s: the two-minute database wait, and the start
+readinessProbe:
+  httpGet: { path: /health/ready, port: 8080 }
+livenessProbe:
+  httpGet: { path: /health/live, port: 8080 }
+```
+
+9 to 11 seconds to the first `200` on an empty board (three runs); not
+measured on a big one.
+
+### Stop
+
+The `preStop` sleep and the grace period, from [the wait before the stop is
+yours](#what-the-api-expects) and the sum beside it:
+
+```yaml
+terminationGracePeriodSeconds: 180
+lifecycle:
+  preStop:
+    sleep: { seconds: 10 }
+```
+
+`terminationGracePeriodSeconds` is `preStop` + 150 + 20 seconds of headroom.
+The 10 second `preStop` is a starting figure, not one measured on a cluster;
+it has to cover how long your own Ingress or Service takes to drop an
+endpoint.
+
+### Migrate Job before the rollout
+
+See [the migration before every rollout](#what-the-api-expects). A
+destructive contract step - dropping or renaming a column - holds until every
+copy still serving carries it, so a `migrate` log that says a step is waiting
+during a rollout is the design, not a hang: see [Removing a
+column](upgrading#removing-a-column) and [Reading its
+log](upgrading#reading-its-log).
+
+### Connection sum for two copies
+
+Two copies for the length of the rollout double the pools: `2 x (30 + 10) =
+80` of the `97` [Sizing Postgres](deployment-overview#sizing-postgres) leaves
+for one. Size against that figure; do not recompute it differently.
+
+### Proving it
+
+From outside the cluster, against the Ingress host, run
+`scripts/rollout-probe.sh` against `https://<your-host>` while a rollout is
+running:
+
+```
+scripts/rollout-probe.sh https://<your-host>
+```
+
+It asks the front page, `/api/hatch-revision` and the board's own JS bundle
+once a second and prints every answer that is not `2xx`, with a final count
+when you stop it. A clean rollout prints nothing while it runs and ends
+`sent N, failed 0`. The probe needs a front page that answers without
+signing in, so with the wall up it refuses to start - see the script's own
+usage.
+
 ## The objects you would write
 
 One line each: what it is for, and which part above it carries.
@@ -147,9 +309,11 @@ One line each: what it is for, and which part above it carries.
 - **The migration Job,** or whatever your deploy tool runs before a
   rollout: a Helm pre-upgrade hook, or a Flux Kustomization the app depends
   on. See the migration before every rollout, above.
-- **A Deployment:** one replica, the two probes, and the environment from
-  the Secret. See one replica, probes and configuration through
-  environment, above.
+- **A Deployment:** one replica in steady state, two for the length of a
+  rollout, the two probes, and the environment from the Secret. See one
+  copy in steady state, two for a rollout, probes and configuration
+  through environment, above, and the rollout settings: see [Rolling out
+  with no gap](#rolling-out-with-no-gap).
 - **A Service** on port 8080. See port 8080, above.
 - **An Ingress:** one host, TLS, every path to the one Service. Optionally a
   forward-auth middleware: see [Forward

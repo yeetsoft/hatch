@@ -44,7 +44,8 @@ without the flag.
 | `show` | No | No |
 | `comments` | No | No |
 | `todos` | No | No |
-| `start` | No | Yes: moves the ticket |
+| `start` | No | Yes: marks the ticket local, then moves it |
+| `local` | No | Yes: marks the ticket local, or lifts the mark |
 | `move` | No | Yes: moves the ticket |
 | `comment` | No | Yes: adds a comment |
 | `pr` | Only with `--title` | Only with a `<url>`, `--clear`, `--none "reason"` or `--title` |
@@ -52,6 +53,7 @@ without the flag.
 | `designed` | No | Yes: says the design is done |
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
+| `readiness` | No | No |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
@@ -59,6 +61,7 @@ without the flag.
 | `one-pr` | No | Only with `on`, `off` or `inherit` |
 | `dangerous` | No | Only with a reason or `--clear` |
 | `stopgap` | No | Only with a reason, `--cause` or `--clear` |
+| `pick` | No | Only with `--planning` or `--coding` |
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
 | `dream` | No | Yes: adds a dream |
@@ -511,8 +514,12 @@ advance. A stock board has none of these, so its lines are a name and a number.
 The project counts come from the project list; a Hatch that cannot give it
 prints the line without them.
 
-A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`,
-with ` - full` or ` - over the limit` after it where that is so. Once any work is
+A WIP slice with a limit is one line, `WIP: <load> of <limit> <types> across <columns>`.
+Where the limit is a multiple of runners, or some of the load is claimed and
+only on the way in, a parenthetical follows the types, multiple first -
+`WIP: 24 of 30 stories and bugs (3 × 10 runners, 2 claimed on the way in) across ...`
+- and a plain number prints exactly as before. ` - full` or ` - over the limit` comes
+after the columns where that is so. Once any work is
 parked, the line ends in ` · <n> parked`, and one indented line follows for each
 parked issue, with its key and why it is parked. The list can be shorter than the
 count, where a project is out of the key's sight. A slice with no limit prints
@@ -627,6 +634,12 @@ signs its commits`. `queue` and `next` first ask git in each checkout they run
 in whether it can sign, and send the answer with the read
 ([signing commits](the-runner#signing-commits)). A server too old to send the
 list prints nothing extra.
+With neither `--mine` nor an ancestor key, one line per project whose feed is on
+follows the waiting lines and leads the rows, and is printed over an empty queue
+too: the feed's own sentence, such as `HA: 4 ideas waiting against a floor of 6, 3 of
+them on the Pitches page. HA-3600 is brainstorming.` An idea is an epic or a
+brainstorm's pitch still waiting; the second clause appears where a pitch waits. A project with its feed off prints none, and a server
+too old to answer, or a read that fails, prints nothing extra.
 Run inside a checkout of a bound repository, with neither `--mine` nor an
 ancestor key, `queue` then lists each open pull request there that no issue
 records and that the project's driver would pass over rather than file as an
@@ -689,7 +702,8 @@ hatch readme [--file]
 ```
 
 The short readme Hatch ships for an agent that has never heard of it: what
-Hatch is, how to reach it, how to file an issue and how a ticket should read.
+Hatch is, how to reach it, how to file an issue, how to work a ticket yourself
+and how a ticket should read.
 It is sixty lines at most and names no host, project or person, so the same
 bytes go into every repository. The text is embedded in the binary. It needs
 no key and no checkout, like `version`.
@@ -901,7 +915,7 @@ that is expedited, emergency, low, economy, paused, express or pre-approved
 says so, and a level it holds only because an ancestor carries it names that
 ancestor. A ticket at a local-model level of `prefer` or `require` prints a
 `local model:` line, naming the ancestor when the level is inherited, and a
-ticket at `none` prints nothing. Every ticket the board sent a title level for
+ticket at `none` prints nothing. A ticket with a [pick](#pick) prints a `planning pick:` or a `coding pick:` line, each with who set it - `coding pick:    sonnet, low effort (set by Ada)` - and nothing for a side nobody picked. Every ticket the board sent a title level for
 prints a `title level:` line on its own, `tidy` included, with a few words on what
 the level allows: `title level:  locked - a session may not change it`. It is the
 ticket's own level, so no ancestor is named, and against a board that sends no
@@ -952,7 +966,8 @@ line, indented and on a line of its own, comes `name:` where one was written
 and then `how to tell:`. The verdict and served-by lines stay with
 `hatch capability list`. An epic
 prints a `serves:` line such as `serves:   AER-1 #7 (holds), AER-1 #9
-(not_checked)`. Neither prints when there is nothing to say, and a Hatch that
+(not_checked)`; a capability no ambition drives is named by its project
+instead, as `HA #41 (holds)`. Neither prints when there is nothing to say, and a Hatch that
 does not have the routes shows the ticket without them.
 
 A todo is read as a todo, not as board work: `state:` in place of a column
@@ -1004,9 +1019,35 @@ only.
 hatch start AER-12
 ```
 
-Moves the ticket to *In Progress*, so the board says what is being worked on
-right now. That is the board's whole job. The column is found the way
-`move` finds one, and the move is an event under the key's name.
+Works a ticket yourself: it marks the ticket [local](issues#human-work), so no runner
+takes it, then moves it into the board's implementation column, the one the
+board marks as where code gets written. A board with no such column gets one
+sentence saying so and exit `1`. The column is found by that flag, not by its
+name. The terminal, deferred and protected refusals are `move`'s.
+
+The mark is a write the key may make, and it is made only when the ticket's own
+value is not already `human` or `local`: a ticket a person set to `human` is
+only moved. If a runner holds the ticket, the server refuses the mark with the
+holder's sentence; `start` prints it on standard error, moves nothing and exits
+`1`.
+
+Inside a loop session, which is a process with `HATCH_SESSION_ISSUE` set (see
+[the environment variables](environment-variables)), `start` only moves: the
+runner already holds the ticket, so a mark would be refused anyway. A person's
+own shell never has that variable. Hand the ticket back to the runners with
+`hatch local AER-12 --clear`.
+
+### local
+
+```
+hatch local AER-12 [--clear]
+```
+
+Marks the ticket local: human work, done at your own machine, that no runner
+takes. `--clear`, in any position, lifts the mark so the ticket follows its
+parent again. Each prints one line. A key may lift only a mark it could set,
+never a person's `human`. A refusal, such as `409` while a runner holds the
+ticket or `403`, prints the server's sentence on standard error and exits `1`.
 
 ### move
 
@@ -1027,6 +1068,12 @@ outside, is refused a column that merges pull requests, in one line, because
 merging it merges someone else's branch. `--contribution`, in any position, says
 that is meant and moves it. It changes nothing else: a protected column is
 refused exactly as above, flag or not, and an issue with no record needs no flag.
+
+Run from a person's shell (no `HATCH_SESSION_ISSUE`), a move into the
+implementation column of a ticket whose effective value is not `human` or
+`local` still moves, then prints one more line: runners will take it, and
+`hatch start AER-12` is how to work it yourself. The line is not printed inside
+a loop session, for any other column, or for a human or local ticket.
 
 ### comment
 
@@ -1189,11 +1236,16 @@ the refusal puts as the other issue "is already waiting on this issue".
 
 ```
 hatch capability list <ambition>
+hatch capability list --project <key> [--loose]
 hatch capability add <ambition> "<statement>" --how "<how to tell>" [--name "<short name>"] [--at <position>]
+hatch capability add --project <key> "<statement>" --how "<how to tell>" [--name "<short name>"]
 hatch capability edit <ambition> <id> [--statement "..."] [--how "..."] [--name "..."]
+hatch capability edit <id> [--statement "..."] [--how "..."] [--name "..."]
 hatch capability move <ambition> <id> <position>
 hatch capability remove <ambition> <id>
+hatch capability remove <id>
 hatch capability judge <ambition> <id> holds|does_not_hold|cannot_tell --looked-at "..." [--sha <sha>]
+hatch capability judge <id> holds|does_not_hold|cannot_tell --looked-at "..." [--sha <sha>]
 ```
 
 What has to be true of an ambition, and whether it is. A capability is named
@@ -1204,7 +1256,8 @@ anything is sent.
 
 - `list` prints each capability on one line, `<position>  #<id>  <state>
   <statement>`, and under it, indented, `name:` where one was written,
-  `how to tell:`, the newest verdict
+  `area:` and the level where it is placed in one (`area: Alerts › Email alerts,
+  level 5`; a capability in none prints no such line), `how to tell:`, the newest verdict
   (`verdict: holds at <sha> by <who>, <date> - <what was looked at>`, or
   `verdict: none yet`) and `served by:` with the epics that serve it, or `no
   epic`. An ambition with none says `<key> has no capabilities`. A state is the
@@ -1229,6 +1282,24 @@ anything is sent.
   Without it, `judge` reads the head of the checkout it stands in and sends
   the full sha, and outside a checkout it says so and sends nothing.
 
+- `--project <key>` on `list` and `add` names a project instead of an
+  ambition, the key in any case. It is refused with an ambition, and an
+  unknown key says `there is no project <key>` before any capability call.
+  `list --project` prints every capability of the project, the ones under an
+  ambition first, and under such a line `ambition: <key>` comes before
+  `name:`. `--loose` shows only the capabilities with no ambition, and is
+  refused without `--project` or said twice. With none it says `<key> has no
+  capabilities`, or `<key> has no capabilities outside an ambition`.
+  `add --project` writes a loose capability: it has no ambition, so no
+  position and no key gate, and the line it prints is `#<id>  <state>
+  <statement>`, with no position. `--at` with `--project` is refused, since
+  the server answers 400 to a position on a loose capability.
+- By id: a bare number where `edit`, `remove` or `judge` take an ambition is a
+  capability's own id, and the call goes to the capability, not to an
+  ambition. They print as the ambition forms do, without the `<key>: ` lead:
+  `removed capability 41`, `capability 41 judged holds at <sha>`. `move`
+  still takes an ambition.
+
 A key is refused by `add`, `edit`, `move` and `remove` once the ambition has
 reached the column where code is written, and the refusal is printed as it
 came, with exit code 1. `judge` is never refused that way. `hatch verdict` is
@@ -1248,7 +1319,59 @@ the whole set, so name every capability the epic should serve; `--none` clears
 it, and ids with `--none` are refused. The ids are the ones `hatch capability
 list` prints after the `#`. It prints `<epic> serves nothing`, or `<epic> serves
 2 capabilities:` and then `  <ambition> #<id>  <state>  <statement>` for each.
-A key is never refused this.
+An epic may serve a capability of the ambition above it and any capability of
+its own project that no ambition drives; a loose one is printed with its project
+key where the ambition would be (`  HA #41  holds  ...`). A capability of
+another project is refused with a sentence saying so. A key is never refused
+this.
+
+### area
+
+```
+hatch area list [--project HA]
+```
+
+A project's areas, read only. `list` prints `<key> areas`, then each area as
+`<name>  #<id>`, with `  (no capabilities)` after it where it holds none of its
+own. Under an area, indented two spaces, goes each capability placed in it,
+by level and then id: `level <n>  #<id>  <state>  <short name>`. An area under
+another is indented two spaces beneath the one above it. A project with no
+area says `<key> has no areas`.
+
+`--project` names the project by key. Without it the command uses the only
+project the key can see, and where there are several it refuses and says to pass
+`--project`.
+
+Area writes are a person's, in the browser. A key is refused them, and `add`,
+`rename`, `move`, `remove` and `order` are not verbs of this command.
+
+### readiness
+
+```
+hatch readiness [--project HA]
+```
+
+Each area's [TRL](readiness), and what stops the next level, read only. It
+prints every project the key can see, or the one `--project` names by key, in
+any case. Areas come in the order the board keeps them:
+
+```
+HA Alerts  TRL 4  Works in the lab
+  next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call; #14 not_checked Quiet hours
+  HA Email alerts  TRL 9  Proven in operation
+    at TRL 9
+Operations
+  HA Stations  TRL 2  Concept
+    nothing is written above TRL 2
+```
+
+An area is a line of `<key> <name>  TRL <n>  <level name>`. The line under it
+names the next level and each capability that stops it, as
+`#<id> <state> <short name>`. Where nothing stops it, the line says the area is
+`at TRL 9` or that `nothing is written above TRL <n>`. An area under another is
+indented two spaces beneath the one above it. A heading prints its name alone.
+A project with no area says `<key> has no areas`, and a key that can see none
+says `this key can see no project`.
 
 ### attachment
 
@@ -1398,6 +1521,33 @@ queue` says "a stopgap with no cause issue - a person approves the plan", and a
 person's own move of the ticket is untouched. `hatch show` prints a `stopgap:`
 line, with `(cause AER-6)` or `(no cause issue)` after the text, and nothing
 for an issue that is not marked.
+
+### pick
+
+```
+hatch pick AER-5 [--planning <model>[:<effort>]] [--coding <model>[:<effort>]]
+```
+
+The model and effort picked for an issue's planning moves and for its coding
+moves. With only the key it reads, and prints `none` for a side nobody picked:
+
+```
+planning pick:  sonnet, low effort (set by Ada)
+coding pick:    none
+```
+
+- `--planning sonnet` sets the model and leaves the effort alone.
+- `--coding sonnet:low` sets both.
+- `--coding :low` sets the effort alone.
+
+A model is `haiku`, `sonnet` or `opus`; an effort is `low`, `medium`, `high`,
+`xhigh` or `max`. The board judges the values. An empty value, or nothing after
+the colon, is refused and calls nothing.
+
+A key may write only where the project's owner turned
+[keys may set picks](people-roles-and-keys#owners-and-approvers) on, and then only
+to set a pick where there is none or to lower one. There is no clear, since a
+key cannot; a person clears a pick at the browser.
 
 ### omit
 
@@ -1703,6 +1853,10 @@ hatch go-to-work [--mine] [--under <epic key>] [--project <key>]... [--once] [--
 nothing on the board is an agent's to move, and then wait and ask again. It
 takes no ticket key. [The loop: `hatch go-to-work`](one-increment-and-the-loop#the-loop-hatch-go-to-work)
 has the pass in order, the bounds and the restarts.
+
+While heavy rows wait on the session window, the idle line reads
+`saving usage: ...` in place of the nothing-to-move line, and the reminder
+repeats that sentence in place of `still nothing an agent may move`.
 
 With `HATCH_LOG` set, the run keeps a plain-text copy of what it says in a file
 under that folder, and its first line names it (`hatch: logging to <path>`). A

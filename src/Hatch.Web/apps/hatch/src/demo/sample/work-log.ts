@@ -63,6 +63,10 @@ function session(
       playbookToStatusId: how.to,
       playbookModel: how.model,
       playbookEffort: how.effort,
+      modelFrom: 'row',
+      effortFrom: 'row',
+      rowModel: how.model,
+      rowEffort: how.effort,
       dispatchModel: how.model,
       ...extra,
     },
@@ -70,14 +74,27 @@ function session(
 }
 
 const sessions: Session[] = [
-  session('CAFE-1', 'shape', '44d', 21, 'Shape the ambition and list its capabilities', 'The Specification now says what done looks like and names three principles. Five capabilities are listed, each with a way to tell it holds.'),
+  // A session from before the source was recorded, so it reads as unknown.
+  session('CAFE-1', 'shape', '44d', 21, 'Shape the ambition and list its capabilities', 'The Specification now says what done looks like and names three principles. Five capabilities are listed, each with a way to tell it holds.', {
+    modelFrom: null,
+    effortFrom: null,
+    rowModel: null,
+    rowEffort: null,
+  }),
   session('CAFE-3', 'analyse', '37d', 9, 'Plan the table-code story', 'Two tasks are filed under it: generate the codes and read one in the browser. Nothing else stands in the way.'),
   session('CAFE-4', 'build', '24d', 18, 'Generate a code for each table', 'Each table now has a code made from its number. Tests cover the first and last table. Branch cafe-4-table-codes, sha 3fa9b21.'),
   session('CAFE-5', 'build', '22d', 25, 'Read a table code in the browser', 'The browser reads a code from the camera or a typed number. Branch cafe-5-read-a-code, sha 91c7d0e.'),
   session('CAFE-6', 'analyse', '29d', 12, 'Plan the menu story', 'Two tasks are filed: the menu list and the allergen label. The tax question is asked on the ticket.'),
   session('CAFE-6', 'check', '50m', 4, 'Bring the menu branch up to date', 'The branch already holds the trunk and merges cleanly. Nothing was changed.'),
   session('CAFE-7', 'analyse', '28d', 7, 'Plan the menu list', 'The list is one component with one test. No other ticket stands in the way.'),
-  session('CAFE-7', 'build', '1d', 33, 'Build the menu list', 'The menu lists every drink with its price and a running total. Branch cafe-7-menu-list, sha 5d2e8a0, pull request 29.'),
+  session('CAFE-7', 'build', '1d', 33, 'Build the menu list', 'The menu lists every drink with its price and a running total. Branch cafe-7-menu-list, sha 5d2e8a0, pull request 29.', {
+    playbookModel: 'haiku',
+    dispatchModel: 'haiku',
+    modelFrom: 'pick',
+    rowModel: 'sonnet',
+    pickSide: 'coding',
+    pickBy: 'Bo Perigee',
+  }),
   session('CAFE-8', 'analyse', '8d', 8, 'Plan the allergen label', 'The allergen list is already in the menu data. The task is a label and a test with three allergens.'),
   session('CAFE-9', 'analyse', '3h', 11, 'Plan the credit payment', 'The plan is a hold on the balance until the drink is handed over. One decision is open, so a question is asked.'),
   session('CAFE-11', 'analyse', '5h', 6, 'Plan the rounding fix', 'Each line is rounded before the lines are added. The fix adds in whole cents and rounds once.'),

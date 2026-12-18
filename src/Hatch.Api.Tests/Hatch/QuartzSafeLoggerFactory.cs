@@ -54,11 +54,16 @@ internal static class QuartzSafeLogging
     /// lands after Quartz's own registrations. Call it before a case's own <c>services</c> are
     /// applied, so that those still win.</para>
     /// </summary>
-    internal static IWebHostBuilder UseQuartzSafeLogging(this IWebHostBuilder builder) =>
-        builder.ConfigureTestServices(Register);
+    /// <param name="schedulerName">
+    /// Left out, a fresh <c>HatchTests-&lt;guid&gt;</c> name as before. Given, two hosts share it -
+    /// which is what a case testing two copies of one cluster wants, since Quartz's own clustering is
+    /// by scheduler name, not instance id.
+    /// </param>
+    internal static IWebHostBuilder UseQuartzSafeLogging(this IWebHostBuilder builder, string? schedulerName = null) =>
+        builder.ConfigureTestServices(services => Register(services, schedulerName));
 
     /// <summary>The registration itself, apart from a host, so a case can apply it to a bare collection.</summary>
-    internal static void Register(IServiceCollection services)
+    internal static void Register(IServiceCollection services, string? schedulerName = null)
     {
         services.RemoveAll<ILoggerFactory>();
         // The providers are resolved when the factory is first asked for, so the captured logs a
@@ -67,7 +72,7 @@ internal static class QuartzSafeLogging
             new LoggerFactory(sp.GetServices<ILoggerProvider>(), sp.GetRequiredService<IOptionsMonitor<LoggerFilterOptions>>())));
 
         // Chosen here, once per registration, so every reader of the options sees the same name.
-        var schedulerName = $"HatchTests-{Guid.NewGuid():N}";
-        services.Configure<QuartzOptions>(options => options["quartz.scheduler.instanceName"] = schedulerName);
+        var name = schedulerName ?? $"HatchTests-{Guid.NewGuid():N}";
+        services.Configure<QuartzOptions>(options => options["quartz.scheduler.instanceName"] = name);
     }
 }

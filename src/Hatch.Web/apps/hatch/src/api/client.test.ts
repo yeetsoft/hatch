@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Issue, Runner, Status } from '../types';
 import {
   addCapability,
+  addPitch,
+  addPitchVerdict,
+  getPitch,
+  getPitches,
+  getPitchSources,
   confirmChatLink,
   createChatWorkspace,
   deleteChatLink,
@@ -405,7 +410,7 @@ describe('putIssueServes', () => {
   });
 
   it('PUTs the whole set as capabilityIds and returns the rows', async () => {
-    const rows = [{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds' }];
+    const rows = [{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds', projectKey: 'AER' }];
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(rows), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 
@@ -1220,6 +1225,15 @@ describe('my Slack links', () => {
       expect.objectContaining({ method: 'PUT', body: '{"runnerFailures":false}' }),
     );
   });
+
+  it('PUTs the Stuck tickets switch alone, without the other field', async () => {
+    const fetchMock = stub({ id: 9 });
+    await setChatLinkSwitches(9, { stuckTickets: false });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/me/chat/links/9',
+      expect.objectContaining({ method: 'PUT', body: '{"stuckTickets":false}' }),
+    );
+  });
 });
 
 describe("everybody's Slack links", () => {
@@ -1291,5 +1305,159 @@ describe('known failures', () => {
       '/api/projects/4/known-failures/9/retire',
       expect.objectContaining({ method: 'POST', body: '{"note":null}' }),
     );
+  });
+});
+
+describe('a read through a redeploy', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const answer = (status: number, body = '[]') => new Response(body, { status });
+
+  it('retries a GET whose connection was refused, and returns what the second try read', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(answer(200, '[{"id":1}]'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const read = getChatLinks();
+    await vi.runAllTimersAsync();
+
+    expect(await read).toEqual([{ id: 1 }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a GET answered 503 once, then throws the second answer', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => answer(503, 'Service Unavailable'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const read = getChatLinks();
+    const settled = expect(read).rejects.toMatchObject({ status: 503 });
+    await vi.runAllTimersAsync();
+    await settled;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits before the second try rather than asking at once', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValueOnce(answer(502)).mockResolvedValueOnce(answer(200));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const read = getChatLinks();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.runAllTimersAsync();
+    await read;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('never retries a write', async () => {
+    const fetchMock = vi.fn(async () => answer(503, 'Service Unavailable'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(unlinkChat(3)).rejects.toMatchObject({ status: 503 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('never retries a write whose connection was refused', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(unlinkChat(3)).rejects.toBeInstanceOf(TypeError);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a GET answered 500', async () => {
+    const fetchMock = vi.fn(async () => answer(500, 'boom'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(getChatLinks()).rejects.toMatchObject({ status: 500 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pitch calls', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('getPitches GETs the page with the params it was given', async () => {
+    const page = { pitches: [], total: 0 };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPitches(new URLSearchParams({ projectId: '3', state: 'waiting' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches?projectId=3&state=waiting', expect.anything());
+    expect(result).toEqual(page);
+  });
+
+  it('getPitches passes an order and unjudged through', async () => {
+    const page = { pitches: [], total: 0 };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getPitches(new URLSearchParams({ order: 'agents', unjudged: 'true' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches?order=agents&unjudged=true', expect.anything());
+  });
+
+  it('getPitchSources GETs the counts by source with the params it was given', async () => {
+    const counts = { sources: [{ sourceKind: 'outside', source: 'sentinel', count: 4 }] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(counts), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPitchSources(new URLSearchParams({ projectId: '3', state: 'waiting' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches/sources?projectId=3&state=waiting', expect.anything());
+    expect(result).toEqual(counts);
+  });
+
+  it('getPitch GETs the one pitch by id', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 9 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPitch(9);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches/9', expect.anything());
+    expect(result).toEqual({ id: 9 });
+  });
+
+  it('addPitch POSTs the request and returns the pitch', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 4 }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await addPitch({ projectId: 3, title: 'a title', body: 'a body', brainstormKey: 'HA-7' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/pitches',
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"projectId":3,"title":"a title","body":"a body","brainstormKey":"HA-7"}',
+      }),
+    );
+    expect(result).toEqual({ id: 4 });
+  });
+
+  it('addPitchVerdict POSTs the call and reason and returns the pitch', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 4, state: 'turned_down' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await addPitchVerdict(4, { call: 'no', reason: 'not yet' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/pitches/4/verdicts',
+      expect.objectContaining({ method: 'POST', body: '{"call":"no","reason":"not yet"}' }),
+    );
+    expect(result).toEqual({ id: 4, state: 'turned_down' });
   });
 });

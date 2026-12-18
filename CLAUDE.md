@@ -17,7 +17,7 @@ ticket is a complete instruction, and the ticket is where the answer goes back.
 
 `hatch` is the calls a working session actually makes — `board`, `next`,
 `queue`, `changelog`, `runners`, `show`, `comments`, `todos`, `start`, `move`, `comment`, `pr`, `landed`,
-`depends`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`, `questions`, `answer`, `config`, `work`,
+`depends`, `area`, `readiness`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `pick`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`, `questions`, `answer`, `config`, `work`,
 `go-to-work`, `do-my-work`, and `api` for everything else. It finds a column
 by name rather than by id, on the letters and digits alone, so `todo` reaches
 the column the board calls `To Do`.
@@ -159,6 +159,9 @@ one loads on every increment. Two rules from it matter enough to repeat:
 ### Implementing a ticket
 
 - Move it to **in progress** before starting — that is the board's whole job.
+  Use `./scripts/hatch.sh start AER-12`: it moves the ticket and, outside the
+  loop, marks it local so no runner takes it. A session the loop spawned only
+  moves it.
 - A plan or a note a session adds to the ticket goes in the Specification, never
   the description: the description is the person's, and they may always edit it.
 - `POST /api/issues/AER-12/comments` with the commit sha and branch —
@@ -206,6 +209,7 @@ so the trail says who did what without anybody being asked to record it.
   comes from `docker compose`, which `docker` covers. A ticket that says
   otherwise is stale; ask, don't follow it. An entry missing from the file was
   removed on purpose until `git log` says otherwise.
+- A migration only adds; read `docs/migrations.md` before writing one.
 - Never commit unless asked.
 - No hardcoded domains, addresses, hostnames, or people, anywhere — including
   in plans and comments. See [`docs/ethos.md`](docs/ethos.md).

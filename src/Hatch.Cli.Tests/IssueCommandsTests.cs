@@ -12,7 +12,7 @@ public sealed class IssueCommandsTests
         new(
             [
                 Fixtures.Status(2, "To Do"),
-                Fixtures.Status(3, "In Progress"),
+                Fixtures.Status(3, "In Progress") with { IsImplementation = true },
                 Fixtures.Status(4, "Done", terminal: true),
                 Fixtures.Status(5, "Shelved", deferred: true),
                 Fixtures.Status(6, "Approved") with { IsProtected = true },
@@ -273,7 +273,7 @@ public sealed class IssueCommandsTests
 
         await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
 
-        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "stand-in:", "left whole:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
+        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "planning pick:", "coding pick:", "title level:", "stand-in:", "left whole:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
             Assert.DoesNotContain(absent, h.Said);
     }
 
@@ -652,6 +652,24 @@ public sealed class IssueCommandsTests
         Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
 
         Assert.Contains("local model:  prefer (inherited from HA-2405)", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_prints_both_picks_and_who_set_them()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+        {
+            PlanningModel = "opus", PlanningEffort = "high", PlanningPickBy = "Ada",
+            CodingModel = "sonnet", CodingPickBy = "Claude",
+        });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("planning pick:  opus, high effort (set by Ada)", h.Said);
+        Assert.Contains("coding pick:    sonnet (set by Claude)", h.Said);
     }
 
     [Fact]
@@ -1201,16 +1219,195 @@ public sealed class IssueCommandsTests
 
     // ---- start and move ----
 
+    private static IssueDto Owned(string own, string effective) =>
+        AnIssue() with { HumanWorkOwn = own, HumanWork = effective };
+
+    private static Cli InSession(CliHarness h) => h.Cli with { SessionIssue = "AER-12" };
+
     [Fact]
-    public async Task Start_is_move_with_the_column_already_named()
+    public async Task Start_outside_a_session_marks_local_then_moves_into_the_implementation_column()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("GET", "/api/issues/AER-12", Owned(HumanWorkValues.Inherit, HumanWorkValues.Agent));
+        h.Wire.Json("PUT", "/api/issues/AER-12/human-work", AnIssue());
+        h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).StartAsync(["AER-12"], default));
+
+        Assert.Equal(HumanWorkValues.Local, h.Wire.To("PUT", "/api/issues/AER-12/human-work").Single().Read<HumanWorkRequest>().Value);
+        Assert.Equal(3, h.Wire.To("POST", "/api/issues/AER-12/move").Single().Read<IssueMoveRequest>().StatusId);
+        var routes = h.Wire.Calls.Select(c => c.Route).ToList();
+        Assert.True(routes.IndexOf("PUT /api/issues/AER-12/human-work") < routes.IndexOf("POST /api/issues/AER-12/move"));
+        Assert.Equal("AER-12 marked local\nAER-12 -> In Progress", h.Said);
+        Assert.DoesNotContain("runners will take", h.Said);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Start_refused_the_mark_says_the_sentence_and_moves_nothing(HttpStatusCode status)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("GET", "/api/issues/AER-12", Owned(HumanWorkValues.Inherit, HumanWorkValues.Agent));
+        h.Wire.Reply("PUT", "/api/issues/AER-12/human-work", status, "AER-12 is held by a runner, and cannot be marked");
+
+        Assert.Equal(1, await new IssueCommands(h.Cli).StartAsync(["AER-12"], default));
+
+        Assert.Empty(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        Assert.Contains("AER-12 is held by a runner, and cannot be marked", h.Complained);
+        Assert.Equal("", h.Said);
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Human)]
+    [InlineData(HumanWorkValues.Local)]
+    public async Task Start_on_a_ticket_already_human_or_local_only_moves(string own)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("GET", "/api/issues/AER-12", Owned(own, own));
+        h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).StartAsync(["AER-12"], default));
+
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-12/human-work"));
+        Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        Assert.Equal("AER-12 -> In Progress", h.Said);
+    }
+
+    [Fact]
+    public async Task Start_inside_a_session_only_moves()
     {
         using var h = new CliHarness();
         h.Wire.Json("GET", "/api/board", ABoard());
         h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
 
-        Assert.Equal(0, await new IssueCommands(h.Cli).StartAsync(["AER-12"], default));
+        Assert.Equal(0, await new IssueCommands(InSession(h)).StartAsync(["AER-12"], default));
+
+        Assert.Empty(h.Wire.To("GET", "/api/issues/AER-12"));
+        Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-12/human-work"));
+        Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        Assert.Equal("AER-12 -> In Progress", h.Said);
+    }
+
+    [Fact]
+    public async Task Start_on_a_board_with_no_implementation_column_says_so()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", new BoardDto([Fixtures.Status(2, "To Do"), Fixtures.Status(3, "In Progress")], []));
+
+        Assert.Equal(1, await new IssueCommands(h.Cli).StartAsync(["AER-12"], default));
+
+        Assert.Contains("no implementation column", h.Complained);
+        Assert.Equal(["GET /api/board"], h.Wire.Calls.Select(c => c.Route));
+    }
+
+    [Fact]
+    public async Task Local_marks_the_ticket_local()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PUT", "/api/issues/AER-12/human-work", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).LocalAsync(["AER-12"], default));
+
+        Assert.Equal(HumanWorkValues.Local, h.Wire.To("PUT", "/api/issues/AER-12/human-work").Single().Read<HumanWorkRequest>().Value);
+        Assert.Equal("AER-12 marked local", h.Said);
+    }
+
+    [Theory]
+    [InlineData("AER-12", "--clear")]
+    [InlineData("--clear", "AER-12")]
+    public async Task Local_clear_lifts_the_mark_with_the_flag_in_either_position(string first, string second)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PUT", "/api/issues/AER-12/human-work", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).LocalAsync([first, second], default));
+
+        Assert.Equal(HumanWorkValues.Inherit, h.Wire.To("PUT", "/api/issues/AER-12/human-work").Single().Read<HumanWorkRequest>().Value);
+        Assert.Equal("AER-12 local mark lifted", h.Said);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task Local_refused_prints_the_sentence_on_standard_error(HttpStatusCode status)
+    {
+        using var h = new CliHarness();
+        h.Wire.Reply("PUT", "/api/issues/AER-12/human-work", status, "AER-12 is held by a runner");
+
+        Assert.Equal(1, await new IssueCommands(h.Cli).LocalAsync(["AER-12"], default));
+
+        Assert.Contains("AER-12 is held by a runner", h.Complained);
+        Assert.Equal("", h.Said);
+    }
+
+    [Fact]
+    public async Task Local_wants_exactly_one_key()
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(1, await new IssueCommands(h.Cli).LocalAsync([], default));
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    private const string RunnersWillTake = "runners will take AER-12";
+
+    [Fact]
+    public async Task Move_into_the_implementation_column_of_an_agent_ticket_says_runners_will_take_it()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).MoveAsync(["AER-12", "in progress"], default));
 
         Assert.Equal(3, h.Wire.To("POST", "/api/issues/AER-12/move").Single().Read<IssueMoveRequest>().StatusId);
+        Assert.Contains("AER-12 -> in progress", h.Said);
+        Assert.Contains(RunnersWillTake, h.Said);
+        Assert.Contains("hatch start AER-12", h.Said);
+    }
+
+    [Fact]
+    public async Task Move_says_nothing_extra_inside_a_session()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(InSession(h)).MoveAsync(["AER-12", "in progress"], default));
+
+        Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        Assert.Equal("AER-12 -> in progress", h.Said);
+    }
+
+    [Fact]
+    public async Task Move_says_nothing_extra_for_another_column()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).MoveAsync(["AER-12", "todo"], default));
+
+        Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        Assert.Equal("AER-12 -> todo", h.Said);
+    }
+
+    [Theory]
+    [InlineData(HumanWorkValues.Human)]
+    [InlineData(HumanWorkValues.Local)]
+    public async Task Move_says_nothing_extra_for_a_human_or_local_ticket(string effective)
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/board", ABoard());
+        h.Wire.Json("POST", "/api/issues/AER-12/move", Owned(effective, effective));
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).MoveAsync(["AER-12", "in progress"], default));
+
+        Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
         Assert.Equal("AER-12 -> in progress", h.Said);
     }
 
@@ -2029,6 +2226,7 @@ public sealed class IssueCommandsTests
     [InlineData("show", 0)]
     [InlineData("comments", 0)]
     [InlineData("start", 0)]
+    [InlineData("local", 0)]
     [InlineData("move", 1)]
     [InlineData("comment", 1)]
     [InlineData("pr", 0)]
@@ -2042,6 +2240,7 @@ public sealed class IssueCommandsTests
             "show" => await commands.ShowAsync(["-h"], default),
             "comments" => await commands.CommentsAsync(["-h"], default),
             "start" => await commands.StartAsync(["--help"], default),
+            "local" => await commands.LocalAsync(["-h"], default),
             "move" => await commands.MoveAsync(["-h"], default),
             "comment" => await commands.CommentAsync(["-h"], default),
             _ => await commands.PrAsync(["--help"], default),

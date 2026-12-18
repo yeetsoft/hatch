@@ -22,7 +22,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// <see cref="RequestScope.AllowedLists"/> names it: that is what
 /// <see cref="Probe.OfList"/> counts.</para>
 /// </remarks>
-internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, ScopeSeed.ListSeed List)
+internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, long PitchA, long PitchB, long CapabilityA, long CapabilityB, long AreaA, long AreaB, ScopeSeed.ListSeed List)
 {
     public const string CanonicalA = "host/a";
     public const string CanonicalB = "host/b";
@@ -70,6 +70,10 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("ProjectKnownFailures", db => db.ProjectKnownFailures.CountAsync(), 2, 1, 0),
         new("Playbooks", db => db.Playbooks.CountAsync(), 3, 2, 1),
         new("Dreams", db => db.Dreams.CountAsync(), 3, 2, 1),
+        // Two pitches each: the one a seed link starts from, and the seed it points at.
+        new("Pitches", db => db.Pitches.CountAsync(), 4, 2, 0) { OfList = 0 },
+        new("PitchSeeds", db => db.PitchSeeds.CountAsync(), 2, 1, 0) { OfList = 0 },
+        new("PitchVerdicts", db => db.PitchVerdicts.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("Attachments", db => db.Attachments.CountAsync(), 3, 2, 1),
         new("Comments", db => db.Comments.CountAsync(), 2, 1, 0),
         new("IssueEvents", db => db.IssueEvents.CountAsync(), 2, 1, 0),
@@ -83,7 +87,10 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("Dependencies", db => db.Dependencies.CountAsync(), 2, 1, 0),
         new("DreamThreads", db => db.DreamThreads.CountAsync(), 2, 1, 0),
         new("DreamRemands", db => db.DreamRemands.CountAsync(), 2, 1, 0),
-        new("Capabilities", db => db.Capabilities.CountAsync(), 2, 1, 0),
+        // Two each: one an ambition drives (its project on the ambition alone) and one on the project alone.
+        new("Capabilities", db => db.Capabilities.CountAsync(), 4, 2, 0) { OfList = 2 },
+        new("ProjectEvents", db => db.ProjectEvents.CountAsync(), 2, 1, 0),
+        new("Areas", db => db.Areas.CountAsync(), 2, 1, 0),
         new("CapabilityLinks", db => db.CapabilityLinks.CountAsync(), 2, 1, 0),
         new("CapabilityVerdicts", db => db.CapabilityVerdicts.CountAsync(), 2, 1, 0),
         new("ChangeOutcomes", db => db.ChangeOutcomes.CountAsync(), 2, 1, 0),
@@ -157,6 +164,18 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var dreamList = new EfHatchDream { Body = "dream l", Author = "test", CreatedAt = At, UpdatedAt = At, ProjectId = list.Id };
         db.AddRange(dreamA, dreamB, dreamGlobal, dreamList);
 
+        // A pitch is put to a board and a list holds none.
+        var pitchA = Pitch(a.Id);
+        var pitchB = Pitch(b.Id);
+        var seedA = Pitch(a.Id);
+        var seedB = Pitch(b.Id);
+        seedA.SourceKind = seedB.SourceKind = PitchSourceKinds.Outside;
+        db.AddRange(pitchA, pitchB, seedA, seedB);
+        db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = 0, Pitch = pitchA, SeedId = 0, Seed = seedA });
+        db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = 0, Pitch = pitchB, SeedId = 0, Seed = seedB });
+        db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = 0, Pitch = pitchA, Actor = "test", Call = PitchCalls.No, At = At });
+        db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = 0, Pitch = pitchB, Actor = "test", Call = PitchCalls.No, At = At });
+
         var attachmentA = Attachment(a.Id);
         var attachmentB = Attachment(b.Id);
         var attachmentGlobal = Attachment(null);
@@ -167,6 +186,8 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         await db.SaveChangesAsync();
 
         var issues = new Dictionary<int, (EfHatchIssue One, EfHatchIssue Two)>();
+        var capabilityOf = new Dictionary<int, EfHatchCapability>();
+        var areaOf = new Dictionary<int, EfHatchArea>();
         foreach (var project in new[] { a, b, list })
         {
             var one = Issue(project.Id, 1, todo);
@@ -248,7 +269,23 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
             {
                 IssueId = one.Id, Position = 1, Statement = "a capability", HowToTell = "how to tell", CreatedBy = "test", CreatedAt = At, UpdatedAt = At,
             };
+            // This one has no project of its own, as a row an older build wrote has none: it reads as its ambition's.
             db.Capabilities.Add(capability);
+            capabilityOf[project.Id] = capability;
+
+            // And one on the project alone, with no ambition and no position.
+            var loose = new EfHatchCapability
+            {
+                ProjectId = project.Id, Position = null, Statement = "a loose capability", HowToTell = "how to tell", CreatedBy = "test", CreatedAt = At, UpdatedAt = At,
+            };
+            db.Capabilities.Add(loose);
+            db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id, Actor = "test", Kind = EfHatchProjectEvent.CapabilityAdded, Payload = "{}", At = At,
+            });
+            var area = new EfHatchArea { ProjectId = project.Id, Position = 1, Name = "an area", CreatedBy = "test", CreatedAt = At, UpdatedAt = At };
+            db.Areas.Add(area);
+            areaOf[project.Id] = area;
             db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = 0, Capability = capability, IssueId = one.Id, Actor = "test", At = At });
             db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
             {
@@ -314,8 +351,14 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var listSeed = new ListSeed(
             list.Id, issues[list.Id].One.Id, dreamList.Id, playbookList.Id, [onIssueList.Id, onPlaybookList.Id], findings[list.Id].Id, attachmentList.Id);
 
-        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, listSeed);
+        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, pitchA.Id, pitchB.Id, capabilityOf[a.Id].Id, capabilityOf[b.Id].Id, areaOf[a.Id].Id, areaOf[b.Id].Id, listSeed);
     }
+
+    private static EfHatchPitch Pitch(int projectId) => new()
+    {
+        ProjectId = projectId, Title = "a pitch", Body = "a body", SourceKind = PitchSourceKinds.Person, Source = "test",
+        FiledBy = "test", State = PitchStates.Waiting, CreatedAt = At, UpdatedAt = At,
+    };
 
     private static EfHatchPlaybook Playbook(EfHatchStatus from, EfHatchStatus to, int? projectId) => new()
     {

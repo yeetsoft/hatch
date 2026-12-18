@@ -28,6 +28,7 @@ public static partial class ChatTypeEmoji
         ["task"] = "🔧",
         ["bug"] = "🪲",
         ["reflection"] = "💭",
+        ["brainstorm"] = "💡",
     };
 
     /// <summary>
@@ -42,6 +43,7 @@ public static partial class ChatTypeEmoji
         ["task"] = "wrench",
         ["bug"] = "beetle",
         ["reflection"] = "thought_balloon",
+        ["brainstorm"] = "bulb",
     };
 
     /// <summary>
@@ -67,6 +69,17 @@ public static partial class ChatTypeEmoji
         !string.IsNullOrEmpty(pattern) ? $":{pattern.Replace(Placeholder, type, StringComparison.Ordinal)}:"
         : Standard.TryGetValue(type, out var emoji) ? $"{emoji} {type}"
         : type;
+
+    /// <summary>
+    /// The name a reaction to a message takes for the type, with no colons: the workspace's own emoji
+    /// where it has a pattern, else the standard emoji's name, else null for a type with neither. A
+    /// caller that changes a type later uses it for both the old type and the new one. With no pattern
+    /// it is the standard name, which is what a workspace falls back to where its own is unknown.
+    /// </summary>
+    public static string? ReactionName(string type, string? pattern) =>
+        !string.IsNullOrEmpty(pattern) ? pattern.Replace(Placeholder, type, StringComparison.Ordinal)
+        : StandardNames.TryGetValue(type, out var name) ? name
+        : null;
 
     /// <summary>
     /// The content with its title type made an emoji at the end of its title prefix. Content with no

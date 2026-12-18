@@ -98,6 +98,16 @@ public sealed class TrunkOutageMap
     public IReadOnlySet<long> FixIssueIds =>
         _outages.Values.Where(o => o.FixIssueId is not null).Select(o => o.FixIssueId!.Value).ToHashSet();
 
+    /// <summary>
+    /// Whether <paramref name="issueId"/> is the named fix of a trunk that is
+    /// failing now, in one of <paramref name="canonicals"/>.
+    /// </summary>
+    public bool IsFixing(long issueId, IEnumerable<string> canonicals)
+    {
+        var repositories = canonicals.ToHashSet(StringComparer.Ordinal);
+        return _outages.Any(o => o.Value.Open && o.Value.FixIssueId == issueId && repositories.Contains(o.Key.Canonical));
+    }
+
     /// <summary>The outage that last ended on one trunk, or null while the trunk is failing or none has ended.</summary>
     public EndedOutage? Ended(string canonical, string trunk) =>
         _outages.TryGetValue((canonical, trunk), out var outage) && !outage.Open ? outage.Ended : null;

@@ -10,6 +10,11 @@ export const routes: Route[] = [
     const note: ProjectReportNote = { note: null, writtenBy: null, writtenAt: null };
     return json(note);
   }),
+  get('/api/projects/:id/capabilities', ({ state, params }) => {
+    if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
+    // Every demo capability is driven by an ambition, so none is loose.
+    return json([]);
+  }),
   get('/api/projects/:id/known-failures', ({ state, params, query }) => {
     if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
     const filter = query.get('retired') ?? 'false';
@@ -29,6 +34,7 @@ export const routes: Route[] = [
     const files: DependencyFilesDto = { path: '', files: [] };
     return json(files);
   }),
+  get('/api/projects/feeds', () => json([])),
   get('/api/changelog-files', () => {
     const files: ChangelogFilesDto = { path: '', elected: [], files: [], electedRemotes: null };
     return json(files);

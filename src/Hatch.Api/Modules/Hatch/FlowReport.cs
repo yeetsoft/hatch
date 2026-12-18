@@ -21,9 +21,13 @@ public static class FlowReport
     /// One question asked of an issue. <paramref name="AnsweredAt"/> is when a
     /// person first answered it; <paramref name="LapsedAt"/> is when the board
     /// answered it itself by lapsing it, and is only set where no person has.
+    /// <paramref name="AnsweredBy"/> and <paramref name="AnsweredByKind"/> name who
+    /// wrote that first answer; the kind is null on a note the board wrote or an
+    /// older row that kept none.
     /// </summary>
     public sealed record Question(
-        long IssueId, long Id, DateTimeOffset AskedAt, DateTimeOffset? AnsweredAt, DateTimeOffset? LapsedAt = null);
+        long IssueId, long Id, DateTimeOffset AskedAt, DateTimeOffset? AnsweredAt, DateTimeOffset? LapsedAt = null,
+        string? AnsweredBy = null, string? AnsweredByKind = null);
 
     /// <summary>One work-log session against an issue.</summary>
     public sealed record Session(long IssueId, DateTimeOffset EndedAt, bool IsError);

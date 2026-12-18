@@ -140,7 +140,7 @@ describe('the legend of the marks', () => {
 
 describe('queueCapture', () => {
   const fields = { title: 'Buy seed', source: { kind: 'other' } };
-  const full = { key: 'FERN', todayAfterKey: 'AAA-1', open: [{ key: 'AAA-1', inInbox: false }, { key: 'AAA-2', inInbox: false }] };
+  const full = { key: 'FERN', todayAfterKey: 'AAA-1', open: [{ key: 'AAA-1', inInbox: false }, { key: 'AAA-2', inInbox: false }], closed: [] };
 
   const queue = () => {
     const sent: ChangeInput[] = [];
@@ -174,6 +174,47 @@ describe('queueCapture', () => {
       { kind: 'place', todo: 'id-1', above: ['AAA-1'], below: ['AAA-2'] },
       { kind: 'today', list: 'FERN', after: 'id-1' },
     ]);
+  });
+
+  it('places by the key when the sender has already settled the make and renamed its id', async () => {
+    const q = queue();
+    const settled = { key: 'FERN', todayAfterKey: 'AAA-1', open: [{ key: 'AAA-1', inInbox: false }, { key: 'AAA-2', inInbox: false }, { key: 'FERN-7', inInbox: true }], closed: [] };
+    q.shownList.mockResolvedValue({ full: settled, madeKeys: { 'id-1': 'FERN-7' } } as never);
+    // The queue refuses what it can no longer find: the id has gone from the list.
+    q.change.mockImplementation(async (input: ChangeInput) => {
+      if (input.kind !== 'make' && JSON.stringify(input).includes('"id-1"')) throw new Error('The phone holds no todo id-1.');
+      q.sent.push(input);
+      return { id: `id-${q.sent.length}`, ...input };
+    });
+
+    await run(q, true);
+
+    expect(q.sent).toEqual([
+      { kind: 'make', list: 'FERN', fields },
+      { kind: 'place', todo: 'FERN-7', above: ['AAA-1'], below: ['AAA-2'] },
+      { kind: 'today', list: 'FERN', after: 'FERN-7' },
+    ]);
+  });
+
+  it('warns, and still resolves, when the placing fails', async () => {
+    const q = queue();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    q.shownList.mockRejectedValueOnce(new Error('gone'));
+
+    await expect(run(q, true)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('placing'), expect.objectContaining({ message: 'gone' }));
+    warn.mockRestore();
+  });
+
+  it('warns, and still resolves, when the phone does not hold the list', async () => {
+    const q = queue();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    q.shownList.mockResolvedValueOnce(undefined as never);
+
+    await expect(run(q, true)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('does not hold its list'));
+    expect(q.sent).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it('leaves the todo made when the placing fails', async () => {
@@ -212,7 +253,7 @@ describe('queueCapture in a meeting', () => {
         sent.push(input);
         return { id: 'x' };
       }),
-      shownList: vi.fn(async () => ({ full: { key: 'FERN', todayAfterKey: null, open: [] } })),
+      shownList: vi.fn(async () => ({ full: { key: 'FERN', todayAfterKey: null, open: [], closed: [] } })),
     };
 
     await queueCapture(queue as unknown as Parameters<typeof queueCapture>[0], 'FERN', { fields, placeToday: true }, async () => ({ id: 'in-meeting' }));

@@ -253,9 +253,9 @@ describe('commandRows', () => {
       'Go to Search',
       'Go to Ambitions',
       'Go to Dreams',
+      'Go to Pitches',
       'Go to Plan',
       'Go to Reports',
-      'Go to History',
     ]);
   });
 

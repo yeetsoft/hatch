@@ -71,6 +71,12 @@ const issue = (over: Partial<Issue> = {}): Issue => ({
   releaseNote: null,
   modelOverride: null,
   effortOverride: null,
+  planningModel: null,
+  planningEffort: null,
+  planningPickBy: null,
+  codingModel: null,
+  codingEffort: null,
+  codingPickBy: null,
   assignee: null,
   createdBy: 'Britta Perry',
   createdAt: '2026-09-09T12:00:00Z',
@@ -712,6 +718,17 @@ describe('flowBand', () => {
     const row = entry({ fromStatus: status({ id: 1 }), blocked: 'In Progress is full', blockedKind: 'wip' });
 
     expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'wip', words: 'WIP full' });
+  });
+
+  it('says Saving usage for a usage block, and does not count it as stuck', () => {
+    const row = entry({
+      fromStatus: status({ id: 1 }),
+      blocked: 'saving usage: 84% of the session window used, past the 80% heavy rows wait under',
+      blockedKind: 'usage',
+    });
+
+    expect(flowBand(row, card({ statusId: 1 }))).toEqual({ kind: 'wip', words: 'Saving usage' });
+    expect(isBlocked(row, card({ statusId: 1 }))).toBe(false);
   });
 
   it('says Dependency for a dependency block', () => {

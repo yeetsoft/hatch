@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
 import { Field, ProjectMark } from '@hatch/ui';
-import { assigneeFact, effortFact, modelFact, wipLimitFact } from '../lib/issueFacts';
+import { assigneeFact, effortFact, modelFact, pickFact, wipLimitFact } from '../lib/issueFacts';
 import { dangerousFact } from '../lib/dangerous';
 import { designStateFact } from '../lib/design';
-import { humanWorkFact } from '../lib/humanWork';
+import { humanWorkFact, keepsRunnersOff } from '../lib/humanWork';
 import { inheritedSentences } from '../lib/inherited';
 import { localModelFact } from '../lib/localModel';
 import { projectLogoUrl } from '../lib/projectLogo';
@@ -116,13 +116,21 @@ export function IssueFacts({ issue, project, stopped }: { issue: Issue; project:
         {effortFact(issue.effortOverride)}
       </Field>
 
+      <Field label="Planning pick" as="div">
+        {pickFact(issue.planningModel, issue.planningEffort, issue.planningPickBy)}
+      </Field>
+
+      <Field label="Coding pick" as="div">
+        {pickFact(issue.codingModel, issue.codingEffort, issue.codingPickBy)}
+      </Field>
+
       {issue.localModel !== 'none' && (
         <Field label="Local model" as="div">
           {localModelFact(issue.localModel, issue.localModelFrom)}
         </Field>
       )}
 
-      {issue.humanWork === 'human' && (
+      {keepsRunnersOff(issue.humanWork) && (
         <Field label="Human work" as="div">
           {humanWorkFact(issue.humanWork, issue.humanWorkFrom)}
         </Field>

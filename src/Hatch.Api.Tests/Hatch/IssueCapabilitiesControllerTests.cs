@@ -60,7 +60,7 @@ public class IssueCapabilitiesControllerTests
         Assert.Equal(2, inserted.Position);
         var read = await h.GetAsync(ambition);
         Assert.Equal(new[] { "a", "new", "b", "c" }, read.Select(c => c.Statement));
-        Assert.Equal(new[] { 1, 2, 3, 4 }, read.Select(c => c.Position));
+        Assert.Equal(new int?[] { 1, 2, 3, 4 }, read.Select(c => c.Position));
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class IssueCapabilitiesControllerTests
         Assert.Equal(new[] { "c", "a", "b" }, put.Select(x => x.Statement));
         var read = await h.GetAsync(ambition);
         Assert.Equal(new[] { c.Id, a.Id, b.Id }, read.Select(x => x.Id));
-        Assert.Equal(new[] { 1, 2, 3 }, read.Select(x => x.Position));
+        Assert.Equal(new int?[] { 1, 2, 3 }, read.Select(x => x.Position));
     }
 
     [Fact]
@@ -370,7 +370,7 @@ public class IssueCapabilitiesControllerTests
 
         var read = await h.GetAsync(ambition);
         Assert.Equal(new[] { "a", "c" }, read.Select(c => c.Statement));
-        Assert.Equal(new[] { 1, 2 }, read.Select(c => c.Position));
+        Assert.Equal(new int?[] { 1, 2 }, read.Select(c => c.Position));
     }
 
     [Fact]
@@ -416,7 +416,7 @@ public class IssueCapabilitiesControllerTests
 
         var stored = await h.Db.Capabilities.AsNoTracking().OrderBy(x => x.Position).ToListAsync();
 
-        Assert.Equal(new[] { 1, 2, 3 }, stored.Select(x => x.Position));
+        Assert.Equal(new int?[] { 1, 2, 3 }, stored.Select(x => x.Position));
         Assert.Equal(new[] { "c", "b", "d" }, stored.Select(x => x.Statement));
     }
 
@@ -803,7 +803,7 @@ public class IssueCapabilitiesControllerTests
     // ---- Deleting the ambition ----
 
     [Fact]
-    public async Task DeletingTheAmbition_RemovesItsCapabilities_AndOnlyItsOwn()
+    public async Task DeletingTheAmbition_KeepsItsCapabilities_OnTheProject_WithNoAmbition()
     {
         var h = await NewAsync();
         var ambition = await h.FileAsync("ambition");
@@ -814,8 +814,11 @@ public class IssueCapabilitiesControllerTests
 
         Assert.IsType<NoContentResult>(await h.Issues.DeleteIssue(ambition, default));
 
-        var left = await h.Db.Capabilities.AsNoTracking().ToListAsync();
-        Assert.Equal(new[] { "theirs" }, left.Select(c => c.Statement));
+        var left = await h.Db.Capabilities.AsNoTracking().OrderBy(c => c.Id).ToListAsync();
+        Assert.Equal(new[] { "a", "b", "theirs" }, left.Select(c => c.Statement));
+        Assert.All(left.Take(2), c => Assert.Equal((null, null, h.ProjectId), (c.IssueId, c.Position, c.ProjectId)));
+        Assert.Equal(other, (await h.GetAsync(other)).Single().AmbitionKey);
+        Assert.NotNull(left[2].IssueId);
     }
 
     // ---- Retyping an ambition ----

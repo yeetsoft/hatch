@@ -64,6 +64,12 @@ public sealed class BoardCommands(Cli cli)
         "  offers or has, among the issues it prints - a server too old to",
         "  say so prints nothing extra.",
         "",
+        "  Without --mine or an ancestor, one line per project whose feed is on",
+        "  then says where it stands - the ideas waiting against its floor, how",
+        "  many of them are pitches waiting on the Pitches page, and what the",
+        "  feed will do about it. A project with its feed off prints none, and a",
+        "  server too old to say so prints nothing extra.",
+        "",
         "  Run inside a checkout of a bound repository, and without --mine or an",
         "  ancestor, it then lists each open pull request there that no issue",
         "  records and that the project's driver would pass over rather than file",
@@ -152,7 +158,8 @@ public sealed class BoardCommands(Cli cli)
 
     /// <summary>
     /// One line per slice with a limit, in the same order the browser's band
-    /// says the parts (HA-91): the count, then how much of it is only claimed
+    /// says the parts (HA-91): the count, then, in one pair of parentheses, how a
+    /// multiple of runners was reached and how much of the count is only claimed
     /// and not yet in, then which columns, then whether it is full or over. A
     /// slice with no limit prints nothing, and a board where no slice has a
     /// limit prints no WIP line at all. Where work is parked, the line ends in
@@ -173,7 +180,13 @@ public sealed class BoardCommands(Cli cli)
             .SelectMany(slice =>
             {
                 var limit = slice.Limit!.Value;
-                var claimed = slice.ClaimedInbound > 0 ? $" ({slice.ClaimedInbound} claimed on the way in)" : "";
+                // The asides share one pair of parentheses: how a multiple was reached, then the claim.
+                var asides = new List<string>();
+                if (slice.PerRunner is { } multiple && slice.Runners is { } runners)
+                    asides.Add($"{multiple} × {runners} {(runners == 1 ? "runner" : "runners")}");
+                if (slice.ClaimedInbound > 0)
+                    asides.Add($"{slice.ClaimedInbound} claimed on the way in");
+                var claimed = asides.Count > 0 ? $" ({string.Join(", ", asides)})" : "";
                 var state = slice.Load > limit ? " - over the limit" : slice.Load == limit ? " - full" : "";
                 var parked = slice.Parked > 0 ? $" · {slice.Parked} parked" : "";
                 var line = $"WIP: {slice.Load} of {limit} {TypeWords.Plural(slice.Types)}{claimed} across {names}{state}{parked}";
@@ -317,6 +330,22 @@ public sealed class BoardCommands(Cli cli)
             }
 
             if (waiting.Count > 0) cli.Say.Lines(Waiting(waiting));
+        }
+
+        // Where each project's feed stands, whole-board only: a --mine or an
+        // ancestor-key queue is about some tickets, not about a project's
+        // feed. Best-effort like the attention read above - the rows are the
+        // answer, and an older server with no such route must not spoil them.
+        if (!narrowed)
+        {
+            try
+            {
+                foreach (var standing in await cli.Board.FeedStandingsAsync(ct) ?? [])
+                    if (standing.Floor is not null) cli.Say.Line(standing.Sentence);
+            }
+            catch (HatchException)
+            {
+            }
         }
 
         // An empty board is a sentence and not a blank line: "there is nothing"

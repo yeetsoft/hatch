@@ -142,6 +142,22 @@ sentence does without. A link goes to
 The page stays open while the dialog reads again, and the lines below it do not move.
 On a phone the rules stack one under another and the key is one column.
 
+While any train the reader can see is *standing*, the button wears a red pip on its
+corner, on a phone as well as on the desktop. A train stands when the head has been
+ready longer than the board's watch allows, or when it has tickets that are not held
+and no runner can drive the project. Nothing else lights the pip: a *waiting* train
+does not. The pip is a dot that does not pulse or move, and it is not the only sign:
+the button's tooltip and its name for a screen reader then end in how many trains
+stand (*1 train is standing*, *3 trains are standing*). The board already reads
+[`GET /api/attention`](api-reference), which names the standing trains, so the pip
+costs no request of its own. Where nothing stands, the button is as it was.
+
+The work queue's own short lines about trains stay, and its footer has a link beside
+**Refresh**, **Open the merge trains**. Pressing it closes the queue and opens this
+dialog. A row under **Stalled merge trains** in
+[the attention panel](watching-the-loop#what-is-waiting-on-you) opens this dialog
+too, at that project's line: the line is scrolled into view and takes focus.
+
 Each project with something approved or in review is a line, in the order the read
 gives. A line's heading is the project's mark and name, its lamp as a word, and the
 **Next** sentence, which is the board's own. Under it:
@@ -153,7 +169,10 @@ gives. A line's heading is the project's mark and name, its lamp as a word, and 
 - The driver's box: who drives, when it was last heard from, its last act and who is
   next in line. On a *standing* line the box is red and carries the driver's last
   words on the head ticket. Where no runner can drive the project, the box says so.
-  The box ends in a **Driver** button, described below.
+  The box ends in a **Driver** button, described below. On a *standing* line it also
+  carries **Restart the train**, which opens the panel and asks first; on a phone it
+  takes the full width. Where a person chose a runner to drive and it does not, the box
+  says who is chosen, why it does not drive and who drives instead.
 - How many tickets are approved and how many are in review.
 - **Approved**, headed "3 tickets, in the order they merge": each approved ticket
   in the order the read gives, never sorted by the dialog. A priority that is not the
@@ -207,6 +226,25 @@ A project folded into the foot row has no driver box, so no panel. The panel is 
   and there is no meter. The meter is measured from when the read was made, so it
   moves only when a read lands.
 - A project nobody can drive opens the same panel, every row saying why.
+- **What you can do**, at the foot of the panel: three presses, each a button.
+  **Restart the train** asks in a row under the cards - *Restart OPS's train? Britta
+  hears it within 30 seconds. Nothing is merged by this press.* - and then a line shows
+  what came of it: *asked*, with who and how long ago; *heard*, once the driver's loop
+  has said so; and what the driver did next. A driver that has not heard it in twice
+  the time a runner may go unheard from is said plainly to be silent, and the line
+  stops waiting. **Set aside** asks first too, and each runner's row has its own press,
+  with who set it aside and when beside **Put back**; where setting a runner aside would
+  leave nobody able to drive, that is said in red before the press. **Choose the
+  driver** lists every runner: one that fails a test is greyed with the reason, and with
+  one runner able the button is greyed and says who the only one is. A chosen runner is
+  marked on its row, and the card says who chose it and when, and offers **Clear the
+  choice**. Choosing acts on one press, with no question first.
+- Who may press: an owner of the project, or an admin, signed in as a person. Anybody
+  else sees all three greyed out, with the board's own sentence once; none is hidden. A
+  press the board refuses (a runner that cannot drive, a name it does not know) shows
+  the board's sentence beside the press, and the dialog reads again at once after any
+  press, done or refused. Each press is written on the head ticket's trail, with who
+  pressed it. None of them merges, approves or moves a ticket.
 
 On a phone, 720px and under, the table folds to each runner and its result.
 
@@ -235,7 +273,7 @@ type, each with the number of cards it holds; hovering a row shows **Only**,
 which keeps that row alone (on a touch screen it is always shown). **All** and
 **None** sit at its foot: **None** leaves the board blank on purpose, with the
 count reading *0 of N*, and **×** brings every type back. The choice, None
-included, is remembered in this browser; a choice saved as exactly the five types that came before `ambition` reads as all six. **Needs me** shows the
+included, is remembered in this browser; a choice saved as every type but `brainstorm`, with or without `ambition`, reads as all seven. **Needs me** shows the
 cards holding a question nobody has answered. **Blocked** shows only the cards
 the work queue says no pass and no live runner will move: a
 deadlock, a step with no playbook, a stall, or a ready step no live runner can
@@ -267,6 +305,35 @@ then the work queue, the flow view, the merge trains, the health strip's button 
 switch. While a filter is set the button is tinted and the count (*N of M*) is
 drawn beside it. See [Hatch on your phone](hatch-on-your-phone) for the whole
 section.
+
+**Open in Search** is the last control in that row (last in the **Filters**
+section on a phone, where it spans the row), and it is drawn only while a filter
+is set and at least one card shows: a filter that shows no card, such as **Types**
+or **Filed by** at **None**, has nothing to open. It opens Search in the same tab
+with the filter written in the box as [HQL](hql#the-search-page), in the order
+**Project**, **Types**, the **Search** box, **Assignee**, **Filed by**,
+**Needs me**, **Contributions**, then the Done column's fold, joined by "and". **Types** at All writes nothing; one type
+reads `type = bug` and several `type in (bug, task)`. A **Search** box holding
+one issue key some card carries or hangs under reads
+`(key = AER-12 or parent = AER-12)`; anything else reads as `title ~ "words"`,
+with terms that hold no letter or digit dropped. Names are quoted, **Project**
+and a key are not. A board that folds old Done cards writes
+`(closed is empty or closed >= -48h)`, so Search finds the same issues. The
+button's tooltip names what stays behind. **Needs me** reads
+`question is not empty`. **Contributions** at **Alone** reads
+`contribution is not empty` and at **Hidden** `contribution is empty`.
+
+One part of the filter stays behind, because Search cannot ask for it:
+**Blocked**, which Search cannot ask because it is the work queue's reading. Search says so under its box, beside the sentence that it carried the
+board's filter. The match is not exact, and the page says in what ways: words
+match the title only, where the board's box also matches the key, the type and the
+parent's key; `assignee = "name"` matches a person and a key of the same name;
+the person's own to-do lists can appear when **Types** is **All**, since HQL
+cannot leave them out; and HQL refuses a query over 1,000 characters, so a very
+long box shows Search's sentence about it instead of results. Back returns to the
+board with the whole filter as it was - the box, **Needs me**, **Blocked**,
+**Assignee** and **Filed by** included - kept on that history entry and nowhere
+else, so it is forgotten once the entry is.
 
 The **Project** picker is drawn only when Hatch has more than one project,
 and **All projects** is a choice like any other. It and the type filter are
@@ -539,7 +606,8 @@ tooltip, unless you are an owner or approver of the chosen project; change the
 project and the blocked columns are checked again, and your pick stays where it
 is still allowed and falls back to the leftmost where it is not. Filing into a
 column whose WIP section is full is refused, and the dialog stays open and
-shows the server's own sentence. The steps wrap onto further rows on a phone.
+shows the server's own sentence. The steps wrap onto further rows on a phone. **Who works it** offers four steps,
+Inherit, Human, Local and Agent, and says in its hint what Local means.
 
 Press Escape on the board and the flow view's banding goes off, and the band
 button reads unpressed. Escape goes to the smaller thing first: with a dialog
@@ -767,7 +835,9 @@ There are nine, and a column carries whichever of them it needs.
   ship with it ticked, and only a person may tick it. A tick left on a
   Deferred or Done column is ignored. An upgrade ticks the two only where the
   board still has columns of those names. [Flow, WIP and the battery](flow-wip-and-the-battery#wip-limits) covers
-  what the limit is for and how to read the card above the table.
+  what the limit is for and how to read the card above the table. A limit box
+  takes a whole number, or `3x` for three per live runner; it reads back as `3x`
+  and says under the box what it comes to now, `(3 × 10 runners)`.
 - **Express skips** — an express issue standing here with no unanswered
   question is carried to the next column with no session. The Done column is
   never entered, and the flag says nothing about whose column anything is.
@@ -968,7 +1038,10 @@ same moment on all four.
   session; a striped full bar is **out of usage or agent down**, from the
   state record, and the hover of an out-of-usage one names the reset where
   the record has one - `out of usage until 14:00`, in your own clock; a short bar is **idle** (up, nothing it could take) or **off**
-  (no session open); a hollow bar is **paused**, from the state record, worded
+  (no session open). An idle bar's hover says why where the board kept it:
+  "idle - held by a WIP limit" when a WIP limit held the work the runner could
+  have taken, "idle - nothing clear for it" when nothing was clear, and plain
+  "idle" for a bar from before the board began keeping the reason; a hollow bar is **paused**, from the state record, worded
   "paused by the board" when the board itself imposed it. No cell is told by
   colour alone - every one is also a word in the hover, the key and the
   tile's own spoken label. Lanes ignore the project scope the rest of the

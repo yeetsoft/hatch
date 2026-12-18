@@ -40,16 +40,21 @@ namespace Hatch.Api.Tests.Hatch;
 /// one of the four <c>Database:*</c> pool settings, say, sets it here rather
 /// than this constructor growing a parameter per setting.
 /// </param>
+/// <param name="schedulerName">
+/// Passed through to <see cref="QuartzSafeLogging.UseQuartzSafeLogging"/>. Left out, each factory
+/// gets a scheduler name of its own, which is every case but one testing two copies sharing a
+/// cluster, where both factories need the same name and their own instance id.
+/// </param>
 internal sealed class MinimalFactory(
     string hatch, string quartz, CapturedLogs logs, string? webRoot = null, bool walled = false,
     Action<IServiceCollection>? services = null, string? secretKey = null,
-    IReadOnlyDictionary<string, string>? settings = null)
+    IReadOnlyDictionary<string, string>? settings = null, string? schedulerName = null)
     : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         // First, so a case's own services still win over it.
-        builder.UseQuartzSafeLogging();
+        builder.UseQuartzSafeLogging(schedulerName);
 
         builder.UseContentRoot(MinimalDatabases.ScratchContentRoot());
         if (webRoot is not null) builder.UseWebRoot(webRoot);

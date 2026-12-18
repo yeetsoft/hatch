@@ -632,6 +632,27 @@ public class WipTests
     }
 
     [Fact]
+    public async Task ALocalStory_IsParkedAndFreesItsSlotLikeAHumanOne()
+    {
+        var (h, _, parked) = await TwoStoriesAsync();
+        await h.MutateAsync(parked, i => { i.HumanWork = true; i.HumanWorkLocal = true; });
+
+        AssertParked(await h.LoadAsync(), parked, Wip.WhyHumanWork);
+    }
+
+    [Fact]
+    public async Task AStoryUnderALocalEpic_InheritsItAndIsParked()
+    {
+        var h = await NewAsync();
+        await h.WipAsync(3, h.InProgress, h.InReview);
+        var epic = await h.IssueAsync("epic", h.Backlog);
+        await h.MutateAsync(epic, i => { i.HumanWork = true; i.HumanWorkLocal = true; });
+        var story = await h.IssueAsync("story", h.InProgress, epic);
+
+        AssertParked(await h.LoadAsync(), story, Wip.WhyHumanWork, load: 0);
+    }
+
+    [Fact]
     public async Task AStoryUnderAHumanWorkEpic_InheritsItAndIsParked()
     {
         var h = await NewAsync();

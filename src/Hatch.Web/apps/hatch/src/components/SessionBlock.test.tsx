@@ -226,6 +226,18 @@ describe('SessionBlock', () => {
     const html = draw(session({ claimKey: null, line: null }));
     expect(html).toContain('nothing yet');
   });
+
+  it('draws an idle line in place of nothing yet', () => {
+    const html = draw(session({ claimKey: null, line: 'Waiting for a ticket' }));
+    expect(html).toContain('Waiting for a ticket');
+    expect(html).not.toContain('nothing yet');
+  });
+
+  it('keeps nothing yet for a paused session with a line and no claim', () => {
+    const html = draw(session({ claimKey: null, state: 'paused', line: 'Waiting for a ticket' }));
+    expect(html).toContain('nothing yet');
+    expect(html).not.toContain('Waiting for a ticket');
+  });
 });
 
 describe('SessionBlock: controls', () => {

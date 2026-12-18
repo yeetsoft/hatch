@@ -15,6 +15,7 @@ import {
   getEvents,
   getIssueBudget,
   getIssueCapabilities,
+  getLooseCapabilities,
   getIssueChanges,
   getIssueDreams,
   getIssuePasses,
@@ -28,6 +29,7 @@ import {
   liftRunnerOmission,
   omitRunner,
   patchIssue,
+  patchIssuePicks,
   patchIssuePlaybook,
   removeDependency,
   setAssignee,
@@ -45,6 +47,7 @@ import {
   setWipLimit,
 } from '../api/client';
 import { AmbitionCrumb, AmbitionHeader } from '../components/AmbitionHeader';
+import { useHoldsUnsavedText } from '../lib/unsavedText';
 import { AmbitionProgressSection } from '../components/AmbitionProgressSection';
 import { AssigneeField } from '../components/AssigneeField';
 import { QuestionOptions, Waiting } from '../components/OpenQuestions';
@@ -61,6 +64,7 @@ import { CloseSubtreeDialog } from '../components/CloseSubtreeDialog';
 import { RemandDialog } from '../components/RemandDialog';
 import { PullInDialog } from '../components/PullInDialog';
 import { linkWords, peckTodoHref } from '../lib/linkedTodos';
+import { pitchPath } from '../lib/pitches';
 import { Command } from '../components/Command';
 import { AddDescription } from '../components/AddDescription';
 import { DescriptionEditor } from '../components/DescriptionEditor';
@@ -166,7 +170,7 @@ import { useMoveConfirmation } from '../lib/useMoveConfirmation';
 import { useWipOverride } from '../lib/useWipOverride';
 import { wipLimitDraft, wipLimitHint, wipLimitLabel, wipLimitPlaceholder, wipLimitRequest } from '../lib/wip';
 import { overridden, wipRefusal } from '../lib/wipOverride';
-import { LEGAL_PARENT_TYPES, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, RUNS_CHILDREN } from '../types';
+import { LEGAL_PARENT_TYPES, PICK_MODELS, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, RUNS_CHILDREN } from '../types';
 import type {
   AmbitionChange,
   AmbitionPass,
@@ -177,6 +181,7 @@ import type {
   AssigneeRequest,
   Board,
   Capability,
+  LooseCapability,
   ChangeEntry,
   ChangeOutcome,
   IssueBudget,
@@ -247,9 +252,9 @@ export function IssuePage() {
   const [budget, setBudget] = useState<IssueBudget | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
   const [serves, setServes] = useState<ServedCapability[] | null>(null);
-  /* The ambition above an epic and its capabilities, for the tick boxes in
-     `Serves`. Null off an epic, off an epic beneath no ambition, and wherever
-     either read failed - the section then falls back to the read-only list. */
+  /* The ambition above an epic with its capabilities, and the project's loose ones, for the tick boxes in
+     `Serves`. Null off an epic, and off an epic with neither an ambition nor a loose capability. Each read
+     fails on its own, and one that did leaves the other half. */
   const [servable, setServable] = useState<ServableCapabilities | null>(null);
   const [servesBusy, setServesBusy] = useState(false);
   const [servesWriteError, setServesWriteError] = useState<string | null>(null);
@@ -465,9 +470,9 @@ export function IssuePage() {
 
     setServes(await serving);
 
-    /* Which capabilities the epic could serve: those of the ambition above it.
-       Read only for an epic that hangs beneath something, and a failure of
-       either read is dropped - the section stays the read-only list. */
+    /* Which capabilities the epic could serve: those of the ambition above it, if any, and its project's loose ones.
+       Read only for an epic, and a failure of either read is dropped - the other still draws, and with neither
+       the section stays the read-only list. */
     setServable(await servableAbove(loadedIssue));
 
     const passed = await passing;
@@ -594,6 +599,20 @@ export function IssuePage() {
     async (patch: Parameters<typeof patchIssuePlaybook>[1]) => {
       try {
         await patchIssuePlaybook(key, patch);
+        await load();
+      } catch (err) {
+        setError(message(err));
+      }
+    },
+    [key, load],
+  );
+
+  /* The picks, on their own route: a key may write them only downwards, which
+     is that route's rule. Otherwise exactly `savePlaybook`. */
+  const savePicks = useCallback(
+    async (patch: Parameters<typeof patchIssuePicks>[1]) => {
+      try {
+        await patchIssuePicks(key, patch);
         await load();
       } catch (err) {
         setError(message(err));
@@ -1375,6 +1394,37 @@ export function IssuePage() {
             />
           </Field>
 
+          {/* Picks only lower what the playbook's row says, one per kind of
+              move; the overrides above beat them. `as="div"` because each
+              holds two selects, which name themselves. */}
+          {(['planning', 'coding'] as const).map((side) => {
+            const title = side === 'planning' ? 'Planning' : 'Coding';
+            const by = issue[`${side}PickBy`];
+            return (
+              <Field
+                key={side}
+                as="div"
+                label={`${title} pick`}
+                hint={`Lowers the playbook's model and effort on ${side} moves; never raises.${by ? ` Set by ${by}.` : ''}`}
+              >
+                <Choice
+                  label={`${title} pick model`}
+                  value={issue[`${side}Model`] ?? ''}
+                  options={PICK_MODELS}
+                  placeholder="— playbook —"
+                  onChange={(model) => void savePicks({ [`${side}Model`]: model })}
+                />
+                <Choice
+                  label={`${title} pick effort`}
+                  value={issue[`${side}Effort`] ?? ''}
+                  options={PLAYBOOK_EFFORTS}
+                  placeholder="— playbook —"
+                  onChange={(effort) => void savePicks({ [`${side}Effort`]: effort })}
+                />
+              </Field>
+            );
+          })}
+
           {/* Epics and reflections only - every other type's page draws nothing
               here. Retyping one to something else leaves the value in place,
               unread. */}
@@ -1599,10 +1649,11 @@ export function IssueActions({
  * Omitted entirely when there is neither a source nor anything filed, the
  * same way `Progress` is omitted when there is nothing to show.
  */
-function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
+export function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
   const filedKeys = issue.filedKeys ?? [];
 
-  if (!issue.filedFromKey && filedKeys.length === 0) return null;
+  const pitchId = issue.pitchId ?? null;
+  if (!issue.filedFromKey && pitchId === null && filedKeys.length === 0) return null;
 
   return (
     <>
@@ -1612,7 +1663,12 @@ function FiledSection({ issue, board }: { issue: Issue; board: Board }) {
             <DependencyRow issueKey={issue.filedFromKey} board={board} />
           </ul>
         ) : (
-          <p className="text-muted">&mdash;</p>
+          pitchId === null && <p className="text-muted">&mdash;</p>
+        )}
+        {pitchId !== null && (
+          <p>
+            From <Link to={pitchPath(pitchId)}>pitch {pitchId}</Link>
+          </p>
         )}
       </IssueSection>
 
@@ -1802,25 +1858,43 @@ function DreamsRemandedTo({ dreams, issue, deferred }: { dreams: Dream[]; issue:
   );
 }
 
-/** The capabilities of the ambition an epic hangs beneath, for the tick boxes. */
+/** What an epic could serve: the capabilities of the ambition it hangs
+    beneath, if any, and those of its project that no ambition drives. */
 export interface ServableCapabilities {
-  ambitionKey: string;
+  /** The ambition above the epic; null where it hangs beneath none. */
+  ambitionKey: string | null;
   capabilities: Capability[];
+  loose: LooseCapability[];
 }
 
-/** What `Serves` may offer for `issue`: its ambition's capabilities, or null
-    off an epic with no parent and wherever a read fails. */
+/** What `Serves` may offer for `issue`: its ambition's capabilities and its
+    project's loose ones, or null off anything but an epic and where there is
+    neither. The two reads fail on their own - one failing leaves the other. */
 async function servableAbove(issue: Issue | null): Promise<ServableCapabilities | null> {
-  if (!issue || issue.type !== 'epic' || !issue.parentKey) return null;
+  if (!issue || issue.type !== 'epic') return null;
 
-  try {
-    const ambitionKey = await findAmbitionAbove(issue);
-    if (!ambitionKey) return null;
-
-    return { ambitionKey, capabilities: await getIssueCapabilities(ambitionKey) };
-  } catch {
-    return null;
+  let ambitionKey: string | null = null;
+  let capabilities: Capability[] = [];
+  if (issue.parentKey) {
+    try {
+      ambitionKey = await findAmbitionAbove(issue);
+      if (ambitionKey) capabilities = await getIssueCapabilities(ambitionKey);
+    } catch {
+      ambitionKey = null;
+      capabilities = [];
+    }
   }
+
+  let loose: LooseCapability[] = [];
+  try {
+    loose = await getLooseCapabilities(issue.projectId);
+  } catch {
+    loose = [];
+  }
+
+  if (!ambitionKey && loose.length === 0) return null;
+
+  return { ambitionKey, capabilities, loose };
 }
 
 /**
@@ -1828,7 +1902,8 @@ async function servableAbove(issue: Issue | null): Promise<ServableCapabilities 
  * ambition it belongs to and whether that capability holds.
  *
  * A person reads it as a list of tick boxes, one per capability of the
- * ambition above the epic, and Save replaces the whole set at once - so an
+ * ambition above the epic, then one per loose capability of its project under
+ * their own heading, and Save replaces the whole set at once - so an
  * epic filed by hand can be said to serve something without the CLI. Anybody
  * else reads the list as it is. Omitted entirely off any type but an epic, and
  * off an epic that serves nothing unless a person could tick something.
@@ -1871,10 +1946,16 @@ export function Serves({
         <ul className="hatch-progress-list">
           {serves.map((row) => (
             <li key={row.capabilityId} className="hatch-progress-row">
-              <Link to={`/issues/${row.ambitionKey}`} className="hatch-plan-key">
-                {row.ambitionKey}
-              </Link>
-              <span className="text-muted">#{row.position}</span>
+              {row.ambitionKey ? (
+                <>
+                  <Link to={`/issues/${row.ambitionKey}`} className="hatch-plan-key">
+                    {row.ambitionKey}
+                  </Link>
+                  <span className="text-muted">#{row.position}</span>
+                </>
+              ) : (
+                <span className="hatch-plan-key">{row.projectKey}</span>
+              )}
               <span className="hatch-progress-title">{row.statement}</span>
               <Badge tone={capabilityStateTone(row.state)} className="hatch-capability-state">
                 {capabilityStateLabel(row.state)}
@@ -1886,37 +1967,46 @@ export function Serves({
     );
   }
 
+  const choice = (capability: Capability | LooseCapability) => (
+    <li key={capability.id} className="hatch-progress-row">
+      <label className="hatch-serves-choice">
+        <input
+          type="checkbox"
+          checked={draft.includes(capability.id)}
+          disabled={busy}
+          onChange={() => setDraft(toggleId(draft, capability.id))}
+        />
+        {capability.position !== null && <span className="text-muted">#{capability.position}</span>}
+        <span className="hatch-progress-title">{capability.statement}</span>
+      </label>
+      <Badge tone={capabilityStateTone(capability.state)} className="hatch-capability-state">
+        {capabilityStateLabel(capability.state)}
+      </Badge>
+    </li>
+  );
+
   return (
     <IssueSection id="serves" title="Serves" count={saved.length} className="hatch-ambition-section">
-      <p className="text-muted">
-        The capabilities of <Link to={`/issues/${servable.ambitionKey}`}>{servable.ambitionKey}</Link> this epic is
-        for.
-      </p>
+      {servable.ambitionKey && (
+        <p className="text-muted">
+          The capabilities of <Link to={`/issues/${servable.ambitionKey}`}>{servable.ambitionKey}</Link> this epic is
+          for.
+        </p>
+      )}
 
-      {servable.capabilities.length === 0 && (
+      {servable.ambitionKey && servable.capabilities.length === 0 && (
         <SectionNote kind="empty">This ambition has no capabilities yet.</SectionNote>
       )}
 
-      {servable.capabilities.length > 0 && (
-        <ul className="hatch-progress-list">
-          {servable.capabilities.map((capability) => (
-            <li key={capability.id} className="hatch-progress-row">
-              <label className="hatch-serves-choice">
-                <input
-                  type="checkbox"
-                  checked={draft.includes(capability.id)}
-                  disabled={busy}
-                  onChange={() => setDraft(toggleId(draft, capability.id))}
-                />
-                <span className="text-muted">#{capability.position}</span>
-                <span className="hatch-progress-title">{capability.statement}</span>
-              </label>
-              <Badge tone={capabilityStateTone(capability.state)} className="hatch-capability-state">
-                {capabilityStateLabel(capability.state)}
-              </Badge>
-            </li>
-          ))}
-        </ul>
+      {servable.ambitionKey && servable.capabilities.length > 0 && (
+        <ul className="hatch-progress-list">{servable.capabilities.map(choice)}</ul>
+      )}
+
+      {servable.loose.length > 0 && (
+        <>
+          <p className="text-muted">Project capabilities no ambition drives.</p>
+          <ul className="hatch-progress-list">{servable.loose.map(choice)}</ul>
+        </>
       )}
 
       {writeError && <SectionNote kind="failed">{writeError}</SectionNote>}
@@ -3126,6 +3216,7 @@ export function Comments({
   onError: (message: string) => void;
 }) {
   const [body, setBody] = useState('');
+  useHoldsUnsavedText(body.trim() !== '');
   const [saving, setSaving] = useState(false);
   const now = new Date();
   const coarse = useCoarsePointer();

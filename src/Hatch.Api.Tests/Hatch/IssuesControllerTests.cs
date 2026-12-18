@@ -1581,6 +1581,92 @@ public class IssuesControllerTests
     }
 
     [Fact]
+    public async Task ABrainstorm_IsFiledWithNoParent_AndARefusalNamesItWhenGivenOne()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "a plan");
+
+        var filed = await h.CreateAsync("brainstorm", "ideas for the quarter");
+        Assert.Equal("brainstorm", filed.Type);
+        Assert.Null(filed.ParentKey);
+
+        var withParent = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, "brainstorm", "under a plan", null, "AER-1", null, null), default);
+        Assert.Contains("a brainstorm takes no parent", Reason(withParent.Result));
+    }
+
+    [Theory]
+    [InlineData("epic")]
+    [InlineData("story")]
+    [InlineData("task")]
+    [InlineData("bug")]
+    [InlineData("reflection")]
+    [InlineData("ambition")]
+    public async Task AnIssue_FiledUnderABrainstorm_IsRefused(string type)
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("brainstorm", "ideas for the quarter");
+
+        var under = await h.Issues.CreateIssue(
+            new IssueCreateRequest(h.ProjectId, type, "under the brainstorm", null, "AER-1", null, null), default);
+
+        var reason = Reason(under.Result);
+        Assert.Contains(type == "ambition" ? "an ambition takes no parent" : "not a brainstorm", reason);
+    }
+
+    [Fact]
+    public async Task AStory_WithAParent_IsRefusedAsABrainstorm()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-2", Patch(type: "brainstorm"), default);
+
+        Assert.Contains("a brainstorm takes no parent", Reason(result.Result));
+        Assert.Equal("story", Value(await h.Issues.GetIssue("AER-2", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_WithAStoryChild_IsRefusedAsABrainstorm_NamingTheFirstChild()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("story", "a story", parentKey: "AER-1");
+        await h.CreateAsync("task", "a task", parentKey: "AER-1");
+
+        var result = await h.Issues.PatchIssue("AER-1", Patch(type: "brainstorm"), default);
+
+        var reason = Reason(result.Result);
+        Assert.Contains("AER-2 is a story, which cannot hang under a brainstorm", reason);
+        Assert.DoesNotContain("AER-3", reason);
+        Assert.Equal("epic", Value(await h.Issues.GetIssue("AER-1", default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpicWithNeitherParentNorChild_RetypesToABrainstorm_AndBack()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+
+        Assert.Equal("brainstorm", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "brainstorm"), default)).Type);
+        Assert.Equal("epic", Value(await h.Issues.PatchIssue("AER-1", Patch(type: "epic"), default)).Type);
+    }
+
+    [Fact]
+    public async Task AnEpic_CanBeRetypedToABrainstorm_WhileItsParentIsCleared()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("epic", "the plan");
+        await h.CreateAsync("epic", "a part", parentKey: "AER-1");
+
+        var result = Value(await h.Issues.PatchIssue("AER-2", Patch(type: "brainstorm", parentKey: ""), default));
+
+        Assert.Equal("brainstorm", result.Type);
+        Assert.Null(result.ParentKey);
+    }
+
+    [Fact]
     public async Task AnEpicOfEpics_RetypesToAnAmbition_WithOneEventAndItsDescriptionUntouched()
     {
         var h = await NewAsync();
@@ -3157,6 +3243,81 @@ public class IssuesControllerTests
         Assert.Null(stored.PrioritySetBy);
         Assert.Null(stored.PreApprovalSetBy);
         Assert.Equal(2, (await h.EventsAsync("AER-1")).Count(e => e.Kind == EfHatchIssueEvent.PriorityChanged));
+    }
+
+    [Fact]
+    public async Task ABulkEdit_SetsLocalAndMovesBetweenHumanAndLocal_EachWithItsEvent()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Owner);
+        h.Actors.Me = ada;
+
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default)).Changed);
+        var issue = Value(await h.Issues.GetIssue("AER-1", default));
+        Assert.Equal(HumanWorkValues.Local, issue.HumanWork);
+        Assert.Equal(HumanWorkValues.Local, issue.HumanWorkOwn);
+        h.Db.ChangeTracker.Clear();
+        var stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.True(stored.HumanWork);
+        Assert.True(stored.HumanWorkLocal);
+
+        // Human is a change from local - the mark clears - and so is local from human.
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "human"), default)).Changed);
+        h.Db.ChangeTracker.Clear();
+        stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.True(stored.HumanWork);
+        Assert.Null(stored.HumanWorkLocal);
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default)).Changed);
+        Assert.Equal(["AER-1"], Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "inherit"), default)).Changed);
+        h.Db.ChangeTracker.Clear();
+        stored = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Number == 1);
+        Assert.Null(stored.HumanWork);
+        Assert.Null(stored.HumanWorkLocal);
+
+        var sides = (await h.EventsAsync("AER-1"))
+            .Where(e => e.Kind == EfHatchIssueEvent.HumanWorkChanged)
+            .Reverse()
+            .Select(e => (e.Payload!.Value.GetProperty("from").GetString(), e.Payload!.Value.GetProperty("to").GetString()))
+            .ToArray();
+        Assert.Equal(
+            [("inherit", "local"), ("local", "human"), ("human", "local"), ("local", "inherit")],
+            sides);
+    }
+
+    [Fact]
+    public async Task ASecondBulkLocal_IsUnchangedAndWritesNothing()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        var ada = h.Actors.AddPerson("Ada");
+        await h.MemberAsync(ada.Id, ProjectMemberRole.Owner);
+        h.Actors.Me = ada;
+        await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default);
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var again = Value(await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default));
+
+        Assert.Empty(again.Changed);
+        Assert.Equal(["AER-1"], again.Unchanged);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
+    }
+
+    [Fact]
+    public async Task AKeyNamingLocalInABulkEdit_Is403AndWritesNothing()
+    {
+        var h = await NewAsync();
+        await h.CreateAsync("story", "the thing");
+        h.Caller.Key = AProgram();
+        var before = (await h.EventsAsync("AER-1")).Count;
+
+        var result = await h.Issues.BulkEdit(Bulk(["AER-1"], humanWork: "local"), default);
+
+        var obj = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, obj.StatusCode);
+        Assert.Equal("setting an issue's priority, pre-approval or human work is a person's call, not an agent's", obj.Value);
+        Assert.Equal(before, (await h.EventsAsync("AER-1")).Count);
     }
 
     [Fact]
@@ -5275,7 +5436,7 @@ public class IssuesControllerTests
 
         var result = await h.Issues.SearchIssues(null, "epicc", null, null, null, null, null, default);
 
-        Assert.Contains("epic, reflection, story, task, bug", Reason(result.Result));
+        Assert.Contains("epic, reflection, brainstorm, story, task, bug", Reason(result.Result));
     }
 
     [Fact]

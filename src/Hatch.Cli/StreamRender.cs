@@ -23,6 +23,15 @@ public sealed class RunFacts
     /// <summary>The whole work log entry, or null on a run that ended before it could report.</summary>
     public WorkLogEntryRequest? Result { get; set; }
 
+    /// <summary>
+    /// The row a run that ended with no <see cref="Result"/> still gets, built
+    /// from the tokens its stream counted along the way - see HA-3555. Null on
+    /// a run that reported a result, on one that never counted a token, or on
+    /// one the stream never attached a session id to. The runner posts this in
+    /// <see cref="Result"/>'s place when <see cref="Result"/> is null.
+    /// </summary>
+    public WorkLogEntryRequest? Unfinished { get; set; }
+
     private bool _started;
 
     /// <summary>
@@ -146,6 +155,7 @@ public sealed partial class StreamRender : IAgentStreamReader
     private readonly string _root;
     private readonly RunFacts _facts;
     private readonly Func<string, string> _resumeCommand;
+    private readonly string? _spawnModel;
 
     /// <param name="resumeCommand">
     /// What <see cref="Resume"/> builds the join-back line from, given a
@@ -153,11 +163,16 @@ public sealed partial class StreamRender : IAgentStreamReader
     /// keeps compiling unchanged. <see cref="ClaudeAdapter"/> is the first
     /// caller to thread its own through.
     /// </param>
-    internal StreamRender(string root, RunFacts facts, Func<string, string>? resumeCommand = null)
+    /// <param name="spawnModel">
+    /// What the session was spawned with, read onto a message that names
+    /// none of its own - see <see cref="ModelsSoFar"/>.
+    /// </param>
+    internal StreamRender(string root, RunFacts facts, Func<string, string>? resumeCommand = null, string? spawnModel = null)
     {
         _root = root;
         _facts = facts;
         _resumeCommand = resumeCommand ?? (id => $"claude --resume {id}");
+        _spawnModel = spawnModel;
     }
 
     private long _thinking;
@@ -184,6 +199,19 @@ public sealed partial class StreamRender : IAgentStreamReader
 
     /// <summary>One request per distinct assistant message id seen so far.</summary>
     public int Requests => _counted.Count;
+
+    private readonly Dictionary<string, (long Input, long Output, long CacheCreate, long CacheRead)> _byModel = [];
+
+    /// <summary>
+    /// The four counts added up so far, by model - see <see
+    /// cref="IAgentStreamReader.ModelsSoFar"/>. A model with all four counts
+    /// still at zero is left out, the row endpoint's own rule for <see
+    /// cref="WorkLogEntryRequest.Models"/>.
+    /// </summary>
+    public IReadOnlyList<WorkLogModelUseDto> ModelsSoFar => _byModel
+        .Where(kv => kv.Value is not (0, 0, 0, 0))
+        .Select(kv => new WorkLogModelUseDto(kv.Key, kv.Value.Input, kv.Value.Output, kv.Value.CacheCreate, kv.Value.CacheRead, CostUsd: null))
+        .ToList();
 
     /// <summary>
     /// The largest <c>input + cache creation + cache read</c> carried by any one
@@ -395,6 +423,14 @@ public sealed partial class StreamRender : IAgentStreamReader
         var context = Long(usage, "input_tokens") + Long(usage, "cache_creation_input_tokens")
             + Long(usage, "cache_read_input_tokens");
         if (context > _peakContext) _peakContext = context;
+
+        var model = Text(message, "model") ?? _spawnModel ?? "";
+        var (input, output, cacheCreate, cacheRead) = _byModel.GetValueOrDefault(model);
+        _byModel[model] = (
+            input + Long(usage, "input_tokens"),
+            output + Long(usage, "output_tokens"),
+            cacheCreate + Long(usage, "cache_creation_input_tokens"),
+            cacheRead + Long(usage, "cache_read_input_tokens"));
     }
 
     /// <summary>

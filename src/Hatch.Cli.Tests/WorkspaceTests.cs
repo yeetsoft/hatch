@@ -64,6 +64,22 @@ public abstract class RepoFixture : IDisposable
         G(_other, "push", "--quiet", "origin", branch);
     }
 
+    /// <summary>A branch on origin, cut from another one, with a commit of its own where a file is given.</summary>
+    protected void PublishFrom(string branch, string from, string? file = null)
+    {
+        Other();
+        G(_other, "fetch", "--quiet", "origin");
+        G(_other, "checkout", "--quiet", "-B", branch, $"origin/{from}");
+
+        if (file is not null)
+        {
+            File.WriteAllText(Path.Combine(_other, file), file);
+            Commit(_other, $"Change {file}");
+        }
+
+        G(_other, "push", "--quiet", "origin", branch);
+    }
+
     protected void MoveMain(string file, string content)
     {
         Other();
@@ -828,6 +844,106 @@ public sealed class WorkspaceTests : RepoFixture
         Assert.True(entry.Decided);
     }
 
+    // ---- One branch holds the others ----
+
+    [Theory]
+    [InlineData("ha-31-first", "ha-31-second")]
+    [InlineData("ha-31-second", "ha-31-first")]
+    public void The_branch_that_holds_the_other_is_taken_whichever_sorts_first(string older, string newer)
+    {
+        Publish(older, "x.txt", "x");
+        PublishFrom(newer, older, "y.txt");
+        var ws = Ws();
+        ws.Prepare();
+
+        var entry = ws.Enter("HA-31", "Thing", null);
+
+        Assert.Equal(BranchKind.Entered, entry.Kind);
+        Assert.Equal(newer, Current(_work));
+        Assert.Equal([older], entry.Held);
+        Assert.Equal("", entry.PullRequestLeftOn);
+        Assert.EndsWith($"; it holds {older}", entry.Sentence());
+    }
+
+    [Fact]
+    public void A_recorded_pull_request_on_the_held_branch_does_not_hold_the_work_there()
+    {
+        Publish("ha-31-first", "x.txt", "x");
+        PublishFrom("ha-31-second", "ha-31-first", "y.txt");
+        var ws = Ws();
+        ws.Prepare();
+
+        var entry = ws.Enter("HA-31", "Thing", null, prefer: "ha-31-first");
+
+        Assert.Equal("ha-31-second", Current(_work));
+        Assert.Equal("ha-31-first", entry.PullRequestLeftOn);
+    }
+
+    [Theory]
+    [InlineData(null, "ha-31-first")]
+    [InlineData("ha-31-second", "ha-31-second")]
+    public void Branches_at_the_same_commit_take_the_recorded_one_or_the_first_by_name(string? prefer, string taken)
+    {
+        Publish("ha-31-first", "x.txt", "x");
+        PublishFrom("ha-31-second", "ha-31-first");
+        var ws = Ws();
+        ws.Prepare();
+
+        var entry = ws.Enter("HA-31", "Thing", null, prefer: prefer);
+
+        Assert.Equal(BranchKind.Entered, entry.Kind);
+        Assert.Equal(taken, Current(_work));
+        Assert.Single(entry.Held);
+        Assert.Equal("", entry.PullRequestLeftOn);
+    }
+
+    [Fact]
+    public void Of_three_branches_the_one_holding_both_others_is_taken()
+    {
+        Publish("ha-31-a", "x.txt", "x");
+        PublishFrom("ha-31-c", "ha-31-a", "y.txt");
+        PublishFrom("ha-31-b", "ha-31-c", "z.txt");
+        var ws = Ws();
+        ws.Prepare();
+
+        var entry = ws.Enter("HA-31", "Thing", null);
+
+        Assert.Equal("ha-31-b", Current(_work));
+        Assert.Equal(["ha-31-a", "ha-31-c"], entry.Held);
+    }
+
+    [Fact]
+    public void An_answer_naming_the_held_branch_is_still_the_one_used()
+    {
+        Publish("ha-31-first", "x.txt", "x");
+        PublishFrom("ha-31-second", "ha-31-first", "y.txt");
+        var ws = Ws();
+        ws.Prepare();
+
+        var entry = ws.Enter("HA-31", "Thing", "ha-31-first");
+
+        Assert.Equal("ha-31-first", Current(_work));
+        Assert.Empty(entry.Held);
+    }
+
+    [Fact]
+    public void A_plan_names_the_branch_that_holds_the_other_and_changes_nothing()
+    {
+        Publish("ha-31-first", "x.txt", "x");
+        PublishFrom("ha-31-second", "ha-31-first", "y.txt");
+        var ws = Ws();
+        ws.Prepare();
+        var before = Refs(_work);
+
+        var plan = ws.Plan("HA-31", "Thing", null, prefer: "ha-31-first");
+
+        Assert.Equal("ha-31-second", plan.Branch);
+        Assert.Equal(["ha-31-first"], plan.Held);
+        Assert.Equal("ha-31-first", plan.PullRequestLeftOn);
+        Assert.Equal(before, Refs(_work));
+        Assert.Equal("main", Current(_work));
+    }
+
     // ---- The plan ----
 
     [Fact]
@@ -867,8 +983,8 @@ public sealed class WorkspaceTests : RepoFixture
 
     // ---- AsksReadme ----
 
-    private static readonly string OlderReadme = ReadmeFile.Text.Replace("Version 1.", "Version 0.", StringComparison.Ordinal);
-    private static readonly string NewerReadme = ReadmeFile.Text.Replace("Version 1.", "Version 2.", StringComparison.Ordinal);
+    private static readonly string OlderReadme = ReadmeFile.Text.Replace($"Version {ReadmeFile.Version}.", "Version 0.", StringComparison.Ordinal);
+    private static readonly string NewerReadme = ReadmeFile.Text.Replace($"Version {ReadmeFile.Version}.", $"Version {ReadmeFile.Version + 1}.", StringComparison.Ordinal);
     private const string ForeignReadme = "# Somebody else's notes\n";
 
     [Fact]

@@ -14,12 +14,12 @@ export type OnePullRequestPolicy = 'optional' | 'enforced';
 /** How much a project matters to the loop. See ProjectPriorities (Hatch.Contracts). */
 export type ProjectPriority = 'paused' | 'low' | 'normal' | 'expedited';
 
-export type IssueType = 'ambition' | 'epic' | 'reflection' | 'story' | 'task' | 'bug';
+export type IssueType = 'ambition' | 'epic' | 'reflection' | 'brainstorm' | 'story' | 'task' | 'bug';
 
-/** The six types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
+/** The seven types, in the order a picker offers them. Mirrors EfHatchIssue.BoardTypes. The
     server has a seventh, the todo, which is added to a list and is never filed, retyped or
     picked on the board - so it is in no type here, and no picker offers it. */
-export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'story', 'task', 'bug'];
+export const ISSUE_TYPES: IssueType[] = ['ambition', 'epic', 'reflection', 'brainstorm', 'story', 'task', 'bug'];
 
 /** The types that run their children at once, and so carry a stories-at-once
     limit - mirrors IssueTypeKinds.RunsChildren. */
@@ -30,6 +30,7 @@ export const RUNS_CHILDREN: IssueType[] = ['ambition', 'epic', 'reflection'];
     that decides, and a disagreement shows up as a refusal with a reason. */
 export const LEGAL_PARENT_TYPES: Record<IssueType, IssueType[]> = {
   ambition: [],
+  brainstorm: [],
   epic: ['epic', 'reflection', 'ambition'],
   reflection: ['epic'],
   story: ['epic', 'reflection'],
@@ -135,6 +136,16 @@ export interface Project {
   /** Days between the reflections this project files by itself, or null for
       never. See ProjectDto.ReflectionCadenceDays. */
   reflectionCadenceDays: number | null;
+  /** The fewest epics the feed keeps waiting, or null for no feed. Absent reads as off. See ProjectDto.FeedFloor. */
+  feedFloor?: number | null;
+  /** How many ideas one feed asks for. Absent reads as 10. See ProjectDto.FeedBatchSize. */
+  feedBatchSize?: number;
+  /** The columns the feed counts, sorted. Absent reads as none. See ProjectDto.FeedColumnIds. */
+  feedColumnIds?: number[];
+  /** What the feed is told to file about. Absent reads as blank. See ProjectDto.FeedBrief. */
+  feedBrief?: string;
+  /** How many brainstorms a day the feed may start. Absent reads as 1. See ProjectDto.FeedDailyLimit. */
+  feedDailyLimit?: number;
   /** Where the last reflection's period began, or null before the first. */
   reflectionLastPeriodStart: string | null;
   /** When the next reflection falls due, or null while the cadence is off. */
@@ -171,6 +182,12 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
+  /** Whether an API key may set an issue's picks here, only where there is none or lower. Off until an owner says otherwise. */
+  keysPickModels: boolean;
+  /** Who last changed keysPickModels, or null until the first write. */
+  keysPickModelsBy: string | null;
+  /** When keysPickModels was last changed on this project, or null until the first write. */
+  keysPickModelsAt: string | null;
   /** Whether a ticket's work must land in one pull request, or may land in several. See ProjectDto.OnePullRequestPolicy. */
   onePullRequestPolicy: OnePullRequestPolicy;
   /** Who last changed onePullRequestPolicy, or null until the first write. See ProjectDto.OnePullRequestPolicyBy. */
@@ -278,6 +295,10 @@ export interface WipSection {
 export interface WipSliceSetting {
   types: IssueType[];
   limit: number | null;
+  /** Set where the limit is held as a multiple of runners: how many per runner. `limit` is then what it comes to. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
 }
 
 /** A write to the section: absent or undefined leaves a field alone, the bulk
@@ -349,10 +370,11 @@ export type LocalModel = 'none' | 'prefer' | 'require';
 /** How far a session may change an issue's title - see TitleLevels. Never inherited. */
 export type TitleLevel = 'rewrite' | 'tidy' | 'locked';
 
-/** Who works an issue: `human` is a person's own, `agent` is the loop's, and
-    `inherit` takes the nearest ancestor's own value, or `agent` with nothing
-    set. See HumanWorkValues. */
-export type HumanWork = 'human' | 'agent' | 'inherit';
+/** Who works an issue: `human` is a person's own, `local` is somebody working
+    it outside the runners, `agent` is the loop's, and `inherit` takes the
+    nearest ancestor's own value, or `agent` with nothing set. Human and local
+    both keep the runners off. See HumanWorkValues. */
+export type HumanWork = 'human' | 'local' | 'agent' | 'inherit';
 
 /** A card on the board. No description and no comments - see IssueCardDto. */
 export interface IssueCard {
@@ -463,11 +485,11 @@ export interface IssueCard {
   /** The ancestor `localModel` was inherited from, or null when the effective
       level is this issue's own, or none. See IssueCardDto.LocalModelFrom. */
   localModelFrom: string | null;
-  /** Who works this issue, live - `'human'` or `'agent'` - walked to the
-      nearest ancestor whose own value is not inherit; `'agent'` with nothing
-      set. See IssueCardDto.HumanWork. */
+  /** Who works this issue, live - `'human'`, `'local'` or `'agent'` - walked
+      to the nearest ancestor whose own value is not inherit; `'agent'` with
+      nothing set. See IssueCardDto.HumanWork. */
   humanWork: HumanWork;
-  /** This issue's own override - `'human'`, `'agent'` or `'inherit'`. See
+  /** This issue's own override - `'human'`, `'local'`, `'agent'` or `'inherit'`. See
       IssueCardDto.HumanWorkOwn. */
   humanWorkOwn: HumanWork;
   /** The ancestor `humanWork` was inherited from, or null when the effective
@@ -947,6 +969,20 @@ export interface Issue {
       Independent of `modelOverride`: an issue may carry either, both or
       neither. One of PLAYBOOK_EFFORTS. */
   effortOverride: string | null;
+  /** A model tier pick (haiku, sonnet or opus) for planning moves, or null.
+      A move on that side of the board runs on it where it is lower than the
+      playbook row's model. */
+  planningModel: string | null;
+  /** The effort of the planning pick, or null. One of PLAYBOOK_EFFORTS. */
+  planningEffort: string | null;
+  /** Who last changed the planning pick, or null. */
+  planningPickBy: string | null;
+  /** The same as `planningModel`, for coding moves. */
+  codingModel: string | null;
+  /** The effort of the coding pick, or null. */
+  codingEffort: string | null;
+  /** Who last changed the coding pick, or null. */
+  codingPickBy: string | null;
   /** Who owns it, or null for nobody. Readable by anybody a dispatch reaches
       and writable only by a person, through its own route - see
       AssigneeController. */
@@ -1077,6 +1113,8 @@ export interface Issue {
   onePrEnforced: boolean;
   /** The issue whose session filed this one, or null. Provenance only. See IssueDto.FiledFromKey. */
   filedFromKey?: string | null;
+  /** The pitch a yes filed this issue from, or null. Only the single issue read carries it. */
+  pitchId?: number | null;
   /** The record that this issue came from outside, or null. See IssueDto.Contribution. */
   contribution?: ContributionRecord | null;
   /** The trunks this issue is fixing; null where no trunk build names it. Absent from a server older than the field. */
@@ -1629,6 +1667,8 @@ export type IssueEventKind =
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'
+  | 'planning_pick_changed'
+  | 'coding_pick_changed'
   | 'assignee_changed'
   | 'priority_changed'
   | 'express_changed'
@@ -1817,6 +1857,10 @@ export interface WipSlice {
   types: IssueType[];
   /** How many issues of `types` may sit across the counted columns at once, or null for no limit. */
   limit: number | null;
+  /** Set where the limit is a multiple of runners: how many per runner. */
+  perRunner: number | null;
+  /** The runners that count right now, when `perRunner` is set. */
+  runners: number | null;
   /** How many counted issues are on the board right now - inside the section, plus `claimedInbound`. */
   load: number;
   /** Of `load`, how many are outside the section but claimed and on their way in. */
@@ -2006,6 +2050,10 @@ export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
 }
 
+export interface ProjectKeysPickModelsWriteRequest {
+  keysPickModels: boolean;
+}
+
 /** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
 export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
@@ -2031,6 +2079,28 @@ export interface ProjectBindsTrackerResponse {
 /** A write to a project's reflection cadence; null is off. See ProjectReflectionWriteRequest (Hatch.Contracts). */
 export interface ProjectReflectionWriteRequest {
   cadenceDays: number | null;
+}
+
+/** Where one project's feed stands: the verdict sentence, and what it was made from. See ProjectFeedStandingDto (Hatch.Contracts). */
+export interface ProjectFeedStanding {
+  projectId: number;
+  projectKey: string;
+  /** Null where the feed is off. */
+  floor: number | null;
+  count: number;
+  kind: 'off' | 'atFloor' | 'open' | 'limitReached' | 'noRow' | 'due';
+  sentence: string;
+  openKey: string | null;
+  nextMayFileAt: string | null;
+}
+
+/** A write to a project's feed; a null floor turns it off and ignores the rest. See ProjectFeedWriteRequest (Hatch.Contracts). */
+export interface ProjectFeedWriteRequest {
+  floor: number | null;
+  batchSize?: number;
+  columnIds?: number[];
+  brief?: string;
+  dailyLimit?: number;
 }
 
 /** A write to which runners may be handed a project's work. See ProjectRunnerTagsWriteRequest (Hatch.Contracts). */
@@ -2130,6 +2200,10 @@ export interface IssueCreateRequest {
   /** Left out for Inherit, the dialog's starting step - the server refuses the
       field's raw presence from a key even as `inherit` (see CreateLevelRefusal). */
   humanWork?: HumanWork | null;
+  /** Left out unless `true`, the dialog's starting step is No - the server
+      refuses the field's raw presence from a key even as `false` (see
+      CreateLevelRefusal). */
+  design?: boolean | null;
 }
 
 /** Null leaves a field alone. An empty `parentKey`, `readyAt`, `dueAt` or
@@ -2167,6 +2241,14 @@ export interface IssuePatchRequest {
 export interface IssuePlaybookRequest {
   model?: string | null;
   effort?: string | null;
+}
+
+/** Set, change or clear an issue's picks. A field left out is left alone, and "" clears it. */
+export interface IssuePicksRequest {
+  planningModel?: string;
+  planningEffort?: string;
+  codingModel?: string;
+  codingEffort?: string;
 }
 
 /** How many of an epic's stories may run at once. Null leaves it alone and
@@ -2315,6 +2397,12 @@ export interface Capability {
   newestVerdict: CapabilityVerdict | null;
   /** The keys of every epic that serves this capability, in key order. */
   servedBy: string[];
+  /** The area it sits in, or absent where it sits in none. Set exactly when `level` is. */
+  areaId?: number | null;
+  /** The area's full name: an area under another names the one above it first, `Alerts › Email alerts`. */
+  areaName?: string | null;
+  /** The readiness level it is written at, 1 to 9. */
+  level?: number | null;
 }
 
 /** What POST .../capabilities takes to add one. Mirrors CapabilityCreateRequest. */
@@ -2373,14 +2461,25 @@ export interface AmbitionPass {
   comments: Comment[];
 }
 
+/** A capability no ambition drives: it belongs to its project alone, so it has
+    no place in a list. Mirrors CapabilityDto from the project's loose read. */
+export type LooseCapability = Omit<Capability, 'position'> & {
+  position: null;
+  projectId: number;
+  ambitionKey: null;
+};
+
 /** One capability an issue serves, with the ambition it belongs to. Mirrors
     ServedCapabilityDto. */
 export interface ServedCapability {
-  ambitionKey: string;
+  /** The ambition that drives it; null for a loose capability of the project. */
+  ambitionKey: string | null;
   capabilityId: number;
-  position: number;
+  /** Its place under the ambition; null for a loose capability. */
+  position: number | null;
   statement: string;
   state: 'holds' | 'does_not_hold' | 'cannot_tell' | 'not_checked';
+  projectKey: string;
 }
 
 /** One event within a change: an added, changed or removed capability. The
@@ -2463,6 +2562,114 @@ export interface DreamRemandResult {
 export interface DreamsPage {
   dreams: Dream[];
   total: number;
+}
+
+// ---- Pitches ----
+
+/** Where a pitch came from. */
+export type PitchSourceKind = 'brainstorm' | 'person' | 'key' | 'outside';
+
+/** Where a pitch stands. */
+export type PitchState = 'waiting' | 'turned_down' | 'filed';
+
+/** One call made on a pitch. Mirrors PitchVerdictDto. */
+export interface PitchVerdict {
+  id: number;
+  actor: string;
+  byKey: boolean;
+  call: 'yes' | 'yes_design' | 'no';
+  reason: string | null;
+  at: string;
+  /** The issue the call says the pitch repeats, or null. */
+  sameAsKey: string | null;
+}
+
+/** How many keys' latest call on a pitch is each of the three. A person's call is never counted. Mirrors PitchAgentsDto. */
+export interface PitchAgents {
+  yes: number;
+  yesDesign: number;
+  no: number;
+}
+
+/** The orders the pitch list takes; none is waiting first, then the decided. */
+export type PitchOrder = 'oldest' | 'agents' | 'asked';
+
+/** A pitch named from another pitch: the link between a seed and the pitch that drew on it. Mirrors PitchLinkDto. */
+export interface PitchLink {
+  id: number;
+  title: string;
+  source: string;
+  state: PitchState;
+  /** The issue a yes filed; null until then. */
+  issueKey: string | null;
+}
+
+/** An idea put to a project for a yes or a no. Mirrors PitchDto. */
+export interface Pitch {
+  id: number;
+  projectId: number;
+  projectKey: string;
+  title: string;
+  body: string;
+  sourceKind: PitchSourceKind;
+  /** The brainstorm's key for a brainstorm, the sender's source name for outside, else the name of who filed it. */
+  source: string;
+  filedBy: string;
+  filedByKey: boolean;
+  state: PitchState;
+  /** How many times the idea has been put; 1 unless a repeat was sent in bulk. */
+  asked: number;
+  /** The issue a yes filed; null until then. */
+  issueKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Newest first. Null on a list and on the create's 201. */
+  verdicts: PitchVerdict[] | null;
+  /** Whether the caller may make the call. Null on a list and on the create's 201. */
+  canFile: boolean | null;
+  /** What the keys think; null only on an older read. */
+  agents: PitchAgents | null;
+  /** The seeds this pitch drew on; null only on an older server. */
+  drewOn?: PitchLink[] | null;
+  /** The pitches that drew on this one; null only on an older server. */
+  drawnOnBy?: PitchLink[] | null;
+}
+
+/** A page of pitches, and how many matched before paging. Mirrors PitchesPageDto. */
+export interface PitchesPage {
+  pitches: Pitch[];
+  total: number;
+}
+
+/** How many pitches wait under one source. An outside pitch is counted under its `source`; each other kind under its kind, with `source` null. Mirrors PitchSourceCountDto. */
+export interface PitchSourceCount {
+  sourceKind: PitchSourceKind;
+  source: string | null;
+  count: number;
+}
+
+/** The waiting pitches counted by source, most first, empty groups absent. Mirrors PitchSourcesDto. */
+export interface PitchSources {
+  sources: PitchSourceCount[];
+}
+
+/** A call on a pitch: `yes`, `yes_design` or `no`, with an optional reason of at most 500 characters. */
+export interface PitchVerdictRequest {
+  call: 'yes' | 'yes_design' | 'no';
+  reason?: string | null;
+  /** The key of an issue the pitch repeats, if it does. */
+  sameAsKey?: string | null;
+}
+
+/** What it takes to file a pitch. Mirrors PitchCreateRequest. */
+export interface PitchCreateRequest {
+  projectId: number;
+  title: string;
+  body: string;
+  /** A brainstorm in the same project the pitch came from. */
+  brainstormKey?: string;
+  /** Outside pitches in the same project this one drew on. */
+  seedIds?: number[];
 }
 
 /** What it takes to add a dream. Mirrors DreamCreateRequest. */
@@ -2567,6 +2774,9 @@ export interface CommentCreateRequest {
 export type PlaybookModel = 'haiku' | 'sonnet' | 'opus' | 'fable';
 
 export const PLAYBOOK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus', 'fable'];
+
+/** The model tiers a pick may name, cheapest first. Mirrors ModelLadder.Picks. */
+export const PICK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus'];
 
 /** What a playbook gets when it is created without one said. Mirrors
     EfHatchPlaybook.DefaultModel, so the form shows what the server would have
@@ -2782,10 +2992,10 @@ export interface QueueEntry {
   /** The matched playbook's denied-tools rules as written; null where none
       matched, empty where it denies nothing. As on `QueueEntryDto`. */
   deniedTools: string[] | null;
-  /** Which of the seven kinds folded this row, or null exactly where
+  /** Which of the eight kinds folded this row, or null exactly where
       `blocked` is null. Lets a client group the queue without parsing the
       sentence. As on `QueueEntryDto`. */
-  blockedKind: 'working' | 'wip' | 'dependency' | 'turn' | 'family' | 'person' | 'other' | null;
+  blockedKind: 'working' | 'wip' | 'dependency' | 'turn' | 'family' | 'person' | 'other' | 'usage' | null;
   /** True on a row no pass will clear on its own; its `blocked` sentence starts
       `deadlocked - `. `blockedKind` is unchanged. As on `QueueEntryDto`. */
   deadlocked?: boolean;
@@ -3014,6 +3224,153 @@ export interface Rework {
   projects: ReworkRow[];
   /** The projects above, summed. */
   board: ReworkRow;
+}
+
+/** One step of the WIP report, shared by every slice. Mirrors
+    WipReportStepDto. */
+export interface WipReportStep {
+  start: string;
+  end: string;
+  /** Runners holding no claim at `end`. */
+  idleRunners: number;
+}
+
+/** One slice at one step of the WIP report. Mirrors WipReportSliceStepDto. */
+export interface WipReportSliceStep {
+  load: number;
+  parked: number;
+  /** The limit as it is today, resolved against the runners at the instant
+      where it is a multiple; null where none is set. */
+  limit: number | null;
+  /** The multiple of runners `limit` is set as; null where it is a fixed
+      number or none is set. */
+  perRunner: number | null;
+  /** How many runners `limit` was resolved against; null where it is not a
+      multiple. */
+  runners: number | null;
+  atLimit: boolean;
+}
+
+/** One slice of the WIP report: the issue types it counts, and a figure for
+    each step. Mirrors WipReportSliceDto. */
+export interface WipReportSlice {
+  types: IssueType[];
+  steps: WipReportSliceStep[];
+}
+
+/** How full each WIP slice was across a window, how much of it was parked,
+    and how many runners sat idle. House-wide: no project narrows it. Mirrors
+    WipReportDto. */
+export interface WipReport {
+  from: string;
+  to: string;
+  /** Sixty, or 1440 past forty-eight hours. */
+  stepMinutes: number;
+  /** The steps, in time order; each slice's steps line up with these. */
+  steps: WipReportStep[];
+  /** Every slice, in the order the board prints them. */
+  slices: WipReportSlice[];
+}
+
+/** One reason's part of a row of the time split: the hours, the share of the
+    row's span time, and the median hours a ticket spent on it, null where the
+    row has no tickets. Mirrors TimeSplitReasonDto. */
+export interface TimeSplitReason {
+  /** One of `agent`, `person`, `dependency`, `wip`, `build`, `train` or `runner`. */
+  reason: string;
+  totalHours: number;
+  /** Between zero and one. */
+  share: number;
+  medianHours: number | null;
+}
+
+/** A project's row of the time split, or the board's, whose id and key are
+    null. Every row carries all seven reasons, in order. Mirrors
+    TimeSplitRowDto. */
+export interface TimeSplitRow {
+  projectId: number | null;
+  key: string | null;
+  /** How many finished tickets the row counts. */
+  tickets: number;
+  reasons: TimeSplitReason[];
+}
+
+/** One finished ticket and how its time divided. `seconds` is whole seconds
+    for each reason and adds up to the span. Mirrors TimeSplitTicketDto. */
+export interface TimeSplitTicket {
+  key: string;
+  title: string;
+  /** When the ticket first entered a section column. */
+  spanStart: string;
+  /** When the ticket first entered a terminal column. */
+  spanEnd: string;
+  seconds: Record<string, number>;
+}
+
+/** How the time of finished tickets split between an agent working and each
+    kind of waiting, per project and for the board. Tickets arrive oldest
+    finish first. Mirrors TimeSplitDto. */
+export interface TimeSplit {
+  from: string;
+  to: string;
+  projects: TimeSplitRow[];
+  board: TimeSplitRow;
+  tickets: TimeSplitTicket[];
+}
+
+/** Who answered or approved, and how many times. `kind` is `person`, `key`,
+    `board` or `unknown`. Mirrors DecisionActorDto. */
+export interface DecisionActor {
+  name: string;
+  kind: 'person' | 'key' | 'board' | 'unknown';
+  count: number;
+}
+
+/** What stood waiting on a person at `end`. Mirrors DecisionsOwedStepDto. */
+export interface DecisionsOwedStep {
+  start: string;
+  end: string;
+  questions: number;
+  pullRequests: number;
+  /** Seconds the longest of them had waited at `end`; null when none waited. */
+  oldestWaitSeconds: number | null;
+}
+
+/** The window-wide half of one row. Mirrors DecisionsOwedWindowDto. */
+export interface DecisionsOwedWindow {
+  asked: number;
+  answered: number;
+  lapsed: number;
+  /** Null when no question was answered: a wait with nothing behind it. */
+  medianWaitSeconds: number | null;
+  p90WaitSeconds: number | null;
+  answeredBy: DecisionActor[];
+  approved: number;
+  approvedBy: DecisionActor[];
+}
+
+/** One project's decisions owed, or the board's. `projectId`, `key` and `limit`
+    are null on the board row. Mirrors DecisionsOwedRowDto. */
+export interface DecisionsOwedRow {
+  projectId: number | null;
+  key: string | null;
+  /** The project's limit as it is today, no history kept. */
+  limit: number | null;
+  steps: DecisionsOwedStep[];
+  window: DecisionsOwedWindow;
+}
+
+/** How many decisions a person owed across a window, and who answered them.
+    Mirrors DecisionsOwedDto. */
+export interface DecisionsOwed {
+  from: string;
+  to: string;
+  /** Sixty, or 1440 past forty-eight hours. */
+  stepMinutes: number;
+  /** One per project, in key order. */
+  projects: DecisionsOwedRow[];
+  /** The projects above, summed. */
+  board: DecisionsOwedRow;
 }
 
 // ---- Board health ----
@@ -3624,6 +3981,10 @@ export interface Attention {
       checks in, and one that died never does. Absent from a board that
       predates it. */
   trainStalled?: TrainStalled[];
+  /** The key of every project whose merge train stands, by key, for the
+      projects this reader may see: the train button wears its pip while the
+      list is not empty. Counted nowhere. Absent from a board that predates it. */
+  standingTrains?: string[];
   /** The projects whose merge train a runner that was not its elected driver
       has been acting on for longer than the runner-gone bound, newest act
       under two hours old. Counted, like the backup row, and adds no pill.
@@ -3749,6 +4110,8 @@ export interface HatchSettings {
   secretStates: Record<'claudeSubscriptionToken' | 'codexApiKey' | 'xaiApiKey', SecretState>;
   /** Whether Peck, the app at `/peck/`, is served. True where nobody has chosen. */
   peckEnabled: boolean;
+  /** How much of the five-hour session window, as a whole percent from 1 to 100, may be used before heavy rows wait. 80 where nobody has chosen. */
+  heavyRowThreshold: number;
 }
 
 /** What the server says of a stored secret: nothing stored, stored and opens, or stored and this Hatch cannot open it. */
@@ -3765,6 +4128,8 @@ export interface HatchSettingsWriteRequest {
   defaultMaxTokensPerHour?: string;
   /** Turns Peck on or off. An admin's to send. */
   peckEnabled?: boolean;
+  /** The heavy row threshold, a whole percent from 1 to 100. `''` returns it to 80. An admin's to send. */
+  heavyRowThreshold?: string;
 }
 
 // ---- Backups ----
@@ -3839,6 +4204,9 @@ export interface WorkLogModelUse {
   costUsd: number | null;
 }
 
+/** What set a session's model or effort. Mirrors ModelSources. */
+export type ModelSource = 'row' | 'override' | 'trunk' | 'local' | 'pick' | 'flag';
+
 /** One agent session against one issue. Mirrors WorkLogEntryDto. */
 export interface WorkLogEntry {
   id: number;
@@ -3910,6 +4278,19 @@ export interface WorkLogEntry {
   playbookModel: string | null;
   /** The effort the session ran at. */
   playbookEffort: string | null;
+  /** What set the model. Null on a row posted before this was recorded, which
+      is unknown and never the playbook row. */
+  modelFrom: ModelSource | null;
+  /** What set the effort, read the same way as `modelFrom`. */
+  effortFrom: ModelSource | null;
+  /** The model the playbook row named, whatever the session ran on. */
+  rowModel: string | null;
+  /** The effort the playbook row named. */
+  rowEffort: string | null;
+  /** Which pick lowered a value. Null where no pick did. */
+  pickSide: 'planning' | 'coding' | null;
+  /** Who set that pick. */
+  pickBy: string | null;
   /** The model dispatch chose for the move. Null on a row posted by a CLI built before this existed. */
   dispatchModel: string | null;
   /** Where that model ran: on a local server, as the ordinary model after a
@@ -4124,10 +4505,10 @@ export interface WorkLogHistory {
   buckets: WorkLogBucket[];
 }
 
-/** One playbook/transition/type/model/effort/outcome/reason combination, and
-    what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
+/** One playbook/transition/type/model/effort/outcome/reason/model-source
+    combination, and what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
 
-    A row whose eight grouping fields are all null is every session an older
+    A row whose nine grouping fields are all null is every session an older
     runner wrote, folded together as the unknown group. */
 export interface WorkLogByPlaybookRow {
   /** The stored playbook key, never re-read against the playbook's current
@@ -4146,6 +4527,8 @@ export interface WorkLogByPlaybookRow {
       sessions that recorded none. */
   outcome: string | null;
   reason: string | null;
+  /** What set the model those sessions ran on, or null where unknown. */
+  modelFrom: ModelSource | null;
   sessions: number;
   errors: number;
   /** Sessions that never wrote a work-log block. */
@@ -4637,6 +5020,8 @@ export interface ChatWorkspace {
       `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
       emoji and the type in words. */
   typeEmoji?: string | null;
+  /** Whether the app joins every public channel on its own. Absent means it does not. */
+  joinPublicChannels?: boolean;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`
@@ -4648,6 +5033,9 @@ export interface MeChatLink {
   expiresAt: string | null;
   /** Whether a failing runner is told to this person here. Mirrors MeChatLinkDto.RunnerFailures. */
   runnerFailures: boolean;
+  /** Whether a stuck ticket may be told to this person in a direct message here; off, the project's
+      blockers channel is told instead. Mirrors MeChatLinkDto.StuckTickets. */
+  stuckTickets: boolean;
   /** What Slack last said when it refused to send to this link, or null until one is refused, and
       again after the next one is sent. Mirrors MeChatLinkDto.LastRefusal. */
   lastRefusal: string | null;
@@ -4838,6 +5226,17 @@ export interface ChatReportPosted {
 export interface ChatManifest {
   provider: string;
   manifest: string;
+}
+
+/** Lines to add to an existing app's manifest, at the place `path` names. Mirrors ChatManifestAdditionDto. */
+export interface ChatManifestAddition {
+  path: string;
+  lines: string;
+}
+
+/** What a workspace's app lacks of the manifest, empty when nothing. Mirrors ChatManifestChangesDto. */
+export interface ChatManifestChanges {
+  additions: ChatManifestAddition[];
 }
 
 /** The device answering, and who holds it. Mirrors AuthMeDto; the Users page
@@ -5033,6 +5432,53 @@ export interface TrainRunner {
   checks: TrainCheck[];
   drives: boolean;
   result: string;
+  /** True where it passes every test and no other runner does, so setting it aside would leave nobody to drive. */
+  leavesNone?: boolean;
+  /** True where a person chose it to drive this project, whether or not it drives now. */
+  chosen?: boolean;
+}
+
+/** One runner a person set aside from a project's train. Mirrors TrainAsideDto. */
+export interface TrainAside {
+  runner: string;
+  by: string;
+  at: string;
+}
+
+/** The runner a person chose to drive a project's train, and where it stands. Mirrors TrainChosenDto. */
+export interface TrainChosen {
+  runner: string;
+  by: string;
+  at: string;
+  drives: boolean;
+  /** The id of the first test it fails now, or null where it passes every test. */
+  failedTest: string | null;
+  result: string;
+  /** The runner that drives while the chosen one does not, or null. */
+  instead: string | null;
+}
+
+/** A loop saying it heard a restart. Mirrors TrainHeardDto. */
+export interface TrainHeard {
+  runner: string;
+  at: string;
+}
+
+/** What the driver did after a restart. `kind` is `act` or `comment`. Mirrors TrainRestartNextDto. */
+export interface TrainRestartNext {
+  kind: string;
+  text: string;
+  at: string;
+}
+
+/** The newest restart of a project's train. Mirrors TrainRestartDto. */
+export interface TrainRestart {
+  sequence: number;
+  by: string;
+  at: string;
+  heard: TrainHeard[];
+  driverSilent: boolean;
+  next: TrainRestartNext | null;
 }
 
 /** How the board watches a project's head, and when it passes the driver over. Mirrors TrainWatchDto. */
@@ -5059,6 +5505,14 @@ export interface TrainElection {
   runners: TrainRunner[];
   watch: TrainWatch;
   press: TrainPress;
+  /** The newest restart, or null before the first press. */
+  restart?: TrainRestart | null;
+  /** How long a loop is given to hear a restart, in seconds. */
+  hearSeconds?: number;
+  /** The runners a person set aside from this project, oldest first. */
+  setAside?: TrainAside[];
+  /** The runner a person chose to drive, or null. */
+  chosen?: TrainChosen | null;
 }
 
 /** One project's merge train. Mirrors TrainDto. `lamp` is one of `standing`, `waiting`, `moving`, `empty`. */

@@ -558,6 +558,8 @@ try
         Checkouts = checkouts,
         Clones = settings.Workspace is not null,
         Has = queueDetection?.Merge(queueDeclaredHas) ?? [],
+        SessionIssue = Environment.GetEnvironmentVariable(Cli.SessionIssueVariable) is { } sessionIssue
+            && !string.IsNullOrWhiteSpace(sessionIssue) ? sessionIssue.Trim() : null,
     };
 
     return command switch
@@ -573,6 +575,7 @@ try
         "comments" => await new IssueCommands(cli).CommentsAsync(rest, cancelling.Token),
         "todos" => await new TodosCommand(cli).RunAsync(rest, cancelling.Token),
         "start" => await new IssueCommands(cli).StartAsync(rest, cancelling.Token),
+        "local" => await new IssueCommands(cli).LocalAsync(rest, cancelling.Token),
         "move" => await new IssueCommands(cli).MoveAsync(rest, cancelling.Token),
         "comment" => await new IssueCommands(cli).CommentAsync(rest, cancelling.Token),
         "pr" => await new IssueCommands(cli).PrAsync(rest, cancelling.Token),
@@ -580,6 +583,8 @@ try
         "designed" => await new IssueCommands(cli).DesignedAsync(rest, cancelling.Token),
         "verdict" => await new IssueCommands(cli).VerdictAsync(rest, cancelling.Token),
         "depends" => await new DependsCommand(cli).RunAsync(rest, cancelling.Token),
+        "area" => await new AreaCommands(cli).RunAsync(rest, cancelling.Token),
+        "readiness" => await new ReadinessCommand(cli).RunAsync(rest, cancelling.Token),
         "capability" => await new CapabilityCommands(cli).CapabilityAsync(rest, cancelling.Token),
         "serves" => await new CapabilityCommands(cli).ServesAsync(rest, cancelling.Token),
         "attachment" => await new AttachmentCommands(cli).AttachmentAsync(rest, cancelling.Token),
@@ -587,6 +592,7 @@ try
         "one-pr" => await new OnePrCommand(cli).RunAsync(rest, cancelling.Token),
         "dangerous" => await new DangerousCommand(cli).RunAsync(rest, cancelling.Token),
         "stopgap" => await new StopgapCommand(cli).RunAsync(rest, cancelling.Token),
+        "pick" => await new PickCommand(cli).RunAsync(rest, cancelling.Token),
         "omit" => await new OmitCommand(cli).RunAsync(rest, cancelling.Token),
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
         "dream" => await new DreamCommand(cli).RunAsync(rest, cancelling.Token),
@@ -731,8 +737,8 @@ internal partial class Program
     /// </summary>
     public static readonly string[] Commands =
     [
-        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
+        "verdict", "depends", "area", "readiness", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -810,7 +816,8 @@ internal partial class Program
         "  hatch show AER-12            the brief, plus its comments",
         "  hatch comments AER-12        the thread alone, without the brief you already have",
         "  hatch todos                  the open todos the calling key has, across every list it reaches",
-        "  hatch start AER-12           move it to \"in progress\"",
+        "  hatch start AER-12           work it yourself: mark it local (no runner takes it), then move it to the implementation column",
+        "  hatch local AER-12 [--clear] mark it local; --clear hands it back to the runners",
         "  hatch move AER-12 todo       ...or to any non-terminal column",
         "  hatch comment AER-12 \"sha abc123 on branch aer-12-thing\"",
         "  hatch pr AER-12              where it is being reviewed",
@@ -823,6 +830,7 @@ internal partial class Program
         "  hatch depends AER-12 AER-11  AER-12 waits on AER-11",
         "  hatch depends AER-12 --remove AER-11        ...no longer",
         "  hatch capability list AER-1  what an ambition needs to be true, and whether it is",
+        "  hatch capability list --project AER [--loose]  ...a project's capabilities, with or without an ambition",
         "  hatch capability add AER-1 \"<statement>\" --how \"<how to tell>\" [--name \"<short name>\"]  ...add one; edit, move and remove change it",
         "  hatch capability judge AER-1 <id> holds|does_not_hold|cannot_tell --looked-at \"...\"  record a verdict",
         "  hatch serves AER-5           the capabilities an epic serves",
@@ -837,11 +845,15 @@ internal partial class Program
         "  hatch dangerous AER-12 --clear  ...clear the flag",
         "  hatch stopgap AER-12 \"what it is\" --cause AER-13  mark a plan that only buys time, with the issue that fixes the cause",
         "  hatch stopgap AER-12 --clear  ...remove the mark (no argument reads it)",
+        "  hatch pick AER-12 --planning sonnet --coding sonnet:low  the model and effort picked for its moves",
+        "  hatch pick AER-12             ...read both picks",
         "  hatch omit AER-12              the runners omitted from it, and where each came from",
         "  hatch omit AER-12 <runner> \"why\"  ...omit one; --lift <runner> lifts it",
         "  hatch recuse AER-12 \"why\"    this runner is wrong for it: not handed it again until it changes column",
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
+        "  hatch area list              the project's areas, each with its capabilities by level (--project)",
+        "  hatch readiness              each area's TRL and what stops the next level (--project)",
         "  hatch known-failure          the project's known failures: checks already failing before any change",
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",

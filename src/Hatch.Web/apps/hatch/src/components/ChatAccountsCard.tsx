@@ -10,10 +10,15 @@ import {
   refusalWords,
   RUNNER_FAILURES_HINT,
   saveRunnerFailures,
+  saveStuckTickets,
   standing,
+  STUCK_TICKETS_HINT,
 } from '../lib/chatLinks';
 import type { ConfirmOutcome } from '../lib/chatLinks';
 import type { MeChat, MeChatLink, MeChatMember, MeChatWorkspace } from '../types';
+
+/** The two switches on a linked row. */
+type SwitchField = 'runnerFailures' | 'stuckTickets';
 
 /**
  * A person's Slack links, on the Settings page: one row per workspace with where
@@ -44,15 +49,15 @@ export function ChatAccountsCard({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState<number | null>(null);
-  const [pending, setPending] = useState<{ id: number; on: boolean } | null>(null);
+  const [pending, setPending] = useState<{ id: number; field: SwitchField; on: boolean } | null>(null);
 
   // Keeps the optimistic value on screen until the reload onChanged() triggers
-  // brings a link whose own runnerFailures agrees with it, so the switch never
+  // brings a link whose own value for that switch agrees with it, so the switch never
   // flashes back to the old value while the list is still in flight.
   useEffect(() => {
     if (!pending || !chat) return;
     const current = chat.workspaces.find((w) => w.link?.id === pending.id)?.link;
-    if (current && current.runnerFailures === pending.on) setPending(null);
+    if (current && current[pending.field] === pending.on) setPending(null);
   }, [chat, pending]);
 
   if (!chatSectionApplies(chat)) {
@@ -76,8 +81,22 @@ export function ChatAccountsCard({
   async function switchRunnerFailures(link: MeChatLink, on: boolean) {
     setFailure(null);
     setSaving(link.id);
-    setPending({ id: link.id, on });
+    setPending({ id: link.id, field: 'runnerFailures', on });
     const result = await saveRunnerFailures(link, on, setChatLinkSwitches);
+    setSaving(null);
+    if (result.ok) {
+      onChanged();
+    } else {
+      setPending(null);
+      setFailure(result.words);
+    }
+  }
+
+  async function switchStuckTickets(link: MeChatLink, on: boolean) {
+    setFailure(null);
+    setSaving(link.id);
+    setPending({ id: link.id, field: 'stuckTickets', on });
+    const result = await saveStuckTickets(link, on, setChatLinkSwitches);
     setSaving(null);
     if (result.ok) {
       onChanged();
@@ -100,7 +119,9 @@ export function ChatAccountsCard({
         <ul className="hatch-slack-accounts">
           {chat.workspaces.map((workspace) => {
             const link = workspace.link;
-            const runnerFailuresChecked = link !== null && pending?.id === link.id ? pending.on : (link?.runnerFailures ?? false);
+            const pendingHere = link !== null && pending?.id === link.id ? pending : null;
+            const runnerFailuresChecked = pendingHere?.field === 'runnerFailures' ? pendingHere.on : (link?.runnerFailures ?? false);
+            const stuckTicketsChecked = pendingHere?.field === 'stuckTickets' ? pendingHere.on : (link?.stuckTickets ?? false);
             return (
               <AccountRow
                 key={workspace.id}
@@ -111,6 +132,9 @@ export function ChatAccountsCard({
                 runnerFailuresChecked={runnerFailuresChecked}
                 runnerFailuresSaving={link !== null && saving === link.id}
                 onSwitchRunnerFailures={(on) => link && void switchRunnerFailures(link, on)}
+                stuckTicketsChecked={stuckTicketsChecked}
+                stuckTicketsSaving={link !== null && saving === link.id}
+                onSwitchStuckTickets={(on) => link && void switchStuckTickets(link, on)}
                 onLink={() => {
                   setFailure(null);
                   setLinking(workspace.id);
@@ -147,7 +171,7 @@ export function ChatLinkNotice({ notice }: { notice: ConfirmOutcome }) {
 }
 
 /** One workspace: its name, where the link stands, the buttons that fit, and - on a linked
-    row - the Runner failures switch and what Slack last said when it refused the account. */
+    row - the Runner failures and Stuck tickets switches and what Slack last said when it refused the account. */
 export function AccountRow({
   workspace,
   linksOn,
@@ -156,6 +180,9 @@ export function AccountRow({
   runnerFailuresChecked,
   runnerFailuresSaving,
   onSwitchRunnerFailures,
+  stuckTicketsChecked,
+  stuckTicketsSaving,
+  onSwitchStuckTickets,
   onLink,
   onClose,
   onUnlink,
@@ -168,6 +195,9 @@ export function AccountRow({
   runnerFailuresChecked: boolean;
   runnerFailuresSaving: boolean;
   onSwitchRunnerFailures: (on: boolean) => void;
+  stuckTicketsChecked: boolean;
+  stuckTicketsSaving: boolean;
+  onSwitchStuckTickets: (on: boolean) => void;
   onLink: () => void;
   onClose: () => void;
   onUnlink: (link: MeChatLink) => void;
@@ -176,6 +206,7 @@ export function AccountRow({
   const state = standing(workspace, now);
   const link = workspace.link;
   const hintId = useId();
+  const stuckHintId = useId();
   const line = link ? refusalLine(link) : null;
   return (
     <li className="hatch-slack-account">
@@ -207,6 +238,19 @@ export function AccountRow({
           </label>
           <Text tone="muted" as="span" id={hintId} className="hatch-slack-account__hint">
             {RUNNER_FAILURES_HINT}
+          </Text>
+          <label>
+            <input
+              type="checkbox"
+              checked={stuckTicketsChecked}
+              disabled={stuckTicketsSaving}
+              aria-describedby={stuckHintId}
+              onChange={(e) => onSwitchStuckTickets(e.target.checked)}
+            />
+            Stuck tickets
+          </label>
+          <Text tone="muted" as="span" id={stuckHintId} className="hatch-slack-account__hint">
+            {STUCK_TICKETS_HINT}
           </Text>
           {line && <p className="text-muted">{line}</p>}
         </div>

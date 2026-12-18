@@ -8,15 +8,80 @@ on:
   #   gh workflow run ci.yml --ref <branch>
   workflow_dispatch:
 
+# A push to a pull request's branch cancels that branch's earlier run, so the
+# author gets the result of the latest push and not a queue of superseded ones
+# (HA-3649). A run on main or by hand is never cancelled: each gets a group of
+# its own, since a shared group would drop the pending runs behind the running
+# one, and publishing follows main's run.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # What this run needs, from what the pull request changes (HA-3649).
+  # .github/ci-scope.sh says which of the .NET and Docker jobs a change reaches,
+  # and src/Hatch.Cli.Tests/CiScopeTests.cs holds it to the files the .NET tests
+  # read. A push to the trunk and a manual run skip nothing: publishing follows
+  # the trunk's run, and a trunk that was not fully tested is not one to ship.
+  #
+  # The merge commit is checked out on a pull request, and its first parent is
+  # the base, so two commits of history is the whole diff.
+  changes:
+    timeout-minutes: 3
+    runs-on: ubuntu-latest
+    outputs:
+      dotnet: ${{ steps.scope.outputs.dotnet }}
+      docker: ${{ steps.scope.outputs.docker }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide which jobs this run needs
+        id: scope
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | bash .github/ci-scope.sh >> "$GITHUB_OUTPUT"
+          else
+            printf 'dotnet=true\ndocker=true\n' >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  # The Hatch.Api.Tests suite, in four slices that run side by side (HA-3621).
+  # Whole, the job took 9-11 minutes on every pull request and the merge train
+  # waits for it: about 3 of them building, 6 running Api tests, and the Cli
+  # tests beside those (the `cli-tests` job now).
+  #
+  # Four because each leg builds for itself, and the build is the floor: a leg
+  # is about 0.5 min of setup, 3 of build and 1.5-2 of tests, so a fifth slice
+  # saves under 20 seconds and costs another build. Three would be about 6.3
+  # minutes, which a slow run takes past the 6.8 the ticket set. Sharing one
+  # build between the legs costs an upload and a download and is no faster.
+  #
+  # The slice is chosen by the test project itself (HATCH_TEST_SHARD, see
+  # src/Hatch.Api.Tests/TestShard.cs), a whole test collection to a slice, and
+  # each leg reports how many cases it ran of how many there are. The `CI` job
+  # fails the run unless those add up, so a case that no slice runs is a red
+  # run and not a green one. A leg is "api (1/4)"; `needs: api` waits for all.
   api:
+    name: api (${{ matrix.shard }}/4)
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     # A job that has stopped making progress should cost a coffee break, not
     # an afternoon: GitHub's default is six hours, and these are several times
     # what each of these takes on a green run. Raised alongside the Test
     # step's own cap below (HA-3289), so it stays ahead of it.
-    timeout-minutes: 21
+    timeout-minutes: 15
     runs-on: ubuntu-latest
+    strategy:
+      # A red leg should not hide what the other three found.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
+      HATCH_TEST_SHARD: ${{ matrix.shard }}/4
       # Hatch's claim (docs/hatch.md, "Claim") is built out of conditional
       # UPDATEs, and its tests skip when this is unset - which keeps
       # `make test-api` runnable on a laptop with no Postgres, and makes this
@@ -93,55 +158,75 @@ jobs:
           -c "ALTER SYSTEM SET synchronous_commit = off"
           -c "SELECT pg_reload_conf()"
 
+      # The cache is keyed on the project files, which is all there is to key on:
+      # nothing here has a lock file. A key is written once and then only read,
+      # so each job names the projects it restores and no others, or one job's
+      # packages would be what another is handed (HA-3649).
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: |
+            src/Hatch.Api/Hatch.Api.csproj
+            src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
+            src/Hatch.Contracts/Hatch.Contracts.csproj
 
       - name: Restore
         timeout-minutes: 2
-        run: dotnet restore src/Hatch.slnx
+        run: dotnet restore src/Hatch.Api.Tests/Hatch.Api.Tests.csproj
 
       - name: Build
         timeout-minutes: 7
-        run: dotnet build src/Hatch.slnx --no-restore --configuration Release
+        run: dotnet build src/Hatch.Api.Tests/Hatch.Api.Tests.csproj --no-restore --configuration Release
 
-      # The solution, so this one step covers both suites: Hatch.Api.Tests
-      # against the Postgres above, and Hatch.Cli.Tests - the runner behind
-      # `hatch.sh work` and `hatch.sh go-to-work` - which needs neither a
-      # database nor a network, since its wire and its sessions are stubs.
+      # This leg's slice of Hatch.Api.Tests against the Postgres above. The
+      # Cli suite is its own job (`cli-tests`), which needs neither a database
+      # nor a network, since its wire and its sessions are stubs.
       #
       # A test that stops making progress is killed at two minutes and named,
       # rather than spending the job's whole timeout in silence - which is how
       # HA-171's hang looked: the Cli suite reported, then nothing for fourteen
       # minutes. The dump of every thread it leaves is uploaded below.
       #
-      # Twice the slowest of the last thirty green trunk runs (~8 minutes),
-      # not three times: three times would already reach the job's own
-      # ceiling below, which this step has to fire inside of to be the one
-      # named rather than the job itself (HA-2428). A slow runner tipped a
-      # green run past the old 8-minute cap with no change to the suite
-      # (HA-3289).
+      # Twice the slowest leg's tests, not three times: three times would
+      # reach the job's own ceiling above, which this step has to fire inside
+      # of to be the one named rather than the job itself (HA-2428). Set from
+      # the legs of HA-3621's first three runs, whose slowest Test step took
+      # 154 s (the job's 15 minutes stands above it); re-set both caps and the warning
+      # line when a slower green leg is seen.
       - name: Test
-        timeout-minutes: 16
+        timeout-minutes: 6
+        env:
+          HATCH_TEST_SHARD_REPORT: ${{ runner.temp }}/shard.txt
         run: |
           # The step says so when it passed more than half of its own cap, while
           # it is still green, rather than the first anyone hears of it being a
-          # step killed at the ceiling. 960 is this step's timeout-minutes times
-          # 60 and half of it, 480, is the warning line - the same number, not a
+          # step killed at the ceiling. 360 is this step's timeout-minutes times
+          # 60 and half of it, 180, is the warning line - the same number, not a
           # second one: change timeout-minutes and change both.
           start=$SECONDS
           set +e
-          dotnet test src/Hatch.slnx --no-build --configuration Release \
+          dotnet test src/Hatch.Api.Tests/Hatch.Api.Tests.csproj --no-build --configuration Release \
             --blame-hang-timeout 2m \
             --blame-hang-dump-type mini \
             --results-directory "${{ runner.temp }}/test-results"
           code=$?
           took=$((SECONDS - start))
-          if [ "$took" -gt 480 ]; then
-            echo "::warning title=Test step passed half its cap::${took} s of 960 s"
+          if [ "$took" -gt 180 ]; then
+            echo "::warning title=Test step passed half its cap::${took} s of 360 s"
           fi
           exit $code
+
+      # What this leg ran, of how many cases there are, for the CI job to add
+      # up. Always, so a red leg still says what it held.
+      - name: Upload the shard report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard.txt
+          if-no-files-found: warn
 
       # Only on failure, and only if there is anything: a green run leaves no
       # dump, and a red one that did not hang leaves nothing worth keeping.
@@ -149,9 +234,134 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-results
+          name: test-results-${{ matrix.shard }}
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
+
+  # The Hatch.Cli.Tests suite - the runner behind `hatch.sh work` and
+  # `hatch.sh go-to-work` - on its own (HA-3621). It used to be the second half
+  # of the api job's test step, a minute beside the Api suite. It needs no
+  # database and no network (its wire and its sessions are stubs, and
+  # `make test-hatch` runs it with neither), so no service and no PGDG client.
+  cli-tests:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: |
+            src/Hatch.Cli/Hatch.Cli.csproj
+            src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj
+            src/Hatch.Contracts/Hatch.Contracts.csproj
+
+      - name: Restore
+        timeout-minutes: 2
+        run: dotnet restore src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj
+
+      - name: Build
+        timeout-minutes: 5
+        run: dotnet build src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj --no-restore --configuration Release
+
+      # A test that stops making progress is killed at two minutes and named
+      # (HA-171). Its slowest green run is about 1 min 10 s; the step's cap is
+      # many times that and under the job's own, so the step fires first.
+      - name: Test
+        timeout-minutes: 8
+        run: |
+          dotnet test src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj --no-build --configuration Release \
+            --blame-hang-timeout 2m \
+            --blame-hang-dump-type mini \
+            --results-directory "${{ runner.temp }}/test-results"
+
+      - name: Upload hang dumps
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-cli
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+
+  # The build the trunk is serving, run on the schema this pull request would
+  # migrate it to (HA-3516). The trunk's build files a project, an issue and a
+  # comment; this pull request's migrations run over them; the trunk's build
+  # then reads and writes on the result, and the new build reads it back. A
+  # request that returns 5xx fails the job and is named. It catches what the
+  # operation check cannot - a value an older reader cannot parse, a default
+  # that means something else to old code. docs/migrations.md says what it does
+  # and how to run it (`make old-code`).
+  #
+  # Its own job, not a step of `api`: it builds two copies of the API, and the
+  # failure it names is not a test's. It needs no node: the publishes skip the
+  # bundles. It does need history back to the merge base, hence fetch-depth 0.
+  # On a push to the trunk the base is the previous trunk tip, so a green trunk
+  # means the merge itself was safe.
+  #
+  # Pulls postgres:18 anonymously like the api job, so known failure #30 (Docker
+  # Hub's 429) reaches it too.
+  old-code:
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
+    # Twice the slowest green run (HA-2428): the first took 3 min 17 s, 2 min 36 s of
+    # it the script. Re-set both when a slower green run is seen.
+    timeout-minutes: 7
+    runs-on: ubuntu-latest
+    env:
+      # What `make old-code` sets, in this job's own form. The script makes two
+      # scratch databases off this one's name and drops them.
+      HATCH_TEST_DATABASE_URL: postgresql://hatch:hatch@localhost:5432/hatch_test
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: hatch
+          POSTGRES_PASSWORD: hatch
+          POSTGRES_DB: hatch_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          # The merge base with the trunk is found in history.
+          fetch-depth: 0
+
+      # The same as the api job's, for the same reason: nothing here outlives
+      # the job, so Postgres need not wait for the disk.
+      - name: Let the test database skip the disk
+        timeout-minutes: 1
+        run: >-
+          psql "$HATCH_TEST_DATABASE_URL"
+          -c "ALTER SYSTEM SET fsync = off"
+          -c "ALTER SYSTEM SET full_page_writes = off"
+          -c "ALTER SYSTEM SET synchronous_commit = off"
+          -c "SELECT pg_reload_conf()"
+
+      # Every project, and the script, whose #:package line is its own restore.
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: |
+            src/**/*.csproj
+            scripts/old-code-check.cs
+
+      - name: Run the old build on the new schema
+        timeout-minutes: 6
+        run: dotnet run ./scripts/old-code-check.cs
 
   # The shippable `hatch`, for every platform this house runs on.
   #
@@ -166,7 +376,13 @@ jobs:
   # the target's runtime pack, not the target's operating system. Running the
   # result is a different question, and one the tests above already answer on
   # this platform.
+  #
+  # A change to web files and docs alone publishes nothing, and does it by
+  # skipping the steps, not the job (HA-3649). The branch ruleset requires the
+  # four `hatch-cli (rid)` checks by name, and a matrix job that is skipped
+  # whole reports none of them, which would hold the pull request forever.
   hatch-cli:
+    needs: changes
     timeout-minutes: 7
     runs-on: ubuntu-latest
     strategy:
@@ -177,15 +393,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # The runtime pack a publish restores is the RID's, so the cache key has to
+      # carry it: the project files are the same on all four legs. This file is
+      # only there to be hashed.
+      - name: Name the RID for the NuGet cache key
+        if: needs.changes.outputs.dotnet == 'true'
+        run: echo "${{ matrix.rid }}" > .nuget-rid
+
       - name: Setup .NET
+        if: needs.changes.outputs.dotnet == 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: |
+            src/Hatch.Cli/Hatch.Cli.csproj
+            src/Hatch.Contracts/Hatch.Contracts.csproj
+            .nuget-rid
 
       # The same command `make publish-hatch` runs for one RID. Named here
       # rather than shelling out to make, so the matrix leg is the unit that
       # fails and the log says which platform it was.
       - name: Publish
+        if: needs.changes.outputs.dotnet == 'true'
         timeout-minutes: 6
         run: |
           dotnet publish src/Hatch.Cli/Hatch.Cli.csproj \
@@ -200,6 +430,7 @@ jobs:
       # A publish that produced no binary, or produced one under the old
       # `hatch-runner` name, is a green step and a broken artifact otherwise.
       - name: Check the binary is there, and is called hatch
+        if: needs.changes.outputs.dotnet == 'true'
         run: |
           set -euo pipefail
           case "${{ matrix.rid }}" in
@@ -208,6 +439,22 @@ jobs:
           esac
           test -f "$binary" || { echo "no $binary was published"; ls -R artifacts/hatch; exit 1; }
           ls -lh "$binary"
+
+      # The linux-x64 binary is the one `hatch-image-cli` runs, so it is
+      # published once, here, and handed on, stamped as a launcher like the
+      # other three (that job runs it with no stored build on the runner, where
+      # a launcher answers for itself). Only when that job will run; the Docker
+      # scope is never on without the .NET one. An uploaded file loses its mode,
+      # so the download puts it back.
+      - name: Hand the linux-x64 binary on
+        if: matrix.rid == 'linux-x64' && needs.changes.outputs.docker == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hatch-linux-x64
+          path: artifacts/hatch/linux-x64/hatch
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   web:
     timeout-minutes: 5
@@ -251,13 +498,13 @@ jobs:
 
   # The board, rendered in a real headless Chromium, on every PR.
   #
-  # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api job,
+  # HA-1043's smoke (src/Hatch.Api.Tests/E2e) already runs inside the api legs,
   # where it skips - no browser, no bundle - and a skipped case is a green job.
   # So here it is a job of its own, with the browser present and the hatch
   # bundle built, and a step after the test that fails the job unless every case
   # that matched actually passed. Its own job, rather than two more steps in
   # api, so the red check names a rendering rather than a unit test and the api
-  # job's time stays what it is.
+  # legs' time stays what it is.
   #
   # The job runs in Playwright's own image, so there is no browser install: the
   # image carries Chromium, Firefox and WebKit with their shared libraries, the
@@ -502,9 +749,16 @@ jobs:
   # lands. It also proves a derived image inherits the runner: one apt-get
   # install on top of it keeps the entrypoint, the user, the environment and
   # /etc/hatch.
+  #
+  # It is also the one place the run builds the runner image (HA-3649):
+  # hatch-runner-recipes and hatch-image-cli load what it saves below, where
+  # each used to build its own.
   hatch-runner-image:
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     # Raised from 5 to 15 alongside the build step below, so the step's own
-    # timeout still fires first, with a clear message.
+    # timeout still fires first, with a clear message. The save and upload
+    # steps take under a minute between them.
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
@@ -516,6 +770,25 @@ jobs:
       - name: Build the runner image
         timeout-minutes: 10
         run: docker build -f containers/hatch-runner/Dockerfile -t hatch-runner:ci .
+
+      # Straight after the build, so a build that fails is the first thing this
+      # job says. zstd rather than gzip: the image is mostly layers that do not
+      # shrink, and the compressor should not be the slow part. The artifact is
+      # not compressed again, and is gone after a day.
+      - name: Save the runner image
+        timeout-minutes: 3
+        run: docker save hatch-runner:ci | zstd -T0 -o hatch-runner.tar.zst
+
+      - name: Hand the runner image on
+        timeout-minutes: 3
+        uses: actions/upload-artifact@v7
+        with:
+          name: hatch-runner-image
+          path: hatch-runner.tar.zst
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
 
       - name: gh is on PATH and runs
         run: docker run --rm --entrypoint gh hatch-runner:ci --version
@@ -554,24 +827,33 @@ jobs:
 
   # Builds the runner image plus every recipe Hatch ships
   # (src/Hatch.Contracts/recipes) on amd64 and runs each recipe's .check in
-  # the result. A job of its own rather than steps in hatch-runner-image,
-  # because another story edits that job.
+  # the result. A job of its own rather than steps in hatch-runner-image, so
+  # the red check names the recipes and not the image. The runner image is
+  # the one hatch-runner-image built (HA-3649), not a second build of it.
   hatch-runner-recipes:
-    # Raised from 13 to 26 alongside the two steps below, so a step's own
-    # timeout still fires first, with a clear message.
-    timeout-minutes: 26
+    needs: [changes, hatch-runner-image]
+    if: needs.changes.outputs.docker == 'true'
+    # Was 26, alongside the runner image's own 10-minute build step, which this
+    # job no longer has. 20 is the check step's 14 minutes below and the load
+    # ahead of it, with room, so the step's own timeout still fires first.
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      # Raised from 5 to 10, and the check step from 10 to 14: on a slow Ubuntu
-      # mirror the apt installs alone have run past 5 minutes, and the check
-      # step has been cut off mid-download at 10.
-      - name: Build the runner image
-        timeout-minutes: 10
-        run: docker build -f containers/hatch-runner/Dockerfile -t hatch-runner:ci .
+      - name: Download the runner image
+        timeout-minutes: 3
+        uses: actions/download-artifact@v7
+        with:
+          name: hatch-runner-image
 
+      - name: Load the runner image
+        timeout-minutes: 3
+        run: zstd -dc hatch-runner.tar.zst | docker load
+
+      # Raised from 10 to 14: on a slow Ubuntu mirror the check step has been
+      # cut off mid-download at 10.
       - name: Build every recipe on it and run every check
         timeout-minutes: 14
         run: containers/hatch-runner/check-recipes.sh hatch-runner:ci
@@ -580,39 +862,46 @@ jobs:
   # rather than by reading. A job of its own rather than steps in
   # hatch-runner-image or hatch-cli, because a slow Docker build is a
   # different risk from the C# around it.
+  #
+  # It runs the linux-x64 binary the hatch-cli matrix published and the image
+  # hatch-runner-image built, rather than making either again (HA-3649).
   hatch-image-cli:
+    needs: [changes, hatch-cli, hatch-runner-image]
+    if: needs.changes.outputs.docker == 'true'
     # Raised from 14 to 20 alongside the step below (HA-2520), so that step's
     # own timeout still fires first, with a clear message, instead of this
     # job's own timeout cutting it off instead.
-    # Raised again from 20 to 26 alongside the runner image build step below.
+    # Raised again from 20 to 26 for the runner image build and the publish this
+    # job used to make itself. Both are gone, and the 26 stays: the 14-minute
+    # build below and the 10-minute one after it still run one behind the other.
     timeout-minutes: 26
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+      - name: Download the runner image
+        timeout-minutes: 3
+        uses: actions/download-artifact@v7
         with:
-          dotnet-version: "10.0.x"
+          name: hatch-runner-image
 
-      # Raised from 5 to 10: the apt installs alone have run past 5 minutes on a
-      # slow Ubuntu mirror, the same as in hatch-runner-recipes.
-      - name: Build the runner image
-        timeout-minutes: 10
-        run: docker build -f containers/hatch-runner/Dockerfile -t hatch-runner:ci .
+      - name: Load the runner image
+        timeout-minutes: 3
+        run: zstd -dc hatch-runner.tar.zst | docker load
 
-      # The same publish the hatch-cli matrix's linux-x64 leg runs.
-      - name: Publish
-        timeout-minutes: 4
-        run: |
-          dotnet publish src/Hatch.Cli/Hatch.Cli.csproj \
-            --runtime linux-x64 \
-            --configuration Release \
-            --output artifacts/hatch/linux-x64 \
-            -p:PublishSingleFile=true \
-            -p:SelfContained=true \
-            -p:PublishTrimmed=true
+      # The hatch-cli matrix's linux-x64 leg's publish. It carries the launcher
+      # stamp the plain publish this job used to make did not; with no stored
+      # build on the runner, `hatch image` answers for itself.
+      - name: Download the hatch binary
+        timeout-minutes: 3
+        uses: actions/download-artifact@v7
+        with:
+          name: hatch-linux-x64
+          path: artifacts/hatch/linux-x64
+
+      - name: Make it executable
+        run: chmod +x artifacts/hatch/linux-x64/hatch
 
       # --image is given, so the checkout's origin remote is never consulted.
       # With no --platform, the build reads the platform off the local
@@ -706,14 +995,40 @@ jobs:
 
   # One job that depends on every other, so a merge gate has exactly one
   # check to name instead of one per job (and one per matrix leg).
+  #
+  # A matrix job's result is `failure` if any leg failed, and `cancelled` if
+  # any was, so `api` stays one name here. A job that did not run at all reads
+  # `skipped` and one left out of `needs` reads as nothing, and neither is a
+  # pass: api and cli-tests have to say `success` (HA-3621).
+  #
+  # A job `changes` ruled out reads `skipped` too, and that is the one skip
+  # that passes (HA-3649): each job below must say `success` when its scope is
+  # `true` and `skipped` when it is `false`. A scope that is neither, which is
+  # what a broken `changes` job would leave, fails, since it would otherwise
+  # read as every job skipped on purpose. `web`, `hatch-cli` and `e2e` always
+  # run (hatch-cli skips its steps, so its four required check names still
+  # report), so each has to say `success`.
   ci:
     name: CI
     if: always()
-    needs: [api, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
+    needs: [changes, api, cli-tests, old-code, hatch-cli, web, e2e, hatch-runner-image, hatch-runner-recipes, hatch-image-cli]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - name: Check that every job succeeded
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DOTNET: ${{ needs.changes.outputs.dotnet }}
+          DOCKER: ${{ needs.changes.outputs.docker }}
+          API: ${{ needs.api.result }}
+          CLI_TESTS: ${{ needs.cli-tests.result }}
+          OLD_CODE: ${{ needs.old-code.result }}
+          HATCH_CLI: ${{ needs.hatch-cli.result }}
+          WEB: ${{ needs.web.result }}
+          E2E: ${{ needs.e2e.result }}
+          RUNNER_IMAGE: ${{ needs.hatch-runner-image.result }}
+          RUNNER_RECIPES: ${{ needs.hatch-runner-recipes.result }}
+          IMAGE_CLI: ${{ needs.hatch-image-cli.result }}
         run: |
           if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
             echo "At least one required job failed."
@@ -723,3 +1038,85 @@ jobs:
             echo "At least one required job was cancelled."
             exit 1
           fi
+
+          bad=0
+          # expect <job> <its result> <result wanted>
+          expect() {
+            if [[ "$2" != "$3" ]]; then
+              echo "$1 was '$2', and '$3' was wanted."
+              bad=1
+            fi
+          }
+          # What a job in a scope should have said: it ran, or it was ruled out.
+          wanted() {
+            case "$1" in
+              true) echo success ;;
+              false) echo skipped ;;
+              *) echo "a scope of 'true' or 'false'" ;;
+            esac
+          }
+
+          expect changes "$CHANGES" success
+          case "$DOTNET$DOCKER" in
+            truetrue | truefalse | falsefalse) ;;
+            *) echo "changes said dotnet='$DOTNET' and docker='$DOCKER'."; bad=1 ;;
+          esac
+
+          expect web "$WEB" success
+          expect e2e "$E2E" success
+          expect hatch-cli "$HATCH_CLI" success
+          expect api "$API" "$(wanted "$DOTNET")"
+          expect cli-tests "$CLI_TESTS" "$(wanted "$DOTNET")"
+          expect old-code "$OLD_CODE" "$(wanted "$DOTNET")"
+          expect hatch-runner-image "$RUNNER_IMAGE" "$(wanted "$DOCKER")"
+          expect hatch-runner-recipes "$RUNNER_RECIPES" "$(wanted "$DOCKER")"
+          expect hatch-image-cli "$IMAGE_CLI" "$(wanted "$DOCKER")"
+
+          if [[ "$bad" != "0" ]]; then
+            echo "Some job did not do what this change needed."
+            exit 1
+          fi
+
+      # The api legs each run a slice of the Api suite, and a slice that no leg
+      # holds is a case that never ran under a green run. Each leg wrote
+      # `shard=i/4 ran=N of=M`: M, the cases there are, is the same on every
+      # leg, and the N add up to it. Only after the legs all passed; a red run
+      # is already red.
+      - name: Download the api shard reports
+        if: needs.api.result == 'success'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: api-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Add up the api legs
+        if: needs.api.result == 'success'
+        run: |
+          set -euo pipefail
+          cd "${{ runner.temp }}/shards"
+          shopt -s nullglob
+          files=(api-shard-*/shard.txt)
+          reports=${#files[@]}
+          if [ "$reports" -ne 4 ]; then
+            echo "Expected four shard reports and found ${reports}." >&2
+            find . >&2
+            exit 1
+          fi
+          cat api-shard-*/shard.txt
+          for f in api-shard-*/shard.txt; do
+            [ "$(wc -l < "$f")" -eq 1 ] || { echo "$f should hold one line." >&2; exit 1; }
+          done
+          cat api-shard-*/shard.txt | awk '
+            {
+              if ($1 !~ /^shard=[1-4]\/4$/ || $2 !~ /^ran=[0-9]+$/ || $3 !~ /^of=[0-9]+$/) { print "malformed report: " $0 > "/dev/stderr"; bad = 1; next }
+              split($1, s, "[=/]"); seen[s[2]]++
+              ran += substr($2, 5); of[substr($3, 4)]++; n++
+            }
+            END {
+              if (bad) exit 1
+              for (i = 1; i <= 4; i++) if (seen[i] != 1) { print "shard " i " reported " seen[i] + 0 " times, not once" > "/dev/stderr"; exit 1 }
+              distinct = 0; for (k in of) { distinct++; total = k }
+              if (distinct != 1) { print "the legs disagree on how many cases there are" > "/dev/stderr"; exit 1 }
+              if (ran != total) { print "the legs ran " ran " cases of " total > "/dev/stderr"; exit 1 }
+              print "The four legs ran " ran " of " total " cases."
+            }'

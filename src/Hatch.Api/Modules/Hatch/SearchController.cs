@@ -1,3 +1,4 @@
+using System.Text;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch.Hql;
@@ -85,131 +86,16 @@ public class SearchController(
         CancellationToken ct = default,
         [FromQuery] string? mode = null)
     {
-        var reading = mode?.Trim().ToLowerInvariant() switch
-        {
-            null or "" or "auto" => "auto",
-            "text" => "text",
-            "hql" => "hql",
-            _ => null,
-        };
-        if (reading is null) return BadRequest($"a mode is auto, text or hql - not \"{mode}\"");
+        var (search, refusal) = await PrepareAsync(
+            q, projectId, type, statusId, createdFrom, createdTo, closedFrom, closedTo, mode, limit, offset, ct);
+        if (refusal is not null) return BadRequest(refusal);
 
-        if (type is not null && !EfHatchIssue.IsBoardType(type))
-            return BadRequest($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
-
-        if (limit is < 1 or > MaxLimit)
-            return BadRequest($"a limit is between 1 and {MaxLimit} - not {limit}");
-
-        if (offset < 0)
-            return BadRequest($"an offset is not negative - not {offset}");
-
-        if (!ReadBound(createdFrom, nameof(createdFrom), inclusiveUpper: false, out var createdAfter, out var error) ||
-            !ReadBound(createdTo, nameof(createdTo), inclusiveUpper: true, out var createdBefore, out error) ||
-            !ReadBound(closedFrom, nameof(closedFrom), inclusiveUpper: false, out var closedAfter, out error) ||
-            !ReadBound(closedTo, nameof(closedTo), inclusiveUpper: true, out var closedBefore, out error))
-            return BadRequest(error);
-
-        var query = db.Issues.AsNoTracking().AsQueryable();
-
-        var projectIds = (projectId ?? []).Distinct().ToList();
-        if (projectIds.Count > 0) query = query.Where(i => projectIds.Contains(i.ProjectId));
-        if (type is not null) query = query.Where(i => i.Type == type);
-        if (statusId is { } status) query = query.Where(i => i.StatusId == status);
-
-        if (createdAfter is { } cFrom) query = query.Where(i => i.CreatedAt >= cFrom);
-        if (createdBefore is { } cTo) query = query.Where(i => i.CreatedAt <= cTo);
-
-        // An open issue has no ClosedAt, and a comparison against null is false
-        // in SQL - so it never matches a closed bound, with nothing to special-case.
-        if (closedAfter is { } xFrom) query = query.Where(i => i.ClosedAt >= xFrom);
-        if (closedBefore is { } xTo) query = query.Where(i => i.ClosedAt <= xTo);
-
-        // The cards and a priority clause read one tree, built the first time either asks.
-        PriorityTree? priorityTree = null;
-        async Task<PriorityTree> LoadPriorities() => priorityTree ??= await PriorityTree.ForReaderAsync(db, actors, ct);
-
-        // A query is read into one condition, and no search vector is asked unless
-        // it holds a "~" clause. A blank one is the whole list, as a blank box is,
-        // and was read as neither.
-        string? readAs = null;
-        string? hint = null;
-        string? queryWords = null;
-        var hql = false;
-        IReadOnlyList<HqlOrder> order = [];
-
-        if (!string.IsNullOrWhiteSpace(q))
-        {
-            HqlParsed? hqlQuery = null;
-
-            if (reading == "hql")
-            {
-                var parsed = HqlSyntax.Parse(q);
-                if (parsed.Refusal is { } unread) return BadRequest(unread.Sentence);
-
-                hqlQuery = parsed;
-            }
-            else if (reading == "auto")
-            {
-                var decided = HqlAuto.Decide(q);
-                hqlQuery = decided.Query;
-                hint = decided.Hint;
-            }
-
-            readAs = hqlQuery is null ? "text" : "hql";
-
-            if (hqlQuery is not null)
-            {
-                hql = true;
-
-                var read = await HqlCheck.RunAsync(db, time, actors, hqlQuery, LoadPriorities, ct);
-                if (read.Refusal is { } refused) return BadRequest(refused.Sentence);
-
-                if (read.Condition is not null) query = query.Where(read.Condition);
-                queryWords = read.Words;
-                order = read.Order;
-            }
-        }
-
-        // Null is "no words", which is the whole list - not "no results". For a
-        // query it is the words of the "~" clauses that rank, and null where it has none.
-        var tsquery = hql ? queryWords : SearchQuery.ToTsQuery(q);
-
-        // A query's "~" clause carries its own match, so only plain search filters here.
-        if (tsquery is not null && !hql)
-        {
-            // The ids of every issue with a match, through the one match plain
-            // search and a "~" clause share (HA-3220).
-            var matching = SearchMatches.Ids(db, tsquery);
-
-            query = query.Where(i => matching.Contains(i.Id));
-        }
-
-        // An "order by" sorts the hits itself, in place of the rank or the
-        // newest-first chain below it - so it wins over HA-3237's best-match
-        // order even where the query also holds a "~" clause.
-        IOrderedQueryable<EfHatchIssue> ordered;
-        if (order.Count > 0)
-        {
-            ordered = HqlSorts.Find(order[0].Field)!.Apply(query, order[0].Descending, true);
-            for (var n = 1; n < order.Count; n++)
-                ordered = HqlSorts.Find(order[n].Field)!.Apply(ordered, order[n].Descending, false);
-
-            ordered = ordered.ThenByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id);
-        }
-        else
-        {
-            ordered = tsquery is not null
-                ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
-                    // The bool key is false before true, so this puts the closed
-                    // issues first among equals, and among those, newest-closed first.
-                    .ThenBy(i => i.ClosedAt == null)
-                    .ThenByDescending(i => i.ClosedAt)
-                    .ThenByDescending(i => i.CreatedAt)
-                    .ThenByDescending(i => i.Id)
-                : query.OrderByDescending(i => i.ClosedAt ?? i.CreatedAt)
-                    .ThenByDescending(i => i.CreatedAt)
-                    .ThenByDescending(i => i.Id);
-        }
+        var query = search!.Query;
+        var ordered = search.Ordered;
+        var tsquery = search.Tsquery;
+        var readAs = search.ReadAs;
+        var hint = search.Hint;
+        var LoadPriorities = search.LoadPriorities;
 
         // Without words the page and the count are two cheap reads of the board
         // as it is. With words the match runs once, for the ids of every hit in
@@ -259,7 +145,6 @@ public class SearchController(
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
-                i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
                 i.StalledAt,
@@ -305,7 +190,6 @@ public class SearchController(
                 i.Priority,
                 i.PreApproval,
                 i.LocalModel,
-                i.HumanWork,
                 i.RunnerTags,
                 i.Dangerous,
                 i.StalledAt,
@@ -365,7 +249,7 @@ public class SearchController(
             var passedOver = priorities.PassedOver(i.Id);
             var disclosed = priorities.Disclose(i.Id);
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
-            var (humanWork, _, humanWorkFrom) = priorities.EffectiveHumanWork(i.Id);
+            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
             var (effectiveRunnerTags, effectiveRunnerTagsFrom) = priorities.EffectiveRunnerTags(i.Id);
             var (dangerous, dangerousFrom) = priorities.EffectiveDangerous(i.Id);
@@ -411,8 +295,8 @@ public class SearchController(
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(i.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: HumanWorkValues.Name(humanWork),
-                HumanWorkOwn: HumanWorkValues.Name(i.HumanWork),
+                HumanWork: humanWork,
+                HumanWorkOwn: humanWorkOwn,
                 HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
                 StalledAt: i.StalledAt,
                 StalledWhy: i.StalledWhy,
@@ -447,6 +331,309 @@ public class SearchController(
         }
 
         return new SearchDto(total, hits, readAs, hint);
+    }
+
+    /// <summary>How many issues one read of the CSV route's rows holds.</summary>
+    private const int CsvBatch = 1000;
+
+    /// <summary>
+    /// The same search as <see cref="GetSearch"/>, every match rather than a page,
+    /// as one CSV file in the same order.
+    /// </summary>
+    /// <remarks>
+    /// It takes what <see cref="GetSearch"/> takes, less <c>limit</c> and <c>offset</c>,
+    /// and refuses what it refuses, in the same order and with the same sentences; a
+    /// <c>limit</c> or <c>offset</c> that is given is not read, so a bad one changes nothing.
+    /// The file has a byte-order mark and CRLF line ends, and is named for the UTC day.
+    /// Its columns are <see cref="SearchCsv.Header"/>. No cap.
+    /// </remarks>
+    [HttpGet("/api/search.csv")]
+    public async Task<IActionResult> GetSearchCsv(
+        [FromQuery] string? q,
+        [FromQuery] List<int>? projectId,
+        [FromQuery] string? type,
+        [FromQuery] int? statusId,
+        [FromQuery] string? createdFrom,
+        [FromQuery] string? createdTo,
+        [FromQuery] string? closedFrom,
+        [FromQuery] string? closedTo,
+        CancellationToken ct = default,
+        [FromQuery] string? mode = null)
+    {
+        var (search, refusal) = await PrepareAsync(
+            q, projectId, type, statusId, createdFrom, createdTo, closedFrom, closedTo, mode, null, null, ct);
+        if (refusal is not null) return BadRequest(refusal);
+
+        // The ids of every match, in the order the JSON route lists them.
+        var ids = await search!.Ordered.Select(i => i.Id).ToListAsync(ct);
+
+        var statusNames = await db.Statuses.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var priorities = await search.LoadPriorities();
+
+        var rows = new List<SearchCsv.Row>(ids.Count);
+        foreach (var batch in ids.Chunk(CsvBatch))
+        {
+            var batchIds = batch.ToList();
+
+            var read = await db.Issues.AsNoTracking()
+                .Where(i => batchIds.Contains(i.Id))
+                .Select(i => new
+                {
+                    i.Id,
+                    i.ProjectId,
+                    ProjectKey = i.Project!.Key,
+                    i.Number,
+                    i.Type,
+                    i.Title,
+                    i.StatusId,
+                    ParentProjectKey = i.Parent == null ? null : i.Parent.Project!.Key,
+                    ParentNumber = i.Parent == null ? (int?)null : i.Parent.Number,
+                    i.CreatedAt,
+                    i.ClosedAt,
+                    i.ReadyAt,
+                    i.DueAt,
+                    i.UpdatedAt,
+                    i.AssigneePersonId,
+                    i.AssigneeApiKeyId,
+                })
+                .ToListAsync(ct);
+
+            // The batch's rows come back in no order of their own; the ids were ordered.
+            var byId = read.ToDictionary(r => r.Id);
+
+            var assignees = await IssueProjection.AssigneesOfAsync(db, actors,
+                read.Select(r => new IssueProjection.AssigneeRow(r.Id, r.ProjectId, r.Type == EfHatchIssue.Todo, r.AssigneePersonId, r.AssigneeApiKeyId)), ct);
+
+            var flags = search.Tsquery is { } words ? await MatchedAsync(batchIds, words, ct) : [];
+
+            foreach (var id in batchIds)
+            {
+                var i = byId[id];
+
+                rows.Add(new SearchCsv.Row(
+                    IssueKey.Format(i.ProjectKey, i.Number),
+                    i.Type,
+                    i.Title,
+                    statusNames.GetValueOrDefault(i.StatusId, ""),
+                    i.ProjectKey,
+                    i.CreatedAt,
+                    i.ClosedAt,
+                    flags.GetValueOrDefault(id, ""),
+                    i.ParentNumber is { } n ? IssueKey.Format(i.ParentProjectKey!, n) : null,
+                    assignees[id]?.Name ?? "",
+                    PriorityLevels.Name(priorities.Effective(id).Item1),
+                    i.ReadyAt,
+                    i.DueAt,
+                    i.UpdatedAt));
+            }
+        }
+
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(SearchCsv.Write(rows))).ToArray();
+        var fileName = $"issues-{time.GetUtcNow().ToUniversalTime():yyyy-MM-dd}.csv";
+
+        return File(bytes, "text/csv; charset=utf-8", fileName);
+    }
+
+    /// <summary>
+    /// Where each of <paramref name="ids"/> was found, as the JSON route's flags joined by a
+    /// space, in its order. An id nothing matched is not in the answer.
+    /// </summary>
+    private async Task<Dictionary<long, string>> MatchedAsync(List<long> ids, string tsquery, CancellationToken ct)
+    {
+        var title = await db.Issues.AsNoTracking()
+            .Where(i => ids.Contains(i.Id) && EF.Functions.ToTsVector(SearchQuery.Config, i.Title)
+                .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(i => i.Id).ToListAsync(ct);
+        var previousTitle = await db.Issues.AsNoTracking()
+            .Where(i => ids.Contains(i.Id) && EF.Functions.ToTsVector(SearchQuery.Config, i.PreviousTitles)
+                .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(i => i.Id).ToListAsync(ct);
+        var description = await db.Issues.AsNoTracking()
+            .Where(i => ids.Contains(i.Id) && EF.Functions.ToTsVector(SearchQuery.Config, i.Description)
+                .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(i => i.Id).ToListAsync(ct);
+        var specification = await db.Issues.AsNoTracking()
+            .Where(i => ids.Contains(i.Id) && EF.Functions.ToTsVector(SearchQuery.Config, i.Specification)
+                .Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(i => i.Id).ToListAsync(ct);
+        var comment = await db.Comments.AsNoTracking()
+            .Where(c => ids.Contains(c.IssueId) && c.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(c => c.IssueId).Distinct().ToListAsync(ct);
+        var workLog = await db.WorkLog.AsNoTracking()
+            .Where(w => ids.Contains(w.IssueId) && w.SearchVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+            .Select(w => w.IssueId).Distinct().ToListAsync(ct);
+
+        // The order the JSON route lists a hit's flags in.
+        var kinds = new (string Name, HashSet<long> Found)[]
+        {
+            ("title", title.ToHashSet()),
+            ("previous-title", previousTitle.ToHashSet()),
+            ("description", description.ToHashSet()),
+            ("specification", specification.ToHashSet()),
+            ("comment", comment.ToHashSet()),
+            ("work-log", workLog.ToHashSet()),
+        };
+
+        var flags = new Dictionary<long, string>();
+        foreach (var id in ids)
+        {
+            var named = kinds.Where(k => k.Found.Contains(id)).Select(k => k.Name).ToList();
+            if (named.Count > 0) flags[id] = string.Join(' ', named);
+        }
+
+        return flags;
+    }
+
+    /// <summary>What the two routes share: the search as a query, in order, and what was learned reading it.</summary>
+    private sealed record PreparedSearch(
+        IQueryable<EfHatchIssue> Query,
+        IOrderedQueryable<EfHatchIssue> Ordered,
+        string? Tsquery,
+        string? ReadAs,
+        string? Hint,
+        Func<Task<PriorityTree>> LoadPriorities);
+
+    private static (PreparedSearch? Search, string? Refusal) Refused(string sentence) => (null, sentence);
+
+    /// <summary>
+    /// The refusals in their order, then the filter, the query and the order - everything
+    /// <see cref="GetSearch"/> and <see cref="GetSearchCsv"/> read the same way. A null
+    /// <paramref name="limit"/> and <paramref name="offset"/> are not asked about, and
+    /// neither is refused.
+    /// </summary>
+    private async Task<(PreparedSearch? Search, string? Refusal)> PrepareAsync(
+        string? q, List<int>? projectId, string? type, int? statusId,
+        string? createdFrom, string? createdTo, string? closedFrom, string? closedTo,
+        string? mode, int? limit, int? offset, CancellationToken ct)
+    {
+        var reading = mode?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "auto" => "auto",
+            "text" => "text",
+            "hql" => "hql",
+            _ => null,
+        };
+        if (reading is null) return Refused($"a mode is auto, text or hql - not \"{mode}\"");
+
+        if (type is not null && !EfHatchIssue.IsBoardType(type))
+            return Refused($"an issue is one of {string.Join(", ", EfHatchIssue.BoardTypes)} - not \"{type}\"");
+
+        // The CSV route reads neither, so a bad one is no refusal there.
+        if (limit is < 1 or > MaxLimit)
+            return Refused($"a limit is between 1 and {MaxLimit} - not {limit}");
+
+        if (offset is < 0)
+            return Refused($"an offset is not negative - not {offset}");
+
+        if (!ReadBound(createdFrom, nameof(createdFrom), inclusiveUpper: false, out var createdAfter, out var error) ||
+            !ReadBound(createdTo, nameof(createdTo), inclusiveUpper: true, out var createdBefore, out error) ||
+            !ReadBound(closedFrom, nameof(closedFrom), inclusiveUpper: false, out var closedAfter, out error) ||
+            !ReadBound(closedTo, nameof(closedTo), inclusiveUpper: true, out var closedBefore, out error))
+            return Refused(error!);
+
+        var query = db.Issues.AsNoTracking().AsQueryable();
+
+        var projectIds = (projectId ?? []).Distinct().ToList();
+        if (projectIds.Count > 0) query = query.Where(i => projectIds.Contains(i.ProjectId));
+        if (type is not null) query = query.Where(i => i.Type == type);
+        if (statusId is { } status) query = query.Where(i => i.StatusId == status);
+
+        if (createdAfter is { } cFrom) query = query.Where(i => i.CreatedAt >= cFrom);
+        if (createdBefore is { } cTo) query = query.Where(i => i.CreatedAt <= cTo);
+
+        // An open issue has no ClosedAt, and a comparison against null is false
+        // in SQL - so it never matches a closed bound, with nothing to special-case.
+        if (closedAfter is { } xFrom) query = query.Where(i => i.ClosedAt >= xFrom);
+        if (closedBefore is { } xTo) query = query.Where(i => i.ClosedAt <= xTo);
+
+        // The cards and a priority clause read one tree, built the first time either asks.
+        PriorityTree? priorityTree = null;
+        async Task<PriorityTree> LoadPriorities() => priorityTree ??= await PriorityTree.ForReaderAsync(db, actors, ct);
+
+        // A query is read into one condition, and no search vector is asked unless
+        // it holds a "~" clause. A blank one is the whole list, as a blank box is,
+        // and was read as neither.
+        string? readAs = null;
+        string? hint = null;
+        string? queryWords = null;
+        var hql = false;
+        IReadOnlyList<HqlOrder> order = [];
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            HqlParsed? hqlQuery = null;
+
+            if (reading == "hql")
+            {
+                var parsed = HqlSyntax.Parse(q);
+                if (parsed.Refusal is { } unread) return Refused(unread.Sentence);
+
+                hqlQuery = parsed;
+            }
+            else if (reading == "auto")
+            {
+                var decided = HqlAuto.Decide(q);
+                hqlQuery = decided.Query;
+                hint = decided.Hint;
+            }
+
+            readAs = hqlQuery is null ? "text" : "hql";
+
+            if (hqlQuery is not null)
+            {
+                hql = true;
+
+                var read = await HqlCheck.RunAsync(db, time, actors, hqlQuery, LoadPriorities, ct);
+                if (read.Refusal is { } refused) return Refused(refused.Sentence);
+
+                if (read.Condition is not null) query = query.Where(read.Condition);
+                queryWords = read.Words;
+                order = read.Order;
+            }
+        }
+
+        // Null is "no words", which is the whole list - not "no results". For a
+        // query it is the words of the "~" clauses that rank, and null where it has none.
+        var tsquery = hql ? queryWords : SearchQuery.ToTsQuery(q);
+
+        // A query's "~" clause carries its own match, so only plain search filters here.
+        if (tsquery is not null && !hql)
+        {
+            // The ids of every issue with a match, through the one match plain
+            // search and a "~" clause share (HA-3220).
+            var matching = SearchMatches.Ids(db, tsquery);
+
+            query = query.Where(i => matching.Contains(i.Id));
+        }
+
+        // An "order by" sorts the hits itself, in place of the rank or the
+        // newest-first chain below it - so it wins over HA-3237's best-match
+        // order even where the query also holds a "~" clause.
+        IOrderedQueryable<EfHatchIssue> ordered;
+        if (order.Count > 0)
+        {
+            ordered = HqlSorts.Find(order[0].Field)!.Apply(query, order[0].Descending, true);
+            for (var n = 1; n < order.Count; n++)
+                ordered = HqlSorts.Find(order[n].Field)!.Apply(ordered, order[n].Descending, false);
+
+            ordered = ordered.ThenByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id);
+        }
+        else
+        {
+            ordered = tsquery is not null
+                ? query.OrderByDescending(i => i.SearchVector.Rank(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)))
+                    // The bool key is false before true, so this puts the closed
+                    // issues first among equals, and among those, newest-closed first.
+                    .ThenBy(i => i.ClosedAt == null)
+                    .ThenByDescending(i => i.ClosedAt)
+                    .ThenByDescending(i => i.CreatedAt)
+                    .ThenByDescending(i => i.Id)
+                : query.OrderByDescending(i => i.ClosedAt ?? i.CreatedAt)
+                    .ThenByDescending(i => i.CreatedAt)
+                    .ThenByDescending(i => i.Id);
+        }
+
+        return (new PreparedSearch(query, ordered, tsquery, readAs, hint, LoadPriorities), null);
     }
 
     /// <summary>An empty list of what <paramref name="query"/> reads, for a read that need not be sent.</summary>

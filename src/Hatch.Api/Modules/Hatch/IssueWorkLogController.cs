@@ -134,6 +134,13 @@ public class IssueWorkLogController(HatchContext db, TimeProvider time, ICallerI
         var placement = request.ModelPlacement?.Trim();
         entry.ModelPlacement = placement is not null && EfHatchWorkLogEntry.ModelPlacements.Contains(placement) ? placement : null;
         entry.ModelDigest = entry.ModelPlacement == "local" ? Clip(request.ModelDigest, EfHatchWorkLogEntry.MaxModelDigestLength) : null;
+        entry.ModelFrom = Known(request.ModelFrom, EfHatchWorkLogEntry.ModelSourceNames);
+        entry.EffortFrom = Known(request.EffortFrom, EfHatchWorkLogEntry.ModelSourceNames);
+        entry.RowModel = Clip(request.RowModel, EfHatchPlaybook.MaxModelLength);
+        entry.RowEffort = Clip(request.RowEffort, EfHatchPlaybook.MaxEffortLength);
+        var picked = entry.ModelFrom == ModelSources.Pick || entry.EffortFrom == ModelSources.Pick;
+        entry.PickSide = picked ? Known(request.PickSide, [PickSides.Planning, PickSides.Coding]) : null;
+        entry.PickBy = picked ? Clip(request.PickBy, PersonName.MaxChars) : null;
         entry.QuestionId = request.QuestionId;
         entry.ChangeEventId = request.ChangeEventId;
         entry.Reads = WorkLogRollup.WriteReads(request.Reads ?? []);
@@ -247,7 +254,13 @@ public class IssueWorkLogController(HatchContext db, TimeProvider time, ICallerI
         w.Outcome,
         w.Reason,
         w.QuestionId,
-        w.ChangeEventId);
+        w.ChangeEventId,
+        w.ModelFrom,
+        w.EffortFrom,
+        w.RowModel,
+        w.RowEffort,
+        w.PickSide,
+        w.PickBy);
 
     /// <summary>What goes in the column, or null when the run reported no models at all.</summary>
     private static string? WriteModels(IReadOnlyList<WorkLogModelUseDto> models) =>
@@ -271,6 +284,13 @@ public class IssueWorkLogController(HatchContext db, TimeProvider time, ICallerI
         {
             return [];
         }
+    }
+
+    /// <summary>The word, trimmed, where it is one of <paramref name="words"/>, and null otherwise.</summary>
+    private static string? Known(string? word, string[] words)
+    {
+        var trimmed = word?.Trim();
+        return trimmed is not null && words.Contains(trimmed) ? trimmed : null;
     }
 
     /// <summary>Whitespace off, over-long text cut - or null when nothing was said.</summary>

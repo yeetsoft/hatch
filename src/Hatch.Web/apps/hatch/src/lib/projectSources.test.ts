@@ -27,9 +27,11 @@ const KNOWN = [
   'pages/ChangelogReportPage.tsx',
   'pages/ConsumptionReportPage.tsx',
   'pages/CumulativeFlowPage.tsx',
+  'pages/DecisionsOwedReportPage.tsx',
   'pages/PlanPage.tsx',
   'pages/ProjectsPage.tsx',
   'pages/ReworkReportPage.tsx',
+  'pages/TimeSplitReportPage.tsx',
   'pages/TimelinePage.tsx',
   'pages/UsersPage.tsx',
 ];

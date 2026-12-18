@@ -35,6 +35,17 @@ A pause frees the slot it would have held. A paused issue, or one in a paused
 project, is not counted in the section's load: a person set it aside, and the
 section does not keep room for it.
 
+A limit is either a number or a multiple of runners, written `3x` for three per
+live runner. A multiple follows the fleet: it grows when a runner joins and
+shrinks when one goes, and the band says how it was reached, `WIP 24 of 30 (3 × 10
+runners)`. To choose one, use Little's law: the work in progress is the finish
+rate times the time each item spends in progress. Estimate how many items your
+fleet finishes in the time one takes to get through the section, and divide by
+the number of runners - that quotient is about the multiple to start from. Too
+high a multiple lets work pile up half done; too low leaves runners waiting on
+a slot. Watch how often the band reads *full*, and move it a step at a time.
+With no runner counted the limit is the multiple itself, so work can still come in.
+
 Parked work frees its slot too. An issue is parked when it is waiting on a person,
 or on a runner nobody has, so it cannot move however free the section is. A parked
 issue is not counted in the load. Hatch checks five reasons in this order and names
@@ -213,15 +224,27 @@ scale:
 - **Economy** work is taken only if every window of the account is ahead of its
   own pace with 10 points to spare.
 - **Low** work is taken only if the session window alone is on pace.
+- **Heavy** rows are skipped while the session window is used at or past a
+  threshold, and the pass takes the next light row instead. A row is heavy when
+  it runs on opus or fable (an alias or a pinned id) at `xhigh` or `max` effort,
+  by its own override or its playbook's. A local model is never heavy. The
+  threshold is a percent of the five-hour window, 80 until an admin changes it
+  in the **Heavy rows** box on Settings. The queue shows the row as `saving
+  usage: 84% of the session window used, past the 80% heavy rows wait under`, and
+  the board's flow band says *Saving usage*. The window resets by itself, so the
+  hold is never a stall. A window that has already reset, or one with no reset
+  time, holds nothing.
 
-Naming the ticket by hand, or a hop, skips both gates. With no reading yet, or
-a key owned by nobody, both gates fold. A runner whose account is spent waits
-for the reset, and none of that is a stall. [One increment and the
+Naming the ticket by hand, or a hop, skips all three gates. With no reading yet,
+or a key owned by nobody, the economy and low gates fold, but a heavy row is not
+held: it waits on a reading that says the window is used, never on the lack of
+one. A runner whose account is spent waits for the reset, and none of that is a
+stall. [One increment and the
 loop](one-increment-and-the-loop#one-pass-in-order) has where the gates sit in a
 pass.
 
 **Not a budget.** Nothing is capped or metered by the battery. It reads the
-account's own limits and decides nothing except those two gates. The cap on
+account's own limits and decides nothing except those three gates. The cap on
 what a run spends is `--max-spend`; see [bounds, timeouts and
 stopping](one-increment-and-the-loop#bounds-timeouts-and-stopping).
 
@@ -294,3 +317,8 @@ in scope** rather than **All projects**, and the others tick every
 one of the scope's projects to begin with. A `?project=` in the address that
 lies outside the scope is ignored, not rewritten. A scope of one project draws
 no control at all, since there is nothing to choose between.
+
+The **WIP** report draws this page's own meter over time instead: a block
+per slice, its load and what was parked beside the limit, and how many
+runners sat idle, stepped across a window. It is house-wide and ignores a
+scope, unlike the reports above.

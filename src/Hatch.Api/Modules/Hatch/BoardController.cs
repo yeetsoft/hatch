@@ -53,7 +53,6 @@ public class BoardController(
         bool Design,
         DateTimeOffset? DesignedAt,
         DateTimeOffset? DesignDoneAt,
-        bool? HumanWork,
         string? Dangerous,
         DateTimeOffset? StalledAt,
         string? StalledWhy,
@@ -93,7 +92,6 @@ public class BoardController(
         i.Design,
         i.DesignedAt,
         i.DesignDoneAt,
-        i.HumanWork,
         i.Dangerous,
         i.StalledAt,
         i.StalledWhy,
@@ -282,7 +280,7 @@ public class BoardController(
             var passedOver = priorities.PassedOver(i.Id);
             var disclosed = priorities.Disclose(i.Id);
             var (effectiveLocalModel, effectiveLocalModelFrom) = priorities.EffectiveLocalModel(i.Id);
-            var (humanWork, _, humanWorkFrom) = priorities.EffectiveHumanWork(i.Id);
+            var (humanWork, humanWorkOwn, humanWorkFrom) = priorities.HumanWorkNames(i.Id);
             var (onePr, onePrOwn, onePrFrom) = priorities.EffectiveOnePr(i.Id);
             var (dangerous, dangerousFrom) = priorities.EffectiveDangerous(i.Id);
             return new IssueCardDto(
@@ -314,8 +312,8 @@ public class BoardController(
                 LocalModel: LocalModelLevels.Name(effectiveLocalModel),
                 LocalModelOwn: LocalModelLevels.Name(i.LocalModel),
                 LocalModelFrom: disclosed.Key(DisclosedValues.LocalModel, effectiveLocalModelFrom),
-                HumanWork: HumanWorkValues.Name(humanWork),
-                HumanWorkOwn: HumanWorkValues.Name(i.HumanWork),
+                HumanWork: humanWork,
+                HumanWorkOwn: humanWorkOwn,
                 HumanWorkFrom: disclosed.Key(DisclosedValues.HumanWork, humanWorkFrom),
                 StalledAt: i.StalledAt,
                 StalledWhy: i.StalledWhy,

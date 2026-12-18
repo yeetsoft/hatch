@@ -20,7 +20,8 @@ export interface TrainsState {
   /** The seconds between reads: the read's own `bounds.shareSeconds` where given. */
   everySeconds: number;
   /** Reads once now, as the dialog's "try again" does. */
-  retry: () => void;
+  /** Reads again at once; settles when the read has. */
+  retry: () => Promise<void>;
 }
 
 /**
@@ -128,7 +129,9 @@ export function useTrains(open: boolean): TrainsState {
     };
   }, [open, everySeconds]);
 
-  const retry = useCallback(() => void reader.current?.load(), []);
+  const retry = useCallback(async () => {
+    await reader.current?.load();
+  }, []);
 
   return { read, readAt, failedAt, error, everySeconds, retry };
 }

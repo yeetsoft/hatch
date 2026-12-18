@@ -280,6 +280,32 @@ public class ChatController(
         return Dto(row, await BoundProjectIdsAsync(row.Id, ct));
     }
 
+    /// <summary>
+    /// Sets whether the workspace's app joins every public channel on its own. Nothing is asked of the
+    /// chat service here: the listener does the joining (<see cref="ChatChannelJoiner"/>). Turning it
+    /// off leaves the app in the channels it joined.
+    /// </summary>
+    [HttpPut("workspaces/{id:int}/join-public-channels")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatWorkspaceDto>> PutJoinPublicChannels(
+        int id, ChatJoinPublicChannelsRequest request, CancellationToken ct)
+    {
+        var row = await db.ChatWorkspaces.FirstOrDefaultAsync(w => w.Id == id, ct);
+        if (row is null) return NotFound();
+
+        if (row.JoinPublicChannels != request.On)
+        {
+            row.JoinPublicChannels = request.On;
+            row.UpdatedAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+
+            logger.LogInformation("Chat workspace {WorkspaceId} ({Provider}) had joining every public channel turned {State} by {Actor}",
+                row.Id, row.Provider, request.On ? "on" : "off", await caller.ActorNameAsync(ct));
+        }
+
+        return Dto(row, await BoundProjectIdsAsync(row.Id, ct));
+    }
+
     /// <summary>Removes a workspace. Whatever hangs off it goes with it, in the database.</summary>
     [HttpDelete("workspaces/{id:int}")]
     [RequireAdmin]
@@ -334,6 +360,23 @@ public class ChatController(
             id, wanted.Count, await caller.ActorNameAsync(ct));
 
         return await BoundProjectIdsAsync(id, ct);
+    }
+
+    /// <summary>What the workspace's app lacks of the manifest, read from the service each time.</summary>
+    [HttpGet("workspaces/{id:int}/manifest-changes")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatManifestChangesDto>> GetManifestChanges(int id, CancellationToken ct)
+    {
+        var workspace = await db.ChatWorkspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == id, ct);
+        if (workspace is null) return NotFound();
+
+        var token = protector.Unprotect(workspace.Token, SecretStores.ChatWorkspace(workspace.Provider, workspace.ExternalId));
+        if (token is null) return Conflict(TokenUnreadable);
+
+        var changes = await provider.ReadManifestChangesAsync(token.Reveal(), ct);
+        if (changes.Refusal is not null) return StatusCode(StatusCodes.Status502BadGateway, changes.Refusal);
+
+        return new ChatManifestChangesDto(changes.Additions!.Select(a => new ChatManifestAdditionDto(a.Path, a.Lines)).ToList());
     }
 
     /// <summary>Every channel the workspace's token can see, read from the service each time.</summary>
@@ -630,7 +673,7 @@ public class ChatController(
         var unreadable = !protector.TryUnprotect(w.AppToken, SecretStores.ChatWorkspaceAppToken(w.Provider, w.ExternalId), out var secret);
         var hasAppToken = !unreadable && secret is not null;
 
-        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji);
+        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji, w.JoinPublicChannels);
     }
 
     private static ChatRoomDto Dto(EfHatchChatRoom r, IReadOnlyList<int> projectIds) =>

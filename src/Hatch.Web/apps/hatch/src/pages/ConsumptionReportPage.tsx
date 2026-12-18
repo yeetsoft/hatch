@@ -229,6 +229,7 @@ const TYPE_OPTIONS: { value: ConsumptionType; text: string }[] = [
   { value: 'ambition', text: 'Ambition' },
   { value: 'epic', text: 'Epic' },
   { value: 'reflection', text: 'Reflection' },
+  { value: 'brainstorm', text: 'Brainstorm' },
   { value: 'story', text: 'Story' },
   { value: 'task', text: 'Task' },
   { value: 'bug', text: 'Bug' },

@@ -59,6 +59,9 @@ function project(overrides: Partial<Project>): Project {
     allowsUnsignedCommits: true,
     allowsUnsignedCommitsBy: null,
     allowsUnsignedCommitsAt: null,
+    keysPickModels: false,
+    keysPickModelsBy: null,
+    keysPickModelsAt: null,
     onePullRequestPolicy: 'optional',
     onePullRequestPolicyBy: null,
     onePullRequestPolicyAt: null,
@@ -559,6 +562,28 @@ describe('ProjectEditDialog', () => {
     expect(html).not.toContain('Allow unsigned commits');
   });
 
+  it('shows an owner the keys-pick checkbox and its hint', () => {
+    const html = render(project({ canAdminister: true, keysPickModels: true }));
+
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/>Keys may set or lower picks/);
+    expect(html).toContain('It can never raise or clear one.');
+  });
+
+  it('tells anyone else whether keys may pick, and who said so, with no control', () => {
+    const at = '2026-03-09T00:00:00Z';
+    const by = { keysPickModelsBy: 'Dana', keysPickModelsAt: at };
+    const when = new Date(at).toLocaleDateString();
+
+    const on = render(project({ canAdminister: false, keysPickModels: true, ...by }));
+    expect(on).toContain(`Keys may set or lower picks, set by Dana on ${when}.`);
+    expect(on).not.toContain('It can never raise or clear one.');
+
+    const off = render(project({ canAdminister: false, keysPickModels: false, ...by }));
+    expect(off).toContain(`Keys may not set picks, set by Dana on ${when}.`);
+
+    expect(render(project({ canAdminister: false }))).toContain('Keys may not set picks.');
+  });
+
   it('shows an owner the Board heading and the stories-on-epics checkbox', () => {
     const html = render(project({ canAdminister: true }));
 
@@ -659,6 +684,51 @@ describe('ProjectEditDialog', () => {
     const html = render(project({ reflectionCadenceDays: 5, reflectionNextDueAt: nextDueAt }));
 
     expect(html).toContain(`reflects every 5 day(s), next due ${new Date(nextDueAt).toLocaleDateString()}.`);
+  });
+
+  describe('the feed', () => {
+    it.each(['Keeps at least', 'Asks for', 'ideas at a time', 'At most', 'brainstorms a day', 'What the feed should file about'])(
+      'shows an owner the %s control',
+      (text) => {
+        expect(render(project({ canAdminister: true }))).toContain(text);
+      },
+    );
+
+    it('disables the other controls while the floor is blank, and not once it is set', () => {
+      const off = render(project({ canAdminister: true, feedFloor: null }));
+      const on = render(project({ canAdminister: true, feedFloor: 5 }));
+
+      expect(off).toContain('Columns the feed counts');
+      expect(on).toContain('value="5"');
+      expect(off.match(/disabled=""/g)!.length).toBeGreaterThan(on.match(/disabled=""/g)?.length ?? 0);
+    });
+
+    it('shows a person who cannot administer none of the controls, and the sentence for a feed that is on', () => {
+      const html = render(project({ canAdminister: false, feedFloor: 5 }));
+
+      expect(html).not.toContain('ideas at a time');
+      expect(html).not.toContain('brainstorms a day');
+      expect(html).not.toContain('What the feed should file about');
+      expect(html).toContain('Keeps at least 5 ideas waiting.');
+    });
+
+    it('shows a person who cannot administer the sentence for a feed that is off', () => {
+      expect(render(project({ canAdminister: false, feedFloor: null }))).toContain('Does not keep a feed of ideas.');
+    });
+
+    it('tells an owner each brainstorm will wait while a floor is set and a no-code declaration does not close the ticket', () => {
+      const html = render(project({ canAdminister: true, feedFloor: 5, noCodeCloses: false }));
+
+      expect(html).toContain('Each brainstorm will wait in review for a person to close it.');
+    });
+
+    it.each([
+      ['a no-code declaration closes the ticket', { canAdminister: true, feedFloor: 5, noCodeCloses: true }],
+      ['no floor is set', { canAdminister: true, feedFloor: null, noCodeCloses: false }],
+      ['the reader cannot administer', { canAdminister: false, feedFloor: 5, noCodeCloses: false }],
+    ])('does not tell them that where %s', (_why, over) => {
+      expect(render(project(over))).not.toContain('Each brainstorm will wait in review');
+    });
   });
 
   describe('the auto-heal levels', () => {

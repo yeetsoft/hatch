@@ -33,7 +33,7 @@ The block is not the readme. The block is pasted by hand into `CLAUDE.md` or
 `AGENTS.md`, and it is a working session's contract: what to do with a ticket
 the runner hands over. The readme is written by Hatch into `.hatch/README.md`
 (`hatch readme --file`), and it is for an agent that knows nothing yet: what
-Hatch is, and how to file an issue. A newer `hatch` replaces an older copy of
+Hatch is, how to file an issue and how to work a ticket yourself. A newer `hatch` replaces an older copy of
 it, so nobody maintains it by hand.
 
 This page is the block's home. Copy it from here; the repository's own
@@ -59,7 +59,7 @@ the bulk endpoint and the plan reads. Read it on demand.
 ### Reaching Hatch
 
 `hatch` is the calls a working session actually makes — `board`, `next`,
-`queue`, `changelog`, `readme`, `render`, `activity`, `runners`, `show`, `comments`, `todos`, `start`, `move`, `comment`, `pr`, `landed`, `designed`, `verdict`, `depends`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`,
+`queue`, `changelog`, `readme`, `render`, `activity`, `runners`, `show`, `comments`, `todos`, `start`, `move`, `comment`, `pr`, `landed`, `designed`, `verdict`, `depends`, `area`, `readiness`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `pick`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`,
 `questions`, `answer`, `config`, `use`, `image`, `version`, `standby`, `work`, `go-to-work`, `do-my-work`, and `api`
 for everything else. It finds a column by name rather than by id — on the
 letters and digits alone, so `todo` at a terminal reaches the column the board

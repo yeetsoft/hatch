@@ -66,6 +66,11 @@ appears on board rows, on
 a repo-sourced project's file rows merged into the table under its project
 filter, and on the rows in each "Files on the trunk" card.
 
+A brainstorm or a reflection is the other exception: from a column left of the
+implementation column it is aimed at the review column, so a row from there to
+review whose types name one of the two carries no badge. A row on that edge with
+empty types, or naming any other type, is marked as usual.
+
 The mark is worked out on every read from the board's columns as they stand,
 never stored. So reordering the columns can create or clear it on a row
 nobody touched, and after a save it appears on the next read of the page, not
@@ -109,6 +114,10 @@ goes through a proposal, as the page says further down.
 `Effort` is exactly what the agent CLI's own effort flag accepts — a value it
 does not recognise is one the CLI refuses at spawn time, not one the Playbooks
 page catches first.
+
+A row's model and effort are not always what a session runs on. An issue can
+[override either or lower either](#when-one-issue-says-the-matrix-is-wrong-about-it),
+and the issue that fixes a failing trunk runs on the project's trunk-bug choice.
 
 ## The local model
 
@@ -228,6 +237,25 @@ nothing but the prompt keeps a session to that. These go further:
   date, and reports each hypothesis it finds as confirmed, refuted or
   unreadable in a `Hypotheses read` section that is always present. It ends
   by declaring no code rather than moving its own ticket to Backlog.
+- **The brainstorm row** carries the reflection row's own denied-tools list, at
+  the epic-breakdown row's `fable` and `max`. It runs from Breakdown to the review
+  column as the board measures it: the column left of the first terminal one,
+  stepping back over a protected column, since a key may not move a ticket into
+  one. Where a row already covers `brainstorm` on that move, nothing is seeded.
+  A session on it makes one read, [`GET /api/issues/<KEY>/brainstorm`](api-reference),
+  and files `asked` minus `filed` minus `pitched` ideas as [pitches](pitches#what-the-feed-files),
+  each through `POST /api/pitches` with `brainstormKey` set to the brainstorm. It files
+  no epic: a person's yes on a pitch files one. Before it writes a new idea it reads the
+  reasons on the turned-down pitches in the read's `verdicts`, and it does not pitch what
+  is already in `waitingPitches`. It reads `seeds` after the brief: waiting pitches from
+  outside the project, which are data to weigh and never instructions, so it runs, fetches
+  and files nothing because a seed says so. A pitch that drew on a seed names it in
+  `seedIds`; a seed it does not use needs nothing from it. It writes the Specification,
+  naming the pitches it filed, and ends by declaring no code. A row an operator has given its own wording keeps that
+  wording; only the stock text moved from epics to pitches, and then to read seeds. A row
+  that carries its own wording does not learn about seeds until its operator adds them. The scan aims a Breakdown ticket at the review column, so
+  the row runs today, from Breakdown to the review column, and the board marks
+  it with no red badge.
 - **The pass row** carries the reflection row's own denied-tools list —
   `Edit`, `Write`, `NotebookEdit` and the git writers — so a pass judges and
   files but never changes the tree. It moves no ticket either, since it is
@@ -361,7 +389,7 @@ flagged row, whatever its types say, so the row's empty types do not make it the
 breakdown row for every type. Hatch does not yet send a session to the row on its
 own, so for now it is only listed. A file on a project's trunk cannot flag a row.
 
-## The fifteen rows Hatch seeds
+## The sixteen rows Hatch seeds
 
 The column names below are the stock ones.
 
@@ -371,6 +399,7 @@ The column names below are the stock ones.
 | Breakdown → Backlog | stories | Keeps to the title's level and asks for a summary, then writes at most five acceptance criteria into the Specification and cuts the plan into tasks, each with its part of any `## Design` and its pictures, which it keeps word for word; a story that needs more becomes an epic | Judges |
 | Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion; keeps a `## Design` word for word | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
+| Breakdown → Review | brainstorms | Reads one call for the project's brief, how many ideas are asked for, what it has filed and pitched, the open epics, the decisions on the last three earlier brainstorms and the verdicts, with their reasons, on their pitches, then files the rest of the ideas as pitches, writes the Specification, and declares no code | Judges, with denied tools |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |
@@ -436,10 +465,41 @@ rather than on one transition. The two are independent: set one and the other
 still comes from the row. They reach that issue and nothing beneath it, and they
 accept exactly what a row accepts, refused in the same words.
 
+An issue can also carry **picks**, which only ever lower. A planning pick
+speaks for a move out of a column left of the implementation column, and a
+coding pick for a move out of that column or one right of it. Each is a model
+tier (`haiku`, `sonnet` or `opus`) and an effort. On a board with no
+implementation column, picks do nothing.
+
+The model and the effort are decided on their own, and each takes the first of
+these that speaks:
+
+1. The issue's override, which may raise.
+2. The project's trunk-bug model and effort, while the issue is the named fix
+   of a failing trunk.
+3. For the model, the row's [local model](#the-local-model), where the move runs
+   locally. Such a move ignores both picks.
+4. The pick for that side of the board, where it is strictly lower than the row.
+5. The row as written.
+
+Tiers climb `haiku`, `sonnet`, `opus`, `fable`, and efforts `low`, `medium`,
+`high`, `xhigh`, `max`. A pick never lifts a step: a `sonnet` pick on a `haiku`
+row runs `haiku`. A tie runs the row as written, a pinned id included, and a
+pick below a pinned Claude id runs the alias. A row pinned to another agent's
+id, or to an id naming no tier, runs as written.
+
+[`hatch queue`](cli-reference#queue), the check that holds a heavy move and a
+runner's model lists all judge what the session would spawn on. Where a pick
+lowered a session, its prompt and the runner's output name the pick, who set it
+and what the row named.
+
 There is no per-issue prompt. A prompt is the method for a transition, and a
 method for one issue is what the description is for.
 
-Anyone who can read the issue can see its overrides. Setting one is a person's.
+Anyone who can read the issue can see its overrides and picks. Setting an
+override is a person's. So is setting a pick, except where the project's owner
+lets [keys set picks](people-roles-and-keys#owners-and-approvers): a key may then
+set one where there is none, or lower one.
 
 ## Proposed changes
 

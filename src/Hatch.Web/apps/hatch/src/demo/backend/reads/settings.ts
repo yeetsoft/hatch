@@ -17,6 +17,7 @@ export const routes: Route[] = [
       canSaveSecrets: false,
       secretStates: { claudeSubscriptionToken: 'unset', codexApiKey: 'unset', xaiApiKey: 'unset' },
       peckEnabled: false,
+      heavyRowThreshold: 80,
     };
     return json(settings);
   }),

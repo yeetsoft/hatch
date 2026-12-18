@@ -52,17 +52,32 @@ public sealed record ChatMessageContent(
 /// A piece of a <see cref="ChatMessageContent.Rich"/> line: plain text, never markup, shown bold, italic
 /// or as a link to <paramref name="Url"/>. A null or unsafe URL shows the text alone.
 /// </summary>
+/// <param name="MemberId">A Slack member to tag in place of <paramref name="Text"/>. An id of the wrong shape is not a tag: the text is shown instead.</param>
 public sealed record ChatSpan(
     string Text,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Bold = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Italic = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Url = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? MemberId = null);
 
 /// <summary>
 /// A reaction the app puts on its own message, by the service's name for it, or takes off when
 /// <paramref name="On"/> is false. Best effort: a refused reaction never fails the message.
 /// </summary>
 public sealed record ChatReaction(string Name, bool On);
+
+/// <summary>What a service said to a reaction put on a message.</summary>
+public enum ChatReactOutcome
+{
+    /// <summary>It is on the message, or was already.</summary>
+    Done,
+
+    /// <summary>The service has no emoji by that name.</summary>
+    UnknownName,
+
+    /// <summary>Any other refusal: a missing scope, a message gone.</summary>
+    Refused,
+}
 
 /// <summary>A label and where it goes. A null <paramref name="Url"/> is shown as the label alone.</summary>
 public sealed record ChatLink(string Label, string? Url);

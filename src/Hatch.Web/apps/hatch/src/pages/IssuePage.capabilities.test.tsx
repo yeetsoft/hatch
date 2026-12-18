@@ -4,7 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { Capabilities, EpicsInFlight, Serves, type ServableCapabilities } from './IssuePage';
 import { CapabilityEditForm } from '../components/CapabilityEditor';
 import { DatedAt } from '../components/DatedAt';
-import type { Board, Capability, ChildRollup, Issue, IssueCard, IssueRollup, ServedCapability, Status } from '../types';
+import type {
+  Board,
+  Capability,
+  ChildRollup,
+  Issue,
+  IssueCard,
+  IssueRollup,
+  LooseCapability,
+  ServedCapability,
+  Status,
+} from '../types';
 
 /* No DOM runner: both sections are rendered from props, the way
    PlanPage.test.tsx renders EpicCard. Mocked the same way BallotTree.test.tsx
@@ -297,7 +307,7 @@ describe('CapabilityEditForm', () => {
 
 describe('Serves', () => {
   it('returns null off an epic', () => {
-    expect(renderServes([{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds' }], ambition)).toBe('');
+    expect(renderServes([{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds', projectKey: 'AER' }], ambition)).toBe('');
   });
 
   it('returns null when it serves nothing', () => {
@@ -307,8 +317,8 @@ describe('Serves', () => {
 
   it('draws the ambition key, position, statement and state per row, in array order', () => {
     const html = renderServes([
-      { ambitionKey: 'AER-1', capabilityId: 1, position: 2, statement: 'zeta', state: 'holds' },
-      { ambitionKey: 'AER-1', capabilityId: 2, position: 1, statement: 'alpha', state: 'not_checked' },
+      { ambitionKey: 'AER-1', capabilityId: 1, position: 2, statement: 'zeta', state: 'holds', projectKey: 'AER' },
+      { ambitionKey: 'AER-1', capabilityId: 2, position: 1, statement: 'alpha', state: 'not_checked', projectKey: 'AER' },
     ]);
     expect(html).toContain('href="/issues/AER-1"');
     expect(html).toContain('#2');
@@ -316,6 +326,17 @@ describe('Serves', () => {
     expect(html).toContain('Holds');
     expect(html).toContain('Not checked');
     expect(html.indexOf('zeta')).toBeLessThan(html.indexOf('alpha'));
+  });
+
+  it('draws a loose capability with its project key as plain text and no position', () => {
+    const html = renderServes([
+      { ambitionKey: null, capabilityId: 7, position: null, statement: 'loose one', state: 'holds', projectKey: 'AER' },
+    ]);
+    expect(html).toContain('AER');
+    expect(html).toContain('loose one');
+    expect(html).not.toContain('/issues/null');
+    expect(html).not.toContain('href="/issues/AER"');
+    expect(html).not.toMatch(/#\d/);
   });
 });
 
@@ -327,6 +348,7 @@ describe('Serves, edited by a person', () => {
       capability({ id: 2, position: 2, statement: 'beta', state: 'not_checked' }),
       capability({ id: 3, position: 3, statement: 'gamma', state: 'cannot_tell' }),
     ],
+    loose: [],
   };
   const person = { canEdit: true, servable, onSave: async () => true };
   const checkboxes = (html: string) => html.match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
@@ -345,7 +367,7 @@ describe('Serves, edited by a person', () => {
 
   it('ticks only the capabilities the epic serves', () => {
     const html = renderServes(
-      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked' }],
+      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked', projectKey: 'AER' }],
       epic,
       person,
     );
@@ -379,7 +401,7 @@ describe('Serves, edited by a person', () => {
   });
 
   it('says so for an ambition with no capabilities', () => {
-    const html = renderServes([], epic, { ...person, servable: { ambitionKey: 'AER-1', capabilities: [] } });
+    const html = renderServes([], epic, { ...person, servable: { ambitionKey: 'AER-1', capabilities: [], loose: [] } });
 
     expect(html).toContain('no capabilities');
   });
@@ -390,7 +412,7 @@ describe('Serves, edited by a person', () => {
 
   it('reads the list, without tick boxes or Save, when the reader is not a person', () => {
     const html = renderServes(
-      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked' }],
+      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked', projectKey: 'AER' }],
       epic,
       { canEdit: false, servable },
     );
@@ -406,6 +428,90 @@ describe('Serves, edited by a person', () => {
 
   it('draws nothing on an ambition', () => {
     expect(renderServes([], ambition, person)).toBe('');
+  });
+
+  describe('with loose capabilities', () => {
+    const looseCapability = (over: Partial<LooseCapability>): LooseCapability => ({
+      ...capability({}),
+      position: null,
+      projectId: 1,
+      ambitionKey: null,
+      ...over,
+    });
+    const loose = [
+      looseCapability({ id: 11, statement: 'upload works', state: 'holds' }),
+      looseCapability({ id: 12, statement: 'search is fast', state: 'not_checked' }),
+    ];
+    const heading = 'Project capabilities no ambition drives.';
+
+    it('draws the loose list alone, under its heading, for an epic beneath no ambition', () => {
+      const html = renderServes([], epic, { ...person, servable: { ambitionKey: null, capabilities: [], loose } });
+
+      expect(checkboxes(html)).toHaveLength(2);
+      expect(html).toContain(heading);
+      expect(html).toContain('upload works');
+      expect(html).toContain('search is fast');
+      expect(html).toContain('Holds');
+      expect(html).not.toContain('capabilities of');
+      expect(html).not.toContain('no capabilities');
+      expect(html).not.toMatch(/#\d/);
+    });
+
+    it('draws the ambition\'s list first and the loose list after it', () => {
+      const html = renderServes([], epic, { ...person, servable: { ...servable, loose } });
+
+      expect(checkboxes(html)).toHaveLength(5);
+      expect(html).toContain('capabilities of');
+      expect(html.indexOf('gamma')).toBeLessThan(html.indexOf(heading));
+      expect(html.indexOf(heading)).toBeLessThan(html.indexOf('upload works'));
+      expect(html.match(/<ul/g)).toHaveLength(2);
+    });
+
+    it('keeps the empty note for an ambition with no capabilities, and the loose list', () => {
+      const html = renderServes([], epic, {
+        ...person,
+        servable: { ambitionKey: 'AER-1', capabilities: [], loose },
+      });
+
+      expect(html).toContain('no capabilities');
+      expect(html).toContain(heading);
+      expect(checkboxes(html)).toHaveLength(2);
+    });
+
+    it('draws a served loose capability ticked', () => {
+      const html = renderServes(
+        [{ ambitionKey: null, capabilityId: 12, position: null, statement: 'search is fast', state: 'not_checked', projectKey: 'AER' }],
+        epic,
+        { ...person, servable: { ambitionKey: null, capabilities: [], loose } },
+      );
+
+      const boxes = checkboxes(html);
+      expect(boxes).toHaveLength(2);
+      expect(boxes[0]).not.toContain('checked=""');
+      expect(boxes[1]).toContain('checked=""');
+    });
+
+    it('draws no loose heading when the project has none', () => {
+      expect(renderServes([], epic, person)).not.toContain(heading);
+    });
+
+    it('draws nothing for a person when the epic has no ambition and serves nothing', () => {
+      expect(renderServes([], epic, { canEdit: true, servable: null })).toBe('');
+    });
+
+    it('reads a served loose capability as its project key and statement, for anybody else', () => {
+      const html = renderServes(
+        [{ ambitionKey: null, capabilityId: 12, position: null, statement: 'search is fast', state: 'not_checked', projectKey: 'AER' }],
+        epic,
+        { canEdit: false, servable: { ambitionKey: null, capabilities: [], loose } },
+      );
+
+      expect(html).toContain('AER');
+      expect(html).toContain('search is fast');
+      expect(html).not.toContain('type="checkbox"');
+      expect(html).not.toContain('<a ');
+      expect(html).not.toMatch(/#\d/);
+    });
   });
 });
 

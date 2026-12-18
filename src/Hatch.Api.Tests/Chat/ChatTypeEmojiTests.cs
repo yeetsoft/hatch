@@ -13,9 +13,29 @@ public class ChatTypeEmojiTests
     [InlineData("task", "🔧")]
     [InlineData("bug", "🪲")]
     [InlineData("reflection", "💭")]
+    [InlineData("brainstorm", "💡")]
     public void WithNoPattern_EachTypeIsItsStandardEmoji_AndItsName(string type, string emoji)
     {
         Assert.Equal($"{emoji} {type}", ChatTypeEmoji.For(type, null));
+    }
+
+    [Fact]
+    public void WithNoPattern_EachTypeReactsWithItsStandardName()
+    {
+        foreach (var (type, name) in ChatTypeEmoji.StandardNames)
+            Assert.Equal(name, ChatTypeEmoji.ReactionName(type, null));
+    }
+
+    [Fact]
+    public void WithAPattern_ATypeReactsWithTheWorkspacesOwnName_ColonsLeftOff()
+    {
+        Assert.Equal("issue-bug", ChatTypeEmoji.ReactionName("bug", "issue-{type}"));
+    }
+
+    [Fact]
+    public void ATypeWithNoStandardName_AndNoPattern_HasNoReaction()
+    {
+        Assert.Null(ChatTypeEmoji.ReactionName("mystery", null));
     }
 
     [Fact]

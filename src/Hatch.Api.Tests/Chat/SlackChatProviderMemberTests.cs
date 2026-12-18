@@ -261,6 +261,88 @@ public class SlackChatProviderMemberTests
         Assert.Equal("Slack could not be reached; try again", opened.Refusal);
     }
 
+    // ---- conversations.info ----
+
+    [Fact]
+    public async Task AChannel_IsAskedForInAPostBody_AndComesBackWithItsName()
+    {
+        var handler = Stub(Ok("""{"ok":true,"channel":{"id":"C1","name":"demo-bugs","is_private":true,"is_member":true}}"""));
+
+        var found = await NewProvider(handler, out var logs).FindChannelAsync(Token, "C1", default);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("POST", request.Method);
+        Assert.Equal(SlackChatProvider.ConversationsInfoEndpoint, request.Url);
+        Assert.Equal(new Dictionary<string, string> { ["channel"] = "C1" }, handler.LastForm);
+        Assert.Equal(new ChatChannel("C1", "demo-bugs", true, true), found.Channel);
+        Assert.Null(found.Refusal);
+        AssertNothingLeaked(logs);
+    }
+
+    [Theory]
+    [InlineData("""{"ok":false,"error":"channel_not_found"}""")]
+    [InlineData("""{"ok":true,"channel":{"id":"D1","is_im":true}}""")]
+    public async Task NoChannel_OrOneWithNoName_IsANullChannel_NotARefusal(string body)
+    {
+        var found = await NewProvider(Stub(Ok(body)), out _).FindChannelAsync(Token, "C1", default);
+
+        Assert.Null(found.Channel);
+        Assert.Null(found.Refusal);
+    }
+
+    [Fact]
+    public async Task ARefusedChannelLookup_IsASentence()
+    {
+        var found = await NewProvider(Stub(Ok("""{"ok":false,"error":"missing_scope"}""")), out _).FindChannelAsync(Token, "C1", default);
+
+        Assert.Null(found.Channel);
+        Assert.Equal("the app is missing a permission it needs; install it again", found.Refusal);
+    }
+
+    [Fact]
+    public async Task AnArchivedChannel_SaysSo()
+    {
+        var handler = Stub(Ok("""{"ok":true,"channel":{"id":"C1","name":"done","is_archived":true}}"""));
+
+        var found = await NewProvider(handler, out _).FindChannelAsync(Token, "C1", default);
+
+        Assert.True(found.Channel!.IsArchived);
+    }
+
+    // ---- conversations.join ----
+
+    [Fact]
+    public async Task AJoin_IsAPostNamingTheChannel_AndBeingThereAlreadyIsDone()
+    {
+        var handler = Stub(Ok("""{"ok":true,"channel":{"id":"C1"},"warning":"already_in_channel"}"""));
+
+        var joined = await NewProvider(handler, out var logs).JoinChannelAsync(Token, "C1", default);
+
+        Assert.Equal(ChatSendOutcome.Sent, joined.Outcome);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("POST", request.Method);
+        Assert.Equal(SlackChatProvider.ConversationsJoinEndpoint, request.Url);
+        Assert.Equal(new Dictionary<string, string> { ["channel"] = "C1" }, handler.LastForm);
+        Assert.Equal($"Bearer {Token}", Assert.Single(handler.AuthorizationHeaders));
+        AssertNothingLeaked(logs);
+    }
+
+    [Theory]
+    [InlineData("""{"ok":false,"error":"ratelimited"}""", HttpStatusCode.OK, ChatSendOutcome.Throttled)]
+    [InlineData("{}", HttpStatusCode.TooManyRequests, ChatSendOutcome.Throttled)]
+    [InlineData("""{"ok":false,"error":"internal_error"}""", HttpStatusCode.OK, ChatSendOutcome.Unreachable)]
+    [InlineData("<html>", HttpStatusCode.BadGateway, ChatSendOutcome.Unreachable)]
+    [InlineData("""{"ok":false,"error":"missing_scope"}""", HttpStatusCode.OK, ChatSendOutcome.WorkspaceRefused)]
+    [InlineData("""{"ok":false,"error":"method_not_supported_for_channel_type"}""", HttpStatusCode.OK, ChatSendOutcome.RoomRefused)]
+    [InlineData("""{"ok":false,"error":"is_archived"}""", HttpStatusCode.OK, ChatSendOutcome.RoomRefused)]
+    public async Task ARefusedJoin_SaysWhoseFaultItIs(string body, HttpStatusCode status, ChatSendOutcome outcome)
+    {
+        var joined = await NewProvider(Stub(Ok(body, status)), out var logs).JoinChannelAsync(Token, "C1", default);
+
+        Assert.Equal(outcome, joined.Outcome);
+        AssertNothingLeaked(logs);
+    }
+
     // ---- The network ----
 
     [Fact]

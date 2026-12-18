@@ -26,6 +26,7 @@ import {
   limitDraft,
   limitRequest,
   mergesPullRequestBlocked,
+  multipleAside,
   protectedBlocked,
   toggled,
   wipBlocked,
@@ -124,13 +125,13 @@ export function StatusesPage() {
             <LimitField
               slice={section.slices[0]}
               label="WIP limit"
-              hint="Stories and bugs across the WIP columns; blank means no limit."
+              hint="Stories and bugs across the WIP columns: a number, or 3x for 3 per live runner; blank means no limit."
               onSetLimit={(limit) => void act(() => putWip({ limit }))}
             />
             <LimitField
               slice={section.slices[1]}
               label="Epic limit"
-              hint="Epics across the WIP columns; blank means no limit."
+              hint="Epics across the WIP columns: a number, or 3x for 3 per live runner; blank means no limit."
               onSetLimit={(epicLimit) => void act(() => putWip({ epicLimit }))}
             />
           </div>
@@ -462,18 +463,23 @@ function LimitField({
   onSetLimit: (limit: string) => void;
 }) {
   const [draft, setDraft] = useState(limitDraft(slice));
-  const [known, setKnown] = useState(slice.limit);
+  const [known, setKnown] = useState(limitDraft(slice));
 
-  // Re-syncs when the row changes underneath - see ColorCell above.
-  if (slice.limit !== known) {
-    setKnown(slice.limit);
-    setDraft(limitDraft(slice));
+  // Re-syncs when the row changes underneath - see ColorCell above. Keyed on
+  // the draft the row reads as, not its resolved limit, so a changed multiple
+  // re-syncs and a runner count moving under a typed draft does not wipe it.
+  const saved = limitDraft(slice);
+  if (saved !== known) {
+    setKnown(saved);
+    setDraft(saved);
   }
 
+  const aside = multipleAside(slice);
+
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={aside && slice.limit !== null ? `${hint} Comes to ${slice.limit} now (${aside}).` : hint}>
       <input
-        inputMode="numeric"
+        inputMode="text"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={() => {
