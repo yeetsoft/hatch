@@ -44,6 +44,9 @@ public sealed record Cli(
     /// <summary>The environment variable a loop sets on every session it spawns, naming the issue the session is for.</summary>
     public const string SessionIssueVariable = "HATCH_SESSION_ISSUE";
 
+    /// <summary>The environment variable a conversation turn is spawned with, naming the conversation it belongs to.</summary>
+    public const string ConversationVariable = "HATCH_CONVERSATION";
+
     /// <summary>
     /// The issue key of the loop session this process runs inside, or null in a
     /// person's own shell. <c>start</c> marks a ticket local only when this is
