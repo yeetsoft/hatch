@@ -1054,7 +1054,7 @@ A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
-on the workspace's row on the Chat screen, under **Type emoji and channels**,
+on the workspace's row on the Chat screen, under **Emoji, channels and ticket column**,
 type the name with `{type}` where the type goes, here `issue-{type}`, and save. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)

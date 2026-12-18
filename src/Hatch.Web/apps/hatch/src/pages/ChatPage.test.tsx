@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, FilingColumnCell, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -112,10 +112,10 @@ describe('the ticket column cell', () => {
     expect(filingColumn({ ...FELLOWSHIP, filingStatusId: 2 })).toMatch(/<option value="2" selected="">Ready<\/option>/);
   });
 
-  it('is a column of the workspace table', () => {
+  it('is drawn in the type emoji cell of the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Ticket column</th>');
-    expect(html).toContain('Ticket column for Fellowship');
+    const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
+    expect(cellHtml).toContain('Ticket column for Fellowship');
   });
 });
 

@@ -408,8 +408,7 @@ export function WorkspaceTable({
           <th>Workspace</th>
           <th>Token</th>
           <th>App token</th>
-          <th>Type emoji and channels</th>
-          <th>Ticket column</th>
+          <th>Emoji, channels and ticket column</th>
           <th>Projects</th>
           <th>Sending</th>
           <th>Connected</th>
@@ -437,8 +436,6 @@ export function WorkspaceTable({
               <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
               {/* In the same cell, not a column of its own: one more column pushes Remove off a laptop's screen. */}
               <JoinChannelsCell workspace={workspace} busy={busy} onSet={onSetJoinPublicChannels} />
-            </td>
-            <td className="hatch-chat-column-cell">
               <FilingColumnCell workspace={workspace} statuses={statuses} busy={busy} onSet={onSetFilingColumn} />
             </td>
             <td className="hatch-chat-projects-cell">
@@ -631,53 +628,6 @@ export function TypeEmojiCell({
   );
 }
 
-/** The column a workspace's chat tickets are born in. The first choice is the column marked for
-    filing, which is what a workspace with no choice gets. A done or a deferred column is not offered:
-    the server refuses both. A choice is saved as soon as it is made. */
-export function FilingColumnCell({
-  workspace,
-  statuses,
-  busy,
-  onSet,
-}: {
-  workspace: ChatWorkspace;
-  statuses: Status[];
-  busy: boolean;
-  /** Rejects with the server's sentence when the column is refused. */
-  onSet: (workspace: ChatWorkspace, statusId: number | null) => Promise<void>;
-}) {
-  const [failure, setFailure] = useState<string | null>(null);
-  const choices = statuses.filter((s) => !s.isTerminal && !s.isDeferred).sort((a, b) => a.sortOrder - b.sortOrder);
-
-  async function change(value: string) {
-    try {
-      await onSet(workspace, value === '' ? null : Number(value));
-      setFailure(null);
-    } catch (err) {
-      setFailure(message(err));
-    }
-  }
-
-  return (
-    <div className="hatch-chat-replace">
-      <select
-        aria-label={`Ticket column for ${workspace.name}`}
-        value={workspace.filingStatusId ?? ''}
-        disabled={busy}
-        onChange={(e) => void change(e.target.value)}
-      >
-        <option value="">The column marked for filing</option>
-        {choices.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
-      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
-    </div>
-  );
-}
-
 /** Whether the workspace's app joins every public channel on its own. The tick is what is saved: it
     is sent at once, and a refusal's sentence is shown under it. */
 export function JoinChannelsCell({
@@ -717,6 +667,54 @@ export function JoinChannelsCell({
         from is joined again.
       </Text>
       {failure && <p className="text-danger hatch-chat-joinchannels__failure">{failure}</p>}
+    </div>
+  );
+}
+
+/** The column a workspace's chat tickets are born in. The first choice is the column marked for
+    filing, which is what a workspace with no choice gets. A done or a deferred column is not offered:
+    the server refuses both. A choice is saved as soon as it is made. */
+export function FilingColumnCell({
+  workspace,
+  statuses,
+  busy,
+  onSet,
+}: {
+  workspace: ChatWorkspace;
+  statuses: Status[];
+  busy: boolean;
+  /** Rejects with the server's sentence when the column is refused. */
+  onSet: (workspace: ChatWorkspace, statusId: number | null) => Promise<void>;
+}) {
+  const [failure, setFailure] = useState<string | null>(null);
+  const choices = statuses.filter((s) => !s.isTerminal && !s.isDeferred).sort((a, b) => a.sortOrder - b.sortOrder);
+
+  async function change(value: string) {
+    try {
+      await onSet(workspace, value === '' ? null : Number(value));
+      setFailure(null);
+    } catch (err) {
+      setFailure(message(err));
+    }
+  }
+
+  return (
+    <div className="hatch-chat-replace hatch-chat-column">
+      <Text tone="muted">Ticket column</Text>
+      <select
+        aria-label={`Ticket column for ${workspace.name}`}
+        value={workspace.filingStatusId ?? ''}
+        disabled={busy}
+        onChange={(e) => void change(e.target.value)}
+      >
+        <option value="">The column marked for filing</option>
+        {choices.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
     </div>
   );
 }

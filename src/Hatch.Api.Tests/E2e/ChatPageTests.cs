@@ -94,6 +94,17 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.False(string.IsNullOrEmpty(chosen));
         Assert.Equal("", await harness.EvaluateAsync<string>(deadline, "reading the select", $"() => document.querySelector('{Select}').value"));
 
+        // On a laptop the choice does not push a row's Remove off the screen.
+        if (profile is null)
+        {
+            var edge = await harness.EvaluateAsync<double[]>(
+                deadline, "measuring the row's Remove",
+                "() => [Math.max(...[...document.querySelectorAll('.hatch-chat-actions-cell button')].map(b => b.getBoundingClientRect().right)), window.innerWidth]");
+            output.WriteLine($"the rightmost row button ends at {edge[0]}, screen {edge[1]}");
+            output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-ticket-column"));
+            Assert.True(edge[0] <= edge[1], $"a row's button runs off the screen: {edge[0]} > {edge[1]}");
+        }
+
         // On a phone the select is a finger's height and sits inside the screen.
         if (profile is not null)
         {
@@ -103,6 +114,9 @@ public class ChatPageTests(ITestOutputHelper output)
             output.WriteLine($"ticket column select: height {box[0]}, left {box[1]}, right {box[2]}, screen {box[3]}");
             Assert.True(box[0] >= 44, $"the select is {box[0]}px tall, under 44px");
             Assert.True(box[1] >= 0 && box[2] <= box[3], "the select runs off the screen");
+            await harness.EvaluateAsync<bool>(
+                deadline, "bringing the select into view",
+                $"() => {{ document.querySelector('{Select}').scrollIntoView({{ block: 'center' }}); return true; }}");
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-ticket-column"));
         }
 
