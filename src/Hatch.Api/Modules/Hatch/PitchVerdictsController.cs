@@ -43,6 +43,23 @@ public class PitchVerdictsController(
         var seen = await db.Pitches.AsNoTracking().Include(p => p.Project).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (seen is null) return NotFound();
 
+        // The issue query filter is the scope check: an issue outside the
+        // caller's projects answers as a missing one, and nothing is written.
+        long? sameAsIssueId = null;
+        if (!string.IsNullOrWhiteSpace(request.SameAsKey))
+        {
+            var sameAsKey = request.SameAsKey.Trim();
+            if (!IssueKey.TryParse(sameAsKey, out var sameAsProject, out var sameAsNumber))
+                return BadRequest($"\"{sameAsKey}\" is not an issue key");
+
+            sameAsIssueId = await db.Issues.AsNoTracking()
+                .WithKey(sameAsProject, sameAsNumber)
+                .Select(i => (long?)i.Id)
+                .FirstOrDefaultAsync(ct);
+            if (sameAsIssueId is null)
+                return BadRequest($"there is no issue {IssueKey.Format(sameAsProject, sameAsNumber)}");
+        }
+
         var byKey = await caller.IsProgramAsync(ct);
         var actor = await caller.ActorNameAsync(ct);
 
@@ -55,6 +72,20 @@ public class PitchVerdictsController(
         // in-memory provider has no such thing to take.
         if (db.Database.IsNpgsql())
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({LockClass}, {unchecked((int)id)})", ct);
+
+        // A key saying again what it last said is not news: it leaves no row
+        // and moves nothing. Checked after the lock, so two identical posts at
+        // once write one. A person's verdict is always written.
+        if (byKey)
+        {
+            var last = await db.PitchVerdicts.AsNoTracking()
+                .Where(v => v.PitchId == id && v.ByKey && v.Actor == actor)
+                .OrderByDescending(v => v.At).ThenByDescending(v => v.Id)
+                .Select(v => new { v.Call, v.Reason, v.SameAsIssueId })
+                .FirstOrDefaultAsync(ct);
+            if (last is not null && last.Call == call && last.Reason == reason && last.SameAsIssueId == sameAsIssueId)
+                return await PitchesController.ReadAsync(db, access, id, ct) is { } same ? same : NotFound();
+        }
 
         // Read after the lock: the call that held it may have filed the pitch.
         var state = await db.Pitches.AsNoTracking().Where(p => p.Id == id).Select(p => p.State).SingleAsync(ct);
@@ -118,6 +149,7 @@ public class PitchVerdictsController(
             ByKey = byKey,
             Call = call,
             Reason = reason,
+            SameAsIssueId = sameAsIssueId,
             At = now,
         });
 

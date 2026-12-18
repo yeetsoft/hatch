@@ -32,6 +32,7 @@ const pitch = (id: number, over: Partial<Pitch> = {}): Pitch => ({
   updatedAt: '2026-12-01T00:00:00Z',
   verdicts: null,
   canFile: null,
+  agents: null,
   ...over,
 });
 
@@ -131,7 +132,7 @@ describe('PitchDecidedRow', () => {
       pitch(2, {
         state: 'turned_down',
         canFile: true,
-        verdicts: [{ id: 1, actor: 'Sam', byKey: false, call: 'no', reason: 'Too big for now', at: '2026-12-02T00:00:00Z' }],
+        verdicts: [{ id: 1, actor: 'Sam', byKey: false, call: 'no', reason: 'Too big for now', at: '2026-12-02T00:00:00Z', sameAsKey: null }],
       }),
     );
     // Before its own read lands the row has no verdicts, so the reason is the read's. The calls are there regardless.

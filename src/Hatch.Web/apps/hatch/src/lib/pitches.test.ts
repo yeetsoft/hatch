@@ -32,6 +32,7 @@ const pitch = (id: number, over: Partial<Pitch> = {}): Pitch => ({
   updatedAt: '2026-12-01T00:00:00Z',
   verdicts: null,
   canFile: null,
+  agents: null,
   ...over,
 });
 
@@ -42,6 +43,7 @@ const verdict = (over: Partial<PitchVerdict>): PitchVerdict => ({
   call: 'no',
   reason: null,
   at: '2026-12-02T00:00:00Z',
+  sameAsKey: null,
   ...over,
 });
 

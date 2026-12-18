@@ -2827,15 +2827,21 @@ public record DreamsPageDto(IReadOnlyList<DreamDto> Dreams, int Total);
 /// <param name="IssueKey">The issue a yes filed; null until then.</param>
 /// <param name="Verdicts">The calls made on it, newest first. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="CanFile">Whether the caller may make the call. Null on a list and on the create's <c>201</c>.</param>
+/// <param name="Agents">How many keys' latest call on the pitch is each of the three; a person's call is never counted. Null only on an older read.</param>
 public record PitchDto(
     long Id, int ProjectId, string ProjectKey, string Title, string Body,
     string SourceKind, string Source, string FiledBy, bool FiledByKey, string State, int Asked,
     string? IssueKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null);
+    IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null,
+    PitchAgentsDto? Agents = null);
+
+/// <summary>How many keys' latest call on a pitch is each of the three.</summary>
+public record PitchAgentsDto(int Yes, int YesDesign, int No);
 
 /// <summary>One call made on a pitch.</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>.</param>
-public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At);
+/// <param name="SameAsKey">The issue the call says the pitch repeats, or null.</param>
+public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, string? Reason, DateTimeOffset At, string? SameAsKey = null);
 
 /// <summary>A page of pitches, and how many matched before paging.</summary>
 public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);
@@ -2870,7 +2876,8 @@ public record PitchBatchResultDto(IReadOnlyList<PitchBatchItemResultDto> Results
 /// <summary>A call on a pitch - see docs/hatch.md, "Pitch".</summary>
 /// <param name="Call">One of <c>yes</c>, <c>yes_design</c> or <c>no</c>; nullable so a missing one is a sentence.</param>
 /// <param name="Reason">Why, at most 500 characters; blank is none. With a yes that files, it is the epic's description.</param>
-public record PitchVerdictRequest(string? Call, string? Reason = null);
+/// <param name="SameAsKey">The key of an issue the pitch repeats, if it does; blank is none.</param>
+public record PitchVerdictRequest(string? Call, string? Reason = null, string? SameAsKey = null);
 
 /// <summary>
 /// Mark messages as read, and get back the ones this call marked.

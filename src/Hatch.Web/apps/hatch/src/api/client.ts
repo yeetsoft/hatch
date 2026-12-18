@@ -940,7 +940,10 @@ export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/$
 
 // ---- Pitches ----
 
-/** A page of pitches: `params` carries projectId, state, sourceKind, source, limit and offset. */
+/**
+ * A page of pitches: `params` carries projectId, state, sourceKind, source, limit, offset,
+ * `order` (a PitchOrder) and `unjudged` (true drops what the caller has given a verdict on).
+ */
 export const getPitches = (params: URLSearchParams) =>
   fetchJson<PitchesPage>(`/api/pitches?${params.toString()}`);
 /** One pitch, with its verdicts newest first and whether the caller may make the call. */

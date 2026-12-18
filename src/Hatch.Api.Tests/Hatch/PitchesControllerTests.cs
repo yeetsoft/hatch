@@ -245,7 +245,7 @@ public class PitchesControllerTests
         Assert.Equal(0, result.Unchanged);
         Assert.All(result.Results, r => Assert.Equal(PitchBatchOutcomes.Created, r.Outcome));
 
-        var read = Value(await h.Controller().GetPitches([h.ProjectA], null, PitchSourceKinds.Outside, "support-desk", 50, 0, default));
+        var read = Value(await h.Controller().GetPitches([h.ProjectA], null, PitchSourceKinds.Outside, "support-desk", 50, 0, null, false, default));
         Assert.Equal(3, read.Total);
         Assert.All(read.Pitches, p =>
         {
@@ -526,7 +526,7 @@ public class PitchesControllerTests
         await h.SeedPitchAsync(h.ProjectA, "in a");
         await h.SeedPitchAsync(h.ProjectB, "in b");
 
-        var page = Value(await h.Controller().GetPitches([h.ProjectB], null, null, null, 50, 0, default));
+        var page = Value(await h.Controller().GetPitches([h.ProjectB], null, null, null, 50, 0, null, false, default));
 
         Assert.Equal(["in b"], page.Pitches.Select(p => p.Title));
         Assert.Equal(1, page.Total);
@@ -539,7 +539,7 @@ public class PitchesControllerTests
         await h.SeedPitchAsync(h.ProjectA, "waiting one");
         await h.SeedPitchAsync(h.ProjectA, "turned down one", state: PitchStates.TurnedDown);
 
-        var page = Value(await h.Controller().GetPitches(null, PitchStates.TurnedDown, null, null, 50, 0, default));
+        var page = Value(await h.Controller().GetPitches(null, PitchStates.TurnedDown, null, null, 50, 0, null, false, default));
 
         Assert.Equal(["turned down one"], page.Pitches.Select(p => p.Title));
     }
@@ -552,9 +552,9 @@ public class PitchesControllerTests
         await h.SeedPitchAsync(h.ProjectA, "from a brainstorm", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
         await h.SeedPitchAsync(h.ProjectA, "from another brainstorm", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-8");
 
-        var byKind = Value(await h.Controller().GetPitches(null, null, PitchSourceKinds.Brainstorm, null, 50, 0, default));
-        var bySource = Value(await h.Controller().GetPitches(null, null, null, "AER-8", 50, 0, default));
-        var byBoth = Value(await h.Controller().GetPitches(null, null, PitchSourceKinds.Person, "AER-8", 50, 0, default));
+        var byKind = Value(await h.Controller().GetPitches(null, null, PitchSourceKinds.Brainstorm, null, 50, 0, null, false, default));
+        var bySource = Value(await h.Controller().GetPitches(null, null, null, "AER-8", 50, 0, null, false, default));
+        var byBoth = Value(await h.Controller().GetPitches(null, null, PitchSourceKinds.Person, "AER-8", 50, 0, null, false, default));
 
         Assert.Equal(2, byKind.Total);
         Assert.Equal(["from another brainstorm"], bySource.Pitches.Select(p => p.Title));
@@ -570,7 +570,7 @@ public class PitchesControllerTests
         await h.SeedPitchAsync(h.ProjectA, "decided late", state: PitchStates.TurnedDown, at: Now.AddDays(-9), updatedAt: Now.AddDays(-1));
         await h.SeedPitchAsync(h.ProjectA, "waiting old", at: Now.AddDays(-8));
 
-        var page = Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, default));
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, null, false, default));
 
         Assert.Equal(["waiting old", "waiting new", "decided late", "decided early"], page.Pitches.Select(p => p.Title));
     }
@@ -581,7 +581,7 @@ public class PitchesControllerTests
         var h = await NewAsync();
         for (var i = 1; i <= 5; i++) await h.SeedPitchAsync(h.ProjectA, $"pitch {i}", at: Now.AddMinutes(i));
 
-        var page = Value(await h.Controller().GetPitches(null, null, null, null, 2, 2, default));
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 2, 2, null, false, default));
 
         Assert.Equal(["pitch 3", "pitch 4"], page.Pitches.Select(p => p.Title));
         Assert.Equal(5, page.Total);
@@ -594,7 +594,7 @@ public class PitchesControllerTests
     {
         var h = await NewAsync();
 
-        var result = await h.Controller().GetPitches(null, null, null, null, limit, 0, default);
+        var result = await h.Controller().GetPitches(null, null, null, null, limit, 0, null, false, default);
 
         Assert.Equal($"a limit is between 1 and {PitchesController.MaxLimit} - not {limit}", Refusal(result));
     }
@@ -604,7 +604,7 @@ public class PitchesControllerTests
     {
         var h = await NewAsync();
 
-        Assert.Contains("an offset is not negative", Refusal(await h.Controller().GetPitches(null, null, null, null, 50, -1, default)));
+        Assert.Contains("an offset is not negative", Refusal(await h.Controller().GetPitches(null, null, null, null, 50, -1, null, false, default)));
     }
 
     [Fact]
@@ -612,8 +612,8 @@ public class PitchesControllerTests
     {
         var h = await NewAsync();
 
-        Assert.Contains("waiting, turned_down, filed", Refusal(await h.Controller().GetPitches(null, "maybe", null, null, 50, 0, default)));
-        Assert.Contains("brainstorm, person, key", Refusal(await h.Controller().GetPitches(null, null, "dream", null, 50, 0, default)));
+        Assert.Contains("waiting, turned_down, filed", Refusal(await h.Controller().GetPitches(null, "maybe", null, null, 50, 0, null, false, default)));
+        Assert.Contains("brainstorm, person, key", Refusal(await h.Controller().GetPitches(null, null, "dream", null, 50, 0, null, false, default)));
     }
 
     [Fact]
@@ -624,8 +624,8 @@ public class PitchesControllerTests
         await h.SeedPitchAsync(h.ProjectB, "in b");
         var scope = new VisibleProjects(false, new HashSet<int> { h.ProjectA });
 
-        var all = Value(await h.Controller(scope: scope).GetPitches(null, null, null, null, 50, 0, default));
-        var named = Value(await h.Controller(scope: scope).GetPitches([h.ProjectB], null, null, null, 50, 0, default));
+        var all = Value(await h.Controller(scope: scope).GetPitches(null, null, null, null, 50, 0, null, false, default));
+        var named = Value(await h.Controller(scope: scope).GetPitches([h.ProjectB], null, null, null, 50, 0, null, false, default));
 
         Assert.Equal(["in a"], all.Pitches.Select(p => p.Title));
         Assert.Equal(1, all.Total);
@@ -639,7 +639,7 @@ public class PitchesControllerTests
         var h = await NewAsync();
         await h.SeedPitchAsync(h.ProjectA, "a pitch");
 
-        var pitch = Assert.Single(Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, default)).Pitches);
+        var pitch = Assert.Single(Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, null, false, default)).Pitches);
 
         Assert.Null(pitch.Verdicts);
         Assert.Null(pitch.CanFile);
@@ -698,6 +698,147 @@ public class PitchesControllerTests
         Assert.Equal(approves, pitch.CanFile);
     }
 
+    // ---- Order and unjudged ----
+
+    [Fact]
+    public async Task GetPitches_OrderAgents_PutsTheHighestLeanFirstAndTiesOldestFirst()
+    {
+        var h = await NewAsync();
+        var none = await h.SeedPitchAsync(h.ProjectA, "none", at: Now.AddDays(-5));
+        var mixed = await h.SeedPitchAsync(h.ProjectA, "yes and design", at: Now.AddDays(-3));
+        var tie = await h.SeedPitchAsync(h.ProjectA, "two yeses", at: Now.AddDays(-2));
+        var no = await h.SeedPitchAsync(h.ProjectA, "a no", at: Now.AddDays(-4));
+        var flipped = await h.SeedPitchAsync(h.ProjectA, "no then yes", at: Now.AddDays(-1), state: PitchStates.Filed);
+        await h.VerdictAsync(mixed, "k1", PitchCalls.Yes);
+        await h.VerdictAsync(mixed, "k2", PitchCalls.YesDesign);
+        await h.VerdictAsync(tie, "k1", PitchCalls.Yes);
+        await h.VerdictAsync(tie, "k2", PitchCalls.Yes);
+        await h.VerdictAsync(no, "k1", PitchCalls.No);
+        await h.VerdictAsync(flipped, "k1", PitchCalls.No, at: Now.AddHours(-3));
+        await h.VerdictAsync(flipped, "k1", PitchCalls.Yes, at: Now.AddHours(-2));
+        // A person's calls are never counted.
+        await h.VerdictAsync(none, "ann", PitchCalls.Yes, byKey: false);
+        await h.VerdictAsync(none, "bob", PitchCalls.Yes, byKey: false);
+
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, PitchOrders.Agents, false, default));
+
+        Assert.Equal(["yes and design", "two yeses", "no then yes", "none", "a no"], page.Pitches.Select(p => p.Title));
+        Assert.Equal(new PitchAgentsDto(1, 1, 0), page.Pitches[0].Agents);
+        Assert.Equal(new PitchAgentsDto(1, 0, 0), page.Pitches[2].Agents);
+        Assert.Equal(new PitchAgentsDto(0, 0, 0), page.Pitches[3].Agents);
+        Assert.Equal(new PitchAgentsDto(0, 0, 1), page.Pitches[4].Agents);
+    }
+
+    [Fact]
+    public async Task GetPitches_OrderAsked_PutsTheMostAskedFirstAndTiesOldestFirst()
+    {
+        var h = await NewAsync();
+        await h.SeedAskedAsync(h.ProjectA, "twice, newer", 2, Now.AddDays(-1));
+        await h.SeedAskedAsync(h.ProjectA, "once", 1, Now.AddDays(-9));
+        await h.SeedAskedAsync(h.ProjectA, "five times", 5, Now.AddDays(-2));
+        await h.SeedAskedAsync(h.ProjectA, "twice, older", 2, Now.AddDays(-4));
+
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, PitchOrders.Asked, false, default));
+
+        Assert.Equal(["five times", "twice, older", "twice, newer", "once"], page.Pitches.Select(p => p.Title));
+    }
+
+    [Theory]
+    [InlineData(PitchOrders.Agents)]
+    [InlineData(PitchOrders.Asked)]
+    [InlineData(PitchOrders.Oldest)]
+    public async Task GetPitches_AnOrder_GivesTheSamePagesTwiceEvenWhenEveryPitchTies(string order)
+    {
+        var h = await NewAsync();
+        for (var i = 0; i < 5; i++) await h.SeedPitchAsync(h.ProjectA, $"pitch {i}", at: Now);
+
+        async Task<List<long>> Pages() =>
+        [
+            .. Value(await h.Controller().GetPitches(null, null, null, null, 2, 0, order, false, default)).Pitches.Select(p => p.Id),
+            .. Value(await h.Controller().GetPitches(null, null, null, null, 2, 2, order, false, default)).Pitches.Select(p => p.Id),
+            .. Value(await h.Controller().GetPitches(null, null, null, null, 2, 4, order, false, default)).Pitches.Select(p => p.Id),
+        ];
+
+        var first = await Pages();
+        Assert.Equal(first, await Pages());
+        Assert.Equal(5, first.Distinct().Count());
+        Assert.Equal(first.Order(), first);
+    }
+
+    [Fact]
+    public async Task GetPitches_OrderOldest_IsCreatedAtOverEveryState()
+    {
+        var h = await NewAsync();
+        await h.SeedPitchAsync(h.ProjectA, "decided newest", state: PitchStates.Filed, at: Now.AddDays(-1), updatedAt: Now);
+        await h.SeedPitchAsync(h.ProjectA, "waiting middle", at: Now.AddDays(-2));
+        await h.SeedPitchAsync(h.ProjectA, "decided oldest", state: PitchStates.TurnedDown, at: Now.AddDays(-3), updatedAt: Now);
+
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, PitchOrders.Oldest, false, default));
+
+        Assert.Equal(["decided oldest", "waiting middle", "decided newest"], page.Pitches.Select(p => p.Title));
+    }
+
+    [Fact]
+    public async Task GetPitches_AnOrderThatIsNotOne_Is400NamingTheThree()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Controller().GetPitches(null, null, null, null, 50, 0, "newest", false, default);
+
+        Assert.Equal("an order is one of oldest, agents, asked - not \"newest\"", Refusal(result));
+    }
+
+    [Fact]
+    public async Task GetPitches_Unjudged_DropsWhatThePersonJudgedAndKeepsWhatOthersJudged()
+    {
+        var h = await NewAsync();
+        var mine = await h.SeedPitchAsync(h.ProjectA, "mine", at: Now.AddDays(-4));
+        var theirs = await h.SeedPitchAsync(h.ProjectA, "theirs", at: Now.AddDays(-3));
+        await h.SeedPitchAsync(h.ProjectA, "untouched", at: Now.AddDays(-2));
+        var sameNameKey = await h.SeedPitchAsync(h.ProjectA, "a key by the same name", at: Now.AddDays(-1));
+        await h.VerdictAsync(mine, "a person", PitchCalls.No, byKey: false);
+        await h.VerdictAsync(theirs, "bob", PitchCalls.Yes, byKey: false);
+        await h.VerdictAsync(sameNameKey, "a person", PitchCalls.Yes, byKey: true);
+
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 50, 0, null, true, default));
+
+        Assert.Equal(["theirs", "untouched", "a key by the same name"], page.Pitches.Select(p => p.Title));
+        Assert.Equal(3, page.Total);
+    }
+
+    [Fact]
+    public async Task GetPitches_Unjudged_DropsWhatTheKeyJudgedAndKeepsAPersonsOfTheSameName()
+    {
+        var h = await NewAsync();
+        var mine = await h.SeedPitchAsync(h.ProjectA, "mine", at: Now.AddDays(-4));
+        var otherKey = await h.SeedPitchAsync(h.ProjectA, "another key's", at: Now.AddDays(-3));
+        var person = await h.SeedPitchAsync(h.ProjectA, "a person's", at: Now.AddDays(-2));
+        await h.VerdictAsync(mine, "a key", PitchCalls.No, byKey: true);
+        await h.VerdictAsync(otherKey, "second key", PitchCalls.No, byKey: true);
+        await h.VerdictAsync(person, "a key", PitchCalls.No, byKey: false);
+
+        var page = Value(await h.Controller(h.Key).GetPitches(null, null, null, null, 50, 0, null, true, default));
+
+        Assert.Equal(["another key's", "a person's"], page.Pitches.Select(p => p.Title));
+        Assert.Equal(2, page.Total);
+    }
+
+    [Fact]
+    public async Task GetPitches_UnjudgedWithPaging_ReportsTheTotalOfWhatIsLeft()
+    {
+        var h = await NewAsync();
+        for (var i = 1; i <= 4; i++)
+        {
+            var id = await h.SeedPitchAsync(h.ProjectA, $"pitch {i}", at: Now.AddMinutes(i));
+            if (i % 2 == 0) await h.VerdictAsync(id, "a person", PitchCalls.No, byKey: false);
+        }
+
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, 1, 1, null, true, default));
+
+        Assert.Equal(["pitch 3"], page.Pitches.Select(p => p.Title));
+        Assert.Equal(2, page.Total);
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
@@ -738,6 +879,22 @@ public class PitchesControllerTests
             Db.Pitches.Add(pitch);
             await Db.SaveChangesAsync();
             return pitch.Id;
+        }
+
+        public async Task<long> SeedAskedAsync(int projectId, string title, int asked, DateTimeOffset at)
+        {
+            var id = await SeedPitchAsync(projectId, title, at: at);
+            var pitch = await Db.Pitches.SingleAsync(p => p.Id == id);
+            pitch.Asked = asked;
+            await Db.SaveChangesAsync();
+            return id;
+        }
+
+        /// <summary>A verdict as the verdict route would have stored it, by a key unless said otherwise.</summary>
+        public async Task VerdictAsync(long pitchId, string actor, string call, bool byKey = true, DateTimeOffset? at = null)
+        {
+            Db.PitchVerdicts.Add(new EfHatchPitchVerdict { PitchId = pitchId, Actor = actor, ByKey = byKey, Call = call, At = at ?? Now });
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>A pitch sent in bulk, as the batch route would have stored it.</summary>

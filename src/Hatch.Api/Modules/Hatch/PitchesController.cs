@@ -24,9 +24,13 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
     public const int MaxLimit = 200;
 
     /// <summary>
-    /// Waiting pitches first, oldest first, so the longest-waiting is at the top;
-    /// then the decided ones, the most recently decided first. <c>UpdatedAt</c>
-    /// is the time of the decision, so a verdict must set it.
+    /// With no <c>order</c>: waiting pitches first, oldest first, so the
+    /// longest-waiting is at the top; then the decided ones, the most recently
+    /// decided first. <c>UpdatedAt</c> is the time of the decision, so a
+    /// verdict must set it. <c>order=agents</c> puts the pitches the keys favour
+    /// first, <c>asked</c> the most asked, <c>oldest</c> the oldest of every
+    /// state; each ends oldest first, then by id, so a page is stable.
+    /// <c>unjudged</c> drops what the caller has already given a verdict on.
     /// </summary>
     [HttpGet]
     public async Task<ActionResult<PitchesPageDto>> GetPitches(
@@ -36,6 +40,8 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         [FromQuery] string? source,
         [FromQuery] int limit = DefaultLimit,
         [FromQuery] int offset = 0,
+        [FromQuery] string? order = null,
+        [FromQuery] bool unjudged = false,
         CancellationToken ct = default)
     {
         if (limit is < 1 or > MaxLimit)
@@ -50,6 +56,9 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         if (sourceKind is not null && !PitchSourceKinds.All.Contains(sourceKind))
             return BadRequest($"a source kind is one of {string.Join(", ", PitchSourceKinds.All)} - not \"{sourceKind}\"");
 
+        if (order is not null && !PitchOrders.All.Contains(order))
+            return BadRequest($"an order is one of {string.Join(", ", PitchOrders.All)} - not \"{order}\"");
+
         var query = db.Pitches.AsNoTracking().AsQueryable();
 
         var projectIds = (projectId ?? []).Distinct().ToList();
@@ -58,30 +67,55 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         if (sourceKind is not null) query = query.Where(p => p.SourceKind == sourceKind);
         if (source is not null) query = query.Where(p => p.Source == source);
 
+        // A verdict is the caller's when the name and the person-or-key both
+        // match, so a person and a key of one name are two callers.
+        if (unjudged)
+        {
+            var actor = await caller.ActorNameAsync(ct);
+            var byKey = await caller.IsProgramAsync(ct);
+            query = query.Where(p => !db.PitchVerdicts.Any(v => v.PitchId == p.Id && v.Actor == actor && v.ByKey == byKey));
+        }
+
         var total = await query.CountAsync(ct);
 
-        var rows = await query
-            .OrderBy(p => p.State == PitchStates.Waiting ? 0 : 1)
-            .ThenBy(p => p.State == PitchStates.Waiting ? p.CreatedAt : (DateTimeOffset?)null)
-            .ThenByDescending(p => p.State == PitchStates.Waiting ? (DateTimeOffset?)null : p.UpdatedAt)
-            .ThenBy(p => p.Id)
-            .Skip(offset).Take(limit)
-            .Select(p => new
-            {
-                p.Id, p.ProjectId, ProjectKey = p.Project!.Key, p.Title, p.Body,
-                p.SourceKind, p.Source, p.FiledBy, p.FiledByKey, p.State, p.Asked,
-                IssueProjectKey = p.Issue == null ? null : p.Issue.Project!.Key,
-                IssueNumber = p.Issue == null ? 0 : p.Issue.Number,
-                p.CreatedAt, p.UpdatedAt,
-            })
-            .ToListAsync(ct);
+        var latest = db.PitchVerdicts.AsNoTracking().LatestByKey();
+        var counted = query.Select(p => new
+        {
+            p.Id, p.ProjectId, ProjectKey = p.Project!.Key, p.Title, p.Body,
+            p.SourceKind, p.Source, p.FiledBy, p.FiledByKey, p.State, p.Asked,
+            IssueProjectKey = p.Issue == null ? null : p.Issue.Project!.Key,
+            IssueNumber = p.Issue == null ? 0 : p.Issue.Number,
+            p.CreatedAt, p.UpdatedAt,
+            Yes = latest.Count(v => v.PitchId == p.Id && v.Call == PitchCalls.Yes),
+            YesDesign = latest.Count(v => v.PitchId == p.Id && v.Call == PitchCalls.YesDesign),
+            No = latest.Count(v => v.PitchId == p.Id && v.Call == PitchCalls.No),
+        });
+
+        // Every order ends on the id, so the same page twice is the same page.
+        var ordered = order switch
+        {
+            PitchOrders.Agents => counted
+                .OrderByDescending(r => r.Yes + r.YesDesign - r.No).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id),
+            PitchOrders.Asked => counted
+                .OrderByDescending(r => r.Asked).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id),
+            PitchOrders.Oldest => counted
+                .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
+            _ => counted
+                .OrderBy(r => r.State == PitchStates.Waiting ? 0 : 1)
+                .ThenBy(r => r.State == PitchStates.Waiting ? r.CreatedAt : (DateTimeOffset?)null)
+                .ThenByDescending(r => r.State == PitchStates.Waiting ? (DateTimeOffset?)null : r.UpdatedAt)
+                .ThenBy(r => r.Id),
+        };
+
+        var rows = await ordered.Skip(offset).Take(limit).ToListAsync(ct);
 
         var pitches = rows
             .Select(r => new PitchDto(
                 r.Id, r.ProjectId, r.ProjectKey, r.Title, r.Body,
                 r.SourceKind, r.Source, r.FiledBy, r.FiledByKey, r.State, r.Asked,
                 r.IssueProjectKey is null ? null : IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
-                r.CreatedAt, r.UpdatedAt))
+                r.CreatedAt, r.UpdatedAt,
+                Agents: new PitchAgentsDto(r.Yes, r.YesDesign, r.No)))
             .ToList();
 
         return new PitchesPageDto(pitches, total);
@@ -112,11 +146,30 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
 
         if (row is null) return null;
 
-        var verdicts = await db.PitchVerdicts.AsNoTracking()
+        var verdictRows = await db.PitchVerdicts.AsNoTracking()
             .Where(v => v.PitchId == id)
             .OrderByDescending(v => v.At).ThenByDescending(v => v.Id)
-            .Select(v => new PitchVerdictDto(v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At))
+            .Select(v => new
+            {
+                v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At,
+                SameAsProjectKey = v.SameAsIssue == null ? null : v.SameAsIssue.Project!.Key,
+                SameAsNumber = v.SameAsIssue == null ? 0 : v.SameAsIssue.Number,
+            })
             .ToListAsync(ct);
+
+        var verdicts = verdictRows
+            .Select(v => new PitchVerdictDto(
+                v.Id, v.Actor, v.ByKey, v.Call, v.Reason, v.At,
+                v.SameAsProjectKey is null ? null : IssueKey.Format(v.SameAsProjectKey, v.SameAsNumber)))
+            .ToList();
+
+        // Each key's latest call, however many the pitch has had from it.
+        var calls = await db.PitchVerdicts.AsNoTracking().LatestByKey()
+            .Where(v => v.PitchId == id)
+            .GroupBy(v => v.Call)
+            .Select(g => new { Call = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+        int Counted(string call) => calls.Where(c => c.Call == call).Sum(c => c.Count);
 
         var canFile = await access.CanApproveAsync(row.ProjectId, ct);
 
@@ -124,7 +177,8 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             row.Id, row.ProjectId, row.ProjectKey, row.Title, row.Body,
             row.SourceKind, row.Source, row.FiledBy, row.FiledByKey, row.State, row.Asked,
             row.IssueProjectKey is null ? null : IssueKey.Format(row.IssueProjectKey, row.IssueNumber),
-            row.CreatedAt, row.UpdatedAt, verdicts, canFile);
+            row.CreatedAt, row.UpdatedAt, verdicts, canFile,
+            new PitchAgentsDto(Counted(PitchCalls.Yes), Counted(PitchCalls.YesDesign), Counted(PitchCalls.No)));
     }
 
     [HttpPost]
@@ -202,7 +256,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         var dto = new PitchDto(
             pitch.Id, project.Id, project.Key, pitch.Title, pitch.Body,
             pitch.SourceKind, pitch.Source, pitch.FiledBy, pitch.FiledByKey, pitch.State, pitch.Asked,
-            null, pitch.CreatedAt, pitch.UpdatedAt);
+            null, pitch.CreatedAt, pitch.UpdatedAt, Agents: new PitchAgentsDto(0, 0, 0));
 
         return Created($"/api/pitches/{pitch.Id}", dto);
     }
