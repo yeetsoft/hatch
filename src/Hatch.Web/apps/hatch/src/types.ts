@@ -2464,11 +2464,14 @@ export interface AmbitionPass {
 /** One capability an issue serves, with the ambition it belongs to. Mirrors
     ServedCapabilityDto. */
 export interface ServedCapability {
-  ambitionKey: string;
+  /** The ambition that drives it; null for a loose capability of the project. */
+  ambitionKey: string | null;
   capabilityId: number;
-  position: number;
+  /** Its place under the ambition; null for a loose capability. */
+  position: number | null;
   statement: string;
   state: 'holds' | 'does_not_hold' | 'cannot_tell' | 'not_checked';
+  projectKey: string;
 }
 
 /** One event within a change: an added, changed or removed capability. The

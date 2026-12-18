@@ -76,6 +76,7 @@ export function servedBy(capabilities: Record<string, Capability[]>, key: string
         position: capability.position,
         statement: capability.statement,
         state: capability.state,
+        projectKey: ambitionKey.split('-')[0],
       })),
   );
 }

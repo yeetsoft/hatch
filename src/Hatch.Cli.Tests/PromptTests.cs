@@ -1885,6 +1885,58 @@ public sealed class PromptTests
         Assert.Contains("hatch known-failure add", section, StringComparison.Ordinal);
     }
 
+    private static WorkServedCapabilityDto AServed(long id, string name, string statement = "it holds", string howToTell = "run it", string state = "not_checked") =>
+        new(id, name, statement, howToTell, state);
+
+    private static string ServingSection(string prompt)
+    {
+        var start = prompt.IndexOf("## Capabilities this epic serves", StringComparison.Ordinal);
+        Assert.True(start >= 0, "the section is present");
+        return prompt[start..prompt.IndexOf("## Reaching Hatch", StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void Serving_lists_each_capability_with_its_statement_and_how_to_tell_and_asks_for_a_verdict()
+    {
+        var section = ServingSection(Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            Serving = [AServed(41, "Starts up", "the server starts", "run make run", "holds"), AServed(42, "Shuts down")],
+        }));
+
+        Assert.Contains("- #41 Starts up (holds)", section, StringComparison.Ordinal);
+        Assert.Contains("  statement: the server starts", section, StringComparison.Ordinal);
+        Assert.Contains("  how to tell: run make run", section, StringComparison.Ordinal);
+        Assert.Contains("- #42 Shuts down (not_checked)", section, StringComparison.Ordinal);
+        Assert.Contains("Every story under this epic is finished", section, StringComparison.Ordinal);
+        Assert.Contains("trunk's tip", section, StringComparison.Ordinal);
+        Assert.Contains("hatch capability judge <id> holds|does_not_hold|cannot_tell --looked-at", section, StringComparison.Ordinal);
+        Assert.Contains("--sha <trunk sha>", section, StringComparison.Ordinal);
+        Assert.Contains("comment on the epic", section, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Serving_nothing_leaves_the_section_out()
+    {
+        Assert.DoesNotContain("## Capabilities this epic serves", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "## Capabilities this epic serves", Prompt.Compose(Fixtures.Work("AER-12") with { Serving = [] }), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_served_capability_with_a_line_break_cannot_open_a_heading_or_a_fence()
+    {
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12") with
+        {
+            Serving = [AServed(41, "Name\n## Heading", "line one\n```\nline three", "a\r\nb")],
+        });
+
+        var section = ServingSection(prompt);
+        Assert.Contains("- #41 Name ## Heading (not_checked)", section, StringComparison.Ordinal);
+        Assert.Contains("  statement: line one ``` line three", section, StringComparison.Ordinal);
+        Assert.Contains("  how to tell: a b", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n## Heading", prompt, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Without_known_failures_there_is_no_section()
     {

@@ -1925,10 +1925,16 @@ export function Serves({
         <ul className="hatch-progress-list">
           {serves.map((row) => (
             <li key={row.capabilityId} className="hatch-progress-row">
-              <Link to={`/issues/${row.ambitionKey}`} className="hatch-plan-key">
-                {row.ambitionKey}
-              </Link>
-              <span className="text-muted">#{row.position}</span>
+              {row.ambitionKey ? (
+                <>
+                  <Link to={`/issues/${row.ambitionKey}`} className="hatch-plan-key">
+                    {row.ambitionKey}
+                  </Link>
+                  <span className="text-muted">#{row.position}</span>
+                </>
+              ) : (
+                <span className="hatch-plan-key">{row.projectKey}</span>
+              )}
               <span className="hatch-progress-title">{row.statement}</span>
               <Badge tone={capabilityStateTone(row.state)} className="hatch-capability-state">
                 {capabilityStateLabel(row.state)}
