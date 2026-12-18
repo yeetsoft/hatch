@@ -83,9 +83,9 @@ describe('the type emoji cell', () => {
     expect(typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
   });
 
-  it('is a column of the workspace table', () => {
+  it('has its cell in the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Type emoji and channels</th>');
+    expect(html).toContain('<th>Emoji, channels and ticket column</th>');
     expect(html).toContain('Standard emoji, with the type');
   });
 });
@@ -198,7 +198,7 @@ describe('the app token cell', () => {
     const html = table([SET]);
     expect(html).toContain('<th>App token</th>');
     expect(html).toContain('class="hatch-chat-apptoken-cell"');
-    expect(html.match(/<td[ >]/g)).toHaveLength(9);
+    expect(html.match(/<td[ >]/g)).toHaveLength(8);
   });
 
   it('says App token set where one is held', () => {
@@ -367,7 +367,7 @@ describe('whether Hatch is listening', () => {
     const cellHtml = html.slice(html.indexOf('hatch-chat-apptoken-cell'), html.indexOf('hatch-chat-projects-cell'));
     expect(cellHtml).toContain('hatch-chat-listen');
     expect(cellHtml).toContain('opened 3 minutes ago');
-    expect(html.match(/<td[ >]/g)).toHaveLength(9);
+    expect(html.match(/<td[ >]/g)).toHaveLength(8);
   });
 });
 
