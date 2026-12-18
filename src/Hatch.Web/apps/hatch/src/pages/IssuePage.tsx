@@ -28,6 +28,7 @@ import {
   liftRunnerOmission,
   omitRunner,
   patchIssue,
+  patchIssuePicks,
   patchIssuePlaybook,
   removeDependency,
   setAssignee,
@@ -168,7 +169,7 @@ import { useMoveConfirmation } from '../lib/useMoveConfirmation';
 import { useWipOverride } from '../lib/useWipOverride';
 import { wipLimitDraft, wipLimitHint, wipLimitLabel, wipLimitPlaceholder, wipLimitRequest } from '../lib/wip';
 import { overridden, wipRefusal } from '../lib/wipOverride';
-import { LEGAL_PARENT_TYPES, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, RUNS_CHILDREN } from '../types';
+import { LEGAL_PARENT_TYPES, PICK_MODELS, PLAYBOOK_EFFORTS, PLAYBOOK_MODELS, RUNS_CHILDREN } from '../types';
 import type {
   AmbitionChange,
   AmbitionPass,
@@ -596,6 +597,20 @@ export function IssuePage() {
     async (patch: Parameters<typeof patchIssuePlaybook>[1]) => {
       try {
         await patchIssuePlaybook(key, patch);
+        await load();
+      } catch (err) {
+        setError(message(err));
+      }
+    },
+    [key, load],
+  );
+
+  /* The picks, on their own route: a key may write them only downwards, which
+     is that route's rule. Otherwise exactly `savePlaybook`. */
+  const savePicks = useCallback(
+    async (patch: Parameters<typeof patchIssuePicks>[1]) => {
+      try {
+        await patchIssuePicks(key, patch);
         await load();
       } catch (err) {
         setError(message(err));
@@ -1376,6 +1391,37 @@ export function IssuePage() {
               onChange={(effort) => void savePlaybook({ effort })}
             />
           </Field>
+
+          {/* Picks only lower what the playbook's row says, one per kind of
+              move; the overrides above beat them. `as="div"` because each
+              holds two selects, which name themselves. */}
+          {(['planning', 'coding'] as const).map((side) => {
+            const title = side === 'planning' ? 'Planning' : 'Coding';
+            const by = issue[`${side}PickBy`];
+            return (
+              <Field
+                key={side}
+                as="div"
+                label={`${title} pick`}
+                hint={`Lowers the playbook's model and effort on ${side} moves; never raises.${by ? ` Set by ${by}.` : ''}`}
+              >
+                <Choice
+                  label={`${title} pick model`}
+                  value={issue[`${side}Model`] ?? ''}
+                  options={PICK_MODELS}
+                  placeholder="— playbook —"
+                  onChange={(model) => void savePicks({ [`${side}Model`]: model })}
+                />
+                <Choice
+                  label={`${title} pick effort`}
+                  value={issue[`${side}Effort`] ?? ''}
+                  options={PLAYBOOK_EFFORTS}
+                  placeholder="— playbook —"
+                  onChange={(effort) => void savePicks({ [`${side}Effort`]: effort })}
+                />
+              </Field>
+            );
+          })}
 
           {/* Epics and reflections only - every other type's page draws nothing
               here. Retyping one to something else leaves the value in place,

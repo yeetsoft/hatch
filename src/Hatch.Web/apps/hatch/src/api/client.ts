@@ -65,6 +65,7 @@ import type {
   DreamRemandRequest,
   DreamRemandResult,
   IssuePatchRequest,
+  IssuePicksRequest,
   IssuePlaybookRequest,
   IssueRollup,
   IssueRunnerTagsWriteRequest,
@@ -129,6 +130,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectFeedStanding,
   ProjectFeedWriteRequest,
@@ -302,6 +304,9 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets whether an API key may set or lower an issue's picks. */
+export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickModelsWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/keys-pick-models`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
@@ -748,6 +753,9 @@ export const clearClaim = (key: string) =>
 
 export const patchIssuePlaybook = (key: string, request: IssuePlaybookRequest) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/playbook`, { method: 'PATCH', ...asJson(request) });
+/** Sets, changes or clears an issue's planning and coding picks. */
+export const patchIssuePicks = (key: string, request: IssuePicksRequest) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/picks`, { method: 'PATCH', ...asJson(request) });
 /** How many of an epic's stories may run at once. Its own route for
     IssuePlaybookController's reason: writing it is closed to an API key,
     because a key that could raise its own epic's ceiling could pull more of

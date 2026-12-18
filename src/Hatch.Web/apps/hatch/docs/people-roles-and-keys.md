@@ -120,11 +120,13 @@ project rather than globally.
   policy, and its level (paused, low, normal or expedited), are an owner's call; an
   approver has no say in either.
 - **Keys may set picks.** Also an owner's alone, and off on every project until
-  one turns it on (`PUT /api/projects/{id}/keys-pick-models`). An issue's picks
-  are the model and effort asked for on its planning and coding moves. On, a key
-  may set a pick where there is none, or lower one, so a breakdown session can
-  mark small work as small. A key can never raise or clear a pick, and a person
-  can always do either. See [`hatch pick`](cli-reference#pick).
+  one turns it on: **Keys may set or lower picks**, on Manage → Projects under
+  **Edit** (`PUT /api/projects/{id}/keys-pick-models`). Anyone else reads it
+  there. An issue's [picks](issues#picks) are the model and effort asked for on
+  its planning and coding moves. On, a key may set a pick where there is none, or
+  lower one, so a breakdown session can mark small work as small. A key can never
+  raise or clear a pick, and a person can always do either. See
+  [`hatch pick`](cli-reference#pick).
 - **Keys never count.** A program — an API key — is refused a Protected move
   regardless of membership. With the wall off, the one local person is a real
   person rather than a program, and may move work into a Protected column

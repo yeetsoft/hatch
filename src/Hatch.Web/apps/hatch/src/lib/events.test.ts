@@ -485,6 +485,25 @@ describe('describe, a put-back of the two texts', () => {
   });
 });
 
+describe('describe, pick events', () => {
+  it('says each half of a pick that changed', () => {
+    expect(
+      describeEvent(
+        event({
+          kind: 'planning_pick_changed',
+          payload: { model: { from: 'opus', to: 'haiku' }, effort: { from: null, to: 'low' } },
+        }),
+      ),
+    ).toBe('model opus → haiku, effort none → low');
+  });
+
+  it('says only the half that changed', () => {
+    expect(
+      describeEvent(event({ kind: 'coding_pick_changed', payload: { effort: { from: 'high', to: null } } })),
+    ).toBe('effort high → none');
+  });
+});
+
 describe('kindBadge', () => {
   it('badges a title level change as title level, never title level changed', () => {
     expect(kindBadge('title_level_changed')).toBe('title level');
