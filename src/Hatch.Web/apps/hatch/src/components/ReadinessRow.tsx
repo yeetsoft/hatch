@@ -3,7 +3,7 @@ import { TrlDot } from './TrlDot';
 import { ReadinessDetail } from './ReadinessDetail';
 import { countsOf, dotLabel, dotsByLevel, lookOf, stageOfArea } from '../lib/readiness';
 import { sentenceOf } from '../lib/readinessSentence';
-import type { ReadinessArea, ReadinessLevel } from '../types';
+import type { ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
 
 /** One capability's dot in the bar's cell: a button, so a keyboard reaches what a hover shows and pressing it opens
     the area and scrolls the capability into view. Its label is the capability, its look and the epics behind it,
@@ -39,6 +39,7 @@ export function ReadinessRow({
   onReveal,
   scopeKeys,
   now,
+  shape,
 }: {
   area: ReadinessArea;
   parent?: ReadinessArea;
@@ -48,6 +49,8 @@ export function ReadinessRow({
   onReveal: (areaId: number, capabilityId: number) => void;
   scopeKeys: string[];
   now: Date;
+  /** Passed where a person may shape the areas; see ReadinessDetail. */
+  shape?: { project: ReadinessProject; onChanged: () => Promise<void> | void };
 }) {
   const under = parent !== undefined || area.parentId !== null;
   const classes = ['hatch-readiness-row'];
@@ -74,7 +77,7 @@ export function ReadinessRow({
     </div>
   );
 
-  const detail = open && <ReadinessDetail area={area} levels={levels} scopeKeys={scopeKeys} now={now} id={detailId} />;
+  const detail = open && <ReadinessDetail area={area} levels={levels} scopeKeys={scopeKeys} now={now} id={detailId} shape={shape} />;
 
   if (area.level === null) {
     return (

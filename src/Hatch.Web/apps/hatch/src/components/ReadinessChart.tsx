@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ProjectMark } from '@hatch/ui';
+import { AddAreaButton } from './AreaDialogs';
 import { TrlBand } from './TrlBand';
 import { ReadinessRow } from './ReadinessRow';
 import { STAGES } from '../lib/trl';
@@ -7,6 +8,11 @@ import { areasOf, bandCounts, counted } from '../lib/readiness';
 import { reveal, toggle } from '../lib/readinessDetail';
 import { projectLogoUrl } from '../lib/projectLogo';
 import type { Project, ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
+
+/** What a person who may shape the areas is given to do it with. */
+interface Shaping {
+  onChanged: () => Promise<void> | void;
+}
 
 /** The four stage bands over the nine level columns, each with the count of areas standing in it. They count the whole
     scope, so the summary and the chart share one axis. */
@@ -59,6 +65,7 @@ function ProjectRows({
   onReveal,
   scopeKeys,
   now,
+  shaping,
 }: {
   project: ReadinessProject;
   mark: Project | undefined;
@@ -69,6 +76,7 @@ function ProjectRows({
   onReveal: (areaId: number, capabilityId: number) => void;
   scopeKeys: string[];
   now: Date;
+  shaping?: Shaping;
 }) {
   const byId = new Map(project.areas.map((a) => [a.id, a]));
   const n = counted(project.areas).length;
@@ -92,7 +100,13 @@ function ProjectRows({
       )}
       {project.areas.length === 0 ? (
         <p className="hatch-readiness-project__empty">
-          {project.name} has no areas yet. A person adds one with <code>POST /api/projects/{project.id}/areas</code>.
+          {project.name} has no areas yet.
+          {shaping && (
+            <>
+              {' '}
+              <AddAreaButton projects={[project]} projectId={project.id} onChanged={shaping.onChanged} />
+            </>
+          )}
         </p>
       ) : (
         <ul className="hatch-readiness-rows">
@@ -107,6 +121,7 @@ function ProjectRows({
               onReveal={onReveal}
               scopeKeys={scopeKeys}
               now={now}
+              shape={shaping && { project, onChanged: shaping.onChanged }}
             />
           ))}
         </ul>
@@ -124,6 +139,8 @@ export function ReadinessChart({
   marks,
   scopeKeys,
   now,
+  canShape = false,
+  onChanged,
 }: {
   projects: ReadinessProject[];
   levels: ReadinessLevel[];
@@ -132,7 +149,13 @@ export function ReadinessChart({
   scopeKeys: string[];
   /** The reader's clock, for how long ago a capability's newest verdict landed. */
   now: Date;
+  /** Whether a person may add, rename, move and remove areas from here (`mayShape`). */
+  canShape?: boolean;
+  /** Reads the page again once a write has gone through. The chart stays mounted across it, so what is open stays
+      open: nothing a write changes may key it. */
+  onChanged?: () => Promise<void> | void;
 }) {
+  const shaping: Shaping | undefined = canShape && onChanged ? { onChanged } : undefined;
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [scrollTo, setScrollTo] = useState<number | null>(null);
 
@@ -168,6 +191,7 @@ export function ReadinessChart({
           onReveal={onReveal}
           scopeKeys={scopeKeys}
           now={now}
+          shaping={shaping}
         />
       ))}
     </div>
