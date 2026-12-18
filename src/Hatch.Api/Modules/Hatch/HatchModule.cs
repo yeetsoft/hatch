@@ -170,6 +170,7 @@ public static class HatchModule
         services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
+        services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
         // By its own type too: the listener asks for it to sweep.
         services.AddScoped<ChatChannelJoiner>();
         services.AddScoped<IChatChannelHandler>(sp => sp.GetRequiredService<ChatChannelJoiner>());

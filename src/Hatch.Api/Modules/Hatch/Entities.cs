@@ -7038,6 +7038,16 @@ public class EfHatchChatWorkspace
     [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
     public string? TypeEmoji { get; set; }
 
+    public const int MaxFilingEmojiLength = 100;
+
+    /// <summary>
+    /// The emoji name that files a ticket from a message: adding it, with no colons, as a reaction
+    /// files the message's text as a ticket. Null means no emoji files one. See
+    /// <see cref="Services.Chat.ChatTypeEmoji.Normalize"/> for how it is kept.
+    /// </summary>
+    [MaxLength(MaxFilingEmojiLength)]
+    public string? FilingEmoji { get; set; }
+
     /// <summary>Whether the app joins every public channel on its own. See <see cref="ChatChannelJoiner"/>.</summary>
     public bool JoinPublicChannels { get; set; }
 

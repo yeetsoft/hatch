@@ -133,6 +133,19 @@ public interface IChatProvider
 
     /// <summary>
     /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
+    /// with <paramref name="reacted"/> called, and returning at once, each time somebody adds a
+    /// reaction to a message, and with <paramref name="channelChanged"/> called when a public channel is
+    /// opened or the app is removed from or added to a channel. A service that cannot hear either listens
+    /// for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, channelChanged, ct);
+
+    /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
     /// with <paramref name="channelChanged"/> called, and returning at once, when a public channel is
     /// opened or the app is removed from or added to a channel. A service that cannot hear channels
     /// listens for the rest alone.
@@ -189,6 +202,16 @@ public interface IChatProvider
     Task<ChatThreadRead> ReadThreadAsync(
         string token, string channelId, string threadId, string beforeMessageId, string? appMemberId, CancellationToken ct) =>
         Task.FromResult(ChatThreadRead.Of(null, []));
+
+    /// <summary>
+    /// One message, by its own id: who wrote it, what it says, the thread it belongs to (its own id
+    /// where it starts none), and the names of its own reactions, whoever added them. Text is plain,
+    /// as <see cref="ChatMention.Text"/> is, with <paramref name="appMemberId"/>'s mentions taken out.
+    /// Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatMessageRead> ReadMessageAsync(
+        string token, string channelId, string messageId, string? appMemberId, CancellationToken ct) =>
+        Task.FromResult(ChatMessageRead.Refused("this chat service cannot read one message"));
 
     /// <summary>
     /// The address a person follows to a message, or null when there is none. Fail-soft like
@@ -254,6 +277,39 @@ public record ChatThreadRead(ChatThreadPost? Parent, IReadOnlyList<ChatThreadPos
     public static ChatThreadRead Of(ChatThreadPost? parent, IReadOnlyList<ChatThreadPost> replies) => new(parent, replies, null);
 
     public static ChatThreadRead Refused(string sentence) => new(null, [], sentence);
+}
+
+/// <summary>
+/// A reaction added to a message, as the service reported it: the app's own reactions, and one added
+/// to the app's own message, are left out before this is raised. A skin tone is cut, so <c>+1</c> is
+/// the name whether or not one was picked.
+/// </summary>
+/// <param name="MemberId">Who added the reaction.</param>
+/// <param name="ChannelId">The channel the message is in.</param>
+/// <param name="MessageId">The service's id for the message it was added to.</param>
+/// <param name="Name">The emoji's name, with no colons and no skin tone.</param>
+public record ChatReactionAdded(string MemberId, string ChannelId, string MessageId, string Name);
+
+/// <summary>
+/// One message, read by its own id, in plain text as <see cref="ChatMention.Text"/> is.
+/// <see cref="Refusal"/> is a plain sentence where it could not be read.
+/// </summary>
+/// <param name="AuthorId">Who wrote it, or empty where no member did.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="Files">The files posted with it.</param>
+/// <param name="ThreadId">The thread it belongs to: its own id where it starts none.</param>
+/// <param name="Reactions">The names of its own reactions, with no colons, whoever added them.</param>
+public record ChatMessageRead(
+    string? AuthorId, string? Text, IReadOnlyList<string> Members, IReadOnlyList<ChatThreadFile> Files,
+    string? ThreadId, IReadOnlyList<string> Reactions, string? Refusal)
+{
+    public static ChatMessageRead Of(
+        string authorId, string text, IReadOnlyList<string> members, IReadOnlyList<ChatThreadFile> files,
+        string threadId, IReadOnlyList<string> reactions) =>
+        new(authorId, text, members, files, threadId, reactions, null);
+
+    public static ChatMessageRead Refused(string sentence) => new(null, null, [], [], null, [], sentence);
 }
 
 /// <summary>One message of a thread, in plain text as <see cref="ChatMention.Text"/> is.</summary>

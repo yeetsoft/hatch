@@ -5020,6 +5020,9 @@ export interface ChatWorkspace {
       `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
       emoji and the type in words. */
   typeEmoji?: string | null;
+  /** The emoji that files a ticket from a message: adding it as a reaction files the message's text.
+      Null or absent means no emoji files one. */
+  filingEmoji?: string | null;
   /** Whether the app joins every public channel on its own. Absent means it does not. */
   joinPublicChannels?: boolean;
 }
