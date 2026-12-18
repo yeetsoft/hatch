@@ -64,7 +64,7 @@ public class ScopeRouteMatrixTests
     private const int CaseBudgetSeconds = 90;
 
     /// <summary>Belt and braces over <see cref="Deadline"/>, a little past its own budget.</summary>
-    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+    internal const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
     private const string Namespace = "Hatch.Api.Modules.Hatch";
 
@@ -709,12 +709,13 @@ public class ScopeRouteMatrixTests
 
     // ---- The matrix ----
 
-    [SkippableTheory(Timeout = CaseTimeoutMs)]
-    [InlineData("person", "none")]
-    [InlineData("person", "some")]
-    [InlineData("key", "none")]
-    [InlineData("key", "some")]
-    public async Task EveryProjectBearingRoute_ReadsAsAbsent_ToACallerWhoCannotSeeTheProject(string kind, string scope)
+    /// <summary>
+    /// One caller's run of the matrix. Four classes, from
+    /// <see cref="ScopeRouteMatrixPersonNoneTests"/> on, hold one case each for
+    /// the four callers, each in a class of its own so the four hosts run side
+    /// by side (HA-3595).
+    /// </summary>
+    internal static async Task RunMatrixAsync(string kind, string scope)
     {
         Skip.IfNot(
             HatchDatabase.Available,
@@ -881,10 +882,9 @@ public class ScopeRouteMatrixTests
     /// The two controls: an unbounded caller reads B's issue, as a person and as
     /// a key that has no owner. Without them every 404 above could be a seed
     /// nobody can reach, and "unowned means unbounded" would be a claim and not
-    /// a fact.
+    /// a fact. Run by <see cref="ScopeRouteMatrixControlTests"/>.
     /// </summary>
-    [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task AnUnboundedCaller_ReadsTheHiddenProjectsIssue()
+    internal static async Task RunUnboundedControlAsync()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset. Run `make test-api-db`.");
 

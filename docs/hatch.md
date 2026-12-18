@@ -1143,7 +1143,10 @@ role gate and the scope filter run as they do for a browser and a runner. Every
 Hatch action is on exactly one of two lists in the test: `ProjectBearing`, with a
 probe, or `ProjectFree`, with the reason it names no project. An action on
 neither fails the build, which is how a new route is made to answer the
-question. It needs no database.
+question. It needs no database. The probes live in `ScopeRouteMatrixTests`; the
+four callers and the unbounded control each run as a case of their own class
+(`ScopeRouteMatrixPersonNoneTests` and its siblings), so their hosts run side by
+side.
 
 A probe is a *lookup* or a *list*. A lookup names a project or an issue: for a
 caller who cannot see it, the status must equal the status for an id nothing has,

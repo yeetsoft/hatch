@@ -225,10 +225,11 @@ projects not there.
   dropped from the caller's view of the runner, so the page does not name an
   issue the caller cannot open.
 
-One test holds this for every route. `ScopeRouteMatrixTests` boots the real
-server with the wall up and asks every Hatch route as a person and as a key, for
-a scope of `none` and a scope of `some`. A route added without being listed in
-it fails the build.
+Tests hold this for every route. `ScopeRouteMatrixTests` holds the probes, and a
+test class for each caller (`ScopeRouteMatrixPersonNoneTests` and its three
+siblings) boots the real server with the wall up and asks every Hatch route as a
+person or as a key, for a scope of `none` or `some`. A route added without being
+listed in it fails the build.
 
 ## Runners and their keys
 
