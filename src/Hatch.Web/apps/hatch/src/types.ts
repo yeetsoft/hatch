@@ -5020,6 +5020,8 @@ export interface ChatWorkspace {
       `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
       emoji and the type in words. */
   typeEmoji?: string | null;
+  /** Whether the app joins every public channel on its own. Absent means it does not. */
+  joinPublicChannels?: boolean;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`
