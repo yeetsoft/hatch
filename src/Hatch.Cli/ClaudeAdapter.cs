@@ -241,6 +241,112 @@ public sealed class ClaudeAdapter(
         return start;
     }
 
+    /// <summary>
+    /// What a conversation turn may do: read files, and run the commands that
+    /// only read - the board's reads and git's. An allow-list, because a deny
+    /// list cannot hold a shell to reading (see DeniedToolsProofTests). Each
+    /// <c>hatch</c> entry names one read subcommand: most of the others write
+    /// the board (<c>comment</c>, <c>move</c>, <c>ask</c>, <c>api POST</c>) or
+    /// the machine (<c>work</c>, <c>install</c>, <c>config</c>). Not <c>git grep</c>:
+    /// its <c>-O</c> runs a program, and Grep covers it.
+    /// </summary>
+    internal static readonly string[] ConversationAllowed =
+    [
+        "Read", "Grep", "Glob",
+        "Bash(hatch api GET:*)",
+        .. new[]
+        {
+            "show", "comments", "board", "next", "queue", "changelog", "todos", "questions", "activity",
+            "readiness", "area list", "capability list", "trunk", "version",
+        }.Select(word => $"Bash(hatch {word}:*)"),
+        "Bash(hatch runners)", "Bash(hatch runners --json)",
+        .. new[] { "status", "log", "show", "diff", "blame", "ls-files", "rev-parse" }
+            .Select(word => $"Bash(git {word}:*)"),
+    ];
+
+    /// <summary>
+    /// What a conversation turn is refused even where an allow rule would match.
+    /// <c>--output</c> writes a file from diff, log and show; <c>--no-index</c>
+    /// lets diff read any file on the machine, the hatch config among them.
+    /// Spelled with a wildcard: <c>:*</c> is a prefix only at the end of a rule.
+    /// The secrets a checkout or this user keeps are refused to Read.
+    /// </summary>
+    internal static IReadOnlyList<string> ConversationDenied(string userFolder) =>
+    [
+        "Bash(git diff *--output*)", "Bash(git log *--output*)", "Bash(git show *--output*)",
+        "Bash(git diff *--no-index*)",
+        "Read(**/.env)", "Read(**/scripts/.env)",
+        $"Read({AbsoluteRule(userFolder)}/**)",
+    ];
+
+    /// <summary>
+    /// A rule's own spelling of an absolute path: <c>//</c> then the path from
+    /// the root, since a single slash means "from the project". A Windows drive
+    /// letter becomes its lower-case folder.
+    /// </summary>
+    internal static string AbsoluteRule(string path)
+    {
+        var posix = path.Replace('\\', '/');
+        if (posix.Length >= 2 && posix[1] == ':') posix = "/" + char.ToLowerInvariant(posix[0]) + posix[2..];
+        return "/" + posix.TrimEnd('/');
+    }
+
+    public bool CanConverse(out string refusal)
+    {
+        if (!CanSpawn(out refusal)) return false;
+        if (_knowsTools) return true;
+
+        refusal = $"this claude CLI does not list {ToolsFlag}, so a turn cannot be held to reading";
+        return false;
+    }
+
+    public ProcessStartInfo BuildConversationTurn(ConversationTurnRequest request)
+    {
+        // dontAsk, never bypassPermissions: print mode has nobody to answer a
+        // prompt, so anything the allow-list does not name is refused outright.
+        var start = Base(new SessionRequest(
+            request.Directory, request.Model, request.Effort, request.Prompt, Quiet: false,
+            AddDirs: request.AddDirs, DeniedTools: ConversationDenied(Settings.UserFolder()),
+            Settings: request.Settings));
+
+        start.ArgumentList.Add("-p");
+        start.ArgumentList.Add("--permission-mode");
+        start.ArgumentList.Add("dontAsk");
+
+        // Variadic flags: each its own flag and value, and nothing positional
+        // after them - the prompt goes on stdin.
+        start.ArgumentList.Add(ToolsFlag);
+        start.ArgumentList.Add("Read,Grep,Glob,Bash");
+        foreach (var rule in ConversationAllowed)
+        {
+            start.ArgumentList.Add("--allowedTools");
+            start.ArgumentList.Add(rule);
+        }
+
+        // The checkout's own settings allow commands that write the board, and a
+        // person's settings merge in the same way: load none, and no connector.
+        start.ArgumentList.Add("--setting-sources");
+        start.ArgumentList.Add("");
+        start.ArgumentList.Add("--strict-mcp-config");
+        start.Environment[ConnectorsVariable] = "false";
+
+        start.ArgumentList.Add(request.Resume ? "--resume" : "--session-id");
+        start.ArgumentList.Add(request.AgentSessionId);
+
+        start.ArgumentList.Add("--output-format");
+        start.ArgumentList.Add("stream-json");
+        start.ArgumentList.Add("--verbose");
+        start.ArgumentList.Add("--include-partial-messages");
+
+        start.Environment[Cli.ConversationVariable] = request.ConversationId;
+        start.Environment.Remove(Cli.SessionIssueVariable);
+
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
+
+        return start;
+    }
+
     private static bool ExportsCacheLifetime(IDictionary<string, string?> environment) =>
         OtherPromptCacheVariables.Prepend(PromptCacheTtlVariable).Any(name =>
             !string.IsNullOrEmpty(environment.TryGetValue(name, out var value) ? value : null));

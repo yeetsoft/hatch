@@ -135,6 +135,73 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
         }
     }
 
+    /// <summary>
+    /// One reading-only conversation turn: spawned through the adapter, its
+    /// stream read back as pieces. Cancelling kills the process tree. No
+    /// <c>HATCH_SESSION_ISSUE</c>: a turn is no ticket's session, and holds no claim.
+    /// </summary>
+    public async Task<TurnResult> RunTurnAsync(
+        ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct)
+    {
+        if (!adapter.CanConverse(out var refusal))
+            return new TurnResult(1, request.AgentSessionId, 0, null, refusal);
+
+        var start = adapter.BuildConversationTurn(request);
+        start.RedirectStandardError = true;
+
+        using var process = new Process { StartInfo = start };
+        process.Start();
+
+        var writing = Task.Run(async () =>
+        {
+            try
+            {
+                await process.StandardInput.WriteAsync(request.Prompt);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // The child ended before it read the prompt: its exit code's to report.
+            }
+        }, CancellationToken.None);
+
+        var reader = new ConversationTurnReader(request.Directory);
+        var stderr = new Tail();
+        var reading = Task.Run(async () =>
+        {
+            while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
+                foreach (var piece in reader.Feed(line)) onPiece(piece);
+        }, CancellationToken.None);
+
+        var errors = Task.Run(async () =>
+        {
+            while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
+            {
+                onError?.Invoke(line);
+                stderr.Add(line);
+            }
+        }, CancellationToken.None);
+
+        try
+        {
+            await process.WaitForExitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            Stop(process);
+        }
+
+        await Task.WhenAll(writing, reading, errors).WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None);
+        await process.WaitForExitAsync(CancellationToken.None);
+
+        var exit = process.ExitCode;
+        var said = reader.Result;
+        var error = exit == 0 ? null : string.Join('\n', stderr.ToList());
+        return new TurnResult(
+            exit, said?.AgentSessionId is { Length: > 0 } id ? id : request.AgentSessionId,
+            said?.Tokens ?? 0, said?.Cost, error is { Length: > 0 } ? error : said?.Error);
+    }
+
     public async Task<int> AttachAsync(SessionRequest request, CancellationToken ct)
     {
         var start = adapter.BuildAttached(request);
