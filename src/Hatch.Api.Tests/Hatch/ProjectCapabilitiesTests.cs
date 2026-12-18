@@ -415,7 +415,7 @@ public class ProjectCapabilitiesTests
     }
 
     [Fact]
-    public async Task ALinkToACapabilityTheAmbitionNoLongerDrives_IsHidden_AndAPutKeepsIt()
+    public async Task ADeletedAmbitionsCapability_BecomesLoose_AndTheEpicsLinkToItStaysVisible()
     {
         var h = await NewAsync();
         var ambition = await h.FileAmbitionAsync(h.A);
@@ -425,9 +425,14 @@ public class ProjectCapabilitiesTests
 
         await h.Issues.DeleteIssue(ambition, default);
 
-        Assert.Empty((await h.Serves.GetServes(epic, default)).Value!);
+        // The capability keeps its project, so it is now a loose one of the epic's own project.
+        var served = Assert.Single((await h.Serves.GetServes(epic, default)).Value!);
+        Assert.Equal(driven.Id, served.CapabilityId);
+        Assert.Null(served.AmbitionKey);
+        Assert.Null(served.Position);
+        Assert.Equal("AER", served.ProjectKey);
         await h.Serves.PutServes(epic, new IssueServesWriteRequest([]), default);
-        Assert.Single(await h.Db.CapabilityLinks.ToListAsync());
+        Assert.Empty(await h.Db.CapabilityLinks.ToListAsync());
     }
 
     // ---- The backfill, against Postgres ----

@@ -3229,7 +3229,7 @@ public class WorkControllerTests
 
         Assert.Equal("review", work.ToStatus!.Name);
         Assert.NotNull(work.Serving);
-        Assert.Equal([first.Id, second.Id].Order(), work.Serving.Select(c => c.Id));
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), work.Serving.Select(c => c.Id));
         var named = work.Serving.Single(c => c.Id == second.Id);
         Assert.Equal(("Second", "second thing holds", "run second thing holds", "holds"), (named.ShortName, named.Statement, named.HowToTell, named.State));
         Assert.Equal("not_checked", work.Serving.Single(c => c.Id == first.Id).State);
