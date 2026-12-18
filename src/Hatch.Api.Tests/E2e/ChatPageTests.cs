@@ -362,6 +362,18 @@ public class ChatPageTests(ITestOutputHelper output)
         await SetCheckboxAsync(harness, deadline, general + " [aria-label=\"What it posts\"]", "Changelog", true);
         Assert.Equal(1, await CountAsync(harness, deadline, general + " [aria-label=\"What it posts\"] input:checked"));
 
+        // File every message is apart from the posts, off until ticked, and saves on its own both ways.
+        var files = general + " [aria-label=\"What it files\"]";
+        Assert.Equal(0, await CountAsync(harness, deadline, files + " input:checked"));
+        Assert.Equal(
+            "Every message a person posts here becomes a ticket. Hatch must be in the channel.",
+            (await TextAsync(harness, deadline, files + " .hatch-chat-room__hint")).Trim());
+        await SetCheckboxAsync(harness, deadline, files, "File every message", true);
+        await AssertFitsAsync(harness, deadline, profile);
+        output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-files-messages"));
+        await SetCheckboxAsync(harness, deadline, files, "File every message", false);
+        Assert.Equal(1, await CountAsync(harness, deadline, general + " [aria-label=\"What it posts\"] input:checked"));
+
         // Chosen projects, none ticked: the room says it carries nothing.
         await ChooseScopeAsync(harness, deadline, general, "Chosen projects");
         await harness.WaitForVisibleAsync(deadline, general + " p:text-is(\"This room carries no project.\")");

@@ -1014,6 +1014,32 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task ARoomFilesMessages_OnlyWhereAsked_AndAPatchWithoutTheFieldLeavesIt()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+
+        var off = Value(await h.Chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default));
+        var on = Value(await h.Chat.CreateRoom(acme.Id, NewRoomRequest("C2") with { FilesMessages = true }, default));
+        Assert.False(off.FilesMessages);
+        Assert.True(on.FilesMessages);
+
+        var switched = Value(await h.Chat.PatchRoom(off.Id, new ChatRoomPatchRequest(
+            Changelog: null, Questions: null, Problems: null, UnownedProblems: null, AllProjects: null, ProjectIds: null,
+            FilesMessages: true), default));
+        Assert.True(switched.FilesMessages);
+
+        var untouched = Value(await h.Chat.PatchRoom(off.Id, new ChatRoomPatchRequest(
+            Changelog: true, Questions: null, Problems: null, UnownedProblems: null, AllProjects: null, ProjectIds: null), default));
+        Assert.True(untouched.FilesMessages);
+
+        var cleared = Value(await h.Chat.PatchRoom(off.Id, new ChatRoomPatchRequest(
+            Changelog: null, Questions: null, Problems: null, UnownedProblems: null, AllProjects: null, ProjectIds: null,
+            FilesMessages: false), default));
+        Assert.False(cleared.FilesMessages);
+    }
+
+    [Fact]
     public async Task PatchRoom_AChosenProjectNotBoundToTheWorkspace_IsBadRequest()
     {
         var h = NewHarness();

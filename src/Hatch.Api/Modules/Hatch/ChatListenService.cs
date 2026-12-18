@@ -126,8 +126,9 @@ public sealed class PostgresChatListenLock(DatabaseConnections connections, ILog
 /// on by <see cref="ChatDelivery.Backoff"/>, or as long as a throttle asked,
 /// and the workspace row says why. What a press does is up to the registered
 /// <see cref="IChatPressHandler"/>s, what a mention does is up to the
-/// <see cref="IChatMentionHandler"/>s, and what a reply in a thread does is up
-/// to the <see cref="IChatMessageHandler"/>s, and what a change to a channel does is up to the
+/// <see cref="IChatMentionHandler"/>s, what a reply in a thread does, or a
+/// message in a channel whose room files them all, is up to the
+/// <see cref="IChatMessageHandler"/>s, and what a change to a channel does is up to the
 /// <see cref="IChatChannelHandler"/>s, all run apart from the
 /// connection.
 ///
@@ -379,6 +380,13 @@ public sealed class ChatListenService(
                 .Where(w => w.Provider == provider && w.AppToken != null && w.AppToken != "")
                 .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.FilingEmoji, w.JoinPublicChannels))
                 .ToListAsync(ct);
+
+            var filing = (await db.ChatRooms.AsNoTracking()
+                    .Where(r => r.FilesMessages)
+                    .Select(r => new { r.WorkspaceId, r.ExternalId })
+                    .ToListAsync(ct))
+                .ToLookup(r => r.WorkspaceId, r => r.ExternalId);
+            wanted = wanted.ConvertAll(w => w with { FilingChannels = filing[w.Id].ToHashSet(StringComparer.Ordinal) });
         }
 
         var byId = wanted.ToDictionary(w => w.Id);
@@ -389,6 +397,7 @@ public sealed class ChatListenService(
             if (token is not null && token.Sealed == connection.Sealed && !connection.Run.IsCompleted)
             {
                 connection.FilingEmoji = token.FilingEmoji;
+                connection.FilingChannels = token.FilingChannels;
                 continue;
             }
 
@@ -406,6 +415,7 @@ public sealed class ChatListenService(
             var connection = new Connection(token.Id, SecretStores.ChatWorkspaceAppToken(token.Provider, token.ExternalId), token.Sealed)
             {
                 FilingEmoji = token.FilingEmoji,
+                FilingChannels = token.FilingChannels,
             };
             connection.Reader = Task.Run(() => ReadPressesAsync(connection), CancellationToken.None);
             connection.Run = Task.Run(() => RunAsync(connection), CancellationToken.None);
@@ -555,7 +565,12 @@ public sealed class ChatListenService(
                                 },
                                 press => Enqueue(c, press),
                                 mention => Enqueue(c, mention),
-                                message => Enqueue(c, message),
+                                // A reply, or a post in a channel that files them. Every other message goes no further.
+                                message =>
+                                {
+                                    if (message.ThreadId != message.MessageId || c.FilingChannels.Contains(message.ChannelId))
+                                        Enqueue(c, message);
+                                },
                                 reaction => { if (reaction.Name == c.FilingEmoji) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
                                 ct);
@@ -662,7 +677,7 @@ public sealed class ChatListenService(
                 "A {What} for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.",
                 heard switch
                 {
-                    ChatMention => "mention", ChatMessagePosted => "thread reply", ChatReactionAdded => "reaction",
+                    ChatMention => "mention", ChatMessagePosted => "message", ChatReactionAdded => "reaction",
                     ChatChannelEvent => "channel change", _ => "button press",
                 },
                 c.Id, ChatListen.PressQueue);
@@ -703,7 +718,7 @@ public sealed class ChatListenService(
         DeliverAsync<IChatMentionHandler>(workspaceId, "a mention", (h, t) => h.HandleAsync(workspaceId, mention, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct) =>
-        DeliverAsync<IChatMessageHandler>(workspaceId, "a thread reply", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
+        DeliverAsync<IChatMessageHandler>(workspaceId, "a message", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatReactionAdded reaction, CancellationToken ct) =>
         DeliverAsync<IChatReactionHandler>(workspaceId, "a reaction", (h, t) => h.HandleAsync(workspaceId, reaction, t), ct);
@@ -751,7 +766,11 @@ public sealed class ChatListenService(
     }
 
     private sealed record WorkspaceToken(
-        int Id, string Provider, string ExternalId, string Sealed, string? FilingEmoji, bool JoinPublicChannels);
+        int Id, string Provider, string ExternalId, string Sealed, string? FilingEmoji, bool JoinPublicChannels)
+    {
+        /// <summary>The channels whose every message files a ticket.</summary>
+        public IReadOnlySet<string> FilingChannels { get; init; } = new HashSet<string>();
+    }
 
     /// <summary>What the listener holds for one workspace: its own cancellation, its press queue and its three tasks.</summary>
     private sealed class Connection(int id, string rowName, string sealedToken)
@@ -766,6 +785,18 @@ public sealed class ChatListenService(
 
         /// <summary>The emoji that files a ticket, as the workspace row has it now. A changed setting is picked up with no reconnect.</summary>
         public string? FilingEmoji { get; set; }
+
+        /// <summary>
+        /// The channels whose every message files a ticket, as the rooms have them now. The tick replaces
+        /// the set whole, and the socket's thread reads it.
+        /// </summary>
+        public IReadOnlySet<string> FilingChannels
+        {
+            get => filingChannels;
+            set => filingChannels = value;
+        }
+
+        private volatile IReadOnlySet<string> filingChannels = new HashSet<string>();
 
         public CancellationTokenSource Cts { get; } = new();
 

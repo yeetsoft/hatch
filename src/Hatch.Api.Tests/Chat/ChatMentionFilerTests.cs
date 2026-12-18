@@ -1193,6 +1193,19 @@ public class ChatMentionFilerTests
         Assert.Equal(2, Assert.Single(t.Provider.ThreadPosts).Content.Actions!.Count);
     }
 
+    [Fact]
+    public async Task APostToTheChannel_IsNoFollowUp_AndTheReplyHandlerDoesNothing()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug One"), default);
+
+        await t.Filer.HandleAsync(t.Workspace, new ChatMessagePosted("U1", Channel, "1.6", "1.6", "bug Two", [], "channel"), default);
+
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(t.Provider.ThreadPosts);
+        Assert.Equal("", (await t.Db.Issues.SingleAsync()).Description ?? "");
+    }
+
     // ---- cancel ----
 
     private static ChatMessagePosted Plain(string text, string id = "1.6", string member = "U1") =>
