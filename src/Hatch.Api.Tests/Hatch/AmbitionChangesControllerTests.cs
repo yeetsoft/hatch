@@ -638,7 +638,7 @@ public class AmbitionChangesControllerTests
             });
             Db.IssueEvents.Add(new EfHatchIssueEvent
             {
-                IssueId = capability.IssueId,
+                IssueId = capability.IssueId!.Value,
                 Actor = "hatch-agent",
                 Kind = EfHatchIssueEvent.CapabilityJudged,
                 At = at,

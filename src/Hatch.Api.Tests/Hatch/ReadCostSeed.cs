@@ -525,7 +525,7 @@ internal static class ReadCostSeed
         foreach (var capability in capabilities)
             for (var n = 0; n < size.OldVerdicts; n++)
                 Judge(capability, n % 2 == 0 ? EfHatchCapabilityVerdict.DoesNotHold : EfHatchCapabilityVerdict.CannotTell,
-                    now.AddDays(-100) + TimeSpan.FromHours(n * 3) + TimeSpan.FromMinutes(capability.Position));
+                    now.AddDays(-100) + TimeSpan.FromHours(n * 3) + TimeSpan.FromMinutes(capability.Position!.Value));
 
         Judge(capabilities[0], EfHatchCapabilityVerdict.Holds, windowStart.AddDays(5));
         Judge(capabilities[1], EfHatchCapabilityVerdict.Holds, windowStart.AddDays(6));

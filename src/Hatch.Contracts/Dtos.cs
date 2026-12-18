@@ -4719,16 +4719,28 @@ public record IssueDependencyRequest(string DependsOnKey);
 /// <summary>
 /// One capability of an ambition: what has to be true, and how anyone would tell.
 /// </summary>
-/// <param name="Position">1 to n within the ambition, with no gaps.</param>
+/// <param name="Position">1 to n within the ambition, with no gaps. Null where no ambition drives the capability.</param>
 /// <param name="Name">The short name as written: one line, at most 60 characters. Null where none was written.</param>
 /// <param name="ShortName">Never blank: the written name, or where there is none, the start of the statement - whole at 60 characters or fewer, otherwise cut at the last word that fits and ended with an ellipsis, 60 characters at most in all.</param>
 /// <param name="State">The newest verdict's word, or <c>not_checked</c> with none. Derived on read, never stored.</param>
 /// <param name="NewestVerdict">The verdict <paramref name="State"/> was read from, or null.</param>
 /// <param name="ServedBy">The keys of every epic that serves this capability, in key order.</param>
+/// <param name="ProjectId">The project the capability belongs to. Never 0 on a read from the server.</param>
+/// <param name="AmbitionKey">The display key of the ambition that drives it, or null where none does.</param>
 public record CapabilityDto(
-    long Id, int Position, string Statement, string HowToTell, string? Name, string ShortName,
+    long Id, int? Position, string Statement, string HowToTell, string? Name, string ShortName,
     string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    string State, CapabilityVerdictDto? NewestVerdict, IReadOnlyList<string> ServedBy);
+    string State, CapabilityVerdictDto? NewestVerdict, IReadOnlyList<string> ServedBy,
+    int ProjectId = 0, string? AmbitionKey = null);
+
+/// <summary>
+/// One thing that happened to a capability, as <c>GET /api/capabilities/{id}/events</c> answers it: an
+/// <see cref="IssueEventDto"/> with the project, area and capability it is about.
+/// </summary>
+/// <param name="AreaId">The area the capability sat in; null until areas exist.</param>
+/// <param name="CapabilityId">The capability, which may have been removed since.</param>
+public record ProjectEventDto(
+    long Id, int ProjectId, long? AreaId, long? CapabilityId, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At);
 
 /// <summary>
 /// One ambition and where it stands: its stage and what it needs next, its

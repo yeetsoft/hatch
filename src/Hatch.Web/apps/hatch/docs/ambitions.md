@@ -86,8 +86,13 @@ statement and a line saying how anyone would tell. An ambition holds an
 ordered list of them. Each is a row of its own, not text in the description or the
 Specification, so it can be counted and, later, judged.
 
-Only an ambition takes capabilities. Any other type refuses with a sentence
-naming it. Both lines are one line each, up to 300 characters, and neither may
+A capability belongs to a project, and an ambition may drive it. A person or a
+session can also add one to a project with no ambition, from the project's own
+route, and edit, judge and remove it there; it has no position until an ambition
+drives it. Through an ambition's own route, only an ambition takes capabilities,
+and any other type refuses with a sentence naming it. An epic serves only the
+capabilities of the ambition above it, so one with no ambition is refused until
+that changes. Both lines are one line each, up to 300 characters, and neither may
 be blank. A capability can also carry a short name: one line, up to 60
 characters, and optional. Where it has none, the start of its statement stands
 in for it - the statement whole if it is 60 characters or fewer, otherwise cut
@@ -97,8 +102,9 @@ the wanted order, and removing one closes the gap. The positions always run 1 to
 n.
 
 A person can change an ambition's capabilities anywhere on the board. A session
-can read them anywhere, but can write them only while the ambition is left of
-the implementation column. Once the ambition is in that column, past it, done
+can read them anywhere, but can write one an ambition drives only while the
+ambition is left of the implementation column. A capability no ambition drives
+has no such promise, so a session may write it in any column. Once the ambition is in that column, past it, done
 or deferred, a session is refused: what an ambition asks for is settled before
 the work starts, and changing it after is a person's call.
 
@@ -106,7 +112,10 @@ Each change shows on the ambition's History as its own line: added, edited,
 named, moved or removed. Naming a capability, or clearing its name, is not a
 change to what the ambition asks for, so it sends no session to work out what it
 does to the epics in flight. An ambition that holds capabilities cannot be retyped to
-anything else until they are removed, and deleting the ambition deletes them.
+anything else until they are removed. Deleting the ambition does not delete them:
+they stay on the project, with their verdicts and history, and no longer have a
+position. Moving the ambition to another project takes them with it, and a
+project that still holds capabilities cannot be deleted.
 
 An ambition shaped before the capability rows existed may still carry a
 `## Capabilities` heading in its Specification, with a table of its own under

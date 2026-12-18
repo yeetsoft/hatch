@@ -166,6 +166,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchProjectLogo> ProjectLogos => Set<EfHatchProjectLogo>();
     public DbSet<EfHatchProjectReportNote> ProjectReportNotes => Set<EfHatchProjectReportNote>();
     public DbSet<EfHatchProjectKnownFailure> ProjectKnownFailures => Set<EfHatchProjectKnownFailure>();
+    public DbSet<EfHatchProjectEvent> ProjectEvents => Set<EfHatchProjectEvent>();
     public DbSet<EfHatchProjectRunnerAside> ProjectRunnerAsides => Set<EfHatchProjectRunnerAside>();
     public DbSet<EfHatchAttachment> Attachments => Set<EfHatchAttachment>();
     public DbSet<EfHatchStatus> Statuses => Set<EfHatchStatus>();
@@ -1234,12 +1235,31 @@ public class HatchContext : DbContext, IModuleContext
 
         modelBuilder.Entity<EfHatchCapability>(e =>
         {
+            // The project owns the capability; the ambition only drives it. Deleting the
+            // ambition leaves the row on its project, loose.
+            e.HasOne(c => c.Project)
+                .WithMany()
+                .HasForeignKey(c => c.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             e.HasOne(c => c.Issue)
                 .WithMany()
                 .HasForeignKey(c => c.IssueId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.SetNull);
 
             e.HasIndex(c => new { c.IssueId, c.Position });
+            e.HasIndex(c => c.ProjectId).IsCreatedConcurrently();
+        });
+
+        // History goes with its project, and with nothing narrower: the capability
+        // and the area it names are plain ids, so a removed capability's trail stays.
+        modelBuilder.Entity<EfHatchProjectEvent>(e =>
+        {
+            e.Property(x => x.Payload).HasColumnType("jsonb");
+            e.HasOne(x => x.Project)
+                .WithMany()
+                .HasForeignKey(x => x.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Cascade both ways, as for a thread: a link means nothing without the
@@ -1369,6 +1389,9 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchProjectKnownFailure>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchProjectEvent>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchPitch>().HasQueryFilter(e =>
             e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchPitchVerdict>().HasQueryFilter(e =>
@@ -1451,15 +1474,24 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchDreamThread>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        // A capability belongs to a project; an older build's row has none and reads as its ambition's.
         modelBuilder.Entity<EfHatchCapability>().HasQueryFilter(e =>
-            (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
-            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+            (e.ProjectId != null
+                && ((e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId.Value)))
+                    || (e.Project!.Kind == List && Lists.Contains(e.ProjectId.Value))))
+            || (e.ProjectId == null
+                && ((e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+                    || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)))));
         modelBuilder.Entity<EfHatchCapabilityLink>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchCapabilityVerdict>().HasQueryFilter(e =>
-            (e.Capability!.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Capability!.Issue!.ProjectId)))
-            || (e.Capability!.Issue!.Project!.Kind == List && Lists.Contains(e.Capability!.Issue!.ProjectId)));
+            (e.Capability!.ProjectId != null
+                && ((e.Capability!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Capability!.ProjectId.Value)))
+                    || (e.Capability!.Project!.Kind == List && Lists.Contains(e.Capability!.ProjectId.Value))))
+            || (e.Capability!.ProjectId == null
+                && ((e.Capability!.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Capability!.Issue!.ProjectId)))
+                    || (e.Capability!.Issue!.Project!.Kind == List && Lists.Contains(e.Capability!.Issue!.ProjectId)))));
         modelBuilder.Entity<EfHatchDreamRemand>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
