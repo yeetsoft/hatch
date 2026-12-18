@@ -1,11 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   afterWords,
+  agentsWords,
   appendDecided,
+  askedWords,
+  choiceParam,
+  countFor,
   decidedRequest,
+  defaultChoice,
   giveVerdict,
+  ORDER_KEY,
+  orderWords,
+  outsideWords,
+  parseChoice,
+  parseOrder,
   pitchEmptyWords,
   pitchQueue,
+  readOrder,
+  resolveChoice,
+  saveOrder,
+  sourceItems,
+  tallyRequest,
+  tallyTotal,
   turnedDownReason,
   verdictLine,
   verdictRequest,
@@ -13,7 +29,13 @@ import {
   waitingRequest,
   yesWords,
 } from './pitches';
-import type { Pitch, PitchVerdict } from '../types';
+import type { Choice } from './pitches';
+import type { Pitch, PitchSourceCount, PitchVerdict } from '../types';
+
+const own: Choice = { kind: 'own' };
+const from = (source: string): Choice => ({ kind: 'outside', source });
+const tally = (...rows: [PitchSourceCount['sourceKind'], string | null, number][]): PitchSourceCount[] =>
+  rows.map(([sourceKind, source, count]) => ({ sourceKind, source, count }));
 
 const pitch = (id: number, over: Partial<Pitch> = {}): Pitch => ({
   id,
@@ -66,14 +88,36 @@ describe('pitchQueue', () => {
 
 describe('the requests', () => {
   it('asks for the waiting pitches, all the server gives, in each scoped project', () => {
-    const params = waitingRequest([4, 7]);
+    const params = waitingRequest([4, 7], own, 'oldest');
     expect(params.get('state')).toBe('waiting');
     expect(params.get('limit')).toBe('200');
     expect(params.getAll('projectId')).toEqual(['4', '7']);
   });
 
   it('adds no project where the scope is every project', () => {
-    expect(waitingRequest([]).has('projectId')).toBe(false);
+    expect(waitingRequest([], own, 'oldest').has('projectId')).toBe(false);
+  });
+
+  it('asks for the three own kinds, and sends no order for the oldest', () => {
+    const params = waitingRequest([], own, 'oldest');
+    expect(params.getAll('sourceKind')).toEqual(['brainstorm', 'person', 'key']);
+    expect(params.has('source')).toBe(false);
+    expect(params.has('order')).toBe(false);
+  });
+
+  it('asks for one outside source, in the order chosen', () => {
+    const params = waitingRequest([4], from('sentinel'), 'agents');
+    expect(params.getAll('sourceKind')).toEqual(['outside']);
+    expect(params.get('source')).toBe('sentinel');
+    expect(params.get('order')).toBe('agents');
+    expect(waitingRequest([], own, 'asked').get('order')).toBe('asked');
+  });
+
+  it('counts the waiting by source in each scoped project', () => {
+    const params = tallyRequest([4, 7]);
+    expect(params.get('state')).toBe('waiting');
+    expect(params.getAll('projectId')).toEqual(['4', '7']);
+    expect(tallyRequest([]).has('projectId')).toBe(false);
   });
 
   it('reads the decided past the waiting ones, with no state filter', () => {
@@ -176,5 +220,146 @@ describe('giveVerdict', () => {
     const outcome = await giveVerdict(send, 9, 'no', 'Not now');
     expect(outcome.stillWaiting).toBe(false);
     expect(outcome.filed).toBeNull();
+  });
+});
+
+describe('the choice of whose pitches', () => {
+  const counts = tally(['outside', 'sentinel', 5], ['person', null, 2], ['brainstorm', null, 1], ['outside', 'audit', 5]);
+
+  it('counts the own kinds together, and an outside source on its own', () => {
+    expect(countFor(counts, own)).toBe(3);
+    expect(countFor(counts, from('sentinel'))).toBe(5);
+    expect(countFor(counts, from('nobody'))).toBe(0);
+    expect(tallyTotal(counts)).toBe(13);
+  });
+
+  it('starts on the own pitches where any wait', () => {
+    expect(defaultChoice(counts)).toEqual(own);
+  });
+
+  it('starts on the outside source with most waiting where no own pitch does, ties by name', () => {
+    expect(defaultChoice(tally(['outside', 'sentinel', 5], ['outside', 'audit', 5], ['outside', 'zed', 2]))).toEqual(from('audit'));
+    expect(defaultChoice(tally(['outside', 'zed', 9], ['outside', 'audit', 5]))).toEqual(from('zed'));
+  });
+
+  it('starts on own where nothing waits at all', () => {
+    expect(defaultChoice([])).toEqual(own);
+  });
+
+  it('writes own, or the bare source name', () => {
+    expect(choiceParam(own)).toBe('own');
+    expect(choiceParam(from('sentinel'))).toBe('sentinel');
+    expect(choiceParam(from('own'))).toBe('outside:own');
+  });
+
+  it('reads all three forms back, and nothing from nothing', () => {
+    expect(parseChoice('own')).toEqual(own);
+    expect(parseChoice('sentinel')).toEqual(from('sentinel'));
+    expect(parseChoice('outside:own')).toEqual(from('own'));
+    expect(parseChoice('outside:')).toBeNull();
+    expect(parseChoice('')).toBeNull();
+    expect(parseChoice(null)).toBeNull();
+  });
+
+  it('takes a from with something waiting over the default', () => {
+    expect(resolveChoice('sentinel', counts, null)).toEqual(from('sentinel'));
+  });
+
+  it('falls back to the default for a from with nothing waiting', () => {
+    expect(resolveChoice('nobody', counts, null)).toEqual(own);
+    expect(resolveChoice('own', tally(['outside', 'zed', 2]), null)).toEqual(from('zed'));
+  });
+
+  it('keeps what it chose, even once emptied, so finishing a queue does not jump to another', () => {
+    const emptied = tally(['outside', 'sentinel', 5]);
+    expect(resolveChoice(null, emptied, own)).toEqual(own);
+    expect(resolveChoice('own', emptied, own)).toEqual(own);
+    expect(resolveChoice('nobody', emptied, own)).toEqual(own);
+  });
+
+  it('lists own, then each outside source with its count, and keeps an emptied choice at 0', () => {
+    expect(sourceItems(counts, own).map((i) => [i.label, i.count])).toEqual([
+      ['Own pitches', 3],
+      ['From audit', 5],
+      ['From sentinel', 5],
+    ]);
+    const items = sourceItems(tally(['outside', 'sentinel', 5]), own);
+    expect(items.map((i) => [i.label, i.count])).toEqual([['Own pitches', 0], ['From sentinel', 5]]);
+    expect(sourceItems(tally(['person', null, 1]), from('gone')).map((i) => [i.label, i.count])).toEqual([
+      ['Own pitches', 1],
+      ['From gone', 0],
+    ]);
+  });
+});
+
+describe('the order', () => {
+  const store = (held: Record<string, string> = {}) => ({
+    getItem: (k: string) => held[k] ?? null,
+    setItem: (k: string, v: string) => void (held[k] = v),
+  });
+
+  it('is oldest first unless the tab chose another, and anything unknown is oldest first', () => {
+    expect(parseOrder(null)).toBe('oldest');
+    expect(parseOrder('agents')).toBe('agents');
+    expect(parseOrder('asked')).toBe('asked');
+    expect(parseOrder('newest')).toBe('oldest');
+    expect(readOrder(store({ [ORDER_KEY]: 'weird' }))).toBe('oldest');
+  });
+
+  it('keeps the order in the tab and reads it back', () => {
+    const tab = store();
+    saveOrder(tab, 'asked');
+    expect(readOrder(tab)).toBe('asked');
+  });
+
+  it('survives a tab with no storage, or storage that throws', () => {
+    const locked = {
+      getItem: () => {
+        throw new Error('locked');
+      },
+      setItem: () => {
+        throw new Error('locked');
+      },
+    };
+    expect(readOrder(null)).toBe('oldest');
+    expect(readOrder(locked)).toBe('oldest');
+    expect(() => saveOrder(locked, 'agents')).not.toThrow();
+    expect(() => saveOrder(null, 'agents')).not.toThrow();
+  });
+
+  it('ends the position line with the order', () => {
+    expect(orderWords('oldest')).toBe('oldest first');
+    expect(orderWords('agents')).toBe("agents' pick");
+    expect(orderWords('asked')).toBe('most asked for');
+  });
+});
+
+describe('what an outside pitch says', () => {
+  it('reads the agents as one line, leaving out a part at zero', () => {
+    expect(agentsWords({ yes: 2, yesDesign: 1, no: 1 })).toBe('Agents: 2 yes, 1 yes with design, 1 no');
+    expect(agentsWords({ yes: 2, yesDesign: 0, no: 1 })).toBe('Agents: 2 yes, 1 no');
+    expect(agentsWords({ yes: 0, yesDesign: 0, no: 3 })).toBe('Agents: 3 no');
+  });
+
+  it('says nothing where no agent has called, or the pitch carries none', () => {
+    expect(agentsWords({ yes: 0, yesDesign: 0, no: 0 })).toBeNull();
+    expect(agentsWords(null)).toBeNull();
+  });
+
+  it('says how often it was asked only for a repeat', () => {
+    expect(askedWords(14)).toBe('asked for 14 times');
+    expect(askedWords(2)).toBe('asked for 2 times');
+    expect(askedWords(1)).toBeNull();
+  });
+
+  it('names the source and says it is shown as sent', () => {
+    expect(outsideWords('sentinel')).toContain('sentinel');
+    expect(outsideWords('sentinel')).toContain('outside');
+    expect(outsideWords('sentinel')).toContain('as sent');
+  });
+
+  it('names the source in the empty state of an outside queue', () => {
+    expect(pitchEmptyWords(from('sentinel'))).toContain('sentinel');
+    expect(pitchEmptyWords(own)).toBe(pitchEmptyWords());
   });
 });

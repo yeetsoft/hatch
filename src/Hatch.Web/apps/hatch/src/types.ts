@@ -2576,6 +2576,18 @@ export interface PitchesPage {
   total: number;
 }
 
+/** How many pitches wait under one source. An outside pitch is counted under its `source`; each other kind under its kind, with `source` null. Mirrors PitchSourceCountDto. */
+export interface PitchSourceCount {
+  sourceKind: PitchSourceKind;
+  source: string | null;
+  count: number;
+}
+
+/** The waiting pitches counted by source, most first, empty groups absent. Mirrors PitchSourcesDto. */
+export interface PitchSources {
+  sources: PitchSourceCount[];
+}
+
 /** A call on a pitch: `yes`, `yes_design` or `no`, with an optional reason of at most 500 characters. */
 export interface PitchVerdictRequest {
   call: 'yes' | 'yes_design' | 'no';
