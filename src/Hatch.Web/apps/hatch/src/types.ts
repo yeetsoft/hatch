@@ -963,6 +963,20 @@ export interface Issue {
       Independent of `modelOverride`: an issue may carry either, both or
       neither. One of PLAYBOOK_EFFORTS. */
   effortOverride: string | null;
+  /** A person's model tier pick (haiku, sonnet or opus) for planning moves, or
+      null. Stored and shown only: nothing a session runs on reads it until
+      dispatch does (HA-3579). */
+  planningModel: string | null;
+  /** The effort of the planning pick, or null. One of PLAYBOOK_EFFORTS. */
+  planningEffort: string | null;
+  /** Who last changed the planning pick, or null. */
+  planningPickBy: string | null;
+  /** The same as `planningModel`, for coding moves. */
+  codingModel: string | null;
+  /** The effort of the coding pick, or null. */
+  codingEffort: string | null;
+  /** Who last changed the coding pick, or null. */
+  codingPickBy: string | null;
   /** Who owns it, or null for nobody. Readable by anybody a dispatch reaches
       and writable only by a person, through its own route - see
       AssigneeController. */
@@ -1647,6 +1661,8 @@ export type IssueEventKind =
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'
+  | 'planning_pick_changed'
+  | 'coding_pick_changed'
   | 'assignee_changed'
   | 'priority_changed'
   | 'express_changed'

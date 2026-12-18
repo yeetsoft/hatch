@@ -258,6 +258,7 @@ public class ScopeListMatrixTests
         "IssueOnePrController.PutIssueOnePr",
         "IssuePassesController.GetPasses",
         "IssuePlaybookController.PatchIssuePlaybook",
+        "IssuePicksController.PatchIssuePicks",
         "IssuePreApprovalController.PutIssueExpress",
         "IssuePreApprovalController.PutIssuePreApproval",
         "IssueReleaseNoteController.PutIssueReleaseNote",

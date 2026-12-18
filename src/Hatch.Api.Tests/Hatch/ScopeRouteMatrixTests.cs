@@ -489,6 +489,7 @@ public class ScopeRouteMatrixTests
         ("IssueDesignController.PostIssueDesigned", Lookup(t => Post($"/api/issues/{t.Key}/designed", new { }))),
         ("IssueReleaseNoteController.PutIssueReleaseNote", Lookup(t => Put($"/api/issues/{t.Key}/release-note", new { note = "" }))),
         ("IssuePlaybookController.PatchIssuePlaybook", Lookup(t => Patch($"/api/issues/{t.Key}/playbook", new { model = (string?)null, effort = (string?)null }))),
+        ("IssuePicksController.PatchIssuePicks", Lookup(t => Patch($"/api/issues/{t.Key}/picks", new { planningModel = (string?)null, planningEffort = (string?)null, codingModel = (string?)null, codingEffort = (string?)null }))),
         ("IssueWipLimitController.PatchIssueWipLimit", Lookup(t => Patch($"/api/issues/{t.Key}/wip", new { limit = (string?)null }))),
         ("IssueBudgetController.PatchIssueBudget", Lookup(t => Patch($"/api/issues/{t.Key}/budget", new { amount = (string?)null }))),
         ("IssueBrainstormController.GetBrainstorm", Lookup(t => Get($"/api/issues/{t.Key}/brainstorm"))),

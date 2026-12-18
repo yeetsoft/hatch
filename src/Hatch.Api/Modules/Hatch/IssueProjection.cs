@@ -400,7 +400,13 @@ public static class IssueProjection
                 LeftOutOfReport: issue.Type == EfHatchIssue.Todo ? issue.LeftOutOfReport : null,
                 Design: issue.Design,
                 DesignedAt: issue.DesignedAt,
-                DesignDoneAt: issue.DesignDoneAt);
+                DesignDoneAt: issue.DesignDoneAt,
+                PlanningModel: issue.PlanningModel,
+                PlanningEffort: issue.PlanningEffort,
+                PlanningPickBy: issue.PlanningPickBy,
+                CodingModel: issue.CodingModel,
+                CodingEffort: issue.CodingEffort,
+                CodingPickBy: issue.CodingPickBy);
         });
     }
 
