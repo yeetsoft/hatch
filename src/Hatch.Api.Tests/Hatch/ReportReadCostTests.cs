@@ -261,6 +261,15 @@ public class ReportReadCostTests
         ["GET /api/ambitions/changes"] = (
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=53;Statuses=22"),
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=52;Statuses=17")),
+        // Where each area stands on the readiness scale (HA-3642): seven statements at one area and at twenty - the
+        // projects, the areas, the capabilities, the newest verdicts, when each that does not hold stopped holding,
+        // the epics serving them and the columns. The rows it returns are the areas' and capabilities', and the test
+        // below holds the statements equal. Postgres reads more of Areas, Capabilities and CapabilityVerdicts at the
+        // large size, which holds fifteen verdicts per capability to the small size's three, and more of Projects
+        // for the filters. None of it is a statement per area.
+        ["GET /api/readiness"] = (
+            new(7, 0, 19, 19, "Areas=2;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Issues=1023;Projects=47;Statuses=6"),
+            new(7, 0, 38, 38, "Areas=24;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Issues=1047;Projects=120;Statuses=6")),
         // The whole status history of every issue that moved in the two windows, and every session of the
         // tickets done or merged in them: both grow with history, and the seed's large size has more of each
         // inside the window. The measured table, from a run against Postgres (HA-3475).
@@ -302,6 +311,8 @@ public class ReportReadCostTests
         new("GET /api/board/health?project", h => Ok(h.Health.GetBoardHealth("24h", [ReadCostSeed.KeyA], default))),
         // What changed under the ambitions since the window opened (HA-2850): the same four lines at both sizes.
         new("GET /api/ambitions/changes", h => Ok(h.Ambitions.GetChanges(From, null, default))),
+        // Where each area stands on the readiness scale (HA-3642): the same statements for one area as for twenty.
+        new("GET /api/readiness", h => Ok(h.Readiness.Get(null, default))),
         new("ColumnNormals.ForAsync", async h => await new ColumnNormals().ForAsync(h.Db, h.Statuses, Now, default)),
         // The poll's own trail reads, apart from the rest of the poll (HA-2783).
         new("BoardHealthTrail.MovesAsync", async h => await BoardHealthTrail.MovesAsync(h.Db, WindowStart, null, default)),
@@ -458,6 +469,17 @@ public class ReportReadCostTests
                 if (sessions is 0 or > 2)
                     failures.Add($"GET /api/reports/flow returned {sessions} WorkLogEntries rows at the {size} size - the sessions are counted by the database, two groups at most");
             }
+        }
+
+        // The readiness read sends the same statements for one area as for twenty (HA-3642): the number is fixed,
+        // never one per area or per capability. What Postgres reads of Areas and Capabilities grows with the
+        // areas and is no cost of history, so it is held here by the statements and not by the rows.
+        {
+            const string name = "GET /api/readiness";
+            var (before, after) = (small[name], large[name]);
+
+            if (before.Row.Statements != after.Row.Statements)
+                failures.Add($"{name} sends {before.Row.Statements} statements at one area and {after.Row.Statements} at twenty - it should be the same");
         }
 
         // What changed under the ambitions reads from the instant on only (HA-2850): the same
@@ -727,6 +749,7 @@ public class ReportReadCostTests
         public required WorkLogController WorkLog { get; init; }
         public required BoardHealthController Health { get; init; }
         public required AmbitionsController Ambitions { get; init; }
+        public required ReadinessController Readiness { get; init; }
 
         public static Harness On(HatchContext db, List<EfHatchStatus> statuses)
         {
@@ -751,6 +774,7 @@ public class ReportReadCostTests
                 Reports = new ReportsController(db, actors, TestClaims.With(), time),
                 WorkLog = new WorkLogController(db, time),
                 Ambitions = new AmbitionsController(db, actors, new StubCallerIdentity(), time),
+                Readiness = new ReadinessController(db, time),
                 Health = new BoardHealthController(
                     db, actors, runners, new Dispatch(db, actors, TestClaims.With(), time, keys, sessions), time,
                     new ColumnNormals(), new WaitHistory(), new StubCallerIdentity(), authOptions, keys,

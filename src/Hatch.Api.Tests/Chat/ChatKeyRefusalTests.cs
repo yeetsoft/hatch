@@ -21,7 +21,7 @@ public class ChatKeyRefusalTests
 {
     private static readonly string[] Actions =
     [
-        "ConnectWorkspace", "CreateRoom", "GetChannels", "GetDelivery", "GetLinks", "GetManifest", "GetRooms", "GetWorkspaces",
+        "ConnectWorkspace", "CreateRoom", "GetChannels", "GetDelivery", "GetLinks", "GetManifest", "GetManifestChanges", "GetRooms", "GetWorkspaces",
         "PatchRoom", "PostTestMessage", "PutAppToken", "PutJoinPublicChannels", "PutProjects", "PutTypeEmoji", "RemoveAppToken", "RemoveLink", "RemoveRoom", "RemoveWorkspace",
         "ReplaceToken",
     ];
@@ -68,6 +68,7 @@ public class ChatKeyRefusalTests
             (HttpMethod.Delete, "/api/chat/workspaces/1/app-token", null),
             (HttpMethod.Delete, "/api/chat/workspaces/1", null),
             (HttpMethod.Get, "/api/chat/manifest", null),
+            (HttpMethod.Get, "/api/chat/workspaces/1/manifest-changes", null),
             (HttpMethod.Get, "/api/chat/delivery", null),
             (HttpMethod.Put, "/api/chat/workspaces/1/projects", """{"projectIds":[]}"""),
             (HttpMethod.Get, "/api/chat/workspaces/1/channels", null),

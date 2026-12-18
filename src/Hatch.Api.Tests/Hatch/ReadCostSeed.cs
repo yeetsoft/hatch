@@ -31,9 +31,10 @@ internal static class ReadCostSeed
     /// <param name="OldRecords">Pull request record changes before the window, for every issue.</param>
     /// <param name="OldRunnerStates">State rows before the window, for each of the seeded runners.</param>
     /// <param name="OldVerdicts">Verdicts, and the <c>capability_judged</c> events beside them, before the window, for each capability of the ambition <see cref="AddAmbitionAsync"/> adds.</param>
+    /// <param name="Areas">Areas the ambition's capabilities are placed in, for the readiness read: one in the small size, twenty in the large. No capability row is added; the same three are spread over them.</param>
     public sealed record Size(
         string Name, int PairsPerIssue, int OldSessions, int OldComments,
-        int OldLevels = 1, int OldRecords = 1, int OldRunnerStates = 2, int OldVerdicts = 3);
+        int OldLevels = 1, int OldRecords = 1, int OldRunnerStates = 2, int OldVerdicts = 3, int Areas = 1);
 
     /// <summary>
     /// 440 moves, 200 sessions and 100 comments from before the window: each
@@ -47,7 +48,7 @@ internal static class ReadCostSeed
     /// the moves, and six times the rest.
     /// </summary>
     public static readonly Size Large = new("large", PairsPerIssue: 5, OldSessions: 1200, OldComments: 600,
-        OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15);
+        OldLevels: 5, OldRecords: 5, OldRunnerStates: 500, OldVerdicts: 15, Areas: 20);
 
     // ---- What is the same at both sizes ----
 
@@ -491,10 +492,21 @@ internal static class ReadCostSeed
         db.Issues.AddRange(firstEpic, secondEpic);
         await db.SaveChangesAsync();
 
+        // The areas the capabilities are placed in, each at a level of its own, for the readiness read.
+        var areas = Enumerable.Range(1, size.Areas)
+            .Select(n => new EfHatchArea
+            {
+                ProjectId = board.ProjectA, Position = n, Name = $"area {n}", CreatedBy = Actor, CreatedAt = now.AddDays(-110), UpdatedAt = now.AddDays(-110),
+            })
+            .ToList();
+        db.Areas.AddRange(areas);
+        await db.SaveChangesAsync();
+
         var capabilities = Enumerable.Range(1, AmbitionCapabilities)
             .Select(p => new EfHatchCapability
             {
                 IssueId = ambition.Id, Position = p, Statement = $"capability {p}", HowToTell = "look",
+                AreaId = areas[(p - 1) % areas.Count].Id, Level = p + 1,
                 CreatedBy = Actor, CreatedAt = now.AddDays(-110), UpdatedAt = now.AddDays(-110),
             })
             .ToList();

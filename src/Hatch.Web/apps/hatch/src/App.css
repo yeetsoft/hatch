@@ -5034,6 +5034,19 @@ button.hatch-chip {
   font-size: 0.8125rem;
 }
 
+/* What one app lacks. A place in the manifest is one long word, so it breaks
+   anywhere rather than widen a phone's page. */
+.hatch-chat-changes {
+  margin-top: var(--sp-3);
+}
+
+.hatch-chat-path {
+  margin: var(--sp-2) 0 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
 .hatch-chat-actions {
   display: flex;
   flex-wrap: wrap;
