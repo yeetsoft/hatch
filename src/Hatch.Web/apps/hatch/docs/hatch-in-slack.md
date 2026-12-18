@@ -165,7 +165,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
 | `links:read` | **Not used yet:** hear links to your Hatch's domain |
 | `links:write` | **Not used yet:** draw a card under such a link |
-| `commands` | **Not used yet:** offer the `/hatch` command |
+| `commands` | Offer the [`/hatch` command](#the-hatch-command) |
 
 The manifest also:
 
@@ -184,15 +184,15 @@ the [app-level token](#turn-answering-on).
 
 **Slack now sends Hatch every message in the channels the app is in, and every
 direct message and group direct message the app is part of.** Hatch discards
-each one unless it acts on it, and today it acts on four: a message that
+each one unless it acts on it, and today it acts on five: a message that
 mentions the app, [a reply that follows one](#a-reply-that-follows), a
-[reaction naming the workspace's filing emoji](#with-an-emoji), and
-[any message posted in a channel set to file them all](#every-message-in-a-channel). It does not
+[reaction naming the workspace's filing emoji](#with-an-emoji),
+[any message posted in a channel set to file them all](#every-message-in-a-channel), and the
+[`/hatch` command](#the-hatch-command). It does not
 store or log the text of a message it does not act on. When a mention is inside
 a thread, Hatch also reads that thread up to the mention, and what it quotes is
 stored on the ticket, with the pictures it brings along.
-A direct message, somebody joining a channel, a pasted link and `/hatch` get no
-answer yet.
+A direct message, somebody joining a channel and a pasted link get no answer yet.
 
 ### After an upgrade
 
@@ -526,6 +526,36 @@ Reacting needs the `reactions:read` scope, and reading the message needs the
 same `channels:history`, `groups:history` or `mpim:history` scope reading a
 mention's thread does. An app made before these scopes were asked for needs
 installing again: see [After an upgrade](#after-an-upgrade).
+
+### The /hatch command
+
+Type `/hatch` in any channel to file a ticket, look one up,
+or ask how it works. **Only you see the answer.** Nothing is posted in the channel,
+and the channel need not be one the app is in.
+
+- `/hatch bug The export page will not load` files that ticket. The answer names
+  the type, the key and the title, and the key is a link. The words are read as a
+  [mention](#file-a-ticket-from-slack) is: the type first, then the title, with
+  any detail under it, and the project from a key such as `DEMO` written first or
+  from the channel's name.
+- `/hatch DEMO-12`, in any case, shows that ticket's title, type, column and a
+  link. It files nothing. Only a key on its own is a lookup: `/hatch DEMO-12 is
+  broken` files a ticket titled that.
+- `/hatch` alone, or `/hatch help`, says how to use it.
+
+Only tickets of a project bound to the workspace can be shown, and only those
+of a type the board shows. A key that does not exist, one in another project and
+one of any other kind all get the same answer, `There is no ticket DEMO-99 here.`
+
+Where no project can be chosen, the answer asks which, with a button for each
+candidate, and only you can press them. Pressing one files the ticket, and the
+answer takes the place of the question. Nobody else can answer your question for
+you. Like a question in a thread, it is kept for 24 hours.
+
+A ticket filed by command comes with no buttons to correct its type or project,
+since a private answer has no message to tie the ticket to. Its answer says to
+use Hatch. A command never reads a thread, never reacts to a message, and
+starts no follow-up: a reply you post later is not added to the ticket.
 
 ### Every message in a channel
 

@@ -424,10 +424,16 @@ public class SlackChatProvider(
         Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
         ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, channelChanged, ct);
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
-        CancellationToken ct)
+        Action<ChatCommand> commanded, CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -541,6 +547,21 @@ public class SlackChatProvider(
 
                                 break;
 
+                            case "slash_commands":
+                                if (CommandOf(root) is { } command)
+                                {
+                                    try
+                                    {
+                                        commanded(command);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's commanded callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+
+                                break;
+
                             case "events_api":
                                 if (MentionOf(root) is { } mention)
                                 {
@@ -637,6 +658,28 @@ public class SlackChatProvider(
         if (member is null || channel is null || message is null || actionId is null || replyUrl is null) return null;
 
         return new ChatPress(member, channel, message, actionId, Str(action, "value"), replyUrl);
+    }
+
+    /// <summary>The name of the one slash command the app answers.</summary>
+    public const string CommandName = "/hatch";
+
+    /// <summary>
+    /// The command of a <c>slash_commands</c> envelope, or null for one with another name and one missing
+    /// a part. Only the text may be missing, and is then empty. The text is read as a message's is, so a
+    /// mention in it is <c>@</c> and the member's id.
+    /// </summary>
+    private static ChatCommand? CommandOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (Str(payload, "command") != CommandName) return null;
+
+        var member = Str(payload, "user_id");
+        var channel = Str(payload, "channel_id");
+        var replyUrl = Str(payload, "response_url");
+        if (member is null || channel is null || replyUrl is null) return null;
+
+        var (plain, _) = PlainText(Str(payload, "text") ?? "", "");
+        return new ChatCommand(member, channel, plain, replyUrl);
     }
 
     /// <summary>
@@ -1461,7 +1504,8 @@ public class SlackChatProvider(
             reply.Code == "missing_scope" ? MissingFileScopeSentence : reply.Refusal!);
     }
 
-    public async Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct)
+    public async Task<ChatSendResult> ReplyAsync(
+        string replyUrl, ChatMessageContent content, CancellationToken ct, bool replaceOriginal = false)
     {
         // The address came over Slack's own socket. It is the only credential this call has, so it is
         // never logged, never in a sentence, and never sent anywhere that is not https.
@@ -1471,12 +1515,18 @@ public class SlackChatProvider(
         try
         {
             var client = httpClientFactory.CreateClient(HttpClientName);
-            var payload = JsonSerializer.Serialize(new Dictionary<string, object>
+            var fields = new Dictionary<string, object>
             {
                 ["text"] = Format(content),
                 ["response_type"] = "ephemeral",
-                ["replace_original"] = false,
-            });
+                ["replace_original"] = replaceOriginal,
+            };
+            // Buttons are blocks. A replacement that has none says so, so the old ones do not stay.
+            if (content.Actions is { Count: > 0 })
+                fields["blocks"] = JsonSerializer.Deserialize<JsonElement>(Blocks(content));
+            else if (replaceOriginal)
+                fields["blocks"] = Array.Empty<object>();
+            var payload = JsonSerializer.Serialize(fields);
             using var request = new HttpRequestMessage(HttpMethod.Post, address)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
