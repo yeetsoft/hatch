@@ -2397,6 +2397,12 @@ export interface Capability {
   newestVerdict: CapabilityVerdict | null;
   /** The keys of every epic that serves this capability, in key order. */
   servedBy: string[];
+  /** The area it sits in, or absent where it sits in none. Set exactly when `level` is. */
+  areaId?: number | null;
+  /** The area's full name: an area under another names the one above it first, `Alerts › Email alerts`. */
+  areaName?: string | null;
+  /** The readiness level it is written at, 1 to 9. */
+  level?: number | null;
 }
 
 /** What POST .../capabilities takes to add one. Mirrors CapabilityCreateRequest. */
@@ -2455,14 +2461,25 @@ export interface AmbitionPass {
   comments: Comment[];
 }
 
+/** A capability no ambition drives: it belongs to its project alone, so it has
+    no place in a list. Mirrors CapabilityDto from the project's loose read. */
+export type LooseCapability = Omit<Capability, 'position'> & {
+  position: null;
+  projectId: number;
+  ambitionKey: null;
+};
+
 /** One capability an issue serves, with the ambition it belongs to. Mirrors
     ServedCapabilityDto. */
 export interface ServedCapability {
-  ambitionKey: string;
+  /** The ambition that drives it; null for a loose capability of the project. */
+  ambitionKey: string | null;
   capabilityId: number;
-  position: number;
+  /** Its place under the ambition; null for a loose capability. */
+  position: number | null;
   statement: string;
   state: 'holds' | 'does_not_hold' | 'cannot_tell' | 'not_checked';
+  projectKey: string;
 }
 
 /** One event within a change: an added, changed or removed capability. The
@@ -5207,6 +5224,17 @@ export interface ChatReportPosted {
 export interface ChatManifest {
   provider: string;
   manifest: string;
+}
+
+/** Lines to add to an existing app's manifest, at the place `path` names. Mirrors ChatManifestAdditionDto. */
+export interface ChatManifestAddition {
+  path: string;
+  lines: string;
+}
+
+/** What a workspace's app lacks of the manifest, empty when nothing. Mirrors ChatManifestChangesDto. */
+export interface ChatManifestChanges {
+  additions: ChatManifestAddition[];
 }
 
 /** The device answering, and who holds it. Mirrors AuthMeDto; the Users page

@@ -336,7 +336,7 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
         cli.Say.Line($"{epic} serves {serves.Count} {(serves.Count == 1 ? "capability" : "capabilities")}:");
         foreach (var s in serves)
-            cli.Say.Line($"  {s.AmbitionKey} #{s.CapabilityId}  {s.State}  {Folded(s.Statement)}");
+            cli.Say.Line($"  {s.AmbitionKey ?? s.ProjectKey} #{s.CapabilityId}  {s.State}  {Folded(s.Statement)}");
         return 0;
     }
 
@@ -378,16 +378,17 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     {
         var lines = new List<string>();
         if (!string.IsNullOrWhiteSpace(c.Name)) lines.Add($"    name: {Folded(c.Name)}");
+        if (c.AreaName is { Length: > 0 } area && c.Level is { } level) lines.Add($"    area: {area}, level {level}");
         lines.Add($"    how to tell: {Folded(c.HowToTell)}");
         return lines;
     }
 
     /// <summary>
-    /// The <c>serves:</c> line of <c>show</c>: each capability by its ambition
-    /// and id, and its state in brackets.
+    /// The <c>serves:</c> line of <c>show</c>: each capability by its ambition (or
+    /// its project, where none drives it) and id, and its state in brackets.
     /// </summary>
     public static string ServesLine(IEnumerable<ServedCapabilityDto> serves) =>
-        $"serves:   {string.Join(", ", serves.Select(s => $"{s.AmbitionKey} #{s.CapabilityId} ({s.State})"))}";
+        $"serves:   {string.Join(", ", serves.Select(s => $"{s.AmbitionKey ?? s.ProjectKey} #{s.CapabilityId} ({s.State})"))}";
 
     private static string Short(string sha) => sha.Length > 7 ? sha[..7] : sha;
 

@@ -162,10 +162,10 @@ public class SlackChatProvider(
 
     /// <summary>
     /// Said of a refused file where the app was made from a manifest without <c>files:write</c>. Not the
-    /// sentence in <see cref="Refusals"/>: installing again gains nothing until the new manifest is in.
+    /// sentence in <see cref="Refusals"/>: installing again gains nothing until the scope is in the app's manifest.
     /// </summary>
     private const string MissingFileScopeSentence =
-        "the app lacks the files:write permission; paste the new manifest into the app in Slack and install it again";
+        "the app lacks the files:write permission; add it to the app's manifest in Slack and install the app again";
 
     private const string TransportSentence = "Slack could not be reached; try again";
 
@@ -218,9 +218,51 @@ public class SlackChatProvider(
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
+    /// <summary>The header Slack answers a call with, naming the scopes the token holds.</summary>
+    private const string ScopesHeader = "x-oauth-scopes";
+
+    private const string NoScopesSentence = "Slack did not say which permissions the app has";
+
+    private const string UnfurlDomains = "unfurl_domains";
+
+    /// <summary>
+    /// The scope each event arrived in the manifest with. Slack reports an app's scopes and nothing
+    /// else of its manifest, so an event counts as missing when this scope is.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> EventScopes = new Dictionary<string, string>
+    {
+        [MentionEvent] = "app_mentions:read",
+        ["message.channels"] = "channels:history",
+        ["message.groups"] = "groups:history",
+        ["message.im"] = "im:history",
+        ["message.mpim"] = "mpim:history",
+        ["reaction_added"] = "reactions:read",
+        // channels:read is older than this event; channels:join came in the same release.
+        ["member_joined_channel"] = "channels:join",
+        [LinkSharedEvent] = "links:read",
+    };
+
+    /// <summary>The same for each of <c>features</c>; <c>bot_user</c> came with the app and is never listed.</summary>
+    private static readonly (string Key, string Scope)[] FeatureScopes =
+    [
+        ("app_home", "im:history"),
+        ("slash_commands", "commands"),
+        (UnfurlDomains, "links:read"),
+    ];
+
+    /// <summary>The same for each of <c>settings</c>; the two switched off are never listed.</summary>
+    private static readonly (string Key, string Scope)[] SettingScopes =
+    [
+        ("socket_mode_enabled", "files:write"),
+        ("interactivity", "files:write"),
+    ];
+
     public string Name => ProviderName;
 
-    public string Manifest()
+    public string Manifest() => JsonSerializer.Serialize(BuildManifest(), Indented);
+
+    /// <summary>What <see cref="Manifest"/> says, for it and for <see cref="ReadManifestChangesAsync"/>.</summary>
+    private Dictionary<string, object?> BuildManifest()
     {
         var features = new Dictionary<string, object?>
         {
@@ -247,11 +289,11 @@ public class SlackChatProvider(
         var events = BotEvents.ToList();
         if (links?.Domain() is { } domain)
         {
-            features["unfurl_domains"] = new[] { domain };
+            features[UnfurlDomains] = new[] { domain };
             events.Add(LinkSharedEvent);
         }
 
-        var manifest = new Dictionary<string, object?>
+        return new Dictionary<string, object?>
         {
             ["display_information"] = new Dictionary<string, object?> { ["name"] = AppName },
             ["features"] = features,
@@ -268,8 +310,50 @@ public class SlackChatProvider(
                 ["token_rotation_enabled"] = false,
             },
         };
+    }
 
-        return JsonSerializer.Serialize(manifest, Indented);
+    public async Task<ChatManifestChanges> ReadManifestChangesAsync(string token, CancellationToken ct)
+    {
+        var reply = await CallAsync("auth.test", token,
+            () => new HttpRequestMessage(HttpMethod.Post, AuthTestEndpoint), ct);
+
+        if (reply.Refusal is not null) return ChatManifestChanges.Refused(reply.Refusal);
+        // No header is not an app with no permissions: listing everything would be a guess.
+        if (reply.Scopes is not { } granted) return ChatManifestChanges.Refused(NoScopesSentence);
+
+        return ChatManifestChanges.Of(Lacking(BuildManifest(), granted));
+    }
+
+    /// <summary>The parts of the manifest that an app holding <paramref name="granted"/> does not have.</summary>
+    private static List<ChatManifestAddition> Lacking(Dictionary<string, object?> manifest, IReadOnlySet<string> granted)
+    {
+        static Dictionary<string, object?> Part(Dictionary<string, object?> of, string key) =>
+            (Dictionary<string, object?>)of[key]!;
+
+        var features = Part(manifest, "features");
+        var settings = Part(manifest, "settings");
+
+        var scopes = BotScopes.Select(s => s.Scope).Where(s => !granted.Contains(s));
+        var events = ((List<string>)Part(settings, "event_subscriptions")["bot_events"]!)
+            .Where(e => !granted.Contains(EventScopes[e]));
+
+        var additions = new List<ChatManifestAddition>();
+        void Add(string path, IEnumerable<string> lines)
+        {
+            var joined = string.Join(",\n", lines);
+            if (joined.Length > 0) additions.Add(new ChatManifestAddition(path, joined));
+        }
+
+        IEnumerable<string> Members(Dictionary<string, object?> of, (string Key, string Scope)[] needs) =>
+            needs.Where(n => !granted.Contains(n.Scope) && of.ContainsKey(n.Key))
+                .Select(n => $"{JsonSerializer.Serialize(n.Key)}: {JsonSerializer.Serialize(of[n.Key], Indented)}");
+
+        Add("oauth_config.scopes.bot", scopes.Select(s => JsonSerializer.Serialize(s)));
+        Add("settings.event_subscriptions.bot_events", events.Select(e => JsonSerializer.Serialize(e)));
+        Add("features", Members(features, FeatureScopes));
+        Add("settings", Members(settings, SettingScopes));
+
+        return additions;
     }
 
     public async Task<ChatAppTokenCheck> CheckAppTokenAsync(string appToken, CancellationToken ct)
@@ -957,7 +1041,9 @@ public class SlackChatProvider(
     /// error <see cref="Code"/> is kept for a caller that treats one as an answer;
     /// it is never the body, and never the request.
     /// </summary>
-    private sealed record SlackReply(JsonElement? Root, string? Refusal, string? Code, TimeSpan? RetryAfter = null, int Status = 0);
+    private sealed record SlackReply(
+        JsonElement? Root, string? Refusal, string? Code, TimeSpan? RetryAfter = null, int Status = 0,
+        IReadOnlySet<string>? Scopes = null);
 
     /// <summary>
     /// One call, fail-soft: a refusal, a throttle, a dead network or an answer
@@ -987,7 +1073,7 @@ public class SlackChatProvider(
                 return new SlackReply(null, Unreachable($"Slack {method} answered {(int)response.StatusCode} with no object"), null);
 
             if (root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
-                return new SlackReply(root.Clone(), null, null);
+                return new SlackReply(root.Clone(), null, null, Scopes: ScopesOf(response));
 
             var code = Str(root, "error") ?? $"http_{(int)response.StatusCode}";
             // The code, never the body.
@@ -1008,6 +1094,13 @@ public class SlackChatProvider(
             return new SlackReply(null, TransportSentence, null);
         }
     }
+
+    /// <summary>The scopes Slack says the token holds, or null when it did not say.</summary>
+    private static IReadOnlySet<string>? ScopesOf(HttpResponseMessage response) =>
+        response.Headers.TryGetValues(ScopesHeader, out var values)
+            ? values.SelectMany(v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
 
     private static string ThrottleSentence(TimeSpan? after) =>
         after is { } wait

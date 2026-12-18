@@ -1121,7 +1121,7 @@ public class ChatSendJobTests
     public async Task AMissingScope_HoldsNothing_AndAChangelogToAnotherRoomGoesInTheSameTick()
     {
         const string Sentence =
-            "the app lacks the files:write permission; paste the new manifest into the app in Slack and install it again";
+            "the app lacks the files:write permission; add it to the app's manifest in Slack and install the app again";
         var h = await NewHarnessAsync();
         var project = await h.Seed.ProjectAsync("AER");
         var workspace = await h.Seed.WorkspaceAsync("TACME", project);

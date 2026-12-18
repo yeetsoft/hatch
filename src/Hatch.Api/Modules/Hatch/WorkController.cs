@@ -2141,6 +2141,9 @@ public class WorkController(
         var kind = Dispatch.KindOf(issue, from, rowTo, merged, built, claimed.Now, landing, Dispatch.IsPass(issue, from, rowTo, implementationStatus), answering is not null, changing is not null, trunkOutages, fixOutages);
         var asksReleaseNote = issue.ParentId is null && !hopped && kind == WorkKinds.Advance
             && rowTo is not null && rowTo.Id == review?.Id;
+        var verifies = issue.Type == "epic" && children.Count > 0 && !hopped && kind == WorkKinds.Advance
+            && rowTo is not null && rowTo.Id == review?.Id;
+        var serving = verifies ? await ServingAsync(issue, ct) : null;
         var releaseNoteFor = await ReleaseNoteForAsync(issue.Id, ct);
         var offersNoCode = rowTo is null ? (bool?)null : rowTo.IsTerminal || rowTo.IsDeferred || Columns.AtOrPastReview(statuses, rowTo.Id);
 
@@ -2243,7 +2246,30 @@ public class WorkController(
             // under description. Not on a hop: no session is spawned for one.
             !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
             outages,
-            modelChoice);
+            modelChoice,
+            serving);
+    }
+
+    /// <summary>
+    /// The capabilities an epic serves, for the session that verifies it - null
+    /// where it serves none, not an empty list. The links it can see, by id.
+    /// </summary>
+    private async Task<IReadOnlyList<WorkServedCapabilityDto>?> ServingAsync(EfHatchIssue issue, CancellationToken ct)
+    {
+        var rows = await db.CapabilityLinks.AsNoTracking()
+            .Where(l => l.IssueId == issue.Id)
+            .Where(IssueServesController.VisibleTo(issue.ProjectId))
+            .OrderBy(l => l.CapabilityId)
+            .Select(l => new { l.CapabilityId, l.Capability!.Name, l.Capability.Statement, l.Capability.HowToTell })
+            .ToListAsync(ct);
+
+        if (rows.Count == 0) return null;
+
+        var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, rows.Select(r => r.CapabilityId), ct);
+
+        return rows.Select(r => new WorkServedCapabilityDto(
+            r.CapabilityId, CapabilityShortName.Of(r.Name, r.Statement), r.Statement, r.HowToTell,
+            newest.TryGetValue(r.CapabilityId, out var verdict) ? verdict.Verdict : EfHatchCapabilityVerdict.NotChecked)).ToList();
     }
 
     /// <summary>

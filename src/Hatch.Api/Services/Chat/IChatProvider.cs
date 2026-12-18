@@ -15,6 +15,13 @@ public interface IChatProvider
     string Manifest();
 
     /// <summary>
+    /// The lines of <see cref="Manifest"/> the token's app lacks, so an existing app is upgraded by
+    /// adding them rather than by replacing its manifest. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatManifestChanges> ReadManifestChangesAsync(string token, CancellationToken ct) =>
+        Task.FromResult(ChatManifestChanges.Refused("this chat service cannot say what its app lacks"));
+
+    /// <summary>
     /// Asks the service who the token belongs to. Never throws for a refusal or
     /// an unreachable service, and never puts the token in what it returns.
     /// </summary>
@@ -344,6 +351,19 @@ public record ChatChannelList(IReadOnlyList<ChatChannel>? Channels, string? Refu
     public static ChatChannelList Of(IReadOnlyList<ChatChannel> channels) => new(channels, null);
 
     public static ChatChannelList Refused(string sentence) => new(null, sentence);
+}
+
+/// <summary>Lines to add to an app's manifest, at one place in it.</summary>
+/// <param name="Path">Where in the manifest they go, as <c>oauth_config.scopes.bot</c>.</param>
+/// <param name="Lines">The JSON to add there: items of a list, or members of an object.</param>
+public record ChatManifestAddition(string Path, string Lines);
+
+/// <summary>What the app lacks, empty when nothing, or one plain sentence saying why that is not known.</summary>
+public record ChatManifestChanges(IReadOnlyList<ChatManifestAddition>? Additions, string? Refusal)
+{
+    public static ChatManifestChanges Of(IReadOnlyList<ChatManifestAddition> additions) => new(additions, null);
+
+    public static ChatManifestChanges Refused(string sentence) => new(null, sentence);
 }
 
 /// <summary>One member of a workspace. Never carries an email.</summary>

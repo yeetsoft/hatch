@@ -410,7 +410,7 @@ describe('putIssueServes', () => {
   });
 
   it('PUTs the whole set as capabilityIds and returns the rows', async () => {
-    const rows = [{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds' }];
+    const rows = [{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds', projectKey: 'AER' }];
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(rows), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
 

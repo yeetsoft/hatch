@@ -13,9 +13,9 @@ public sealed class CapabilityCommandsTests : RepoFixture
     private static CapabilityDto Cap(
         long id, int? position, string statement = "It works", string how = "Run it",
         CapabilityVerdictDto? verdict = null, string[]? servedBy = null, string? name = null,
-        string? ambitionKey = null, int projectId = 0) =>
+        string? ambitionKey = null, int projectId = 0, string? areaName = null, int? level = null) =>
         new(id, position, statement, how, name, name ?? statement, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
-            verdict?.Verdict ?? "not_checked", verdict, servedBy ?? [], projectId, ambitionKey);
+            verdict?.Verdict ?? "not_checked", verdict, servedBy ?? [], projectId, ambitionKey, AreaId: areaName is null ? null : 1, AreaName: areaName, Level: level);
 
     private static CapabilityVerdictDto Verdict(string word = "holds", string sha = "0123456789abcdef0123456789abcdef01234567") =>
         new(1, 7, word, "Ran the suite\nand read the page", sha, "Zimm-runner",
@@ -25,7 +25,11 @@ public sealed class CapabilityCommandsTests : RepoFixture
         new(id, key, key, 0, DateTimeOffset.UtcNow, null, null, [], null, [], false, false);
 
     private static ServedCapabilityDto Served(string ambition, long id, string state = "not_checked", string statement = "It works") =>
-        new(ambition, id, 1, statement, state);
+        new(ambition, id, 1, statement, state, "AER");
+
+    /// <summary>A capability no ambition drives: no ambition and no position, only its project.</summary>
+    private static ServedCapabilityDto ServedLoose(string project, long id, string state = "not_checked", string statement = "It works") =>
+        new(null, id, null, statement, state, project);
 
     private static Task<int> CapabilityIn(CliHarness h, string directory, params string[] args) =>
         new CapabilityCommands(h.Cli, directory).CapabilityAsync(args, default);
@@ -361,6 +365,23 @@ public sealed class CapabilityCommandsTests : RepoFixture
     }
 
     [Fact]
+    public async Task List_of_a_project_prints_the_area_and_level_of_a_placed_capability_and_none_for_a_loose_one()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("GET", ProjectCaps, new[]
+        {
+            Cap(7, null, "It pages", "Page it", projectId: 3, areaName: "Alerts \u203a Email alerts", level: 5),
+            Cap(41, null, "It stops", "Stop it", projectId: 3),
+        });
+
+        Assert.Equal(0, await Capability(h, "list", "--project", "AER"));
+
+        Assert.Contains("    area: Alerts \u203a Email alerts, level 5", h.Said);
+        Assert.Equal(1, h.Said.Split("area:").Length - 1);
+    }
+
+    [Fact]
     public async Task List_of_a_project_with_loose_asks_for_only_the_loose_ones()
     {
         using var h = new CliHarness();
@@ -595,6 +616,32 @@ public sealed class CapabilityCommandsTests : RepoFixture
             """.ReplaceLineEndings("\n"),
             h.Said);
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-5/serves"));
+    }
+
+    [Fact]
+    public async Task Serves_names_a_loose_capability_by_its_project()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-5/serves", new[] { Served("AER-1", 7, "holds", "It starts"), ServedLoose("HA", 41, "holds") });
+
+        Assert.Equal(0, await Serves(h, "AER-5"));
+
+        Assert.Contains("  AER-1 #7  holds  It starts", h.Said);
+        Assert.Contains("  HA #41  holds  It works", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_prints_a_loose_capability_by_its_project()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-5", Fixtures.Issue("AER-5", "epic"));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "To Do") });
+        h.Wire.Json("GET", "/api/issues/AER-5/comments", Array.Empty<CommentDto>());
+        h.Wire.Json("GET", "/api/issues/AER-5/serves", new[] { ServedLoose("HA", 41, "holds") });
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-5"], default));
+
+        Assert.Contains("serves:   HA #41 (holds)", h.Said);
     }
 
     [Fact]

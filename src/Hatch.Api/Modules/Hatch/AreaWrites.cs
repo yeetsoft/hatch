@@ -1,0 +1,348 @@
+using System.Text.Json;
+using Hatch.Api.Services.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// What every area route shares: the writes, their rules, and the reads. An area belongs
+/// to a project, sits at the top level or under one other area, and holds capabilities
+/// at levels 1 to 9: see <see cref="EfHatchArea"/> and <see cref="ReadinessScale"/>.
+/// </summary>
+/// <remarks>
+/// The rules live here, in code, as <see cref="CapabilityWrites"/> holds a capability's:
+/// no unique index (Postgres checks one per statement, so a renumber inside one save
+/// would trip it). A name is unique in its project however it is cased and wherever the
+/// area sits; <see cref="EfHatchArea.Position"/> runs 1 to n among siblings; an area goes
+/// one level deep. Each write leaves an event on the project, naming the area. Whether a
+/// caller may write at all is the controller's to ask: a key may not.
+/// </remarks>
+internal static class AreaWrites
+{
+    /// <summary>Between a parent's name and its child's, as an area is named everywhere off the chart.</summary>
+    internal const string Separator = " › ";
+
+    internal static string FullName(string? parentName, string name) =>
+        parentName is null ? name : parentName + Separator + name;
+
+    internal static ObjectResult Forbidden() =>
+        CapabilityWrites.Forbidden("writing an area is a person's call, not an agent's");
+
+    // ---- the rules ----
+
+    /// <summary>Trims the name, or refuses it: one line, 1 to 60 characters.</summary>
+    private static BadRequestObjectResult? CheckName(string? raw, out string name)
+    {
+        name = (raw ?? string.Empty).Trim();
+        if (name.Length == 0 || name.Length > EfHatchArea.MaxNameLength || name.Contains('\r') || name.Contains('\n'))
+            return new($"a name is one line of 1 to {EfHatchArea.MaxNameLength} characters");
+        return null;
+    }
+
+    /// <summary>The summary trimmed, null where blank, or a refusal where it is too long.</summary>
+    private static BadRequestObjectResult? CheckSummary(string? raw, out string? summary)
+    {
+        summary = string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+        return summary is { Length: > EfHatchArea.MaxSummaryLength }
+            ? new($"a summary is at most {EfHatchArea.MaxSummaryLength} characters")
+            : null;
+    }
+
+    private static async Task<BadRequestObjectResult?> NameFreeAsync(HatchContext db, int projectId, string name, long exceptId, CancellationToken ct)
+    {
+        var lowered = name.ToLower();
+        return await db.Areas.AsNoTracking().AnyAsync(a => a.ProjectId == projectId && a.Id != exceptId && a.Name.ToLower() == lowered, ct)
+            ? new($"an area named \"{name}\" is already in this project")
+            : null;
+    }
+
+    private static BadRequestObjectResult NotOfProject(long id) => new($"area {id} is not an area of this project");
+
+    /// <summary>
+    /// The area to put another under: in the project, and itself at the top level. Refuses a
+    /// parent in another project, one that is itself under another, and the area itself.
+    /// </summary>
+    private static async Task<(BadRequestObjectResult? Refusal, EfHatchArea? Parent)> ParentAsync(
+        HatchContext db, int projectId, long parentId, EfHatchArea? moving, CancellationToken ct)
+    {
+        if (moving is not null && parentId == moving.Id) return (new("an area cannot go under itself"), null);
+
+        var parent = await db.Areas.FirstOrDefaultAsync(a => a.Id == parentId && a.ProjectId == projectId, ct);
+        if (parent is null) return (NotOfProject(parentId), null);
+
+        if (parent.ParentId is not null)
+            return (new($"{parent.Name} is itself under another area, and an area goes one level deep"), null);
+
+        if (moving is not null && await db.Areas.AsNoTracking().AnyAsync(a => a.ParentId == moving.Id, ct))
+            return (new($"{moving.Name} has areas under it, so it cannot go under another"), null);
+
+        return (null, parent);
+    }
+
+    /// <summary>The areas that share a parent, tracked, in order.</summary>
+    private static async Task<List<EfHatchArea>> SiblingsAsync(HatchContext db, int projectId, long? parentId, CancellationToken ct) =>
+        await db.Areas.Where(a => a.ProjectId == projectId && a.ParentId == parentId)
+            .OrderBy(a => a.Position).ThenBy(a => a.Id).ToListAsync(ct);
+
+    // ---- the writes ----
+
+    /// <summary>Adds an area under <c>ParentId</c> (the top level where null), at <c>Position</c> among its siblings or last.</summary>
+    internal static async Task<(ObjectResult? Refusal, EfHatchArea? Row)> AddAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, AreaCreateRequest request, CancellationToken ct)
+    {
+        if (CheckName(request.Name, out var name) is { } badName) return (badName, null);
+        if (CheckSummary(request.Summary, out var summary) is { } badSummary) return (badSummary, null);
+        if (await NameFreeAsync(db, projectId, name, 0, ct) is { } taken) return (taken, null);
+
+        if (request.ParentId is { } parentId && (await ParentAsync(db, projectId, parentId, null, ct)).Refusal is { } badParent)
+            return (badParent, null);
+
+        var siblings = await SiblingsAsync(db, projectId, request.ParentId, ct);
+        var position = request.Position ?? siblings.Count + 1;
+        if (position < 1 || position > siblings.Count + 1)
+            return (new BadRequestObjectResult($"position {position} is outside 1 to {siblings.Count + 1}"), null);
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        // The row first, so its id is there for the event: two saves, one transaction.
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
+        foreach (var later in siblings.Where(s => s.Position >= position).OrderByDescending(s => s.Position))
+        {
+            later.Position++;
+            later.UpdatedAt = now;
+        }
+
+        var added = new EfHatchArea
+        {
+            ProjectId = projectId,
+            ParentId = request.ParentId,
+            Position = position,
+            Name = name,
+            Summary = summary,
+            CreatedBy = actor,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        db.Areas.Add(added);
+        await db.SaveChangesAsync(ct);
+
+        Record(db, added, actor, EfHatchProjectEvent.AreaAdded,
+            new { id = added.Id, name, summary, parentId = added.ParentId, position }, now);
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+
+        return (null, added);
+    }
+
+    /// <summary>
+    /// Renames an area, changes its summary, or moves it under another (or to the top level),
+    /// last among its new siblings. A request that changes nothing writes nothing.
+    /// </summary>
+    internal static async Task<(ObjectResult? Refusal, bool Changed)> EditAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaPatchRequest request, CancellationToken ct)
+    {
+        var name = area.Name;
+        if (request.Name is not null && CheckName(request.Name, out name) is { } badName) return (badName, false);
+
+        // Left out keeps the summary; "" or blank clears it.
+        var summary = area.Summary;
+        if (request.Summary is not null && CheckSummary(request.Summary, out summary) is { } badSummary) return (badSummary, false);
+
+        var renamed = name != area.Name || summary != area.Summary;
+        if (name != area.Name && await NameFreeAsync(db, area.ProjectId, name, area.Id, ct) is { } taken) return (taken, false);
+
+        var moved = request.ParentSent && request.ParentId != area.ParentId;
+        if (moved && request.ParentId is { } parentId && (await ParentAsync(db, area.ProjectId, parentId, area, ct)).Refusal is { } badParent)
+            return (badParent, false);
+
+        if (!renamed && !moved) return (null, false);
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        if (renamed)
+        {
+            Record(db, area, actor, EfHatchProjectEvent.AreaRenamed, new
+            {
+                id = area.Id,
+                from = new { name = area.Name, summary = area.Summary },
+                to = new { name, summary },
+            }, now);
+            area.Name = name;
+            area.Summary = summary;
+        }
+
+        if (moved)
+        {
+            var fromParent = area.ParentId;
+            var fromPosition = area.Position;
+
+            // Close the gap it leaves, and go last among the new siblings.
+            foreach (var later in (await SiblingsAsync(db, area.ProjectId, fromParent, ct)).Where(s => s.Position > fromPosition))
+            {
+                later.Position--;
+                later.UpdatedAt = now;
+            }
+
+            var toPosition = await db.Areas.CountAsync(a => a.ProjectId == area.ProjectId && a.ParentId == request.ParentId, ct) + 1;
+            area.ParentId = request.ParentId;
+            area.Position = toPosition;
+
+            Record(db, area, actor, EfHatchProjectEvent.AreaMoved, new
+            {
+                id = area.Id,
+                from = new { parentId = fromParent, position = fromPosition },
+                to = new { parentId = request.ParentId, position = toPosition },
+            }, now);
+        }
+
+        area.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        return (null, true);
+    }
+
+    /// <summary>
+    /// Puts the areas that share <c>ParentId</c> in the order the body names: every one, once.
+    /// A body naming the order already there writes nothing.
+    /// </summary>
+    internal static async Task<ObjectResult?> OrderAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, int projectId, AreaOrderRequest request, CancellationToken ct)
+    {
+        string under = "the top level";
+        if (request.ParentId is { } parentId)
+        {
+            var parent = await db.Areas.AsNoTracking().FirstOrDefaultAsync(a => a.Id == parentId && a.ProjectId == projectId, ct);
+            if (parent is null) return NotOfProject(parentId);
+            under = parent.Name;
+        }
+
+        var rows = await SiblingsAsync(db, projectId, request.ParentId, ct);
+        var wanted = request.Ids ?? [];
+        var held = rows.Select(r => r.Id).ToHashSet();
+
+        if (wanted.Distinct().Count() != wanted.Count)
+            return new BadRequestObjectResult("the order names an area twice");
+        if (wanted.Where(id => !held.Contains(id)).Select(id => (long?)id).FirstOrDefault() is { } foreign)
+            return new BadRequestObjectResult($"area {foreign} is not one of those under {under}");
+        if (wanted.Count != rows.Count)
+            return new BadRequestObjectResult($"the order names {wanted.Count} of the {rows.Count} areas under {under} - it must name every one");
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+        var byId = rows.ToDictionary(r => r.Id);
+        var wrote = false;
+
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            var row = byId[wanted[i]];
+            if (row.Position == i + 1) continue;
+
+            Record(db, row, actor, EfHatchProjectEvent.AreaMoved, new
+            {
+                id = row.Id,
+                from = new { parentId = row.ParentId, position = row.Position },
+                to = new { parentId = row.ParentId, position = i + 1 },
+            }, now);
+            row.Position = i + 1;
+            row.UpdatedAt = now;
+            wrote = true;
+        }
+
+        if (wrote) await db.SaveChangesAsync(ct);
+        return null;
+    }
+
+    /// <summary>Removes an area that holds no capability and has no area under it, closing the gap it leaves; refuses with a count otherwise.</summary>
+    internal static async Task<ObjectResult?> DeleteAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, CancellationToken ct)
+    {
+        var held = await db.Capabilities.AsNoTracking().CountAsync(c => c.AreaId == area.Id, ct);
+        if (held > 0)
+            return new ConflictObjectResult($"{area.Name} still has {held} capabilit{(held == 1 ? "y" : "ies")} in it");
+
+        var under = await db.Areas.AsNoTracking().CountAsync(a => a.ParentId == area.Id, ct);
+        if (under > 0)
+            return new ConflictObjectResult($"{area.Name} still has {under} area{(under == 1 ? "" : "s")} under it");
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        foreach (var later in (await SiblingsAsync(db, area.ProjectId, area.ParentId, ct)).Where(s => s.Position > area.Position))
+        {
+            later.Position--;
+            later.UpdatedAt = now;
+        }
+
+        Record(db, area, actor, EfHatchProjectEvent.AreaRemoved,
+            new { id = area.Id, name = area.Name, summary = area.Summary, parentId = area.ParentId, position = area.Position }, now);
+        db.Areas.Remove(area);
+        await db.SaveChangesAsync(ct);
+
+        return null;
+    }
+
+    private static void Record(HatchContext db, EfHatchArea area, string actor, string kind, object payload, DateTimeOffset at) =>
+        db.ProjectEvents.Add(new EfHatchProjectEvent
+        {
+            ProjectId = area.ProjectId,
+            AreaId = area.Id,
+            Actor = actor,
+            Kind = kind,
+            Payload = JsonSerializer.Serialize(payload),
+            At = at,
+        });
+
+    // ---- the reads ----
+
+    /// <summary>
+    /// A project's areas in order: each top-level area, then the areas under it, each
+    /// carrying how many capabilities it holds at each level. Each area counts only its own.
+    /// </summary>
+    internal static async Task<AreaDto[]> ReadAsync(HatchContext db, int projectId, CancellationToken ct)
+    {
+        var rows = await db.Areas.AsNoTracking().Where(a => a.ProjectId == projectId).ToListAsync(ct);
+
+        var counts = await db.Capabilities.AsNoTracking()
+            .Where(c => c.AreaId != null && c.Area!.ProjectId == projectId)
+            .GroupBy(c => new { c.AreaId, c.Level })
+            .Select(g => new { g.Key.AreaId, g.Key.Level, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var byLevel = new Dictionary<long, int[]>();
+        foreach (var c in counts)
+        {
+            if (c.AreaId is not { } areaId || c.Level is not { } level || !ReadinessScale.IsWritable(level)) continue;
+            if (!byLevel.TryGetValue(areaId, out var row)) byLevel[areaId] = row = new int[ReadinessScale.MaxLevel];
+            row[level - 1] = c.Count;
+        }
+
+        var names = rows.ToDictionary(r => r.Id, r => r.Name);
+        var children = rows.Where(r => r.ParentId is not null).ToLookup(r => r.ParentId!.Value);
+
+        IEnumerable<EfHatchArea> Ordered(IEnumerable<EfHatchArea> siblings) => siblings.OrderBy(r => r.Position).ThenBy(r => r.Id);
+
+        var ordered = new List<EfHatchArea>();
+        foreach (var top in Ordered(rows.Where(r => r.ParentId is null)))
+        {
+            ordered.Add(top);
+            ordered.AddRange(Ordered(children[top.Id]));
+        }
+
+        return ordered.Select(r => Map(r, r.ParentId is { } p ? names.GetValueOrDefault(p) : null, byLevel.GetValueOrDefault(r.Id) ?? new int[ReadinessScale.MaxLevel])).ToArray();
+    }
+
+    internal static async Task<AreaDto> ReadOneAsync(HatchContext db, long id, CancellationToken ct)
+    {
+        var projectId = await db.Areas.AsNoTracking().Where(a => a.Id == id).Select(a => a.ProjectId).SingleAsync(ct);
+        return (await ReadAsync(db, projectId, ct)).Single(a => a.Id == id);
+    }
+
+    internal static AreaDto Map(EfHatchArea a, string? parentName, int[] capabilitiesByLevel) =>
+        new(a.Id, a.ProjectId, a.ParentId, a.Position, a.Name, FullName(parentName, a.Name), a.Summary,
+            a.GoalLevel, a.GoalBy, capabilitiesByLevel, a.CreatedBy, a.CreatedAt, a.UpdatedAt);
+}

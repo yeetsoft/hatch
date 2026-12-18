@@ -120,6 +120,7 @@ public class ScopeRouteMatrixTests
         ("ChatController.PutTypeEmoji", ChatBoundIdsPinned),
         ("ChatController.RemoveAppToken", ChatWorkspaces),
         ("ChatController.GetChannels", ChatRoomRoutesNameNoProject),
+        ("ChatController.GetManifestChanges", ChatRoomRoutesNameNoProject),
         ("ChatController.PostTestMessage", ChatRoomRoutesNameNoProject),
         ("ChatController.RemoveRoom", ChatRoomRoutesNameNoProject),
         ("ChatController.GetLinks", ChatLinksNameNoProject),
@@ -237,7 +238,7 @@ public class ScopeRouteMatrixTests
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
     internal sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
-        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default, long PitchId = 0, long CapabilityId = 0)
+        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default, long PitchId = 0, long CapabilityId = 0, long AreaId = 0)
     {
         public string Key => $"{ProjectKey}-1";
     }
@@ -461,6 +462,12 @@ public class ScopeRouteMatrixTests
         ("CapabilitiesController.GetVerdicts", Lookup(t => Get($"/api/capabilities/{t.CapabilityId}/verdicts"))),
         ("CapabilitiesController.PostVerdict", Lookup(t => Post($"/api/capabilities/{t.CapabilityId}/verdicts", new { verdict = "holds", lookedAt = "x", sha = "abc" }))),
         ("CapabilitiesController.GetEvents", Lookup(t => Get($"/api/capabilities/{t.CapabilityId}/events"))),
+        ("AreasController.GetAreas", Lookup(t => Get($"/api/projects/{t.ProjectId}/areas"))),
+        ("AreasController.PostArea", Lookup(t => Post($"/api/projects/{t.ProjectId}/areas", new { name = "a new area" }))),
+        ("AreasController.PutOrder", Lookup(t => Put($"/api/projects/{t.ProjectId}/areas/order", new { parentId = (long?)null, ids = Array.Empty<long>() }))),
+        ("AreasController.PatchArea", Lookup(t => Patch($"/api/areas/{t.AreaId}", new { name = "renamed" }))),
+        ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
+        ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
         ("IssueChangesController.PostOutcome", Lookup(t => Post($"/api/issues/{t.Key}/changes/1/outcomes", new { epicKey = OtherIssue, outcome = "carries_on", why = "x" }))),
@@ -923,9 +930,9 @@ public class ScopeRouteMatrixTests
 
         return new Dictionary<Who, Target>
         {
-            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB, PitchId: seed.PitchB, CapabilityId: seed.CapabilityB),
-            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA, PitchId: seed.PitchA, CapabilityId: seed.CapabilityA),
-            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999, PitchId: 999_999, CapabilityId: 999_999),
+            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB, PitchId: seed.PitchB, CapabilityId: seed.CapabilityB, AreaId: seed.AreaB),
+            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA, PitchId: seed.PitchA, CapabilityId: seed.CapabilityA, AreaId: seed.AreaA),
+            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999, PitchId: 999_999, CapabilityId: 999_999, AreaId: 999_999),
         };
     }
 }

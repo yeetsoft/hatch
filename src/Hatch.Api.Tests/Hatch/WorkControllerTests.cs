@@ -3195,6 +3195,67 @@ public class WorkControllerTests
         Assert.False(work.AsksReleaseNote);
     }
 
+    // ---- Serving: the capabilities an epic's verification judges ----
+
+    private static async Task<EfHatchCapability> ServeAsync(Harness h, EfHatchIssue epic, string statement, string? name = null)
+    {
+        var capability = new EfHatchCapability
+        {
+            ProjectId = h.ProjectId, IssueId = null, Position = null, Name = name, Statement = statement, HowToTell = "run " + statement,
+            CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+        };
+        h.Db.Capabilities.Add(capability);
+        await h.Db.SaveChangesAsync();
+        h.Db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = capability.Id, IssueId = epic.Id, Actor = "operator", At = Now });
+        await h.Db.SaveChangesAsync();
+        return capability;
+    }
+
+    [Fact]
+    public async Task Serving_ListsEachCapabilityAnEpicServes_WhenItsFinishedStoriesMoveItIntoReview()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        await h.FileAsync("story", "finished", h.Done, parentId: epic.Id);
+        var second = await ServeAsync(h, epic, "second thing holds", name: "Second");
+        var first = await ServeAsync(h, epic, "first thing holds");
+        h.Db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
+        {
+            CapabilityId = second.Id, Verdict = EfHatchCapabilityVerdict.Holds, LookedAt = "x", Sha = "abc1234", Author = "operator", CreatedAt = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(epic), null, default));
+
+        Assert.Equal("review", work.ToStatus!.Name);
+        Assert.NotNull(work.Serving);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), work.Serving.Select(c => c.Id));
+        var named = work.Serving.Single(c => c.Id == second.Id);
+        Assert.Equal(("Second", "second thing holds", "run second thing holds", "holds"), (named.ShortName, named.Statement, named.HowToTell, named.State));
+        Assert.Equal("not_checked", work.Serving.Single(c => c.Id == first.Id).State);
+    }
+
+    [Fact]
+    public async Task Serving_IsNull_ForAnEpicThatServesNothing()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileAsync("epic", "the epic", h.InProgress);
+        await h.FileAsync("story", "finished", h.Done, parentId: epic.Id);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(epic), null, default)).Serving);
+    }
+
+    [Fact]
+    public async Task Serving_IsNull_ForAStory()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        await h.FileAsync("task", "finished", h.Done, parentId: story.Id);
+        await ServeAsync(h, story, "never listed");
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).Serving);
+    }
+
     // ---- HA-2366: ReleaseNoteFor ----
 
     private static async Task<(EfHatchIssue Source, EfHatchIssue Task)> RecordChangelogTaskAsync(

@@ -385,21 +385,37 @@ public class ProjectCapabilitiesTests
     // ---- Serving ----
 
     [Fact]
-    public async Task AnEpicCannotServe_ALooseCapability_YetAndTheRefusalSaysSo()
+    public async Task AnEpicServes_ALooseCapabilityOfItsOwnProject_AndReadsItWithNoAmbition()
     {
         var h = await NewAsync();
         var loose = await h.AddLooseAsync(h.A, "loose", "how");
         var epic = await h.FileAsync(h.A, "epic");
 
+        var served = Assert.Single((await h.Serves.PutServes(epic, new IssueServesWriteRequest([loose.Id]), default)).Value!);
+
+        Assert.Equal(loose.Id, served.CapabilityId);
+        Assert.Null(served.AmbitionKey);
+        Assert.Null(served.Position);
+        Assert.Equal("AER", served.ProjectKey);
+        Assert.Equal("not_checked", served.State);
+    }
+
+    [Fact]
+    public async Task AnEpicCannotServe_ALooseCapabilityOfAnotherProject_AndTheRefusalNamesBoth()
+    {
+        var h = await NewAsync();
+        var loose = await h.AddLooseAsync(h.B, "loose", "how");
+        var epic = await h.FileAsync(h.A, "epic");
+
         var result = await h.Serves.PutServes(epic, new IssueServesWriteRequest([loose.Id]), default);
 
         var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal($"capability {loose.Id} has no ambition, and no epic can serve it yet", refused.Value);
+        Assert.Equal($"capability {loose.Id} belongs to project OPS, and {epic} is in AER", refused.Value);
         Assert.Empty(await h.Db.CapabilityLinks.ToListAsync());
     }
 
     [Fact]
-    public async Task ALinkToACapabilityTheAmbitionNoLongerDrives_IsHidden_AndAPutKeepsIt()
+    public async Task ADeletedAmbitionsCapability_BecomesLoose_AndTheEpicsLinkToItStaysVisible()
     {
         var h = await NewAsync();
         var ambition = await h.FileAmbitionAsync(h.A);
@@ -409,9 +425,14 @@ public class ProjectCapabilitiesTests
 
         await h.Issues.DeleteIssue(ambition, default);
 
-        Assert.Empty((await h.Serves.GetServes(epic, default)).Value!);
+        // The capability keeps its project, so it is now a loose one of the epic's own project.
+        var served = Assert.Single((await h.Serves.GetServes(epic, default)).Value!);
+        Assert.Equal(driven.Id, served.CapabilityId);
+        Assert.Null(served.AmbitionKey);
+        Assert.Null(served.Position);
+        Assert.Equal("AER", served.ProjectKey);
         await h.Serves.PutServes(epic, new IssueServesWriteRequest([]), default);
-        Assert.Single(await h.Db.CapabilityLinks.ToListAsync());
+        Assert.Empty(await h.Db.CapabilityLinks.ToListAsync());
     }
 
     // ---- The backfill, against Postgres ----

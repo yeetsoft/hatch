@@ -828,6 +828,40 @@ public class ChatControllerTests
     }
 
     [Fact]
+    public async Task GetManifestChanges_ListsWhatTheProviderSaysTheAppLacks()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        h.Provider.ManifestChanges[AcmeToken] = [new ChatManifestAddition("oauth_config.scopes.bot", "\"commands\"")];
+
+        var changes = Value(await h.Chat.GetManifestChanges(acme.Id, default));
+
+        Assert.Equal([new ChatManifestAdditionDto("oauth_config.scopes.bot", "\"commands\"")], changes.Additions);
+    }
+
+    [Fact]
+    public async Task GetManifestChanges_AnUnknownWorkspace_IsNotFound()
+    {
+        var h = NewHarness();
+
+        Assert.IsType<NotFoundResult>((await h.Chat.GetManifestChanges(404, default)).Result);
+    }
+
+    [Fact]
+    public async Task GetManifestChanges_AProviderRefusal_Is502WithTheSentence()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        h.Provider.Workspaces.Remove(AcmeToken); // the fake refuses a token it does not know
+
+        var result = await h.Chat.GetManifestChanges(acme.Id, default);
+
+        var bad = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status502BadGateway, bad.StatusCode);
+        Assert.Equal(FakeChatProvider.RefusalSentence, bad.Value);
+    }
+
+    [Fact]
     public async Task CreateRoom_SetsUpAChannel_AndItIsListed()
     {
         var h = NewHarness();

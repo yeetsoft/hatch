@@ -67,9 +67,11 @@ the next heading of the same level and stop.
   - [Search](#search) - How are issues, comments and work logs searched?
   - [Dream](#dream) - What is a half-thought, before it becomes an issue?
   - [Pitch](#pitch) - What is an idea put to a project for a yes or a no?
+  - [Area](#area) - How is a project's work grouped, and what does a level
+    mean in one?
   - [Capability](#capability) - What has to be true of a project, and how
     would anyone tell? An ambition may drive it.
-  - [ProjectEvents](#projectevents) - What happened to a project's
+  - [ProjectEvents](#projectevents) - What happened to a project's areas and
     capabilities, and who did it?
   - [Issue event](#issue-event) - What has happened to an issue, and what
     kinds of event record it?
@@ -978,7 +980,7 @@ read these four for a repository only a list binds. No route can bind one:
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
   `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
-  `ProjectKnownFailures`, `ProjectEvents`,
+  `ProjectKnownFailures`, `ProjectEvents`, `Areas`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -4931,10 +4933,64 @@ brainstorm's pitch loop.
   newest first, and `CanFile`, which is true for a person who may approve in
   that project and false for a key.
 
+### Area
+
+`EfHatchArea` — `Id`, `ProjectId`, `ParentId`, `Position`, `Name`, `Summary`,
+`GoalLevel`, `GoalBy`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
+project's [capabilities](#capability), such as *Alerts*: what a person shapes a
+project into so the work reads as a chart rather than a list. Table `Areas`,
+indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are
+there for the goals story and nothing writes them yet.
+
+- **A capability has a level exactly when it has an area.** `Capabilities` gains
+  `AreaId` and `Level`, and a check constraint holds that the two are both null or
+  both set, the level from 1 to 9. A row an older build inserts, while it is still
+  serving, leaves both null and passes. `AreaId` is a restrict FK, so an area that
+  holds a capability cannot be deleted; `Capabilities (AreaId)` is a concurrent
+  index. `PATCH /capabilities/{id}` takes `areaId` and `level` together to place
+  a capability, or both `null` to take it out, and `POST` takes them to add one
+  already placed. The area must be in the capability's project. A capability an
+  ambition drives can be placed and keeps its ambition. One with an area and no
+  level, or a level and no area, is `400`.
+- **Areas go one level deep.** `ParentId` is an area of the same project, or null for
+  the top level. An area under another takes none under it: a parent that is itself
+  under another is `400`, so is an area under itself, a parent in another project,
+  and moving an area that has areas under it under another. `ParentId` is a
+  no-action FK (Postgres checks restrict per row, so a project delete reaching a
+  parent and its child could trip it); `AreaWrites` refuses a delete that leaves
+  areas under it. `Areas.ProjectId` cascades. **Nothing rolls up**: each area counts only its own
+  capabilities, and each area's level is read on its own.
+- **`Position` runs 1 to n among the areas that share a parent**, the top level
+  being those with none. The code holds it, not an index, for the reason a
+  capability's does: Postgres checks a unique index per statement. An add or a move
+  puts an area last among its new siblings unless a position is given, a removal or a
+  move closes the gap, and `PUT /projects/{id}/areas/order` names every sibling once.
+- **A name is unique in its project**, however it is cased and wherever the area sits,
+  held in code as a [known failure](#known-failure)'s is. A name is one line of 1 to 60
+  characters once trimmed; a summary is optional and at most 300.
+- **The scale is kept in one place.** `ReadinessScale` holds the nine levels, each
+  with its name, stage, what it means for software and what proves it, and the four
+  stages: Concept 1 to 3, Prototype 4 and 5, Beta 6, Live 7 to 9. Level 0, *Not yet at
+  level 1*, is where an area stands with nothing holding; no capability is written
+  at it. `readiness.md` carries the same two tables and a test holds them together.
+- **Who may write.** A person writes areas and places capabilities. A key reads every
+  area and is refused each area write, each placement, and each patch or delete of a
+  capability that sits in an area, by `/issues/{key}/capabilities` or by
+  `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
+  area is accepted, and a reorder of an ambition's list stays gated by the column alone.
+- **History.** `area_added`, `area_renamed`, `area_moved` and `area_removed` go to
+  [ProjectEvents](#projectevents) with the area on them, and a placement writes
+  `capability_placed` there and nowhere else: no issue event, so it opens no change on
+  the ambition and does not touch the ambition's `UpdatedAt`.
+  `GET /areas/{id}/events` reads them. A delete that holds something is `409` with the
+  count; a limit or a bad body is `400` with a sentence.
+- **Filtered by its project**, as `ProjectEvents` is: a caller who cannot see the
+  project reads none of its areas, and a project that is not a visible board is `404`.
+
 ### Capability
 
-`EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `Position`, `Statement`,
-`HowToTell`, `Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing that has to
+`EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `AreaId`, `Level`, `Position`,
+`Statement`, `HowToTell`, `Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing that has to
 be true of a project, and the line that says how anyone would tell. It belongs
 to a project; an [ambition](#issue) may drive it.
 
@@ -5011,21 +5067,33 @@ to a project; an [ambition](#issue) may drive it.
   composite-keyed on the pair, each a cascade-delete FK, the shape of a
   [dream thread](#dream): deleting the epic or the capability removes the
   link alone and leaves the other side standing. `PUT /issues/{key}/serves`
-  replaces an epic's whole set; every id must belong to the one ambition the
-  epic hangs beneath, at any depth - `LegalParentTypes` lets at most one
-  ambition stand anywhere above an epic, reached through any number of
-  intervening epics and reflections - else `400`, naming the capability and
-  the ambition it belongs to. A reparent that would leave an epic (or one
+  replaces an epic's whole set; every id must either belong to the one
+  ambition the epic hangs beneath, at any depth - `LegalParentTypes` lets at
+  most one ambition stand anywhere above an epic, reached through any number
+  of intervening epics and reflections - or be a capability of the epic's own
+  project that no ambition drives, else `400`, naming the capability and why
+  (the ambition it belongs to, or the project it is in). One `PUT` serves
+  both kinds together. A reparent that would leave an epic (or one
   below it) serving a capability of an ambition it no longer hangs beneath is
   refused, naming the capability. `GET` reads from any issue, and
   `CapabilityDto.ServedBy` reads from the ambition: the keys of every epic
   linked, in key order. A key may write in any column - a link says which
-  work serves which line, not what the line asks for. **An epic serves only its
-  ambition's capabilities**: a `PUT` naming a capability with no ambition is
-  `400` (`capability N has no ambition, and no epic can serve it yet`). A link
-  to a capability whose ambition was deleted stays in the table but is
-  hidden - the reads, the set a `PUT` compares and the reparent refusal all take
-  driven links only - so a `PUT` keeps it.
+  work serves which line, not what the line asks for. **An epic serves its
+  ambition's capabilities and its own project's loose ones**: a `PUT` naming a
+  capability of another project that no ambition drives is `400` (`capability N
+  belongs to project OPS, and AER-5 is in AER`). A loose link reads with no
+  ambition and no position and names its project (`ServedCapabilityDto`:
+  `AmbitionKey` and `Position` null, `ProjectKey` set). A link is visible to an
+  epic when `Capability.IssueId != null || Capability.ProjectId == epic.ProjectId`
+  - one predicate, `IssueServesController.VisibleTo`, shared by the reads, the
+  set a `PUT` compares and the verification prompt. A link to a capability
+  whose ambition was deleted stays in the table, and so does a loose link
+  from another project (an epic moved out of its project): neither is visible
+  and a `PUT` keeps it. The reparent refusal counts driven links only, since a
+  loose capability hangs beneath nothing. The dispatch that moves an epic with
+  every story finished into review carries the visible links in
+  `WorkDto.Serving` (null where none), for the session that verifies it to
+  judge.
 
 ### CapabilityVerdict
 
@@ -5064,22 +5132,33 @@ the other.
 ### ProjectEvents
 
 `EfHatchProjectEvent` — `Id`, `ProjectId`, `AreaId`, `CapabilityId`, `Actor`,
-`Kind`, `Payload`, `At`. What happened to a project's capabilities, and who did
-it. It is the history of a [capability](#capability) that has no ambition, kept
+`Kind`, `Payload`, `At`. What happened to a project's areas and capabilities, and
+who did it. It is the history of a [capability](#capability) that has no ambition, kept
 on the project because an ambition's own history is the issue's events and a
 loose capability has none. Table `ProjectEvents`, indexed on `CapabilityId` and
 on `ProjectId`.
 
 - **`ProjectId` is a cascade-delete FK; `CapabilityId` and `AreaId` have none.**
-  A removed capability's trail has to outlive the row, and areas are not a table
-  yet. `GET /capabilities/{id}/events` answers newest first, answers for a
+  A removed capability's or area's trail has to outlive the row.
+  `GET /capabilities/{id}/events` answers newest first, answers for a
   capability that has since been removed, and is `404` only where there is
   neither a row nor an event.
 - **Kinds**: `capability_added`, `capability_edited`, `capability_named`,
   `capability_removed` and `capability_judged`, the issue events' words and
   payloads, with `position` null where no ambition drives the row. Written by
   every route that writes the capability, for a person or a key, in the same
-  save as the write. A reorder writes none.
+  save as the write. A reorder writes none. `AreaId` on each is the area the
+  capability sits in.
+- **`capability_placed`** - `{ id, from: { areaId, level }, to: { areaId, level } }`,
+  for a capability put in an area, moved between areas or levels, or taken out.
+  `AreaId` on the event is the area after, or the one left on a take-out. It is a
+  project event alone: no issue event, no change on the ambition, the ambition's
+  `UpdatedAt` untouched. A placement that changes nothing writes nothing.
+- **The area kinds** - `area_added` `{ id, name, summary, parentId, position }`,
+  `area_renamed` `{ id, from: { name, summary }, to: { name, summary } }` for a
+  change to the name or the summary, `area_moved` `{ id, from: { parentId, position },
+  to: { parentId, position } }` for a new parent or a reorder, and `area_removed`
+  with the row as it was. `AreaId` on each is the area.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.
@@ -5988,6 +6067,10 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/capabilities/{id}` | PATCH, DELETE | Edit or remove one capability by id, the same writes as under `/issues/{key}/capabilities/{id}`. A key is `403` only where an ambition drives the capability and is at or past the implementation column, or deferred. Deleting a driven one renumbers the rest |
 | `/capabilities/{id}/verdicts` | GET, POST | The capability's [verdicts](#capabilityverdict) by id, as the route under an ambition. Never gated |
 | `/capabilities/{id}/events` | GET | The capability's [ProjectEvents](#projectevents), newest first, also for one since removed. `404` only with no row and no event |
+| `/projects/{id}/areas` | GET, POST | The project's [areas](#area) in order with their counts by level; **person** adds one |
+| `/projects/{id}/areas/order` | PUT | **person** - the areas under one parent in the order given |
+| `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
+| `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
 | `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |
