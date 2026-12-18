@@ -1278,6 +1278,12 @@ public record IssueClaimDto(
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 /// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
+/// <param name="PlanningModel">A person's model tier pick for planning moves, or null. Stored and shown only: nothing a session runs on reads it until HA-3579.</param>
+/// <param name="PlanningEffort">The effort of the planning pick, or null.</param>
+/// <param name="PlanningPickBy">Who last changed the planning pick, or null.</param>
+/// <param name="CodingModel">A person's model tier pick for coding moves, or null. Stored and shown only, like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingEffort">The effort of the coding pick, or null.</param>
+/// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 public record IssueDto(
     string Key,
     int ProjectId,
@@ -1386,7 +1392,13 @@ public record IssueDto(
     IReadOnlyList<TrunkFixDto>? TrunkFix = null,
     IReadOnlyList<TrunkFixDto>? FailingTrunks = null,
     string? TrunkFixWhy = null,
-    long? PitchId = null)
+    long? PitchId = null,
+    string? PlanningModel = null,
+    string? PlanningEffort = null,
+    string? PlanningPickBy = null,
+    string? CodingModel = null,
+    string? CodingEffort = null,
+    string? CodingPickBy = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -4258,6 +4270,14 @@ public record PlaybookProposalApproveResponse(int Approved, IReadOnlyList<Playbo
 /// method is a paragraph, which is what a description is.
 /// </remarks>
 public record IssuePlaybookRequest(string? Model, string? Effort);
+
+/// <summary>
+/// Set, change or clear an issue's planning pick and coding pick. Null leaves a
+/// field alone; <c>""</c> or whitespace clears it. A model is haiku, sonnet or
+/// opus and an effort is low, medium, high, xhigh or max. Written only by a
+/// person at the browser - see <see cref="IssuePlaybookController"/>'s guard.
+/// </summary>
+public record IssuePicksRequest(string? PlanningModel, string? PlanningEffort, string? CodingModel, string? CodingEffort);
 
 /// <summary>
 /// How many of an epic's stories may run at once. Null leaves it alone, and

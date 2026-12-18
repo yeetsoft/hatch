@@ -2005,6 +2005,39 @@ public class EfHatchIssue
     public string? EffortOverride { get; set; }
 
     /// <summary>
+    /// A person's pick of model tier for the moves that leave a column left of
+    /// the implementation column - the planning side. A tier word, one of
+    /// <see cref="ModelLadder.Picks"/>, or null for none. Nothing reads it
+    /// until dispatch does (HA-3579): storing it changes nothing a session runs on.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string? PlanningModel { get; set; }
+
+    /// <summary>The effort of the planning pick, or null for none. See <see cref="PlanningModel"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string? PlanningEffort { get; set; }
+
+    /// <summary>Who last changed either planning field, as a name. Null until the first change.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? PlanningPickBy { get; set; }
+
+    /// <summary>
+    /// A person's pick of model tier for the moves that leave the
+    /// implementation column or one right of it - the coding side. See
+    /// <see cref="PlanningModel"/>.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string? CodingModel { get; set; }
+
+    /// <summary>The effort of the coding pick, or null for none. See <see cref="CodingModel"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string? CodingEffort { get; set; }
+
+    /// <summary>Who last changed either coding field, as a name. Null until the first change.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? CodingPickBy { get; set; }
+
+    /// <summary>
     /// <em>This one first.</em> Set by a person, honoured by both halves of
     /// Hatch: the board floats the card to the top of its column, and the
     /// dispatcher considers every issue at a higher level before anything at a
@@ -4244,6 +4277,15 @@ public class EfHatchIssueEvent
 
     /// <summary>The same, for the thinking budget - see <see cref="EfHatchIssue.EffortOverride"/>.</summary>
     public const string EffortOverrideChanged = "effort_override_changed";
+
+    /// <summary>
+    /// The planning pick on the issue changed - see <see cref="EfHatchIssue.PlanningModel"/>.
+    /// The payload carries <c>model</c> and <c>effort</c>, each <c>{ from, to }</c>, for the fields that changed.
+    /// </summary>
+    public const string PlanningPickChanged = "planning_pick_changed";
+
+    /// <summary>The same, for the coding pick - see <see cref="EfHatchIssue.CodingModel"/>.</summary>
+    public const string CodingPickChanged = "coding_pick_changed";
 
     /// <summary>
     /// The issue's priority level changed - see

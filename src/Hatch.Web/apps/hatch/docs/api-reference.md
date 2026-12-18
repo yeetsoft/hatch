@@ -1199,6 +1199,7 @@ not mint an issue number - try again".
 | stall | PUT | `/issues/{key}/stall` | open to anything the wall admits | A runner's own mark that it left the ticket where it found it, and why. On a claim whose session spent nothing (no tokens, ended in error) the board leaves the mark off, still answers `200` with the issue, and writes a `stall_declined` event instead |
 | hold | PUT | `/issues/{key}/hold` | **person** | Parks/resumes a ticket; clears any stall mark |
 | playbook | PATCH | `/issues/{key}/playbook` | **person, at the browser** | Per-ticket model/effort override, beating every playbook |
+| picks | PATCH | `/issues/{key}/picks` | **person, at the browser** | A planning pick and a coding pick, each a model tier (`haiku`, `sonnet`, `opus`) and an effort (`low` to `max`); `null` leaves a field, `""` clears it, a bad value is `400`. Stored and shown only: a pick changes nothing a session runs on until dispatch reads it (HA-3578, HA-3579) |
 | landing | PUT | `/issues/{key}/landing` | key | What a repository holds for this issue's branch, per remote |
 
 Several of these are a person's alone; checked one at a time rather than
@@ -2976,7 +2977,7 @@ are cut to prevent. Reading stays open because an agent has to be told what
 it was dispatched with.
 
 Person here means a person at the browser specifically: with the wall off
-these three, and `PATCH /issues/{key}/playbook`, also refuse a call with no
+these three, and `PATCH /issues/{key}/playbook` and `PATCH /issues/{key}/picks`, also refuse a call with no
 key and no `Sec-Fetch-Mode` header, so a bare `curl` or `hatch api` call is
 refused the same as a key.
 

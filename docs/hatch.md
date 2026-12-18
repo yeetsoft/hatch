@@ -5122,7 +5122,9 @@ declaration that was set aside, beside `remote` and `verdict` or `pullRequest`),
 `waiting_pull_request_changed` (an issue's [waiting pull request](#a-pull-request-waiting-to-be-opened)
 was written, replaced, removed, or cleared by recording a url - payload `{ from, to }`,
 each side `{ title, branch, sha }` or null, and `pullRequest` carrying the url on the last),
-`model_override_changed`, `effort_override_changed`, `assignee_changed`,
+`model_override_changed`, `effort_override_changed`, `planning_pick_changed` and `coding_pick_changed` (a person changed an issue's
+pick - payload `{ model, effort }`, each `{ from, to }` and present only when that field changed),
+`assignee_changed`,
 `priority_changed`, `express_changed`, `title_level_changed` (a person set how far a session may change the
 title - payload `{ from, to }`, both by name: `rewrite`, `tidy` or `locked`), `question_level_changed` (a person set a
 question's level - payload `{ questionId, from, to }`, both by name), `wip_limit_changed` (an epic's [Stories
@@ -5655,6 +5657,14 @@ issue patch would have been an agent that can raise its own budget. Reading an
 override is open, like everything else a dispatch needs: an agent is entitled to
 know what it is being spent on, and both fields ride `IssueDto`.
 
+**An issue's picks are cut the same way.** `PATCH /api/issues/{key}/picks` sets a
+planning pick and a coding pick - a model tier and an effort each - on its own
+controller (`IssuePicksController`), behind the same `PlaybookWrites` guard, so a
+key is refused with the same sentence. Reading them is open: `IssueDto` carries the
+four values and `planningPickBy` and `codingPickBy`. Nothing a session runs on reads
+a pick yet; dispatch starts to in a later story, so until then a pick is stored and
+shown and changes nothing.
+
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
 edit one could widen its own instructions and raise its own budget — and that
@@ -5875,6 +5885,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
+| `/issues/{key}/picks` | PATCH | **Person only** — plain `[RequireRole(User)]`, and refused to a key and to a call with no `Sec-Fetch-Mode`, as `/playbook` is. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. Stored and shown only: nothing a session runs on reads a pick until dispatch does |
 | `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic is `400` naming its type |
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
