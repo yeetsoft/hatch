@@ -18,9 +18,9 @@ namespace Hatch.Api.Tests.Chat;
 /// </summary>
 public class ChatMentionFilerTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
     private const string Origin = "https://hatch.example";
-    private const string Channel = "C1";
+    internal const string Channel = "C1";
 
     // ---- reading the text ----
 
@@ -708,7 +708,7 @@ public class ChatMentionFilerTests
     private static ChatMention Said(string text, string member = "U1", IReadOnlyList<string>? members = null) =>
         new(member, Channel, "1.5", "1.5", text, members ?? []);
 
-    private static async Task<Theatre> NewAsync(
+    internal static async Task<Theatre> NewAsync(
         bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null)
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -741,13 +741,15 @@ public class ChatMentionFilerTests
 
         var provider = new FakeChatProvider();
         var links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin }));
+        var time = new FakeTimeProvider(Now);
         var filer = new ChatMentionFiler(
-            db, provider, protector, RosterSeed.For(db, appDb), links, new RankService(db), new FakeTimeProvider(Now),
+            db, provider, protector, RosterSeed.For(db, appDb), links, new RankService(db), time,
             NullLogger<ChatMentionFiler>.Instance);
 
-        return new Theatre(db, provider, filer, workspace, demo, leftmost.Id, backlog.Id);
+        return new Theatre(db, provider, filer, time, workspace, demo, leftmost.Id, backlog.Id);
     }
 
-    private sealed record Theatre(
-        HatchContext Db, FakeChatProvider Provider, ChatMentionFiler Filer, int Workspace, int Demo, int Leftmost, int Backlog);
+    internal sealed record Theatre(
+        HatchContext Db, FakeChatProvider Provider, ChatMentionFiler Filer, FakeTimeProvider Time, int Workspace, int Demo,
+        int Leftmost, int Backlog);
 }

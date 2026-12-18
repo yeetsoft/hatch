@@ -49,6 +49,9 @@ public class DescriptionWriteAuditTests
         [("ChatMentionFiler", "Description = filing.Description,")] = (1,
             "Filing from a chat message that mentions the app. The words are the person's who wrote the message, "
             + "named as a person; no key reaches it, since only the listener calls it."),
+        [("ChatMentionFiler", "issue.Description = to;")] = (1,
+            "A thread reply from the member who filed, appended as that person's edit. Only the listener calls it, "
+            + "so no key reaches it."),
         [("IssueAttachmentsController", "issue.Description = to;")] = (1,
             "The person's branch only. A key's link ends the Specification instead."),
         [("QuestionPromoteController", "ambition.Description = to;")] = (1,

@@ -108,6 +108,7 @@ public sealed class BoardVersion
         typeof(EfHatchRunnerFailure), typeof(EfHatchRunnerFailureIssue),
         typeof(EfHatchChatWorkspace), typeof(EfHatchChatWorkspaceProject), typeof(EfHatchChatRoom), typeof(EfHatchChatRoomProject),
         typeof(EfHatchChatRoomReportSchedule), typeof(EfHatchChatRoomReportPost), typeof(EfHatchChatSubject),
+        typeof(EfHatchChatFiledThread),
         typeof(EfHatchChatMessage), typeof(EfHatchChatMessageFile), typeof(EfHatchChatProblem),
         typeof(EfHatchChatLink), typeof(EfHatchChatLinkSend),
         // Beats every half minute and says nothing the review answer reads.
