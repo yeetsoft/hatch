@@ -167,6 +167,14 @@ public interface IChatProvider
     /// </summary>
     Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
         Task.FromResult(new ChatPermalinkFound(null, null));
+
+    /// <summary>
+    /// The bytes of a file posted in a thread, from <see cref="ChatThreadFile.Url"/>, never more than
+    /// <see cref="AttachmentLimit.MaxBytes"/> of them. The token is sent to the service's own addresses
+    /// only. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatFileDownload> DownloadFileAsync(string token, string url, CancellationToken ct) =>
+        Task.FromResult(ChatFileDownload.Refused("this chat service cannot read a file"));
 }
 
 /// <summary>
@@ -232,6 +240,14 @@ public record ChatThreadPost(string AuthorId, string Text, IReadOnlyList<string>
 
 /// <summary>A file posted in a thread. <see cref="Url"/> is where its bytes are read, with the workspace's token.</summary>
 public record ChatThreadFile(string Id, string Name, string? MimeType, string Url);
+
+/// <summary>A file's bytes, or a plain sentence where they could not be had. What the bytes are is the reader's to tell.</summary>
+public record ChatFileDownload(byte[]? Bytes, string? Refusal)
+{
+    public static ChatFileDownload Of(byte[] bytes) => new(bytes, null);
+
+    public static ChatFileDownload Refused(string sentence) => new(null, sentence);
+}
 
 /// <summary>The address of a message, or why it could not be asked for.</summary>
 public record ChatPermalinkFound(string? Url, string? Refusal);
