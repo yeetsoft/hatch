@@ -580,7 +580,27 @@ request from this ticket* appears, always.
 
 ### When you cannot decide
 
-Always. Some things are not the session's to choose, and it is told not to
+Always. It opens with what the session decides for itself, because an open
+question stops the ticket until a person answers. The session asks only when
+the brief, the answers on the ticket and the repository leave a call open, and
+the call is what a user sees, agrees to or pays, their privacy or a legal line;
+something hard to undo once merged; or something only a person can do, such as
+a check on a real device or a secret. It decides the rest - how the work is
+built, an internal name, a time limit, which branch, a small breakage met on
+the way - and puts the decision and its reason in one line of its comment, for
+a reviewer to overturn if they disagree.
+
+It never asks for more than an earlier answer gave, such as a device's name
+after an answer of `passes`: it writes what is recorded. It never asks whether
+to wait for a person when the work can carry on without what they would add:
+it carries on and says what was left out, unless the work would be wrong
+without it. Outside a check it never asks whether to wait for another ticket,
+since `hatch depends` says that, and where part of the work needs a key, site
+or device the runner cannot reach, it lands the rest and files that part as its
+own task, unless that part is the point of the ticket. A check files and orders
+nothing, so it is not told those two.
+
+Some things are not the session's to choose, and it is told not to
 guess. It asks with `hatch ask`, naming the choices: `--recommend` for the one
 it would take, `--option` for each alternative, one call for each question.
 Then it stops. An open question blocks the ticket from being dispatched at all,
