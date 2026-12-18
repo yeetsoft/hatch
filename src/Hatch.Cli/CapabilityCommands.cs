@@ -378,6 +378,7 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     {
         var lines = new List<string>();
         if (!string.IsNullOrWhiteSpace(c.Name)) lines.Add($"    name: {Folded(c.Name)}");
+        if (c.AreaName is { Length: > 0 } area && c.Level is { } level) lines.Add($"    area: {area}, level {level}");
         lines.Add($"    how to tell: {Folded(c.HowToTell)}");
         return lines;
     }

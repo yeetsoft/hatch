@@ -881,6 +881,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         await Client.GetAsync<List<CapabilityDto>>(
             $"/api/projects/{projectId}/capabilities{(loose ? "?loose=true" : "")}", ct) ?? [];
 
+    /// <summary>A project's areas in render order: a top-level area, then those under it.</summary>
+    public async Task<IReadOnlyList<AreaDto>> ProjectAreasAsync(int projectId, CancellationToken ct) =>
+        await Client.GetAsync<List<AreaDto>>($"/api/projects/{projectId}/areas", ct) ?? [];
+
     /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
     public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>
         Client.PostAsync<CapabilityDto>($"/api/projects/{projectId}/capabilities", request, ct);
