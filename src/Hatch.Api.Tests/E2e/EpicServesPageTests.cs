@@ -45,6 +45,12 @@ public class EpicServesPageTests(ITestOutputHelper output)
         "Staff are told of every new order",
     ];
 
+    private static readonly string[] LooseStatements =
+    [
+        "Photos upload without a size limit surprise",
+        "Search answers in under a second",
+    ];
+
     /// <summary>The Serves section as drawn - each tick box's state, its row's text, the Save button's state and any refusal - and the page's width against the viewport's, read in one script so they are one moment.</summary>
     private const string MeasureScript = """
         () => {
@@ -115,6 +121,16 @@ public class EpicServesPageTests(ITestOutputHelper output)
     {
         Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
         return RunAsync("EpicServesPhone", "phone", DeviceProfile.IPhone14Pro);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLooseList_SavesAtTheDesktopProfile() => RunLooseAsync("EpicServesLooseDesktop", "desktop", null);
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task TheLooseList_SavesAtThePhoneProfile()
+    {
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+        return RunLooseAsync("EpicServesLoosePhone", "phone", DeviceProfile.IPhone14Pro);
     }
 
     private async Task RunAsync(string name, string profileName, DeviceProfile? profile)
@@ -227,6 +243,84 @@ public class EpicServesPageTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// A project with two capabilities no ambition drives and an epic beneath no
+    /// ambition: the section is drawn with the loose heading and no ambition
+    /// paragraph, the second box is ticked and saved, and the epic then serves
+    /// that capability with a null ambition.
+    /// </summary>
+    private async Task RunLooseAsync(string name, string profileName, DeviceProfile? profile)
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var phone = profile is not null;
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+            var (epic, capabilityIds) = await deadline.BoundAsync("filing the loose capabilities", () => FileLooseAsync(baseUrl));
+
+            await harness.OpenAsync(deadline, baseUrl, $"/issues/{epic}");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-issue-page");
+            await harness.WaitForVisibleAsync(deadline, Serves);
+            await harness.WaitForVisibleAsync(deadline, Boxes);
+
+            var before = await MeasureAsync(harness, deadline, "measuring the loose Serves section before a save");
+            output.WriteLine($"{profileName} /issues/{epic}: {before}");
+            await ScrollToAsync(harness, deadline, "Serves");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"loose-before-{profileName}")}");
+
+            Assert.Equal([false, false], Ticks(before));
+            for (var i = 0; i < LooseStatements.Length; i++)
+                Assert.Contains(LooseStatements[i], Rows(before)[i]);
+            var text = before.GetProperty("text").GetString()!;
+            Assert.Contains("Project capabilities no ambition drives.", text);
+            Assert.DoesNotContain("capabilities of", text);
+            Assert.True(before.GetProperty("saveDisabled").GetBoolean(), "Save is enabled with nothing changed");
+            AssertFits(before, phone);
+
+            await harness.ClickAsync(deadline, $"{Serves} li:nth-child(2) input[type=checkbox]");
+            var changed = await MeasureAsync(harness, deadline, "measuring the loose Serves section with a change");
+            Assert.Equal([false, true], Ticks(changed));
+            Assert.False(changed.GetProperty("saveDisabled").GetBoolean(), "Save is disabled with a change made");
+
+            await harness.ClickAsync(deadline, Save);
+            await harness.WaitForFunctionAsync(deadline, "waiting for the saved set to show", SettledScript, "01");
+
+            var after = await MeasureAsync(harness, deadline, "measuring the loose Serves section after a save");
+            output.WriteLine($"{profileName} /issues/{epic} after Save: {after}");
+            await ScrollToAsync(harness, deadline, "Serves");
+            output.WriteLine($"saved {await harness.ScreenshotAsync(deadline, $"loose-after-{profileName}")}");
+            Assert.Equal([false, true], Ticks(after));
+            AssertFits(after, phone);
+
+            using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            var serves = await http.GetFromJsonAsync<ServedCapabilityDto[]>($"/api/issues/{epic}/serves", Web);
+            var row = Assert.Single(serves!);
+            Assert.Equal(capabilityIds[1], row.CapabilityId);
+            Assert.Null(row.AmbitionKey);
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
     private static Task<JsonElement> MeasureAsync(E2eHarness harness, Deadline deadline, string phase) =>
         harness.EvaluateAsync<JsonElement>(deadline, phase, MeasureScript);
 
@@ -288,6 +382,26 @@ public class EpicServesPageTests(ITestOutputHelper output)
             http, "/api/issues", new(project.Id, "epic", "Order form validation", null, epic.Key, null, null));
 
         return new Filed(ambition.Key, title, epic.Key, child.Key);
+    }
+
+    /// <summary>A project with two capabilities no ambition drives, and an epic with no parent.</summary>
+    private static async Task<(string Epic, List<long> CapabilityIds)> FileLooseAsync(string baseUrl)
+    {
+        using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+
+        var project = await PostAsync<ProjectCreateRequest, ProjectDto>(http, "/api/projects", new("LSE", "LSE"));
+        var ids = new List<long>();
+        foreach (var statement in LooseStatements)
+        {
+            var capability = await PostAsync<CapabilityCreateRequest, CapabilityDto>(
+                http, $"/api/projects/{project.Id}/capabilities", new(statement, "Try it and see"));
+            ids.Add(capability.Id);
+        }
+
+        var epic = await PostAsync<IssueCreateRequest, IssueDto>(
+            http, "/api/issues", new(project.Id, "epic", "A standalone epic", null, null, null, null));
+
+        return (epic.Key, ids);
     }
 
     private static async Task<TResponse> PostAsync<TRequest, TResponse>(HttpClient http, string path, TRequest body)
