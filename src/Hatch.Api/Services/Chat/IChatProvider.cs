@@ -162,6 +162,17 @@ public interface IChatProvider
         ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, ct);
 
     /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, Action{ChatReactionAdded}, Action{ChatChannelEvent}, Action{ChatCommand}, CancellationToken)"/>,
+    /// with <paramref name="linked"/> called, and returning at once, each time somebody pastes a link to
+    /// a ticket on this install into a message. A service that draws no cards listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, Action<ChatLinkShared> linked, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, commanded, ct);
+
+    /// <summary>
     /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
     /// with <paramref name="channelChanged"/> called, and returning at once, when a public channel is
     /// opened or the app is removed from or added to a channel. A service that cannot hear channels
@@ -195,6 +206,15 @@ public interface IChatProvider
     /// </summary>
     Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         Task.FromResult(ChatReactOutcome.Done);
+
+    /// <summary>
+    /// Draws a card under each address in a message somebody else posted, keyed by the address as the
+    /// service sent it. Nothing is returned and nothing throws: a refusal is logged, as nothing waits on
+    /// it. An empty map sends nothing. The card is a snapshot: it is not updated afterwards.
+    /// </summary>
+    Task UnfurlAsync(
+        string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct) =>
+        Task.CompletedTask;
 
     /// <summary>
     /// The member with this id, or a null member when there is none. Fail-soft like
@@ -389,6 +409,19 @@ public record ChatPress(string MemberId, string ChannelId, string MessageId, str
 public record ChatCommand(string MemberId, string ChannelId, string Text, string ReplyUrl)
 {
     public override string ToString() => $"ChatCommand {{ MemberId = {MemberId}, ChannelId = {ChannelId} }}";
+}
+
+/// <summary>
+/// Links to tickets on this install pasted into one message, as the service reported them. Only the
+/// addresses that name a ticket are kept, each as it was sent, since a card is drawn under that exact
+/// address. No one's words are held.
+/// </summary>
+/// <param name="ChannelId">The channel the message is in.</param>
+/// <param name="MessageId">The message the links are in.</param>
+/// <param name="Urls">The addresses, as sent.</param>
+public record ChatLinkShared(string ChannelId, string MessageId, IReadOnlyList<string> Urls)
+{
+    public override string ToString() => $"ChatLinkShared {{ ChannelId = {ChannelId}, MessageId = {MessageId}, Urls = {Urls.Count} }}";
 }
 
 /// <summary>How a listen ended, in the terms the caller acts on.</summary>

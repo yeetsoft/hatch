@@ -129,7 +129,8 @@ public sealed class PostgresChatListenLock(DatabaseConnections connections, ILog
 /// <see cref="IChatMentionHandler"/>s, what a reply in a thread does, or a
 /// message in a channel whose room files them all, is up to the
 /// <see cref="IChatMessageHandler"/>s, and what a change to a channel does is up to the
-/// <see cref="IChatChannelHandler"/>s, all run apart from the
+/// <see cref="IChatChannelHandler"/>s, and what a pasted link to a ticket does is up to the
+/// <see cref="IChatLinkHandler"/>s, all run apart from the
 /// connection.
 ///
 /// <para>A workspace that joins every public channel is also swept by
@@ -574,6 +575,7 @@ public sealed class ChatListenService(
                                 reaction => { if (reaction.Name == c.FilingEmoji) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
                                 command => Enqueue(c, command),
+                                link => Enqueue(c, link),
                                 ct);
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -679,7 +681,7 @@ public sealed class ChatListenService(
                 heard switch
                 {
                     ChatMention => "mention", ChatMessagePosted => "message", ChatReactionAdded => "reaction",
-                    ChatChannelEvent => "channel change", ChatCommand => "command", _ => "button press",
+                    ChatChannelEvent => "channel change", ChatCommand => "command", ChatLinkShared => "link", _ => "button press",
                 },
                 c.Id, ChatListen.PressQueue);
     }
@@ -701,6 +703,7 @@ public sealed class ChatListenService(
                     else if (heard is ChatReactionAdded reaction) await DeliverAsync(c.Id, reaction, ct);
                     else if (heard is ChatChannelEvent channel) await DeliverAsync(c.Id, channel, ct);
                     else if (heard is ChatCommand command) await DeliverAsync(c.Id, command, ct);
+                    else if (heard is ChatLinkShared linked) await DeliverAsync(c.Id, linked, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -727,6 +730,9 @@ public sealed class ChatListenService(
 
     private Task DeliverAsync(int workspaceId, ChatCommand command, CancellationToken ct) =>
         DeliverAsync<IChatCommandHandler>(workspaceId, "a command", (h, t) => h.HandleAsync(workspaceId, command, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatLinkShared linked, CancellationToken ct) =>
+        DeliverAsync<IChatLinkHandler>(workspaceId, "a link", (h, t) => h.HandleAsync(workspaceId, linked, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatChannelEvent channel, CancellationToken ct) =>
         DeliverAsync<IChatChannelHandler>(workspaceId, "a channel change", (h, t) => h.HandleAsync(workspaceId, channel, t), ct);
@@ -805,7 +811,7 @@ public sealed class ChatListenService(
 
         public CancellationTokenSource Cts { get; } = new();
 
-        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/>, a <see cref="ChatReactionAdded"/>, a <see cref="ChatChannelEvent"/> or a <see cref="ChatCommand"/>.</summary>
+        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/>, a <see cref="ChatReactionAdded"/>, a <see cref="ChatChannelEvent"/>, a <see cref="ChatCommand"/> or a <see cref="ChatLinkShared"/>.</summary>
         public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 

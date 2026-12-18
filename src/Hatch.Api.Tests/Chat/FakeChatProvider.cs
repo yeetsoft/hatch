@@ -276,10 +276,16 @@ internal sealed class FakeChatProvider : IChatProvider
         CancellationToken ct) =>
         ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, _ => { }, ct);
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        Action<ChatCommand> commanded, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, commanded, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
-        Action<ChatCommand> commanded, CancellationToken ct)
+        Action<ChatCommand> commanded, Action<ChatLinkShared> linked, CancellationToken ct)
     {
         // Kept live, not just read once: a test can call it while the connection is open, to push a
         // reaction after a setting changed and see which value the caller's own closure reads now.
@@ -290,6 +296,7 @@ internal sealed class FakeChatProvider : IChatProvider
         foreach (var reaction in script?.Reactions ?? []) reacted(reaction);
         foreach (var changed in script?.ChannelEvents ?? []) channelChanged(changed);
         foreach (var command in script?.Commands ?? []) commanded(command);
+        foreach (var link in script?.Links ?? []) linked(link);
 
         return await ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
     }
@@ -327,6 +334,16 @@ internal sealed class FakeChatProvider : IChatProvider
 
     /// <summary>Every reaction put on a message, in order.</summary>
     public List<(string Token, string ChannelId, string MessageId, string Name)> Reactions { get; } = [];
+
+    /// <summary>Every call to draw cards under links, in order: the token, the message and the cards by address.</summary>
+    public List<(string Token, string ChannelId, string MessageId, IReadOnlyDictionary<string, ChatMessageContent> Cards)> Unfurls { get; } = [];
+
+    public Task UnfurlAsync(
+        string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct)
+    {
+        Unfurls.Add((token, channelId, messageId, cards));
+        return Task.CompletedTask;
+    }
 
     /// <summary>What a reaction by this name comes to. Unset, every one is done.</summary>
     public Func<string, ChatReactOutcome>? ReactScript { get; set; }
@@ -464,6 +481,9 @@ internal sealed class ListenScript
 
     /// <summary>The slash commands reported, after the channel changes.</summary>
     public IReadOnlyList<ChatCommand> Commands { get; init; } = [];
+
+    /// <summary>Links to tickets pasted into a message, each delivered as the service would.</summary>
+    public IReadOnlyList<ChatLinkShared> Links { get; init; } = [];
 
     /// <summary>The channel changes reported, before the thread replies.</summary>
     public IReadOnlyList<ChatChannelEvent> ChannelEvents { get; init; } = [];
