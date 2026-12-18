@@ -111,7 +111,8 @@ public static class Fixtures
         WorkShapingDto? shaping = null,
         WorkSinceBreakdownDto? sinceBreakdown = null,
         IReadOnlyList<WorkFileDto>? files = null,
-        WorkModelChoiceDto? modelChoice = null) =>
+        WorkModelChoiceDto? modelChoice = null,
+        WorkChatOriginDto? chatOrigin = null) =>
         new(
             Issue: issue ?? Issue(key, localModel: localModel),
             FromStatus: Status(3, from),
@@ -149,7 +150,8 @@ public static class Fixtures
             Shaping: shaping,
             SinceBreakdown: sinceBreakdown,
             Files: files,
-            ModelChoice: modelChoice);
+            ModelChoice: modelChoice,
+            ChatOrigin: chatOrigin);
 
     /// <summary>The dispatch of an issue in review whose branch conflicts: review to itself, with the board's verdict on it.</summary>
     public static WorkDto ConflictWork(

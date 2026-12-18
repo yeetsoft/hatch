@@ -1660,6 +1660,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<string>("ChatChannelName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ChatProvider")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("ClaimChatter")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");

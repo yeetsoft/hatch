@@ -2247,7 +2247,11 @@ public class WorkController(
             !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
             outages,
             modelChoice,
-            serving);
+            serving,
+            // Where in chat the ticket came from. Not on a hop: no session is spawned for one.
+            !hopped && issue.ChatProvider is { } chatProvider
+                ? new WorkChatOriginDto(chatProvider, issue.ChatChannelName)
+                : null);
     }
 
     /// <summary>

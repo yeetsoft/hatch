@@ -238,6 +238,23 @@ ends by saying never to describe a file the session did not open.
 The list is `files` on the `GET /work/{key}` answer, read when the dispatch is
 built and stored nowhere.
 
+### Where this ticket came from
+
+On any dispatch that spawns a session, when the ticket was filed from chat: by a
+mention, an emoji or a project button. A ticket filed any other way has no
+section, and a hop carries none. It stands after *The files the ticket links*
+where there is one, and ahead of *How long the brief may be*.
+
+It names the service and the channel, or says only the service where the channel
+could not be named. It says the description is a chat message as it was posted,
+with its thread where there was one, and not a written request. Whoever filed the
+ticket may not be who wrote it. What Hatch works out goes in the Specification,
+and the description stays the person's.
+
+The origin is `chatOrigin` on the `GET /work/{key}` answer. It is kept on the
+ticket when it is filed, with the channel's name as it read then. A ticket filed
+before Hatch kept it has no section.
+
 ### Repositories
 
 When the dispatch has any. A line for each repository the ticket's project

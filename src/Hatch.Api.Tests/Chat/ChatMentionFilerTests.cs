@@ -635,14 +635,47 @@ public class ChatMentionFilerTests
     }
 
     [Fact]
-    public async Task AKeyAnywhereInTheMessage_ChoosesTheProject_AndTheChannelIsNotAsked()
+    public async Task AKeyAnywhereInTheMessage_ChoosesTheProject_AndTheChannelIsAskedOnce()
     {
         var t = await NewAsync(secondProject: true);
 
         await t.Filer.HandleAsync(t.Workspace, Said("please file a DEMO bug: the page will not load"), default);
 
         Assert.Equal(t.Demo, (await t.Db.Issues.SingleAsync()).ProjectId);
-        Assert.Empty(t.Provider.ChannelLookups);
+        Assert.Single(t.Provider.ChannelLookups);
+    }
+
+    // ---- where the ticket came from ----
+
+    [Theory]
+    [InlineData("C404", "demo-bugs", "demo-bugs")]
+    [InlineData(Channel, "renamed-since", "renamed-since")]
+    [InlineData(Channel, null, Channel)]
+    [InlineData("C404", null, null)]
+    public async Task ATicket_KeepsTheServiceAndTheChannelItWasFiledFrom(string channelId, string? serviceName, string? expected)
+    {
+        var t = await NewAsync(secondProject: true);
+        if (serviceName is not null)
+            t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel(channelId, serviceName, false, true)];
+
+        await t.Filer.HandleAsync(t.Workspace, Said("DEMO bug The page will not load") with { ChannelId = channelId }, default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal((await t.Db.ChatWorkspaces.SingleAsync()).Provider, issue.ChatProvider);
+        Assert.Equal(expected, issue.ChatChannelName);
+        Assert.Single(t.Provider.ChannelLookups);
+    }
+
+    [Fact]
+    public async Task AChannelAskedForTheProject_IsNotAskedAgainForTheTicket()
+    {
+        var t = await NewAsync(secondProject: true);
+        t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel("C404", "demo-bugs", false, true)];
+
+        await t.Filer.HandleAsync(t.Workspace, Said("The page will not load") with { ChannelId = "C404" }, default);
+
+        Assert.Equal("demo-bugs", (await t.Db.Issues.SingleAsync()).ChatChannelName);
+        Assert.Single(t.Provider.ChannelLookups);
     }
 
     [Fact]

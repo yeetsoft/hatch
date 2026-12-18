@@ -2271,6 +2271,28 @@ public class EfHatchIssue
     public bool TitleStandIn { get; set; }
 
     /// <summary>
+    /// The chat service this issue was filed from, as the workspace names it, or
+    /// null where it was filed any other way. Its brief says the description is a
+    /// chat message rather than a written request.
+    /// </summary>
+    /// <remarks>
+    /// Set only at filing, by <see cref="ChatMentionFiler"/>. Null on every row
+    /// filed before the column existed.
+    /// </remarks>
+    [MaxLength(EfHatchChatWorkspace.MaxProviderLength)]
+    public string? ChatProvider { get; set; }
+
+    /// <summary>
+    /// The name of the channel it was filed from, as it read then. Null wherever
+    /// <see cref="ChatProvider"/> is, and where neither the service nor the room
+    /// could name the channel.
+    /// </summary>
+    [MaxLength(MaxChatChannelNameLength)]
+    public string? ChatChannelName { get; set; }
+
+    public const int MaxChatChannelNameLength = 200;
+
+    /// <summary>
     /// Why the upgrade left this issue's description whole - one of the words in
     /// <see cref="Hatch.Contracts.LeftWholeReasons"/> - or null. Null on every
     /// issue filed so far and on every issue any path files.

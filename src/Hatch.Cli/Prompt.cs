@@ -79,6 +79,7 @@ public static class Prompt
         if (work.Changing is { } changing) lines.AddRange(ChangeToWorkOut(changing, work.IssueUrl, key));
         if (work.Shaping is { } shaping) lines.AddRange(WhatYouWereGiven(shaping));
         if (work.Files is { Count: > 0 } files) lines.AddRange(TheFilesTheTicketLinks(files, key));
+        if (work.ChatOrigin is { } chatOrigin) lines.AddRange(ChatOrigin(chatOrigin));
 
         if (work.NextBriefLimit is { } limit)
         {
@@ -556,6 +557,27 @@ public static class Prompt
     }
 
     private static string Folded(string? text) => (text ?? "").ReplaceLineEndings(" ");
+
+    /// <summary>
+    /// That the ticket was filed from chat, and so that its description is a
+    /// message somebody posted rather than a brief written for this session.
+    /// </summary>
+    private static IEnumerable<string> ChatOrigin(WorkChatOriginDto origin)
+    {
+        var service = origin.Provider == "slack" ? "Slack" : origin.Provider;
+        var channel = origin.ChannelName is { Length: > 0 } name
+            ? $"the {service} channel \"{Folded(name)}\""
+            : $"a {service} channel";
+
+        yield return "## Where this ticket came from";
+        yield return "";
+        yield return $"This ticket was filed from chat, in {channel}.";
+        yield return "The description is a chat message as it was posted, with its thread where there";
+        yield return "was one. It is not a written request, and whoever filed the ticket may not be who";
+        yield return "wrote it. What Hatch works out goes in the Specification; the description stays";
+        yield return "the person's.";
+        yield return "";
+    }
 
     /// <summary>
     /// What the person gave the draft a shaping session is shaping: each dream
