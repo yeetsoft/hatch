@@ -1,0 +1,703 @@
+using System.Text.Json;
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
+using Hatch.Contracts;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Hatch.Api.Tests.Hatch;
+
+/// <summary>
+/// A project's areas: adding, moving, ordering and removing them, placing a capability in one
+/// at a level, who may write, and what each write leaves in the project's history. One test
+/// for each line of the story's acceptance, then the rules each leans on.
+/// </summary>
+public class AreasTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>How the API reads a body.</summary>
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    // ---- Acceptance 1: shaping a project into areas ----
+
+    [Fact]
+    public async Task APersonAddsAreas_PutsOneUnderAnother_RenamesOne_ReordersAndRemovesAnEmptyOne_AndEachWriteLeavesAnEvent()
+    {
+        var h = await NewAsync();
+
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing", summary: "Money in");
+        var reports = await h.AddAreaAsync(h.A, "Reports");
+        Assert.Equal([1, 2, 3], new[] { alerts.Position, billing.Position, reports.Position });
+
+        // Put one under another: it goes last among its new siblings, and the gap closes.
+        var moved = await h.PatchAreaAsync(reports.Id, h.Parent(alerts.Id));
+        Assert.Equal(alerts.Id, moved.ParentId);
+        Assert.Equal(1, moved.Position);
+        Assert.Equal("Alerts › Reports", moved.FullName);
+
+        var renamed = await h.PatchAreaAsync(billing.Id, new AreaPatchRequest(Name: "Invoicing"));
+        Assert.Equal("Invoicing", renamed.Name);
+        Assert.Equal("Money in", renamed.Summary);
+
+        var email = await h.AddAreaAsync(h.A, "Email", alerts.Id);
+        var sms = await h.AddAreaAsync(h.A, "SMS", alerts.Id);
+        Assert.Equal([1, 2, 3], (await h.ListAreasAsync(h.A)).Where(a => a.ParentId == alerts.Id).Select(a => a.Position));
+
+        // Reordered within the parent: every sibling, once.
+        await h.OrderAsync(h.A, alerts.Id, sms.Id, reports.Id, email.Id);
+        Assert.Equal(["SMS", "Reports", "Email"], (await h.ListAreasAsync(h.A)).Where(a => a.ParentId == alerts.Id).Select(a => a.Name));
+
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteArea(sms.Id, default));
+        Assert.Equal(["Reports", "Email"], (await h.ListAreasAsync(h.A)).Where(a => a.ParentId == alerts.Id).Select(a => a.Name));
+        Assert.Equal([1, 2], (await h.ListAreasAsync(h.A)).Where(a => a.ParentId == alerts.Id).Select(a => a.Position));
+
+        Assert.Equal([EfHatchProjectEvent.AreaAdded], (await h.AreaEventsAsync(alerts.Id)).Select(e => e.Kind));
+        Assert.Equal(
+            [EfHatchProjectEvent.AreaMoved, EfHatchProjectEvent.AreaMoved, EfHatchProjectEvent.AreaAdded],
+            (await h.AreaEventsAsync(reports.Id)).Select(e => e.Kind));
+
+        var renameEvent = Assert.Single(await h.AreaEventsAsync(billing.Id), e => e.Kind == EfHatchProjectEvent.AreaRenamed);
+        Assert.Equal("a person", renameEvent.Actor);
+        Assert.Equal(h.A, renameEvent.ProjectId);
+        Assert.Equal("Billing", renameEvent.Payload!.Value.GetProperty("from").GetProperty("name").GetString());
+        Assert.Equal("Invoicing", renameEvent.Payload!.Value.GetProperty("to").GetProperty("name").GetString());
+
+        var removed = (await h.AreaEventsAsync(sms.Id)).First();
+        Assert.Equal(EfHatchProjectEvent.AreaRemoved, removed.Kind);
+        Assert.Equal("SMS", removed.Payload!.Value.GetProperty("name").GetString());
+        Assert.Equal(alerts.Id, removed.Payload!.Value.GetProperty("parentId").GetInt64());
+    }
+
+    [Fact]
+    public async Task AMove_WritesFromAndToOnTheEvent_AndAReorderThatChangesNothingWritesNothing()
+    {
+        var h = await NewAsync();
+        var one = await h.AddAreaAsync(h.A, "One");
+        var two = await h.AddAreaAsync(h.A, "Two");
+        var three = await h.AddAreaAsync(h.A, "Three", one.Id);
+
+        await h.PatchAreaAsync(three.Id, h.Parent(null));
+
+        var moved = (await h.AreaEventsAsync(three.Id)).First();
+        Assert.Equal(EfHatchProjectEvent.AreaMoved, moved.Kind);
+        Assert.Equal(one.Id, moved.Payload!.Value.GetProperty("from").GetProperty("parentId").GetInt64());
+        Assert.Equal(1, moved.Payload!.Value.GetProperty("from").GetProperty("position").GetInt32());
+        Assert.Equal(JsonValueKind.Null, moved.Payload!.Value.GetProperty("to").GetProperty("parentId").ValueKind);
+        Assert.Equal(3, moved.Payload!.Value.GetProperty("to").GetProperty("position").GetInt32());
+
+        var before = await h.Db.ProjectEvents.CountAsync();
+        await h.OrderAsync(h.A, null, one.Id, two.Id, three.Id);
+        await h.PatchAreaAsync(two.Id, new AreaPatchRequest(Name: "Two"));
+        await h.PatchAreaAsync(two.Id, h.Parent(null));
+        Assert.Equal(before, await h.Db.ProjectEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task ARenameAndAMoveInOnePatch_WriteBothEvents()
+    {
+        var h = await NewAsync();
+        var one = await h.AddAreaAsync(h.A, "One");
+        var two = await h.AddAreaAsync(h.A, "Two");
+
+        await h.PatchAreaAsync(two.Id, new AreaPatchRequest(Name: "Second") { ParentId = one.Id });
+
+        Assert.Equal(
+            [EfHatchProjectEvent.AreaMoved, EfHatchProjectEvent.AreaRenamed, EfHatchProjectEvent.AreaAdded],
+            (await h.AreaEventsAsync(two.Id)).Select(e => e.Kind));
+    }
+
+    [Fact]
+    public async Task TheAreasRead_EachTopLevelAreaFollowedByThoseUnderIt_WithCountsByLevel()
+    {
+        var h = await NewAsync();
+        var first = await h.AddAreaAsync(h.A, "First");
+        var second = await h.AddAreaAsync(h.A, "Second");
+        await h.AddAreaAsync(h.A, "Under second", second.Id);
+        await h.AddAreaAsync(h.A, "Under first", first.Id);
+        var cap = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(cap.Id, first.Id, 5);
+        var other = await h.AddLooseAsync(h.A, "it also works", "run it");
+        await h.PlaceAsync(other.Id, first.Id, 5);
+        var third = await h.AddLooseAsync(h.A, "and this", "run it");
+        await h.PlaceAsync(third.Id, first.Id, 9);
+
+        var read = await h.ListAreasAsync(h.A);
+
+        Assert.Equal(["First", "Under first", "Second", "Under second"], read.Select(a => a.Name));
+        Assert.Equal([0, 0, 0, 0, 2, 0, 0, 0, 1], read[0].CapabilitiesByLevel);
+        Assert.All(read.Skip(1), a => Assert.Equal(new int[9], a.CapabilitiesByLevel));
+        Assert.Equal("First › Under first", read[1].FullName);
+    }
+
+    // ---- Acceptance 2: what is refused ----
+
+    [Fact]
+    public async Task RemovingAnAreaThatHoldsCapabilities_OrHasAreasUnderIt_IsRefused_AndSaysHowMany()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing");
+        foreach (var statement in new[] { "one", "two" })
+            await h.PlaceAsync((await h.AddLooseAsync(h.A, statement, "run it")).Id, alerts.Id, 3);
+        await h.AddAreaAsync(h.A, "Email", billing.Id);
+        await h.AddAreaAsync(h.A, "SMS", billing.Id);
+
+        var holds = Assert.IsType<ConflictObjectResult>(await h.Areas.DeleteArea(alerts.Id, default));
+        var under = Assert.IsType<ConflictObjectResult>(await h.Areas.DeleteArea(billing.Id, default));
+
+        Assert.Equal("Alerts still has 2 capabilities in it", holds.Value);
+        Assert.Equal("Billing still has 2 areas under it", under.Value);
+        Assert.Equal(4, (await h.ListAreasAsync(h.A)).Length);
+        Assert.Empty(await h.Db.ProjectEvents.Where(e => e.Kind == EfHatchProjectEvent.AreaRemoved).ToListAsync());
+    }
+
+    [Fact]
+    public async Task OneCapabilityOrOneArea_IsSaidInTheSingular()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        await h.PlaceAsync((await h.AddLooseAsync(h.A, "one", "run it")).Id, alerts.Id, 1);
+
+        Assert.Equal("Alerts still has 1 capability in it", Assert.IsType<ConflictObjectResult>(await h.Areas.DeleteArea(alerts.Id, default)).Value);
+    }
+
+    [Fact]
+    public async Task AnAreaUnderOneThatIsItselfUnderAnother_UnderOneInAnotherProject_UnderItself_OrWithAreasUnderIt_IsRefusedWithASentence()
+    {
+        var h = await NewAsync();
+        var top = await h.AddAreaAsync(h.A, "Top");
+        var inner = await h.AddAreaAsync(h.A, "Inner", top.Id);
+        var loose = await h.AddAreaAsync(h.A, "Loose");
+        var elsewhere = await h.AddAreaAsync(h.B, "Elsewhere");
+
+        // Under one that is itself under another: on add and on a move.
+        Assert.Contains("one level deep", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("Deep", ParentId: inner.Id), default)));
+        Assert.Contains("one level deep", await h.RefusedAsync(h.Areas.PatchArea(loose.Id, h.Parent(inner.Id), default)));
+
+        // Under one in another project, and under one that is nobody's.
+        Assert.Contains("is not an area of this project", await h.RefusedAsync(h.Areas.PatchArea(loose.Id, h.Parent(elsewhere.Id), default)));
+        Assert.Contains("is not an area of this project", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("Lost", ParentId: 999_999), default)));
+
+        // Under itself.
+        Assert.Contains("under itself", await h.RefusedAsync(h.Areas.PatchArea(loose.Id, h.Parent(loose.Id), default)));
+
+        // An area that has areas under it goes under none.
+        Assert.Contains("has areas under it", await h.RefusedAsync(h.Areas.PatchArea(top.Id, h.Parent(loose.Id), default)));
+
+        Assert.Equal([null, top.Id, null], (await h.ListAreasAsync(h.A)).OrderBy(a => a.Id).Select(a => a.ParentId));
+    }
+
+    // ---- Acceptance 3: placing a capability ----
+
+    [Fact]
+    public async Task APersonPlacesACapabilityAtLevel5_MovesItToLevel6_AndTakesItOut()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+
+        var placed = await h.PlaceAsync(capability.Id, alerts.Id, 5);
+        Assert.Equal((alerts.Id, "Alerts", 5), (placed.AreaId, placed.AreaName, placed.Level));
+
+        var moved = await h.PlaceAsync(capability.Id, alerts.Id, 6);
+        Assert.Equal(6, moved.Level);
+
+        var out_ = await h.TakeOutAsync(capability.Id);
+        Assert.Null(out_.AreaId);
+        Assert.Null(out_.AreaName);
+        Assert.Null(out_.Level);
+
+        var events = (await h.EventsAsync(capability.Id)).Where(e => e.Kind == EfHatchProjectEvent.CapabilityPlaced).ToList();
+        Assert.Equal(3, events.Count);
+
+        // Newest first: the take-out names the area it left, the others the area after.
+        Assert.All(events, e => Assert.Equal(alerts.Id, e.AreaId));
+        var takeOut = events[0].Payload!.Value;
+        Assert.Equal(alerts.Id, takeOut.GetProperty("from").GetProperty("areaId").GetInt64());
+        Assert.Equal(6, takeOut.GetProperty("from").GetProperty("level").GetInt32());
+        Assert.Equal(JsonValueKind.Null, takeOut.GetProperty("to").GetProperty("areaId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, takeOut.GetProperty("to").GetProperty("level").ValueKind);
+        Assert.Equal(5, events[1].Payload!.Value.GetProperty("from").GetProperty("level").GetInt32());
+        Assert.Equal(6, events[1].Payload!.Value.GetProperty("to").GetProperty("level").GetInt32());
+        Assert.Equal(JsonValueKind.Null, events[2].Payload!.Value.GetProperty("from").GetProperty("areaId").ValueKind);
+
+        Assert.Equal(events.Select(e => e.Id).OrderByDescending(i => i), events.Select(e => e.Id));
+        Assert.All(events, e => Assert.Equal("a person", e.Actor));
+    }
+
+    [Fact]
+    public async Task ACapabilityAnAmbitionDrives_IsPlaced_KeepsItsAmbition_AndWritesNoIssueEvent()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var ambition = await h.FileAmbitionAsync(h.A);
+        var driven = await h.AddDrivenAsync(ambition, "it works", "run it");
+        var issueEvents = await h.Db.IssueEvents.CountAsync();
+        var issue = await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Type == "ambition");
+        var ambitionUpdated = issue.UpdatedAt;
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var placed = await h.PlaceAsync(driven.Id, alerts.Id, 5);
+        await h.PlaceAsync(driven.Id, alerts.Id, 6);
+        var taken = await h.TakeOutAsync(driven.Id);
+
+        Assert.Equal(ambition, placed.AmbitionKey);
+        Assert.Equal(ambition, taken.AmbitionKey);
+        Assert.Equal(1, taken.Position);
+        Assert.Equal(issueEvents, await h.Db.IssueEvents.CountAsync());
+        Assert.Equal(ambitionUpdated, (await h.Db.Issues.AsNoTracking().SingleAsync(i => i.Id == issue.Id)).UpdatedAt);
+        Assert.Equal(Now.AddHours(1), (await h.Db.Capabilities.AsNoTracking().SingleAsync(c => c.Id == driven.Id)).UpdatedAt);
+        Assert.Equal(3, (await h.EventsAsync(driven.Id)).Count(e => e.Kind == EfHatchProjectEvent.CapabilityPlaced));
+    }
+
+    [Fact]
+    public async Task APlacementThatChangesNothing_WritesNothing()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(capability.Id, alerts.Id, 5);
+        var events = await h.Db.ProjectEvents.CountAsync();
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.PlaceAsync(capability.Id, alerts.Id, 5);
+        await h.TakeOutAsync((await h.AddLooseAsync(h.A, "another", "run it")).Id);
+
+        // The take-out of a capability in no area is no change either; only the add above wrote.
+        Assert.Equal(events + 1, await h.Db.ProjectEvents.CountAsync());
+        Assert.Equal(Now, (await h.Db.Capabilities.AsNoTracking().SingleAsync(c => c.Id == capability.Id)).UpdatedAt);
+    }
+
+    [Fact]
+    public async Task APatchWithWordsAndAPlacement_WritesBothEvents_AndTheWordsEventNamesTheAreaItWasIn()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(capability.Id, alerts.Id, 2);
+
+        await h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest(Statement: "it works well") { AreaId = billing.Id, Level = 3 }, default);
+
+        var events = await h.EventsAsync(capability.Id);
+        var edited = Assert.Single(events, e => e.Kind == EfHatchProjectEvent.CapabilityEdited);
+        var placed = events.First(e => e.Kind == EfHatchProjectEvent.CapabilityPlaced);
+        Assert.Equal(alerts.Id, edited.AreaId);
+        Assert.Equal(billing.Id, placed.AreaId);
+        Assert.Equal("it works well", (await h.ListAsync(h.A)).Single(c => c.Id == capability.Id).Statement);
+    }
+
+    [Fact]
+    public async Task AnAddCanPlaceTheCapability_OnEitherRoute()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var ambition = await h.FileAmbitionAsync(h.A);
+
+        var loose = Assert.IsType<CreatedAtActionResult>(
+            (await h.Projects.PostCapability(h.A, new CapabilityCreateRequest("it works", "run it") { AreaId = alerts.Id, Level = 4 }, default)).Result);
+        var driven = Assert.IsType<CreatedAtActionResult>(
+            (await h.Ambitions.PostCapability(ambition, new CapabilityCreateRequest("it also works", "run it") { AreaId = alerts.Id, Level = 7 }, default)).Result);
+
+        Assert.Equal((alerts.Id, 4), (((CapabilityDto)loose.Value!).AreaId, ((CapabilityDto)loose.Value!).Level));
+        Assert.Equal((alerts.Id, 7, ambition), (((CapabilityDto)driven.Value!).AreaId, ((CapabilityDto)driven.Value!).Level, ((CapabilityDto)driven.Value!).AmbitionKey));
+        Assert.Equal(alerts.Id, (await h.EventsAsync(((CapabilityDto)loose.Value!).Id)).Single().AreaId);
+    }
+
+    [Fact]
+    public async Task APlacementNeedsBothOrNeither_AnAreaOfTheProject_AndALevelFrom1To9()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var elsewhere = await h.AddAreaAsync(h.B, "Elsewhere");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+
+        Assert.Contains("go together", await h.RefusedAsync(h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = alerts.Id }, default)));
+        Assert.Contains("go together", await h.RefusedAsync(h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { Level = 5 }, default)));
+        Assert.Contains("go together", await h.RefusedAsync(h.Projects.PostCapability(h.A, new CapabilityCreateRequest("s", "h") { Level = 5 }, default)));
+        Assert.Contains("1 to 9", await h.RefusedAsync(h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = alerts.Id, Level = 0 }, default)));
+        Assert.Contains("1 to 9", await h.RefusedAsync(h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = alerts.Id, Level = 10 }, default)));
+        Assert.Contains("is not an area of this project", await h.RefusedAsync(h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = elsewhere.Id, Level = 5 }, default)));
+        Assert.Contains("is not an area of this project", await h.RefusedAsync(h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = 999_999, Level = 5 }, default)));
+
+        var read = (await h.ListAsync(h.A)).Single();
+        Assert.Null(read.AreaId);
+        Assert.Empty((await h.EventsAsync(capability.Id)).Where(e => e.Kind == EfHatchProjectEvent.CapabilityPlaced));
+    }
+
+    [Fact]
+    public async Task ThePlacementLeftOutOfAPatch_IsLeftAlone_ButSentAsNullTakesTheCapabilityOut()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(capability.Id, alerts.Id, 5);
+
+        var edited = (await h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest(Name: "works"), default)).Value!;
+        Assert.Equal((alerts.Id, 5), (edited.AreaId, edited.Level));
+
+        var body = JsonSerializer.Deserialize<CapabilityPatchRequest>("""{"areaId":null,"level":null}""", Web)!;
+        var taken = (await h.ById.PatchCapability(capability.Id, body, default)).Value!;
+        Assert.Null(taken.AreaId);
+    }
+
+    // ---- Absent is not null ----
+
+    [Fact]
+    public void ABodyThatLeavesAFieldOut_IsNotOneThatSendsNull()
+    {
+        T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Web)!;
+
+        Assert.False(Read<AreaPatchRequest>("""{"name":"x"}""").ParentSent);
+        Assert.True(Read<AreaPatchRequest>("""{"parentId":null}""").ParentSent);
+        var under = Read<AreaPatchRequest>("""{"parentId":7}""");
+        Assert.True(under.ParentSent);
+        Assert.Equal(7, under.ParentId);
+
+        Assert.False(Read<CapabilityPatchRequest>("""{"statement":"x"}""").PlacementSent);
+        Assert.True(Read<CapabilityPatchRequest>("""{"areaId":null,"level":null}""").PlacementSent);
+        Assert.True(Read<CapabilityPatchRequest>("""{"level":4}""").PlacementSent);
+        Assert.False(Read<CapabilityCreateRequest>("""{"statement":"s","howToTell":"h"}""").PlacementSent);
+        Assert.True(Read<CapabilityCreateRequest>("""{"statement":"s","howToTell":"h","areaId":null}""").PlacementSent);
+    }
+
+    [Fact]
+    public async Task APatchThatLeavesParentIdOut_LeavesTheAreaWhereItIs_AndNullMovesItToTheTop()
+    {
+        var h = await NewAsync();
+        var top = await h.AddAreaAsync(h.A, "Top");
+        var inner = await h.AddAreaAsync(h.A, "Inner", top.Id);
+
+        var renamed = await h.PatchAreaAsync(inner.Id, JsonSerializer.Deserialize<AreaPatchRequest>("""{"name":"Innermost"}""", Web)!);
+        Assert.Equal(top.Id, renamed.ParentId);
+
+        var moved = await h.PatchAreaAsync(inner.Id, JsonSerializer.Deserialize<AreaPatchRequest>("""{"parentId":null}""", Web)!);
+        Assert.Null(moved.ParentId);
+        Assert.Equal(2, moved.Position);
+    }
+
+    // ---- Acceptance 4: who may write ----
+
+    [Fact]
+    public async Task AKeyReadsEveryArea_AndIsRefusedEachWrite_AndLeavesNoEvent()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        var events = await h.Db.ProjectEvents.CountAsync();
+        h.ActAsKey();
+
+        Assert.Equal(2, (await h.Areas.GetAreas(h.A, default)).Value!.Length);
+        Assert.NotEmpty((await h.Areas.GetEvents(alerts.Id, default)).Value!);
+
+        Assert.Equal(403, Status(await h.Areas.PostArea(h.A, new AreaCreateRequest("Reports"), default)));
+        Assert.Equal(403, Status(await h.Areas.PatchArea(alerts.Id, new AreaPatchRequest(Name: "Renamed"), default)));
+        Assert.Equal(403, Status(await h.Areas.PatchArea(alerts.Id, h.Parent(billing.Id), default)));
+        Assert.Equal(403, Status(await h.Areas.PutOrder(h.A, new AreaOrderRequest(null, [billing.Id, alerts.Id]), default)));
+        Assert.Equal(403, Status(await h.Areas.DeleteArea(billing.Id, default)));
+
+        // And a placement, on a patch or on a post, null or not.
+        Assert.Equal(403, Status(await h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = alerts.Id, Level = 5 }, default)));
+        Assert.Equal(403, Status(await h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = null, Level = null }, default)));
+        Assert.Equal(403, Status(await h.Projects.PostCapability(h.A, new CapabilityCreateRequest("s", "h") { AreaId = alerts.Id, Level = 2 }, default)));
+
+        h.ActAsPerson();
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+        Assert.Equal(["Alerts", "Billing"], (await h.ListAreasAsync(h.A)).Select(a => a.Name));
+        Assert.Null((await h.ListAsync(h.A)).Single().AreaId);
+        Assert.Single(await h.Db.Capabilities.ToListAsync());
+    }
+
+    [Fact]
+    public async Task AKeyIsRefusedAPatchOrADelete_OfACapabilityInAnArea_ByEitherRoute_ButItsVerdictIsAccepted()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var ambition = await h.FileAmbitionAsync(h.A);
+        var driven = await h.AddDrivenAsync(ambition, "it works", "run it");
+        var loose = await h.AddLooseAsync(h.A, "it also works", "run it");
+        await h.PlaceAsync(driven.Id, alerts.Id, 3);
+        await h.PlaceAsync(loose.Id, alerts.Id, 4);
+        var before = await h.Db.ProjectEvents.CountAsync();
+        h.ActAsKey();
+
+        Assert.Equal(403, Status(await h.ById.PatchCapability(loose.Id, new CapabilityPatchRequest(Statement: "changed"), default)));
+        Assert.Equal(403, Status(await h.ById.DeleteCapability(loose.Id, default)));
+        Assert.Equal(403, Status(await h.ById.PatchCapability(driven.Id, new CapabilityPatchRequest(Statement: "changed"), default)));
+        Assert.Equal(403, Status(await h.ById.DeleteCapability(driven.Id, default)));
+        Assert.Equal(403, Status(await h.Ambitions.PatchCapability(ambition, driven.Id, new CapabilityPatchRequest(Statement: "changed"), default)));
+        Assert.Equal(403, Status(await h.Ambitions.DeleteCapability(ambition, driven.Id, default)));
+        Assert.Equal(before, await h.Db.ProjectEvents.CountAsync());
+
+        // A verdict is never gated, by either route.
+        await h.JudgeAsync(loose.Id, "holds");
+        Assert.IsType<CreatedAtActionResult>((await h.Ambitions.PostVerdict(ambition, driven.Id, new CapabilityVerdictRequest("holds", "the code", "abc1234"), default)).Result);
+        var judged = (await h.EventsAsync(loose.Id)).First();
+        Assert.Equal(EfHatchProjectEvent.CapabilityJudged, judged.Kind);
+        Assert.Equal(alerts.Id, judged.AreaId);
+        Assert.Equal("hatch", judged.Actor);
+        Assert.Equal("holds", (await h.ListAsync(h.A)).Single(c => c.Id == loose.Id).State);
+
+        // A capability in no area is as it was: a key may write it.
+        var free = await h.AddLooseAsync(h.A, "a third", "run it");
+        Assert.Equal("a third, changed", (await h.ById.PatchCapability(free.Id, new CapabilityPatchRequest(Statement: "a third, changed"), default)).Value!.Statement);
+    }
+
+    [Fact]
+    public async Task APerson_IsNeverRefusedACapabilityInAnArea()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(capability.Id, alerts.Id, 3);
+
+        Assert.Equal("changed", (await h.EditAsync(capability.Id, "changed")).Statement);
+        Assert.IsType<NoContentResult>(await h.ById.DeleteCapability(capability.Id, default));
+    }
+
+    // ---- Acceptance 5: names ----
+
+    [Fact]
+    public async Task TwoAreasInOneProject_CannotShareAName_HoweverItIsCasedAndWhereverTheySit()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var billing = await h.AddAreaAsync(h.A, "Billing");
+
+        Assert.Contains("already in this project", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("ALERTS"), default)));
+        Assert.Contains("already in this project", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("  alerts  ", ParentId: billing.Id), default)));
+        Assert.Contains("already in this project", await h.RefusedAsync(h.Areas.PatchArea(billing.Id, new AreaPatchRequest(Name: "aLeRtS"), default)));
+
+        var under = await h.AddAreaAsync(h.A, "Email", alerts.Id);
+        Assert.Contains("already in this project", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("email"), default)));
+        Assert.Equal(["Alerts", "Billing", "Email"], (await h.ListAreasAsync(h.A)).Select(a => a.Name).Order());
+        Assert.Equal(alerts.Id, under.ParentId);
+
+        // The same name in another project is not a clash, and an area may change its own case.
+        await h.AddAreaAsync(h.B, "Alerts");
+        Assert.Equal("ALERTS", (await h.PatchAreaAsync(alerts.Id, new AreaPatchRequest(Name: "ALERTS"))).Name);
+    }
+
+    [Fact]
+    public async Task ANameIsOneLineOf1To60Characters_AndASummaryAtMost300()
+    {
+        var h = await NewAsync();
+
+        foreach (var bad in new[] { "", "   ", new string('x', 61), "two\nlines", "two\rlines" })
+            Assert.Contains("1 to 60", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest(bad), default)));
+        Assert.Contains("summary is at most 300", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("Ok", new string('s', 301)), default)));
+
+        var edge = await h.AddAreaAsync(h.A, new string('x', 60), summary: new string('s', 300));
+        Assert.Equal(60, edge.Name.Length);
+        Assert.Equal(300, edge.Summary!.Length);
+        Assert.Contains("1 to 60", await h.RefusedAsync(h.Areas.PatchArea(edge.Id, new AreaPatchRequest(Name: ""), default)));
+        Assert.Contains("summary is at most 300", await h.RefusedAsync(h.Areas.PatchArea(edge.Id, new AreaPatchRequest(Summary: new string('s', 301)), default)));
+
+        // Trimmed, and a blank summary clears it.
+        var trimmed = await h.AddAreaAsync(h.A, "  Padded  ", summary: "  words  ");
+        Assert.Equal(("Padded", "words"), (trimmed.Name, trimmed.Summary));
+        Assert.Null((await h.PatchAreaAsync(trimmed.Id, new AreaPatchRequest(Summary: " "))).Summary);
+        Assert.Equal(["Padded"], (await h.ListAreasAsync(h.A)).Where(a => a.Id == trimmed.Id).Select(a => a.Name));
+    }
+
+    [Fact]
+    public async Task APositionOnAddAndTheOrderBody_AreHeldToTheSiblings()
+    {
+        var h = await NewAsync();
+        var one = await h.AddAreaAsync(h.A, "One");
+        var two = await h.AddAreaAsync(h.A, "Two");
+
+        var first = await h.AddAreaAsync(h.A, "Zero", position: 1);
+        Assert.Equal(["Zero", "One", "Two"], (await h.ListAreasAsync(h.A)).Select(a => a.Name));
+        Assert.Equal(1, first.Position);
+        Assert.Contains("outside 1 to 4", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("Far", Position: 9), default)));
+        Assert.Contains("outside 1 to 4", await h.RefusedAsync(h.Areas.PostArea(h.A, new AreaCreateRequest("Far", Position: 0), default)));
+
+        Assert.Contains("twice", await h.RefusedAsync(h.Areas.PutOrder(h.A, new AreaOrderRequest(null, [one.Id, one.Id, two.Id]), default)));
+        Assert.Contains("is not one of those under", await h.RefusedAsync(h.Areas.PutOrder(h.A, new AreaOrderRequest(null, [one.Id, two.Id, 999_999]), default)));
+        Assert.Contains("must name every one", await h.RefusedAsync(h.Areas.PutOrder(h.A, new AreaOrderRequest(null, [one.Id, two.Id]), default)));
+        Assert.Contains("is not an area of this project", await h.RefusedAsync(h.Areas.PutOrder(h.A, new AreaOrderRequest(999_999, []), default)));
+        Assert.Equal(["Zero", "One", "Two"], (await h.ListAreasAsync(h.A)).Select(a => a.Name));
+    }
+
+    [Fact]
+    public async Task ATopLevelAreaMovesWithEverythingUnderIt()
+    {
+        var h = await NewAsync();
+        var one = await h.AddAreaAsync(h.A, "One");
+        var two = await h.AddAreaAsync(h.A, "Two");
+        await h.AddAreaAsync(h.A, "Under one", one.Id);
+
+        await h.OrderAsync(h.A, null, two.Id, one.Id);
+
+        Assert.Equal(["Two", "One", "Under one"], (await h.ListAreasAsync(h.A)).Select(a => a.Name));
+    }
+
+    // ---- Acceptance 6: scope ----
+
+    [Fact]
+    public async Task AProjectThatIsNotAVisibleBoard_HasNoAreasToRead_OrWrite()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Areas.GetAreas(999_999, default)).Result);
+        Assert.IsType<NotFoundResult>((await h.Areas.PostArea(999_999, new AreaCreateRequest("Alerts"), default)).Result);
+        Assert.IsType<NotFoundResult>((await h.Areas.PutOrder(999_999, new AreaOrderRequest(null, []), default)).Result);
+        Assert.IsType<NotFoundResult>((await h.Areas.PatchArea(999_999, new AreaPatchRequest(Name: "x"), default)).Result);
+        Assert.IsType<NotFoundResult>(await h.Areas.DeleteArea(999_999, default));
+        Assert.IsType<NotFoundResult>((await h.Areas.GetEvents(999_999, default)).Result);
+    }
+
+    [Fact]
+    public async Task AnAreasHistory_ReadsAfterItIsRemoved_AndIs404OnlyWithNoRowAndNoEvent()
+    {
+        var h = await NewAsync();
+        var area = await h.AddAreaAsync(h.A, "Alerts");
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteArea(area.Id, default));
+
+        Assert.Equal([EfHatchProjectEvent.AreaRemoved, EfHatchProjectEvent.AreaAdded], (await h.AreaEventsAsync(area.Id)).Select(e => e.Kind));
+    }
+
+    [Fact]
+    public async Task DeletingAnAreaClosesTheGapAmongItsSiblings()
+    {
+        var h = await NewAsync();
+        var one = await h.AddAreaAsync(h.A, "One");
+        await h.AddAreaAsync(h.A, "Two");
+        await h.AddAreaAsync(h.A, "Three");
+
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteArea(one.Id, default));
+
+        Assert.Equal([("Two", 1), ("Three", 2)], (await h.ListAreasAsync(h.A)).Select(a => (a.Name, a.Position)));
+    }
+
+    // ---- The harness ----
+
+    private static int Status<T>(ActionResult<T> result) => Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode!.Value;
+
+    private static int Status(IActionResult result) => Assert.IsAssignableFrom<ObjectResult>(result).StatusCode!.Value;
+
+    private sealed class Harness
+    {
+        public required HatchContext Db { get; init; }
+        public required StubCallerIdentity Caller { get; init; }
+        public required FakeTimeProvider Time { get; init; }
+        public required AreasController Areas { get; init; }
+        public required ProjectCapabilitiesController Projects { get; init; }
+        public required CapabilitiesController ById { get; init; }
+        public required IssueCapabilitiesController Ambitions { get; init; }
+        public required IssuesController Issues { get; init; }
+        public required int A { get; init; }
+        public required int B { get; init; }
+
+        private readonly EfPerson _person = new() { Name = "a person", CreatedAt = Now, UpdatedAt = Now };
+
+        public void ActAsKey()
+        {
+            Caller.Person = null;
+            Caller.ApiKey = new EfApiKey { Name = "hatch", Hash = [1], Prefix = "hatch_ak_x", CreatedAt = Now };
+        }
+
+        public void ActAsPerson()
+        {
+            Caller.Person = _person;
+            Caller.ApiKey = null;
+        }
+
+        /// <summary>A patch that sends <c>parentId</c>, null included.</summary>
+        public AreaPatchRequest Parent(long? parentId) => new() { ParentId = parentId };
+
+        public async Task<AreaDto> AddAreaAsync(int project, string name, long? parentId = null, int? position = null, string? summary = null) =>
+            (AreaDto)Assert.IsType<CreatedAtActionResult>(
+                (await Areas.PostArea(project, new AreaCreateRequest(name, summary, parentId, position), default)).Result).Value!;
+
+        public async Task<AreaDto> PatchAreaAsync(long id, AreaPatchRequest request) =>
+            (await Areas.PatchArea(id, request, default)).Value!;
+
+        public async Task<AreaDto[]> ListAreasAsync(int project) => (await Areas.GetAreas(project, default)).Value!;
+
+        public async Task OrderAsync(int project, long? parentId, params long[] ids) =>
+            Assert.NotNull((await Areas.PutOrder(project, new AreaOrderRequest(parentId, ids), default)).Value);
+
+        public async Task<IReadOnlyList<ProjectEventDto>> AreaEventsAsync(long id) => (await Areas.GetEvents(id, default)).Value!;
+
+        /// <summary>The sentence a refused call answered, failing where it was not refused with a 400.</summary>
+        public async Task<string> RefusedAsync<T>(Task<ActionResult<T>> call)
+        {
+            var bad = Assert.IsType<BadRequestObjectResult>((await call).Result);
+            return (string)bad.Value!;
+        }
+
+        public async Task<string> FileAmbitionAsync(int project) =>
+            ((IssueDto)((CreatedAtActionResult)(await Issues.CreateIssue(
+                new IssueCreateRequest(project, "ambition", "an ambition", null, null, null, null), default)).Result!).Value!).Key;
+
+        public async Task<CapabilityDto> AddLooseAsync(int project, string statement, string howToTell) =>
+            (CapabilityDto)Assert.IsType<CreatedAtActionResult>(
+                (await Projects.PostCapability(project, new CapabilityCreateRequest(statement, howToTell), default)).Result).Value!;
+
+        public async Task<CapabilityDto> AddDrivenAsync(string ambition, string statement, string howToTell) =>
+            (CapabilityDto)Assert.IsType<CreatedAtActionResult>(
+                (await Ambitions.PostCapability(ambition, new CapabilityCreateRequest(statement, howToTell), default)).Result).Value!;
+
+        public async Task<CapabilityDto[]> ListAsync(int project) => (await Projects.GetCapabilities(project, false, default)).Value!;
+
+        public async Task<CapabilityDto> EditAsync(long id, string statement) =>
+            (await ById.PatchCapability(id, new CapabilityPatchRequest(statement), default)).Value!;
+
+        public async Task<CapabilityDto> PlaceAsync(long id, long areaId, int level) =>
+            (await ById.PatchCapability(id, new CapabilityPatchRequest { AreaId = areaId, Level = level }, default)).Value!;
+
+        public async Task<CapabilityDto> TakeOutAsync(long id) =>
+            (await ById.PatchCapability(id, new CapabilityPatchRequest { AreaId = null, Level = null }, default)).Value!;
+
+        public async Task JudgeAsync(long id, string verdict) =>
+            Assert.IsType<CreatedAtActionResult>(
+                (await ById.PostVerdict(id, new CapabilityVerdictRequest(verdict, "the code", "abc1234"), default)).Result);
+
+        /// <summary>The capability's project history, newest first.</summary>
+        public async Task<IReadOnlyList<ProjectEventDto>> EventsAsync(long id) => (await ById.GetEvents(id, default)).Value!;
+    }
+
+    private static async Task<Harness> NewAsync()
+    {
+        var db = new HatchContext(
+            new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+        var a = new EfHatchProject { Key = "AER", Name = "Hatch", CreatedAt = Now };
+        var b = new EfHatchProject { Key = "OPS", Name = "Ops", CreatedAt = Now };
+        db.AddRange(a, b);
+        db.AddRange(
+            new EfHatchStatus { Name = "todo", SortOrder = 20 },
+            new EfHatchStatus { Name = "doing", SortOrder = 30, IsImplementation = true },
+            new EfHatchStatus { Name = "done", SortOrder = 90, IsTerminal = true });
+        await db.SaveChangesAsync();
+
+        var time = new FakeTimeProvider(Now);
+        var caller = new StubCallerIdentity { Person = new EfPerson { Name = "a person", CreatedAt = Now, UpdatedAt = Now } };
+        var actors = new StubActorDirectory();
+        var ranks = new RankService(db);
+
+        return new Harness
+        {
+            Db = db,
+            Caller = caller,
+            Time = time,
+            Areas = new AreasController(db, caller, time),
+            Projects = new ProjectCapabilitiesController(db, caller, time),
+            ById = new CapabilitiesController(db, caller, time),
+            Ambitions = new IssueCapabilitiesController(db, caller, time),
+            Issues = new IssuesController(db, ranks, actors, TestClaims.With(), caller, time, new ProjectAccess(db, actors)),
+            A = a.Id,
+            B = b.Id,
+        };
+    }
+}

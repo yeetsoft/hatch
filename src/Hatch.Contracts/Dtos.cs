@@ -4727,11 +4727,14 @@ public record IssueDependencyRequest(string DependsOnKey);
 /// <param name="ServedBy">The keys of every epic that serves this capability, in key order.</param>
 /// <param name="ProjectId">The project the capability belongs to. Never 0 on a read from the server.</param>
 /// <param name="AmbitionKey">The display key of the ambition that drives it, or null where none does.</param>
+/// <param name="AreaId">The area it sits in, or null where it sits in none. Set exactly when <paramref name="Level"/> is.</param>
+/// <param name="AreaName">The area's full name: an area under another names the one above it first, <c>Alerts › Email alerts</c>.</param>
+/// <param name="Level">The readiness level it is written at, 1 to 9, or null where it sits in no area.</param>
 public record CapabilityDto(
     long Id, int? Position, string Statement, string HowToTell, string? Name, string ShortName,
     string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     string State, CapabilityVerdictDto? NewestVerdict, IReadOnlyList<string> ServedBy,
-    int ProjectId = 0, string? AmbitionKey = null);
+    int ProjectId = 0, string? AmbitionKey = null, long? AreaId = null, string? AreaName = null, int? Level = null);
 
 /// <summary>
 /// One thing that happened to a capability, as <c>GET /api/capabilities/{id}/events</c> answers it: an
@@ -5031,11 +5034,98 @@ public record PersonVisitDto(string Page, DateTimeOffset VisitedAt);
 /// <summary>Adds a capability. Neither line may be blank.</summary>
 /// <param name="Position">Where to put it, 1 to one past the last. Left out, it goes at the end.</param>
 /// <param name="Name">An optional short name: one line, at most 60 characters once trimmed. Left out or blank, the capability has none.</param>
-public record CapabilityCreateRequest(string Statement, string HowToTell, int? Position = null, string? Name = null);
+/// <remarks>
+/// <c>AreaId</c> and <c>Level</c> place it in an area of its project, and go together: both set, or both
+/// left out. A person's call: a key that sends either is refused.
+/// </remarks>
+public record CapabilityCreateRequest(string Statement, string HowToTell, int? Position = null, string? Name = null)
+{
+    private long? _areaId;
+    private int? _level;
+    private bool _placementSent;
+
+    /// <summary>The area to place it in. Set with <see cref="Level"/>.</summary>
+    public long? AreaId { get => _areaId; init { _areaId = value; _placementSent = true; } }
+
+    /// <summary>The level to place it at, 1 to 9. Set with <see cref="AreaId"/>.</summary>
+    public int? Level { get => _level; init { _level = value; _placementSent = true; } }
+
+    /// <summary>True where the body carried <c>areaId</c> or <c>level</c>, null or not.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PlacementSent => _placementSent;
+}
 
 /// <summary>Edits a capability. A field left out keeps its value; neither line may be sent blank.</summary>
 /// <param name="Name">Left out, the name is left alone. Sent as <c>""</c> (or blank), it is cleared.</param>
-public record CapabilityPatchRequest(string? Statement = null, string? HowToTell = null, string? Name = null);
+/// <remarks>
+/// <c>AreaId</c> and <c>Level</c> place it, move it between levels or areas, or - both <c>null</c> - take
+/// it out of its area. Left out, the placement is left alone; sent, the two are set together or both
+/// <c>null</c>. A person's call: a key that sends either is refused.
+/// </remarks>
+public record CapabilityPatchRequest(string? Statement = null, string? HowToTell = null, string? Name = null)
+{
+    private long? _areaId;
+    private int? _level;
+    private bool _placementSent;
+
+    /// <summary>The area to place it in, or null to take it out. Set with <see cref="Level"/>.</summary>
+    public long? AreaId { get => _areaId; init { _areaId = value; _placementSent = true; } }
+
+    /// <summary>The level to place it at, 1 to 9, or null to take it out. Set with <see cref="AreaId"/>.</summary>
+    public int? Level { get => _level; init { _level = value; _placementSent = true; } }
+
+    /// <summary>True where the body carried <c>areaId</c> or <c>level</c>, null or not.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool PlacementSent => _placementSent;
+}
+
+// ---- Areas and the readiness scale ----
+
+/// <summary>
+/// One area of a project and the capabilities it holds, by level.
+/// </summary>
+/// <param name="ParentId">The area this one sits under, or null at the top level. An area goes one level deep.</param>
+/// <param name="Position">1 to n among the areas that share a parent.</param>
+/// <param name="FullName">The name, with the area above it first where there is one: <c>Alerts › Email alerts</c>.</param>
+/// <param name="GoalLevel">The level aimed at, or null. Nothing writes it yet.</param>
+/// <param name="GoalBy">The day the goal is for, or null. Nothing writes it yet.</param>
+/// <param name="CapabilitiesByLevel">Nine counts, index 0 being level 1. Each area counts only its own capabilities.</param>
+public record AreaDto(
+    long Id, int ProjectId, long? ParentId, int Position, string Name, string FullName, string? Summary,
+    int? GoalLevel, DateOnly? GoalBy, int[] CapabilitiesByLevel, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+
+/// <summary>Adds an area: a name of one line, at most 60 characters, and a summary of at most 300.</summary>
+/// <param name="ParentId">Put it under this area of the project. Left out, it is top level.</param>
+/// <param name="Position">Where among its siblings, 1 to one past the last. Left out, it goes last.</param>
+public record AreaCreateRequest(string Name, string? Summary = null, long? ParentId = null, int? Position = null);
+
+/// <summary>
+/// Changes an area. A field left out is left alone. <c>Summary</c> sent blank clears it.
+/// <c>ParentId</c> moves it: an area's id to go under it, <c>null</c> for the top level, left out to stay.
+/// A moved area goes last among its new siblings.
+/// </summary>
+public record AreaPatchRequest(string? Name = null, string? Summary = null)
+{
+    private long? _parentId;
+    private bool _parentSent;
+
+    /// <summary>The area to go under, or null for the top level.</summary>
+    public long? ParentId { get => _parentId; init { _parentId = value; _parentSent = true; } }
+
+    /// <summary>True where the body carried <c>parentId</c>, null or not.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool ParentSent => _parentSent;
+}
+
+/// <summary>Puts the areas that share a parent in a new order: every one of them, once. <c>ParentId</c> null is the top level.</summary>
+public record AreaOrderRequest(long? ParentId, IReadOnlyList<long> Ids);
+
+/// <summary>One level of the readiness scale: its number, name, stage, what it means for software and what proves it.</summary>
+/// <param name="Level">0 to 9. Level 0, <c>Not yet at level 1</c>, is where an area stands with nothing holding; no capability is written at it.</param>
+public record ReadinessLevelDto(int Level, string Name, string Stage, string Meaning, string Proof);
+
+/// <summary>One of the scale's four stages and the levels it covers, <paramref name="From"/> to <paramref name="To"/>.</summary>
+public record ReadinessStageDto(string Name, int From, int To, string Summary);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);
