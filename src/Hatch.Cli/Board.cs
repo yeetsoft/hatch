@@ -886,8 +886,14 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
         await Client.GetAsync<List<AreaDto>>($"/api/projects/{projectId}/areas", ct) ?? [];
 
     /// <summary>Each area's TRL and what stops the next level, for the one project or every one the key can see.</summary>
-    public Task<ReadinessDto?> ReadinessAsync(int? projectId, CancellationToken ct) =>
-        Client.GetAsync<ReadinessDto>($"/api/readiness{(projectId is { } id ? $"?projectId={id}" : "")}", ct);
+    public Task<ReadinessDto?> ReadinessAsync(int? projectId, DateTimeOffset? since, CancellationToken ct)
+    {
+        var query = new List<string>();
+        if (projectId is { } id) query.Add($"projectId={id}");
+        if (since is { } from) query.Add($"since={Uri.EscapeDataString(from.ToString("o", System.Globalization.CultureInfo.InvariantCulture))}");
+
+        return Client.GetAsync<ReadinessDto>($"/api/readiness{(query.Count == 0 ? "" : "?" + string.Join("&", query))}", ct);
+    }
 
     /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
     public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>

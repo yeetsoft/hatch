@@ -321,6 +321,7 @@ public class ScopeListMatrixTests
         "MeWorkSessionsController.PutRounding",
         "MeHomeController.PutHome",
         "MeVisitController.PutAmbitions",
+        "MeVisitController.PutReadiness",
         "MergeCheckController.PutMergeCheck",
         "PeckController.GetPeck",
         "PitchesController.AddPitch",

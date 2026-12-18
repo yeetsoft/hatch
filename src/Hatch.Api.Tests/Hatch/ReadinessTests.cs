@@ -1,6 +1,7 @@
 using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Auth;
+using Hatch.Api.Tests.Auth;
 using Hatch.Contracts;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -282,20 +283,20 @@ public class ReadinessTests
             Current = new VisibleProjects(false, new HashSet<int> { h.A }),
         };
         await using var db = new HatchContext(h.Options, scope);
-        var controller = new ReadinessController(db, new StubActorDirectory(), h.Time);
+        var controller = new ReadinessController(db, new StubActorDirectory(), new StubCallerIdentity(), h.Time);
 
-        var all = (await controller.Get(null, default)).Value!;
+        var all = (await controller.Get(null, null, default)).Value!;
         Assert.Equal([h.A], all.Projects.Select(p => p.Id));
         Assert.Equal([mine], all.Projects.Single().Areas.Select(a => a.Id));
 
-        Assert.Equal(3, (await controller.Get(h.A, default)).Value!.Projects.Single().Areas.Single().Level);
-        Assert.IsType<NotFoundResult>((await controller.Get(h.B, default)).Result);
-        Assert.IsType<NotFoundResult>((await controller.Get(999_999, default)).Result);
+        Assert.Equal(3, (await controller.Get(h.A, null, default)).Value!.Projects.Single().Areas.Single().Level);
+        Assert.IsType<NotFoundResult>((await controller.Get(h.B, null, default)).Result);
+        Assert.IsType<NotFoundResult>((await controller.Get(999_999, null, default)).Result);
 
         // Everything in scope sees both, and ?projectId= narrows to one.
-        var everything = new ReadinessController(h.Db, new StubActorDirectory(), h.Time);
-        Assert.Equal([h.A, h.B], (await everything.Get(null, default)).Value!.Projects.Select(p => p.Id));
-        Assert.Equal([h.B], (await everything.Get(h.B, default)).Value!.Projects.Select(p => p.Id));
+        var everything = new ReadinessController(h.Db, new StubActorDirectory(), new StubCallerIdentity(), h.Time);
+        Assert.Equal([h.A, h.B], (await everything.Get(null, null, default)).Value!.Projects.Select(p => p.Id));
+        Assert.Equal([h.B], (await everything.Get(h.B, null, default)).Value!.Projects.Select(p => p.Id));
     }
 
     [Fact]
@@ -413,7 +414,7 @@ public class ReadinessTests
         private int _issue;
 
         public async Task<ReadinessDto> ReadAsync() =>
-            (await new ReadinessController(Db, new StubActorDirectory(), Time).Get(null, default)).Value!;
+            (await new ReadinessController(Db, new StubActorDirectory(), new StubCallerIdentity(), Time).Get(null, null, default)).Value!;
 
         public async Task<long> AreaAsync(string name, long? parent = null, int? project = null)
         {

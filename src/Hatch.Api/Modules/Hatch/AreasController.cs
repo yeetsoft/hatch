@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Common;
 using Hatch.Api.Ef;
 using Hatch.Api.Services.Auth;
@@ -87,8 +88,8 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     }
 
     /// <summary>
-    /// What happened to the area, newest first. Answers for one that has since been removed:
-    /// 404 only where there is no row and no event.
+    /// What happened to the area, newest first: its events, and one <c>level_changed</c> for each row of its
+    /// level history. Answers for one that has since been removed: 404 only where there is no event, no row and no area.
     /// </summary>
     [HttpGet("api/areas/{id:long}/events")]
     public async Task<ActionResult<ProjectEventDto[]>> GetEvents(long id, CancellationToken ct)
@@ -98,9 +99,22 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
             .OrderByDescending(e => e.At).ThenByDescending(e => e.Id)
             .ToListAsync(ct);
 
-        if (events.Count == 0 && !await db.Areas.AnyAsync(a => a.Id == id, ct)) return NotFound();
+        var levels = await db.AreaLevels.AsNoTracking()
+            .Where(l => l.AreaId == id)
+            .OrderBy(l => l.At).ThenBy(l => l.Id)
+            .ToListAsync(ct);
 
-        return events.Select(CapabilityWrites.MapEvent).ToArray();
+        if (events.Count == 0 && levels.Count == 0 && !await db.Areas.AnyAsync(a => a.Id == id, ct)) return NotFound();
+
+        // Each row says what the level was from it, and the row before says what it was before: the first has no before.
+        var changed = levels.Select((l, i) => new ProjectEventDto(
+            -l.Id, l.ProjectId, l.AreaId, l.CapabilityId, "board", EfHatchProjectEvent.LevelChanged,
+            IssueEventPayload.Parse(JsonSerializer.Serialize(new { from = i == 0 ? (int?)null : levels[i - 1].Level, to = l.Level, cause = l.Cause })),
+            l.At));
+
+        return events.Select(CapabilityWrites.MapEvent).Concat(changed)
+            .OrderByDescending(e => e.At).ThenByDescending(e => Math.Abs(e.Id)) // a level row's id is negated, so by size, not sign
+            .ToArray();
     }
 
     private Task<bool> IsVisibleBoardAsync(int id, CancellationToken ct) =>
