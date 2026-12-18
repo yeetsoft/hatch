@@ -23,6 +23,7 @@ export interface HomeChoice {
 export const HOME_CHOICES: HomeChoice[] = [
   { value: 'board', label: 'Board' },
   { value: 'ambitions', label: 'Ambitions' },
+  { value: 'readiness', label: 'Readiness' },
 ];
 
 /**

@@ -1,6 +1,7 @@
 import { useMe } from '../lib/useMe';
 import { AmbitionsPage } from './AmbitionsPage';
 import { BoardPage } from './BoardPage';
+import { ReadinessPage } from './ReadinessPage';
 
 /* What `/` and the unknown-route fallback both mount. Drawing nothing until
    the first Me read has settled keeps the board from flashing in ahead of
@@ -8,5 +9,7 @@ import { BoardPage } from './BoardPage';
 export function HomeRoute() {
   const { me, settled } = useMe();
   if (!settled) return null;
-  return me?.home === 'ambitions' ? <AmbitionsPage /> : <BoardPage />;
+  if (me?.home === 'ambitions') return <AmbitionsPage />;
+  if (me?.home === 'readiness') return <ReadinessPage />;
+  return <BoardPage />;
 }

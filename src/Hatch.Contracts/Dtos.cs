@@ -219,10 +219,13 @@ public record PersonScopeWriteRequest(string? Mode, IReadOnlyList<int>? ProjectI
 public record ChatWorkspaceDto(
     int Id, string Provider, string ExternalId, string Name, bool HasToken, bool HasAppToken, bool AppTokenUnreadable,
     DateTimeOffset CreatedAt, IReadOnlyList<int> ProjectIds, string? TypeEmoji = null, string? FilingEmoji = null,
-    bool JoinPublicChannels = false);
+    bool JoinPublicChannels = false, int? FilingStatusId = null);
 
 /// <summary>A workspace's type emoji pattern, such as <c>issue-{type}</c>; empty or null clears it.</summary>
 public record ChatTypeEmojiRequest(string? Pattern);
+
+/// <summary>The column a workspace's chat tickets are born in; null clears it, and the column marked for filing is used.</summary>
+public record ChatFilingColumnRequest(int? StatusId);
 
 /// <summary>A workspace's filing emoji name, such as <c>ticket</c>; empty or null clears it.</summary>
 public record ChatFilingEmojiRequest(string? Name);

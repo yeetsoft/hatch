@@ -49,6 +49,7 @@ export const APP_ROUTE_ROOTS = [
   'ballot',
   'plan',
   'ambitions',
+  'readiness',
   'dreams',
   'pitches',
   'reports',

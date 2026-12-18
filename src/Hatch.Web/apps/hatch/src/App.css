@@ -5061,7 +5061,8 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
-.hatch-chat-replace input {
+.hatch-chat-replace input,
+.hatch-chat-replace select {
   min-width: 0;
   max-width: 100%;
 }
@@ -5095,6 +5096,16 @@ button.hatch-chip {
 
 .hatch-chat-joinchannels__failure {
   margin: 0;
+}
+
+/* The ticket column choice, under the public channels tick: in the same cell, not a column of its own,
+   and only as wide as its first choice needs. */
+.hatch-chat-replace.hatch-chat-column {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  max-width: 15rem;
+  margin-top: var(--sp-3);
 }
 
 /* On a phone a row is a small card, not a table row: the name, then the token
@@ -5131,7 +5142,8 @@ button.hatch-chip {
     grid-column: 1 / -1;
   }
 
-  .hatch-chat-joinchannels {
+  .hatch-chat-joinchannels,
+  .hatch-chat-replace.hatch-chat-column {
     max-width: none;
   }
 
@@ -5149,8 +5161,27 @@ button.hatch-chip {
     align-items: stretch;
   }
 
-  .hatch-chat-replace input {
+  .hatch-chat-replace input,
+  .hatch-chat-replace select {
     width: 100%;
+  }
+}
+
+/* A select has no .hatch-btn to inherit 44px from; a finger needs the height. WebKit ignores a height
+   on a natively drawn select, so the native face goes and the arrow is drawn here. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .hatch-chat-replace select {
+    appearance: none;
+    min-height: 44px;
+    padding-right: 2rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      right 1rem center,
+      right 0.7rem center;
+    background-size: 0.3rem 0.3rem;
+    background-repeat: no-repeat;
   }
 }
 
@@ -8700,6 +8731,595 @@ input.hatch-inline-title-input {
 .hatch-trl-dot--not-started {
   border-style: dashed;
   border-color: var(--muted);
+}
+
+/* ---- The Readiness page ---- */
+
+.hatch-readiness-link {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.hatch-readiness-lead {
+  margin: 0 auto;
+  font-size: var(--t-body);
+  color: var(--muted);
+}
+
+.hatch-readiness-lead strong {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* One card, and one set of columns for the bands, the heads and every row, so each
+   column lines up from top to bottom: name, level, nine cells, and two tracks 0 wide
+   for the columns that follow (what moved, and more). The cells are padded rather than
+   gapped, so the empty tracks leave no gap behind. */
+.hatch-readiness-chart {
+  --readiness-columns: minmax(0, 1.3fr) 5.25rem minmax(0, 2.7fr) var(--readiness-since, 0) var(--readiness-more, 0);
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.hatch-readiness-top,
+.hatch-readiness-heads,
+.hatch-readiness-row {
+  display: grid;
+  grid-template-columns: var(--readiness-columns);
+  padding-inline: var(--sp-4);
+}
+
+.hatch-readiness-top {
+  align-items: end;
+  padding-top: var(--sp-4);
+}
+
+.hatch-readiness-top__label,
+.hatch-readiness-heads__label {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hatch-readiness-top__label {
+  grid-column: 1 / 3;
+  padding-bottom: var(--sp-1);
+}
+
+/* The nine columns of the bar, and so of the bands and heads over it. */
+.hatch-readiness-bands,
+.hatch-readiness-heads__levels,
+.hatch-readiness-dots {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  column-gap: 3px;
+  min-width: 0;
+}
+
+.hatch-readiness-bands {
+  grid-column: 3;
+}
+
+.hatch-readiness-bands__band {
+  display: flex;
+  min-width: 0;
+}
+
+.hatch-readiness-bands__band > * {
+  flex: 1;
+}
+
+.hatch-readiness-bands__band--concept {
+  grid-column: 1 / span 3;
+}
+
+.hatch-readiness-bands__band--prototype {
+  grid-column: 4 / span 2;
+}
+
+.hatch-readiness-bands__band--beta {
+  grid-column: 6;
+}
+
+.hatch-readiness-bands__band--live {
+  grid-column: 7 / span 3;
+}
+
+.hatch-readiness-heads {
+  align-items: end;
+  padding-top: var(--sp-3);
+  padding-bottom: var(--sp-2);
+}
+
+.hatch-readiness-heads__trl {
+  text-align: center;
+}
+
+.hatch-readiness-heads__level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
+}
+
+.hatch-readiness-heads__number {
+  font-size: var(--t-body);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.hatch-readiness-heads__name {
+  font-size: var(--t-micro);
+  line-height: 1.2;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-project__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  font-size: var(--t-body);
+}
+
+.hatch-readiness-project__key {
+  font-family: var(--mono);
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-project__count {
+  margin-left: auto;
+  font-size: var(--t-label);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.hatch-readiness-project__empty {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line);
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-readiness-row {
+  align-items: center;
+  min-height: 60px;
+  padding-block: var(--sp-3);
+  border-top: 1px solid var(--line);
+}
+
+/* An area under another: a faint ground, and a tree mark in the indent. */
+.hatch-readiness-row--under {
+  background: var(--bg);
+}
+
+.hatch-readiness-row__name {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: var(--sp-3);
+}
+
+.hatch-readiness-row--under .hatch-readiness-row__name {
+  padding-left: var(--sp-5);
+}
+
+.hatch-readiness-row__mark {
+  position: absolute;
+  left: var(--sp-1);
+  top: 2px;
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-left: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+}
+
+.hatch-readiness-row__title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-row__summary {
+  font-size: var(--t-label);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* A heading: its name and summary across the level and bar columns it leaves empty. */
+.hatch-readiness-row__head {
+  grid-column: 1 / 4;
+  min-width: 0;
+}
+
+.hatch-readiness-row__level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.hatch-readiness-row__number {
+  font-size: var(--t-heading);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hatch-readiness-row__stage {
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hatch-readiness-row__stage--concept {
+  color: var(--trl-concept-ink);
+}
+
+.hatch-readiness-row__stage--prototype {
+  color: var(--trl-prototype-ink);
+}
+
+.hatch-readiness-row__stage--beta {
+  color: var(--trl-beta-ink);
+}
+
+.hatch-readiness-row__stage--live {
+  color: var(--trl-live-ink);
+}
+
+/* The bar, with its dots over it in the same nine columns and the same gap. */
+.hatch-readiness-row__bar {
+  position: relative;
+  min-width: 0;
+  padding-top: var(--sp-4);
+}
+
+.hatch-readiness-dots {
+  position: absolute;
+  inset: 0 0 auto;
+}
+
+.hatch-readiness-dots__cell {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+}
+
+.hatch-readiness-dot {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+}
+
+.hatch-readiness-dot:focus-visible {
+  outline: 2px solid var(--primary);
+  border-radius: 50%;
+}
+
+/* The tooltip is the label, drawn: on a hover, and on a keyboard focus. A touch screen has neither. */
+.hatch-readiness-dot::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + var(--sp-1));
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: 16rem;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-in);
+  background: var(--ink);
+  color: var(--card);
+  font-size: var(--t-label);
+  line-height: 1.3;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.hatch-readiness-dot:hover::after,
+.hatch-readiness-dot:focus-visible::after {
+  opacity: 1;
+}
+
+.hatch-readiness-row__sentence {
+  grid-column: 1 / 4;
+  margin: var(--sp-2) 0 0;
+  padding-right: var(--sp-3);
+  font-size: var(--t-label);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.hatch-readiness-row--under .hatch-readiness-row__sentence {
+  padding-left: var(--sp-5);
+}
+
+.hatch-readiness-row__capability {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.hatch-readiness-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.hatch-readiness-failed p {
+  margin: 0;
+}
+
+.hatch-readiness-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* About TRL: a line on the scale, and the scale itself behind a disclosure. */
+.hatch-readiness-about {
+  min-width: 0;
+  padding: var(--sp-4);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+
+.hatch-readiness-about__lead {
+  margin: 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-about__lead strong {
+  color: var(--ink);
+}
+
+.hatch-readiness-scale__toggle {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--sp-2);
+  color: var(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+  list-style: none;
+}
+
+.hatch-readiness-scale__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.hatch-readiness-scale[open] .hatch-readiness-scale__show,
+.hatch-readiness-scale:not([open]) .hatch-readiness-scale__hide {
+  display: none;
+}
+
+.hatch-readiness-scale__table {
+  width: 100%;
+  margin-top: var(--sp-3);
+  border-collapse: collapse;
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-scale__table th {
+  text-align: left;
+}
+
+.hatch-readiness-scale__table thead th {
+  padding: var(--sp-2);
+  font-size: var(--t-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hatch-readiness-scale__table tbody > tr {
+  border-top: 1px solid var(--line);
+}
+
+.hatch-readiness-scale__table td,
+.hatch-readiness-scale__table tbody th {
+  padding: var(--sp-3) var(--sp-2);
+  vertical-align: top;
+}
+
+.hatch-readiness-scale__number {
+  font-size: var(--t-subhead);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-readiness-scale__name {
+  font-weight: 700;
+}
+
+.hatch-readiness-scale__stage {
+  white-space: nowrap;
+}
+
+.hatch-readiness-scale__swatch {
+  display: inline-block;
+  width: var(--sp-2-5);
+  height: var(--sp-2-5);
+  margin-right: var(--sp-1-5);
+  border-radius: var(--r-chip);
+  background: var(--trl-concept);
+}
+
+.hatch-readiness-scale__swatch--prototype {
+  background: var(--trl-prototype);
+}
+
+.hatch-readiness-scale__swatch--beta {
+  background: var(--trl-beta);
+}
+
+.hatch-readiness-scale__swatch--live {
+  background: var(--trl-live);
+}
+
+.hatch-readiness-scale__count {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-readiness-scale__zero {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-scale__zero strong {
+  color: var(--ink);
+}
+
+/* A phone: the bands two by two, the heads and the dots gone, each row stacked, the bar thin, the scale one block a level.
+   Nothing scrolls sideways. */
+@media (max-width: 720px) {
+  .hatch-readiness-top {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-2);
+    padding-bottom: var(--sp-3);
+  }
+
+  .hatch-readiness-top__label,
+  .hatch-readiness-bands {
+    grid-column: 1;
+  }
+
+  .hatch-readiness-bands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  .hatch-readiness-bands__band--concept,
+  .hatch-readiness-bands__band--prototype,
+  .hatch-readiness-bands__band--beta,
+  .hatch-readiness-bands__band--live {
+    grid-column: auto;
+  }
+
+  .hatch-readiness-heads,
+  .hatch-readiness-dots {
+    display: none;
+  }
+
+  .hatch-readiness-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--sp-2);
+  }
+
+  .hatch-readiness-row__name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .hatch-readiness-row__level {
+    grid-column: 2;
+    grid-row: 1;
+    align-items: flex-end;
+  }
+
+  .hatch-readiness-row__head,
+  .hatch-readiness-row__bar,
+  .hatch-readiness-row__sentence {
+    grid-column: 1 / -1;
+  }
+
+  .hatch-readiness-row__bar {
+    padding-top: 0;
+  }
+
+  .hatch-readiness-row .hatch-trl-bar__cell {
+    height: 6px;
+  }
+
+  .hatch-readiness-row__sentence {
+    margin-top: 0;
+    padding-right: 0;
+  }
+
+  .hatch-readiness-link,
+  .hatch-readiness-scale__toggle {
+    min-height: 44px;
+  }
+
+  .hatch-readiness-link {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .hatch-readiness-scale__table,
+  .hatch-readiness-scale__table tbody {
+    display: block;
+  }
+
+  .hatch-readiness-scale__table thead {
+    display: none;
+  }
+
+  .hatch-readiness-scale__table tbody > tr {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding: var(--sp-2) 0;
+  }
+
+  .hatch-readiness-scale__table td,
+  .hatch-readiness-scale__table tbody th {
+    grid-column: 2;
+    padding: var(--sp-1) var(--sp-2);
+    text-align: left;
+  }
+
+  .hatch-readiness-scale__table .hatch-readiness-scale__number {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+  }
+
+  .hatch-readiness-scale__count::before {
+    content: 'Areas: ';
+    font-weight: 400;
+    color: var(--muted);
+  }
+}
+
+/* On paper the page is the chart: the links and the disclosure's press go. */
+@media print {
+  .hatch-readiness-link,
+  .hatch-readiness-scale__toggle {
+    display: none;
+  }
 }
 
 .hatch-ambition-card__label {

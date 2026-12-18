@@ -150,6 +150,7 @@ import type {
   QuestionOverturn,
   QuestionPromote,
   QueueEntry,
+  ReadinessRead,
   Train,
   TrainRestart,
   TrainsRead,
@@ -810,6 +811,11 @@ export const getBallot = (projectId?: number | number[]) => {
 /** Every ambition across projects, each with its capabilities counted four
     ways and the epics open under it. `projectId`, given, narrows to those
     projects - repeated per id, and left off when none, as `getBallot`'s is. */
+/** Where each area stands on the readiness scale. The server takes one project or none: with none it reads every
+    project in the caller's scope, so a page narrowed to several reads unscoped and keeps the ones it wants. */
+export const getReadiness = (projectId?: number) =>
+  fetchJson<ReadinessRead>(`/api/readiness${projectId === undefined ? '' : `?projectId=${projectId}`}`);
+
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();
   for (const id of ([] as number[]).concat(projectId ?? [])) params.append('projectId', String(id));
@@ -1552,7 +1558,7 @@ export interface WorkLogByPlaybookQuery {
 }
 
 /** A person's own home screen; a key is refused. Answers the fresh `/api/me`. */
-export const putMyHome = (home: 'board' | 'ambitions') =>
+export const putMyHome = (home: 'board' | 'ambitions' | 'readiness') =>
   fetchJson<Me>('/api/me/home', { method: 'PUT', ...asJson({ home }) });
 
 /** Records that the person opened the Ambitions page just now; a key is refused. */
@@ -1614,6 +1620,8 @@ export const setChatAppToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'PUT', ...asJson({ token }) });
 export const setChatTypeEmoji = (id: number, pattern: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
+export const setChatFilingColumn = (id: number, statusId: number | null) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-column`, { method: 'PUT', ...asJson({ statusId }) });
 export const setChatFilingEmoji = (id: number, name: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-emoji`, { method: 'PUT', ...asJson({ name }) });
 
