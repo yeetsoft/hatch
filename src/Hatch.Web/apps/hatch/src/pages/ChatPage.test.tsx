@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -360,5 +360,51 @@ describe('the manifest block', () => {
     const html = renderToStaticMarkup(<ManifestBlock manifest={null} />);
     expect(html).toContain('Reading the manifest');
     expect(html).not.toContain('<pre');
+  });
+});
+
+describe('what is new in the manifest', () => {
+  const block = (workspaces: ChatWorkspace[]) =>
+    renderToStaticMarkup(<ManifestBlock manifest="{}" workspaces={workspaces} />);
+  const view = (over: Partial<Parameters<typeof ManifestChangesView>[0]>) =>
+    renderToStaticMarkup(<ManifestChangesView name="Fellowship" additions={null} failure={null} {...over} />);
+
+  it('is offered once a workspace is connected, and not before', () => {
+    expect(block([FELLOWSHIP])).toContain('What&#x27;s new in the manifest');
+    expect(block([])).not.toContain('What&#x27;s new in the manifest');
+  });
+
+  it('copies under a label that says the manifest is for a new app', () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } });
+    try {
+      expect(block([])).toContain('Copy manifest for a new app');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('heads each block of lines with its place, under the workspace name, with what to do', () => {
+    const html = view({ additions: [{ path: 'oauth_config.scopes.bot', lines: '"commands"' }] });
+    expect(html).toMatch(/<h3[^>]*>Fellowship<\/h3>/);
+    expect(html).toMatch(/<h4[^>]*>oauth_config\.scopes\.bot<\/h4>/);
+    expect(html).toMatch(/<pre[^>]*>&quot;commands&quot;<\/pre>/);
+    expect(html).toContain('Change nothing else, then install the app again.');
+  });
+
+  it('says there is nothing to add where the app lacks nothing', () => {
+    const html = view({ additions: [] });
+    expect(html).toContain('There is nothing to add.');
+    expect(html).not.toContain('<pre');
+    expect(html).not.toContain('Change nothing else');
+  });
+
+  it('says why where Slack could not be asked', () => {
+    const html = view({ failure: 'Slack could not be reached; try again' });
+    expect(html).toContain('<p class="text-danger">Slack could not be reached; try again</p>');
+    expect(html).not.toContain('<pre');
+  });
+
+  it('says it is asking while the answer has not come', () => {
+    expect(view({})).toContain('Asking what the app has');
   });
 });
