@@ -1385,31 +1385,18 @@ public static class Prompt
             : SharedPullRequest(key, sharedStory, to, offersNoCode)),
         "## When you cannot decide",
         "",
-        "Some things are not yours to choose: a product call, a name that will be",
-        "lived with for years, a tradeoff with no technically correct side. When you",
-        "reach one, do not guess, and do not quietly pick whichever option is easiest",
-        "to build.",
-        "",
+        ..YoursToDecide(isCheck),
         "```",
         $"hatch ask {key} \"the question, in one sentence\" \\",
         "    --recommend \"The one you would take: what it means, and what it costs\" \\",
         "    --option \"The alternative: what it means, and what it costs\"",
         "```",
         "",
-        "**Name the choices.** Nearly every decision worth asking about is a choice",
-        "between two or three things you can already name, and each `--option` becomes",
-        "something the operator presses, rather than a paragraph they have to read",
-        "twice and compose a reply to. The body is the question alone; the tradeoffs",
-        "go inside the options they belong to; `--recommend` is the one you would",
-        "take, of which there may be one. A label is short enough to press and reads",
-        "as a decision on its own - `child-weighted`, not \"weight each child",
-        "equally\" - because it becomes the answer's own text. Ask in prose only when",
-        "the answer is genuinely open-ended.",
-        "",
-        "One call per question, so each can be answered on its own. Then stop. An open",
-        "question blocks this ticket from being dispatched at all, so nothing further",
-        "will be spawned at it until somebody answers - and anything built past an",
-        "unanswered question is built on a guess.",
+        "**Name the choices.** Each `--option` becomes something the operator presses, so",
+        "its label reads as a decision on its own - `child-weighted`, not \"weight each",
+        "child equally\". The body is the question; tradeoffs go in the options, and",
+        "`--recommend` marks the one you would take. Ask in prose only when the answer is",
+        "open-ended. One call per question. Then stop: the ticket waits for an answer.",
         "",
         "What the repository can answer, answer by reading the repository. A question",
         "the code already settles is a round trip through a person for nothing.",
@@ -1593,6 +1580,34 @@ public static class Prompt
         "- Sentences are short and say who does what. No coined names. Spell out an acronym once.",
         "",
         "The work-log title at the end says what you did, as a commit subject does.",
+        "",
+    ];
+
+    /// <summary>
+    /// What a session decides for itself, said before it is told how to ask. An
+    /// open question stops the ticket until a person answers, so a question the
+    /// session could have settled costs hours of a stopped ticket and buys
+    /// nothing. The never-ask list is the calls sessions kept asking and people
+    /// kept settling the same way. A check files nothing and orders nothing, so
+    /// it is not told to.
+    /// </summary>
+    private static string[] YoursToDecide(bool isCheck) =>
+    [
+        "Most calls are yours. Ask only when the brief, the ticket's answers and the",
+        "repository leave it open and it is what a user sees, agrees to or pays, their",
+        "privacy or a legal line; hard to undo once merged; or only a person can do it,",
+        "a device check or a secret. Never guess at those.",
+        "",
+        "Decide the rest - how it is built, an internal name, a time limit, which branch,",
+        "a small breakage - and give the decision and why in one line of your comment.",
+        "Never ask for more than an earlier answer gave: write what is recorded. Never",
+        "wait on a person the work can go on without: go on, and say what was left out.",
+        ..(isCheck ? Array.Empty<string>() : new[]
+        {
+            "Never ask whether to wait for another ticket: use `hatch depends`. Where part",
+            "of the work needs a key, site or device this runner lacks, land the rest and",
+            "file that part as a task, unless it is the point.",
+        }),
         "",
     ];
 

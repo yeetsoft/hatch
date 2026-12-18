@@ -176,6 +176,11 @@ command to start one. An epic's page draws a Serves section. For a person, an
 epic that hangs beneath an ambition, at any depth, always draws it, even when
 the epic serves nothing: it lists every capability of that ambition with a tick
 box, its number, its statement and its state, the ones the epic serves ticked.
+An epic beneath no ambition draws the section too, wherever its project has
+capabilities no ambition drives (loose capabilities): they list under their own
+heading, "Project capabilities no ambition drives.", below the ambition's own
+when there is one, each with a tick box, its statement and its state but no
+number, ticked and saved with the rest in the same **Save**.
 Change the ticks and press **Save**, and the whole set is sent at once and
 replaces what the epic served; the section then shows the saved set, and the
 ambition's Capabilities section and the Ambitions page show it too. A refusal
@@ -183,8 +188,11 @@ appears as a sentence in the section and leaves the ticks as they were. Anybody
 who is not a person, such as a runner's key, reads the list as before: each
 capability the epic serves, with the ambition it belongs to and that
 capability's state, with no tick boxes and no Save, and no section at all when
-the epic serves nothing. An epic beneath no ambition draws nothing when it
-serves nothing, and no other type draws either section. Each state is a pill, green, red, amber or grey, and looks the
+the epic serves nothing. An epic beneath no ambition draws nothing only when
+its project has no loose capability either and it serves nothing, and no other
+type draws either section. A loose capability the epic serves reads as its
+project key and its statement, with no number and no link. Each state is a pill,
+green, red, amber or grey, and looks the
 same on Serves, on each verdict in Passes and for the outcome in Latest change.
 
 A person signed in, or working at the console with the wall off, can add, edit,
