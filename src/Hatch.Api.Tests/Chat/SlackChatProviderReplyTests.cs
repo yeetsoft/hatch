@@ -39,6 +39,43 @@ public class SlackChatProviderReplyTests
     }
 
     [Fact]
+    public async Task AReplyThatReplacesTheOriginal_SaysSo_AndOneWithNoButtonsClearsTheOldOnes()
+    {
+        var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, "ok"));
+
+        await NewProvider(handler, out _).ReplyAsync(Address, Message(), default, replaceOriginal: true);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.True(body.RootElement.GetProperty("replace_original").GetBoolean());
+        Assert.Equal(0, body.RootElement.GetProperty("blocks").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task AReplyWithButtons_SendsThemAsBlocks_WhetherOrNotItReplaces()
+    {
+        var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, "ok"));
+        var asking = Message() with { Actions = [new ChatAction("hatch.fix:ask:3:9", "HA")] };
+
+        await NewProvider(handler, out _).ReplyAsync(Address, asking, default);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.False(body.RootElement.GetProperty("replace_original").GetBoolean());
+        var blocks = body.RootElement.GetProperty("blocks");
+        Assert.Equal("hatch.fix:ask:3:9", blocks[1].GetProperty("elements")[0].GetProperty("action_id").GetString());
+    }
+
+    [Fact]
+    public async Task AReplyThatReplacesNothingAndHasNoButtons_SendsNoBlocks()
+    {
+        var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, "ok"));
+
+        await NewProvider(handler, out _).ReplyAsync(Address, Message(), default);
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.False(body.RootElement.TryGetProperty("blocks", out _));
+    }
+
+    [Fact]
     public async Task ATitleFromATicket_IsEscapedInTheText()
     {
         var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, "ok"));

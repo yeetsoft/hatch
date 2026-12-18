@@ -5020,6 +5020,8 @@ export interface ChatWorkspace {
       `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
       emoji and the type in words. */
   typeEmoji?: string | null;
+  /** The column its chat tickets are born in. Null or absent means the column marked for filing. */
+  filingStatusId?: number | null;
   /** The emoji that files a ticket from a message: adding it as a reaction files the message's text.
       Null or absent means no emoji files one. */
   filingEmoji?: string | null;
@@ -5128,6 +5130,8 @@ export interface ChatRoom {
   unownedProblems: boolean;
   allProjects: boolean;
   projectIds: number[];
+  /** Every message a person posts in the channel files a ticket. */
+  filesMessages: boolean;
 }
 
 /** A room to create. Mirrors ChatRoomCreateRequest. */
@@ -5140,6 +5144,7 @@ export interface ChatRoomCreate {
   unownedProblems: boolean;
   allProjects: boolean;
   projectIds?: number[];
+  filesMessages?: boolean;
 }
 
 /** A change to a room; a field left out stays as it was. Mirrors ChatRoomPatchRequest. */
@@ -5150,6 +5155,7 @@ export interface ChatRoomPatch {
   unownedProblems?: boolean;
   allProjects?: boolean;
   projectIds?: number[];
+  filesMessages?: boolean;
 }
 
 /** Whether a test message was delivered, and the sentence if not. A refusal is

@@ -75,6 +75,65 @@ public class ChatPageTests(ITestOutputHelper output)
         return RunScheduleAsync("ChatSchedulePhone", "iPhone 14 Pro", DeviceProfile.IPhone14Pro);
     }
 
+    /// <summary>
+    /// Acme's tickets are born in a column the admin picks: the select starts on the column marked for filing, offers
+    /// no done or deferred column, saves a pick at once (the server answers with it), and a pick of the first
+    /// choice clears it again.
+    /// </summary>
+    private async Task AssertTicketColumnAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile)
+    {
+        const string Select = "select[aria-label=\"Ticket column for Acme\"]";
+        await harness.WaitForVisibleAsync(deadline, Select);
+
+        var options = await harness.EvaluateAsync<string[]>(
+            deadline, "reading the column choices",
+            $"() => [...document.querySelector('{Select}').options].map(o => o.value + '|' + o.textContent)");
+        Assert.Equal("|The column marked for filing", options[0]);
+        Assert.True(options.Length > 1, "no column is offered");
+        var chosen = options[1].Split('|')[0];
+        Assert.False(string.IsNullOrEmpty(chosen));
+        Assert.Equal("", await harness.EvaluateAsync<string>(deadline, "reading the select", $"() => document.querySelector('{Select}').value"));
+
+        // On a laptop the choice does not push a row's Remove off the screen.
+        if (profile is null)
+        {
+            var edge = await harness.EvaluateAsync<double[]>(
+                deadline, "measuring the row's Remove",
+                "() => [Math.max(...[...document.querySelectorAll('.hatch-chat-actions-cell button')].map(b => b.getBoundingClientRect().right)), window.innerWidth]");
+            output.WriteLine($"the rightmost row button ends at {edge[0]}, screen {edge[1]}");
+            output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-ticket-column"));
+            Assert.True(edge[0] <= edge[1], $"a row's button runs off the screen: {edge[0]} > {edge[1]}");
+        }
+
+        // On a phone the select is a finger's height and sits inside the screen.
+        if (profile is not null)
+        {
+            var box = await harness.EvaluateAsync<double[]>(
+                deadline, "measuring the select",
+                $"() => {{ const r = document.querySelector('{Select}').getBoundingClientRect(); return [r.height, r.left, r.right, window.innerWidth]; }}");
+            output.WriteLine($"ticket column select: height {box[0]}, left {box[1]}, right {box[2]}, screen {box[3]}");
+            Assert.True(box[0] >= 44, $"the select is {box[0]}px tall, under 44px");
+            Assert.True(box[1] >= 0 && box[2] <= box[3], "the select runs off the screen");
+            await harness.EvaluateAsync<bool>(
+                deadline, "bringing the select into view",
+                $"() => {{ document.querySelector('{Select}').scrollIntoView({{ block: 'center' }}); return true; }}");
+            output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-ticket-column"));
+        }
+
+        await harness.SelectOptionAsync(deadline, Select, chosen);
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the pick to be saved",
+            $"async () => (await (await fetch('/api/chat/workspaces')).json()).find(w => w.name === 'Acme').filingStatusId === {chosen}");
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the select to keep the pick",
+            $"() => document.querySelector('{Select}').value === '{chosen}'");
+
+        await harness.SelectOptionAsync(deadline, Select, "");
+        await harness.WaitForFunctionAsync(
+            deadline, "waiting for the pick to be cleared",
+            $"async () => (await (await fetch('/api/chat/workspaces')).json()).find(w => w.name === 'Acme').filingStatusId == null");
+    }
+
     private async Task RunAsync(string name, DeviceProfile? profile)
     {
         var harness = new E2eHarness(name);
@@ -192,6 +251,8 @@ public class ChatPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Acme\") .hatch-chat-apptoken__state:text-is(\"App token set\")");
             await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Globex\") .hatch-chat-apptoken__state:text-is(\"No app token\")");
             await AssertNoTokenOnPageAsync(harness, deadline);
+
+            await AssertTicketColumnAsync(harness, deadline, profile);
 
             await AssertFitsAsync(harness, deadline, profile);
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-two-workspaces"));
@@ -360,6 +421,18 @@ public class ChatPageTests(ITestOutputHelper output)
 
         // A switch saves on its own.
         await SetCheckboxAsync(harness, deadline, general + " [aria-label=\"What it posts\"]", "Changelog", true);
+        Assert.Equal(1, await CountAsync(harness, deadline, general + " [aria-label=\"What it posts\"] input:checked"));
+
+        // File every message is apart from the posts, off until ticked, and saves on its own both ways.
+        var files = general + " [aria-label=\"What it files\"]";
+        Assert.Equal(0, await CountAsync(harness, deadline, files + " input:checked"));
+        Assert.Equal(
+            "Every message a person posts here becomes a ticket. Hatch must be in the channel.",
+            (await TextAsync(harness, deadline, files + " .hatch-chat-room__hint")).Trim());
+        await SetCheckboxAsync(harness, deadline, files, "File every message", true);
+        await AssertFitsAsync(harness, deadline, profile);
+        output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-files-messages"));
+        await SetCheckboxAsync(harness, deadline, files, "File every message", false);
         Assert.Equal(1, await CountAsync(harness, deadline, general + " [aria-label=\"What it posts\"] input:checked"));
 
         // Chosen projects, none ticked: the room says it carries nothing.

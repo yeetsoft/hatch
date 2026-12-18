@@ -7039,6 +7039,12 @@ public class EfHatchChatWorkspace
     [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
     public string? TypeEmoji { get; set; }
 
+    /// <summary>
+    /// The column this workspace's chat tickets are born in. Null means the column marked for filing,
+    /// and then the leftmost. Never a deferred or a done column: the route refuses one, and the filer
+    /// passes over one that was changed since.
+    /// </summary>
+    public int? FilingStatusId { get; set; }
     public const int MaxFilingEmojiLength = 100;
 
     /// <summary>
@@ -7139,6 +7145,9 @@ public class EfHatchChatRoom
     /// row means the room carries none - never a fallback to every project.
     /// </summary>
     public bool AllProjects { get; set; } = true;
+
+    /// <summary>True files a ticket from every message a person posts in the channel, with no mention.</summary>
+    public bool FilesMessages { get; set; }
 
     /// <summary>When sends to this channel began failing while the workspace's others work, or null.</summary>
     public DateTimeOffset? SendFailingSince { get; set; }

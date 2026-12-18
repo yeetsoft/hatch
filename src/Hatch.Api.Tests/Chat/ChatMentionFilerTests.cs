@@ -140,6 +140,48 @@ public class ChatMentionFilerTests
         Assert.Equal(description, read.Description);
     }
 
+    [Theory]
+    [InlineData("title: Faster search\nIt takes ten seconds.", true)]
+    [InlineData("new MAP task\ntitle is \"Faster search\" and more", true)]
+    [InlineData("Faster search\nIt takes ten seconds.", false)]
+    [InlineData("new task for the OP in this thread\nThe export button does nothing", false)]
+    public void ATitle_IsGiven_OnlyWhereATitleLineSaidIt(string text, bool given)
+    {
+        Assert.Equal(given, ChatFilingText.Read(text, ["HA", "MAP"], null).TitleGiven);
+    }
+
+    [Fact]
+    public void ATitleLine_TooLongForATitle_IsStillGiven()
+    {
+        var read = ChatFilingText.Read("title: " + string.Join(' ', Enumerable.Repeat("word", 80)), ["HA"], null);
+
+        Assert.True(read.TitleGiven);
+    }
+
+    [Fact]
+    public void AGuessedTitle_IsNeverGiven_EvenOnATitleLine()
+    {
+        var read = ChatFilingText.Read("title: the OP in this thread\nThe export is blank", ["HA"], null);
+
+        Assert.Equal("The export is blank", read.Title);
+        Assert.True(read.TitleIsGuess);
+        Assert.False(read.TitleGiven);
+    }
+
+    [Fact]
+    public void AThreadParentsTitleLine_IsGiven_AndItsPlainFirstLineIsNot()
+    {
+        Assert.True(ChatFilingText.Read("ticket this", ["HA"], null, Thread("title: Faster search\nIt is slow")).TitleGiven);
+        Assert.False(ChatFilingText.Read("ticket this", ["HA"], null, Thread("Faster search\nIt is slow")).TitleGiven);
+    }
+
+    [Fact]
+    public void AMentionsOwnTitleLine_IsGiven_WhateverTheThreadSays()
+    {
+        Assert.True(ChatFilingText.Read("title: Faster search", ["HA"], null, Thread("slow things")).TitleGiven);
+        Assert.False(ChatFilingText.Read("Faster search", ["HA"], null, Thread("title: slow things")).TitleGiven);
+    }
+
     [Fact]
     public void ARequestAlone_TakesItsTitleFromTheNextLine()
     {
@@ -745,6 +787,113 @@ public class ChatMentionFilerTests
     }
 
     [Fact]
+    public async Task AColumnTheWorkspaceChose_WinsOverTheOneMarkedForFiling()
+    {
+        var t = await NewAsync();
+        (await t.Db.ChatWorkspaces.SingleAsync()).FilingStatusId = t.Leftmost;
+        await t.Db.SaveChangesAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(t.Leftmost, issue.StatusId);
+        Assert.Equal(t.Leftmost, (await t.Db.ChatFiledThreads.SingleAsync()).StatusId);
+    }
+
+    [Fact]
+    public async Task WithNoColumnChosen_TheColumnMarkedForFilingIsUsed()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
+
+        Assert.Equal(t.Backlog, (await t.Db.Issues.SingleAsync()).StatusId);
+    }
+
+    [Theory]
+    [InlineData("done")]
+    [InlineData("deferred")]
+    [InlineData("deleted")]
+    public async Task AChosenColumn_ThatCanNoLongerBeOne_FallsBackToTheMarkedColumn(string why)
+    {
+        var t = await NewAsync();
+        var chosen = new EfHatchStatus { Name = "Chosen", SortOrder = 20, IsTerminal = why == "done", IsDeferred = why == "deferred" };
+        t.Db.Statuses.Add(chosen);
+        await t.Db.SaveChangesAsync();
+        (await t.Db.ChatWorkspaces.SingleAsync()).FilingStatusId = chosen.Id;
+        if (why == "deleted") t.Db.Statuses.Remove(chosen);
+        await t.Db.SaveChangesAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("A thing"), default);
+
+        Assert.Equal(t.Backlog, (await t.Db.Issues.SingleAsync()).StatusId);
+    }
+
+    [Fact]
+    public async Task AChosenColumn_IsUsedWhenAnAskIsPressed_AsWellAsOnAMention()
+    {
+        var t = await NewAsync(secondProject: true);
+        (await t.Db.ChatWorkspaces.SingleAsync()).FilingStatusId = t.Leftmost;
+        await t.Db.SaveChangesAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        var ask = await t.Db.ChatFilingReplies.SingleAsync();
+
+        var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:project:" + t.Ha, null, "https://chat.example.test/reply");
+        Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
+
+        Assert.Equal(t.Leftmost, (await t.Db.Issues.SingleAsync()).StatusId);
+    }
+
+    [Fact]
+    public async Task APlainMention_IsTitledForRewriting_AndIsNoStandIn()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(TitleLevels.Rewrite, issue.TitleLevel);
+        Assert.False(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public async Task AGuessedTitle_IsRewritable_AndMarkedAsAStandIn()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("new task for the OP in this thread\nThe export button does nothing on Safari"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(TitleLevels.Rewrite, issue.TitleLevel);
+        Assert.True(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public async Task ATitleLine_IsTitledForTidying_AndIsNoStandIn()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("task\ntitle: Faster search"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("Faster search", issue.Title);
+        Assert.Equal(TitleLevels.Tidy, issue.TitleLevel);
+        Assert.False(issue.TitleStandIn);
+    }
+
+    [Fact]
+    public async Task ATitleLine_InTheThreadsFirstMessage_IsTitledForTidying()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "bug\ntitle: The export page is blank"), []));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("The export page is blank", issue.Title);
+        Assert.Equal(TitleLevels.Tidy, issue.TitleLevel);
+    }
+
+    [Fact]
     public async Task TheNextTicket_TakesTheNextNumber()
     {
         var t = await NewAsync();
@@ -1191,6 +1340,19 @@ public class ChatMentionFilerTests
 
         // An unknown channel is no room: every bound project is offered.
         Assert.Equal(2, Assert.Single(t.Provider.ThreadPosts).Content.Actions!.Count);
+    }
+
+    [Fact]
+    public async Task APostToTheChannel_IsNoFollowUp_AndTheReplyHandlerDoesNothing()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug One"), default);
+
+        await t.Filer.HandleAsync(t.Workspace, new ChatMessagePosted("U1", Channel, "1.6", "1.6", "bug Two", [], "channel"), default);
+
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(t.Provider.ThreadPosts);
+        Assert.Equal("", (await t.Db.Issues.SingleAsync()).Description ?? "");
     }
 
     // ---- cancel ----

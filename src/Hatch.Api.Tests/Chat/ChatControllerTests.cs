@@ -214,6 +214,71 @@ public class ChatControllerTests
         Assert.IsType<NotFoundResult>((await h.Chat.PutTypeEmoji(404, new ChatTypeEmojiRequest("issue-{type}"), default)).Result);
     }
 
+    private static async Task<int> StatusAsync(Harness h, string name, bool terminal = false, bool deferred = false)
+    {
+        var status = new EfHatchStatus { Name = name, SortOrder = 1, IsTerminal = terminal, IsDeferred = deferred };
+        h.Db.Statuses.Add(status);
+        await h.Db.SaveChangesAsync();
+        return status.Id;
+    }
+
+    [Fact]
+    public async Task AFilingColumn_IsSet_ReadBack_AndCleared()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        Assert.Null(acme.FilingStatusId);
+        var ready = await StatusAsync(h, "Ready");
+
+        var set = Value(await h.Chat.PutFilingColumn(acme.Id, new ChatFilingColumnRequest(ready), default));
+
+        Assert.Equal(ready, set.FilingStatusId);
+        Assert.Equal(ready, (await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingStatusId);
+        Assert.Equal(ready, Assert.Single(Value(await h.Chat.GetWorkspaces(default))).FilingStatusId);
+
+        var cleared = Value(await h.Chat.PutFilingColumn(acme.Id, new ChatFilingColumnRequest(null), default));
+
+        Assert.Null(cleared.FilingStatusId);
+        Assert.Null((await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingStatusId);
+    }
+
+    [Theory]
+    [InlineData(true, false, "is a done column")]
+    [InlineData(false, true, "is deferred")]
+    public async Task AFilingColumn_ThatIsDoneOrDeferred_IsABadRequest_AndKeepsTheOldOne(bool terminal, bool deferred, string words)
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+        var ready = await StatusAsync(h, "Ready");
+        var refused = await StatusAsync(h, "Refused", terminal, deferred);
+        Value(await h.Chat.PutFilingColumn(acme.Id, new ChatFilingColumnRequest(ready), default));
+
+        var result = await h.Chat.PutFilingColumn(acme.Id, new ChatFilingColumnRequest(refused), default);
+
+        Assert.Contains(words, (string)Assert.IsType<BadRequestObjectResult>(result.Result).Value!);
+        Assert.Equal(ready, (await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingStatusId);
+    }
+
+    [Fact]
+    public async Task AFilingColumn_ThatDoesNotExist_IsABadRequest()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+
+        var result = await h.Chat.PutFilingColumn(acme.Id, new ChatFilingColumnRequest(9999), default);
+
+        Assert.Equal("No such column.", Assert.IsType<BadRequestObjectResult>(result.Result).Value);
+        Assert.Null((await h.Db.ChatWorkspaces.AsNoTracking().SingleAsync()).FilingStatusId);
+    }
+
+    [Fact]
+    public async Task AFilingColumn_ForNoWorkspace_IsNotFound()
+    {
+        var h = NewHarness();
+
+        Assert.IsType<NotFoundResult>((await h.Chat.PutFilingColumn(404, new ChatFilingColumnRequest(null), default)).Result);
+    }
+
     [Fact]
     public async Task AFilingEmoji_IsSet_ThenCleared_AndShownOnTheWorkspace()
     {
@@ -1011,6 +1076,32 @@ public class ChatControllerTests
         Assert.True(cleared.AllProjects);
         Assert.Empty(cleared.ProjectIds);
         Assert.Empty(await h.Db.ChatRoomProjects.Where(p => p.RoomId == room.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task ARoomFilesMessages_OnlyWhereAsked_AndAPatchWithoutTheFieldLeavesIt()
+    {
+        var h = NewHarness();
+        var acme = Value(await h.Chat.ConnectWorkspace(new ChatTokenRequest(AcmeToken), default));
+
+        var off = Value(await h.Chat.CreateRoom(acme.Id, NewRoomRequest("C1"), default));
+        var on = Value(await h.Chat.CreateRoom(acme.Id, NewRoomRequest("C2") with { FilesMessages = true }, default));
+        Assert.False(off.FilesMessages);
+        Assert.True(on.FilesMessages);
+
+        var switched = Value(await h.Chat.PatchRoom(off.Id, new ChatRoomPatchRequest(
+            Changelog: null, Questions: null, Problems: null, UnownedProblems: null, AllProjects: null, ProjectIds: null,
+            FilesMessages: true), default));
+        Assert.True(switched.FilesMessages);
+
+        var untouched = Value(await h.Chat.PatchRoom(off.Id, new ChatRoomPatchRequest(
+            Changelog: true, Questions: null, Problems: null, UnownedProblems: null, AllProjects: null, ProjectIds: null), default));
+        Assert.True(untouched.FilesMessages);
+
+        var cleared = Value(await h.Chat.PatchRoom(off.Id, new ChatRoomPatchRequest(
+            Changelog: null, Questions: null, Problems: null, UnownedProblems: null, AllProjects: null, ProjectIds: null,
+            FilesMessages: false), default));
+        Assert.False(cleared.FilesMessages);
     }
 
     [Fact]

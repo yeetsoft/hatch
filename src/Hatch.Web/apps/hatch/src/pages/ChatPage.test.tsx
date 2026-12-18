@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
-import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -27,6 +27,17 @@ const PROJECTS = [project(1, 'AER', 'Aerie'), project(2, 'BEE', 'Hive')];
 const FELLOWSHIP = workspace(1, 'Fellowship');
 const noop = () => {};
 
+const status = (id: number, name: string, sortOrder: number, over: Partial<Status> = {}): Status =>
+  ({ id, name, sortOrder, isTerminal: false, isDeferred: false, ...over }) as Status;
+// Out of order on purpose: the choice is read in column order.
+const STATUSES = [
+  status(3, 'Doing', 2),
+  status(1, 'Backlog', 0),
+  status(2, 'Ready', 1),
+  status(4, 'Shipped', 3, { isTerminal: true }),
+  status(5, 'Parked', 4, { isDeferred: true }),
+];
+
 const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDelivery[] = []) =>
   renderToStaticMarkup(
     <WorkspaceTable
@@ -40,6 +51,8 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetAppToken={async () => {}}
       onRemoveAppToken={noop}
       onSetTypeEmoji={async () => {}}
+      statuses={STATUSES}
+      onSetFilingColumn={async () => {}}
       onSetFilingEmoji={async () => {}}
       onSetJoinPublicChannels={async () => {}}
       onRemove={noop}
@@ -71,10 +84,33 @@ describe('the type emoji cell', () => {
     expect(typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
   });
 
-  it('is a column of the workspace table', () => {
+  it('has its cell in the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Emoji and channels</th>');
+    expect(html).toContain('<th>Emoji, channels and ticket column</th>');
     expect(html).toContain('Standard emoji, with the type');
+  });
+});
+
+const filingColumn = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<FilingColumnCell workspace={w} statuses={STATUSES} busy={busy} onSet={async () => {}} />);
+
+describe('the ticket column cell', () => {
+  it('offers the column marked for filing first, and chooses it where nothing is saved', () => {
+    const html = filingColumn(FELLOWSHIP);
+    expect(html).toContain('aria-label="Ticket column for Fellowship"');
+    expect(html).toMatch(/<option value="" selected="">The column marked for filing<\/option>/);
+  });
+
+  it('lists the columns in order, and leaves out a done and a deferred one', () => {
+    const html = filingColumn(FELLOWSHIP);
+    expect(html.indexOf('Backlog')).toBeLessThan(html.indexOf('Ready'));
+    expect(html.indexOf('Ready')).toBeLessThan(html.indexOf('Doing'));
+    expect(html).not.toContain('Shipped');
+    expect(html).not.toContain('Parked');
+  });
+
+  it('selects the saved column', () => {
+    expect(filingColumn({ ...FELLOWSHIP, filingStatusId: 2 })).toMatch(/<option value="2" selected="">Ready<\/option>/);
   });
 });
 
@@ -102,6 +138,7 @@ describe('the filing emoji cell', () => {
   it('is drawn in the type emoji cell of the workspace table', () => {
     const html = table([FELLOWSHIP]);
     const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
+    expect(cellHtml).toContain('Ticket column for Fellowship');
     expect(cellHtml).toContain('Filing emoji for Fellowship');
     expect(cellHtml).toContain('Off');
   });

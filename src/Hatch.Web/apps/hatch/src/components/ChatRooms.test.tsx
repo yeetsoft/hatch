@@ -21,6 +21,7 @@ const room = (over: Partial<ChatRoom> = {}): ChatRoom => ({
   unownedProblems: false,
   allProjects: true,
   projectIds: [],
+  filesMessages: false,
   ...over,
 });
 
@@ -54,9 +55,19 @@ describe('a room card', () => {
   it('says under the no-project switch that it also carries the goose, the backups and runner failures', () => {
     const html = card(room());
     expect(html).toContain('Also the goose stopping, backups needing a person, and runner failures.');
-    // only that one switch carries a hint, and the checkbox points at it
-    expect(html.match(/hatch-chat-room__hint/g)).toHaveLength(1);
+    // of the four, only that one switch carries a hint (File every message has the other), and the checkbox points at it
+    expect(html.match(/hatch-chat-room__hint/g)).toHaveLength(2);
     expect(html).toMatch(/aria-describedby="[^"]+-unownedProblems"/);
+  });
+
+  it('keeps File every message in a group of its own, with its hint, off until switched on', () => {
+    const html = card(room());
+    const files = html.slice(html.indexOf('aria-label="What it files"'), html.indexOf('aria-label="Which projects"'));
+    expect(files).toContain('File every message');
+    expect(files).toContain('Every message a person posts here becomes a ticket. Hatch must be in the channel.');
+    expect(files).toMatch(/aria-describedby="[^"]+-filesMessages"/);
+    expect(files).not.toContain('checked=""');
+    expect(card(room({ filesMessages: true }))).toMatch(/type="checkbox" aria-describedby="[^"]+-filesMessages" checked=""/);
   });
 
   it('shows the switches as they stand', () => {
@@ -131,8 +142,8 @@ describe('a room card', () => {
 
   it('disables the switches and Remove room while a change is in flight', () => {
     const html = card(room(), { busy: true });
-    // four switches, two radios, Remove room
-    expect(html.match(/disabled=""/g)).toHaveLength(7);
+    // four switches, File every message, two radios, Remove room
+    expect(html.match(/disabled=""/g)).toHaveLength(8);
   });
 
   it('shows a failed change under the card', () => {
@@ -180,10 +191,11 @@ describe("a room card's report schedule", () => {
     expect(html.indexOf('No progress report')).toBeLessThan(html.indexOf('Send a test message'));
   });
 
-  it('keeps it apart from the four switches', () => {
+  it('keeps it apart from the switches', () => {
     const html = withSchedule(room(), read(sched()));
 
-    expect(html.match(/type="checkbox"/g)).toHaveLength(4);
+    // the four posts and File every message; the schedule adds none
+    expect(html.match(/type="checkbox"/g)).toHaveLength(5);
   });
 
   it('says a report needs a project where chosen projects carry none', () => {
