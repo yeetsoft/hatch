@@ -49,9 +49,12 @@ public class DescriptionWriteAuditTests
         [("ChatMentionFiler", "Description = filing.Description,")] = (1,
             "Filing from a chat message that mentions the app. The words are the person's who wrote the message, "
             + "named as a person; no key reaches it, since only the listener calls it."),
-        [("ChatMentionFiler", "Description = filing.Description.Length > 0 ? $\"{filing.Description}\\n\\n{link}\" : link,")] = (1,
-            "Ends the same chat filing with the thread's address, before it is saved. Only the listener calls it, "
+        [("ChatMentionFiler", "filing = filing with { Description = Under(filing.Description, link) };")] = (1,
+            "Adds the thread's address to the same chat filing, before it is saved. Only the listener calls it, "
             + "so no key reaches it."),
+        [("ChatMentionFiler", "filing = filing with { Description = Under(filing.Description, $\"![image](/api/images/{image.Id})\") };")] = (1,
+            "Ends the same chat filing with a link to each of the thread's screenshots, before it is saved. Only "
+            + "the listener calls it, so no key reaches it."),
         [("IssueAttachmentsController", "issue.Description = to;")] = (1,
             "The person's branch only. A key's link ends the Specification instead."),
         [("QuestionPromoteController", "ambition.Description = to;")] = (1,

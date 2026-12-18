@@ -157,7 +157,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `reactions:read` | **Not used yet:** hear reactions added to messages |
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
 | `files:write` | Upload a progress report's [PDF](#the-pdf) |
-| `files:read` | **Not used yet:** read and download files |
+| `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
 | `links:read` | **Not used yet:** hear links to your Hatch's domain |
 | `links:write` | **Not used yet:** draw a card under such a link |
 | `commands` | **Not used yet:** offer the `/hatch` command |
@@ -181,7 +181,8 @@ direct message and group direct message the app is part of.** Hatch discards
 each one unless it acts on it, and today it acts only on a message that mentions
 the app. It does not store or log the text of a message it does not act on.
 When a mention is inside a thread, Hatch also reads that thread up to the
-mention, and what it quotes is stored on the ticket.
+mention, and what it quotes is stored on the ticket, with the pictures it
+brings along.
 A direct message, a reaction, somebody joining a channel, a pasted link and
 `/hatch` get no answer yet.
 
@@ -297,6 +298,14 @@ message. Where the app lacks it, or Slack otherwise will not give the thread,
 Hatch files the ticket from the mention alone and the reply says
 `the thread could not be read`. An app installed before these scopes were asked
 for needs installing again: see [After an upgrade](#after-an-upgrade).
+
+**Screenshots in the thread come along.** PNG, JPEG, GIF and WebP pictures on
+the thread's first message and its recent replies are stored on the ticket, as
+a pasted image is, and shown at the end of its description: up to six, each up
+to 25 MB. A reply that is only a picture counts. A picture that cannot be
+fetched in time is left out. Downloading them needs the `files:read` scope;
+without it the ticket is filed without them, and the reply does not say so. A
+picture on the mention itself is not brought along.
 
 A mention that asks what Hatch does, such as `@Hatch help` or
 `@Hatch what can you do?`, gets an answer instead of a ticket.

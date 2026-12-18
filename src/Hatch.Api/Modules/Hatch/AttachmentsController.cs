@@ -197,7 +197,7 @@ public class AttachmentsController(HatchContext db, TimeProvider time, ICallerId
     /// <see cref="ImportController.Preview"/> strips them, since a client may
     /// send a full path using either separator.
     /// </summary>
-    private static string NameOf(string? fileName)
+    internal static string NameOf(string? fileName)
     {
         var name = Path.GetFileName((fileName ?? string.Empty).Replace('\\', '/')).Trim();
         if (name.Length > MaxNameLength) name = name[..MaxNameLength];

@@ -306,6 +306,25 @@ internal sealed class FakeChatProvider : IChatProvider
     public Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
         Task.FromResult(new ChatPermalinkFound(Permalinks.GetValueOrDefault($"{channelId}:{messageId}"), null));
 
+    /// <summary>The bytes of each file that can be downloaded, by its address. Any other is refused.</summary>
+    public Dictionary<string, byte[]> Files { get; } = new();
+
+    /// <summary>Every address downloaded, in order, whatever the answer.</summary>
+    public List<string> Downloads { get; } = [];
+
+    /// <summary>Runs before each download is answered; may throw.</summary>
+    public Action<string>? DownloadScript { get; set; }
+
+    public Task<ChatFileDownload> DownloadFileAsync(string token, string url, CancellationToken ct)
+    {
+        Downloads.Add(url);
+        DownloadScript?.Invoke(url);
+
+        return Task.FromResult(Files.TryGetValue(url, out var bytes)
+            ? ChatFileDownload.Of(bytes)
+            : ChatFileDownload.Refused("the fake refused that file"));
+    }
+
     private Task<ChatSendResult> Send(SendCall call)
     {
         Sends.Add(call);

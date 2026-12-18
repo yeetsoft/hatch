@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text;
@@ -821,6 +822,50 @@ public class SlackChatProvider(
         return reply.Refusal is not null
             ? new ChatPermalinkFound(null, reply.Refusal)
             : new ChatPermalinkFound(Str(reply.Root!.Value, "permalink"), null);
+    }
+
+    public async Task<ChatFileDownload> DownloadFileAsync(string token, string url, CancellationToken ct)
+    {
+        // Checked before the token is sent: a file shared from another service has its address there.
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || !IsSlackAddress(address))
+            return ChatFileDownload.Refused("Slack does not hold that file");
+
+        try
+        {
+            var client = httpClientFactory.CreateClient(HttpClientName);
+            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            // The headers alone, or the whole body is buffered before its size is looked at.
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                logger.LogWarning("Slack file download answered {Status}", (int)response.StatusCode);
+                return ChatFileDownload.Refused(TransportSentence);
+            }
+
+            if (response.Content.Headers.ContentLength > AttachmentLimit.MaxBytes)
+                return ChatFileDownload.Refused(AttachmentLimit.TooLarge);
+
+            // The length may be missing, so the bytes are counted as they arrive.
+            await using var source = await response.Content.ReadAsStreamAsync(ct);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await source.ReadAsync(chunk, ct)) > 0)
+            {
+                if (buffer.Length + read > AttachmentLimit.MaxBytes) return ChatFileDownload.Refused(AttachmentLimit.TooLarge);
+                buffer.Write(chunk, 0, read);
+            }
+
+            return ChatFileDownload.Of(buffer.ToArray());
+        }
+        catch (Exception ex) when ((ex is HttpRequestException or IOException or TaskCanceledException) && !ct.IsCancellationRequested)
+        {
+            // The exception's type alone: its message can carry the address.
+            logger.LogWarning("Slack file download could not be completed: {Kind}", ex.GetType().Name);
+            return ChatFileDownload.Refused(TransportSentence);
+        }
     }
 
     public async Task<ChatConversationOpened> OpenDirectMessageAsync(string token, string memberId, CancellationToken ct)
