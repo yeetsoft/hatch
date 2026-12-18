@@ -1402,6 +1402,49 @@ public class WorkControllerTests
         Assert.Null(work.Files);
     }
 
+    // ---- Where in chat a ticket was filed from ----
+
+    [Theory]
+    [InlineData("demo-bugs")]
+    [InlineData(null)]
+    public async Task Work_ATicketFiledFromChat_CarriesItsOrigin(string? channel)
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+        story.ChatProvider = "slack";
+        story.ChatChannelName = channel;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(story), null, default));
+
+        Assert.Equal(new WorkChatOriginDto("slack", channel), work.ChatOrigin);
+    }
+
+    [Fact]
+    public async Task Work_ATicketFiledAnyOtherWay_CarriesNoChatOrigin()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "a story", h.InProgress);
+
+        Assert.Null(Value(await h.Work.GetWork(Key(story), null, default)).ChatOrigin);
+    }
+
+    [Fact]
+    public async Task Work_AHop_CarriesNoChatOrigin()
+    {
+        var h = await NewAsync();
+        var story = await h.FileAsync("story", "the story", h.InProgress);
+        var task = await h.FileAsync("task", "planned by its story", h.Todo, parentId: story.Id);
+        task.ChatProvider = "slack";
+        await h.Db.SaveChangesAsync();
+        await h.TickParentPullsAsync(h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.True(work.Hop);
+        Assert.Null(work.ChatOrigin);
+    }
+
     [Fact]
     public async Task Work_AnythingButAShapingDispatch_CarriesNoShaping()
     {
