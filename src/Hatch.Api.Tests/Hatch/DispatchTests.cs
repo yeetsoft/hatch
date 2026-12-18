@@ -6126,7 +6126,7 @@ public class DispatchTests
     private static string? FoldPinned(string pinned, ModelDeclaration declared)
     {
         var issue = new EfHatchIssue { ProjectId = 1, Number = 7, Type = "task", Title = "pinned", StatusId = 1, Rank = 1, CreatedBy = "test", CreatedAt = Now, UpdatedAt = Now, Project = new EfHatchProject { Key = "AER", Name = "Aerie", CreatedAt = Now }, ModelOverride = pinned };
-        return Dispatch.ModelFold(issue, new EfHatchStatus { Name = "todo", SortOrder = 20 }, null, declared);
+        return Dispatch.ModelFold(issue, new EfHatchStatus { Name = "todo", SortOrder = 20 }, null, declared, ModelBoard, false);
     }
 
     [Fact]
@@ -6170,7 +6170,241 @@ public class DispatchTests
         new() { FromStatusId = 1, ToStatusId = 2, Types = "", Shape = "any", Model = model, Effort = "high", LocalModel = localModel, CreatedAt = Now, UpdatedAt = Now };
 
     private static string? FoldRequired(ModelDeclaration declared) =>
-        Dispatch.ModelFold(ModelIssue(), new EfHatchStatus { Name = "todo", SortOrder = 20 }, ModelRow("sonnet", "alpha:1b"), declared, LocalModelLevels.Require);
+        Dispatch.ModelFold(ModelIssue(), new EfHatchStatus { Name = "todo", SortOrder = 20 }, ModelRow("sonnet", "alpha:1b"), declared, ModelBoard, false, LocalModelLevels.Require);
+
+    private static (string? Model, bool Local) ResolveModel(
+        EfHatchIssue issue, EfHatchPlaybook? row, int level, ModelDeclaration? asker = null)
+    {
+        var resolved = Dispatch.Resolve(issue, row, TodoColumn, ModelBoard, level, asker, false);
+        return (resolved.Model, resolved.Local);
+    }
+
+    // ---- Picks: an issue's planning and coding picks lower a row (HA-3579) ----
+
+    /// <summary>In board order: two planning columns, the implementation column and two past it, and a deferred one.</summary>
+    private static readonly List<EfHatchStatus> ModelBoard =
+    [
+        new() { Id = 1, Name = "To Do", SortOrder = 10 },
+        new() { Id = 6, Name = "Someday", SortOrder = 15, IsDeferred = true },
+        new() { Id = 2, Name = "Breakdown", SortOrder = 20 },
+        new() { Id = 3, Name = "In Progress", SortOrder = 30, IsImplementation = true },
+        new() { Id = 4, Name = "In Review", SortOrder = 40 },
+        new() { Id = 5, Name = "Done", SortOrder = 50, IsTerminal = true },
+    ];
+
+    private static EfHatchIssue PickedIssue(
+        string? planningModel = "sonnet", string? planningEffort = "medium",
+        string? codingModel = "haiku", string? codingEffort = "low")
+    {
+        var issue = ModelIssue();
+        issue.PlanningModel = planningModel;
+        issue.PlanningEffort = planningEffort;
+        issue.PlanningPickBy = "planner";
+        issue.CodingModel = codingModel;
+        issue.CodingEffort = codingEffort;
+        issue.CodingPickBy = "coder";
+        return issue;
+    }
+
+    private static EfHatchPlaybook PickRow(string model = "opus", string effort = "xhigh", string? localModel = null)
+    {
+        var row = ModelRow(model, localModel);
+        row.Effort = effort;
+        return row;
+    }
+
+    private static Dispatch.Resolution Resolve(
+        EfHatchIssue issue, EfHatchPlaybook? row, int from = 2, int level = LocalModelLevels.None,
+        ModelDeclaration? asker = null, bool fixesTrunk = false) =>
+        Dispatch.Resolve(issue, row, ModelBoard.Single(s => s.Id == from), ModelBoard, level, asker, fixesTrunk);
+
+    [Theory]
+    [InlineData(1, "sonnet", "medium", PickSides.Planning, "planner")]
+    [InlineData(2, "sonnet", "medium", PickSides.Planning, "planner")]
+    [InlineData(3, "haiku", "low", PickSides.Coding, "coder")]
+    [InlineData(4, "haiku", "low", PickSides.Coding, "coder")]
+    [InlineData(5, "haiku", "low", PickSides.Coding, "coder")]
+    public void Resolve_APickBelowTheRow_LowersTheMoveOnItsSideOfTheBoard(int from, string model, string effort, string side, string by) =>
+        Assert.Equal(
+            new Dispatch.Resolution(model, false, effort, ModelSources.Pick, ModelSources.Pick, side, by),
+            Resolve(PickedIssue(), PickRow(), from));
+
+    [Fact]
+    public void Resolve_AColumnOnNeitherSide_ReadsNoPick() =>
+        Assert.Equal(
+            new Dispatch.Resolution("opus", false, "xhigh", ModelSources.Row, ModelSources.Row, null, null),
+            Resolve(PickedIssue(), PickRow(), from: 6));
+
+    [Fact]
+    public void Resolve_ABoardWithNoImplementationColumn_ReadsNoPick()
+    {
+        List<EfHatchStatus> board =
+        [
+            new() { Id = 1, Name = "To Do", SortOrder = 10 },
+            new() { Id = 5, Name = "Done", SortOrder = 50, IsTerminal = true },
+        ];
+        Assert.Null(Columns.Implementation(board));
+
+        var resolved = Dispatch.Resolve(PickedIssue(), PickRow(), board[0], board, LocalModelLevels.None, null, false);
+
+        Assert.Equal(("opus", "xhigh", ModelSources.Row, ModelSources.Row), (resolved.Model, resolved.Effort, resolved.ModelFrom, resolved.EffortFrom));
+    }
+
+    [Fact]
+    public void Resolve_ModelAndEffort_AreLoweredOnTheirOwn()
+    {
+        Assert.Equal(
+            new Dispatch.Resolution("sonnet", false, "xhigh", ModelSources.Pick, ModelSources.Row, PickSides.Planning, "planner"),
+            Resolve(PickedIssue(planningEffort: null), PickRow()));
+        Assert.Equal(
+            new Dispatch.Resolution("opus", false, "medium", ModelSources.Row, ModelSources.Pick, PickSides.Planning, "planner"),
+            Resolve(PickedIssue(planningModel: null), PickRow()));
+    }
+
+    [Theory]
+    [InlineData("sonnet", "high", "sonnet", "high")]
+    [InlineData("haiku", "low", "sonnet", "medium")]
+    [InlineData("claude-sonnet-5-5", "medium", "sonnet", "medium")]
+    [InlineData("opus", "odd", "opus", "low")]
+    public void Resolve_APickThatIsNotStrictlyLower_RunsTheRowAsWritten(string rowModel, string rowEffort, string pickModel, string pickEffort) =>
+        Assert.Equal(
+            new Dispatch.Resolution(rowModel, false, rowEffort, ModelSources.Row, ModelSources.Row, null, null),
+            Resolve(PickedIssue(pickModel, pickEffort), PickRow(rowModel, rowEffort)));
+
+    [Fact]
+    public void Resolve_APinnedClaudeRowAboveThePick_RunsTheAlias() =>
+        Assert.Equal("sonnet", Resolve(PickedIssue(), PickRow("claude-opus-5")).Model);
+
+    [Theory]
+    [InlineData("gpt-6-luna")]
+    [InlineData("gpt-opus-6")]
+    [InlineData("claude-made-up-1")]
+    [InlineData("alpha:1b")]
+    public void Resolve_ARowWithNoClaudeTier_RunsAsWritten(string rowModel) =>
+        Assert.Equal(
+            new Dispatch.Resolution(rowModel, false, "xhigh", ModelSources.Row, ModelSources.Row, null, null),
+            Resolve(PickedIssue("haiku", "low"), PickRow(rowModel)));
+
+    [Fact]
+    public void Resolve_AnOverride_WinsOnItsOwnField_AndMayRaise()
+    {
+        var model = PickedIssue();
+        model.ModelOverride = "fable";
+        Assert.Equal(
+            new Dispatch.Resolution("fable", false, "medium", ModelSources.Override, ModelSources.Pick, PickSides.Planning, "planner"),
+            Resolve(model, PickRow()));
+
+        var effort = PickedIssue();
+        effort.EffortOverride = "max";
+        Assert.Equal(
+            new Dispatch.Resolution("sonnet", false, "max", ModelSources.Pick, ModelSources.Override, PickSides.Planning, "planner"),
+            Resolve(effort, PickRow()));
+    }
+
+    [Fact]
+    public void Resolve_AFailingTrunksFix_RunsOnTheProjectsTrunkBugChoice_UnlessOverridden()
+    {
+        var issue = PickedIssue();
+        issue.Project!.AutoHealBugModel = "fable";
+        issue.Project!.AutoHealBugEffort = "max";
+
+        Assert.Equal(
+            new Dispatch.Resolution("fable", false, "max", ModelSources.Trunk, ModelSources.Trunk, null, null),
+            Resolve(issue, PickRow(localModel: "alpha:1b"), level: LocalModelLevels.Require, fixesTrunk: true));
+
+        issue.ModelOverride = "haiku";
+        Assert.Equal(
+            new Dispatch.Resolution("haiku", false, "max", ModelSources.Override, ModelSources.Trunk, null, null),
+            Resolve(issue, PickRow(), fixesTrunk: true));
+    }
+
+    [Theory]
+    [InlineData(LocalModelLevels.Require, "claude")]
+    [InlineData(LocalModelLevels.Prefer, "ollama")]
+    public void Resolve_ALocalRun_IgnoresBothPicks(int level, string agent) =>
+        Assert.Equal(
+            new Dispatch.Resolution("alpha:1b", true, "xhigh", ModelSources.Local, ModelSources.Row, null, null),
+            Resolve(PickedIssue(), PickRow(localModel: "alpha:1b"), level: level, asker: ModelDeclaration.Of(["alpha:1b"], agent)));
+
+    [Fact]
+    public void Resolve_APreferringMoveThatFellBack_ReadsThePick() =>
+        Assert.Equal(
+            ("sonnet", ModelSources.Pick),
+            Resolve(PickedIssue(), PickRow(localModel: "alpha:1b"), level: LocalModelLevels.Prefer,
+                asker: ModelDeclaration.Of(["sonnet"], "claude")) is var r ? (r.Model, r.ModelFrom) : default);
+
+    [Fact]
+    public void Resolve_NoPlaybook_AnswersOnlyTheOverride()
+    {
+        Assert.Equal(
+            new Dispatch.Resolution(null, false, null, ModelSources.Row, ModelSources.Row, null, null),
+            Resolve(PickedIssue(), null, fixesTrunk: true));
+
+        var issue = PickedIssue();
+        issue.ModelOverride = "opus";
+        issue.EffortOverride = "max";
+        Assert.Equal(
+            new Dispatch.Resolution("opus", false, "max", ModelSources.Override, ModelSources.Override, null, null),
+            Resolve(issue, null));
+    }
+
+    private static bool PickedHeavy(EfHatchIssue issue, EfHatchPlaybook row, bool fixesTrunk = false) =>
+        Dispatch.IsHeavy(issue, row, ModelBoard.Single(s => s.Id == 2), ModelBoard, LocalModelLevels.None, fixesTrunk);
+
+    [Fact]
+    public void IsHeavy_APickOfModelOrEffort_TakesTheWeightOff()
+    {
+        Assert.True(PickedHeavy(PickedIssue(null, null), PickRow(effort: "max")));
+        Assert.False(PickedHeavy(PickedIssue("sonnet", null), PickRow(effort: "max")));
+        Assert.False(PickedHeavy(PickedIssue(null, "high"), PickRow(effort: "max")));
+    }
+
+    [Fact]
+    public void IsHeavy_AFailingTrunksFix_IsJudgedOnTheTrunkBugValues()
+    {
+        var issue = PickedIssue();
+        issue.Project!.AutoHealBugModel = "opus";
+        issue.Project!.AutoHealBugEffort = "max";
+
+        Assert.False(PickedHeavy(issue, PickRow("sonnet", "low")));
+        Assert.True(PickedHeavy(issue, PickRow("sonnet", "low"), fixesTrunk: true));
+    }
+
+    [Fact]
+    public void ModelFold_JudgesThePickedModel_AndTheTrunkBugsOne()
+    {
+        var onlyOpus = ModelDeclaration.Of(["opus"], "claude");
+        var breakdown = ModelBoard.Single(s => s.Id == 2);
+        var issue = PickedIssue();
+        issue.Project!.AutoHealBugModel = "opus";
+
+        Assert.Equal(
+            ModelFamilies.NotOffered("AER-7", "Breakdown", "sonnet", "claude"),
+            Dispatch.ModelFold(issue, breakdown, PickRow(), onlyOpus, ModelBoard, false));
+        Assert.Null(Dispatch.ModelFold(issue, breakdown, PickRow(), onlyOpus, ModelBoard, true));
+    }
+
+    [Fact]
+    public void RefusalFold_JudgesThePickedModel_AndTheTrunkBugsOne()
+    {
+        var refusal = new RunnerRefusal("night", ["opus"]);
+        var breakdown = ModelBoard.Single(s => s.Id == 2);
+        var issue = PickedIssue();
+        issue.Project!.AutoHealBugModel = "opus";
+
+        Assert.Null(Dispatch.RefusalFold(issue, breakdown, PickRow(), refusal, ModelBoard, false));
+        Assert.NotNull(Dispatch.RefusalFold(issue, breakdown, PickRow(), refusal, ModelBoard, true));
+    }
+
+    [Fact]
+    public void PreferredElsewhere_AFailingTrunksFix_IsNeverLeftForALocalModel()
+    {
+        var cloud = ModelDeclaration.Of(["sonnet"], "claude");
+        var row = PickRow(localModel: "alpha:1b");
+
+        Assert.Equal("alpha:1b", Dispatch.PreferredElsewhere(PickedIssue(), row, LocalModelLevels.Prefer, cloud, false));
+        Assert.Null(Dispatch.PreferredElsewhere(PickedIssue(), row, LocalModelLevels.Prefer, cloud, true));
+    }
 
     // ---- IsHeavy: a row that spends a lot of the session window (HA-3560) ----
 
@@ -6180,7 +6414,7 @@ public class DispatchTests
         issue.EffortOverride = effortOverride;
         var row = ModelRow(playbookModel, localModel);
         row.Effort = playbookEffort;
-        return Dispatch.IsHeavy(issue, row, level);
+        return Dispatch.IsHeavy(issue, row, TodoColumn, ModelBoard, level, false);
     }
 
     [Theory]
@@ -6223,32 +6457,32 @@ public class DispatchTests
 
     [Fact]
     public void IsHeavy_NoModelAtAll_IsNotHeavy() =>
-        Assert.False(Dispatch.IsHeavy(ModelIssue(), new EfHatchPlaybook { FromStatusId = 1, ToStatusId = 2, Types = "", Shape = "any", Model = "", Effort = "max", CreatedAt = Now, UpdatedAt = Now }, LocalModelLevels.None));
+        Assert.False(Dispatch.IsHeavy(ModelIssue(), new EfHatchPlaybook { FromStatusId = 1, ToStatusId = 2, Types = "", Shape = "any", Model = "", Effort = "max", CreatedAt = Now, UpdatedAt = Now }, TodoColumn, ModelBoard, LocalModelLevels.None, false));
 
     [Fact]
     public void ResolveModel_AnOverride_BeatsRequire() =>
-        Assert.Equal(("opus", false), Dispatch.ResolveModel(ModelIssue("opus"), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Require));
+        Assert.Equal(("opus", false), ResolveModel(ModelIssue("opus"), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Require));
 
     [Fact]
     public void ResolveModel_RequireWithARowLocalModel_ResolvesToIt() =>
-        Assert.Equal(("alpha:1b", true), Dispatch.ResolveModel(ModelIssue(), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Require));
+        Assert.Equal(("alpha:1b", true), ResolveModel(ModelIssue(), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Require));
 
     [Fact]
     public void ResolveModel_RequireWithNoRowLocalModel_ResolvesToTheRowsModel()
     {
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), ModelRow("sonnet", null), LocalModelLevels.Require));
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), ModelRow("sonnet", "  "), LocalModelLevels.Require));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), ModelRow("sonnet", null), LocalModelLevels.Require));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), ModelRow("sonnet", "  "), LocalModelLevels.Require));
     }
 
     [Theory]
     [InlineData(LocalModelLevels.None)]
     [InlineData(LocalModelLevels.Prefer)]
     public void ResolveModel_NoneAndPrefer_LeaveTheRowsModel(int level) =>
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), ModelRow("sonnet", "alpha:1b"), level));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), ModelRow("sonnet", "alpha:1b"), level));
 
     [Fact]
     public void ResolveModel_NoPlaybook_NamesNoModel() =>
-        Assert.Equal((null, false), Dispatch.ResolveModel(ModelIssue(), null, LocalModelLevels.Require));
+        Assert.Equal((null, false), ResolveModel(ModelIssue(), null, LocalModelLevels.Require));
 
     [Fact]
     public void ModelFold_ARequiredMove_OnACloudRunner_IsFoldedWithTheLocalRequiredSentence() =>
@@ -6270,15 +6504,15 @@ public class DispatchTests
     public void ModelFold_WithoutRequire_IgnoresTheRowsLocalModel() =>
         Assert.Null(Dispatch.ModelFold(
             ModelIssue(), new EfHatchStatus { Name = "todo", SortOrder = 20 }, ModelRow("sonnet", "alpha:1b"),
-            ModelDeclaration.Of(["haiku", "sonnet"], "claude"), LocalModelLevels.Prefer));
+            ModelDeclaration.Of(["haiku", "sonnet"], "claude"), ModelBoard, false, LocalModelLevels.Prefer));
 
     [Fact]
     public void RefusalFold_ARequiredMove_ReadsTheLocalModel()
     {
         var refusal = new RunnerRefusal("night", ["alpha:1b"]);
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
-        Assert.NotNull(Dispatch.RefusalFold(ModelIssue(), todo, ModelRow("sonnet", "alpha:1b"), refusal, LocalModelLevels.Require));
-        Assert.Null(Dispatch.RefusalFold(ModelIssue(), todo, ModelRow("sonnet", "alpha:1b"), refusal));
+        Assert.NotNull(Dispatch.RefusalFold(ModelIssue(), todo, ModelRow("sonnet", "alpha:1b"), refusal, ModelBoard, false, LocalModelLevels.Require));
+        Assert.Null(Dispatch.RefusalFold(ModelIssue(), todo, ModelRow("sonnet", "alpha:1b"), refusal, ModelBoard, false));
     }
 
     // ---- A column rule: a runner that does not work the column is never handed a move out of it ----
@@ -6503,22 +6737,22 @@ public class DispatchTests
 
     [Fact]
     public void ResolveModel_Prefer_AnOllamaAskerListingTheId_ResolvesToIt() =>
-        Assert.Equal(("alpha:1b", true), Dispatch.ResolveModel(
+        Assert.Equal(("alpha:1b", true), ResolveModel(
             ModelIssue(), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Prefer, ModelDeclaration.Of(["alpha:1b"], "ollama")));
 
     [Fact]
     public void ResolveModel_Prefer_ACloudAsker_AnAskerLackingTheId_OrNoAsker_ResolvesToTheRowsModel()
     {
         var row = ModelRow("sonnet", "alpha:1b");
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer, ModelDeclaration.Of(["haiku", "sonnet"], "claude")));
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer, ModelDeclaration.Of(["beta:2b"], "ollama")));
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer, ModelDeclaration.Unjudged));
-        Assert.Equal(("sonnet", false), Dispatch.ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer, ModelDeclaration.Of(["haiku", "sonnet"], "claude")));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer, ModelDeclaration.Of(["beta:2b"], "ollama")));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer, ModelDeclaration.Unjudged));
+        Assert.Equal(("sonnet", false), ResolveModel(ModelIssue(), row, LocalModelLevels.Prefer));
     }
 
     [Fact]
     public void ResolveModel_Prefer_AnOverrideBeatsTheLocalModel() =>
-        Assert.Equal(("opus", false), Dispatch.ResolveModel(
+        Assert.Equal(("opus", false), ResolveModel(
             ModelIssue("opus"), ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Prefer, ModelDeclaration.Of(["alpha:1b"], "ollama")));
 
     [Fact]
@@ -6527,19 +6761,19 @@ public class DispatchTests
             ModelFamilies.LeftForLocal("AER-7", "todo", "gpu", "alpha:1b"),
             Dispatch.ModelFold(
                 ModelIssue(), TodoColumn, ModelRow("sonnet", "alpha:1b"), ModelDeclaration.Of(["haiku", "sonnet"], "claude"),
-                LocalModelLevels.Prefer, ("gpu", "alpha:1b")));
+                ModelBoard, false, LocalModelLevels.Prefer, ("gpu", "alpha:1b")));
 
     [Fact]
     public void ModelFold_Prefer_WithAFreeRunner_NeverFoldsAnOllamaAskerListingTheId() =>
         Assert.Null(Dispatch.ModelFold(
             ModelIssue(), TodoColumn, ModelRow("sonnet", "alpha:1b"), ModelDeclaration.Of(["alpha:1b"], "ollama"),
-            LocalModelLevels.Prefer, ("gpu", "alpha:1b")));
+            ModelBoard, false, LocalModelLevels.Prefer, ("gpu", "alpha:1b")));
 
     [Fact]
     public void ModelFold_Prefer_WithNoFreeRunner_LeavesACloudAskerAlone() =>
         Assert.Null(Dispatch.ModelFold(
             ModelIssue(), TodoColumn, ModelRow("sonnet", "alpha:1b"), ModelDeclaration.Of(["haiku", "sonnet"], "claude"),
-            LocalModelLevels.Prefer));
+            ModelBoard, false, LocalModelLevels.Prefer));
 
     [Fact]
     public void LeftForPreferred_NamesTheRowItsColumnAndThePeer() =>
@@ -6564,8 +6798,8 @@ public class DispatchTests
     public void ModelFold_FreeRunner_IsReadOnlyAtPrefer_AndNeverAgainstAnOverride()
     {
         var cloud = ModelDeclaration.Of(["haiku", "sonnet"], "claude");
-        Assert.Null(Dispatch.ModelFold(ModelIssue(), TodoColumn, ModelRow("sonnet", "alpha:1b"), cloud, LocalModelLevels.None, ("gpu", "alpha:1b")));
-        Assert.Null(Dispatch.ModelFold(ModelIssue("haiku"), TodoColumn, ModelRow("sonnet", "alpha:1b"), cloud, LocalModelLevels.Prefer, ("gpu", "alpha:1b")));
+        Assert.Null(Dispatch.ModelFold(ModelIssue(), TodoColumn, ModelRow("sonnet", "alpha:1b"), cloud, ModelBoard, false, LocalModelLevels.None, ("gpu", "alpha:1b")));
+        Assert.Null(Dispatch.ModelFold(ModelIssue("haiku"), TodoColumn, ModelRow("sonnet", "alpha:1b"), cloud, ModelBoard, false, LocalModelLevels.Prefer, ("gpu", "alpha:1b")));
     }
 
     [Theory]
@@ -6575,8 +6809,21 @@ public class DispatchTests
     [InlineData(LocalModelLevels.Prefer, null, null, false, false)]
     [InlineData(LocalModelLevels.Require, "alpha:1b", null, false, false)]
     [InlineData(LocalModelLevels.None, "alpha:1b", null, false, false)]
-    public void FellBack_IsTrueOnlyForAPreferringMoveRunningOnTheRowsModel(int level, string? localModel, string? modelOverride, bool local, bool expected) =>
-        Assert.Equal(expected, Dispatch.FellBack(ModelIssue(modelOverride), ModelRow("sonnet", localModel), level, local));
+    public void FellBack_IsTrueOnlyForAPreferringMoveRunningOnTheRowsModel(int level, string? localModel, string? modelOverride, bool local, bool expected)
+    {
+        var from = local ? ModelSources.Local : modelOverride is not null ? ModelSources.Override : ModelSources.Row;
+
+        Assert.Equal(expected, Dispatch.FellBack(ModelRow("sonnet", localModel), level, From(from)));
+    }
+
+    [Theory]
+    [InlineData(ModelSources.Pick, true)]
+    [InlineData(ModelSources.Trunk, false)]
+    public void FellBack_APickStillFellBack_AndATrunkFixDidNot(string modelFrom, bool expected) =>
+        Assert.Equal(expected, Dispatch.FellBack(ModelRow("sonnet", "alpha:1b"), LocalModelLevels.Prefer, From(modelFrom)));
+
+    private static Dispatch.Resolution From(string modelFrom) =>
+        new(null, modelFrom == ModelSources.Local, null, modelFrom, ModelSources.Row, null, null);
 
     [Fact]
     public void RunsLocally_NeedsAJudgedRunnerOfTheIdsAgentListingTheId()

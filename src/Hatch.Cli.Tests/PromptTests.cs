@@ -1395,7 +1395,9 @@ public sealed class PromptTests
     [Fact]
     public void The_ticket_says_when_it_chose_the_model_rather_than_the_playbook()
     {
-        var pinned = Fixtures.Work("AER-12", issue: Fixtures.Issue("AER-12", modelOverride: "opus"));
+        var pinned = Fixtures.Work(
+            "AER-12", issue: Fixtures.Issue("AER-12", modelOverride: "opus"),
+            modelChoice: new WorkModelChoiceDto(ModelSources.Override, ModelSources.Row, "sonnet", "high"));
 
         Assert.Equal("model from AER-12, not the playbook", Prompt.OverrideLine(pinned, "opus", "high"));
 
@@ -1428,9 +1430,58 @@ public sealed class PromptTests
     public void Both_overrides_read_as_one_sentence()
     {
         var pinned = Fixtures.Work("AER-12",
-            issue: Fixtures.Issue("AER-12", modelOverride: "opus", effortOverride: "xhigh"));
+            issue: Fixtures.Issue("AER-12", modelOverride: "opus", effortOverride: "high"),
+            modelChoice: new WorkModelChoiceDto(ModelSources.Override, ModelSources.Override, "sonnet", "low"));
 
-        Assert.Equal("model and effort from AER-12, not the playbook", Prompt.OverrideLine(pinned, "opus", "xhigh"));
+        Assert.Equal("model and effort from AER-12, not the playbook", Prompt.OverrideLine(pinned, "opus", "high"));
+    }
+
+    private static WorkDto Picked(string modelFrom, string effortFrom, string? by = "Jane") =>
+        Fixtures.Work("AER-12", model: "sonnet", modelChoice: new WorkModelChoiceDto(
+            modelFrom, effortFrom, "opus", "xhigh", PickSides.Coding, by));
+
+    [Fact]
+    public void A_pick_that_lowered_the_session_is_named_with_who_set_it_and_what_the_row_named()
+    {
+        var both = Picked(ModelSources.Pick, ModelSources.Pick);
+
+        Assert.Equal(
+            "model and effort lowered by AER-12's coding pick, set by Jane - the playbook names opus, xhigh",
+            Prompt.OverrideLine(both, "sonnet", "high"));
+        Assert.Equal(
+            "model lowered by AER-12's coding pick, set by Jane - the playbook names opus",
+            Prompt.PickLine(Picked(ModelSources.Pick, ModelSources.Row), "sonnet", "high"));
+        Assert.Equal(
+            "effort lowered by AER-12's coding pick - the playbook names xhigh",
+            Prompt.PickLine(Picked(ModelSources.Row, ModelSources.Pick, by: null), "sonnet", "high"));
+    }
+
+    [Fact]
+    public void A_pick_and_an_override_are_both_named()
+    {
+        Assert.Equal(
+            "model from AER-12, not the playbook; effort lowered by AER-12's coding pick, set by Jane - the playbook names xhigh",
+            Prompt.OverrideLine(Picked(ModelSources.Override, ModelSources.Pick), "sonnet", "high"));
+    }
+
+    [Fact]
+    public void A_flag_that_names_something_else_claims_nothing_for_the_pick()
+    {
+        var both = Picked(ModelSources.Pick, ModelSources.Pick);
+
+        Assert.Equal(
+            "effort lowered by AER-12's coding pick, set by Jane - the playbook names xhigh",
+            Prompt.PickLine(both, "fable", "high"));
+        Assert.Null(Prompt.OverrideLine(both, "fable", "max"));
+    }
+
+    [Fact]
+    public void The_prompt_names_the_pick_that_lowered_the_session()
+    {
+        Assert.Contains(
+            "picks:    model and effort lowered by AER-12's coding pick, set by Jane - the playbook names opus, xhigh",
+            Prompt.Compose(Picked(ModelSources.Pick, ModelSources.Pick)), StringComparison.Ordinal);
+        Assert.DoesNotContain("picks:", Prompt.Compose(Fixtures.Work("AER-12")), StringComparison.Ordinal);
     }
 
     // ---- Which checkouts the dispatch carries ----

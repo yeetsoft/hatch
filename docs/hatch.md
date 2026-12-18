@@ -5661,9 +5661,18 @@ know what it is being spent on, and both fields ride `IssueDto`.
 planning pick and a coding pick - a model tier and an effort each - on its own
 controller (`IssuePicksController`), behind the same `PlaybookWrites` guard, so a
 key is refused with the same sentence. Reading them is open: `IssueDto` carries the
-four values and `planningPickBy` and `codingPickBy`. Nothing a session runs on reads
-a pick yet; dispatch starts to in a later story, so until then a pick is stored and
-shown and changes nothing.
+four values and `planningPickBy` and `codingPickBy`.
+
+**Dispatch runs on the picks, and a pick only lowers.** A move out of a column left
+of implementation reads the planning pick, and one out of that column or right of
+it the coding pick. `Dispatch.Resolve` answers the model and the effort on their
+own, first match: the issue's override; the project's trunk-bug value, where the
+issue is the named fix of a failing trunk; the row's local model, where the move
+runs locally (which ignores both picks); the pick, where strictly lower than the
+row; the row. Tiers are compared by `ModelLadder.TierOf` and efforts by
+`ModelLadder.EffortRank`. A row pinned to another agent's id, or naming no tier,
+runs as written; an unknown effort is never lowered. `WorkDto.ModelChoice` says
+which source won each field.
 
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
@@ -5885,7 +5894,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
-| `/issues/{key}/picks` | PATCH | **Person only** — plain `[RequireRole(User)]`, and refused to a key and to a call with no `Sec-Fetch-Mode`, as `/playbook` is. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. Stored and shown only: nothing a session runs on reads a pick until dispatch does |
+| `/issues/{key}/picks` | PATCH | **Person only** — plain `[RequireRole(User)]`, and refused to a key and to a call with no `Sec-Fetch-Mode`, as `/playbook` is. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A pick lowers the model or effort of the moves on its side of the board, and never raises either |
 | `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic is `400` naming its type |
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
@@ -6526,9 +6535,12 @@ else the project's `AutoHealBugModel`, and the effort is its `EffortOverride`, e
 `AutoHealBugEffort`, in place of the playbook's. A trunk bug's model is flat, so the
 playbook's local model is not consulted and `ModelFellBack` stays false. Nothing is
 written to the issue: once `TrunkFixes.LetGo` clears the outage on a passing build,
-the issue is no longer named and its playbook's values apply again. Which runner
-may take the move is still decided by `Dispatch.ResolveModel`, `ModelFold` and
-`Blocked`, which this does not change. The prompt for the dispatch carries a
+the issue is no longer named and its playbook's values apply again. `Dispatch.Resolve`
+answers these values for everything that judges a move, so `ModelFold`,
+`RefusalFold`, `hatch queue` and the heavy-move check read them too: a trunk fix
+on opus or fable at `xhigh` or `max` can be held by the usage limit, and a runner
+without that model skips it. A fix is also never left for a preferred local model.
+The prompt for the dispatch carries a
 *This ticket fixes the trunk* section with the failing checks and the same ask.
 
 ### The backup that is failing or stale

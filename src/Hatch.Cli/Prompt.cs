@@ -48,6 +48,7 @@ public static class Prompt
         };
 
         if (issue.ParentKey is { Length: > 0 }) lines.Add($"parent:   {issue.ParentKey}");
+        if (work.Playbook is { } row && PickLine(work, row.Model, row.Effort) is { } picks) lines.Add($"picks:    {picks}");
         if (issue.ReadyAt is { Length: > 0 }) lines.Add($"ready:    {issue.ReadyAt}");
         if (issue.DueAt is { Length: > 0 }) lines.Add($"due:      {issue.DueAt}");
 
@@ -1694,33 +1695,58 @@ public static class Prompt
             : "";
 
     /// <summary>
-    /// Which of the model and the effort the ticket chose rather than the
-    /// playbook, as half a sentence - or nothing at all, which is every issue
-    /// on a stock board.
+    /// Where the model and effort being spawned on came from, when the playbook
+    /// row did not name them: the issue's own override, a pick that lowered it,
+    /// or both. Null when neither, and on a board older than
+    /// <see cref="WorkDto.ModelChoice"/>.
     /// </summary>
     /// <remarks>
-    /// The server has already folded an issue's overrides into the playbook it
-    /// hands back, so the playbook's model is the value that won and there is
-    /// nothing here to decide. What is left is saying where it came from, and
-    /// that is decided by comparing the value being spawned on against the
-    /// override the issue carries - not by tracking whether a flag was given.
-    /// The comparison is derivable from what the caller already holds, it is
-    /// exactly right on every unattended path, and the one case it softens - an
-    /// operator typing <c>--model opus</c> at a ticket already set to
-    /// <c>opus</c> - prints a sentence that is still true.
+    /// The server has already folded the override and the pick into the playbook
+    /// it hands back, so the playbook's model is the value that won and there is
+    /// nothing here to decide. A value is spoken for only where the one being
+    /// spawned on equals the playbook's, so a <c>--model</c> or <c>--effort</c>
+    /// flag naming something else claims nothing.
     /// </remarks>
     public static string? OverrideLine(WorkDto work, string model, string effort)
     {
-        var which = new StringBuilder();
+        if (work.ModelChoice is not { } choice) return null;
 
-        if (work.Issue.ModelOverride is { Length: > 0 } m && m == model) which.Append("model");
-        if (work.Issue.EffortOverride is { Length: > 0 } e && e == effort)
+        var which = Spoken(work, choice, ModelSources.Override, model, effort);
+        var chose = which.Length == 0 ? null : $"{which} from {work.Issue.Key}, not the playbook";
+        var picked = PickLine(work, model, effort);
+
+        return chose is null ? picked : picked is null ? chose : $"{chose}; {picked}";
+    }
+
+    /// <summary>
+    /// The pick that lowered what is being spawned on, who set it and what the
+    /// playbook row named for the lowered fields. Null where no pick did.
+    /// </summary>
+    public static string? PickLine(WorkDto work, string model, string effort)
+    {
+        if (work.ModelChoice is not { PickSide: { } side } choice) return null;
+
+        var which = Spoken(work, choice, ModelSources.Pick, model, effort);
+        if (which.Length == 0) return null;
+
+        var by = choice.PickBy is { Length: > 0 } setter ? $", set by {setter}" : "";
+        var named = new[]
         {
-            if (which.Length > 0) which.Append(" and ");
-            which.Append("effort");
-        }
+            which.StartsWith("model", StringComparison.Ordinal) ? choice.RowModel : null,
+            which.EndsWith("effort", StringComparison.Ordinal) ? choice.RowEffort : null,
+        };
 
-        return which.Length == 0 ? null : $"{which} from {work.Issue.Key}, not the playbook";
+        return $"{which} lowered by {work.Issue.Key}'s {side} pick{by} - the playbook names {string.Join(", ", named.OfType<string>())}";
+    }
+
+    /// <summary>"model", "effort", "model and effort" or nothing: which of the two came from <paramref name="source"/> and is being spawned on.</summary>
+    private static string Spoken(WorkDto work, WorkModelChoiceDto choice, string source, string model, string effort)
+    {
+        var spoken = new List<string>(2);
+        if (choice.ModelFrom == source && work.Playbook?.Model == model) spoken.Add("model");
+        if (choice.EffortFrom == source && work.Playbook?.Effort == effort) spoken.Add("effort");
+
+        return string.Join(" and ", spoken);
     }
 
     /// <summary>

@@ -1278,10 +1278,10 @@ public record IssueClaimDto(
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 /// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
-/// <param name="PlanningModel">A person's model tier pick for planning moves, or null. Stored and shown only: nothing a session runs on reads it until HA-3579.</param>
+/// <param name="PlanningModel">A model tier pick for planning moves, or null. A move out of a column left of implementation runs on it where it is lower than the playbook row's.</param>
 /// <param name="PlanningEffort">The effort of the planning pick, or null.</param>
 /// <param name="PlanningPickBy">Who last changed the planning pick, or null.</param>
-/// <param name="CodingModel">A person's model tier pick for coding moves, or null. Stored and shown only, like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingModel">A model tier pick for coding moves, or null. A move out of the implementation column or one right of it runs on it where it is lower than the playbook row's.</param>
 /// <param name="CodingEffort">The effort of the coding pick, or null.</param>
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 public record IssueDto(
@@ -5340,6 +5340,10 @@ public record DreamRemandResultDto(
 /// <c>IsThisIssue</c> marks the ones this issue fixes. Null where no trunk is failing,
 /// and on an older board's answer; never an empty list. Read on a hop too.
 /// </param>
+/// <param name="ModelChoice">
+/// Where the playbook's model and effort came from. Null on a hop, where no
+/// playbook matched, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5383,7 +5387,26 @@ public record WorkDto(
     WorkSinceBreakdownDto? SinceBreakdown = null,
     IReadOnlyList<KnownFailureDto>? KnownFailures = null,
     IReadOnlyList<WorkFileDto>? Files = null,
-    IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null);
+    IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
+    WorkModelChoiceDto? ModelChoice = null);
+
+/// <summary>
+/// Where the model and effort a dispatch names came from. The values themselves
+/// are on <see cref="WorkDto.Playbook"/>.
+/// </summary>
+/// <param name="ModelFrom">The source of the model: one of <see cref="ModelSources"/>.</param>
+/// <param name="EffortFrom">The source of the effort: one of <see cref="ModelSources"/>.</param>
+/// <param name="RowModel">The model the playbook row names, or null.</param>
+/// <param name="RowEffort">The effort the playbook row names, or null.</param>
+/// <param name="PickSide">Which pick lowered a value, one of <see cref="PickSides"/>; null where neither source is <see cref="ModelSources.Pick"/>.</param>
+/// <param name="PickBy">Who last changed that pick, or null where it does not say or no pick applied.</param>
+public record WorkModelChoiceDto(
+    string ModelFrom,
+    string EffortFrom,
+    string? RowModel,
+    string? RowEffort,
+    string? PickSide = null,
+    string? PickBy = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
