@@ -336,6 +336,23 @@ public class ChatController(
         return await BoundProjectIdsAsync(id, ct);
     }
 
+    /// <summary>What the workspace's app lacks of the manifest, read from the service each time.</summary>
+    [HttpGet("workspaces/{id:int}/manifest-changes")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatManifestChangesDto>> GetManifestChanges(int id, CancellationToken ct)
+    {
+        var workspace = await db.ChatWorkspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == id, ct);
+        if (workspace is null) return NotFound();
+
+        var token = protector.Unprotect(workspace.Token, SecretStores.ChatWorkspace(workspace.Provider, workspace.ExternalId));
+        if (token is null) return Conflict(TokenUnreadable);
+
+        var changes = await provider.ReadManifestChangesAsync(token.Reveal(), ct);
+        if (changes.Refusal is not null) return StatusCode(StatusCodes.Status502BadGateway, changes.Refusal);
+
+        return new ChatManifestChangesDto(changes.Additions!.Select(a => new ChatManifestAdditionDto(a.Path, a.Lines)).ToList());
+    }
+
     /// <summary>Every channel the workspace's token can see, read from the service each time.</summary>
     [HttpGet("workspaces/{id:int}/channels")]
     [RequireAdmin]

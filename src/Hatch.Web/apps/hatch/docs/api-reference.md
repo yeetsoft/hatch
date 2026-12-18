@@ -874,7 +874,8 @@ listed, counted or touched.
 | DELETE | `/chat/workspaces/{id}/app-token` | **admin** | Clears a workspace's app-level token; `204`, also when none was set, or `404` for an unknown id |
 | PUT | `/chat/workspaces/{id}/type-emoji` | **admin** | Sets how the workspace's messages name an issue's type, as `{ pattern }`: an emoji name with `{type}` where the type goes, such as `issue-{type}` for custom emoji uploaded as `:issue-task:` and the rest. Colons around it are taken off. Empty or null clears it, and the standard emoji come back. `200` with the workspace, carrying `typeEmoji`; `400` with a sentence for a pattern with no `{type}`, one that is not lower-case letters, numbers, hyphens and underscores, or one over 100 characters; `404` for an unknown id |
 | DELETE | `/chat/workspaces/{id}` | **admin** | Removes a workspace, and in the database whatever hangs off it; `204`, or `404` for an unknown id |
-| GET | `/chat/manifest` | **admin** | `{ provider, manifest }`: the app manifest as the JSON text to paste into the chat service's own screen |
+| GET | `/chat/manifest` | **admin** | `{ provider, manifest }`: the app manifest as the JSON text to paste into the chat service's own screen when making a new app |
+| GET | `/chat/workspaces/{id}/manifest-changes` | **admin** | `{ additions }`: each `{ path, lines }` is JSON the workspace's app lacks and the place in its manifest it goes, read from the chat service each time; empty when it lacks nothing |
 | GET | `/chat/delivery` | **admin** | `{ linksOn, workspaces }`: per workspace, `{ workspaceId, waiting, dropped, lastSaid, lastSaidAt, failingSince, listeningSince, listenFailingSince, listenLastSaid }`, counted through the message query filter, so a scoped admin does not count messages about a project hidden from them. A report's PDF counts too, under its workspace: in `waiting` while its bytes are held and not yet uploaded, and in `dropped` once Hatch has given up on it or could not make it, so a dropped report with a file counts two. A refused upload, and a PDF that could not be made, are written to `lastSaid` and `lastSaidAt` and leave `failingSince` alone. `listeningSince` is when Hatch last opened its listening connection, null until one has and while it is down; `listenFailingSince` is when the run of failed attempts began, null while listening works; `listenLastSaid` is the sentence the last failed attempt gave, null when there is none (for an unreadable app token it is Hatch's own sentence, not Slack's). `linksOn` is whether `HATCH_PUBLIC_URL` is set. Its own route because the numbers move every few seconds |
 | PUT | `/chat/workspaces/{id}/projects` | **admin** | Replaces the set of projects a workspace is bound to, with what the caller can see; body `{ projectIds }`. Answers the bound ids. A hidden binding survives untouched. `400` "unknown project" for an id that is unknown or hidden, `404` for an unknown workspace |
 | GET | `/chat/workspaces/{id}/channels` | **admin** | Every channel the workspace's token can see, read from the chat service each time, `[{ id, name, isPrivate, isMember }]`. `404` for an unknown workspace, `409` if the token cannot be read, `502` with the service's sentence for a refusal |
@@ -2405,6 +2406,7 @@ written either. Two yeses at once file one epic.
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
+| GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
 | POST | `/issues/{key}/changes/{eventId}/outcomes` | Records one epic's outcome on one change |
@@ -2487,6 +2489,23 @@ out of a `PATCH`, the placement is left alone. Only one of the two, a level outs
 to 9 or an area of another project is `400`. A capability an ambition drives can be
 placed and keeps its ambition; a placement writes `capability_placed` on the project
 and no event on the ambition.
+
+`GET /readiness` answers `ReadinessDto(ReadAt, Levels, Stages, Projects)`: the scale, then
+each project in the caller's scope by key, with its areas in order, each top-level area
+followed by those under it. A key may read it. Each `ReadinessAreaDto` carries its
+`Level` with `LevelName` and `LevelStage`, `Stops`, and its `Capabilities` by level and
+then id. The level is read from the capabilities' newest verdicts and stored nowhere:
+the lowest level a capability does not hold at, less one, or the highest level written
+where all hold, or `0` with none written. An area is read on its own, and one with areas
+under it and no capability of its own is a heading, whose three level fields and `Stops`
+are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
+the area's own, each blocker a capability at that level that does not hold with its
+`State`, and is `null` where nothing is written above the area's level, at 9, or for a
+heading. Each `ReadinessCapabilityDto` has its `State` (`holds`, `does_not_hold`,
+`cannot_tell` or `not_checked`), its `Stage`, its `NewestVerdict`, its ambition's key and
+title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
+after its newest holding one, `null` where it holds or never held. The read sends the
+same statements for one area as for twenty.
 
 A key reads every area and is refused each area write, each placement, and each
 patch or delete of a capability that sits in an area, with `403` and a sentence. Its

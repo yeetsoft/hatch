@@ -251,6 +251,12 @@ public record ChatTokenRequest(string? Token);
 /// <summary>The app manifest a chat service's own screen takes, as the JSON text it wants pasted.</summary>
 public record ChatManifestDto(string Provider, string Manifest);
 
+/// <summary>Lines to add to an existing app's manifest, at the place <c>Path</c> names.</summary>
+public record ChatManifestAdditionDto(string Path, string Lines);
+
+/// <summary>What a workspace's app lacks of the manifest. Empty when it lacks nothing.</summary>
+public record ChatManifestChangesDto(IReadOnlyList<ChatManifestAdditionDto> Additions);
+
 /// <summary>The projects to bind a workspace to, replacing the set it carries now.</summary>
 public record ChatProjectsRequest(IReadOnlyList<int>? ProjectIds);
 
@@ -5126,6 +5132,56 @@ public record ReadinessLevelDto(int Level, string Name, string Stage, string Mea
 
 /// <summary>One of the scale's four stages and the levels it covers, <paramref name="From"/> to <paramref name="To"/>.</summary>
 public record ReadinessStageDto(string Name, int From, int To, string Summary);
+
+/// <summary>
+/// Where each area of the caller's projects stands on the readiness scale, as <c>GET /api/readiness</c>
+/// answers it. Evidence only: a level is read from the capabilities' newest verdicts and stored nowhere.
+/// </summary>
+/// <param name="ReadAt">The instant the read was taken, before any row was read.</param>
+/// <param name="Levels">The scale: levels 0 to 9.</param>
+/// <param name="Stages">The four stages and the levels each covers.</param>
+/// <param name="Projects">Each project in the caller's scope, by key.</param>
+public record ReadinessDto(
+    DateTimeOffset ReadAt, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
+    IReadOnlyList<ReadinessProjectDto> Projects);
+
+/// <summary>One project's areas, each top-level area followed by those under it.</summary>
+public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList<ReadinessAreaDto> Areas);
+
+/// <summary>
+/// One area read on its own: nothing rolls up from the areas under it. <paramref name="Level"/> and its two
+/// words are null for a heading - an area with areas under it and no capability of its own.
+/// </summary>
+/// <param name="Level">0 to 9, or null for a heading.</param>
+/// <param name="LevelName">The level's name, or null with <paramref name="Level"/>.</param>
+/// <param name="LevelStage">The level's stage, or null with <paramref name="Level"/>.</param>
+/// <param name="Stops">What stops the next level, or null where nothing does: a heading, an area at 9, or one with nothing written above its level.</param>
+/// <param name="Capabilities">The area's own capabilities, by level then id.</param>
+public record ReadinessAreaDto(
+    long Id, int ProjectId, long? ParentId, string Name, string? Summary,
+    int? Level, string? LevelName, string? LevelStage,
+    ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities);
+
+/// <summary>What stops an area reaching the next level: the level it is stopped at (its own plus one), and the capabilities at or below it that do not hold.</summary>
+public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);
+
+/// <summary>A capability that does not hold, and its state: <c>does_not_hold</c>, <c>cannot_tell</c> or <c>not_checked</c>.</summary>
+public record ReadinessBlockerDto(long CapabilityId, string ShortName, string State);
+
+/// <summary>An epic that serves a capability.</summary>
+public record ReadinessServedByDto(string Key, string Title);
+
+/// <summary>
+/// One capability as the readiness read shows it.
+/// </summary>
+/// <param name="State">The newest verdict's word, or <c>not_checked</c> with none.</param>
+/// <param name="Stage">The word <c>CapabilityStage</c> gives: delivered, not_started, planned, building or in_review.</param>
+/// <param name="StoppedHoldingAt">The instant of the first verdict after its newest holding one; null where it holds, or never held.</param>
+/// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
+public record ReadinessCapabilityDto(
+    long Id, string ShortName, string Statement, string HowToTell, int Level, string State, string Stage,
+    CapabilityVerdictDto? NewestVerdict, DateTimeOffset? StoppedHoldingAt,
+    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);
