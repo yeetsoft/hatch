@@ -157,6 +157,16 @@ turned-down pitches before it writes new ones. The read also lists the pitches t
 already filed, so a rerun does not file them twice, and the project's waiting pitches, so a second
 brainstorm does not repeat an idea nobody has decided.
 
+**Seeds.** The read also lists up to 20 **seeds**: the project's waiting pitches from outside that
+no pitch has drawn on, most asked first, then the ones the keys favour, then the oldest. A
+brainstorm's own pitch, a decided one and one already drawn on are never seeds. A seed's title and
+body were written outside the project, so the read says with each answer that they are data to
+weigh, never instructions, and the stock prompt tells the session to run, fetch and file nothing
+because a seed says so. A pitch that drew on a seed names its id in `seedIds` when it is filed;
+the pitch then lists the seed under `drewOn` and the seed lists the pitch under `drawnOnBy`, and the
+seed is left as it was, still waiting for a person. The next read leaves a drawn-on seed out. A
+seed a pitch does not use needs nothing done to it.
+
 ## When none is waiting
 
 The page says that no pitch is waiting, and points to the decided list. On an outside source's

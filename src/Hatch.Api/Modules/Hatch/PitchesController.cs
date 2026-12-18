@@ -104,13 +104,16 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
 
         var rows = await ordered.Skip(offset).Take(limit).ToListAsync(ct);
 
+        var links = await PitchLinks.ReadAsync(db, rows.Select(r => r.Id).ToList(), ct);
+
         var pitches = rows
             .Select(r => new PitchDto(
                 r.Id, r.ProjectId, r.ProjectKey, r.Title, r.Body,
                 r.SourceKind, r.Source, r.FiledBy, r.FiledByKey, r.State, r.Asked,
                 r.IssueProjectKey is null ? null : IssueKey.Format(r.IssueProjectKey, r.IssueNumber),
                 r.CreatedAt, r.UpdatedAt,
-                Agents: new PitchAgentsDto(r.Yes, r.YesDesign, r.No)))
+                Agents: new PitchAgentsDto(r.Yes, r.YesDesign, r.No),
+                DrewOn: links.For(r.Id).DrewOn, DrawnOnBy: links.For(r.Id).DrawnOnBy))
             .ToList();
 
         return new PitchesPageDto(pitches, total);
@@ -214,13 +217,15 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         int Counted(string call) => calls.Where(c => c.Call == call).Sum(c => c.Count);
 
         var canFile = await access.CanApproveAsync(row.ProjectId, ct);
+        var links = (await PitchLinks.ReadAsync(db, [id], ct)).For(id);
 
         return new PitchDto(
             row.Id, row.ProjectId, row.ProjectKey, row.Title, row.Body,
             row.SourceKind, row.Source, row.FiledBy, row.FiledByKey, row.State, row.Asked,
             row.IssueProjectKey is null ? null : IssueKey.Format(row.IssueProjectKey, row.IssueNumber),
             row.CreatedAt, row.UpdatedAt, verdicts, canFile,
-            new PitchAgentsDto(Counted(PitchCalls.Yes), Counted(PitchCalls.YesDesign), Counted(PitchCalls.No)));
+            new PitchAgentsDto(Counted(PitchCalls.Yes), Counted(PitchCalls.YesDesign), Counted(PitchCalls.No)),
+            links.DrewOn, links.DrawnOnBy);
     }
 
     [HttpPost]
@@ -278,6 +283,27 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             source = filedBy;
         }
 
+        // The seeds are all checked before anything is written, so a refusal
+        // leaves no row and the one save below writes the pitch and its links.
+        var seedIds = (request.SeedIds ?? []).Distinct().ToList();
+        if (seedIds.Count > PitchSeedLimits.Max)
+            return BadRequest($"a pitch draws on at most {PitchSeedLimits.Max} seeds - not {seedIds.Count}");
+
+        // The query filter hides a pitch in a project the caller cannot see, so
+        // that one answers as a missing one.
+        var found = seedIds.Count == 0
+            ? []
+            : await db.Pitches.AsNoTracking()
+                .Where(p => seedIds.Contains(p.Id))
+                .Select(p => new { p.Id, p.ProjectId, p.SourceKind })
+                .ToDictionaryAsync(p => p.Id, ct);
+        foreach (var seedId in seedIds)
+        {
+            if (!found.TryGetValue(seedId, out var seed)) return BadRequest($"there is no pitch {seedId}");
+            if (seed.ProjectId != project.Id) return BadRequest($"pitch {seedId} is in another project, not {project.Key}");
+            if (seed.SourceKind != PitchSourceKinds.Outside) return BadRequest($"pitch {seedId} is not from outside");
+        }
+
         var now = time.GetUtcNow();
         var pitch = new EfHatchPitch
         {
@@ -293,12 +319,17 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             UpdatedAt = now,
         };
         db.Pitches.Add(pitch);
+        foreach (var seedId in seedIds)
+            db.PitchSeeds.Add(new EfHatchPitchSeed { PitchId = 0, Pitch = pitch, SeedId = seedId });
         await db.SaveChangesAsync(ct);
+
+        var links = (await PitchLinks.ReadAsync(db, [pitch.Id], ct)).For(pitch.Id);
 
         var dto = new PitchDto(
             pitch.Id, project.Id, project.Key, pitch.Title, pitch.Body,
             pitch.SourceKind, pitch.Source, pitch.FiledBy, pitch.FiledByKey, pitch.State, pitch.Asked,
-            null, pitch.CreatedAt, pitch.UpdatedAt, Agents: new PitchAgentsDto(0, 0, 0));
+            null, pitch.CreatedAt, pitch.UpdatedAt, Agents: new PitchAgentsDto(0, 0, 0),
+            DrewOn: links.DrewOn, DrawnOnBy: links.DrawnOnBy);
 
         return Created($"/api/pitches/{pitch.Id}", dto);
     }

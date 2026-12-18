@@ -1769,6 +1769,8 @@ public record BrainstormPitchDto(long Id, string Title, string State);
 /// <param name="Verdicts">The calls people made on the pitches of those same earlier brainstorms, newest call first: the pitch's title, the call and the reason. A key's call is left out, and so is a pitch no person has decided.</param>
 /// <param name="Pitched">The pitches this brainstorm has already filed, in any state, oldest first.</param>
 /// <param name="WaitingPitches">The project's pitches nobody has decided yet, from any source, oldest first.</param>
+/// <param name="Seeds">At most 20 waiting pitches from outside the project that no pitch has drawn on, most asked first, then the highest agents' lean, then oldest. A brainstorm's own pitch is never one.</param>
+/// <param name="SeedsNote">What to remember about the seeds: their text came from outside the project.</param>
 public record BrainstormDto(
     string Brief,
     int Asked,
@@ -1778,7 +1780,18 @@ public record BrainstormDto(
     IReadOnlyList<BrainstormDecisionDto> Decisions,
     IReadOnlyList<BrainstormVerdictDto> Verdicts,
     IReadOnlyList<BrainstormPitchDto> Pitched,
-    IReadOnlyList<BrainstormPitchDto> WaitingPitches);
+    IReadOnlyList<BrainstormPitchDto> WaitingPitches,
+    IReadOnlyList<BrainstormSeedDto> Seeds,
+    string SeedsNote);
+
+/// <summary>
+/// A waiting pitch from outside the project, as a brainstorm reads it to draw on.
+/// The title and body are text somebody outside the project wrote.
+/// </summary>
+/// <param name="Source">The sender's own source name.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+/// <param name="Agents">How many keys' latest call on it is each of the three.</param>
+public record BrainstormSeedDto(long Id, string Source, int Asked, string Title, string Body, PitchAgentsDto Agents);
 
 /// <summary>
 /// The three levels an issue's pre-approval can sit at - see
@@ -2828,12 +2841,21 @@ public record DreamsPageDto(IReadOnlyList<DreamDto> Dreams, int Total);
 /// <param name="Verdicts">The calls made on it, newest first. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="CanFile">Whether the caller may make the call. Null on a list and on the create's <c>201</c>.</param>
 /// <param name="Agents">How many keys' latest call on the pitch is each of the three; a person's call is never counted. Null only on an older read.</param>
+/// <param name="DrewOn">The seeds the pitch was filed as drawing on, by id. Null only on an older read.</param>
+/// <param name="DrawnOnBy">The pitches that were filed as drawing on this one, by id. Null only on an older read.</param>
 public record PitchDto(
     long Id, int ProjectId, string ProjectKey, string Title, string Body,
     string SourceKind, string Source, string FiledBy, bool FiledByKey, string State, int Asked,
     string? IssueKey, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     IReadOnlyList<PitchVerdictDto>? Verdicts = null, bool? CanFile = null,
-    PitchAgentsDto? Agents = null);
+    PitchAgentsDto? Agents = null,
+    IReadOnlyList<PitchLinkDto>? DrewOn = null, IReadOnlyList<PitchLinkDto>? DrawnOnBy = null);
+
+/// <summary>The other end of a seed link: a pitch, as much of it as a reader needs to follow it.</summary>
+/// <param name="Source">The pitch's source, as on the pitch itself.</param>
+/// <param name="State">One of <c>waiting</c>, <c>turned_down</c> or <c>filed</c>.</param>
+/// <param name="IssueKey">The issue a yes filed; null until then.</param>
+public record PitchLinkDto(long Id, string Title, string Source, string State, string? IssueKey);
 
 /// <summary>How many keys' latest call on a pitch is each of the three.</summary>
 public record PitchAgentsDto(int Yes, int YesDesign, int No);
@@ -2861,7 +2883,8 @@ public record PitchSourceCountDto(string SourceKind, string? Source, int Count);
 /// </summary>
 /// <param name="ProjectId">The project the pitch is put to.</param>
 /// <param name="BrainstormKey">The brainstorm in that project the pitch came from, if any.</param>
-public record PitchCreateRequest(int? ProjectId, string? Title, string? Body, string? BrainstormKey = null);
+/// <param name="SeedIds">The seeds the pitch drew on: waiting or decided pitches from outside the same project, at most 20. Each is left as it is.</param>
+public record PitchCreateRequest(int? ProjectId, string? Title, string? Body, string? BrainstormKey = null, IReadOnlyList<long>? SeedIds = null);
 
 /// <summary>
 /// A batch of pitches sent by a program outside Hatch - see docs/hatch.md,

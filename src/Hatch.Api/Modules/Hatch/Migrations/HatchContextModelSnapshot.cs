@@ -2364,6 +2364,21 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.ToTable("Pitches", "hatch");
                 });
 
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPitchSeed", b =>
+                {
+                    b.Property<long>("PitchId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SeedId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PitchId", "SeedId");
+
+                    b.HasIndex("SeedId");
+
+                    b.ToTable("PitchSeeds", "hatch");
+                });
+
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPitchVerdict", b =>
                 {
                     b.Property<long>("Id")
@@ -4961,6 +4976,25 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Navigation("Issue");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPitchSeed", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchPitch", "Pitch")
+                        .WithMany()
+                        .HasForeignKey("PitchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchPitch", "Seed")
+                        .WithMany()
+                        .HasForeignKey("SeedId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pitch");
+
+                    b.Navigation("Seed");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchPitchVerdict", b =>

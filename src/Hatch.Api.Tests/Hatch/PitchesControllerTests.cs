@@ -915,6 +915,130 @@ public class PitchesControllerTests
         Assert.Equal(2, page.Total);
     }
 
+    // ---- Seeds ----
+
+    [Fact]
+    public async Task AddPitch_WithSeedIds_ReadsBackBothWaysAndLeavesTheSeedsAlone()
+    {
+        var h = await NewAsync();
+        var one = await h.SeedOutsidePitchAsync(h.ProjectA, "support-desk", "ref-1", "First seed");
+        var two = await h.SeedOutsidePitchAsync(h.ProjectA, "support-desk", "ref-2", "Second seed", state: PitchStates.TurnedDown);
+        var before = await h.Db.Pitches.AsNoTracking().Where(p => p.Id == one || p.Id == two).OrderBy(p => p.Id).ToListAsync();
+
+        var created = Created(await h.Controller(h.Key).AddPitch(
+            new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [two, one, two]), default));
+
+        Assert.Equal([one, two], created.DrewOn!.Select(l => l.Id));
+        Assert.Equal(["First seed", "Second seed"], created.DrewOn!.Select(l => l.Title));
+        Assert.Equal(["support-desk", "support-desk"], created.DrewOn!.Select(l => l.Source));
+        Assert.Equal([PitchStates.Waiting, PitchStates.TurnedDown], created.DrewOn!.Select(l => l.State));
+        Assert.Empty(created.DrawnOnBy!);
+
+        var read = Value(await h.Controller().GetPitch(created.Id, default));
+        Assert.Equal([one, two], read.DrewOn!.Select(l => l.Id));
+
+        foreach (var seedId in new[] { one, two })
+        {
+            var seed = Value(await h.Controller().GetPitch(seedId, default));
+            var link = Assert.Single(seed.DrawnOnBy!);
+            Assert.Equal(created.Id, link.Id);
+            Assert.Equal("a title", link.Title);
+            Assert.Equal("a key", link.Source);
+            Assert.Empty(seed.DrewOn!);
+        }
+
+        var after = await h.Db.Pitches.AsNoTracking().Where(p => p.Id == one || p.Id == two).OrderBy(p => p.Id).ToListAsync();
+        Assert.Equal(before.Select(p => (p.State, p.UpdatedAt, p.Asked, p.IssueId)), after.Select(p => (p.State, p.UpdatedAt, p.Asked, p.IssueId)));
+    }
+
+    [Fact]
+    public async Task GetPitches_CarriesEachPitchsLinks_AndAnEmptyListWhereThereAreNone()
+    {
+        var h = await NewAsync();
+        var seed = await h.SeedOutsidePitchAsync(h.ProjectA, "support-desk", "ref-1", "A seed");
+        var plain = await h.SeedPitchAsync(h.ProjectA, "plain");
+        var drew = Created(await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [seed]), default));
+
+        var page = Value(await h.Controller().GetPitches(null, null, null, null, ct: default));
+
+        Assert.Equal([seed], page.Pitches.Single(p => p.Id == drew.Id).DrewOn!.Select(l => l.Id));
+        Assert.Equal([drew.Id], page.Pitches.Single(p => p.Id == seed).DrawnOnBy!.Select(l => l.Id));
+        var none = page.Pitches.Single(p => p.Id == plain);
+        Assert.Empty(none.DrewOn!);
+        Assert.Empty(none.DrawnOnBy!);
+    }
+
+    [Fact]
+    public async Task AddPitch_ASeedThatIsNotAPitch_Is400NamingItAndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var good = await h.SeedOutsidePitchAsync(h.ProjectA, "support-desk", "ref-1");
+
+        var result = await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [good, 999_999]), default);
+
+        Assert.Equal("there is no pitch 999999", Refusal(result));
+        await NothingWrittenAsync(h, pitches: 1);
+    }
+
+    [Fact]
+    public async Task AddPitch_ASeedInAnotherProject_Is400NamingItAndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var elsewhere = await h.SeedOutsidePitchAsync(h.ProjectB, "support-desk", "ref-1");
+
+        var result = await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [elsewhere]), default);
+
+        Assert.Equal($"pitch {elsewhere} is in another project, not AER", Refusal(result));
+        await NothingWrittenAsync(h, pitches: 1);
+    }
+
+    [Fact]
+    public async Task AddPitch_ASeedThatIsNotFromOutside_Is400NamingItAndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var ours = await h.SeedPitchAsync(h.ProjectA, "a person's own");
+
+        var result = await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [ours]), default);
+
+        Assert.Equal($"pitch {ours} is not from outside", Refusal(result));
+        await NothingWrittenAsync(h, pitches: 1);
+    }
+
+    [Fact]
+    public async Task AddPitch_ASeedInAProjectTheCallerCannotSee_ReadsAsNoSuchPitch()
+    {
+        var h = await NewAsync();
+        var hidden = await h.SeedOutsidePitchAsync(h.ProjectB, "support-desk", "ref-1");
+        var scope = new VisibleProjects(false, new HashSet<int> { h.ProjectA });
+
+        var result = await h.Controller(h.Key, scope).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [hidden]), default);
+
+        Assert.Equal($"there is no pitch {hidden}", Refusal(result));
+    }
+
+    [Fact]
+    public async Task AddPitch_MoreThanTwentySeeds_Is400AndNothingIsWritten()
+    {
+        var h = await NewAsync();
+        var ids = new List<long>();
+        for (var i = 0; i < 21; i++) ids.Add(await h.SeedOutsidePitchAsync(h.ProjectA, "support-desk", $"ref-{i}"));
+
+        var result = await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: ids), default);
+
+        Assert.Equal("a pitch draws on at most 20 seeds - not 21", Refusal(result));
+        await NothingWrittenAsync(h, pitches: 21);
+
+        // Twenty is the cap, and a repeated id counts once.
+        var ok = await h.Controller(h.Key).AddPitch(new PitchCreateRequest(h.ProjectA, "a title", "a body", SeedIds: [.. ids.Take(20), ids[0]]), default);
+        Assert.Equal(20, Created(ok).DrewOn!.Count);
+    }
+
+    private static async Task NothingWrittenAsync(Harness h, int pitches)
+    {
+        Assert.Equal(pitches, await h.Db.Pitches.CountAsync());
+        Assert.Equal(0, await h.Db.PitchSeeds.CountAsync());
+    }
+
     // ---- Harness ----
 
     private sealed class Harness
