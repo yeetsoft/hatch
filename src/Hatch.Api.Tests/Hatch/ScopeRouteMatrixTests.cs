@@ -599,6 +599,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutRunnersWorkContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/runners-work-contributions", new { runnersWorkContributions = false }))),
         ("ProjectsController.PutFilesContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/files-contributions", new { filesContributions = false }))),
         ("ProjectsController.PutAllowsUnsignedCommits", Lookup(t => Put($"/api/projects/{t.ProjectId}/allows-unsigned-commits", new { allowsUnsignedCommits = true }))),
+        ("ProjectsController.PutKeysPickModels", Lookup(t => Put($"/api/projects/{t.ProjectId}/keys-pick-models", new { keysPickModels = false }))),
         ("ProjectsController.PutDecisionsLimit", Lookup(t => Put($"/api/projects/{t.ProjectId}/decisions-limit", new { decisionsLimit = 3 }))),
         ("ProjectsController.PutNoCodeCloses", Lookup(t => Put($"/api/projects/{t.ProjectId}/no-code-closes", new { noCodeCloses = false }))),
         ("ProjectsController.PutOnePrPolicy", Lookup(t => Put($"/api/projects/{t.ProjectId}/one-pr-policy", new { policy = "optional" }))),

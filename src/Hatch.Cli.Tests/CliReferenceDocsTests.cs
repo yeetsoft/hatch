@@ -48,6 +48,7 @@ public sealed class CliReferenceDocsTests
         ["one-pr"] = OnePrCommand.OnePrUsage,
         ["dangerous"] = DangerousCommand.DangerousUsage,
         ["stopgap"] = StopgapCommand.StopgapUsage,
+        ["pick"] = PickCommand.PickUsage,
         ["omit"] = OmitCommand.OmitUsage,
         ["recuse"] = RecuseCommand.RecuseUsage,
         ["dream"] = DreamCommand.DreamUsage,

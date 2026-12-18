@@ -2856,6 +2856,18 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)");
 
+                    b.Property<bool>("KeysPickModels")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("KeysPickModelsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeysPickModelsBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

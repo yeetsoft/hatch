@@ -590,6 +590,7 @@ try
         "one-pr" => await new OnePrCommand(cli).RunAsync(rest, cancelling.Token),
         "dangerous" => await new DangerousCommand(cli).RunAsync(rest, cancelling.Token),
         "stopgap" => await new StopgapCommand(cli).RunAsync(rest, cancelling.Token),
+        "pick" => await new PickCommand(cli).RunAsync(rest, cancelling.Token),
         "omit" => await new OmitCommand(cli).RunAsync(rest, cancelling.Token),
         "recuse" => await new RecuseCommand(cli).RunAsync(rest, cancelling.Token),
         "dream" => await new DreamCommand(cli).RunAsync(rest, cancelling.Token),
@@ -735,7 +736,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -841,6 +842,8 @@ internal partial class Program
         "  hatch dangerous AER-12 --clear  ...clear the flag",
         "  hatch stopgap AER-12 \"what it is\" --cause AER-13  mark a plan that only buys time, with the issue that fixes the cause",
         "  hatch stopgap AER-12 --clear  ...remove the mark (no argument reads it)",
+        "  hatch pick AER-12 --planning sonnet --coding sonnet:low  the model and effort picked for its moves",
+        "  hatch pick AER-12             ...read both picks",
         "  hatch omit AER-12              the runners omitted from it, and where each came from",
         "  hatch omit AER-12 <runner> \"why\"  ...omit one; --lift <runner> lifts it",
         "  hatch recuse AER-12 \"why\"    this runner is wrong for it: not handed it again until it changes column",

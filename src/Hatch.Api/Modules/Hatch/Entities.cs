@@ -493,6 +493,28 @@ public class EfHatchProject
     public DateTimeOffset? AllowsUnsignedCommitsAt { get; set; }
 
     /// <summary>
+    /// Whether an API key may set an issue's picks in this project, and then
+    /// only where there is none or lower than the one held. Off by default.
+    /// The rule is <see cref="PickWrites"/>. Written only by
+    /// <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    public bool KeysPickModels { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="KeysPickModels"/>, as a name rather than a
+    /// foreign key - the same shape as <see cref="RepoSourcedBy"/>. Null until
+    /// the first change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? KeysPickModelsBy { get; set; }
+
+    /// <summary>
+    /// When <see cref="KeysPickModels"/> was last changed. Null until the first
+    /// change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    public DateTimeOffset? KeysPickModelsAt { get; set; }
+
+    /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
     /// limit. A decision is a question waiting on an answer, or a pull request
     /// waiting on an approver. The board reads how many a limited project owes
