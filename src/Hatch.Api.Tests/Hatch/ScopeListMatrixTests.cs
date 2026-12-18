@@ -196,6 +196,7 @@ public class ScopeListMatrixTests
         "ChatController.PostTestMessage",
         "ChatController.PutAppToken",
         "ChatController.PutFilingEmoji",
+        "ChatController.PutJoinPublicChannels",
         "ChatController.PutProjects",
         "ChatController.PutTypeEmoji",
         "ChatController.RemoveAppToken",

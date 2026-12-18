@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, FilingEmojiCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -41,6 +41,7 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onRemoveAppToken={noop}
       onSetTypeEmoji={async () => {}}
       onSetFilingEmoji={async () => {}}
+      onSetJoinPublicChannels={async () => {}}
       onRemove={noop}
     />,
   );
@@ -72,7 +73,7 @@ describe('the type emoji cell', () => {
 
   it('is a column of the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Type emoji</th>');
+    expect(html).toContain('<th>Emoji and channels</th>');
     expect(html).toContain('Standard emoji, with the type');
   });
 });
@@ -98,10 +99,41 @@ describe('the filing emoji cell', () => {
     expect(filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
   });
 
-  it('is a column of the workspace table', () => {
+  it('is drawn in the type emoji cell of the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Filing emoji</th>');
-    expect(html).toContain('Off');
+    const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
+    expect(cellHtml).toContain('Filing emoji for Fellowship');
+    expect(cellHtml).toContain('Off');
+  });
+});
+
+const joinChannels = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<JoinChannelsCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the public channels cell', () => {
+  it('is a labelled tick, off until the workspace asks', () => {
+    const html = joinChannels(FELLOWSHIP);
+    expect(html).toContain('<span>Join every public channel</span>');
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('checked');
+    expect(html).not.toContain('disabled');
+  });
+
+  it('is ticked where the workspace asks, and off while a write is in flight', () => {
+    expect(joinChannels({ ...FELLOWSHIP, joinPublicChannels: true })).toContain('checked=""');
+    expect(joinChannels(FELLOWSHIP, true)).toContain('disabled=""');
+  });
+
+  it('says what it does not reach', () => {
+    const html = joinChannels(FELLOWSHIP);
+    expect(html).toContain('Private channels still need /invite.');
+    expect(html).toContain('An older app needs new events in its manifest');
+  });
+
+  it('is drawn in the type emoji cell of the workspace table', () => {
+    const html = table([FELLOWSHIP]);
+    const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
+    expect(cellHtml).toContain('Join every public channel');
   });
 });
 
@@ -136,7 +168,8 @@ describe('the workspace table', () => {
     expect(html).toContain('aria-label="Projects bound to Fellowship"');
     expect(html).toContain('Aerie');
     expect(html).toContain('Hive');
-    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    // The two projects, and the public channels tick.
+    expect(html.match(/type="checkbox"/g)).toHaveLength(3);
     expect(html.match(/checked=""/g)).toHaveLength(1);
   });
 
@@ -153,7 +186,7 @@ describe('the app token cell', () => {
     const html = table([SET]);
     expect(html).toContain('<th>App token</th>');
     expect(html).toContain('class="hatch-chat-apptoken-cell"');
-    expect(html.match(/<td[ >]/g)).toHaveLength(9);
+    expect(html.match(/<td[ >]/g)).toHaveLength(8);
   });
 
   it('says App token set where one is held', () => {
@@ -322,7 +355,7 @@ describe('whether Hatch is listening', () => {
     const cellHtml = html.slice(html.indexOf('hatch-chat-apptoken-cell'), html.indexOf('hatch-chat-projects-cell'));
     expect(cellHtml).toContain('hatch-chat-listen');
     expect(cellHtml).toContain('opened 3 minutes ago');
-    expect(html.match(/<td[ >]/g)).toHaveLength(9);
+    expect(html.match(/<td[ >]/g)).toHaveLength(8);
   });
 });
 

@@ -1040,6 +1040,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset?>("HoldUntil")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("JoinPublicChannels")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LastRefusal")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

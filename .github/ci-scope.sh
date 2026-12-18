@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Which parts of CI a pull request needs, from the paths it changes.
+#
+# Reads changed paths on standard input, one per line, and prints two lines for
+# $GITHUB_OUTPUT:
+#
+#   dotnet=true|false   the .NET jobs: api, cli-tests, old-code, and the hatch
+#                       publishes' steps
+#   docker=true|false   the Docker jobs: hatch-runner-image, -recipes, hatch-image-cli
+#
+# It fails safe. A path this file does not know to be harmless means both
+# true, and so does no path at all. Only a change that is nothing but web files
+# and docs can turn either off:
+#
+#   - docker=false when every path is a web file or a doc. The runner image is
+#     built from src/Hatch.Cli and src/Hatch.Contracts and nothing under
+#     src/Hatch.Web or docs/ reaches it.
+#   - dotnet=false when, besides, no path is one the .NET build or a .NET test
+#     reads. Those are listed below, each with what reads it, and
+#     CiScopeTests keeps the list honest: it finds every file those two
+#     projects name and checks that this script says true for it.
+#
+# docker=true implies dotnet=true, so the hatch-cli job's linux-x64 artifact,
+# which the Docker jobs download, is always built when they run.
+#
+# No third-party action, so a path filter is not one more thing to pin.
+
+set -euo pipefail
+
+dotnet=false
+docker=false
+seen=false
+
+while IFS= read -r path || [ -n "$path" ]; do
+  path=${path%$'\r'}
+  [ -n "$path" ] || continue
+  seen=true
+
+  case "$path" in
+    # --- Web files and docs that a .NET build or test reads -----------------
+
+    # Hatch.Api.csproj builds these three apps and the shared packages into
+    # wwwroot ahead of every build, so the api legs compile them, and tests such
+    # as SwaggerPaletteTests serve what they produce. Also its npm install.
+    src/Hatch.Web/apps/auth/* | src/Hatch.Web/apps/chrome/* | src/Hatch.Web/apps/peck/* | src/Hatch.Web/packages/*)
+      dotnet=true ;;
+    src/Hatch.Web/package.json | src/Hatch.Web/package-lock.json | src/Hatch.Web/vite-plugin-hatch-revision.mts)
+      dotnet=true ;;
+    # ShippedRecipesTests.NodeDefaultIsTheMajorInNvmrc.
+    src/Hatch.Web/.nvmrc)
+      dotnet=true ;;
+    # The docs pages: CliReferenceDocsTests, ApiReferenceDocsTests,
+    # DocsContractTests, ReadinessScaleTests and ScanTallyTests each open one.
+    src/Hatch.Web/apps/hatch/docs/*)
+      dotnet=true ;;
+    # RunnerFailureMessagesTests.EachAdviceSentence_IsTheOneTheRunnersPageGives.
+    src/Hatch.Web/apps/hatch/src/lib/runnerFailureRows.ts)
+      dotnet=true ;;
+    # DocsIndexTests checks the index and the headings of this file.
+    docs/hatch.md)
+      dotnet=true ;;
+    # UnsafeMigrationTests names it in what it says a migration broke.
+    docs/migrations.md)
+      dotnet=true ;;
+    # PromptTests asserts the prompt a session gets names this page.
+    docs/hatch-planning.md)
+      dotnet=true ;;
+
+    # --- Web files and docs nothing .NET reads ------------------------------
+    src/Hatch.Web/* | docs/* ) ;;
+    */*) dotnet=true; docker=true ;;      # anywhere else but the root
+    *.md) ;;                              # a root document: README.md and the like
+    *) dotnet=true; docker=true ;;        # any other root file
+  esac
+done
+
+if [ "$seen" = false ]; then
+  dotnet=true
+  docker=true
+fi
+
+printf 'dotnet=%s\ndocker=%s\n' "$dotnet" "$docker"

@@ -118,6 +118,7 @@ public class ScopeRouteMatrixTests
         ("ChatController.ReplaceToken", ChatBoundIdsPinned),
         ("ChatController.PutAppToken", ChatBoundIdsPinned),
         ("ChatController.PutFilingEmoji", ChatBoundIdsPinned),
+        ("ChatController.PutJoinPublicChannels", ChatBoundIdsPinned),
         ("ChatController.PutTypeEmoji", ChatBoundIdsPinned),
         ("ChatController.RemoveAppToken", ChatWorkspaces),
         ("ChatController.GetChannels", ChatRoomRoutesNameNoProject),

@@ -1098,7 +1098,20 @@ public static class Prompt
                         yield return "  This row's playbook denies git writes: it does not cut a branch, push, or open a pull request.";
                         break;
                     }
-                    yield return "  Continue on it: do not cut a new branch, and push to it, so the pull request follows.";
+                    if (entry.Held.Count > 0)
+                    {
+                        var them = entry.Held.Count == 1 ? "it" : "them";
+                        yield return $"  origin also has {string.Join(", ", entry.Held.Select(h => $"`{h}`"))}; this branch holds all of {them}. Do not push to {them}.";
+                    }
+                    if (entry.PullRequestLeftOn.Length > 0)
+                    {
+                        yield return $"  The recorded pull request is from `{entry.PullRequestLeftOn}`, which will not get your commits: open one from this branch with `hatch pr`.";
+                        yield return "  Continue on it: do not cut a new branch, and push to it.";
+                    }
+                    else
+                    {
+                        yield return "  Continue on it: do not cut a new branch, and push to it, so the pull request follows.";
+                    }
                     if (entry.TrunkLanding)
                         yield return $"  This project lands on the trunk: finish on this branch, then merge it into `{entry.Trunk}`, push `{entry.Trunk}`, delete the branch on origin, and record the landing.";
                     break;

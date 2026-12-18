@@ -321,13 +321,17 @@ repository, in whichever of these states the tree is in:
   committed and not pushed, or a merge **left in progress with conflicts**,
   with the files named, to be resolved and committed before anything else. If
   this machine's copy was ahead of origin's, or had diverged, that is said too.
-  Continue on it, and push to it.
+  Continue on it, and push to it. Where origin had other unmerged branches and
+  this one holds every commit of theirs, the section names them and says not to
+  push to them. If the recorded pull request is on one of them, it says to open
+  one from this branch with `hatch pr`.
 - **No branch.** The tree is on the trunk at origin's tip, with a name to cut.
   Cut it, push as the work goes, and open a pull request before the increment
   ends.
 - **Already merged.** The branch for this ticket has already merged into the
   trunk. The tree is on the trunk, with a new name to cut.
-- **Several.** Origin holds more than one unmerged branch for the ticket. The
+- **Several.** Origin holds unmerged branches for the ticket that have
+  diverged, so none holds the others. The
   tree is on the trunk, and the answer under *Decisions already made* says
   which to use.
 - **A shared story's branch.** A task of a one-pull-request story works on the

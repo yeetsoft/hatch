@@ -14,7 +14,8 @@
             (CVD-validated, "not a value to improvise on"), the usage ramp and
             its inks, the type colours (a ramp authored once for both themes;
             --type-story and --type-bug are var() aliases of --primary and
-            --danger and take their roles), shadow and overlay. */
+            --danger and take their roles), the readiness stages, shadow and
+            overlay. */
 
 export type Role = 'neutral' | 'accent' | 'derived' | 'fixed';
 
@@ -102,6 +103,8 @@ const FIXED = [
   '--on-ramp-mid',
   '--ramp-high',
   '--on-ramp-high',
+  // The readiness chart's stages: one ramp, authored once for both themes.
+  ...['concept', 'prototype', 'beta', 'live'].flatMap((stage) => [`--trl-${stage}`, `--trl-${stage}-ink`]),
 ];
 
 const DERIVED = [

@@ -260,9 +260,15 @@ internal sealed class FakeChatProvider : IChatProvider
         return await ListenAsync(appToken, opened, pressed, mentioned, ct);
     }
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, channelChanged, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
-        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, CancellationToken ct)
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct)
     {
         // Kept live, not just read once: a test can call it while the connection is open, to push a
         // reaction after a setting changed and see which value the caller's own closure reads now.
@@ -270,12 +276,25 @@ internal sealed class FakeChatProvider : IChatProvider
 
         var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
         foreach (var reaction in script?.Reactions ?? []) reacted(reaction);
+        foreach (var changed in script?.ChannelEvents ?? []) channelChanged(changed);
 
         return await ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
     }
 
     /// <summary>The <c>reacted</c> callback given to the listen running now for each token, so a test can push a reaction while the connection is open.</summary>
     public System.Collections.Concurrent.ConcurrentDictionary<string, Action<ChatReactionAdded>> ReactedCallbacks { get; } = new();
+
+    /// <summary>Every join asked for, in order, whatever the script answered.</summary>
+    public List<(string Token, string ChannelId)> Joins { get; } = [];
+
+    /// <summary>Answers each join, by channel id. Unset, the channel is joined.</summary>
+    public Func<string, ChatSendResult>? JoinScript { get; set; }
+
+    public Task<ChatSendResult> JoinChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        lock (Joins) Joins.Add((token, channelId));
+        return Task.FromResult(JoinScript?.Invoke(channelId) ?? ChatSendResult.Sent(null));
+    }
 
     /// <summary>Every reply in a thread, in order, whatever the script answered.</summary>
     public List<(string Token, string ChannelId, string ThreadId, ChatMessageContent Content)> ThreadPosts { get; } = [];
@@ -426,6 +445,9 @@ internal sealed class ListenScript
 
     /// <summary>The reactions reported, before the thread replies.</summary>
     public IReadOnlyList<ChatReactionAdded> Reactions { get; init; } = [];
+
+    /// <summary>The channel changes reported, before the thread replies.</summary>
+    public IReadOnlyList<ChatChannelEvent> ChannelEvents { get; init; } = [];
 
     public ChatListenEnd? End { get; init; }
 

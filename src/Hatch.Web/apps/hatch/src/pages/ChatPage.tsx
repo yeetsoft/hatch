@@ -11,6 +11,7 @@ import {
   replaceChatToken,
   setChatAppToken,
   setChatFilingEmoji,
+  setChatJoinPublicChannels,
   setChatTypeEmoji,
 } from '../api/client';
 import { ChatBindings } from '../components/ChatBindings';
@@ -128,6 +129,16 @@ export function ChatPage() {
     }
   }
 
+  async function setJoinPublicChannels(workspace: ChatWorkspace, on: boolean) {
+    setBusy(true);
+    try {
+      await setChatJoinPublicChannels(workspace.id, on);
+    } finally {
+      setBusy(false);
+      await loadAll();
+    }
+  }
+
   // No dialog: an app-level token costs nothing to paste again.
   async function removeAppToken(workspace: ChatWorkspace) {
     setBusy(true);
@@ -199,6 +210,7 @@ export function ChatPage() {
             onRemoveAppToken={removeAppToken}
             onSetTypeEmoji={setTypeEmoji}
             onSetFilingEmoji={setFilingEmoji}
+            onSetJoinPublicChannels={setJoinPublicChannels}
             onRemove={setPending}
           />
         </Card>
@@ -359,6 +371,7 @@ export function WorkspaceTable({
   onRemoveAppToken,
   onSetTypeEmoji,
   onSetFilingEmoji,
+  onSetJoinPublicChannels,
   onRemove,
 }: {
   workspaces: ChatWorkspace[];
@@ -378,6 +391,8 @@ export function WorkspaceTable({
   onSetTypeEmoji: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
   /** Rejects with the server's sentence when the name is refused. */
   onSetFilingEmoji: (workspace: ChatWorkspace, name: string) => Promise<void>;
+  /** Rejects with the server's sentence when the change is refused. */
+  onSetJoinPublicChannels: (workspace: ChatWorkspace, on: boolean) => Promise<void>;
   onRemove: (workspace: ChatWorkspace) => void;
 }) {
   return (
@@ -387,8 +402,7 @@ export function WorkspaceTable({
           <th>Workspace</th>
           <th>Token</th>
           <th>App token</th>
-          <th>Type emoji</th>
-          <th>Filing emoji</th>
+          <th>Emoji and channels</th>
           <th>Projects</th>
           <th>Sending</th>
           <th>Connected</th>
@@ -414,9 +428,11 @@ export function WorkspaceTable({
             <td className="hatch-chat-typeemoji-cell">
               {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
               <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
-            </td>
-            <td className="hatch-chat-filingemoji-cell">
-              <FilingEmojiCell key={workspace.filingEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
+              {/* In the same cell, not a column of its own: one more column pushes Remove off a laptop's screen. */}
+              <div className="hatch-chat-filingemoji-cell">
+                <FilingEmojiCell key={workspace.filingEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
+              </div>
+              <JoinChannelsCell workspace={workspace} busy={busy} onSet={onSetJoinPublicChannels} />
             </td>
             <td className="hatch-chat-projects-cell">
               <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
@@ -653,6 +669,49 @@ export function FilingEmojiCell({
       </Button>
       {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
     </form>
+  );
+}
+
+/** Whether the workspace's app joins every public channel on its own. The tick is what is saved: it
+    is sent at once, and a refusal's sentence is shown under it. */
+export function JoinChannelsCell({
+  workspace,
+  busy,
+  onSet,
+}: {
+  workspace: ChatWorkspace;
+  busy: boolean;
+  /** Rejects with the server's sentence when the change is refused. */
+  onSet: (workspace: ChatWorkspace, on: boolean) => Promise<void>;
+}) {
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function toggle(on: boolean) {
+    try {
+      await onSet(workspace, on);
+      setFailure(null);
+    } catch (err) {
+      setFailure(message(err));
+    }
+  }
+
+  return (
+    <div className="hatch-chat-joinchannels">
+      <label className="hatch-chat-joinchannels__label">
+        <input
+          type="checkbox"
+          checked={workspace.joinPublicChannels ?? false}
+          disabled={busy}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        <span>Join every public channel</span>
+      </label>
+      <Text tone="muted" className="hatch-chat-joinchannels__note">
+        Private channels still need /invite. An older app needs new events in its manifest, or a channel you remove it
+        from is joined again.
+      </Text>
+      {failure && <p className="text-danger hatch-chat-joinchannels__failure">{failure}</p>}
+    </div>
   );
 }
 

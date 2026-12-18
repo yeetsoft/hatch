@@ -5023,6 +5023,8 @@ export interface ChatWorkspace {
   /** The emoji that files a ticket from a message: adding it as a reaction files the message's text.
       Null or absent means no emoji files one. */
   filingEmoji?: string | null;
+  /** Whether the app joins every public channel on its own. Absent means it does not. */
+  joinPublicChannels?: boolean;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`

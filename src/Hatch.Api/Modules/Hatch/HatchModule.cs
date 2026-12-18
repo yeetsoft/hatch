@@ -171,6 +171,9 @@ public static class HatchModule
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
+        // By its own type too: the listener asks for it to sweep.
+        services.AddScoped<ChatChannelJoiner>();
+        services.AddScoped<IChatChannelHandler>(sp => sp.GetRequiredService<ChatChannelJoiner>());
 
         // Scoped, so the filter that resolves the caller's scope and the
         // HatchContext whose query filters read it share one holder for the

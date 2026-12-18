@@ -61,17 +61,34 @@ public class SlackChatProvider(
     /// <summary>Any message, however it was subscribed to. The listener reads only the replies in threads.</summary>
     public const string MessageEvent = "message";
 
+    /// <summary>A public channel was created. Its event carries the channel as an object.</summary>
+    public const string ChannelCreatedEvent = "channel_created";
+
+    /// <summary>A public channel came back from the archive.</summary>
+    public const string ChannelUnarchiveEvent = "channel_unarchive";
+
+    /// <summary>The app left a channel. Slack says it is sometimes withheld, so <see cref="MemberLeftEvent"/> is read too.</summary>
+    public const string ChannelLeftEvent = "channel_left";
+
+    /// <summary>Somebody left a channel. Read only where that is the app.</summary>
+    public const string MemberLeftEvent = "member_left_channel";
+
+    /// <summary>Somebody joined a channel. Read only where that is the app.</summary>
+    public const string MemberJoinedEvent = "member_joined_channel";
+
     /// <summary>
-    /// The events the manifest always subscribes to. The listener reads <see cref="MentionEvent"/> and
-    /// the <c>message.*</c> events, and drops the rest.
+    /// The events the manifest always subscribes to. The listener reads <see cref="MentionEvent"/>,
+    /// the <c>message.*</c> events and the ones about channels, and drops the rest.
     /// </summary>
     private static readonly string[] BotEvents =
     [
         MentionEvent, "message.channels", "message.groups", "message.im", "message.mpim",
-        "reaction_added", "member_joined_channel",
+        "reaction_added", MemberJoinedEvent, ChannelCreatedEvent, ChannelUnarchiveEvent, ChannelLeftEvent, MemberLeftEvent,
     ];
 
     public const string ConversationsOpenEndpoint = "https://slack.com/api/conversations.open";
+
+    public const string ConversationsJoinEndpoint = "https://slack.com/api/conversations.join";
 
     /// <summary>Asks Slack for a socket address. Used only to learn whether an app-level token is good; the address is never read.</summary>
     public const string AppsConnectionsOpenEndpoint = "https://slack.com/api/apps.connections.open";
@@ -238,7 +255,13 @@ public class SlackChatProvider(
         ["message.mpim"] = "mpim:history",
         ["reaction_added"] = "reactions:read",
         // channels:read is older than this event; channels:join came in the same release.
-        ["member_joined_channel"] = "channels:join",
+        [MemberJoinedEvent] = "channels:join",
+        // These came with no new scope, so an app is told of one only where it lacks the scope the event
+        // needs. The help page names them for an app made earlier.
+        [ChannelCreatedEvent] = "channels:read",
+        [ChannelUnarchiveEvent] = "channels:read",
+        [ChannelLeftEvent] = "channels:read",
+        [MemberLeftEvent] = "channels:read",
         [LinkSharedEvent] = "links:read",
     };
 
@@ -394,11 +417,17 @@ public class SlackChatProvider(
     public Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, CancellationToken ct) =>
-        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, ct);
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, _ => { }, ct);
+
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, channelChanged, ct);
 
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
-        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, CancellationToken ct)
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -546,6 +575,17 @@ public class SlackChatProvider(
                                         logger.LogWarning("The Slack listener's reacted callback failed: {Kind}", ex.GetType().Name);
                                     }
                                 }
+                                else if (ChannelEventOf(root) is { } changed)
+                                {
+                                    try
+                                    {
+                                        channelChanged(changed);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's channel callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
 
                                 break;
                         }
@@ -687,6 +727,45 @@ public class SlackChatProvider(
         if (skinTone >= 0) name = name[..skinTone];
 
         return new ChatReactionAdded(member, channel, ts, name);
+    }
+
+    /// <summary>
+    /// A change to a channel from an <c>events_api</c> envelope, or null for any other event and one
+    /// missing a part. A join or a leave counts only where the member is the app: people come and go
+    /// all day, and would crowd the listener's queue.
+    /// </summary>
+    private static ChatChannelEvent? ChannelEventOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+
+        switch (Str(e, "type"))
+        {
+            case ChannelCreatedEvent:
+                return e.TryGetProperty("channel", out var made) && made.ValueKind == JsonValueKind.Object && Str(made, "id") is { } id
+                    ? new ChatChannelEvent(ChatChannelEventKind.Opened, id)
+                    : null;
+
+            case ChannelUnarchiveEvent:
+                return Of(ChatChannelEventKind.Opened);
+
+            case ChannelLeftEvent:
+                return Of(ChatChannelEventKind.AppRemoved);
+
+            case MemberLeftEvent:
+                return IsApp() ? Of(ChatChannelEventKind.AppRemoved) : null;
+
+            case MemberJoinedEvent:
+                return IsApp() ? Of(ChatChannelEventKind.AppAdded) : null;
+
+            default:
+                return null;
+        }
+
+        bool IsApp() => SelfOf(payload) is { } self && Str(e, "user") == self;
+
+        ChatChannelEvent? Of(ChatChannelEventKind kind) =>
+            Str(e, "channel") is { } channel ? new ChatChannelEvent(kind, channel) : null;
     }
 
     /// <summary>The app's own member id, as an <c>events_api</c> payload names it, or null when it does not.</summary>
@@ -928,7 +1007,30 @@ public class SlackChatProvider(
         var name = Str(channel, "name");
         return ChatChannelFound.Of(id is null || string.IsNullOrWhiteSpace(name)
             ? null
-            : new ChatChannel(id, name, Bool(channel, "is_private"), Bool(channel, "is_member")));
+            : new ChatChannel(id, name, Bool(channel, "is_private"), Bool(channel, "is_member"), Bool(channel, "is_archived")));
+    }
+
+    public async Task<ChatSendResult> JoinChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        var reply = await CallAsync("conversations.join", token,
+            () => new HttpRequestMessage(HttpMethod.Post, ConversationsJoinEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["channel"] = channelId }),
+            }, ct);
+
+        // Already being in it is ok with a warning, so it lands here too.
+        if (reply.Refusal is null) return ChatSendResult.Sent(null);
+
+        if (reply.Code is not null && ThrottleCodes.Contains(reply.Code))
+            return ChatSendResult.Throttled(reply.RetryAfter, ThrottledSentence);
+
+        // No code is a dead network or an answer that could not be read.
+        if (reply.Code is null || reply.Status >= 500 || reply.Code.StartsWith("http_5", StringComparison.Ordinal)
+            || UnreachableCodes.Contains(reply.Code))
+            return ChatSendResult.Failed(ChatSendOutcome.Unreachable, TransportSentence);
+
+        return ChatSendResult.Failed(
+            WorkspaceCodes.Contains(reply.Code) ? ChatSendOutcome.WorkspaceRefused : ChatSendOutcome.RoomRefused, reply.Refusal);
     }
 
     public async Task<ChatThreadRead> ReadThreadAsync(
