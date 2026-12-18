@@ -125,6 +125,25 @@ public interface IChatProvider
         ListenAsync(appToken, opened, pressed, mentioned, ct);
 
     /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, Action{ChatMessagePosted}, CancellationToken)"/>,
+    /// with <paramref name="channelChanged"/> called, and returning at once, when a public channel is
+    /// opened or the app is removed from or added to a channel. A service that cannot hear channels
+    /// listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
+
+    /// <summary>
+    /// Puts the app in a public channel. Already being in it is done. Never throws, and never puts the
+    /// token in what it returns. A throttle, a dead network and a workspace that refuses every join
+    /// are told apart from a channel that refuses this one.
+    /// </summary>
+    Task<ChatSendResult> JoinChannelAsync(string token, string channelId, CancellationToken ct) =>
+        Task.FromResult(ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "this chat service cannot join a channel"));
+
+    /// <summary>
     /// Posts a message as a reply in a message's thread. Fail-soft like <see cref="PostAsync"/>.
     /// </summary>
     Task<ChatSendResult> PostInThreadAsync(
@@ -328,7 +347,23 @@ public record ChatAppTokenCheck(string? Refusal)
 }
 
 /// <summary>One channel the token can see.</summary>
-public record ChatChannel(string Id, string Name, bool IsPrivate, bool IsMember);
+public record ChatChannel(string Id, string Name, bool IsPrivate, bool IsMember, bool IsArchived = false);
+
+/// <summary>What happened to a channel, as far as joining it is concerned.</summary>
+public enum ChatChannelEventKind
+{
+    /// <summary>A public channel was created, or came back from the archive.</summary>
+    Opened,
+
+    /// <summary>The app was removed from a channel, or left it.</summary>
+    AppRemoved,
+
+    /// <summary>The app was added to a channel.</summary>
+    AppAdded,
+}
+
+/// <summary>One change to a channel, as the service reported it.</summary>
+public record ChatChannelEvent(ChatChannelEventKind Kind, string ChannelId);
 
 /// <summary>One channel, by id: a null channel is none, or one with no name. At most one side is set.</summary>
 public record ChatChannelFound(ChatChannel? Channel, string? Refusal)

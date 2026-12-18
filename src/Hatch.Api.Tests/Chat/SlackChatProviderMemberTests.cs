@@ -299,6 +299,50 @@ public class SlackChatProviderMemberTests
         Assert.Equal("the app is missing a permission it needs; install it again", found.Refusal);
     }
 
+    [Fact]
+    public async Task AnArchivedChannel_SaysSo()
+    {
+        var handler = Stub(Ok("""{"ok":true,"channel":{"id":"C1","name":"done","is_archived":true}}"""));
+
+        var found = await NewProvider(handler, out _).FindChannelAsync(Token, "C1", default);
+
+        Assert.True(found.Channel!.IsArchived);
+    }
+
+    // ---- conversations.join ----
+
+    [Fact]
+    public async Task AJoin_IsAPostNamingTheChannel_AndBeingThereAlreadyIsDone()
+    {
+        var handler = Stub(Ok("""{"ok":true,"channel":{"id":"C1"},"warning":"already_in_channel"}"""));
+
+        var joined = await NewProvider(handler, out var logs).JoinChannelAsync(Token, "C1", default);
+
+        Assert.Equal(ChatSendOutcome.Sent, joined.Outcome);
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("POST", request.Method);
+        Assert.Equal(SlackChatProvider.ConversationsJoinEndpoint, request.Url);
+        Assert.Equal(new Dictionary<string, string> { ["channel"] = "C1" }, handler.LastForm);
+        Assert.Equal($"Bearer {Token}", Assert.Single(handler.AuthorizationHeaders));
+        AssertNothingLeaked(logs);
+    }
+
+    [Theory]
+    [InlineData("""{"ok":false,"error":"ratelimited"}""", HttpStatusCode.OK, ChatSendOutcome.Throttled)]
+    [InlineData("{}", HttpStatusCode.TooManyRequests, ChatSendOutcome.Throttled)]
+    [InlineData("""{"ok":false,"error":"internal_error"}""", HttpStatusCode.OK, ChatSendOutcome.Unreachable)]
+    [InlineData("<html>", HttpStatusCode.BadGateway, ChatSendOutcome.Unreachable)]
+    [InlineData("""{"ok":false,"error":"missing_scope"}""", HttpStatusCode.OK, ChatSendOutcome.WorkspaceRefused)]
+    [InlineData("""{"ok":false,"error":"method_not_supported_for_channel_type"}""", HttpStatusCode.OK, ChatSendOutcome.RoomRefused)]
+    [InlineData("""{"ok":false,"error":"is_archived"}""", HttpStatusCode.OK, ChatSendOutcome.RoomRefused)]
+    public async Task ARefusedJoin_SaysWhoseFaultItIs(string body, HttpStatusCode status, ChatSendOutcome outcome)
+    {
+        var joined = await NewProvider(Stub(Ok(body, status)), out var logs).JoinChannelAsync(Token, "C1", default);
+
+        Assert.Equal(outcome, joined.Outcome);
+        AssertNothingLeaked(logs);
+    }
+
     // ---- The network ----
 
     [Fact]

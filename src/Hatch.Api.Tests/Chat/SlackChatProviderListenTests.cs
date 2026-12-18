@@ -449,6 +449,48 @@ public class SlackChatProviderListenTests
         Assert.Equal(["{\"envelope_id\":\"env-m\"}"], sockets.Connection.Sent);
     }
 
+    // ---- channels ----
+
+    private static string Changed(string fields) =>
+        "{\"envelope_id\":\"env-c\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\","
+        + "\"authorizations\":[{\"user_id\":\"UBOT\",\"is_bot\":true}],"
+        + "\"event\":{" + fields + "}}}";
+
+    [Theory]
+    [InlineData("\"type\":\"channel_created\",\"channel\":{\"id\":\"C1\",\"name\":\"new\"}", ChatChannelEventKind.Opened)]
+    [InlineData("\"type\":\"channel_unarchive\",\"channel\":\"C1\",\"user\":\"U1\"", ChatChannelEventKind.Opened)]
+    [InlineData("\"type\":\"channel_left\",\"channel\":\"C1\"", ChatChannelEventKind.AppRemoved)]
+    [InlineData("\"type\":\"member_left_channel\",\"channel\":\"C1\",\"user\":\"UBOT\"", ChatChannelEventKind.AppRemoved)]
+    [InlineData("\"type\":\"member_joined_channel\",\"channel\":\"C1\",\"user\":\"UBOT\"", ChatChannelEventKind.AppAdded)]
+    public async Task AChangeToAChannel_IsRead(string fields, ChatChannelEventKind kind)
+    {
+        Assert.Equal(new ChatChannelEvent(kind, "C1"), Assert.Single(await Changes(Changed(fields))));
+    }
+
+    [Theory]
+    // People come and go all day: only the app's own joins and leaves are read.
+    [InlineData("\"type\":\"member_left_channel\",\"channel\":\"C1\",\"user\":\"U1\"")]
+    [InlineData("\"type\":\"member_joined_channel\",\"channel\":\"C1\",\"user\":\"U1\"")]
+    [InlineData("\"type\":\"channel_created\",\"channel\":\"C1\"")]
+    [InlineData("\"type\":\"channel_left\"")]
+    public async Task AnotherMembersComingAndGoing_OrAChangeMissingAPart_IsDropped(string fields)
+    {
+        Assert.Empty(await Changes(Changed(fields)));
+    }
+
+    private static async Task<IReadOnlyList<ChatChannelEvent>> Changes(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, _, _) = Build(script.ToArray());
+        var seen = new List<ChatChannelEvent>();
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, seen.Add, default);
+
+        return seen;
+    }
+
     private const string Unread = "secret-unread-words";
 
     private static string Event(string fields) =>

@@ -252,6 +252,28 @@ internal sealed class FakeChatProvider : IChatProvider
         return await ListenAsync(appToken, opened, pressed, mentioned, ct);
     }
 
+    public async Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct)
+    {
+        var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
+        foreach (var changed in script?.ChannelEvents ?? []) channelChanged(changed);
+
+        return await ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
+    }
+
+    /// <summary>Every join asked for, in order, whatever the script answered.</summary>
+    public List<(string Token, string ChannelId)> Joins { get; } = [];
+
+    /// <summary>Answers each join, by channel id. Unset, the channel is joined.</summary>
+    public Func<string, ChatSendResult>? JoinScript { get; set; }
+
+    public Task<ChatSendResult> JoinChannelAsync(string token, string channelId, CancellationToken ct)
+    {
+        lock (Joins) Joins.Add((token, channelId));
+        return Task.FromResult(JoinScript?.Invoke(channelId) ?? ChatSendResult.Sent(null));
+    }
+
     /// <summary>Every reply in a thread, in order, whatever the script answered.</summary>
     public List<(string Token, string ChannelId, string ThreadId, ChatMessageContent Content)> ThreadPosts { get; } = [];
 
@@ -363,6 +385,9 @@ internal sealed class ListenScript
 
     /// <summary>The thread replies reported, before the mentions.</summary>
     public IReadOnlyList<ChatMessagePosted> Messages { get; init; } = [];
+
+    /// <summary>The channel changes reported, before the thread replies.</summary>
+    public IReadOnlyList<ChatChannelEvent> ChannelEvents { get; init; } = [];
 
     public ChatListenEnd? End { get; init; }
 

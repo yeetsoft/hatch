@@ -26,7 +26,10 @@ public class ChatManifestTests
     ];
 
     private static readonly string[] Events =
-        ["app_mention", "message.channels", "message.groups", "message.im", "message.mpim", "reaction_added", "member_joined_channel"];
+        [
+            "app_mention", "message.channels", "message.groups", "message.im", "message.mpim", "reaction_added", "member_joined_channel",
+            "channel_created", "channel_unarchive", "channel_left", "member_left_channel",
+        ];
 
     private static string Manifest(string publicUrl = "") =>
         new SlackChatProvider(
