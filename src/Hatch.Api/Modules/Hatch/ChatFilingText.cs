@@ -109,7 +109,7 @@ public static class ChatFilingText
     /// <summary>Words that name a ticket without naming its type. One of these, or a type, makes the front a request.</summary>
     private static readonly HashSet<string> TicketWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "ticket", "tickets", "issue", "issues", "card", "item",
+        "ticket", "tickets", "issue", "issues",
     };
 
     /// <summary>Words that follow a type and add nothing to it: "bug report", "feature request".</summary>
@@ -162,7 +162,8 @@ public static class ChatFilingText
     private static readonly Regex Pointing = new(
         @"^(?:the\s+)?(?:op|o\.p\.|original\s+post|first\s+post|(?:post|message|messages|thread)\s+above|details?\s+in\s+(?:the\s+|this\s+)?thread|everything\s+above)\b" +
         @"|\b(?:in|from|of)\s+(?:this|the)\s+thread\b" +
-        @"|^(?:this|that|it|these|those|this\s+one|that\s+one|the\s+above|above|all\s+(?:of\s+)?(?:this|that)|\^+)$",
+        @"|^(?:this|that|it|these|those|this\s+one|that\s+one|the\s+above|above|all\s+(?:of\s+)?(?:this|that)|\^+)$" +
+        @"|^(?:file|log|ticket|track|make|open|create|raise|add)\s+(?:this|that|it)(?:\s+one)?$",
         Options, Limit);
 
     /// <summary>The asking in front of the work: "can we", "we need to", "please".</summary>
@@ -302,6 +303,7 @@ public static class ChatFilingText
         if (lines.Count == 0) lines.Add("");
 
         // The request on the first line, taken off where it names a ticket or a type.
+        var original = lines[0].Trim();
         var asked = Unask(lines[0], projectKeys, typeEmoji, typed: false);
 
         // "file this as a bug", "..., file it as a bug": the type said at the end, where nothing before named one.
@@ -313,7 +315,7 @@ public static class ChatFilingText
             type = said;
         }
 
-        lines[0] = asked.Line;
+        lines[0] = OnlyAsking(asked.Line) ? "" : asked.Line;
         type ??= asked.Type;
         key ??= asked.Key;
         var forJoin = string.Equals(asked.Join ?? leadJoin, "for", StringComparison.OrdinalIgnoreCase);
@@ -365,7 +367,13 @@ public static class ChatFilingText
         }
 
         title = Tidy(title);
+        if (OnlyAsking(title)) title = "";
         var guess = title.Length > 0 && Pointing.IsMatch(title);
+
+        // A request read loosely - "new bug bounty page" - may have cut words that were the work. The
+        // line as written leads the description, so a misreading never loses them.
+        if (asked.Loose && title.Length > 0 && original.Length > 0 && !original.Equals(title, StringComparison.OrdinalIgnoreCase))
+            description = Describe(["> " + original, description]);
 
         // A title too long for one is cut, and the whole of it goes in the description, so nothing is lost.
         if (title.Length > EfHatchIssue.MaxTitleLength)
@@ -417,6 +425,7 @@ public static class ChatFilingText
         var asked = false;
         var led = false;
         var verb = false;
+        var loose = false;
         var end = 0;
 
         string BareAt(int at) => at < words.Count ? Bare(words[at].Value) : "";
@@ -468,10 +477,17 @@ public static class ChatFilingText
                 i = last;
                 end = words[last].Index + lastWord.Length;
 
-                if (lastWord.EndsWith(':') || lastWord.EndsWith('-') || direct && !lead) break;
+                if (lastWord.EndsWith(':') || lastWord.EndsWith('-')) break;
+                if (direct && !lead)
+                {
+                    loose = true;
+                    break;
+                }
+
                 if (Joins.Contains(following))
                 {
                     joined = following;
+                    loose = following.Equals("with", StringComparison.OrdinalIgnoreCase);
                     end = words[last + 1].Index + words[last + 1].Value.Length;
                     break;
                 }
@@ -508,11 +524,26 @@ public static class ChatFilingText
         }
 
         return asked || typed
-            ? new Unasked(line[end..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim(), type, key, asked, joined)
+            ? new Unasked(line[end..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim(), type, key, asked, joined, loose)
             : new Unasked(line, null, null, false, null);
     }
 
-    private sealed record Unasked(string Line, string? Type, string? Key, bool Taken, string? Join);
+    /// <summary>
+    /// The first line without its request. <paramref name="Loose"/> says the request was taken with
+    /// nothing to mark where it ended - the work straight after the type, or after "with" - so its last
+    /// words may have been the work's.
+    /// </summary>
+    private sealed record Unasked(string Line, string? Type, string? Key, bool Taken, string? Join, bool Loose = false);
+
+    /// <summary>Words that ask and name nothing: "new", "please create a", "...". No title.</summary>
+    private static bool OnlyAsking(string line) =>
+        !line.Any(char.IsLetterOrDigit)
+        || Regex.Matches(line, @"\S+", RegexOptions.None, Limit).All(w => Bare(w.Value) is var b
+            && (b.Length == 0 || Verbs.Contains(b) || Articles.Contains(b) || Polite.Contains(b) || TicketWords.Contains(b)));
+
+    /// <summary>A word that names a ticket: a type, a type in other words, or "ticket" or "issue".</summary>
+    internal static bool NamesATicket(string word) =>
+        TypeWord(word) is not null || Synonym(word) is not null || TicketWords.Contains(word);
 
     private static string Bare(string word) => word.Trim('-', '–', '—', ':', ',', '.', '!', '?', ';');
 

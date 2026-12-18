@@ -230,9 +230,12 @@ created 🪲 bug DEMO-12 The export page will not load
 - **A front is a request only when it reads as one.** A type or ticket word
   after `the`, or one that starts a longer name, is part of the work:
   `@Hatch Make the issue list sortable` and `@Hatch Add a task list to the
-  sidebar` keep every word and file epics.
-- **A title that only points somewhere**, such as `the OP in this thread` or
-  `ticket this`, takes the next line of the message as the title. With nothing
+  sidebar` keep every word and file epics. Where nothing marks the end of a
+  request, as in `@Hatch new bug bounty page`, Hatch takes the type and the
+  rest as the title, but it quotes the line as written at the top of the
+  description, so a misreading never loses words.
+- **A title that only points somewhere**, such as `the OP in this thread`,
+  `ticket this` or `file this`, takes the next line of the message as the title. With nothing
   beneath it, Hatch asks what the ticket should say and files nothing.
 - **The project** is the workspace's one bound project, when it has only one.
   Otherwise it is the first of these that names one of the projects bound to the
@@ -241,9 +244,13 @@ created 🪲 bug DEMO-12 The export page will not load
      a ticket word or a colon, as in `@Hatch demo bug The export page will not
      load` or `@Hatch make a demo epic for search`, since a short key is often
      just a word.
-  2. A project key anywhere in the first line, written as the project writes
-     it: `@Hatch please file a DEMO bug`. A key that starts an issue key, such
-     as the `DEMO` in `DEMO-12`, does not count.
+  2. A project key in the first line, written as the project writes it, where
+     it reads as the project: before a colon, beside a type or ticket word, or
+     after `for`, `in`, `to` or `under`. So `@Hatch please file a DEMO bug` and
+     `@Hatch file this in DEMO` name DEMO, but `@Hatch Fix the UI spacing` does
+     not name a project keyed `UI`, since a key is often an acronym in the work.
+     A key that starts an issue key, such as the `DEMO` in `DEMO-12`, does not
+     count.
   3. The channel's name. Hatch reads the channel name and each project's key and
      name as lower-case words joined by hyphens, and drops words from the end of
      the channel name until exactly one project matches. So `#demo` and

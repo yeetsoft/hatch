@@ -235,6 +235,8 @@ public class ChatMentionFilerTests
     [InlineData("Issue templates for bugs")]
     [InlineData("Add a story picker to new tickets")]
     [InlineData("Let people file this as a bug")]
+    [InlineData("Add an item to the menu")]
+    [InlineData("Create a card for each runner")]
     public void ATypeWordInsideTheWork_IsNoRequest(string text)
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
@@ -274,9 +276,36 @@ public class ChatMentionFilerTests
     [InlineData("-")]
     [InlineData("please")]
     [InlineData("thanks!")]
+    [InlineData("...")]
+    [InlineData("new")]
+    [InlineData("please create a")]
+    [InlineData("file this")]
+    [InlineData("ticket it")]
     public void AskingAlone_HasNoTitle(string text)
     {
         Assert.Equal("", ChatFilingText.Read(text, ["HA"], null).Title);
+    }
+
+    [Theory]
+    [InlineData("new bug bounty page", "bug", "Bounty page")]
+    [InlineData("new story mode for the game", "story", "Mode for the game")]
+    [InlineData("Open an issue with the vendor about rate limits", "epic", "The vendor about rate limits")]
+    public void ARequestReadLoosely_KeepsTheLineAsWritten_AtTheTopOfTheDescription(string text, string type, string title)
+    {
+        var read = ChatFilingText.Read(text + "\nMore below.", ["HA"], null);
+
+        Assert.Equal(type, read.Type);
+        Assert.Equal(title, read.Title);
+        Assert.Equal($"> {text}\nMore below.", read.Description);
+    }
+
+    [Theory]
+    [InlineData("new bug - login fails on Safari")]
+    [InlineData("create a ticket for faster search")]
+    [InlineData("bug: the page is blank")]
+    public void ARequestWithAClearEnd_LeavesTheDescriptionAlone(string text)
+    {
+        Assert.Equal("", ChatFilingText.Read(text, ["HA"], null).Description);
     }
 
     [Fact]
@@ -294,6 +323,8 @@ public class ChatMentionFilerTests
     [InlineData("new bug, see #hatch-ops", "demo-garden", "DEMO")]
     [InlineData("new task tiles hatch too early", "demo-garden", "DEMO")]
     [InlineData("new task\nsame as Hatch last week", "demo-garden", "DEMO")]
+    [InlineData("Fix the HA spacing on the board", "demo-garden", "DEMO")]
+    [InlineData("an HA bug: the board is slow", "demo-garden", "HA")]
     public void ANameLowerDown_OrInAChannelMention_LosesToTheChannel(string text, string channel, string key)
     {
         var projects = new List<ChatProject> { new(1, "HA", "Hatch"), new(2, "DEMO", "Demo Garden") };
@@ -579,7 +610,10 @@ public class ChatMentionFilerTests
     [InlineData("make a MAP epic for the home page", "MAP")]
     [InlineData("the mapmaker home page is blank", "MAP")]
     [InlineData("Rocket Cannon Club: the eggs need marking", "RKT")]
-    [InlineData("a MAP page that says hatch", "MAP")]
+    [InlineData("a MAP page that says hatch", "HA")]
+    [InlineData("file this in MAP please", "MAP")]
+    [InlineData("MAP: the page is blank", "MAP")]
+    [InlineData("Fix the MAP spacing", null)]
     [InlineData("like HA-12, the page is blank", null)]
     [InlineData("a map page", null)]
     [InlineData("YS ticket for the clutch project", null)]

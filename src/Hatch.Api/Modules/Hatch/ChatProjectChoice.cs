@@ -7,8 +7,8 @@ public sealed record ChatProject(int Id, string Key, string Name);
 
 /// <summary>
 /// Which project a message that mentions the app is for, when its first words do not say. First
-/// match wins: a key written anywhere in the message as the project writes it; else the project's
-/// name, in any case; else the channel's name; else the room's one project. Null is none of those,
+/// match wins: a key written in the message's first line as the project writes it, where it reads as
+/// the project; else the channel's name; else the project's name, in any case; else the room's one project. Null is none of those,
 /// and the app asks. Nothing here knows any project: every name comes from the installation's own.
 /// </summary>
 public static class ChatProjectChoice
@@ -38,14 +38,34 @@ public static class ChatProjectChoice
     public static ChatProject? Named(string text, IReadOnlyList<ChatProject> projects) =>
         ByKey(text, projects) ?? ByName(text, projects);
 
-    /// <summary>The project whose key the message's first line writes, as <see cref="Named"/> reads it.</summary>
+    /// <summary>
+    /// The project whose key the message's first line writes, as <see cref="Named"/> reads it. A key
+    /// counts where it reads as the project: first on the line, before a colon, beside a type or a
+    /// ticket word ("a DEMO bug"), or after "for", "in", "into", "to" or "under". Elsewhere a key is
+    /// often an acronym in the work ("Fix the UI spacing"), and the channel says more.
+    /// </summary>
     public static ChatProject? ByKey(string text, IReadOnlyList<ChatProject> projects) =>
-        FirstLine(text) is { } line ? Earliest(line, projects, p => KeyPattern(p.Key), RegexOptions.None) : null;
+        FirstLine(text) is { } line ? Earliest(line, projects, p => KeyPattern(p.Key), RegexOptions.None, AsAProject) : null;
+
+    private static readonly HashSet<string> Leads = new(StringComparer.OrdinalIgnoreCase) { "for", "in", "into", "to", "under" };
+
+    private static bool AsAProject(string line, Match key)
+    {
+        var before = line[..key.Index];
+        var after = line[(key.Index + key.Length)..];
+        if (!before.Any(char.IsLetterOrDigit) || after.StartsWith(':')) return true;
+
+        var next = Regex.Match(after, @"^\s+(?<word>\p{L}+)", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        if (next.Success && ChatFilingText.NamesATicket(next.Groups["word"].Value)) return true;
+
+        var last = Regex.Match(before, @"(?<word>\p{L}+)\s+(?:the\s+)?$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));
+        return last.Success && Leads.Contains(last.Groups["word"].Value);
+    }
 
     /// <summary>The project whose name the message's first line holds, as <see cref="Named"/> reads it.</summary>
     public static ChatProject? ByName(string text, IReadOnlyList<ChatProject> projects) =>
         FirstLine(text) is { } line
-            ? Earliest(line, projects.Where(p => p.Name.Trim().Length >= ShortestName).ToList(), p => NamePattern(p.Name), RegexOptions.IgnoreCase)
+            ? Earliest(line, projects.Where(p => p.Name.Trim().Length >= ShortestName).ToList(), p => NamePattern(p.Name), RegexOptions.IgnoreCase, (_, _) => true)
             : null;
 
     /// <summary>The message's first line, without the channels and people it mentions; null where it has no words.</summary>
@@ -82,17 +102,20 @@ public static class ChatProjectChoice
     }
 
     private static ChatProject? Earliest(
-        string text, IReadOnlyList<ChatProject> projects, Func<ChatProject, string> pattern, RegexOptions options)
+        string text, IReadOnlyList<ChatProject> projects, Func<ChatProject, string> pattern, RegexOptions options,
+        Func<string, Match, bool> counts)
     {
         ChatProject? found = null;
         var at = int.MaxValue;
         foreach (var project in projects)
         {
-            var match = Regex.Match(text, pattern(project), options | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-            if (match.Success && match.Index < at)
+            foreach (Match match in Regex.Matches(text, pattern(project), options | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
             {
+                if (match.Index >= at) break;
+                if (!counts(text, match)) continue;
                 found = project;
                 at = match.Index;
+                break;
             }
         }
 
