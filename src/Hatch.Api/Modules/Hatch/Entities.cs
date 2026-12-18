@@ -7197,6 +7197,48 @@ public class EfHatchChatSubject
 }
 
 /// <summary>
+/// The last ticket a member filed by mentioning the app in one thread, kept so that a reply they
+/// post just after can be appended to its description (<see cref="ChatMentionFiler"/>). Ids
+/// alone: no message's text is stored here.
+/// </summary>
+[Table("ChatFiledThreads")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), nameof(MemberId), IsUnique = true)]
+public class EfHatchChatFiledThread
+{
+    /// <summary>The longest of the chat service's ids kept here.</summary>
+    public const int MaxExternalIdLength = 64;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    [MaxLength(MaxExternalIdLength)]
+    public required string ThreadId { get; set; }
+
+    [MaxLength(MaxExternalIdLength)]
+    public required string MemberId { get; set; }
+
+    /// <summary>The last message taken from the thread: the mention, then each reply appended.</summary>
+    [MaxLength(MaxExternalIdLength)]
+    public required string LastMessageId { get; set; }
+
+    public long IssueId { get; set; }
+
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The column the ticket was filed in. A ticket that has left it takes no more replies.</summary>
+    public int StatusId { get; set; }
+
+    public DateTimeOffset FiledAt { get; set; }
+}
+
+/// <summary>
 /// One message queued for one room or for one person's direct message
 /// conversation, written in the same save as the change that caused it, so the
 /// row lands or fails with that write. A later change to the same thing edits

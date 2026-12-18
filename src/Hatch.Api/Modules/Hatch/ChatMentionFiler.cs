@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Hatch.Api.Common;
@@ -14,7 +15,12 @@ namespace Hatch.Api.Modules.Hatch;
 /// <see cref="FiledReaction"/> on the message, so it is plain the ticket exists. Anybody in the
 /// channel may file. The ticket is filed in the name of the person the member is linked to, else in
 /// the member's own name, and lands where a program's ticket does: the column marked for filing,
-/// else the leftmost. A mention inside a thread brings the thread along, with a link back to it.
+/// else the leftmost. A mention inside a thread brings the thread and its screenshots along, with a
+/// link back to it.
+///
+/// <para>A reply the same member posts in that thread within <see cref="FollowUpWindow"/>, while the
+/// ticket still stands in the column it was filed in, is appended to the description as their edit.
+/// Nothing is said or reacted in chat, and a reply that is not appended is not kept.</para>
 /// </summary>
 /// <remarks>
 /// Like <see cref="ReflectionCadenceJob"/>, never <see cref="IssuesController.CreateIssueAsync"/>:
@@ -24,10 +30,13 @@ namespace Hatch.Api.Modules.Hatch;
 /// </remarks>
 public sealed class ChatMentionFiler(
     HatchContext db, IChatProvider provider, SecretProtector protector, ChatLinkRoster roster, ChatLinks links,
-    RankService ranks, TimeProvider time, ILogger<ChatMentionFiler> logger) : IChatMentionHandler
+    RankService ranks, TimeProvider time, ILogger<ChatMentionFiler> logger) : IChatMentionHandler, IChatMessageHandler
 {
     /// <summary>The reaction put on a message a ticket was filed from.</summary>
     public const string FiledReaction = "white_check_mark";
+
+    /// <summary>How long after filing the member's replies in the thread are still read.</summary>
+    public static readonly TimeSpan FollowUpWindow = TimeSpan.FromMinutes(10);
 
     /// <summary>What the reply says before the type, the key and the title.</summary>
     public const string FiledPrefix = "created";
@@ -41,22 +50,24 @@ public sealed class ChatMentionFiler(
     /// <summary>What the reply adds where the thread a mention is in could not be read.</summary>
     public const string ThreadUnread = "the thread could not be read";
 
+    /// <summary>How many of a thread's screenshots come along.</summary>
+    private const int MaxThreadImages = 6;
+
+    /// <summary>
+    /// What all of a ticket's screenshots are fetched within. It is well inside the time a mention is
+    /// given (<c>ChatListen.HandlerTimeout</c>), so a slow download never costs the ticket.
+    /// </summary>
+    private static readonly TimeSpan ImageBudget = TimeSpan.FromSeconds(10);
+
+    /// <summary>Enough for <see cref="PersonPhoto.TryDetectContentType"/>, which refuses a longer span over 2 MB.</summary>
+    private const int SniffBytes = 16;
+
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
     private const int MintAttempts = 5;
 
     public async Task HandleAsync(int workspaceId, ChatMention mention, CancellationToken ct)
     {
-        var workspace = await db.ChatWorkspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workspaceId, ct);
-        if (workspace is null) return;
-
-        var token = protector.Unprotect(workspace.Token, SecretStores.ChatWorkspace(workspace.Provider, workspace.ExternalId));
-        if (token is null)
-        {
-            logger.LogWarning("Chat workspace {WorkspaceId} was mentioned, but its stored token cannot be opened.", workspaceId);
-            return;
-        }
-
-        var secret = token.Reveal();
+        if (await OpenAsync(workspaceId, ct) is not var (workspace, secret)) return;
 
         // Any channel the app is in may file. A room only says what Hatch posts there, and which
         // project to file in when nothing else does.
@@ -73,7 +84,7 @@ public sealed class ChatMentionFiler(
             .FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.ExternalId == mention.ChannelId, ct);
         List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
-        var text = await NamedAsync(secret, mention, ct);
+        var text = await NamedAsync(secret, mention.Text, mention.Members, ct);
         var keys = bound.Select(p => p.Key).ToList();
         ChatFiling filing;
         try
@@ -92,6 +103,8 @@ public sealed class ChatMentionFiler(
 
         // A mention that starts its own thread has none to read, and a question is answered without one.
         ChatThreadContext? thread = null;
+        // The first message and the recent replies, whose screenshots come along.
+        IReadOnlyList<ChatThreadPost> posts = [];
         var unread = false;
         if (!filing.IsHelp && mention.ThreadId != mention.MessageId)
         {
@@ -106,6 +119,7 @@ public sealed class ChatMentionFiler(
                 {
                     filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji, context);
                     thread = context;
+                    posts = [parent, .. Recent(read.Replies)];
                 }
                 catch (RegexMatchTimeoutException)
                 {
@@ -146,13 +160,14 @@ public sealed class ChatMentionFiler(
         if (thread is not null &&
             (await provider.GetPermalinkAsync(secret, mention.ChannelId, mention.ThreadId, ct)).Url is { } link)
         {
-            filing = filing with
-            {
-                Description = filing.Description.Length > 0 ? $"{filing.Description}\n\n{link}" : link,
-            };
+            filing = filing with { Description = Under(filing.Description, link) };
         }
 
-        var key = await FileAsync(project.Id, filing, actor, ct);
+        var images = await ImagesAsync(secret, posts, project.Id, ct);
+        foreach (var image in images)
+            filing = filing with { Description = Under(filing.Description, $"![image](/api/images/{image.Id})") };
+
+        var key = await FileAsync(workspaceId, mention, project.Id, filing, images, actor, ct);
         if (key is null)
         {
             await ReplyAsync(secret, mention, Said("The ticket could not be filed.", "Try again in a moment."), ct);
@@ -169,6 +184,81 @@ public sealed class ChatMentionFiler(
         await ReplyAsync(secret, mention, reply, ct);
         await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
     }
+
+    /// <summary>
+    /// Appends a reply to the ticket the same member filed from this thread, while
+    /// <see cref="FollowUpWindow"/> is open and the ticket has not left its filing column. Every
+    /// check comes before the service is asked anything.
+    /// </summary>
+    public async Task HandleAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
+    {
+        var filed = await FiledThreadAsync(workspaceId, message.ChannelId, message.ThreadId, message.MemberId, ct);
+        var now = time.GetUtcNow();
+        if (filed is null || now - filed.FiledAt > FollowUpWindow) return;
+
+        // The service may send a message twice: only one later than the last taken is new.
+        if (!Later(message.MessageId, filed.LastMessageId)) return;
+
+        var issue = await db.Issues.FirstOrDefaultAsync(i => i.Id == filed.IssueId, ct);
+        if (issue is null || issue.StatusId != filed.StatusId) return;
+
+        // Asked of the text as it arrived, so a ticket with no room costs no call. Names change the length.
+        if (IssueAttachmentsController.Append(issue.Description, message.Text).Length > EfHatchIssue.MaxDescriptionLength) return;
+
+        if (await OpenAsync(workspaceId, ct) is not var (_, secret)) return;
+
+        var text = await NamedAsync(secret, message.Text, message.Members, ct);
+        var to = IssueAttachmentsController.Append(issue.Description, text);
+        if (to.Length > EfHatchIssue.MaxDescriptionLength) return;
+
+        var actor = await ActorAsync(workspaceId, secret, message.MemberId, ct);
+
+        // What a person's edit of the description does, in IssuesController.
+        issue.Events.Add(new EfHatchIssueEvent
+        {
+            Actor = actor,
+            Kind = EfHatchIssueEvent.Redescribed,
+            Payload = JsonSerializer.Serialize(new { from = issue.Description, to }),
+            At = now,
+        });
+        issue.Description = to;
+        IssueTextWriters.SetDescription(issue, new IssueTextWriters.Writer(actor, ActorKind.Person), to);
+        issue.ClearLeftWhole();
+        issue.DesignDoneAt = null;
+        issue.UpdatedAt = now;
+        filed.LastMessageId = message.MessageId;
+
+        await db.SaveChangesAsync(ct);
+
+        logger.LogInformation("Appended a thread reply in chat workspace {WorkspaceId} to the ticket filed from it.", workspaceId);
+    }
+
+    /// <summary>The workspace and its token, or null when it is gone or the token cannot be opened.</summary>
+    private async Task<(EfHatchChatWorkspace Workspace, string Token)?> OpenAsync(int workspaceId, CancellationToken ct)
+    {
+        var workspace = await db.ChatWorkspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == workspaceId, ct);
+        if (workspace is null) return null;
+
+        var token = protector.Unprotect(workspace.Token, SecretStores.ChatWorkspace(workspace.Provider, workspace.ExternalId));
+        if (token is null)
+        {
+            logger.LogWarning("Chat workspace {WorkspaceId} was heard from, but its stored token cannot be opened.", workspaceId);
+            return null;
+        }
+
+        return (workspace, token.Reveal());
+    }
+
+    private Task<EfHatchChatFiledThread?> FiledThreadAsync(
+        int workspaceId, string channelId, string threadId, string memberId, CancellationToken ct) =>
+        db.ChatFiledThreads.FirstOrDefaultAsync(
+            t => t.WorkspaceId == workspaceId && t.ChannelId == channelId && t.ThreadId == threadId && t.MemberId == memberId, ct);
+
+    /// <summary>Whether one message's id is later than another's. Slack's are the time it was sent, as a decimal.</summary>
+    private static bool Later(string id, string than) =>
+        decimal.TryParse(id, NumberStyles.Number, CultureInfo.InvariantCulture, out var a)
+        && decimal.TryParse(than, NumberStyles.Number, CultureInfo.InvariantCulture, out var b)
+        && a > b;
 
     /// <summary>The projects bound to the workspace, by key: every project a message here may be filed in.</summary>
     private async Task<List<ChatProject>> BoundProjectsAsync(int workspaceId, CancellationToken ct)
@@ -210,11 +300,10 @@ public sealed class ChatMentionFiler(
         return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
     }
 
-    /// <summary>The mention's text, with each member it mentions named where the service can name them.</summary>
-    private async Task<string> NamedAsync(string token, ChatMention mention, CancellationToken ct)
+    /// <summary>A message's text, with each member it mentions named where the service can name them.</summary>
+    private async Task<string> NamedAsync(string token, string text, IReadOnlyList<string> members, CancellationToken ct)
     {
-        var text = mention.Text;
-        foreach (var id in mention.Members)
+        foreach (var id in members)
         {
             var found = await provider.FindMemberAsync(token, id, ct);
             if (found.Member is { } member) text = text.Replace("@" + id, "@" + (member.DisplayName ?? member.Name), StringComparison.Ordinal);
@@ -267,6 +356,77 @@ public sealed class ChatMentionFiler(
         return new ChatThreadContext(first, messages);
     }
 
+    /// <summary>
+    /// The latest replies, oldest first: as far back as the thread is quoted by count. A reply with no
+    /// words is not quoted, so it takes no place in that count, and its screenshot still comes along.
+    /// </summary>
+    private static IEnumerable<ChatThreadPost> Recent(IReadOnlyList<ChatThreadPost> replies)
+    {
+        var from = replies.Count;
+        var worded = 0;
+        while (from > 0)
+        {
+            if (replies[from - 1].Text.Trim().Length > 0 && ++worded > ChatFilingText.MaxQuotedReplies) break;
+            from--;
+        }
+
+        return replies.Skip(from);
+    }
+
+    /// <summary>
+    /// The screenshots posted with these messages, as attachments of the project, not yet stored. A file
+    /// that cannot be had, or whose bytes are not an image a ticket can show, is left out.
+    /// </summary>
+    private async Task<List<EfHatchAttachment>> ImagesAsync(
+        string token, IReadOnlyList<ChatThreadPost> posts, int projectId, CancellationToken ct)
+    {
+        var files = posts.SelectMany(p => p.Files)
+            .Where(f => ImagesController.ImageContentTypes.Contains(f.MimeType))
+            .DistinctBy(f => f.Id)
+            .Take(MaxThreadImages)
+            .ToList();
+
+        var images = new List<EfHatchAttachment>();
+        if (files.Count == 0) return images;
+
+        using var budget = new CancellationTokenSource(ImageBudget, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, budget.Token);
+
+        foreach (var file in files)
+        {
+            ChatFileDownload download;
+            try
+            {
+                download = await provider.DownloadFileAsync(token, file.Url, linked.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // Out of time: the ticket is filed with what arrived.
+                logger.LogWarning("The screenshots of a chat thread took too long to fetch: {Kept} of {Count} kept.", images.Count, files.Count);
+                break;
+            }
+
+            // The bytes say what the file is, not the service: a sign-in page can answer for an image.
+            if (download.Bytes is not { } bytes ||
+                !PersonPhoto.TryDetectContentType(bytes.AsSpan(0, Math.Min(bytes.Length, SniffBytes)), out var contentType, out _))
+                continue;
+
+            images.Add(new EfHatchAttachment
+            {
+                Id = Guid.NewGuid(),
+                Bytes = bytes,
+                ContentType = contentType,
+                FileName = AttachmentsController.NameOf(file.Name),
+                Size = bytes.Length,
+                CreatedById = null,
+                ProjectId = projectId,
+                CreatedAt = time.GetUtcNow(),
+            });
+        }
+
+        return images;
+    }
+
     /// <summary>The linked person's name, else the member's name in the service, else <see cref="Somebody"/>.</summary>
     private async Task<string> ActorAsync(int workspaceId, string token, string memberId, CancellationToken ct)
     {
@@ -284,8 +444,13 @@ public sealed class ChatMentionFiler(
         return string.IsNullOrWhiteSpace(memberName) ? Somebody : memberName.Trim();
     }
 
-    /// <summary>Mints the ticket and its <c>created</c> event in one save. Its key, or null when no number could be had.</summary>
-    private async Task<string?> FileAsync(int projectId, ChatFiling filing, string actor, CancellationToken ct)
+    /// <summary>
+    /// Mints the ticket, its <c>created</c> event, its screenshots and the record of the thread it was
+    /// filed from in one save. Its key, or null when no number could be had.
+    /// </summary>
+    private async Task<string?> FileAsync(
+        int workspaceId, ChatMention mention, int projectId, ChatFiling filing,
+        IReadOnlyList<EfHatchAttachment> images, string actor, CancellationToken ct)
     {
         // Where a program files: nothing here chose a column, so it is never gated by WIP.
         var status = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.AgentFiles && !s.IsDeferred && !s.IsTerminal, ct)
@@ -324,6 +489,28 @@ public sealed class ChatMentionFiler(
 
             project.NextIssueNumber++;
             db.Issues.Add(issue);
+            db.Attachments.AddRange(images);
+
+            // Read on each attempt: a retry clears what was tracked. A second ticket from the same
+            // thread takes the row over, so replies follow the latest one.
+            var filed = await FiledThreadAsync(workspaceId, mention.ChannelId, mention.ThreadId, mention.MemberId, ct);
+            if (filed is null)
+            {
+                filed = new EfHatchChatFiledThread
+                {
+                    WorkspaceId = workspaceId,
+                    ChannelId = mention.ChannelId,
+                    ThreadId = mention.ThreadId,
+                    MemberId = mention.MemberId,
+                    LastMessageId = mention.MessageId,
+                };
+                db.ChatFiledThreads.Add(filed);
+            }
+
+            filed.Issue = issue;
+            filed.StatusId = status.Id;
+            filed.FiledAt = now;
+            filed.LastMessageId = mention.MessageId;
 
             try
             {
@@ -334,6 +521,8 @@ public sealed class ChatMentionFiler(
             {
                 // Somebody took the number: drop what this attempt staged and read the project again.
                 db.ChangeTracker.Clear();
+                // Staging tied each screenshot to the project just dropped, which would come back with it.
+                foreach (var image in images) image.Project = null;
             }
         }
 
@@ -342,6 +531,10 @@ public sealed class ChatMentionFiler(
     }
 
     private static ChatMessageContent Said(string title, string body) => new(title, body, [], []);
+
+    /// <summary>A paragraph under a description, or alone where there is none.</summary>
+    private static string Under(string description, string paragraph) =>
+        description.Length > 0 ? $"{description}\n\n{paragraph}" : paragraph;
 
     /// <summary>A reply in the mention's thread. One that cannot be sent is logged and dropped.</summary>
     private async Task ReplyAsync(string token, ChatMention mention, ChatMessageContent content, CancellationToken ct)

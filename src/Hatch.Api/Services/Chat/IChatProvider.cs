@@ -115,6 +115,16 @@ public interface IChatProvider
         ListenAsync(appToken, opened, pressed, ct);
 
     /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, CancellationToken)"/>,
+    /// with <paramref name="messaged"/> called, and returning at once, for each reply a person posts in a
+    /// thread that does not mention the app. A service that cannot hear replies listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, ct);
+
+    /// <summary>
     /// Posts a message as a reply in a message's thread. Fail-soft like <see cref="PostAsync"/>.
     /// </summary>
     Task<ChatSendResult> PostInThreadAsync(
@@ -157,6 +167,14 @@ public interface IChatProvider
     /// </summary>
     Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct) =>
         Task.FromResult(new ChatPermalinkFound(null, null));
+
+    /// <summary>
+    /// The bytes of a file posted in a thread, from <see cref="ChatThreadFile.Url"/>, never more than
+    /// <see cref="AttachmentLimit.MaxBytes"/> of them. The token is sent to the service's own addresses
+    /// only. Fail-soft like <see cref="CheckTokenAsync"/>.
+    /// </summary>
+    Task<ChatFileDownload> DownloadFileAsync(string token, string url, CancellationToken ct) =>
+        Task.FromResult(ChatFileDownload.Refused("this chat service cannot read a file"));
 }
 
 /// <summary>
@@ -178,6 +196,24 @@ public record ChatMention(
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>
         $"ChatMention {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
+}
+
+/// <summary>
+/// One reply in a thread that does not mention the app, as the service reported it, in plain text
+/// as a <see cref="ChatMention"/>'s is.
+/// </summary>
+/// <param name="MemberId">Who wrote the reply.</param>
+/// <param name="ChannelId">The channel it is in.</param>
+/// <param name="MessageId">The service's id for the reply.</param>
+/// <param name="ThreadId">The thread it replies in: the id of the message that started it.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+public record ChatMessagePosted(
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+{
+    /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
+    public override string ToString() =>
+        $"ChatMessagePosted {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
 }
 
 /// <summary>
@@ -204,6 +240,14 @@ public record ChatThreadPost(string AuthorId, string Text, IReadOnlyList<string>
 
 /// <summary>A file posted in a thread. <see cref="Url"/> is where its bytes are read, with the workspace's token.</summary>
 public record ChatThreadFile(string Id, string Name, string? MimeType, string Url);
+
+/// <summary>A file's bytes, or a plain sentence where they could not be had. What the bytes are is the reader's to tell.</summary>
+public record ChatFileDownload(byte[]? Bytes, string? Refusal)
+{
+    public static ChatFileDownload Of(byte[] bytes) => new(bytes, null);
+
+    public static ChatFileDownload Refused(string sentence) => new(null, sentence);
+}
 
 /// <summary>The address of a message, or why it could not be asked for.</summary>
 public record ChatPermalinkFound(string? Url, string? Refusal);

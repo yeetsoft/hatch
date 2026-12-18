@@ -18,9 +18,9 @@ namespace Hatch.Api.Tests.Chat;
 /// </summary>
 public class ChatMentionFilerTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+    internal static readonly DateTimeOffset Now = new(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
     private const string Origin = "https://hatch.example";
-    private const string Channel = "C1";
+    internal const string Channel = "C1";
 
     // ---- reading the text ----
 
@@ -829,10 +829,176 @@ public class ChatMentionFilerTests
         Assert.StartsWith("The thread could not be read.", reply.Body);
     }
 
+    // ---- a thread's screenshots ----
+
+    private static byte[] Png(int length = 32)
+    {
+        var bytes = new byte[length];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(bytes, 0);
+        return bytes;
+    }
+
+    private static ChatThreadFile Shot(string id, string mimeType = "image/png", string? name = null) =>
+        new(id, name ?? $"{id}.png", mimeType, $"https://files.example.test/{id}");
+
+    private static ChatThreadPost With(string author, string text, params ChatThreadFile[] files) => new(author, text, [], files);
+
+    private static async Task<Theatre> WithShotsAsync(ChatThreadPost parent, params ChatThreadPost[] replies)
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(parent, replies));
+        foreach (var file in replies.Prepend(parent).SelectMany(p => p.Files))
+            t.Provider.Files[file.Url] = Png();
+        return t;
+    }
+
+    private static string Image(EfHatchAttachment row) => $"![image](/api/images/{row.Id})";
+
+    [Fact]
+    public async Task Screenshots_ComeAlong_AsAttachmentsOfTheProject_LinkedAfterTheThread()
+    {
+        var t = await WithShotsAsync(
+            With("U2", "bug The export page is blank", Shot("F1", name: "first.png")),
+            With("U3", "", Shot("F2", name: "second.png")));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("ticket this"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        var rows = (await t.Db.Attachments.ToListAsync()).OrderBy(a => a.FileName).ToList();
+        Assert.Equal(["first.png", "second.png"], rows.Select(r => r.FileName));
+        Assert.All(rows, r =>
+        {
+            Assert.Equal((issue.ProjectId, "image/png", 32, Now), (r.ProjectId, r.ContentType, (int)r.Size, r.CreatedAt));
+            Assert.Null(r.CreatedById);
+        });
+        Assert.EndsWith($"{Link}\n\n{Image(rows[0])}\n\n{Image(rows[1])}", issue.Description);
+    }
+
+    [Fact]
+    public async Task WithNoWordsInTheDescription_AScreenshotStartsIt()
+    {
+        var t = await WithShotsAsync(With("U2", "", Shot("F1")));
+        t.Provider.Permalinks.Clear();
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug The page will not load"), default);
+
+        var row = await t.Db.Attachments.SingleAsync();
+        Assert.Equal(Image(row), (await t.Db.Issues.SingleAsync()).Description);
+    }
+
+    [Fact]
+    public async Task AFileThatIsNotAPicture_IsNotDownloaded()
+    {
+        var t = await WithShotsAsync(With("U2", "The export page is blank", Shot("F1", "application/pdf")));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Empty(t.Provider.Downloads);
+        Assert.Empty(await t.Db.Attachments.ToListAsync());
+        Assert.Single(await t.Db.Issues.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ARefusedFile_AndBytesThatAreNoImage_AreLeftOut()
+    {
+        var refused = Shot("F1");
+        var page = Shot("F2");
+        var t = await WithShotsAsync(With("U2", "The export page is blank", refused, page, Shot("F3", name: "kept.png")));
+        t.Provider.Files.Remove(refused.Url);
+        t.Provider.Files[page.Url] = "<!DOCTYPE html><html>Sign in</html>"u8.ToArray();
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        var row = await t.Db.Attachments.SingleAsync();
+        Assert.Equal("kept.png", row.FileName);
+        Assert.EndsWith($"{Link}\n\n{Image(row)}", (await t.Db.Issues.SingleAsync()).Description);
+    }
+
+    [Fact]
+    public async Task OnlySixPictures_AreDownloaded_EachOnce()
+    {
+        var shots = Enumerable.Range(1, 8).Select(i => Shot($"F{i}")).ToArray();
+        var t = await WithShotsAsync(With("U2", "The export page is blank", shots[0]), With("U3", "see", shots));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Equal(shots.Take(6).Select(s => s.Url), t.Provider.Downloads);
+        Assert.Equal(6, await t.Db.Attachments.CountAsync());
+    }
+
+    [Fact]
+    public async Task PicturesOnRepliesOlderThanThoseQuoted_AreNotDownloaded()
+    {
+        var replies = Enumerable.Range(1, ChatFilingText.MaxQuotedReplies)
+            .Select(i => With("U2", $"reply {i}"))
+            .Prepend(With("U2", "too old", Shot("F1")))
+            .Append(With("U2", "", Shot("F2")))
+            .ToArray();
+        var t = await WithShotsAsync(With("U2", "The export page is blank"), replies);
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Equal(["https://files.example.test/F2"], t.Provider.Downloads);
+    }
+
+    [Fact]
+    public async Task APictureOverTwoMegabytes_IsStored()
+    {
+        var shot = Shot("F1");
+        var t = await WithShotsAsync(With("U2", "The export page is blank", shot));
+        t.Provider.Files[shot.Url] = Png(3 * 1024 * 1024);
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Equal(3 * 1024 * 1024, (await t.Db.Attachments.SingleAsync()).Size);
+    }
+
+    [Fact]
+    public async Task ALongFileName_IsCut()
+    {
+        var t = await WithShotsAsync(With("U2", "The export page is blank", Shot("F1", name: new string('a', 400))));
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Equal(255, (await t.Db.Attachments.SingleAsync()).FileName.Length);
+    }
+
+    [Fact]
+    public async Task ADownloadOutOfTime_KeepsWhatArrived_AndFiles()
+    {
+        var t = await WithShotsAsync(With("U2", "The export page is blank", Shot("F1"), Shot("F2"), Shot("F3")));
+        t.Provider.DownloadScript = url =>
+        {
+            if (url.EndsWith("F2", StringComparison.Ordinal)) throw new OperationCanceledException();
+        };
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Equal(2, t.Provider.Downloads.Count);
+        Assert.Equal("F1.png", (await t.Db.Attachments.SingleAsync()).FileName);
+        Assert.Single(await t.Db.Issues.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ANumberTakenByAnother_StillEndsWithOneTicketAndItsPictures()
+    {
+        var t = await WithShotsAsync(With("U2", "The export page is blank", Shot("F1")));
+        var saves = 0;
+        t.Db.SavingChanges += (_, _) =>
+        {
+            if (saves++ == 0) throw new DbUpdateException("somebody took the number");
+        };
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
+
+        Assert.Equal(2, saves);
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(await t.Db.Attachments.ToListAsync());
+    }
+
     private static ChatMention Said(string text, string member = "U1", IReadOnlyList<string>? members = null) =>
         new(member, Channel, "1.5", "1.5", text, members ?? []);
 
-    private static async Task<Theatre> NewAsync(
+    internal static async Task<Theatre> NewAsync(
         bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null)
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -865,13 +1031,15 @@ public class ChatMentionFilerTests
 
         var provider = new FakeChatProvider();
         var links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Origin }));
+        var time = new FakeTimeProvider(Now);
         var filer = new ChatMentionFiler(
-            db, provider, protector, RosterSeed.For(db, appDb), links, new RankService(db), new FakeTimeProvider(Now),
+            db, provider, protector, RosterSeed.For(db, appDb), links, new RankService(db), time,
             NullLogger<ChatMentionFiler>.Instance);
 
-        return new Theatre(db, provider, filer, workspace, demo, leftmost.Id, backlog.Id);
+        return new Theatre(db, provider, filer, time, workspace, demo, leftmost.Id, backlog.Id);
     }
 
-    private sealed record Theatre(
-        HatchContext Db, FakeChatProvider Provider, ChatMentionFiler Filer, int Workspace, int Demo, int Leftmost, int Backlog);
+    internal sealed record Theatre(
+        HatchContext Db, FakeChatProvider Provider, ChatMentionFiler Filer, FakeTimeProvider Time, int Workspace, int Demo,
+        int Leftmost, int Backlog);
 }
