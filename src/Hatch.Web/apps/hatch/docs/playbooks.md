@@ -496,8 +496,10 @@ and what the row named.
 There is no per-issue prompt. A prompt is the method for a transition, and a
 method for one issue is what the description is for.
 
-Anyone who can read the issue can see its overrides and picks. Setting one is a
-person's.
+Anyone who can read the issue can see its overrides and picks. Setting an
+override is a person's. So is setting a pick, except where the project's owner
+lets [keys set picks](people-roles-and-keys#owners-and-approvers): a key may then
+set one where there is none, or lower one.
 
 ## Proposed changes
 
