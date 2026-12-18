@@ -97,7 +97,9 @@ You need:
    without an invite, because the app holds `chat:write.public`. Invite it there
    too if anybody is to [file a ticket](#file-a-ticket-from-slack) by mentioning
    the app, or if the room is to get the report's [PDF](#the-pdf), which Slack
-   may refuse from an app that is not a member.
+   may refuse from an app that is not a member. For public channels,
+   [Join every public channel](#join-every-public-channel) does the inviting for
+   you.
 9. **Send a test message.** Press **Send a test message** on the room. It posts
    one short message to the channel, and the button is disabled while Hatch
    waits for Slack. Under it a line says **Sent** when the channel got it. Open
@@ -140,7 +142,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `chat:write.public` | Post a room's messages in a public channel without an invite |
 | `chat:write.customize` | **Not used yet:** post under another name and icon |
 | `channels:read` | List public channels, for **Add a room** |
-| `channels:join` | **Not used yet:** join a public channel |
+| `channels:join` | [Join every public channel](#join-every-public-channel), where a workspace has that ticked |
 | `channels:history` | Read the thread a mention is in, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows), in a public channel |
 | `groups:read` | List private channels it is in, for **Add a room** |
 | `groups:history` | Read the thread a mention is in and hear a reply that follows, in a private channel |
@@ -166,8 +168,9 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 The manifest also:
 
 - Subscribes to these events: `app_mention`, `message.channels`,
-  `message.groups`, `message.im`, `message.mpim`, `reaction_added` and
-  `member_joined_channel`.
+  `message.groups`, `message.im`, `message.mpim`, `reaction_added`,
+  `member_joined_channel`, `member_left_channel`, `channel_left`,
+  `channel_created` and `channel_unarchive`.
 - Gives the app a **Messages** tab a person can type in.
 - Adds the `/hatch` command.
 - Registers the domain of `HATCH_PUBLIC_URL` for link cards, and subscribes to
@@ -282,7 +285,8 @@ or not Hatch is listening at that moment.
 ## File a ticket from Slack
 
 Anybody can file a ticket by mentioning the app in a message, in any channel the
-app has been invited to. The channel need not be a room. It needs the same
+app is in: one it has been invited to, or a public one it
+[joined](#join-every-public-channel). The channel need not be a room. It needs the same
 app-level token as answering, and an app made from a manifest
 that asks for the `app_mentions:read` scope and the `app_mention` event. The
 manifest on the Chat screen asks for both. An app made from an earlier one
@@ -484,6 +488,61 @@ It answers only when the member who filed writes it, in a reply or in a mention
 `cancel`, with or without a closing full stop or exclamation mark, in any case.
 Anything else is read as before: a reply is appended to the description, and a
 mention files a ticket of its own.
+
+## Join every public channel
+
+Slack tells an app only about the channels the app is in. To mention Hatch in a
+channel, somebody first has to add it there. An admin can have it add itself to
+every public channel instead: on the Chat screen, tick **Join every public
+channel** on the workspace's row. It is off until ticked, and it saves as soon
+as you press it.
+
+**Private channels still need `/invite`.** No app can join a private channel
+on its own.
+
+**Add four events to an existing app first.** An app made from an earlier
+manifest does not tell Hatch that a channel was created, or that the app was
+removed from one, so a channel you remove it from is joined again. In Slack,
+open the app's manifest page and add these under
+`settings.event_subscriptions.bot_events`, with a comma between them and what is
+already there:
+
+```
+"channel_created",
+"channel_unarchive",
+"channel_left",
+"member_left_channel"
+```
+
+Change nothing else, and save. They need no new permission; install the app
+again if Slack asks you to. **What's new in the manifest** does not list them,
+since Slack says only which permissions an app has (see
+[After an upgrade](#after-an-upgrade)).
+
+While it is ticked:
+
+- Hatch joins every public channel that is not archived and that it is not in,
+  one at a time, about fifty a minute. A large workspace takes a while.
+- A channel created or taken out of the archive is joined as it happens.
+- It looks over the channels again every hour, and each time its connection to
+  Slack opens again, and joins what it missed. Where Slack asks it to slow down,
+  the rest waits for the next look.
+- A channel somebody removes the app from stays out. Inviting the app back
+  forgets that.
+- Hatch posts nothing when it joins. Slack shows its own "joined" line.
+
+Joining happens only while Hatch is listening to the workspace, so it needs the
+[app-level token](#turn-answering-on), and the row reads **Listening**. Mentions
+are answered as usual meanwhile.
+
+- **A removal made while Hatch was not listening is missed**, and the channel is
+  joined again. Remove the app once more.
+- **Hatch then receives every message in every public channel.** It discards
+  them as it does the rest (see
+  [What the app asks for](#what-the-app-asks-for)): it neither stores nor logs
+  one it does not act on.
+
+Untick it and Hatch stops joining. It stays in the channels it joined.
 
 ## What a message looks like
 
@@ -985,8 +1044,8 @@ A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
-on the workspace's row on the Chat screen, set **Type emoji** to the name with
-`{type}` where the type goes, here `issue-{type}`, and save. From then on its
+on the workspace's row on the Chat screen, under **Type emoji and channels**,
+type the name with `{type}` where the type goes, here `issue-{type}`, and save. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
