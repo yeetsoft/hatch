@@ -503,6 +503,7 @@ public class ChatController(
             Problems = request.Problems,
             UnownedProblems = request.UnownedProblems,
             AllProjects = request.AllProjects,
+            FilesMessages = request.FilesMessages,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -561,6 +562,7 @@ public class ChatController(
         if (request.Problems is { } problems) room.Problems = problems;
         if (request.UnownedProblems is { } unownedProblems) room.UnownedProblems = unownedProblems;
         if (request.AllProjects is { } allProjects) room.AllProjects = allProjects;
+        if (request.FilesMessages is { } filesMessages) room.FilesMessages = filesMessages;
 
         // Switched back to every project: whatever was chosen means nothing now.
         if (room.AllProjects && request.ProjectIds is null)
@@ -737,5 +739,5 @@ public class ChatController(
 
     private static ChatRoomDto Dto(EfHatchChatRoom r, IReadOnlyList<int> projectIds) =>
         new(r.Id, r.WorkspaceId, r.ExternalId, r.Name, r.Changelog, r.Questions, r.Problems, r.UnownedProblems, r.AllProjects,
-            r.AllProjects ? [] : projectIds);
+            r.AllProjects ? [] : projectIds, r.FilesMessages);
 }

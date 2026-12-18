@@ -869,6 +869,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("FilesMessages")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LastRefusal")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

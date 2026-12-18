@@ -502,8 +502,6 @@ public class SlackChatProviderListenTests
 
     public static TheoryData<string> EventsNothingHandlesYet() => new()
     {
-        Message("channel"),
-        Message("group"),
         Message("im"),
         Message("mpim"),
         Event($"\"type\":\"reaction_added\",\"user\":\"U1\",\"reaction\":\"{Unread}\",\"item\":{{\"channel\":\"C1\",\"ts\":\"1.5\"}}"),
@@ -575,6 +573,13 @@ public class SlackChatProviderListenTests
     [InlineData(ReplyFields)]
     [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.9\",\"text\":\"secret-unread-words\"")]
     [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData("\"channel_type\":\"im\",\"user\":\"U1\",\"channel\":\"D1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData("\"channel_type\":\"mpim\",\"user\":\"U1\",\"channel\":\"G1\",\"ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"bot_id\":\"B1\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"subtype\":\"message_changed\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"subtype\":\"channel_join\",\"text\":\"secret-unread-words\"")]
+    [InlineData(PostFields + ",\"text\":\"<@UBOT> secret-unread-words\"")]
+    [InlineData(PostFields + ",\"text\":\"\"")]
     [InlineData("\"channel\":\"C1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
     public async Task AnyOtherMessage_IsAcknowledgedAndDropped_AndItsWordsAreNotLogged(string fields)
     {
@@ -586,6 +591,24 @@ public class SlackChatProviderListenTests
         Assert.Equal(0, handed);
         Assert.Equal(["{\"envelope_id\":\"env-r\"}"], sockets.Connection.Sent);
         Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    private const string PostFields = "\"channel_type\":\"channel\",\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\"";
+
+    [Theory]
+    [InlineData("channel", "")]
+    [InlineData("channel", ",\"thread_ts\":\"1.5\"")]
+    [InlineData("group", "")]
+    [InlineData("group", ",\"subtype\":\"file_share\"")]
+    public async Task APersonsPostToAChannel_IsRead_AsItsOwnThread(string channelType, string more)
+    {
+        var got = Assert.Single(await Replies(Reply(
+            $"\"channel_type\":\"{channelType}\",\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"the menu\"{more}")));
+
+        Assert.Equal("1.5", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
+        Assert.Equal(channelType, got.ChannelType);
+        Assert.Equal("the menu", got.Text);
     }
 
     [Fact]

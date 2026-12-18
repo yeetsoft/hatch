@@ -123,8 +123,9 @@ public interface IChatProvider
 
     /// <summary>
     /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, CancellationToken)"/>,
-    /// with <paramref name="messaged"/> called, and returning at once, for each reply a person posts in a
-    /// thread that does not mention the app. A service that cannot hear replies listens for the rest alone.
+    /// with <paramref name="messaged"/> called, and returning at once, for each message a person posts that
+    /// does not mention the app: a reply in a thread, or a message posted to a channel. A service that
+    /// cannot hear them listens for the rest alone.
     /// </summary>
     Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
@@ -251,17 +252,22 @@ public record ChatMention(
 }
 
 /// <summary>
-/// One reply in a thread that does not mention the app, as the service reported it, in plain text
-/// as a <see cref="ChatMention"/>'s is.
+/// One message that does not mention the app, as the service reported it, in plain text as a
+/// <see cref="ChatMention"/>'s is: a reply in a thread, or a message posted to a channel.
 /// </summary>
-/// <param name="MemberId">Who wrote the reply.</param>
+/// <param name="MemberId">Who wrote it.</param>
 /// <param name="ChannelId">The channel it is in.</param>
-/// <param name="MessageId">The service's id for the reply.</param>
-/// <param name="ThreadId">The thread it replies in: the id of the message that started it.</param>
+/// <param name="MessageId">The service's id for the message.</param>
+/// <param name="ThreadId">
+/// The thread it replies in: the id of the message that started it. A message posted to the channel
+/// itself has its own <paramref name="MessageId"/> here.
+/// </param>
 /// <param name="Text">What it says.</param>
 /// <param name="Members">The members the text mentions, by id.</param>
+/// <param name="ChannelType">The service's word for the kind of conversation, where it sent one.</param>
 public record ChatMessagePosted(
-    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members,
+    string? ChannelType = null)
 {
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>

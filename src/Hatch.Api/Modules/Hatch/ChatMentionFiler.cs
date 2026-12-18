@@ -99,6 +99,13 @@ public sealed class ChatMentionFiler(
         MentionAsync(workspaceId, mention, null, null, ct);
 
     /// <summary>
+    /// Files a ticket from a message nobody addressed to the app, as a mention would be. Where there is
+    /// nothing to file it says nothing. A project that cannot be told is still asked for.
+    /// </summary>
+    public Task FileUnaskedAsync(int workspaceId, ChatMention mention, CancellationToken ct) =>
+        MentionAsync(workspaceId, mention, null, null, ct, unasked: true);
+
+    /// <summary>
     /// Files the ticket a reply asked about, in the project the press chose, as the member who asked,
     /// and makes the ask the filed reply. False where the reply is not an open ask: not ours, already
     /// filed, <see cref="AskLifetime"/> old, or no longer readable. Its words are gone with it.
@@ -135,7 +142,8 @@ public sealed class ChatMentionFiler(
     }
 
     private async Task MentionAsync(
-        int workspaceId, ChatMention mention, int? forcedProjectId, AskedReply? asked, CancellationToken ct)
+        int workspaceId, ChatMention mention, int? forcedProjectId, AskedReply? asked, CancellationToken ct,
+        bool unasked = false)
     {
         // For reads of the service only: the database, the reply and the reaction keep the handler's token.
         using var gathering = new CancellationTokenSource(GatherBudget, time);
@@ -157,6 +165,8 @@ public sealed class ChatMentionFiler(
         var bound = await BoundProjectsAsync(workspaceId, ct);
         if (bound.Count == 0)
         {
+            if (unasked) return;
+
             await ReplyAsync(secret, mention, Said(
                 "No project is bound to this workspace, so there is nowhere to file a ticket.",
                 "An admin can bind one on Manage → Chat."), ct);
@@ -177,7 +187,9 @@ public sealed class ChatMentionFiler(
         catch (RegexMatchTimeoutException)
         {
             // The text is somebody's words: never logged, only that it could not be read.
-            logger.LogWarning("A mention in chat workspace {WorkspaceId} took too long to read.", workspaceId);
+            logger.LogWarning("A message in chat workspace {WorkspaceId} took too long to read.", workspaceId);
+            if (unasked) return;
+
             await ReplyAsync(secret, mention, Said(
                 "I could not read that message.",
                 "Try a shorter one, with the title on the first line, like: bug The page will not load"), ct);
@@ -223,6 +235,8 @@ public sealed class ChatMentionFiler(
         // A question, or a message with nothing to file, is answered before any project is asked for.
         if (filing.IsHelp || filing.Title.Length == 0)
         {
+            if (unasked) return;
+
             await ReplyAsync(secret, mention, Said(
                 filing.IsHelp ? "I file tickets." : "What should the ticket say?",
                 (unread ? "The thread could not be read. " : "") +
@@ -283,7 +297,7 @@ public sealed class ChatMentionFiler(
             return;
         }
 
-        logger.LogInformation("Filed {Key} from a mention in chat workspace {WorkspaceId}.", filed.Key, workspaceId);
+        logger.LogInformation("Filed {Key} from a message in chat workspace {WorkspaceId}.", filed.Key, workspaceId);
 
         var reply = ChatFiledReply.Build(
             links, workspace.TypeEmoji, filed.Key, filing.Title, filing.Type, project, filing.TitleIsGuess, unread, bound);

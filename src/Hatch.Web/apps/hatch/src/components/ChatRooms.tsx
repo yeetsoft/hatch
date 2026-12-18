@@ -189,6 +189,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
         problems: false,
         unownedProblems: false,
         allProjects: true,
+        filesMessages: false,
       });
     } catch (err) {
       setPickFailure(message(err));
@@ -271,8 +272,8 @@ const SWITCHES: readonly (readonly [field: 'changelog' | 'questions' | 'problems
 ];
 
 /**
- * One room: the channel, four switches, which projects it carries, and the
- * test and remove buttons. Everything arrives as props, so it renders without
+ * One room: the channel, its four post switches, whether it files every message,
+ * which projects it carries, and the test and remove buttons. Everything arrives as props, so it renders without
  * a network.
  */
 export function RoomCard({
@@ -334,6 +335,24 @@ export function RoomCard({
             )}
           </div>
         ))}
+      </div>
+
+      <div role="group" aria-label="What it files" className="hatch-chat-room__switches">
+        <div className="hatch-chat-room__option">
+          <label className="hatch-chat-room__switch">
+            <input
+              type="checkbox"
+              checked={room.filesMessages}
+              disabled={busy}
+              aria-describedby={`${hintId}-filesMessages`}
+              onChange={(e) => onPatch({ filesMessages: e.target.checked })}
+            />
+            File every message
+          </label>
+          <Text tone="muted" as="span" id={`${hintId}-filesMessages`} className="hatch-chat-room__hint">
+            Every message a person posts here becomes a ticket. Hatch must be in the channel.
+          </Text>
+        </div>
       </div>
 
       <div role="radiogroup" aria-label="Which projects" className="hatch-chat-room__scope">
