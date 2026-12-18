@@ -219,17 +219,21 @@ public static class ChatFilingText
             guess = parent.Guess;
             description = string.Join("\n\n", new[] { parent.Description, description }.Where(d => d.Length > 0));
         }
-        else if (thread is not null)
-            quoted = [thread.Parent, .. thread.Replies];
-        else if (guess)
+        else
         {
-            // Pointing at a thread that could not be read. What the message says beneath is the best
-            // title there is, marked as a guess; with nothing beneath, better to ask than to file the pointing.
-            var lines = description.Split('\n').ToList();
-            var at = lines.FindIndex(l => l.Trim().Length > 0);
-            title = at < 0 ? "" : Capital(Tidy(lines[at]));
-            guess = title.Length > 0;
-            description = at < 0 ? "" : string.Join('\n', lines.Skip(at + 1)).Trim();
+            if (thread is not null) quoted = [thread.Parent, .. thread.Replies];
+
+            if (guess)
+            {
+                // Pointing at a thread that could not be read, or whose first message has no words. What the
+                // message says beneath is the best title there is, marked as a guess; with nothing beneath,
+                // better to ask than to file the pointing.
+                var lines = description.Split('\n').ToList();
+                var at = lines.FindIndex(l => l.Trim().Length > 0);
+                title = at < 0 ? "" : Capital(Tidy(lines[at]));
+                guess = title.Length > 0;
+                description = at < 0 ? "" : string.Join('\n', lines.Skip(at + 1)).Trim();
+            }
         }
 
         if (key is null && projectKeys.Count == 1) key = projectKeys[0];
