@@ -2226,6 +2226,7 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/pitches` | Pitches in the caller's scope, filtered and paged |
+| GET | `/pitches/sources` | How many pitches match, per outside source and per other kind |
 | GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
 | POST | `/pitches` | Files a pitch, waiting |
 | POST | `/pitches/batch` | Sends up to 100 pitches from outside under one source name; an idea sent again raises its count |
@@ -2233,8 +2234,9 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
 repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
-`sourceKind` (`brainstorm`, `person`, `key` or `outside`) and `source` (an exact match,
-such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
+`sourceKind` (`brainstorm`, `person`, `key` or `outside`; repeatable, so
+`sourceKind=brainstorm&sourceKind=person&sourceKind=key` lists the project's own
+kinds in one list) and `source` (an exact match, such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
 `offset`. An unknown `state` or `sourceKind` is a `400` naming the allowed
 ones. With no `order`, waiting pitches come first, oldest first, then the
 decided ones, the most recently decided first. Its answer is
@@ -2260,6 +2262,15 @@ order, over every state. Each ends on the pitch's id, so a page read twice is
 the same page. `unjudged=true` drops every pitch the caller has given a verdict
 on, the caller being the same name and the same kind, a person or a key, and
 keeps the ones only others judged; `Total` counts what is left.
+
+`GET /pitches/sources` takes the list's repeatable `projectId` and its `state`,
+through the same filter, and counts instead of listing. Its answer is
+`PitchSourcesDto(Sources)`, each a `PitchSourceCountDto(SourceKind, Source, Count)`:
+an `outside` pitch is counted under the `Source` it came from, every other kind
+under its kind alone with a null `Source`. A source with no pitches is not
+listed. The rows run most first, then by `SourceKind`, then by `Source`. An
+unknown `state` is a `400` naming the allowed ones. A project outside the
+caller's scope adds nothing.
 
 POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?)`,
 answered `201` with the pitch and a `Location` of `/pitches/{id}`. Title and

@@ -245,7 +245,7 @@ public class PitchesControllerTests
         Assert.Equal(0, result.Unchanged);
         Assert.All(result.Results, r => Assert.Equal(PitchBatchOutcomes.Created, r.Outcome));
 
-        var read = Value(await h.Controller().GetPitches([h.ProjectA], null, PitchSourceKinds.Outside, "support-desk", 50, 0, null, false, default));
+        var read = Value(await h.Controller().GetPitches([h.ProjectA], null, [PitchSourceKinds.Outside], "support-desk", 50, 0, null, false, default));
         Assert.Equal(3, read.Total);
         Assert.All(read.Pitches, p =>
         {
@@ -552,9 +552,9 @@ public class PitchesControllerTests
         await h.SeedPitchAsync(h.ProjectA, "from a brainstorm", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
         await h.SeedPitchAsync(h.ProjectA, "from another brainstorm", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-8");
 
-        var byKind = Value(await h.Controller().GetPitches(null, null, PitchSourceKinds.Brainstorm, null, 50, 0, null, false, default));
+        var byKind = Value(await h.Controller().GetPitches(null, null, [PitchSourceKinds.Brainstorm], null, 50, 0, null, false, default));
         var bySource = Value(await h.Controller().GetPitches(null, null, null, "AER-8", 50, 0, null, false, default));
-        var byBoth = Value(await h.Controller().GetPitches(null, null, PitchSourceKinds.Person, "AER-8", 50, 0, null, false, default));
+        var byBoth = Value(await h.Controller().GetPitches(null, null, [PitchSourceKinds.Person], "AER-8", 50, 0, null, false, default));
 
         Assert.Equal(2, byKind.Total);
         Assert.Equal(["from another brainstorm"], bySource.Pitches.Select(p => p.Title));
@@ -613,7 +613,83 @@ public class PitchesControllerTests
         var h = await NewAsync();
 
         Assert.Contains("waiting, turned_down, filed", Refusal(await h.Controller().GetPitches(null, "maybe", null, null, 50, 0, null, false, default)));
-        Assert.Contains("brainstorm, person, key", Refusal(await h.Controller().GetPitches(null, null, "dream", null, 50, 0, null, false, default)));
+        Assert.Contains("brainstorm, person, key", Refusal(await h.Controller().GetPitches(null, null, ["dream"], null, 50, 0, null, false, default)));
+        Assert.Contains("not \"dream\"", Refusal(await h.Controller().GetPitches(null, null, [PitchSourceKinds.Person, "dream"], null, 50, 0, null, false, default)));
+    }
+
+    [Fact]
+    public async Task GetPitches_RepeatedSourceKinds_ListTheirUnionAndNoOthers()
+    {
+        var h = await NewAsync();
+        await h.SeedPitchAsync(h.ProjectA, "from a person", sourceKind: PitchSourceKinds.Person, source: "ann");
+        await h.SeedPitchAsync(h.ProjectA, "from a brainstorm", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
+        await h.SeedPitchAsync(h.ProjectA, "from outside", sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+
+        var page = Value(await h.Controller().GetPitches(null, null, [PitchSourceKinds.Brainstorm, PitchSourceKinds.Person], null, 50, 0, null, false, default));
+
+        Assert.Equal(2, page.Total);
+        Assert.DoesNotContain("from outside", page.Pitches.Select(p => p.Title));
+    }
+
+    [Fact]
+    public async Task GetPitchSources_CountsPerOutsideSourceAndPerOtherKind_MostFirst()
+    {
+        var h = await NewAsync();
+        await h.SeedPitchAsync(h.ProjectA, "b1", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
+        await h.SeedPitchAsync(h.ProjectA, "b2", sourceKind: PitchSourceKinds.Brainstorm, source: "AER-8");
+        await h.SeedPitchAsync(h.ProjectA, "p1", sourceKind: PitchSourceKinds.Person, source: "ann");
+        await h.SeedPitchAsync(h.ProjectA, "k1", sourceKind: PitchSourceKinds.Key, source: "runner");
+        await h.SeedPitchAsync(h.ProjectA, "o1", sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+        await h.SeedPitchAsync(h.ProjectA, "o2", sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+        await h.SeedPitchAsync(h.ProjectA, "o3", sourceKind: PitchSourceKinds.Outside, source: "public-form");
+        await h.SeedPitchAsync(h.ProjectA, "o4 decided", sourceKind: PitchSourceKinds.Outside, source: "public-form", state: PitchStates.Filed);
+
+        var read = Value(await h.Controller().GetPitchSources(null, PitchStates.Waiting, default));
+
+        Assert.Equal(
+            [
+                (PitchSourceKinds.Brainstorm, (string?)null, 2),
+                (PitchSourceKinds.Outside, "support-desk", 2),
+                (PitchSourceKinds.Key, null, 1),
+                (PitchSourceKinds.Outside, "public-form", 1),
+                (PitchSourceKinds.Person, null, 1),
+            ],
+            read.Sources.Select(s => (s.SourceKind, s.Source, s.Count)));
+    }
+
+    [Fact]
+    public async Task GetPitchSources_WithNoState_CountsEveryState()
+    {
+        var h = await NewAsync();
+        await h.SeedPitchAsync(h.ProjectA, "waiting", sourceKind: PitchSourceKinds.Person);
+        await h.SeedPitchAsync(h.ProjectA, "decided", sourceKind: PitchSourceKinds.Person, state: PitchStates.TurnedDown);
+
+        var read = Value(await h.Controller().GetPitchSources(null, null, default));
+
+        Assert.Equal(2, Assert.Single(read.Sources).Count);
+    }
+
+    [Fact]
+    public async Task GetPitchSources_CountsNothingInAProjectOutsideTheCallersScope()
+    {
+        var h = await NewAsync();
+        await h.SeedPitchAsync(h.ProjectA, "in a", sourceKind: PitchSourceKinds.Person);
+        await h.SeedPitchAsync(h.ProjectB, "in b", sourceKind: PitchSourceKinds.Person);
+        var scope = new VisibleProjects(false, new HashSet<int> { h.ProjectA });
+
+        var all = Value(await h.Controller(scope: scope).GetPitchSources(null, null, default));
+        var named = Value(await h.Controller(scope: scope).GetPitchSources([h.ProjectB], null, default));
+
+        Assert.Equal(1, Assert.Single(all.Sources).Count);
+        Assert.Empty(named.Sources);
+    }
+
+    [Fact]
+    public async Task GetPitchSources_AnUnknownState_Is400ListingTheAllowedOnes()
+    {
+        var h = await NewAsync();
+
+        Assert.Contains("waiting, turned_down, filed", Refusal(await h.Controller().GetPitchSources(null, "maybe", default)));
     }
 
     [Fact]

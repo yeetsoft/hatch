@@ -115,17 +115,48 @@ public class PitchVerdictsDatabaseTests
         Assert.Equal(2, unjudged.Total);
     }
 
+    [SkippableFact]
+    public async Task ThePitchSourceCounts_AndRepeatedSourceKinds_RunOnNpgsql()
+    {
+        var world = await SeedAsync();
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Brainstorm, source: "AER-7");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Brainstorm, source: "AER-8");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "support-desk");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Outside, source: "public-form");
+        await world.SeedPitchAsync(sourceKind: PitchSourceKinds.Person, source: "ann");
+
+        await using var db = world.Open();
+        var controller = new PitchesController(
+            db, new PitchVerdictsControllerTests.StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } },
+            new ProjectAccess(db, world.Actors), new FakeTimeProvider(Now));
+
+        var counts = await controller.GetPitchSources(null, PitchStates.Waiting, default);
+        var own = await controller.GetPitches(null, null, [PitchSourceKinds.Brainstorm, PitchSourceKinds.Person], null, 50, 0, null, false, default);
+
+        Assert.Equal(
+            [
+                (PitchSourceKinds.Brainstorm, (string?)null, 2),
+                (PitchSourceKinds.Outside, "support-desk", 2),
+                (PitchSourceKinds.Outside, "public-form", 1),
+                (PitchSourceKinds.Person, null, 1),
+            ],
+            counts.Value!.Sources.Select(s => (s.SourceKind, s.Source, s.Count)));
+        Assert.Equal(3, own.Value!.Total);
+    }
+
     private sealed record World(string Connection, int ProjectId, StubActorDirectory Actors)
     {
         public HatchContext Open() => new(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(Connection).Options);
 
-        public async Task<long> SeedPitchAsync(DateTimeOffset? at = null)
+        public async Task<long> SeedPitchAsync(
+            DateTimeOffset? at = null, string sourceKind = PitchSourceKinds.Person, string source = "ann")
         {
             await using var db = Open();
             var pitch = new EfHatchPitch
             {
-                ProjectId = ProjectId, Title = "a title", Body = "a body", SourceKind = PitchSourceKinds.Person,
-                Source = "ann", FiledBy = "ann", State = PitchStates.Waiting, CreatedAt = at ?? Now, UpdatedAt = at ?? Now,
+                ProjectId = ProjectId, Title = "a title", Body = "a body", SourceKind = sourceKind,
+                Source = source, FiledBy = "ann", State = PitchStates.Waiting, CreatedAt = at ?? Now, UpdatedAt = at ?? Now,
             };
             db.Pitches.Add(pitch);
             await db.SaveChangesAsync();

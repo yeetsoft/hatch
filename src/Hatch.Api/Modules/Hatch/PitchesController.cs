@@ -36,7 +36,7 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
     public async Task<ActionResult<PitchesPageDto>> GetPitches(
         [FromQuery] List<int>? projectId,
         [FromQuery] string? state,
-        [FromQuery] string? sourceKind,
+        [FromQuery] List<string>? sourceKind,
         [FromQuery] string? source,
         [FromQuery] int limit = DefaultLimit,
         [FromQuery] int offset = 0,
@@ -53,19 +53,14 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
         if (state is not null && !PitchStates.All.Contains(state))
             return BadRequest($"a state is one of {string.Join(", ", PitchStates.All)} - not \"{state}\"");
 
-        if (sourceKind is not null && !PitchSourceKinds.All.Contains(sourceKind))
-            return BadRequest($"a source kind is one of {string.Join(", ", PitchSourceKinds.All)} - not \"{sourceKind}\"");
+        var kinds = (sourceKind ?? []).Distinct().ToList();
+        if (kinds.FirstOrDefault(k => !PitchSourceKinds.All.Contains(k)) is { } badKind)
+            return BadRequest($"a source kind is one of {string.Join(", ", PitchSourceKinds.All)} - not \"{badKind}\"");
 
         if (order is not null && !PitchOrders.All.Contains(order))
             return BadRequest($"an order is one of {string.Join(", ", PitchOrders.All)} - not \"{order}\"");
 
-        var query = db.Pitches.AsNoTracking().AsQueryable();
-
-        var projectIds = (projectId ?? []).Distinct().ToList();
-        if (projectIds.Count > 0) query = query.Where(p => projectIds.Contains(p.ProjectId));
-        if (state is not null) query = query.Where(p => p.State == state);
-        if (sourceKind is not null) query = query.Where(p => p.SourceKind == sourceKind);
-        if (source is not null) query = query.Where(p => p.Source == source);
+        var query = Filtered(projectId, state, kinds, source);
 
         // A verdict is the caller's when the name and the person-or-key both
         // match, so a person and a key of one name are two callers.
@@ -119,6 +114,53 @@ public class PitchesController(HatchContext db, ICallerIdentity caller, IProject
             .ToList();
 
         return new PitchesPageDto(pitches, total);
+    }
+
+    /// <summary>
+    /// How many pitches match, per source: an outside pitch by the source it came
+    /// from, every other kind by its kind alone. Takes the same <c>projectId</c>
+    /// and <c>state</c> as the list, through the same filter, so a count and the
+    /// list it stands for cannot disagree. Groups with none are not listed.
+    /// </summary>
+    [HttpGet("sources")]
+    public async Task<ActionResult<PitchSourcesDto>> GetPitchSources(
+        [FromQuery] List<int>? projectId,
+        [FromQuery] string? state,
+        CancellationToken ct = default)
+    {
+        if (state is not null && !PitchStates.All.Contains(state))
+            return BadRequest($"a state is one of {string.Join(", ", PitchStates.All)} - not \"{state}\"");
+
+        var groups = await Filtered(projectId, state, [], null)
+            .GroupBy(p => new { p.SourceKind, Source = p.SourceKind == PitchSourceKinds.Outside ? p.Source : null })
+            .Select(g => new { g.Key.SourceKind, g.Key.Source, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var sources = groups
+            .OrderByDescending(g => g.Count)
+            .ThenBy(g => g.SourceKind, StringComparer.Ordinal)
+            .ThenBy(g => g.Source, StringComparer.Ordinal)
+            .Select(g => new PitchSourceCountDto(g.SourceKind, g.Source, g.Count))
+            .ToList();
+
+        return new PitchSourcesDto(sources);
+    }
+
+    /// <summary>
+    /// The pitches the caller can see that match every filter given. An empty
+    /// list of projects or kinds filters nothing. Shared by the list and the
+    /// counts so they cannot drift.
+    /// </summary>
+    private IQueryable<EfHatchPitch> Filtered(List<int>? projectId, string? state, List<string> kinds, string? source)
+    {
+        var query = db.Pitches.AsNoTracking().AsQueryable();
+
+        var projectIds = (projectId ?? []).Distinct().ToList();
+        if (projectIds.Count > 0) query = query.Where(p => projectIds.Contains(p.ProjectId));
+        if (state is not null) query = query.Where(p => p.State == state);
+        if (kinds.Count > 0) query = query.Where(p => kinds.Contains(p.SourceKind));
+        if (source is not null) query = query.Where(p => p.Source == source);
+        return query;
     }
 
     [HttpGet("{id:long}")]
