@@ -55,10 +55,26 @@ public sealed class ChatMentionFiler(
     private const int MaxThreadImages = 6;
 
     /// <summary>
-    /// What all of a ticket's screenshots are fetched within. It is well inside the time a mention is
-    /// given (<c>ChatListen.HandlerTimeout</c>), so a slow download never costs the ticket.
+    /// What every read of the service before filing is made within, screenshots included. It is well
+    /// inside the time a mention is given (<c>ChatListen.HandlerTimeout</c>), so a slow service leaves
+    /// time to store the ticket and reply.
+    /// </summary>
+    private static readonly TimeSpan GatherBudget = TimeSpan.FromSeconds(18);
+
+    /// <summary>What a thread is read within, inside <see cref="GatherBudget"/>.</summary>
+    private static readonly TimeSpan ThreadBudget = TimeSpan.FromSeconds(8);
+
+    /// <summary>What one batch of name lookups, or the channel's, is made within, inside <see cref="GatherBudget"/>.</summary>
+    private static readonly TimeSpan NameBudget = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// What all of a ticket's screenshots are fetched within, inside <see cref="GatherBudget"/>, so a
+    /// slow download never costs the ticket.
     /// </summary>
     private static readonly TimeSpan ImageBudget = TimeSpan.FromSeconds(10);
+
+    /// <summary>What a read that ran out of time is refused with.</summary>
+    private const string OutOfTime = "the service did not answer in time";
 
     /// <summary>Enough for <see cref="PersonPhoto.TryDetectContentType"/>, which refuses a longer span over 2 MB.</summary>
     private const int SniffBytes = 16;
@@ -68,6 +84,10 @@ public sealed class ChatMentionFiler(
 
     public async Task HandleAsync(int workspaceId, ChatMention mention, CancellationToken ct)
     {
+        // For reads of the service only: the database, the reply and the reaction keep the handler's token.
+        using var gathering = new CancellationTokenSource(GatherBudget, time);
+        using var gather = CancellationTokenSource.CreateLinkedTokenSource(ct, gathering.Token);
+
         if (await OpenAsync(workspaceId, ct) is not var (workspace, secret)) return;
 
         // Any channel the app is in may file. A room only says what Hatch posts there, and which
@@ -85,7 +105,7 @@ public sealed class ChatMentionFiler(
             .FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.ExternalId == mention.ChannelId, ct);
         List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
-        var text = await NamedAsync(secret, mention.Text, mention.Members, ct);
+        var text = await NamedAsync(secret, mention.Text, mention.Members, gather.Token, ct);
         var keys = bound.Select(p => p.Key).ToList();
         ChatFiling filing;
         try
@@ -109,13 +129,20 @@ public sealed class ChatMentionFiler(
         var unread = false;
         if (!filing.IsHelp && mention.ThreadId != mention.MessageId)
         {
-            var read = await provider.ReadThreadAsync(
-                secret, mention.ChannelId, mention.ThreadId, mention.MessageId, mention.AppMemberId, ct);
+            using var budget = new CancellationTokenSource(ThreadBudget, time);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(gather.Token, budget.Token);
+
+            var read = await InTimeAsync(
+                within => provider.ReadThreadAsync(
+                    secret, mention.ChannelId, mention.ThreadId, mention.MessageId, mention.AppMemberId, within),
+                ChatThreadRead.Refused(OutOfTime), linked.Token, ct);
             unread = read.Refusal is not null;
+            if (unread && linked.IsCancellationRequested)
+                logger.LogWarning("A thread in chat workspace {WorkspaceId} took too long to fetch.", workspaceId);
 
             if (read.Parent is { } parent)
             {
-                var context = await ThreadAsync(secret, parent, read.Replies, ct);
+                var context = await ThreadAsync(workspaceId, secret, parent, read.Replies, gather.Token, ct);
                 try
                 {
                     filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji, context);
@@ -144,7 +171,7 @@ public sealed class ChatMentionFiler(
 
         var project = filing.ProjectKey is { } named
             ? bound.First(p => p.Key == named)
-            : await ChooseAsync(secret, mention, text, bound, roomProjects, room, ct);
+            : await ChooseAsync(secret, mention, text, bound, roomProjects, room, gather.Token, ct);
 
         if (project is null)
         {
@@ -156,15 +183,20 @@ public sealed class ChatMentionFiler(
             return;
         }
 
-        var actor = await ActorAsync(workspaceId, secret, mention.MemberId, ct);
+        var actor = await ActorAsync(workspaceId, secret, mention.MemberId, gather.Token, ct);
 
-        if (thread is not null &&
-            (await provider.GetPermalinkAsync(secret, mention.ChannelId, mention.ThreadId, ct)).Url is { } link)
+        if (thread is not null)
         {
-            filing = filing with { Description = Under(filing.Description, link) };
+            var permalink = await InTimeAsync(
+                within => provider.GetPermalinkAsync(secret, mention.ChannelId, mention.ThreadId, within),
+                new ChatPermalinkFound(null, OutOfTime), gather.Token, ct);
+            if (permalink.Url is { } link)
+            {
+                filing = filing with { Description = Under(filing.Description, link) };
+            }
         }
 
-        var images = await ImagesAsync(secret, posts, project.Id, ct);
+        var images = await ImagesAsync(secret, posts, project.Id, gather.Token, ct);
         foreach (var image in images)
             filing = filing with { Description = Under(filing.Description, $"![image](/api/images/{image.Id})") };
 
@@ -224,11 +256,11 @@ public sealed class ChatMentionFiler(
 
         if (await OpenAsync(workspaceId, ct) is not var (_, secret)) return;
 
-        var text = await NamedAsync(secret, message.Text, message.Members, ct);
+        var text = await NamedAsync(secret, message.Text, message.Members, ct, ct);
         var to = IssueAttachmentsController.Append(issue.Description, text);
         if (to.Length > EfHatchIssue.MaxDescriptionLength) return;
 
-        var actor = await ActorAsync(workspaceId, secret, message.MemberId, ct);
+        var actor = await ActorAsync(workspaceId, secret, message.MemberId, ct, ct);
 
         // What a person's edit of the description does, in IssuesController.
         issue.Events.Add(new EfHatchIssueEvent
@@ -248,6 +280,23 @@ public sealed class ChatMentionFiler(
         await db.SaveChangesAsync(ct);
 
         logger.LogInformation("Appended a thread reply in chat workspace {WorkspaceId} to the ticket filed from it.", workspaceId);
+    }
+
+    /// <summary>
+    /// What a read of the service answers, or <paramref name="late"/> where <paramref name="within"/> ran
+    /// out first. The handler's own token being cancelled is not lateness, and is thrown.
+    /// </summary>
+    private static async Task<T> InTimeAsync<T>(
+        Func<CancellationToken, Task<T>> ask, T late, CancellationToken within, CancellationToken ct)
+    {
+        try
+        {
+            return await ask(within);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return late;
+        }
     }
 
     /// <summary>The workspace and its token, or null when it is gone or the token cannot be opened.</summary>
@@ -307,27 +356,37 @@ public sealed class ChatMentionFiler(
     /// </summary>
     private async Task<ChatProject?> ChooseAsync(
         string token, ChatMention mention, string text, List<ChatProject> bound, List<ChatProject> roomProjects,
-        EfHatchChatRoom? room, CancellationToken ct)
+        EfHatchChatRoom? room, CancellationToken within, CancellationToken ct)
     {
         if (ChatProjectChoice.ByKey(text, bound) is { } keyed) return keyed;
 
-        var found = await provider.FindChannelAsync(token, mention.ChannelId, ct);
+        using var budget = new CancellationTokenSource(NameBudget, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
+        var found = await InTimeAsync(
+            t => provider.FindChannelAsync(token, mention.ChannelId, t), ChatChannelFound.Refused(OutOfTime), linked.Token, ct);
         var channelName = found.Channel?.Name ?? room?.Name;
 
         return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
     }
 
     /// <summary>A message's text, with each member it mentions named where the service can name them.</summary>
-    private async Task<string> NamedAsync(string token, string text, IReadOnlyList<string> members, CancellationToken ct)
+    private async Task<string> NamedAsync(
+        string token, string text, IReadOnlyList<string> members, CancellationToken within, CancellationToken ct)
     {
+        using var budget = new CancellationTokenSource(NameBudget, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
+
         foreach (var id in members)
         {
-            var found = await provider.FindMemberAsync(token, id, ct);
+            var found = await MemberInTimeAsync(token, id, linked.Token, ct);
             if (found.Member is { } member) text = text.Replace("@" + id, "@" + (member.DisplayName ?? member.Name), StringComparison.Ordinal);
         }
 
         return text;
     }
+
+    private Task<ChatMemberFound> MemberInTimeAsync(string token, string memberId, CancellationToken within, CancellationToken ct) =>
+        InTimeAsync(t => provider.FindMemberAsync(token, memberId, t), ChatMemberFound.Refused(OutOfTime), within, ct);
 
     /// <summary>
     /// The thread as a ticket quotes it, each person by the name a reader knows them by. Only the first
@@ -335,8 +394,12 @@ public sealed class ChatMentionFiler(
     /// unnamed, to be counted.
     /// </summary>
     private async Task<ChatThreadContext> ThreadAsync(
-        string token, ChatThreadPost parent, IReadOnlyList<ChatThreadPost> replies, CancellationToken ct)
+        int workspaceId, string token, ChatThreadPost parent, IReadOnlyList<ChatThreadPost> replies,
+        CancellationToken within, CancellationToken ct)
     {
+        using var budget = new CancellationTokenSource(NameBudget, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
+
         // By member id; empty where the service cannot name one.
         var names = new Dictionary<string, string>();
 
@@ -345,7 +408,7 @@ public sealed class ChatMentionFiler(
             if (id.Length == 0) return "";
             if (names.TryGetValue(id, out var known)) return known;
 
-            var member = (await provider.FindMemberAsync(token, id, ct)).Member;
+            var member = (await MemberInTimeAsync(token, id, linked.Token, ct)).Member;
             var name = string.IsNullOrWhiteSpace(member?.DisplayName) ? member?.Name : member.DisplayName;
             return names[id] = name?.Trim() ?? "";
         }
@@ -369,6 +432,9 @@ public sealed class ChatMentionFiler(
             messages[i] = replies[i].Text.Trim().Length > 0 && quotable++ < ChatFilingText.MaxQuotedReplies
                 ? await MessageAsync(replies[i])
                 : new ChatThreadMessage("", replies[i].Text);
+
+        if (linked.IsCancellationRequested)
+            logger.LogWarning("The names in a thread in chat workspace {WorkspaceId} took too long to fetch.", workspaceId);
 
         return new ChatThreadContext(first, messages);
     }
@@ -395,7 +461,7 @@ public sealed class ChatMentionFiler(
     /// that cannot be had, or whose bytes are not an image a ticket can show, is left out.
     /// </summary>
     private async Task<List<EfHatchAttachment>> ImagesAsync(
-        string token, IReadOnlyList<ChatThreadPost> posts, int projectId, CancellationToken ct)
+        string token, IReadOnlyList<ChatThreadPost> posts, int projectId, CancellationToken within, CancellationToken ct)
     {
         var files = posts.SelectMany(p => p.Files)
             .Where(f => ImagesController.ImageContentTypes.Contains(f.MimeType))
@@ -407,7 +473,7 @@ public sealed class ChatMentionFiler(
         if (files.Count == 0) return images;
 
         using var budget = new CancellationTokenSource(ImageBudget, time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, budget.Token);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
 
         foreach (var file in files)
         {
@@ -445,7 +511,8 @@ public sealed class ChatMentionFiler(
     }
 
     /// <summary>The linked person's name, else the member's name in the service, else <see cref="Somebody"/>.</summary>
-    private async Task<string> ActorAsync(int workspaceId, string token, string memberId, CancellationToken ct)
+    private async Task<string> ActorAsync(
+        int workspaceId, string token, string memberId, CancellationToken within, CancellationToken ct)
     {
         var personId = await db.ChatLinks.AsNoTracking().Confirmed()
             .Where(l => l.WorkspaceId == workspaceId && l.MemberId == memberId)
@@ -455,7 +522,9 @@ public sealed class ChatMentionFiler(
 
         if (personId is { } id && (await roster.NamesAsync([id], ct)).TryGetValue(id, out var name)) return name;
 
-        var found = await provider.FindMemberAsync(token, memberId, ct);
+        using var budget = new CancellationTokenSource(NameBudget, time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
+        var found = await MemberInTimeAsync(token, memberId, linked.Token, ct);
         var memberName = found.Member is { } m ? (string.IsNullOrWhiteSpace(m.DisplayName) ? m.Name : m.DisplayName) : null;
 
         return string.IsNullOrWhiteSpace(memberName) ? Somebody : memberName.Trim();

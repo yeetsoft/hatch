@@ -70,13 +70,14 @@ public class ChatManifestTests
     }
 
     [Fact]
-    public void TheManifest_NamesTheAppAndItsBot_Hatch()
+    public void TheManifest_NamesTheAppAndItsBot_Quacker_AndTheCommandHatch()
     {
         using var document = JsonDocument.Parse(Manifest());
         var root = document.RootElement;
 
-        Assert.Equal("Hatch", root.GetProperty("display_information").GetProperty("name").GetString());
-        Assert.Equal("Hatch", root.GetProperty("features").GetProperty("bot_user").GetProperty("display_name").GetString());
+        Assert.Equal("Quacker", root.GetProperty("display_information").GetProperty("name").GetString());
+        Assert.Equal("Quacker", root.GetProperty("features").GetProperty("bot_user").GetProperty("display_name").GetString());
+        Assert.Equal("/hatch", root.GetProperty("features").GetProperty("slash_commands")[0].GetProperty("command").GetString());
     }
 
     [Fact]

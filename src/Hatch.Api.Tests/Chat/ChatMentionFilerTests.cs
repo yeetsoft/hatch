@@ -879,6 +879,65 @@ public class ChatMentionFilerTests
         Assert.StartsWith("The thread could not be read.", reply.Body);
     }
 
+    // ---- a slow service ----
+
+    /// <summary>
+    /// Makes these reads hang: the clock moves on a second at a time until the call is given up on. It
+    /// stops at a minute, so a call with no limit fails the test rather than looping.
+    /// </summary>
+    private static void Hang(Theatre t, params string[] calls) =>
+        t.Provider.Lookup = (call, ct) =>
+        {
+            if (!calls.Contains(call)) return;
+            for (var second = 0; second < 60 && !ct.IsCancellationRequested; second++)
+                t.Time.Advance(TimeSpan.FromSeconds(1));
+        };
+
+    [Fact]
+    public async Task AThreadOutOfTime_FilesFromTheMention_AndTheReplySaysSo()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "The export page is blank"), []));
+        Hang(t, "thread");
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug The page will not load"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal("The page will not load", issue.Title);
+        Assert.DoesNotContain(Link, issue.Description);
+        Assert.Equal(ChatMentionFiler.ThreadUnread, Assert.Single(t.Provider.ThreadPosts).Content.Body);
+        Assert.Equal(TimeSpan.FromSeconds(8), t.Time.GetUtcNow() - Now);
+    }
+
+    [Fact]
+    public async Task NamesOutOfTime_StillQuoteTheThread_WithSomebody()
+    {
+        var t = await WithThreadAsync(ChatThreadRead.Of(Post("U2", "The export page is blank"), []));
+        Hang(t, "member");
+
+        await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix the export"), default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal($"From the thread:\n\n> **Somebody:** The export page is blank\n\n{Link}", issue.Description);
+        Assert.Null(Assert.Single(t.Provider.ThreadPosts).Content.Body);
+        Assert.Equal(TimeSpan.FromSeconds(5), t.Time.GetUtcNow() - Now);
+    }
+
+    [Fact]
+    public async Task WithEveryReadHanging_TheTicketIsStillFiledInTime()
+    {
+        // No key in the message and a second project bound, so the channel is asked for too.
+        var t = await NewAsync(secondProject: true, roomCarries: "HA");
+        Hang(t, "thread", "member", "channel", "permalink");
+
+        var mention = InThread("bug Fix the export for @U2") with { MemberId = "U9", Members = ["U2"] };
+        await t.Filer.HandleAsync(t.Workspace, mention, default);
+
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(ChatMentionFiler.Somebody, issue.CreatedBy);
+        Assert.Single(t.Provider.ThreadPosts);
+        Assert.InRange(t.Time.GetUtcNow() - Now, TimeSpan.Zero, TimeSpan.FromSeconds(18));
+    }
+
     // ---- a thread's screenshots ----
 
     private static byte[] Png(int length = 32)
