@@ -63,7 +63,7 @@ You need:
    ago is there. While it asks, the card says it is reading. In the list:
    - A private channel is marked **Private**.
    - A channel the app has not joined says **Not invited yet. In Slack, open the
-     channel and add Hatch.** Step 8 mends that.
+     channel and add Hatch.** See step 8.
    - A channel that is already a room says **Already a room**, and its **Add**
      button is off. A channel is one room only.
 
@@ -89,10 +89,14 @@ You need:
 
    **Remove room** asks first, and names the channel. Nothing in Slack is
    touched, and the channel can be added again.
-8. **Invite the app to the channel.** Slack only lets the app post where it is a
-   member. In Slack, open the channel and add Hatch to it. Then press **Add a
-   room** again: the channel is no longer marked **Not invited yet**. You can
-   do this before step 7 as well.
+8. **Invite the app to the channel.** In Slack, open the channel and add Hatch
+   to it. Then press **Add a room** again: the channel is no longer marked **Not
+   invited yet**. You can do this before step 7 as well. A private channel gets
+   nothing until the app is invited. A public channel gets the room's posts
+   without an invite, because the app holds `chat:write.public`. Invite it there
+   too if anybody is to [file a ticket](#file-a-ticket-from-slack) by mentioning
+   the app, or if the room is to get the report's [PDF](#the-pdf), which Slack
+   may refuse from an app that is not a member.
 9. **Send a test message.** Press **Send a test message** on the room. It posts
    one short message to the channel, and the button is disabled while Hatch
    waits for Slack. Under it a line says **Sent** when the channel got it. Open
@@ -122,6 +126,77 @@ chooses it: the project's key, or its name with each space a hyphen, then
   name. Of the rest, the room added first wins.
 - **No such room.** Nothing is sent and nothing is remembered. Add the room, and
   a ticket still stuck is sent on the next sweep.
+
+## What the app asks for
+
+The manifest asks for every permission at once, including those for things Hatch
+does not do yet. That way an admin approves the app once, not each time Hatch
+learns something new. A row that starts **Not used yet** changes nothing today.
+
+| Scope | Why the app asks for it |
+|---|---|
+| `chat:write` | Post and edit room messages, direct messages and replies |
+| `chat:write.public` | Post a room's messages in a public channel without an invite |
+| `chat:write.customize` | **Not used yet:** post under another name and icon |
+| `channels:read` | List public channels, for **Add a room** |
+| `channels:join` | **Not used yet:** join a public channel |
+| `channels:history` | **Not used yet:** read messages in public channels it is in |
+| `groups:read` | List private channels it is in, for **Add a room** |
+| `groups:history` | **Not used yet:** read messages in private channels it is in |
+| `im:write` | Send a direct message to a person |
+| `im:read` | **Not used yet:** see a direct message's details |
+| `im:history` | **Not used yet:** read direct messages sent to it |
+| `mpim:write` | **Not used yet:** open a group direct message |
+| `mpim:read` | **Not used yet:** see a group direct message's details |
+| `mpim:history` | **Not used yet:** read group direct messages it is in |
+| `users:read` | List members and their names, for [linking accounts](#link-your-slack-account) and naming who filed a ticket |
+| `users:read.email` | Find a member by email, for linking accounts |
+| `usergroups:read` | **Not used yet:** list user groups |
+| `app_mentions:read` | Hear messages that mention it, to [file a ticket](#file-a-ticket-from-slack) |
+| `reactions:write` | Put ✅ on an answered question or a filed ticket, and take it off |
+| `reactions:read` | **Not used yet:** hear reactions added to messages |
+| `emoji:read` | **Not used yet:** list the workspace's emoji |
+| `files:write` | Upload a progress report's [PDF](#the-pdf) |
+| `files:read` | **Not used yet:** read and download files |
+| `links:read` | **Not used yet:** hear links to your Hatch's domain |
+| `links:write` | **Not used yet:** draw a card under such a link |
+| `commands` | **Not used yet:** offer the `/hatch` command |
+
+The manifest also:
+
+- Subscribes to these events: `app_mention`, `message.channels`,
+  `message.groups`, `message.im`, `message.mpim`, `reaction_added` and
+  `member_joined_channel`.
+- Gives the app a **Messages** tab a person can type in.
+- Adds the `/hatch` command.
+- Registers the domain of `HATCH_PUBLIC_URL` for link cards, and subscribes to
+  `link_shared`. It does neither where that is unset, or is an IP address or a
+  one-word host such as `localhost`.
+
+Slack sends these events only while Hatch holds a connection to it, which needs
+the [app-level token](#turn-answering-on).
+
+**Slack now sends Hatch every message in the channels the app is in, and every
+direct message and group direct message the app is part of.** Hatch discards
+each one unless it acts on it, and today it acts only on a message that mentions
+the app. It does not store or log the text of a message it does not act on.
+A direct message, a reaction, somebody joining a channel, a pasted link and
+`/hatch` get no answer yet.
+
+### After an upgrade
+
+An app keeps the permissions it was installed with. After upgrading Hatch, an
+admin must install the app again:
+
+1. On the Chat screen, press **Copy manifest**.
+2. In Slack, open the app's manifest page, replace what is there with the new
+   manifest, and save.
+3. Install the app to the workspace again, and approve the permissions.
+4. If Slack shows a new bot token, use **Replace token** on the workspace's row,
+   as in [Change a token](#change-a-token).
+
+Do the same after changing `HATCH_PUBLIC_URL`, since the manifest holds its
+domain.
 
 ## Turn answering on
 
