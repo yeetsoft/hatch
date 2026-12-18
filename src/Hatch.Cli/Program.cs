@@ -584,6 +584,7 @@ try
         "verdict" => await new IssueCommands(cli).VerdictAsync(rest, cancelling.Token),
         "depends" => await new DependsCommand(cli).RunAsync(rest, cancelling.Token),
         "area" => await new AreaCommands(cli).RunAsync(rest, cancelling.Token),
+        "readiness" => await new ReadinessCommand(cli).RunAsync(rest, cancelling.Token),
         "capability" => await new CapabilityCommands(cli).CapabilityAsync(rest, cancelling.Token),
         "serves" => await new CapabilityCommands(cli).ServesAsync(rest, cancelling.Token),
         "attachment" => await new AttachmentCommands(cli).AttachmentAsync(rest, cancelling.Token),
@@ -737,7 +738,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "area", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "area", "readiness", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -852,6 +853,7 @@ internal partial class Program
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
         "  hatch area list              the project's areas, each with its capabilities by level (--project)",
+        "  hatch readiness              each area's TRL and what stops the next level (--project)",
         "  hatch known-failure          the project's known failures: checks already failing before any change",
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",

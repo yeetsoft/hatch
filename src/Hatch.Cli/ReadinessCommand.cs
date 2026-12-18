@@ -1,0 +1,94 @@
+namespace Hatch.Cli;
+
+/// <summary>
+/// <c>hatch readiness</c>: the TRL each area stands at, and what stops it reaching the next level.
+/// </summary>
+/// <remarks>
+/// Read only. The server works the levels out from the capabilities' verdicts; this only draws them.
+/// </remarks>
+public sealed class ReadinessCommand(Cli cli)
+{
+    public static readonly string[] ReadinessUsage =
+    [
+        "usage: hatch readiness [--project <key>]",
+        "",
+        "  hatch readiness                every project the key can see: each area's TRL and",
+        "                                 what stops the next level, an area under another indented",
+        "  hatch readiness --project HA   ...one project, named by its key",
+    ];
+
+    public async Task<int> RunAsync(string[] args, CancellationToken ct)
+    {
+        if (Usage.Wanted(args)) return Usage.Print(cli.Say, ReadinessUsage);
+
+        string? projectKey = null;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (arg == "--project")
+            {
+                if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
+                    return Usage.Refuse(cli.Say, "--project takes a key", ReadinessUsage);
+                projectKey = args[++i].Trim();
+                continue;
+            }
+
+            return Usage.Refuse(cli.Say, $"readiness does not take \"{arg}\"", ReadinessUsage);
+        }
+
+        // Only a named project is resolved: resolving none refuses a key that sees
+        // several, and with no flag this prints every one of them.
+        int? projectId = null;
+        if (projectKey is not null)
+        {
+            if (await ProjectChoice.ResolveAsync(cli, projectKey, ct) is not { } project) return 1;
+            projectId = project.Id;
+        }
+
+        var read = await cli.Board.ReadinessAsync(projectId, ct);
+        cli.Say.Lines(Draw(read?.Projects ?? []));
+        return 0;
+    }
+
+    /// <summary>
+    /// Each project's areas as the server ordered them: the area's level, then what stops the
+    /// next one. An area under another is indented two spaces. A heading has no level, so it
+    /// is its name alone.
+    /// </summary>
+    public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects)
+    {
+        if (projects.Count == 0) return ["this key can see no project"];
+
+        var lines = new List<string>();
+        foreach (var project in projects)
+        {
+            if (project.Areas.Count == 0) lines.Add($"{project.Key} has no areas");
+
+            foreach (var area in project.Areas)
+            {
+                var indent = area.ParentId is null ? "" : "  ";
+                if (area.Level is not { } level)
+                {
+                    lines.Add($"{indent}{Folded(area.Name)}");
+                    continue;
+                }
+
+                lines.Add($"{indent}{project.Key} {Folded(area.Name)}  TRL {level}  {area.LevelName}");
+                lines.Add($"{indent}  {Next(level, area.Stops)}");
+            }
+        }
+
+        return lines;
+    }
+
+    private static string Next(int level, ReadinessStopDto? stops)
+    {
+        if (stops is null) return level == 9 ? "at TRL 9" : $"nothing is written above TRL {level}";
+
+        var blockers = stops.Blockers.Select(b => $"#{b.CapabilityId} {b.State} {Folded(b.ShortName)}");
+        return $"next TRL {stops.Level}  {stops.LevelName}: {string.Join("; ", blockers)}";
+    }
+
+    private static string Folded(string text) => text.ReplaceLineEndings(" ");
+}

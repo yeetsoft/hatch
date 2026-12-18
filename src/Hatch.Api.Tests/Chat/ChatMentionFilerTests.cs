@@ -453,9 +453,57 @@ public class ChatMentionFilerTests
         Assert.Equal(FakeChatProvider.AcmeToken, token);
         Assert.Equal(Channel, channel);
         Assert.Equal("1.5", thread);
-        Assert.Equal("created 🪲 bug *<https://hatch.example/issues/HA-1|HA-1> The page will not load*", SlackChatProvider.Format(content));
+        Assert.StartsWith("created 🪲 bug *<https://hatch.example/issues/HA-1|HA-1> The page will not load*", SlackChatProvider.Format(content));
 
-        Assert.Equal((FakeChatProvider.AcmeToken, Channel, "1.5", ChatMentionFiler.FiledReaction), Assert.Single(t.Provider.Reactions));
+        Assert.Equal(
+            [(FakeChatProvider.AcmeToken, Channel, "1.5", ChatMentionFiler.FiledReaction), (FakeChatProvider.AcmeToken, Channel, "1.5", "beetle")],
+            t.Provider.Reactions);
+    }
+
+    [Fact]
+    public async Task AWorkspaceWithItsOwnEmoji_ReactsWithIt_AfterTheCheck()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+
+        await t.Filer.HandleAsync(t.Workspace, Said("story A list of runners"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-story"], t.Provider.Reactions.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task WhereTheServiceKnowsNotTheWorkspacesEmoji_ReactsWithTheStandardOne()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+        t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-bug", "beetle"], t.Provider.Reactions.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task AnyOtherRefusalOfTheWorkspacesEmoji_IsNotRetried_AndTheTicketStands()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+        t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.Refused : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-bug"], t.Provider.Reactions.Select(r => r.Name));
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(t.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task AStandardEmojiRefused_IsAskedOnce()
+    {
+        var t = await NewAsync();
+        t.Provider.ReactScript = n => n == "beetle" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        Assert.Equal([ChatMentionFiler.FiledReaction, "beetle"], t.Provider.Reactions.Select(r => r.Name));
+        Assert.Single(await t.Db.Issues.ToListAsync());
     }
 
     [Fact]
@@ -466,7 +514,7 @@ public class ChatMentionFilerTests
         await t.Filer.HandleAsync(t.Workspace, Said("story A list of runners"), default);
 
         var content = Assert.Single(t.Provider.ThreadPosts).Content;
-        Assert.Equal("created :issue-story: *<https://hatch.example/issues/HA-1|HA-1> A list of runners*", SlackChatProvider.Format(content));
+        Assert.StartsWith("created :issue-story: *<https://hatch.example/issues/HA-1|HA-1> A list of runners*", SlackChatProvider.Format(content));
     }
 
     [Fact]
@@ -528,7 +576,9 @@ public class ChatMentionFilerTests
 
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("The page will not load", issue.Title);
-        Assert.Equal((FakeChatProvider.AcmeToken, "C404", "1.5", ChatMentionFiler.FiledReaction), Assert.Single(t.Provider.Reactions));
+        Assert.Equal(
+            [(FakeChatProvider.AcmeToken, "C404", "1.5", ChatMentionFiler.FiledReaction), (FakeChatProvider.AcmeToken, "C404", "1.5", "beetle")],
+            t.Provider.Reactions);
     }
 
     [Fact]
@@ -1049,9 +1099,165 @@ public class ChatMentionFilerTests
 
         await t.Filer.HandleAsync(t.Workspace, InThread("bug Fix it"), default);
 
-        Assert.Equal(2, saves);
+        // The failed save, the one that filed it, and the one that keeps its reply by its own message id.
+        Assert.Equal(3, saves);
         Assert.Single(await t.Db.Issues.ToListAsync());
         Assert.Single(await t.Db.Attachments.ToListAsync());
+    }
+
+    // ---- the reply, and the buttons under it ----
+
+    [Fact]
+    public async Task TheReply_NamesProjectAndType_AndOffersTheFourTypes_ThenTheOtherProjects()
+    {
+        var t = await NewAsync(secondProject: true);
+
+        await t.Filer.HandleAsync(t.Workspace, Said("DEMO bug The page will not load"), default);
+
+        var content = Assert.Single(t.Provider.ThreadPosts).Content;
+        Assert.Equal("DEMO-1 The page will not load", content.Title);
+        Assert.Equal(["Project: DEMO (DEMO) · Type: bug"], content.Lines);
+        Assert.Equal(
+            ["hatch.fix:type:epic", "hatch.fix:type:story", "hatch.fix:type:task", "hatch.fix:type:bug", $"hatch.fix:project:{t.Ha}"],
+            content.Actions!.Select(a => a.Id));
+        Assert.Equal(["epic", "story", "task", "bug", "HA"], content.Actions!.Select(a => a.Label));
+    }
+
+    [Fact]
+    public async Task OnlyTheCurrentTypesButton_IsPrimary()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("story A list of runners"), default);
+
+        var actions = Assert.Single(t.Provider.ThreadPosts).Content.Actions!;
+        Assert.Equal(["story"], actions.Where(a => a.Primary).Select(a => a.Label));
+        Assert.DoesNotContain(actions, a => a.Id.StartsWith("hatch.fix:project:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AGuessedTitle_SaysItWillBeTidied_AndAPlainOneDoesNot()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("new task for the OP in this thread\nThe export button does nothing on Safari"), default);
+        Assert.Contains(ChatFiledReply.TitleGuessed, Assert.Single(t.Provider.ThreadPosts).Content.Lines);
+        Assert.True((await t.Db.ChatFilingReplies.SingleAsync()).TitleIsGuess);
+
+        var plain = await NewAsync();
+        await plain.Filer.HandleAsync(plain.Workspace, Said("bug The page will not load"), default);
+        Assert.DoesNotContain(ChatFiledReply.TitleGuessed, Assert.Single(plain.Provider.ThreadPosts).Content.Lines);
+    }
+
+    [Fact]
+    public async Task TheFiledReply_IsKeptByItsOwnMessageId_OneRowPerReply()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug One"), default);
+        await t.Filer.HandleAsync(t.Workspace, Said("bug Two") with { MessageId = "1.6" }, default);
+
+        var rows = await t.Db.ChatFilingReplies.OrderBy(r => r.Id).ToListAsync();
+        Assert.Equal(["ts-thread-1", "ts-thread-2"], rows.Select(r => r.MessageId));
+        Assert.Equal(await t.Db.Issues.OrderBy(i => i.Number).Select(i => (long?)i.Id).ToListAsync(), rows.Select(r => r.IssueId));
+        Assert.All(rows, r => { Assert.Null(r.Mention); Assert.Equal(t.Backlog, r.StatusId); });
+        // The thread keeps its one row, which follows the latest ticket.
+        Assert.Single(await t.Db.ChatFiledThreads.ToListAsync());
+    }
+
+    [Fact]
+    public async Task TheAsk_HasOneButtonPerCandidateProject_AndKeepsTheMentionUntilPressed()
+    {
+        var t = await NewAsync(secondProject: true);
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var content = Assert.Single(t.Provider.ThreadPosts).Content;
+        Assert.Equal("Which project is it for?", content.Title);
+        Assert.Equal([$"hatch.fix:ask:{t.Demo}", $"hatch.fix:ask:{t.Ha}"], content.Actions!.Select(a => a.Id));
+        Assert.Equal(["DEMO", "HA"], content.Actions!.Select(a => a.Label));
+        Assert.Contains("DEMO or HA", content.Body);
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal("ts-thread-1", row.MessageId);
+        Assert.Null(row.IssueId);
+        Assert.Contains("The page will not load", row.Mention);
+    }
+
+    [Fact]
+    public async Task TheAsk_OffersEveryBoundProject_InAChannelWithNoRoom()
+    {
+        var t = await NewAsync(secondProject: true);
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load") with { ChannelId = "C404" }, default);
+
+        // An unknown channel is no room: every bound project is offered.
+        Assert.Equal(2, Assert.Single(t.Provider.ThreadPosts).Content.Actions!.Count);
+    }
+
+    // ---- cancel ----
+
+    private static ChatMessagePosted Plain(string text, string id = "1.6", string member = "U1") =>
+        new(member, Channel, id, "1.5", text, []);
+
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("Cancel.")]
+    [InlineData("  CANCEL!  ")]
+    public async Task Cancel_InAReply_SaysHowToRemoveIt_AndChangesNothing(string text)
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load\nIt spins."), default);
+        t.Time.Advance(TimeSpan.FromMinutes(9));
+
+        await t.Filer.HandleAsync(t.Workspace, Plain(text), default);
+
+        var said = t.Provider.ThreadPosts[^1];
+        Assert.Equal(2, t.Provider.ThreadPosts.Count);
+        Assert.Equal("1.5", said.ThreadId);
+        Assert.Equal("To remove HA-1, open it in Hatch", said.Content.Title);
+        Assert.Contains("Delete", said.Content.Body);
+        Assert.Equal(new ChatLink("HA-1", "https://hatch.example/issues/HA-1"), Assert.Single(said.Content.Links));
+        var issue = await t.Db.Issues.AsNoTracking().SingleAsync();
+        Assert.Equal("It spins.", issue.Description);
+        Assert.Equal("1.5", (await t.Db.ChatFiledThreads.AsNoTracking().SingleAsync()).LastMessageId);
+        Assert.Empty(await t.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.Redescribed).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Cancel_InAMention_InTheSameThread_SaysHowToRemoveIt_AndFilesNothingMore()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        await t.Filer.HandleAsync(t.Workspace, Said("cancel") with { MessageId = "1.7", ThreadId = "1.5" }, default);
+
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Equal("To remove HA-1, open it in Hatch", t.Provider.ThreadPosts[^1].Content.Title);
+        Assert.Equal(2, t.Provider.ThreadPosts.Count);
+    }
+
+    [Fact]
+    public async Task Cancel_AfterTheWindow_OrFromAnotherMember_IsNotAnswered()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        await t.Filer.HandleAsync(t.Workspace, Plain("cancel", member: "U2"), default);
+        t.Time.Advance(ChatMentionFiler.FollowUpWindow + TimeSpan.FromMinutes(1));
+        await t.Filer.HandleAsync(t.Workspace, Plain("cancel", id: "1.7"), default);
+
+        Assert.Single(t.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task ACancelMention_AfterTheWindow_IsATitleLikeAnyOther()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        t.Time.Advance(ChatMentionFiler.FollowUpWindow + TimeSpan.FromMinutes(1));
+
+        await t.Filer.HandleAsync(t.Workspace, Said("cancel") with { MessageId = "1.7", ThreadId = "1.5" }, default);
+
+        Assert.Equal(2, await t.Db.Issues.CountAsync());
     }
 
     private static ChatMention Said(string text, string member = "U1", IReadOnlyList<string>? members = null) =>
@@ -1095,10 +1301,10 @@ public class ChatMentionFilerTests
             db, provider, protector, RosterSeed.For(db, appDb), links, new RankService(db), time,
             NullLogger<ChatMentionFiler>.Instance);
 
-        return new Theatre(db, provider, filer, time, workspace, demo, leftmost.Id, backlog.Id);
+        return new Theatre(db, provider, filer, time, workspace, demo, leftmost.Id, backlog.Id, ha);
     }
 
     internal sealed record Theatre(
         HatchContext Db, FakeChatProvider Provider, ChatMentionFiler Filer, FakeTimeProvider Time, int Workspace, int Demo,
-        int Leftmost, int Backlog);
+        int Leftmost, int Backlog, int Ha);
 }

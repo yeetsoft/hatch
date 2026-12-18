@@ -485,6 +485,21 @@ public class SlackChatProviderSendTests
         Assert.Equal("1.1", result.MessageId);
     }
 
+    [Theory]
+    [InlineData("""{"ok":true}""", ChatReactOutcome.Done)]
+    [InlineData("""{"ok":false,"error":"already_reacted"}""", ChatReactOutcome.Done)]
+    [InlineData("""{"ok":false,"error":"invalid_name"}""", ChatReactOutcome.UnknownName)]
+    [InlineData("""{"ok":false,"error":"missing_scope"}""", ChatReactOutcome.Refused)]
+    public async Task AReactionOnAMessage_SaysWhatSlackAnswered(string body, ChatReactOutcome expected)
+    {
+        var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, body));
+
+        var outcome = await NewProvider(handler).ReactAsync(Token, "C1", "1.5", "issue-bug", default);
+
+        Assert.Equal(expected, outcome);
+        Assert.Equal("issue-bug", handler.LastForm["name"]);
+    }
+
     [Fact]
     public async Task AMessageWithNoReaction_AsksForNone()
     {

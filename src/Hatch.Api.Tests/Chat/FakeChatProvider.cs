@@ -276,10 +276,13 @@ internal sealed class FakeChatProvider : IChatProvider
     /// <summary>Every reaction put on a message, in order.</summary>
     public List<(string Token, string ChannelId, string MessageId, string Name)> Reactions { get; } = [];
 
-    public Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct)
+    /// <summary>What a reaction by this name comes to. Unset, every one is done.</summary>
+    public Func<string, ChatReactOutcome>? ReactScript { get; set; }
+
+    public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct)
     {
         Reactions.Add((token, channelId, messageId, name));
-        return Task.CompletedTask;
+        return Task.FromResult(ReactScript?.Invoke(name) ?? ChatReactOutcome.Done);
     }
 
     /// <summary>Every member looked up by id, in order.</summary>

@@ -7310,6 +7310,55 @@ public class EfHatchChatFiledThread
 }
 
 /// <summary>
+/// One reply the app made to a ticket filed from chat, or to a mention it could not file without asking
+/// which project. Kept so a press on a button of that reply finds its ticket by the reply's own message
+/// id, and so a press cannot name another ticket. A ticket filed twice from one thread has two rows,
+/// where <see cref="EfHatchChatFiledThread"/> has one.
+/// </summary>
+/// <remarks>
+/// A row waiting on a project has no <see cref="IssueId"/> and holds the mention that asked, until a
+/// press files it or <see cref="ChatMentionFiler.AskLifetime"/> passes. That is the one place a
+/// message's words are kept here; filing clears them.
+/// </remarks>
+[Table("ChatFilingReplies")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(MessageId), IsUnique = true)]
+public class EfHatchChatFilingReply
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    /// <summary>The reply's own id in the service: its timestamp in Slack.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string MessageId { get; set; }
+
+    /// <summary>The ticket the reply is about, or null while the reply is asking which project.</summary>
+    public long? IssueId { get; set; }
+
+    public EfHatchIssue? Issue { get; set; }
+
+    /// <summary>The mention that asked, as JSON, while <see cref="IssueId"/> is null; null once filed.</summary>
+    public string? Mention { get; set; }
+
+    /// <summary>The column the ticket was filed in. A ticket that has left it is corrected in Hatch.</summary>
+    public int StatusId { get; set; }
+
+    /// <summary>Whether the title was a guess: the reply says it will be tidied.</summary>
+    public bool TitleIsGuess { get; set; }
+
+    /// <summary>Whether the thread the mention was in could not be read: the reply says so.</summary>
+    public bool ThreadUnread { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
 /// One message queued for one room or for one person's direct message
 /// conversation, written in the same save as the change that caused it, so the
 /// row lands or fails with that write. A later change to the same thing edits
