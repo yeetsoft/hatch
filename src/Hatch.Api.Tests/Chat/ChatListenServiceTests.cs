@@ -390,6 +390,67 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task ADirectMessage_IsQueuedWithNoRoom()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var direct = new ChatMessagePosted("U1", "D1", "1.1", "1.1", "to the app", [], "im");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Messages = [direct], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal([(acme, direct)], h.Messaged);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AGroupPostSentAsAMessageAndAsAMention_IsQueuedOnce_InEitherOrder(bool messageFirst)
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        await h.OpenAsync(acme);
+        await h.UntilAsync(() => h.Provider.MentionedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+        var messaged = h.Provider.MessagedCallbacks[FakeChatProvider.AcmeAppToken];
+        var mentioned = h.Provider.MentionedCallbacks[FakeChatProvider.AcmeAppToken];
+        var message = new ChatMessagePosted("U1", "G1", "1.1", "1.1", "hi", [], "mpim");
+        var mention = new ChatMention("U1", "G1", "1.1", "1.1", "hi", []);
+
+        if (messageFirst)
+        {
+            messaged(message);
+            mentioned(mention);
+        }
+        else
+        {
+            mentioned(mention);
+            messaged(message);
+        }
+
+        // Read after both, in order: once it has arrived, nothing of the pair is still waiting.
+        messaged(new ChatMessagePosted("U1", "G1", "1.9", "1.1", "a reply", [], "mpim"));
+        await h.UntilAsync(() => h.Messaged.Any(m => m.Message.MessageId == "1.9"));
+
+        Assert.Equal(1, h.Mentioned.Count + h.Messaged.Count(m => m.Message.MessageId == "1.1"));
+    }
+
+    [Fact]
+    public async Task AMentionSentTwice_IsQueuedOnce()
+    {
+        await using var h = new Harness();
+        await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var mention = new ChatMention("U1", "C1", "1.1", "1.1", "bug The page will not load", []);
+        var next = mention with { MessageId = "1.2", ThreadId = "1.2" };
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Mentions = [mention, mention, next] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Mentioned.Any(m => m.Mention.MessageId == "1.2"));
+
+        Assert.Equal(["1.1", "1.2"], h.Mentioned.Select(m => m.Mention.MessageId));
+    }
+
+    [Fact]
     public async Task ASwitchedRoom_IsPickedUpWithNoReconnect()
     {
         await using var h = new Harness();
