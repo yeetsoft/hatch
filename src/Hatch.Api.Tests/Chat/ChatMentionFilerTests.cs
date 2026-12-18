@@ -31,9 +31,9 @@ public class ChatMentionFilerTests
     [InlineData(":beetle: The page will not load", "bug", "The page will not load")]
     [InlineData("🪲 The page will not load", "bug", "The page will not load")]
     [InlineData(":issue-epic: Billing", "epic", "Billing")]
-    [InlineData("The page will not load", "epic", "The page will not load")]
-    [InlineData("A list of runners", "epic", "A list of runners")]
-    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseAnEpic(string text, string type, string title)
+    [InlineData("The page will not load", "story", "The page will not load")]
+    [InlineData("A list of runners", "story", "A list of runners")]
+    public void TheTypeIsTheFirstWord_OrItsEmoji_ElseAStory(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], "issue-{type}");
 
@@ -45,9 +45,9 @@ public class ChatMentionFilerTests
     [Theory]
     [InlineData("DEMO bug Login fails", "DEMO", "bug")]
     [InlineData("bug demo: Login fails", "DEMO", "bug")]
-    [InlineData("ha: Login fails", "HA", "epic")]
-    [InlineData("HA Login fails", "HA", "epic")]
-    [InlineData("Login fails", null, "epic")]
+    [InlineData("ha: Login fails", "HA", "story")]
+    [InlineData("HA Login fails", "HA", "story")]
+    [InlineData("Login fails", null, "story")]
     public void ARoomWithSeveralProjects_TakesTheKeyFromTheFront_InEitherOrder(string text, string? key, string type)
     {
         var read = ChatFilingText.Read(text, ["DEMO", "HA"], null);
@@ -87,15 +87,15 @@ public class ChatMentionFilerTests
     // ---- reading a request ----
 
     [Theory]
-    [InlineData("new issue to push an empty commit", "epic", "Push an empty commit", false)]
+    [InlineData("new issue to push an empty commit", "story", "Push an empty commit", false)]
     [InlineData("new task post empty commit", "task", "Post empty commit", false)]
-    [InlineData("create a MAP issue for the OP in this thread", "epic", "", false)]
+    [InlineData("create a MAP issue for the OP in this thread", "story", "", false)]
     [InlineData("make a MAP epic for the home page sample buttons", "epic", "The home page sample buttons", false)]
     [InlineData("please file a MAP bug: the export page is blank", "bug", "The export page is blank", false)]
-    [InlineData("YS ticket for the lantern project - mark clashing tiles. ", "epic", "Mark clashing tiles", false)]
+    [InlineData("YS ticket for the lantern project - mark clashing tiles. ", "story", "Mark clashing tiles", false)]
     [InlineData("new MAP epic my description goes here", "epic", "My description goes here", false)]
-    [InlineData("Add dark mode to the settings page", "epic", "Add dark mode to the settings page", false)]
-    [InlineData("The home page crashes on save", "epic", "The home page crashes on save", false)]
+    [InlineData("Add dark mode to the settings page", "story", "Add dark mode to the settings page", false)]
+    [InlineData("The home page crashes on save", "story", "The home page crashes on save", false)]
     [InlineData("could you open a story about faster search", "story", "Faster search", false)]
     public void ARequest_IsTakenOff_AndTheWorkIsTheTitle(string text, string type, string title, bool guess)
     {
@@ -123,7 +123,7 @@ public class ChatMentionFilerTests
 
         var read = ChatFilingText.Read(text, ["HA", "MAP"], null);
 
-        Assert.Equal("epic", read.Type);
+        Assert.Equal("story", read.Type);
         Assert.Equal("Clean up first run of Lantern", read.Title);
         Assert.False(read.TitleIsGuess);
         Assert.Equal("- remove the time entries posted\n- show larger images\n      - with minimal cropping", read.Description);
@@ -231,13 +231,13 @@ public class ChatMentionFilerTests
     [InlineData("file this as a bug\nLogin fails on Safari", "bug", "Login fails on Safari")]
     [InlineData("Login fails on Safari, file it as a bug", "bug", "Login fails on Safari")]
     [InlineData("Faster search - as a story", "story", "Faster search")]
-    [InlineData("Allow saving a draft as a task", "epic", "Allow saving a draft as a task")]
+    [InlineData("Allow saving a draft as a task", "story", "Allow saving a draft as a task")]
     [InlineData("bug report: the export is blank", "bug", "The export is blank")]
     [InlineData("feature request: dark mode", "epic", "Dark mode")]
     [InlineData("a regression: search ignores case", "bug", "Search ignores case")]
     [InlineData("new feature for exporting runs", "epic", "Exporting runs")]
     [InlineData("Idea: a weekly digest", "brainstorm", "A weekly digest")]
-    [InlineData("Feature flags are slow to load", "epic", "Feature flags are slow to load")]
+    [InlineData("Feature flags are slow to load", "story", "Feature flags are slow to load")]
     [InlineData("chore ticket to bump the base image", "task", "Bump the base image")]
     [InlineData("create a bug the export page is blank", "bug", "The export page is blank")]
     [InlineData("create an epic Faster search", "epic", "Faster search")]
@@ -245,7 +245,7 @@ public class ChatMentionFilerTests
     [InlineData("new task for bumping the base image", "task", "Bumping the base image")]
     [InlineData("new story about runner names", "story", "Runner names")]
     [InlineData("new bug - login fails on Safari", "bug", "Login fails on Safari")]
-    [InlineData("Add a feature flag for search", "epic", "Add a feature flag for search")]
+    [InlineData("Add a feature flag for search", "story", "Add a feature flag for search")]
     public void TheTypeIsHeard_InOtherWords(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
@@ -264,7 +264,7 @@ public class ChatMentionFilerTests
     {
         var read = ChatFilingText.Read(text, ["HA"], null);
 
-        Assert.Equal("epic", read.Type);
+        Assert.Equal("story", read.Type);
         Assert.Equal(text, read.Title);
     }
 
@@ -284,14 +284,14 @@ public class ChatMentionFilerTests
         var read = ChatFilingText.Read(text, ["HA"], null);
 
         Assert.Equal(text, read.Title);
-        Assert.Equal("epic", read.Type);
+        Assert.Equal("story", read.Type);
     }
 
     [Theory]
     [InlineData("make an ha epic for faster search", "HA", "epic", "Faster search")]
-    [InlineData("create a ha issue for faster search", "HA", "epic", "Faster search")]
+    [InlineData("create a ha issue for faster search", "HA", "story", "Faster search")]
     [InlineData("map bug: search ignores case", "MAP", "bug", "Search ignores case")]
-    [InlineData("it crashes when saving", null, "epic", "It crashes when saving")]
+    [InlineData("it crashes when saving", null, "story", "It crashes when saving")]
     public void AKeyInLowerCase_NamesTheProject_OnlyBeforeATypeOrAColon(string text, string? key, string type, string title)
     {
         var read = ChatFilingText.Read(text, ["HA", "MAP", "IT"], null);
@@ -331,7 +331,7 @@ public class ChatMentionFilerTests
     [Theory]
     [InlineData("new bug bounty page", "bug", "Bounty page")]
     [InlineData("new story mode for the game", "story", "Mode for the game")]
-    [InlineData("Open an issue with the vendor about rate limits", "epic", "The vendor about rate limits")]
+    [InlineData("Open an issue with the vendor about rate limits", "story", "The vendor about rate limits")]
     public void ARequestReadLoosely_KeepsTheLineAsWritten_AtTheTopOfTheDescription(string text, string type, string title)
     {
         var read = ChatFilingText.Read(text + "\nMore below.", ["HA"], null);
@@ -413,8 +413,8 @@ public class ChatMentionFilerTests
         new(new ChatThreadMessage("Pat", parent), replies.Select(r => new ChatThreadMessage(r.Author, r.Text)).ToList());
 
     [Theory]
-    [InlineData("create a MAP issue for the OP in this thread", "epic")]
-    [InlineData("ticket this", "epic")]
+    [InlineData("create a MAP issue for the OP in this thread", "story")]
+    [InlineData("ticket this", "story")]
     [InlineData("MAP bug", "bug")]
     [InlineData("file this as a bug", "bug")]
     [InlineData("make this a bug", "bug")]
@@ -570,7 +570,7 @@ public class ChatMentionFilerTests
         var issue = await t.Db.Issues.SingleAsync();
         Assert.Equal("grace", issue.CreatedBy);
         Assert.Equal("Ask @Linus about it", issue.Title);
-        Assert.Equal("epic", issue.Type);
+        Assert.Equal("story", issue.Type);
     }
 
     [Fact]

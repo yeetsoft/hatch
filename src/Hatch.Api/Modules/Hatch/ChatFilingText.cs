@@ -30,8 +30,11 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public static class ChatFilingText
 {
-    /// <summary>The type of a ticket whose message names none.</summary>
-    public const string DefaultType = "epic";
+    /// <summary>
+    /// The type of a ticket whose message names none. A story, since its breakdown retypes one that
+    /// turns out bigger as an epic, where an epic's breakdown always splits it, however small.
+    /// </summary>
+    public const string DefaultType = "story";
 
     /// <summary>The most thread replies quoted under a description; the earlier ones are counted, not quoted.</summary>
     public const int MaxQuotedReplies = 20;

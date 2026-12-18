@@ -360,9 +360,10 @@ The reply names the project, the type, the key and the title, and adds
   at the end too: `Login fails on Safari, file it as a bug`. Inside the
   request, other words work: `bug report`, `regression` or `defect` for a bug,
   `feature request` for an epic, `chore` for a task and `idea` for a
-  brainstorm. A message that names no type files an **epic**: Hatch never
+  brainstorm. A message that names no type files a **story**: Hatch never
   guesses the type from the words, so `@Quacker The export page will not load`
-  is an epic. Say `bug` to get a bug.
+  is a story. Say `bug` to get a bug, or `epic` for something big. A story
+  that turns out bigger is retyped an epic when it is broken down.
 - **A front is a request only when it reads as one.** A type or ticket word
   after `the`, or one that starts a longer name, is part of the work:
   `@Quacker Make the issue list sortable` and `@Quacker Add a task list to the

@@ -86,7 +86,13 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
     /// <summary>Runs in the page: lets the open band's fade-in finish, so a screenshot shows it as a person sees it.</summary>
     private const string SettleScript = """
         async () => {
-          await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+          // An endless animation never finishes, and a replaced one's promise may never settle, so the
+          // wait is for the finite ones, and three seconds at most.
+          const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+          await Promise.race([
+            Promise.all(finite.map((a) => a.finished.catch(() => {}))),
+            new Promise((resolve) => setTimeout(resolve, 3000)),
+          ]);
         }
         """;
 
@@ -151,7 +157,28 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ModalPanel);
             await harness.WaitForVisibleAsync(deadline, ".hatch-field-pair");
 
-            // A task, as the dialog opens: no One pull request.
+            // A story, as the dialog opens: One pull request sits after Who works it and above the folded dates.
+            var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
+            output.WriteLine(story.ToString());
+            await harness.ScreenshotAsync(deadline, $"{name}-story");
+            AssertOrder(story, "story", ["Type", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "One pull request", "Ready to start", "Due"]);
+            AssertPair(story, stacked);
+
+            await AssertDatesFoldAsync(harness, deadline, name);
+
+            // The band wears the project: pressing another project's tile changes its colour, the title's words and the key preview together.
+            await SwitchProjectAsync(harness, deadline, name, "BLU", "New story in BLU Blue Works", "BLU-1", BlueGround);
+            await SwitchProjectAsync(harness, deadline, name, "ORD", "New story in ORD Order", "ORD-1", null);
+
+            // A task: One pull request goes.
+            var page = harness.Page!;
+            await harness.ClickAsync(deadline, TypePill);
+            await harness.WaitForVisibleAsync(deadline, TypeBand);
+            await harness.EvaluateAsync<JsonElement?>(deadline, "settling the type band", SettleScript);
+            await harness.ScreenshotAsync(deadline, $"{name}-type-band");
+            await deadline.BoundAsync("pressing task", () => page.Locator(TypeBand).GetByRole(AriaRole.Button, new() { Name = "task", Exact = true }).ClickAsync());
+            await harness.WaitForHiddenAsync(deadline, TypeBand);
+            await harness.WaitForHiddenAsync(deadline, ".hatch-modal__panel .hatch-one-pr-steps");
             var task = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a task", MeasureScript);
             output.WriteLine(task.ToString());
             await harness.ScreenshotAsync(deadline, $"{name}-task");
@@ -159,33 +186,12 @@ public class NewIssueFieldOrderTests(ITestOutputHelper output)
             Assert.DoesNotContain("One pull request", Labels(task));
             AssertPair(task, stacked);
 
-            await AssertDatesFoldAsync(harness, deadline, name);
-
-            // The band wears the project: pressing another project's tile changes its colour, the title's words and the key preview together.
-            await SwitchProjectAsync(harness, deadline, name, "BLU", "New epic in BLU Blue Works", "BLU-1", BlueGround);
-            await SwitchProjectAsync(harness, deadline, name, "ORD", "New epic in ORD Order", "ORD-1", null);
-
-            // A story: One pull request sits after Who works it and above the folded dates.
-            var page = harness.Page!;
+            // Back to a story: One pull request comes again.
             await harness.ClickAsync(deadline, TypePill);
             await harness.WaitForVisibleAsync(deadline, TypeBand);
-            await harness.EvaluateAsync<JsonElement?>(deadline, "settling the type band", SettleScript);
-            await harness.ScreenshotAsync(deadline, $"{name}-type-band");
             await deadline.BoundAsync("pressing story", () => page.Locator(TypeBand).GetByRole(AriaRole.Button, new() { Name = "story", Exact = true }).ClickAsync());
             await harness.WaitForHiddenAsync(deadline, TypeBand);
             await harness.WaitForVisibleAsync(deadline, ".hatch-modal__panel .hatch-one-pr-steps");
-            var story = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the dialog as a story", MeasureScript);
-            output.WriteLine(story.ToString());
-            await harness.ScreenshotAsync(deadline, $"{name}-story");
-            AssertOrder(story, "story", ["Type", "Title", "Priority", "Pre-approval", "Description", "Parent", "Starts in", "Who works it", "One pull request", "Ready to start", "Due"]);
-            AssertPair(story, stacked);
-
-            // Back to a task: One pull request goes again.
-            await harness.ClickAsync(deadline, TypePill);
-            await harness.WaitForVisibleAsync(deadline, TypeBand);
-            await deadline.BoundAsync("pressing task", () => page.Locator(TypeBand).GetByRole(AriaRole.Button, new() { Name = "task", Exact = true }).ClickAsync());
-            await harness.WaitForHiddenAsync(deadline, TypeBand);
-            await harness.WaitForHiddenAsync(deadline, ".hatch-modal__panel .hatch-one-pr-steps");
 
             // Each level's open band, in a half-width column, stays inside the dialog.
             foreach (var level in new[] { "priority", "preapproval" })
