@@ -2397,6 +2397,12 @@ export interface Capability {
   newestVerdict: CapabilityVerdict | null;
   /** The keys of every epic that serves this capability, in key order. */
   servedBy: string[];
+  /** The area it sits in, or absent where it sits in none. Set exactly when `level` is. */
+  areaId?: number | null;
+  /** The area's full name: an area under another names the one above it first, `Alerts › Email alerts`. */
+  areaName?: string | null;
+  /** The readiness level it is written at, 1 to 9. */
+  level?: number | null;
 }
 
 /** What POST .../capabilities takes to add one. Mirrors CapabilityCreateRequest. */

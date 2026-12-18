@@ -61,6 +61,39 @@ internal static class CapabilityWrites
             : null;
     }
 
+    /// <summary>
+    /// A key, and a capability that sits in an area: whatever it asks of the row, a person
+    /// decides. Check it once the row is loaded. A verdict is not gated by it.
+    /// </summary>
+    internal static async Task<ObjectResult?> GateInAreaAsync(ICallerIdentity caller, EfHatchCapability row, CancellationToken ct) =>
+        row.AreaId is not null && await caller.IsProgramAsync(ct)
+            ? Forbidden("a capability in an area is a person's call, not an agent's")
+            : null;
+
+    /// <summary>A key that sends <c>areaId</c> or <c>level</c> at all, null or not.</summary>
+    private static async Task<ObjectResult?> GatePlacementAsync(ICallerIdentity caller, bool placementSent, CancellationToken ct) =>
+        placementSent && await caller.IsProgramAsync(ct)
+            ? Forbidden("placing a capability in an area is a person's call, not an agent's")
+            : null;
+
+    /// <summary>
+    /// A placement as sent: both set, or both null. The area must be one of the project's, the level
+    /// 1 to 9.
+    /// </summary>
+    private static async Task<BadRequestObjectResult?> CheckPlacementAsync(HatchContext db, int projectId, long? areaId, int? level, CancellationToken ct)
+    {
+        if ((areaId is null) != (level is null))
+            return new("areaId and level go together: set both, or send both as null");
+        if (areaId is null) return null;
+
+        if (!ReadinessScale.IsWritable(level!.Value))
+            return new($"a level is a whole number from {ReadinessScale.MinLevel} to {ReadinessScale.MaxLevel}");
+        if (!await db.Areas.AsNoTracking().AnyAsync(a => a.Id == areaId && a.ProjectId == projectId, ct))
+            return new($"area {areaId} is not an area of this project");
+
+        return null;
+    }
+
     internal static ObjectResult Forbidden(string why) => new(why) { StatusCode = StatusCodes.Status403Forbidden };
 
     internal static BadRequestObjectResult? NotAnAmbition(EfHatchIssue issue, string key) =>
@@ -103,6 +136,8 @@ internal static class CapabilityWrites
         if (TooLong(statement, howToTell) is { } tooLong) return (tooLong, null);
         var name = NameOrNull(request.Name);
         if (BadName(name) is { } badName) return (badName, null);
+        if (await GatePlacementAsync(caller, request.PlacementSent, ct) is { } gatedPlacement) return (gatedPlacement, null);
+        if (await CheckPlacementAsync(db, projectId, request.AreaId, request.Level, ct) is { } badPlacement) return (badPlacement, null);
 
         var rows = ambition is null ? [] : await RowsAsync(db, ambition.Id, ct);
         int? placed = null;
@@ -132,6 +167,8 @@ internal static class CapabilityWrites
             Statement = statement,
             HowToTell = howToTell,
             Name = name,
+            AreaId = request.AreaId,
+            Level = request.Level,
             CreatedBy = actor,
             CreatedAt = now,
             UpdatedAt = now,
@@ -140,7 +177,9 @@ internal static class CapabilityWrites
         await db.SaveChangesAsync(ct);
 
         var payload = new { id = added.Id, position = placed, statement, howToTell, name };
-        RecordProject(db, projectId, added.Id, actor, EfHatchProjectEvent.CapabilityAdded, payload, now);
+        // Placement is the project's alone: the ambition's own event reads as it always did.
+        RecordProject(db, projectId, added.Id, added.AreaId, actor, EfHatchProjectEvent.CapabilityAdded,
+            added.AreaId is null ? payload : new { id = added.Id, position = placed, statement, howToTell, name, areaId = added.AreaId, level = added.Level }, now);
         if (ambition is not null)
         {
             ambition.Events.Add(IssueEvent(actor, EfHatchIssueEvent.CapabilityAdded, payload, now));
@@ -172,37 +211,67 @@ internal static class CapabilityWrites
         var name = request.Name is null ? row.Name : NameOrNull(request.Name);
         if (BadName(name) is { } badName) return (badName, false);
 
+        // Left out keeps the placement; sent, it is both set or both null, null taking it out.
+        if (await GatePlacementAsync(caller, request.PlacementSent, ct) is { } gatedPlacement) return (gatedPlacement, false);
+        var projectId = ProjectOf(row, ambition);
+        var areaId = row.AreaId;
+        var level = row.Level;
+        if (request.PlacementSent)
+        {
+            if (await CheckPlacementAsync(db, projectId, request.AreaId, request.Level, ct) is { } badPlacement) return (badPlacement, false);
+            areaId = request.AreaId;
+            level = request.Level;
+        }
+
         var wordsChanged = statement != row.Statement || howToTell != row.HowToTell;
         var nameChanged = name != row.Name;
-        if (!wordsChanged && !nameChanged) return (null, false);
+        var placementChanged = areaId != row.AreaId || level != row.Level;
+        if (!wordsChanged && !nameChanged && !placementChanged) return (null, false);
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
         var position = PositionOf(row);
 
-        // A name alone is no change to what the ambition promises: its own kind, which
-        // AmbitionChanges.Kinds leaves out, so it opens no change and sends no session.
-        var kind = wordsChanged ? EfHatchIssueEvent.CapabilityEdited : EfHatchIssueEvent.CapabilityNamed;
-        object payload = wordsChanged
-            ? new
+        if (wordsChanged || nameChanged)
+        {
+            // A name alone is no change to what the ambition promises: its own kind, which
+            // AmbitionChanges.Kinds leaves out, so it opens no change and sends no session.
+            var kind = wordsChanged ? EfHatchIssueEvent.CapabilityEdited : EfHatchIssueEvent.CapabilityNamed;
+            object payload = wordsChanged
+                ? new
+                {
+                    id = row.Id,
+                    position,
+                    from = new { statement = row.Statement, howToTell = row.HowToTell, name = row.Name },
+                    to = new { statement, howToTell, name },
+                }
+                : new { id = row.Id, position, from = row.Name, to = name };
+
+            RecordProject(db, projectId, row.Id, row.AreaId, actor, kind, payload, now);
+            if (ambition is not null)
+            {
+                ambition.Events.Add(IssueEvent(actor, kind, payload, now));
+                ambition.UpdatedAt = now;
+            }
+        }
+
+        // A placement is the project's alone: no issue event, so the ambition opens no change
+        // and keeps its own UpdatedAt. The event names the area after, or the one left on a take-out.
+        if (placementChanged)
+        {
+            RecordProject(db, projectId, row.Id, areaId ?? row.AreaId, actor, EfHatchProjectEvent.CapabilityPlaced, new
             {
                 id = row.Id,
-                position,
-                from = new { statement = row.Statement, howToTell = row.HowToTell, name = row.Name },
-                to = new { statement, howToTell, name },
-            }
-            : new { id = row.Id, position, from = row.Name, to = name };
-
-        RecordProject(db, ProjectOf(row, ambition), row.Id, actor, kind, payload, now);
-        if (ambition is not null)
-        {
-            ambition.Events.Add(IssueEvent(actor, kind, payload, now));
-            ambition.UpdatedAt = now;
+                from = new { areaId = row.AreaId, level = row.Level },
+                to = new { areaId, level },
+            }, now);
         }
 
         row.Statement = statement;
         row.HowToTell = howToTell;
         row.Name = name;
+        row.AreaId = areaId;
+        row.Level = level;
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
@@ -231,7 +300,7 @@ internal static class CapabilityWrites
 
         var payload = new { id = row.Id, position, statement = row.Statement, howToTell = row.HowToTell, name = row.Name };
         db.Capabilities.Remove(row);
-        RecordProject(db, projectId, row.Id, actor, EfHatchProjectEvent.CapabilityRemoved, payload, now);
+        RecordProject(db, projectId, row.Id, row.AreaId, actor, EfHatchProjectEvent.CapabilityRemoved, payload, now);
         if (ambition is not null)
         {
             ambition.Events.Add(IssueEvent(actor, EfHatchIssueEvent.CapabilityRemoved, payload, now));
@@ -275,7 +344,7 @@ internal static class CapabilityWrites
         db.CapabilityVerdicts.Add(added);
 
         var payload = new { id = capability.Id, position = PositionOf(capability), verdict, sha, author = actor };
-        RecordProject(db, ProjectOf(capability, ambition), capability.Id, actor, EfHatchProjectEvent.CapabilityJudged, payload, now);
+        RecordProject(db, ProjectOf(capability, ambition), capability.Id, capability.AreaId, actor, EfHatchProjectEvent.CapabilityJudged, payload, now);
         if (ambition is not null)
         {
             ambition.Events.Add(IssueEvent(actor, EfHatchIssueEvent.CapabilityJudged, payload, now));
@@ -287,11 +356,12 @@ internal static class CapabilityWrites
         return (null, added);
     }
 
-    private static void RecordProject(HatchContext db, int projectId, long capabilityId, string actor, string kind, object payload, DateTimeOffset at) =>
+    private static void RecordProject(HatchContext db, int projectId, long capabilityId, long? areaId, string actor, string kind, object payload, DateTimeOffset at) =>
         db.ProjectEvents.Add(new EfHatchProjectEvent
         {
             ProjectId = projectId,
             CapabilityId = capabilityId,
+            AreaId = areaId,
             Actor = actor,
             Kind = kind,
             Payload = JsonSerializer.Serialize(payload),
@@ -331,6 +401,8 @@ internal static class CapabilityWrites
                 AmbitionProjectKey = c.Issue!.Project!.Key,
                 AmbitionNumber = (int?)c.Issue!.Number,
                 AmbitionProjectId = (int?)c.Issue!.ProjectId,
+                AreaName = c.Area!.Name,
+                AreaParentName = c.Area!.Parent!.Name,
             })
             .ToListAsync(ct);
 
@@ -351,7 +423,8 @@ internal static class CapabilityWrites
             f.Row.ProjectId ?? f.AmbitionProjectId ?? 0,
             f.Row.IssueId is null || f.AmbitionNumber is null ? null : IssueKey.Format(f.AmbitionProjectKey, f.AmbitionNumber.Value),
             newest.GetValueOrDefault(f.Row.Id),
-            servedBy.GetValueOrDefault(f.Row.Id, []))).ToArray();
+            servedBy.GetValueOrDefault(f.Row.Id, []),
+            f.Row.AreaId is null || f.AreaName is null ? null : AreaWrites.FullName(f.AreaParentName, f.AreaName))).ToArray();
     }
 
     internal static async Task<CapabilityDto> ReadOneAsync(HatchContext db, long id, CancellationToken ct) =>
@@ -396,9 +469,10 @@ internal static class CapabilityWrites
     }
 
     internal static CapabilityDto Map(
-        EfHatchCapability c, int projectId, string? ambitionKey, EfHatchCapabilityVerdict? newest, IReadOnlyList<string> servedBy) =>
+        EfHatchCapability c, int projectId, string? ambitionKey, EfHatchCapabilityVerdict? newest, IReadOnlyList<string> servedBy, string? areaName = null) =>
         new(c.Id, PositionOf(c), c.Statement, c.HowToTell, c.Name, CapabilityShortName.Of(c.Name, c.Statement), c.CreatedBy, c.CreatedAt, c.UpdatedAt,
-            newest?.Verdict ?? EfHatchCapabilityVerdict.NotChecked, newest is null ? null : MapVerdict(newest), servedBy, projectId, ambitionKey);
+            newest?.Verdict ?? EfHatchCapabilityVerdict.NotChecked, newest is null ? null : MapVerdict(newest), servedBy, projectId, ambitionKey,
+            c.AreaId, areaName, c.Level);
 
     internal static CapabilityVerdictDto MapVerdict(EfHatchCapabilityVerdict v) =>
         new(v.Id, v.CapabilityId, v.Verdict, v.LookedAt, v.Sha, v.Author, v.CreatedAt);

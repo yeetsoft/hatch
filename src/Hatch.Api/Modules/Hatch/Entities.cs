@@ -3949,6 +3949,57 @@ public class EfHatchVerdict
 }
 
 /// <summary>
+/// One area of a project: a named group of capabilities, put in order, and one level
+/// deep - an area under another takes no area under it. See docs/hatch.md, "Area".
+/// </summary>
+/// <remarks>
+/// <see cref="Position"/> runs 1 to n among the areas that share a <see cref="ParentId"/>
+/// (the top level being those with none), and a name is unique in its project however
+/// it is cased. Both are held by <see cref="AreaWrites"/>, not by an index: Postgres
+/// checks a unique index per statement, so a renumber inside one save would trip it.
+/// </remarks>
+[Table("Areas")]
+[Index(nameof(ProjectId), nameof(ParentId), nameof(Position))]
+public class EfHatchArea
+{
+    /// <summary>A name is one line, so a capability name's bound.</summary>
+    public const int MaxNameLength = 60;
+
+    public const int MaxSummaryLength = 300;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+    public EfHatchProject? Project { get; set; }
+
+    /// <summary>The area this one sits under, in the same project, or null for the top level.</summary>
+    public long? ParentId { get; set; }
+    public EfHatchArea? Parent { get; set; }
+
+    public required int Position { get; set; }
+
+    [MaxLength(MaxNameLength)]
+    public required string Name { get; set; }
+
+    [MaxLength(MaxSummaryLength)]
+    public string? Summary { get; set; }
+
+    /// <summary>The level the area is aimed at, 1 to 9. Nothing writes it yet.</summary>
+    public int? GoalLevel { get; set; }
+
+    /// <summary>The day the goal is for. Nothing writes it yet.</summary>
+    public DateOnly? GoalBy { get; set; }
+
+    [MaxLength(Common.PersonName.MaxChars)]
+    public required string CreatedBy { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; set; }
+
+    public required DateTimeOffset UpdatedAt { get; set; }
+}
+
+/// <summary>
 /// One capability of an ambition: a statement of what has to be true, and a
 /// line saying how anyone would tell - see docs/hatch.md, "Capability".
 /// </summary>
@@ -4004,6 +4055,17 @@ public class EfHatchCapability
     [MaxLength(MaxNameLength)]
     public string? Name { get; set; }
 
+    /// <summary>
+    /// The area the capability sits in, or null for one placed in none. Set exactly
+    /// when <see cref="Level"/> is: a check constraint holds that, and an older
+    /// build's insert leaves both null. An area that holds a capability cannot be deleted.
+    /// </summary>
+    public long? AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    /// <summary>The readiness level it is written at, 1 to 9: see <see cref="ReadinessScale"/>. Null exactly where <see cref="AreaId"/> is.</summary>
+    public int? Level { get; set; }
+
     [MaxLength(MaxStatementLength)]
     public required string Statement { get; set; }
 
@@ -4025,7 +4087,7 @@ public class EfHatchCapability
 /// </summary>
 /// <remarks>
 /// <see cref="CapabilityId"/> and <see cref="AreaId"/> carry no foreign key: a
-/// removed capability's history stays, and an area is not a table yet. The
+/// removed capability's or area's history stays. The
 /// payload is the issue event's, as written beside it, with <c>position</c>
 /// null where the capability has no ambition.
 /// </remarks>
@@ -4040,6 +4102,11 @@ public class EfHatchProjectEvent
     public const string CapabilityNamed = "capability_named";
     public const string CapabilityRemoved = "capability_removed";
     public const string CapabilityJudged = "capability_judged";
+    public const string CapabilityPlaced = "capability_placed";
+    public const string AreaAdded = "area_added";
+    public const string AreaRenamed = "area_renamed";
+    public const string AreaMoved = "area_moved";
+    public const string AreaRemoved = "area_removed";
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
@@ -4047,7 +4114,11 @@ public class EfHatchProjectEvent
     public int ProjectId { get; set; }
     public EfHatchProject? Project { get; set; }
 
-    /// <summary>The area the capability sat in, once areas exist. Null until then.</summary>
+    /// <summary>
+    /// The area the event is about: for an area's own kinds, the area; for a capability's,
+    /// the one it sat in (after a placement, the one it was put in - the one left, on a take-out).
+    /// No foreign key: a removed area's history stays.
+    /// </summary>
     public long? AreaId { get; set; }
 
     /// <summary>The capability the event is about. No foreign key: the row may be gone.</summary>
