@@ -558,6 +558,7 @@ public sealed class ChatListenService(
                                 message => Enqueue(c, message),
                                 reaction => { if (reaction.Name == c.FilingEmoji) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
+                                command => Enqueue(c, command),
                                 ct);
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -663,7 +664,7 @@ public sealed class ChatListenService(
                 heard switch
                 {
                     ChatMention => "mention", ChatMessagePosted => "thread reply", ChatReactionAdded => "reaction",
-                    ChatChannelEvent => "channel change", _ => "button press",
+                    ChatChannelEvent => "channel change", ChatCommand => "command", _ => "button press",
                 },
                 c.Id, ChatListen.PressQueue);
     }
@@ -684,6 +685,7 @@ public sealed class ChatListenService(
                     else if (heard is ChatMessagePosted message) await DeliverAsync(c.Id, message, ct);
                     else if (heard is ChatReactionAdded reaction) await DeliverAsync(c.Id, reaction, ct);
                     else if (heard is ChatChannelEvent channel) await DeliverAsync(c.Id, channel, ct);
+                    else if (heard is ChatCommand command) await DeliverAsync(c.Id, command, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -707,6 +709,9 @@ public sealed class ChatListenService(
 
     private Task DeliverAsync(int workspaceId, ChatReactionAdded reaction, CancellationToken ct) =>
         DeliverAsync<IChatReactionHandler>(workspaceId, "a reaction", (h, t) => h.HandleAsync(workspaceId, reaction, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatCommand command, CancellationToken ct) =>
+        DeliverAsync<IChatCommandHandler>(workspaceId, "a command", (h, t) => h.HandleAsync(workspaceId, command, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatChannelEvent channel, CancellationToken ct) =>
         DeliverAsync<IChatChannelHandler>(workspaceId, "a channel change", (h, t) => h.HandleAsync(workspaceId, channel, t), ct);
@@ -769,7 +774,7 @@ public sealed class ChatListenService(
 
         public CancellationTokenSource Cts { get; } = new();
 
-        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/>, a <see cref="ChatReactionAdded"/> or a <see cref="ChatChannelEvent"/>.</summary>
+        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/>, a <see cref="ChatReactionAdded"/>, a <see cref="ChatChannelEvent"/> or a <see cref="ChatCommand"/>.</summary>
         public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 

@@ -381,7 +381,7 @@ public class ChatWorkspaceCascadeDatabaseTests
         public Task<ChatSendResult> UploadFileAsync(string token, string channelId, string fileName, byte[] bytes, CancellationToken ct) =>
             Task.FromResult(ChatSendResult.Sent("F1"));
 
-        public Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct) =>
+        public Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct, bool replaceOriginal = false) =>
             throw new NotSupportedException();
 
         public async Task<ChatListenEnd> ListenAsync(

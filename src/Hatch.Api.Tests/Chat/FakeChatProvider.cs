@@ -181,9 +181,14 @@ internal sealed class FakeChatProvider : IChatProvider
     /// <summary>Answers each reply; may throw. Unset, a reply is sent.</summary>
     public Func<string, ChatMessageContent, ChatSendResult>? ReplyScript { get; set; }
 
-    public Task<ChatSendResult> ReplyAsync(string replyUrl, ChatMessageContent content, CancellationToken ct)
+    /// <summary>Whether each of <see cref="Replies"/> asked to take the place of the message pressed, in the same order.</summary>
+    public List<bool> ReplaceOriginals { get; } = [];
+
+    public Task<ChatSendResult> ReplyAsync(
+        string replyUrl, ChatMessageContent content, CancellationToken ct, bool replaceOriginal = false)
     {
         Replies.Add((replyUrl, content));
+        ReplaceOriginals.Add(replaceOriginal);
 
         return Task.FromResult(ReplyScript?.Invoke(replyUrl, content) ?? ChatSendResult.Sent(null));
     }
@@ -265,10 +270,16 @@ internal sealed class FakeChatProvider : IChatProvider
         Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
         ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, channelChanged, ct);
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, reacted, channelChanged, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
-        CancellationToken ct)
+        Action<ChatCommand> commanded, CancellationToken ct)
     {
         // Kept live, not just read once: a test can call it while the connection is open, to push a
         // reaction after a setting changed and see which value the caller's own closure reads now.
@@ -277,6 +288,7 @@ internal sealed class FakeChatProvider : IChatProvider
         var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
         foreach (var reaction in script?.Reactions ?? []) reacted(reaction);
         foreach (var changed in script?.ChannelEvents ?? []) channelChanged(changed);
+        foreach (var command in script?.Commands ?? []) commanded(command);
 
         return await ListenAsync(appToken, opened, pressed, mentioned, messaged, ct);
     }
@@ -445,6 +457,9 @@ internal sealed class ListenScript
 
     /// <summary>The reactions reported, before the thread replies.</summary>
     public IReadOnlyList<ChatReactionAdded> Reactions { get; init; } = [];
+
+    /// <summary>The slash commands reported, after the channel changes.</summary>
+    public IReadOnlyList<ChatCommand> Commands { get; init; } = [];
 
     /// <summary>The channel changes reported, before the thread replies.</summary>
     public IReadOnlyList<ChatChannelEvent> ChannelEvents { get; init; } = [];
