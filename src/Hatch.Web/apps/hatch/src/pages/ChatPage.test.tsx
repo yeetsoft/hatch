@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, FilingColumnCell, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, FilingColumnCell, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -53,6 +53,7 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetTypeEmoji={async () => {}}
       statuses={STATUSES}
       onSetFilingColumn={async () => {}}
+      onSetJoinPublicChannels={async () => {}}
       onRemove={noop}
     />,
   );
@@ -84,7 +85,7 @@ describe('the type emoji cell', () => {
 
   it('is a column of the workspace table', () => {
     const html = table([FELLOWSHIP]);
-    expect(html).toContain('<th>Type emoji</th>');
+    expect(html).toContain('<th>Type emoji and channels</th>');
     expect(html).toContain('Standard emoji, with the type');
   });
 });
@@ -115,6 +116,36 @@ describe('the ticket column cell', () => {
     const html = table([FELLOWSHIP]);
     expect(html).toContain('<th>Ticket column</th>');
     expect(html).toContain('Ticket column for Fellowship');
+  });
+});
+
+const joinChannels = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<JoinChannelsCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the public channels cell', () => {
+  it('is a labelled tick, off until the workspace asks', () => {
+    const html = joinChannels(FELLOWSHIP);
+    expect(html).toContain('<span>Join every public channel</span>');
+    expect(html).toContain('type="checkbox"');
+    expect(html).not.toContain('checked');
+    expect(html).not.toContain('disabled');
+  });
+
+  it('is ticked where the workspace asks, and off while a write is in flight', () => {
+    expect(joinChannels({ ...FELLOWSHIP, joinPublicChannels: true })).toContain('checked=""');
+    expect(joinChannels(FELLOWSHIP, true)).toContain('disabled=""');
+  });
+
+  it('says what it does not reach', () => {
+    const html = joinChannels(FELLOWSHIP);
+    expect(html).toContain('Private channels still need /invite.');
+    expect(html).toContain('An older app needs new events in its manifest');
+  });
+
+  it('is drawn in the type emoji cell of the workspace table', () => {
+    const html = table([FELLOWSHIP]);
+    const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
+    expect(cellHtml).toContain('Join every public channel');
   });
 });
 
@@ -149,7 +180,8 @@ describe('the workspace table', () => {
     expect(html).toContain('aria-label="Projects bound to Fellowship"');
     expect(html).toContain('Aerie');
     expect(html).toContain('Hive');
-    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    // The two projects, and the public channels tick.
+    expect(html.match(/type="checkbox"/g)).toHaveLength(3);
     expect(html.match(/checked=""/g)).toHaveLength(1);
   });
 

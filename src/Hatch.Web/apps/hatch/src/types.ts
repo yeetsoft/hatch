@@ -5022,6 +5022,8 @@ export interface ChatWorkspace {
   typeEmoji?: string | null;
   /** The column its chat tickets are born in. Null or absent means the column marked for filing. */
   filingStatusId?: number | null;
+  /** Whether the app joins every public channel on its own. Absent means it does not. */
+  joinPublicChannels?: boolean;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`

@@ -7044,6 +7044,8 @@ public class EfHatchChatWorkspace
     /// passes over one that was changed since.
     /// </summary>
     public int? FilingStatusId { get; set; }
+    /// <summary>Whether the app joins every public channel on its own. See <see cref="ChatChannelJoiner"/>.</summary>
+    public bool JoinPublicChannels { get; set; }
 
     public const int MaxRefusalLength = 500;
 
@@ -7363,6 +7365,30 @@ public class EfHatchChatFilingReply
     public bool ThreadUnread { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// A channel somebody removed the app from, so <see cref="ChatChannelJoiner"/> does not join it
+/// again. The row goes when somebody invites the app back. Ids alone.
+/// </summary>
+[Table("ChatLeftChannels")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), IsUnique = true)]
+public class EfHatchChatLeftChannel
+{
+    /// <summary>The longest of the chat service's channel ids kept here.</summary>
+    public const int MaxChannelIdLength = 64;
+
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(MaxChannelIdLength)]
+    public required string ChannelId { get; set; }
+
+    public DateTimeOffset RemovedAt { get; set; }
 }
 
 /// <summary>

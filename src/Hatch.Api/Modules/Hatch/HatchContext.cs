@@ -268,6 +268,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The replies to tickets filed from chat, found by a button press - see <see cref="EfHatchChatFilingReply"/>.</summary>
     public DbSet<EfHatchChatFilingReply> ChatFilingReplies => Set<EfHatchChatFilingReply>();
 
+    /// <summary>The channels somebody removed the app from - see <see cref="EfHatchChatLeftChannel"/>.</summary>
+    public DbSet<EfHatchChatLeftChannel> ChatLeftChannels => Set<EfHatchChatLeftChannel>();
+
     /// <summary>Messages queued for rooms - see <see cref="EfHatchChatMessage"/>.</summary>
     public DbSet<EfHatchChatMessage> ChatMessages => Set<EfHatchChatMessage>();
 
@@ -988,6 +991,12 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<EfHatchChatLeftChannel>()
+            .HasOne(l => l.Workspace)
+            .WithMany()
+            .HasForeignKey(l => l.WorkspaceId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<EfHatchChatRoom>()
             .HasOne(r => r.Workspace)
             .WithMany()
@@ -1430,7 +1439,7 @@ public class HatchContext : DbContext, IModuleContext
         // Deliberately unfiltered: Statuses, WipLimits, PersonHomes, PersonClocks, PersonRoundings, PersonVisits, WorkSessions, WorkSessionEntries
         // (a line is the person's own and must survive its todo leaving their sight, so a filter would hide it; the title is read through the filtered Issues),
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
-        // ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
+        // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
         // ChatLinkSends and ServingBuilds and ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
