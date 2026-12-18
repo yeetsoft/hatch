@@ -11,14 +11,18 @@ public sealed class CapabilityCommandsTests : RepoFixture
     private const string Caps = "/api/issues/AER-1/capabilities";
 
     private static CapabilityDto Cap(
-        long id, int position, string statement = "It works", string how = "Run it",
-        CapabilityVerdictDto? verdict = null, string[]? servedBy = null, string? name = null) =>
+        long id, int? position, string statement = "It works", string how = "Run it",
+        CapabilityVerdictDto? verdict = null, string[]? servedBy = null, string? name = null,
+        string? ambitionKey = null, int projectId = 0) =>
         new(id, position, statement, how, name, name ?? statement, "somebody", DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch,
-            verdict?.Verdict ?? "not_checked", verdict, servedBy ?? []);
+            verdict?.Verdict ?? "not_checked", verdict, servedBy ?? [], projectId, ambitionKey);
 
     private static CapabilityVerdictDto Verdict(string word = "holds", string sha = "0123456789abcdef0123456789abcdef01234567") =>
         new(1, 7, word, "Ran the suite\nand read the page", sha, "Zimm-runner",
             new DateTimeOffset(2026, 11, 19, 23, 30, 0, TimeSpan.Zero));
+
+    private static ProjectDto AProject(int id, string key) =>
+        new(id, key, key, 0, DateTimeOffset.UtcNow, null, null, [], null, [], false, false);
 
     private static ServedCapabilityDto Served(string ambition, long id, string state = "not_checked", string statement = "It works") =>
         new(ambition, id, 1, statement, state);
@@ -319,6 +323,175 @@ public sealed class CapabilityCommandsTests : RepoFixture
         Assert.Empty(h.Wire.Calls);
     }
 
+    // ---- by project, and by id ----
+
+    private const string ProjectCaps = "/api/projects/3/capabilities";
+
+    private static void WireProject(CliHarness h) =>
+        h.Wire.Json("GET", "/api/projects", new List<ProjectDto> { AProject(3, "AER") });
+
+    [Fact]
+    public async Task List_of_a_project_prints_the_ambition_of_a_driven_one_and_none_for_a_loose_one()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("GET", ProjectCaps, new[]
+        {
+            Cap(7, 1, "It starts", "Start it", ambitionKey: "AER-3", projectId: 3),
+            Cap(41, null, "It stops", "Stop it", projectId: 3),
+        });
+
+        Assert.Equal(0, await Capability(h, "list", "--project", "AER"));
+
+        var call = Assert.Single(h.Wire.To("GET", ProjectCaps));
+        Assert.DoesNotContain("loose", call.Query ?? "");
+        Assert.Equal(
+            """
+            1  #7  not_checked  It starts
+                ambition: AER-3
+                how to tell: Start it
+                verdict: none yet
+                served by: no epic
+            #41  not_checked  It stops
+                how to tell: Stop it
+                verdict: none yet
+                served by: no epic
+            """.ReplaceLineEndings("\n"),
+            h.Said);
+    }
+
+    [Fact]
+    public async Task List_of_a_project_with_loose_asks_for_only_the_loose_ones()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("GET", ProjectCaps, Array.Empty<CapabilityDto>());
+
+        Assert.Equal(0, await Capability(h, "list", "--project", "AER", "--loose"));
+
+        Assert.Equal("?loose=true", Assert.Single(h.Wire.To("GET", ProjectCaps)).Query);
+        Assert.Equal("AER has no capabilities outside an ambition", h.Said);
+    }
+
+    [Fact]
+    public async Task List_of_a_project_with_none_says_so()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("GET", ProjectCaps, Array.Empty<CapabilityDto>());
+
+        Assert.Equal(0, await Capability(h, "list", "--project", "AER"));
+        Assert.Equal("AER has no capabilities", h.Said);
+    }
+
+    [Fact]
+    public async Task A_project_key_in_lower_case_resolves()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Json("GET", ProjectCaps, Array.Empty<CapabilityDto>());
+
+        Assert.Equal(0, await Capability(h, "list", "--project", "aer"));
+        Assert.Single(h.Wire.To("GET", ProjectCaps));
+    }
+
+    [Theory]
+    [InlineData("list", "--project", "NOPE")]
+    [InlineData("add", "--project", "NOPE", "x", "--how", "y")]
+    public async Task An_unknown_project_is_refused_and_no_capability_call_is_made(params string[] args)
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+
+        Assert.Equal(1, await Capability(h, args));
+
+        Assert.Contains("there is no project NOPE", h.Complained);
+        Assert.DoesNotContain(h.Wire.Calls, c => c.Path.Contains("/capabilities"));
+    }
+
+    [Fact]
+    public async Task Add_to_a_project_sends_no_position_and_prints_the_loose_line()
+    {
+        using var h = new CliHarness();
+        WireProject(h);
+        h.Wire.Reply("POST", ProjectCaps, HttpStatusCode.Created,
+            System.Text.Json.JsonSerializer.Serialize(Cap(41, null, "It starts", projectId: 3), Fixtures.Json));
+
+        Assert.Equal(0, await Capability(h, "add", "--project", "AER", "It starts", "--how", "Start it", "--name", "Starting"));
+
+        var sent = Assert.Single(h.Wire.To("POST", ProjectCaps)).Read<CapabilityCreateRequest>();
+        Assert.Equal("It starts", sent.Statement);
+        Assert.Equal("Start it", sent.HowToTell);
+        Assert.Equal("Starting", sent.Name);
+        Assert.Null(sent.Position);
+        Assert.Equal("#41  not_checked  It starts", h.Said);
+    }
+
+    [Fact]
+    public async Task Edit_by_id_patches_the_capability_and_prints_the_line()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", "/api/capabilities/41", Cap(41, null, "Better"));
+
+        Assert.Equal(0, await Capability(h, "edit", "41", "--statement", "Better"));
+
+        var body = Assert.Single(h.Wire.To("PATCH", "/api/capabilities/41")).Body;
+        Assert.Contains("\"statement\":\"Better\"", body);
+        Assert.DoesNotContain("howToTell", body);
+        Assert.Equal("#41  not_checked  Better", h.Said);
+    }
+
+    [Fact]
+    public async Task Remove_by_id_deletes_the_capability_and_says_so()
+    {
+        using var h = new CliHarness();
+        h.Wire.Reply("DELETE", "/api/capabilities/41", HttpStatusCode.NoContent);
+
+        Assert.Equal(0, await Capability(h, "remove", "41"));
+
+        Assert.Single(h.Wire.To("DELETE", "/api/capabilities/41"));
+        Assert.Equal("removed capability 41", h.Said);
+    }
+
+    [Fact]
+    public async Task Judge_by_id_with_a_sha_posts_the_verdict()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("POST", "/api/capabilities/41/verdicts", Verdict("holds", "abc1234def"));
+
+        Assert.Equal(0, await Capability(h, "judge", "41", "holds", "--looked-at", "Ran it", "--sha", "abc1234def"));
+
+        var sent = Assert.Single(h.Wire.To("POST", "/api/capabilities/41/verdicts")).Read<CapabilityVerdictRequest>();
+        Assert.Equal(new CapabilityVerdictRequest("holds", "Ran it", "abc1234def"), sent);
+        Assert.Equal("capability 41 judged holds at abc1234", h.Said);
+    }
+
+    [Fact]
+    public async Task Judge_by_id_without_a_sha_reads_the_head_of_the_checkout()
+    {
+        using var h = new CliHarness();
+        var head = G(_work, "rev-parse", "HEAD").Trim();
+        h.Wire.Json("POST", "/api/capabilities/41/verdicts", Verdict("holds", head));
+
+        Assert.Equal(0, await CapabilityIn(h, _work, "judge", "41", "holds", "--looked-at", "Ran it"));
+
+        var sent = Assert.Single(h.Wire.To("POST", "/api/capabilities/41/verdicts")).Read<CapabilityVerdictRequest>();
+        Assert.Equal(head, sent.Sha);
+        Assert.Equal($"capability 41 judged holds at {head[..7]}", h.Said);
+    }
+
+    [Fact]
+    public async Task The_forms_that_name_an_ambition_still_use_its_routes()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("PATCH", $"{Caps}/7", Cap(7, 1, "Better"));
+
+        Assert.Equal(0, await Capability(h, "edit", "AER-1", "7", "--statement", "Better"));
+
+        Assert.Single(h.Wire.To("PATCH", $"{Caps}/7"));
+        Assert.Empty(h.Wire.To("PATCH", "/api/capabilities/7"));
+    }
+
     // ---- refusals before any request ----
 
     [Theory]
@@ -341,6 +514,15 @@ public sealed class CapabilityCommandsTests : RepoFixture
     [InlineData("edit", "AER-1", "7", "--statement", "")]
     [InlineData("edit", "AER-1", "7", "--name", "")]
     [InlineData("add", "AER-1", "It starts", "--how", "x", "--name", "")]
+    [InlineData("add", "--project", "AER", "x", "--how", "y", "--at", "1")]
+    [InlineData("list", "--project", "AER", "--loose", "--loose")]
+    [InlineData("list", "AER-1", "--loose")]
+    [InlineData("list", "AER-1", "--project", "AER")]
+    [InlineData("edit", "7")]
+    [InlineData("move", "7", "1")]
+    [InlineData("remove", "7", "8")]
+    [InlineData("judge", "7", "holds")]
+    [InlineData("edit", "7", "--how", "x", "--project", "AER")]
     [InlineData("move", "AER-1", "7")]
     [InlineData("move", "AER-1", "seven", "1")]
     [InlineData("move", "AER-1", "7", "first")]
