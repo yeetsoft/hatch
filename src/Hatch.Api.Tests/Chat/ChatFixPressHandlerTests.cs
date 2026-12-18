@@ -148,7 +148,8 @@ public class ChatFixPressHandlerTests
 
         await w.Press(ChatFixAction.WriteProject(w.T.Demo));
 
-        Assert.Equal(2, saves);
+        // The clash, the move, and what the reply now shows.
+        Assert.Equal(3, saves);
         Assert.Equal(w.T.Demo, (await IssueAsync(w)).ProjectId);
         Assert.Single(await w.T.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.ProjectChanged).ToListAsync());
     }
@@ -345,6 +346,70 @@ public class ChatFixPressHandlerTests
 
         Assert.Empty(await w.T.Db.Issues.ToListAsync());
         Assert.StartsWith("That project is no longer bound", w.T.Provider.ThreadPosts.Last().Content.Title);
+    }
+
+    // ---- what the reply shows afterwards ----
+
+    private static Task TickAsync(World w) =>
+        new ChatFiledReplySyncJob(
+            w.T.Db, w.T.Filer, w.T.Provider, new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = "https://hatch.example" })),
+            w.T.Time, NullLogger<ChatFiledReplySyncJob>.Instance).RunAsync(default);
+
+    [Fact]
+    public async Task APressAfterARetitle_LeavesTheGuessNoteOff()
+    {
+        var w = await FiledAsync("HA new task for the OP in this thread\nThe export button does nothing on Safari");
+        (await w.T.Db.Issues.SingleAsync()).Retitle("Export button does nothing on Safari");
+        await w.T.Db.SaveChangesAsync();
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+
+        var edit = w.T.Provider.Sends.Last();
+        Assert.Equal("HA-1 Export button does nothing on Safari", edit.Content.Title);
+        Assert.DoesNotContain(ChatFiledReply.TitleGuessed, edit.Content.Lines);
+    }
+
+    [Fact]
+    public async Task ATickAfterAPress_MakesNoCall()
+    {
+        var w = await FiledAsync();
+        await w.Press(ChatFixAction.WriteProject(w.T.Demo));
+        var sends = w.T.Provider.Sends.Count;
+
+        await TickAsync(w);
+
+        Assert.Equal(sends, w.T.Provider.Sends.Count);
+    }
+
+    [Fact]
+    public async Task APressOnATicketMovedToAnUnboundProject_ChangesIt_AndMakesNoCall()
+    {
+        var w = await FiledAsync();
+        var elsewhere = await new ChatOutboxSeed(w.T.Db, Now).ProjectAsync("ELSE");
+        var issue = await w.T.Db.Issues.SingleAsync();
+        (issue.ProjectId, issue.Number) = (elsewhere, 1);
+        await w.T.Db.SaveChangesAsync();
+        var sends = w.T.Provider.Sends.Count;
+
+        await w.Press(ChatFixAction.WriteType("story"));
+
+        Assert.Equal("story", (await IssueAsync(w)).Type);
+        Assert.Equal(sends, w.T.Provider.Sends.Count);
+    }
+
+    [Fact]
+    public async Task APressWhoseEditFailed_IsEditedByTheNextTick()
+    {
+        var w = await FiledAsync();
+        w.T.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.Unreachable, "not now");
+        await w.Press(ChatFixAction.WriteType("story"));
+        w.T.Provider.Script = null;
+        var sends = w.T.Provider.Sends.Count;
+
+        await TickAsync(w);
+
+        Assert.Equal(sends + 1, w.T.Provider.Sends.Count);
+        Assert.Contains("Type: story", w.T.Provider.Sends.Last().Content.Lines[0]);
     }
 
     // ---- each handler ignores the other's ----

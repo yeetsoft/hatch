@@ -545,6 +545,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("Shown")
+                        .HasColumnType("text");
+
                     b.Property<int>("StatusId")
                         .HasColumnType("integer");
 

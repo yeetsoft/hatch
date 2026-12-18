@@ -109,7 +109,7 @@ public sealed class ChatMentionFiler(
     }
 
     /// <summary>The stand-in message id of an ask made by a command, unique so the ask is found by its row.</summary>
-    private const string CommandAskPrefix = "command-";
+    internal const string CommandAskPrefix = "command-";
 
     /// <summary>A command as the filer reads it: words from a member, with no message and no thread.</summary>
     private static ChatMention MentionOf(ChatCommand command) =>
@@ -395,7 +395,11 @@ public sealed class ChatMentionFiler(
             messageId = posted.Outcome == ChatSendOutcome.Sent ? posted.MessageId : null;
         }
 
-        if (messageId is not null) await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, asked, ct);
+        if (messageId is not null)
+        {
+            var shown = ChatFiledReply.Signature(filed.Key, filing.Type, filing.Title, filing.TitleIsGuess);
+            await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, shown, asked, ct);
+        }
         await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
         await ReactWithTypeAsync(secret, mention, filing.Type, workspace.TypeEmoji, ct);
     }
@@ -479,20 +483,21 @@ public sealed class ChatMentionFiler(
     /// <summary>
     /// Ties the reply that was sent to the ticket, so a press on it finds the ticket by the reply's own
     /// id. The ask's row is already the ticket's (<see cref="FileAsync"/> set it with the ticket); it
-    /// only takes a new id where the ask could not be edited and the reply was posted again.
+    /// only takes what the reply shows, and a new id where the ask could not be edited and the reply was
+    /// posted again.
     /// </summary>
     private async Task RecordReplyAsync(
         int workspaceId, string channelId, string messageId, Filed filed, ChatFiling filing, bool unread,
-        AskedReply? asked, CancellationToken ct)
+        string shown, AskedReply? asked, CancellationToken ct)
     {
         try
         {
             if (asked is not null)
             {
-                if (asked.MessageId == messageId) return;
                 var row = await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == asked.RowId, ct);
                 if (row is null) return;
                 row.MessageId = messageId;
+                row.Shown = shown;
             }
             else
             {
@@ -505,6 +510,7 @@ public sealed class ChatMentionFiler(
                     StatusId = filed.StatusId,
                     TitleIsGuess = filing.TitleIsGuess,
                     ThreadUnread = unread,
+                    Shown = shown,
                     CreatedAt = time.GetUtcNow(),
                 });
             }
