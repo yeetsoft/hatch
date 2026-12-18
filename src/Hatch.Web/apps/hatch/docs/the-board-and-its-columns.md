@@ -555,7 +555,7 @@ other page it opens over that page, on the tab's first project and offering
 only the tab's projects, and reads the board for its parents and columns.
 What you typed and closed is still there when you open it on another page, in
 either direction. The dialog opens with a plain title bar, which
-titles the dialog by project and type, as in *New epic in AER Aerie*. Under it
+titles the dialog by project and type, as in *New story in AER Aerie*. Under it
 a band in the chosen project's colour holds **Project** and nothing else, and
 **Type** is the first field below the band. Picking
 another project or type changes the title and the key in the footer, and

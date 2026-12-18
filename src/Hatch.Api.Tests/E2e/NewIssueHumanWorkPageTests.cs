@@ -75,11 +75,11 @@ public class NewIssueHumanWorkPageTests(ITestOutputHelper output)
             await harness.WaitForFirstColumnAsync(deadline);
             var page = harness.Page!;
 
-            // 1. A fresh dialog shows "Who works it" with three steps, Inherit marked, inside the dialog.
+            // 1. A fresh dialog shows "Who works it" with four steps, Inherit marked, inside the dialog.
             await harness.ClickAsync(deadline, opener);
             await harness.WaitForVisibleAsync(deadline, Panel);
             await harness.WaitForVisibleAsync(deadline, Steps);
-            Assert.Equal(3, await deadline.BoundAsync("counting steps", () => page.Locator(Step).CountAsync()));
+            Assert.Equal(4, await deadline.BoundAsync("counting steps", () => page.Locator(Step).CountAsync()));
             Assert.True(await deadline.BoundAsync("reading Inherit", () => page.Locator(Step, new() { HasTextString = "Inherit" }).IsDisabledAsync()), "Inherit is not the marked step on a fresh dialog");
 
             var measured = await harness.EvaluateAsync<JsonElement>(deadline, "measuring the steps", MeasureScript);
