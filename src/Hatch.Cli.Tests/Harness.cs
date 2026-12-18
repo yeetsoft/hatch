@@ -519,6 +519,9 @@ public sealed class FakeWorkspace
     /// <summary>What each <c>Enter</c> was given as the answer to a which-branch question.</summary>
     public List<string?> Answers { get; } = [];
 
+    /// <summary>What each <c>Enter</c> was given as the branch of the recorded pull request.</summary>
+    public List<string?> Preferred { get; } = [];
+
     /// <summary>Whether <see cref="IWorkspace.Prepare"/> was told to stash, per call.</summary>
     public List<bool> Stashed { get; } = [];
 
@@ -580,15 +583,16 @@ public sealed class FakeWorkspace
             return owner.AnswerFor.GetValueOrDefault(path, owner.Answer);
         }
 
-        public BranchEntry Enter(string key, string title, string? answer, bool trunkLanding = false)
+        public BranchEntry Enter(string key, string title, string? answer, bool trunkLanding = false, string? prefer = null)
         {
             owner.Calls.Add($"enter {path}");
             owner.Answers.Add(answer);
+            owner.Preferred.Add(prefer);
             if (owner.EnterThrows is { } thrown) throw thrown;
             return Answer(key, title, trunkLanding);
         }
 
-        public BranchEntry Plan(string key, string title, string? answer, bool trunkLanding = false)
+        public BranchEntry Plan(string key, string title, string? answer, bool trunkLanding = false, string? prefer = null)
         {
             owner.Calls.Add($"plan {path}");
             return Answer(key, title, trunkLanding) is var entry
@@ -597,6 +601,7 @@ public sealed class FakeWorkspace
                     Path = entry.Path, Kind = entry.Kind, Branch = entry.Branch, Sha = entry.Sha, Ahead = entry.Ahead,
                     Merge = entry.Merge, Conflicted = entry.Conflicted, Candidates = entry.Candidates,
                     Merged = entry.Merged, Cut = entry.Cut, Planned = true,
+                    Held = entry.Held, PullRequestLeftOn = entry.PullRequestLeftOn,
                     Trunk = entry.Trunk, TrunkLanding = entry.TrunkLanding, AsksReadme = entry.AsksReadme,
                 }
                 : entry;

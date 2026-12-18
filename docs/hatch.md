@@ -12715,11 +12715,24 @@ and before the spawn:
   ahead of the trunk, and whether the merge was a no-op, clean or conflicted. On
   a conflict the merge is left *in progress*, and the prompt lists the files and
   says to resolve them and commit the merge first.
-- **Two or more unmerged branches: nothing is guessed.** The runner asks on the
-  ticket which to use, with each branch an option, and spawns nothing. The
-  answer arrives in the next session's prompt; an answer that names one of them
-  is used, and one that names none is passed on to the session rather than asked
-  again.
+- **Two or more unmerged branches, and one holds every commit of the others: it
+  is taken, and nothing is asked.** Only `origin`'s refs are judged, by `git
+  merge-base --is-ancestor`. Branches at the same commit hold each other, so the
+  recorded pull request's branch is taken, else the first by name. The prompt
+  names the other branches and says not to push to them, and the runner comments
+  on the ticket which branch was taken, once, however many increments enter it
+  again (a comment that already says the same choice is enough). Where the recorded pull request is on one of the others, both say so,
+  the prompt says to open one from the branch taken with `hatch pr`, and [the
+  tidy](#leaving-the-tree) works on the branch taken, so the older one gets no
+  merge of the trunk that would set the two apart. A branch cut from the real one
+  to try something holds all of its work and is taken like any other: the
+  comment is where that shows.
+- **Two or more unmerged branches that have diverged: nothing is guessed.** The
+  runner asks on the ticket which to use, with each branch an option, and spawns
+  nothing. The answer arrives in the next session's prompt; an answer that names
+  one of them is used, and one that names none is passed on to the session rather
+  than asked again - unless one branch holds the others by then, which is taken.
+  A person's answer naming a branch is used whether or not another holds it.
 - **With no branch, the tree is on the trunk** and the prompt names the branch to
   cut, `<key-lowercased>-<slug of the title>` - or, where that name is taken (by
   a branch already merged, say), the same with `-2`, then `-3`, appended. The
