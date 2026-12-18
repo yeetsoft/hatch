@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Hatch.Api.Jobs;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,41 +19,39 @@ namespace Hatch.Api.Tests.Jobs;
 /// </summary>
 public class SchedulerCheckoutTests
 {
-    [SkippableFact]
+    private const int CaseBudgetSeconds = 60;
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    private const int RacedStops = 300;
+    private const int RacingSeconds = 60;
+    private const int RaceBudgetSeconds = 120;
+    private const int RaceTimeoutMs = (RaceBudgetSeconds + 10) * 1000;
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task ACleanShutdown_DeletesThisSchedulersClusterRow()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
-        var (hatch, quartz) = await MinimalDatabases.CreateAsync();
+        var deadline = StartDeadline(CaseBudgetSeconds);
+        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
         try
         {
-            var scheduler = await SchedulerBuilder.Create()
-                .WithId(QuartzInstanceId.New())
-                .WithName($"SchedulerCheckoutTests-{Guid.NewGuid():N}")
-                .UsePersistentStore(store =>
-                {
-                    store.UseProperties = true;
-                    store.UseClustering();
-                    store.UsePostgres(quartz);
-                    store.UseSystemTextJsonSerializer();
-                })
-                .BuildScheduler();
-
-            scheduler.ListenerManager.AddSchedulerListener(
-                new SchedulerCheckout(scheduler, quartz, NullLogger<SchedulerCheckout>.Instance));
+            var scheduler = await deadline.BoundAsync("building the scheduler", () => BuildCheckedOutAsync(quartz));
 
             // Awaited to the end, which is the point: the first check-in has
             // written the row by the time Start() returns. Asserting it is there is
             // what keeps the assertion after Shutdown() from passing vacuously.
-            await scheduler.Start();
-            Assert.Equal(1, await StateRowsAsync(quartz, scheduler.SchedulerName));
+            await deadline.BoundAsync("starting the scheduler", () => scheduler.Start());
+            Assert.Equal(1, await deadline.BoundAsync("counting the rows after the start",
+                () => StateRowsAsync(quartz, scheduler.SchedulerName)));
 
-            await scheduler.Shutdown();
-            Assert.Equal(0, await StateRowsAsync(quartz, scheduler.SchedulerName));
+            await deadline.BoundAsync("shutting the scheduler down", () => scheduler.Shutdown());
+            Assert.Equal(0, await deadline.BoundAsync("counting the rows after the shutdown",
+                () => StateRowsAsync(quartz, scheduler.SchedulerName)));
         }
         finally
         {
-            await MinimalDatabases.DropAsync(hatch, quartz);
+            await DropAsync(hatch, quartz);
         }
     }
 
@@ -64,53 +63,42 @@ public class SchedulerCheckoutTests
     /// without SchedulerShutdown's own deadline this hangs until the held lock is
     /// released, which this test never does until after its own assertion.
     /// </summary>
-    [SkippableFact]
+    [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task AShutdownRacingAHeldRowLock_ReturnsRatherThanHanging()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
-        var (hatch, quartz) = await MinimalDatabases.CreateAsync();
+        var deadline = StartDeadline(CaseBudgetSeconds);
+        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
         try
         {
-            var scheduler = await SchedulerBuilder.Create()
-                .WithId(QuartzInstanceId.New())
-                .WithName($"SchedulerCheckoutTests-{Guid.NewGuid():N}")
-                .UsePersistentStore(store =>
-                {
-                    store.UseProperties = true;
-                    store.UseClustering();
-                    store.UsePostgres(quartz);
-                    store.UseSystemTextJsonSerializer();
-                })
-                .BuildScheduler();
+            var scheduler = await deadline.BoundAsync("building the scheduler", () => BuildCheckedOutAsync(quartz));
 
-            scheduler.ListenerManager.AddSchedulerListener(
-                new SchedulerCheckout(scheduler, quartz, NullLogger<SchedulerCheckout>.Instance));
-
-            await scheduler.Start();
+            await deadline.BoundAsync("starting the scheduler", () => scheduler.Start());
 
             await using var locker = new NpgsqlConnection(quartz);
-            await locker.OpenAsync();
-            await using var tx = await locker.BeginTransactionAsync();
+            await deadline.BoundAsync("opening the locking connection", () => locker.OpenAsync());
+            await using var tx = await deadline.BoundAsync("beginning the locking transaction",
+                () => locker.BeginTransactionAsync().AsTask());
             await using (var lockRow = new NpgsqlCommand(
                 "UPDATE qrtz_scheduler_state SET last_checkin_time = last_checkin_time WHERE sched_name = @name",
                 locker, tx))
             {
                 lockRow.Parameters.AddWithValue("name", scheduler.SchedulerName);
-                await lockRow.ExecuteNonQueryAsync();
+                await deadline.BoundAsync("locking the scheduler's row", () => lockRow.ExecuteNonQueryAsync());
             }
             // tx is left open - holding the row lock SchedulerShutdown's own DELETE needs.
 
             var shutdown = scheduler.Shutdown();
             var finished = await Task.WhenAny(shutdown, Task.Delay(TimeSpan.FromSeconds(15))) == shutdown;
 
-            await tx.RollbackAsync(); // release the lock either way, so the connection pool is clean after
+            await deadline.BoundAsync("releasing the row lock", () => tx.RollbackAsync()); // release the lock either way, so the connection pool is clean after
 
             Assert.True(finished, "SchedulerShutdown should return once its own deadline elapses, not hang on the held lock");
         }
         finally
         {
-            await MinimalDatabases.DropAsync(hatch, quartz);
+            await DropAsync(hatch, quartz);
         }
     }
 
@@ -119,55 +107,111 @@ public class SchedulerCheckoutTests
     /// instance id, the shape a rolling update's overlap takes. Stopping one
     /// cleanly deletes only its own row; the other's stays.
     /// </summary>
-    [SkippableFact]
+    [SkippableFact(Timeout = CaseTimeoutMs)]
     public async Task TwoSchedulersSharingOneName_ACleanShutdownOfOne_LeavesTheOthersRowAlone()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
 
-        var (hatch, quartz) = await MinimalDatabases.CreateAsync();
+        var deadline = StartDeadline(CaseBudgetSeconds);
+        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
         try
         {
             var name = $"SchedulerCheckoutTests-{Guid.NewGuid():N}";
 
-            async Task<IScheduler> BuildAsync() => await SchedulerBuilder.Create(QuartzInstanceId.New(), name)
-                .UsePersistentStore(store =>
-                {
-                    store.UseProperties = true;
-                    store.UseClustering();
-                    store.UsePostgres(quartz);
-                    store.UseSystemTextJsonSerializer();
-                })
-                .BuildScheduler();
-
-            var first = await BuildAsync();
-            first.ListenerManager.AddSchedulerListener(
-                new SchedulerCheckout(first, quartz, NullLogger<SchedulerCheckout>.Instance));
-            await first.Start();
+            var first = await deadline.BoundAsync("building the first scheduler", () => BuildCheckedOutAsync(quartz, name));
+            await deadline.BoundAsync("starting the first scheduler", () => first.Start());
 
             // StdSchedulerFactory hands back an already-bound scheduler for a name it
             // already has one for, so the second instance needs the first's binding
             // removed first - exactly what a second process starting up gets for free.
             SchedulerRepository.Instance.Remove(name);
 
-            var second = await BuildAsync();
-            second.ListenerManager.AddSchedulerListener(
-                new SchedulerCheckout(second, quartz, NullLogger<SchedulerCheckout>.Instance));
-            await second.Start();
+            var second = await deadline.BoundAsync("building the second scheduler", () => BuildCheckedOutAsync(quartz, name));
+            await deadline.BoundAsync("starting the second scheduler", () => second.Start());
 
             Assert.NotEqual(first.SchedulerInstanceId, second.SchedulerInstanceId);
-            Assert.Equal(2, await StateRowsAsync(quartz, name));
+            Assert.Equal(2, await deadline.BoundAsync("counting both rows", () => StateRowsAsync(quartz, name)));
 
-            await first.Shutdown();
-            Assert.Equal(1, await StateRowsAsync(quartz, name));
+            await deadline.BoundAsync("shutting the first scheduler down", () => first.Shutdown());
+            Assert.Equal(1, await deadline.BoundAsync("counting the rows after the first shutdown",
+                () => StateRowsAsync(quartz, name)));
 
-            await second.Shutdown();
-            Assert.Equal(0, await StateRowsAsync(quartz, name));
+            await deadline.BoundAsync("shutting the second scheduler down", () => second.Shutdown());
+            Assert.Equal(0, await deadline.BoundAsync("counting the rows after the second shutdown",
+                () => StateRowsAsync(quartz, name)));
         }
         finally
         {
-            await MinimalDatabases.DropAsync(hatch, quartz);
+            await DropAsync(hatch, quartz);
         }
     }
+
+    /// <summary>
+    /// HA-3563's regression case: a stop straight after a start, with nothing in
+    /// between. Quartz before 3.17.0 could wait forever there
+    /// (quartznet/quartznet#2133): the misfire handler's task was still queued on
+    /// its new thread when the stop disposed that thread's scheduler. It is a
+    /// race, so one round proves little, and this runs many. A raced stop can
+    /// take a second even when it returns, so a busy machine runs fewer rounds
+    /// rather than spending the whole budget.
+    /// </summary>
+    [SkippableFact(Timeout = RaceTimeoutMs)]
+    public async Task AShutdownStraightAfterStart_AlwaysReturns()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var deadline = StartDeadline(RaceBudgetSeconds);
+        var (hatch, quartz) = await deadline.BoundAsync("creating the scratch databases", MinimalDatabases.CreateAsync);
+        try
+        {
+            var racing = Stopwatch.StartNew();
+            for (var round = 1; round <= RacedStops && racing.Elapsed < TimeSpan.FromSeconds(RacingSeconds); round++)
+            {
+                var scheduler = await deadline.BoundAsync($"building the scheduler, round {round}",
+                    () => BuildCheckedOutAsync(quartz));
+
+                // Its own short budget, so a stuck round is named rather than
+                // left to spend what remains of the whole case's.
+                await StartDeadline(10).BoundAsync($"starting then stopping, round {round}", async () =>
+                {
+                    await scheduler.Start();
+                    await scheduler.Shutdown();
+                });
+            }
+        }
+        finally
+        {
+            await DropAsync(hatch, quartz);
+        }
+    }
+
+    private static Deadline StartDeadline(int seconds) => new(TimeSpan.FromSeconds(seconds), () => "");
+
+    /// <summary>A clustered scheduler with the listener that frees its row, as Program.cs builds it.</summary>
+    private static async Task<IScheduler> BuildCheckedOutAsync(string quartz, string? name = null)
+    {
+        var scheduler = await SchedulerBuilder.Create()
+            .WithId(QuartzInstanceId.New())
+            .WithName(name ?? $"SchedulerCheckoutTests-{Guid.NewGuid():N}")
+            .UsePersistentStore(store =>
+            {
+                store.UseProperties = true;
+                store.UseClustering();
+                store.UsePostgres(quartz);
+                store.UseSystemTextJsonSerializer();
+            })
+            .BuildScheduler();
+
+        scheduler.ListenerManager.AddSchedulerListener(
+            new SchedulerCheckout(scheduler, quartz, NullLogger<SchedulerCheckout>.Instance));
+
+        return scheduler;
+    }
+
+    // A budget of its own: the case's may be the thing that just ran out, and a
+    // spent Deadline throws without running the drop at all.
+    private static Task DropAsync(string hatch, string quartz) =>
+        StartDeadline(30).BoundAsync("dropping the scratch databases", () => MinimalDatabases.DropAsync(hatch, quartz));
 
     private static async Task<long> StateRowsAsync(string quartz, string schedulerName)
     {
