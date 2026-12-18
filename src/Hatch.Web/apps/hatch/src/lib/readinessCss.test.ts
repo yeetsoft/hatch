@@ -36,10 +36,10 @@ const bodyOf = (source: string, selector: string): string =>
     .join(' ');
 
 describe('the chart on a desk', () => {
-  it('lays the bands, the heads and every row in one set of columns', () => {
+  it('lays the bands, the heads and every row\'s line in one set of columns', () => {
     const columns = bodyOf(outside, '.hatch-readiness-chart');
     expect(columns).toContain('--readiness-columns:');
-    for (const part of ['.hatch-readiness-top', '.hatch-readiness-heads', '.hatch-readiness-row']) {
+    for (const part of ['.hatch-readiness-top', '.hatch-readiness-heads', '.hatch-readiness-row__line']) {
       expect(bodyOf(outside, part)).toContain('grid-template-columns: var(--readiness-columns)');
     }
   });
@@ -82,6 +82,20 @@ describe('the chart on a desk', () => {
   it('draws an area under another on a faint ground', () => {
     expect(bodyOf(outside, '.hatch-readiness-row--under')).toContain('background: var(--bg)');
   });
+
+  it('marks an open row with a primary edge', () => {
+    expect(bodyOf(outside, '.hatch-readiness-row--open')).toContain('box-shadow: inset 3px 0 0 var(--primary)');
+  });
+
+  it('lays History and Capabilities side by side', () => {
+    expect(bodyOf(outside, '.hatch-readiness-detail')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, [\d.]+fr\)/);
+  });
+
+  it('opens the detail at the house\'s transition, and not at all under reduced motion', () => {
+    expect(bodyOf(outside, '.hatch-readiness-detail')).toContain('animation: hatch-readiness-detail-open var(--transition)');
+    const reducedMotionAt = css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('.hatch-readiness-detail {'));
+    expect(reducedMotionAt).toBeGreaterThan(-1);
+  });
 });
 
 describe('the chart on a phone', () => {
@@ -92,15 +106,22 @@ describe('the chart on a phone', () => {
   });
 
   it('puts the level at the right, the bar under the name and the bar thin', () => {
-    expect(bodyOf(phone, '.hatch-readiness-row')).toContain('grid-template-columns: minmax(0, 1fr) auto');
+    expect(bodyOf(phone, '.hatch-readiness-row__line')).toContain('grid-template-columns: minmax(0, 1fr) auto');
     expect(bodyOf(phone, '.hatch-readiness-row__level')).toContain('grid-column: 2');
     expect(bodyOf(phone, '.hatch-readiness-row__bar')).toContain('grid-column: 1 / -1');
     expect(bodyOf(phone, '.hatch-readiness-row .hatch-trl-bar__cell')).toContain('height: 6px');
   });
 
+  it('stacks History and Capabilities', () => {
+    expect(bodyOf(phone, '.hatch-readiness-detail')).toContain('grid-template-columns: minmax(0, 1fr)');
+  });
+
   it('makes every press at least 44px tall', () => {
     expect(bodyOf(phone, '.hatch-readiness-link')).toContain('min-height: 44px');
     expect(bodyOf(phone, '.hatch-readiness-scale__toggle')).toContain('min-height: 44px');
+    for (const part of ['.hatch-readiness-row__title', '.hatch-readiness-detail__show-all', '.hatch-readiness-detail__cap-links a']) {
+      expect(bodyOf(phone, part)).toContain('min-height: 44px');
+    }
   });
 
   it('stacks the scale so nothing scrolls sideways', () => {

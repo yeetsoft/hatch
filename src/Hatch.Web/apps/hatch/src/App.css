@@ -8734,7 +8734,7 @@ input.hatch-inline-title-input {
 
 .hatch-readiness-top,
 .hatch-readiness-heads,
-.hatch-readiness-row {
+.hatch-readiness-row__line {
   display: grid;
   grid-template-columns: var(--readiness-columns);
   padding-inline: var(--sp-4);
@@ -8868,15 +8868,26 @@ input.hatch-inline-title-input {
 }
 
 .hatch-readiness-row {
-  align-items: center;
-  min-height: 60px;
-  padding-block: var(--sp-3);
   border-top: 1px solid var(--line);
 }
 
-/* An area under another: a faint ground, and a tree mark in the indent. */
+/* The area's name, level and bar: the grid every column lines up to. Pressing anywhere on it opens the detail
+   that follows the row in the list, outside this grid - a dot's own press stops the click reaching here. */
+.hatch-readiness-row__line {
+  align-items: center;
+  min-height: 60px;
+  padding-block: var(--sp-3);
+  cursor: pointer;
+}
+
+/* An area under another: a faint ground, and a tree mark in the indent. The open edge is the whole row, the
+   detail under it included, since both are this list item. */
 .hatch-readiness-row--under {
   background: var(--bg);
+}
+
+.hatch-readiness-row--open {
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 
 .hatch-readiness-row__name {
@@ -8901,9 +8912,24 @@ input.hatch-inline-title-input {
   border-bottom: 1px solid var(--muted);
 }
 
+/* The title is a button, reset to the text it was: the line around it carries the click for a mouse, so this
+   is what a keyboard and a screen reader find instead. */
 .hatch-readiness-row__title {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-weight: 700;
+  text-align: left;
   overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.hatch-readiness-row__title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .hatch-readiness-row__summary {
@@ -8977,6 +9003,9 @@ input.hatch-inline-title-input {
   position: relative;
   display: inline-flex;
   padding: 3px;
+  border: none;
+  background: none;
+  cursor: pointer;
 }
 
 .hatch-readiness-dot:focus-visible {
@@ -9025,6 +9054,115 @@ input.hatch-inline-title-input {
 .hatch-readiness-row__capability {
   font-weight: 600;
   color: var(--ink);
+}
+
+/* An open area's detail: History and Capabilities side by side on a desk, opening at the house's transition and
+   not at all under reduced motion. Its left edge carries on from the open row's own. */
+.hatch-readiness-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  animation: hatch-readiness-detail-open var(--transition) both;
+}
+
+@keyframes hatch-readiness-detail-open {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hatch-readiness-detail {
+    animation: none;
+  }
+}
+
+.hatch-readiness-detail__heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hatch-readiness-detail__events {
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-detail__events li {
+  padding-block: var(--sp-1);
+  border-top: 1px solid var(--line);
+}
+
+.hatch-readiness-detail__events li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.hatch-readiness-detail__missing {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-detail__level + .hatch-readiness-detail__level {
+  margin-top: var(--sp-3);
+}
+
+.hatch-readiness-detail__level-heading {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--t-label);
+  font-weight: 700;
+}
+
+.hatch-readiness-detail__caps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-readiness-detail__cap-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-readiness-detail__cap-name {
+  font-weight: 700;
+}
+
+.hatch-readiness-detail__cap-pill {
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  font-size: var(--t-micro);
+}
+
+.hatch-readiness-detail__cap-statement,
+.hatch-readiness-detail__cap-how,
+.hatch-readiness-detail__cap-verdict {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-detail__cap-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 0;
+  font-size: var(--t-label);
 }
 
 .hatch-readiness-failed {
@@ -9204,7 +9342,7 @@ input.hatch-inline-title-input {
     display: none;
   }
 
-  .hatch-readiness-row {
+  .hatch-readiness-row__line {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: var(--sp-2);
   }
@@ -9247,6 +9385,19 @@ input.hatch-inline-title-input {
   .hatch-readiness-link {
     display: inline-flex;
     align-items: center;
+  }
+
+  /* The detail stacks, History over Capabilities, and every press in it is at least 44px tall. */
+  .hatch-readiness-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hatch-readiness-row__title,
+  .hatch-readiness-detail__show-all,
+  .hatch-readiness-detail__cap-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .hatch-readiness-scale__table,

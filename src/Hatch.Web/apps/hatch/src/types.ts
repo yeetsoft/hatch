@@ -5632,6 +5632,19 @@ export interface ReadinessProject {
   areas: ReadinessArea[];
 }
 
+/** One thing that happened to an area or a capability of its project, as `GET /api/areas/{id}/events`
+    answers it, newest first. Mirrors ProjectEventDto. */
+export interface ProjectEvent {
+  id: number;
+  projectId: number;
+  areaId: number | null;
+  capabilityId: number | null;
+  actor: string;
+  kind: string;
+  payload: { from?: unknown; to?: unknown; [key: string]: unknown } | null;
+  at: string;
+}
+
 /** `GET /api/readiness`. Mirrors ReadinessDto. */
 export interface ReadinessRead {
   readAt: string;

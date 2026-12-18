@@ -1,8 +1,10 @@
+import { useCallback, useEffect, useState } from 'react';
 import { ProjectMark } from '@hatch/ui';
 import { TrlBand } from './TrlBand';
 import { ReadinessRow } from './ReadinessRow';
 import { STAGES } from '../lib/trl';
 import { areasOf, bandCounts, counted } from '../lib/readiness';
+import { reveal, toggle } from '../lib/readinessDetail';
 import { projectLogoUrl } from '../lib/projectLogo';
 import type { Project, ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
 
@@ -51,10 +53,22 @@ function ProjectRows({
   project,
   mark,
   headed,
+  levels,
+  open,
+  onToggle,
+  onReveal,
+  scopeKeys,
+  now,
 }: {
   project: ReadinessProject;
   mark: Project | undefined;
   headed: boolean;
+  levels: ReadinessLevel[];
+  open: ReadonlySet<number>;
+  onToggle: (areaId: number) => void;
+  onReveal: (areaId: number, capabilityId: number) => void;
+  scopeKeys: string[];
+  now: Date;
 }) {
   const byId = new Map(project.areas.map((a) => [a.id, a]));
   const n = counted(project.areas).length;
@@ -83,7 +97,17 @@ function ProjectRows({
       ) : (
         <ul className="hatch-readiness-rows">
           {project.areas.map((area) => (
-            <ReadinessRow key={area.id} area={area} parent={area.parentId === null ? undefined : byId.get(area.parentId)} />
+            <ReadinessRow
+              key={area.id}
+              area={area}
+              parent={area.parentId === null ? undefined : byId.get(area.parentId)}
+              levels={levels}
+              open={open.has(area.id)}
+              onToggle={onToggle}
+              onReveal={onReveal}
+              scopeKeys={scopeKeys}
+              now={now}
+            />
           ))}
         </ul>
       )}
@@ -91,17 +115,43 @@ function ProjectRows({
   );
 }
 
-/** The chart: one card, one grid for the bands, the heads and every row, so every column lines up top to bottom. */
+/** The chart: one card, one grid for the bands, the heads and every row, so every column lines up top to bottom.
+    Which areas are open, and which capability a dot last asked to scroll into view, live here: several rows may be
+    open at once, and pressing a dot opens its area and scrolls that capability's block into view. */
 export function ReadinessChart({
   projects,
   levels,
   marks,
+  scopeKeys,
+  now,
 }: {
   projects: ReadinessProject[];
   levels: ReadinessLevel[];
   /** The projects' own colours and marks, by id; a project with none is drawn by its letters. */
   marks: Project[];
+  scopeKeys: string[];
+  /** The reader's clock, for how long ago a capability's newest verdict landed. */
+  now: Date;
 }) {
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const [scrollTo, setScrollTo] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (scrollTo === null) return;
+    document.getElementById(`capability-${scrollTo}`)?.scrollIntoView({ block: 'center' });
+    setScrollTo(null);
+  }, [scrollTo]);
+
+  const onToggle = useCallback((areaId: number) => setOpen((current) => toggle(current, areaId)), []);
+  const onReveal = useCallback(
+    (areaId: number, capabilityId: number) => {
+      const { open: next, scrollTo: to } = reveal(open, areaId, capabilityId);
+      setOpen(next);
+      setScrollTo(to);
+    },
+    [open],
+  );
+
   return (
     <div className="hatch-readiness-chart">
       <Bands areas={areasOf(projects)} />
@@ -112,6 +162,12 @@ export function ReadinessChart({
           project={project}
           mark={marks.find((m) => m.id === project.id)}
           headed={projects.length > 1}
+          levels={levels}
+          open={open}
+          onToggle={onToggle}
+          onReveal={onReveal}
+          scopeKeys={scopeKeys}
+          now={now}
         />
       ))}
     </div>

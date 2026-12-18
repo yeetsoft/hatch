@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { areaEventWords, byLevelDescending, missingAbove, reveal, toggle, verdictWords } from './readinessDetail';
+import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
+
+const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
+  id: 1,
+  shortName: 'A capability',
+  statement: '',
+  howToTell: '',
+  level: 3,
+  state: 'not_checked',
+  stage: 'not_started',
+  waitsOnPerson: false,
+  newestVerdict: null,
+  stoppedHoldingAt: null,
+  ambitionKey: null,
+  ambitionTitle: null,
+  servedBy: [],
+  ...over,
+});
+
+const area = (capabilities: ReadinessCapability[] = []): ReadinessArea => ({
+  id: 1,
+  projectId: 1,
+  parentId: null,
+  name: 'Alerts',
+  summary: null,
+  level: 5,
+  levelName: null,
+  levelStage: null,
+  stops: null,
+  capabilities,
+});
+
+const levels: ReadinessLevel[] = Array.from({ length: 10 }, (_, level) => ({
+  level,
+  name: `Level ${level}`,
+  stage: '',
+  meaning: '',
+  proof: '',
+}));
+
+describe('byLevelDescending', () => {
+  it('groups by level, highest first, naming each from the scale', () => {
+    const a = area([cap({ id: 1, level: 3 }), cap({ id: 2, level: 6 }), cap({ id: 3, level: 6 })]);
+    expect(byLevelDescending(a, levels)).toEqual([
+      { level: 6, name: 'Level 6', caps: [a.capabilities[1], a.capabilities[2]] },
+      { level: 3, name: 'Level 3', caps: [a.capabilities[0]] },
+    ]);
+  });
+
+  it('leaves out a level with no capability', () => {
+    expect(byLevelDescending(area([cap({ level: 4 })]), levels)).toHaveLength(1);
+  });
+});
+
+describe('missingAbove', () => {
+  it('names one missing level', () => {
+    expect(missingAbove(area([cap({ level: 8 })]))).toBe(
+      'Nothing is written at 9. A goal above 8 needs a capability there first.',
+    );
+  });
+
+  it('names two missing levels joined by "or"', () => {
+    expect(missingAbove(area([cap({ level: 7 })]))).toBe(
+      'Nothing is written at 8 or 9. A goal above 7 needs a capability there first.',
+    );
+  });
+
+  it('names three or more with commas before the last "or"', () => {
+    expect(missingAbove(area([cap({ level: 6 })]))).toBe(
+      'Nothing is written at 7, 8 or 9. A goal above 6 needs a capability there first.',
+    );
+  });
+
+  it('is null at level 9', () => {
+    expect(missingAbove(area([cap({ level: 9 })]))).toBeNull();
+  });
+
+  it('is null with no capability', () => {
+    expect(missingAbove(area([]))).toBeNull();
+  });
+});
+
+describe('verdictWords', () => {
+  const now = new Date('2026-12-18T12:00:00Z');
+  const verdict = (over: Partial<CapabilityVerdict> = {}): CapabilityVerdict => ({
+    id: 1,
+    capabilityId: 1,
+    verdict: 'holds',
+    lookedAt: '2026-12-18T10:00:00Z',
+    sha: '3f2a91cdef',
+    author: 'maya',
+    at: '2026-12-18T10:00:00Z',
+    ...over,
+  });
+
+  it('says not checked yet with no verdict', () => {
+    expect(verdictWords(null, now)).toBe('Not checked yet');
+  });
+
+  it('says the word, the author, today and the sha\'s first seven characters', () => {
+    expect(verdictWords(verdict(), now)).toBe('Holds, maya, today, 3f2a91c');
+  });
+
+  it('says does not hold and could not be told for the other two words', () => {
+    expect(verdictWords(verdict({ verdict: 'does_not_hold' }), now)).toContain('Does not hold,');
+    expect(verdictWords(verdict({ verdict: 'cannot_tell' }), now)).toContain('Could not be told,');
+  });
+
+  it('names the day for a verdict on an earlier day', () => {
+    expect(verdictWords(verdict({ at: '2026-12-12T10:00:00Z' }), now)).toBe('Holds, maya, 12 Dec, 3f2a91c');
+  });
+});
+
+describe('areaEventWords', () => {
+  const capsById = new Map<number, ReadinessCapability>([[1, cap({ id: 1, shortName: 'Rate limits' })]]);
+  const event = (over: Partial<ProjectEvent> = {}): ProjectEvent => ({
+    id: 1,
+    projectId: 1,
+    areaId: 1,
+    capabilityId: null,
+    actor: 'maya',
+    kind: 'area_added',
+    payload: null,
+    at: '2026-12-18T10:00:00Z',
+    ...over,
+  });
+
+  it('says an area was added', () => {
+    expect(areaEventWords(event({ kind: 'area_added' }), capsById)).toBe('Added.');
+  });
+
+  it('names what an area was renamed to', () => {
+    const e = event({ kind: 'area_renamed', payload: { from: { name: 'Old', summary: null }, to: { name: 'New', summary: null } } });
+    expect(areaEventWords(e, capsById)).toBe('Renamed to "New".');
+  });
+
+  it('says its summary changed when the name did not', () => {
+    const e = event({ kind: 'area_renamed', payload: { from: { name: 'Same', summary: 'a' }, to: { name: 'Same', summary: 'b' } } });
+    expect(areaEventWords(e, capsById)).toBe('Its summary changed.');
+  });
+
+  it('says where an area moved to', () => {
+    const toTop = event({ kind: 'area_moved', payload: { from: { parentId: 2 }, to: { parentId: null } } });
+    expect(areaEventWords(toTop, capsById)).toBe('Moved to the top level.');
+    const underAnother = event({ kind: 'area_moved', payload: { from: { parentId: null }, to: { parentId: 2 } } });
+    expect(areaEventWords(underAnother, capsById)).toBe('Moved under another area.');
+  });
+
+  it('says an area was removed', () => {
+    expect(areaEventWords(event({ kind: 'area_removed' }), capsById)).toBe('Removed.');
+  });
+
+  it('names the capability a capability event is about, from the read, or falls back where it is gone', () => {
+    const added = event({ kind: 'capability_added', capabilityId: 1 });
+    expect(areaEventWords(added, capsById)).toBe('Rate limits added.');
+    const removed = event({ kind: 'capability_removed', capabilityId: 99 });
+    expect(areaEventWords(removed, capsById)).toBe('A capability removed.');
+  });
+
+  it('says a capability judgement by its word', () => {
+    expect(areaEventWords(event({ kind: 'capability_judged', capabilityId: 1, payload: { verdict: 'holds' } }), capsById)).toBe('Rate limits now holds.');
+    expect(areaEventWords(event({ kind: 'capability_judged', capabilityId: 1, payload: { verdict: 'does_not_hold' } }), capsById)).toBe('Rate limits does not hold.');
+    expect(areaEventWords(event({ kind: 'capability_judged', capabilityId: 1, payload: { verdict: 'cannot_tell' } }), capsById)).toBe('Rate limits could not be told.');
+  });
+
+  it('says a placement', () => {
+    const placed = event({ kind: 'capability_placed', capabilityId: 1, payload: { from: { areaId: null }, to: { areaId: 1, level: 5 } } });
+    expect(areaEventWords(placed, capsById)).toBe('Rate limits placed here at level 5.');
+    const takenOut = event({ kind: 'capability_placed', capabilityId: 1, payload: { from: { areaId: 1 }, to: { areaId: null } } });
+    expect(areaEventWords(takenOut, capsById)).toBe('Rate limits taken out of this area.');
+  });
+
+  it('prints an unknown kind as its own name', () => {
+    expect(areaEventWords(event({ kind: 'something_new' }), capsById)).toBe('something_new');
+  });
+});
+
+describe('toggle', () => {
+  it('opens a closed area and closes an open one', () => {
+    expect([...toggle(new Set(), 1)]).toEqual([1]);
+    expect([...toggle(new Set([1]), 1)]).toEqual([]);
+  });
+
+  it('may hold several open at once', () => {
+    expect([...toggle(new Set([1]), 2)].sort()).toEqual([1, 2]);
+  });
+});
+
+describe('reveal', () => {
+  it('opens the area and asks to scroll the capability into view', () => {
+    expect(reveal(new Set(), 1, 5)).toEqual({ open: new Set([1]), scrollTo: 5 });
+  });
+
+  it('keeps what was already open', () => {
+    expect(reveal(new Set([2]), 1, 5).open).toEqual(new Set([2, 1]));
+  });
+});
