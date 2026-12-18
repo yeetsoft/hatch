@@ -31,7 +31,7 @@ jobs:
     # an afternoon: GitHub's default is six hours, and these are several times
     # what each of these takes on a green run. Raised alongside the Test
     # step's own cap below (HA-3289), so it stays ahead of it.
-    timeout-minutes: 21
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     strategy:
       # A red leg should not hide what the other three found.
@@ -141,17 +141,18 @@ jobs:
       # Twice the slowest leg's tests, not three times: three times would
       # reach the job's own ceiling above, which this step has to fire inside
       # of to be the one named rather than the job itself (HA-2428). Set from
-      # the legs of HA-3621's first runs; re-set both caps and the warning
+      # the legs of HA-3621's first three runs, whose slowest Test step took
+      # 154 s (the job's 15 minutes stands above it); re-set both caps and the warning
       # line when a slower green leg is seen.
       - name: Test
-        timeout-minutes: 10
+        timeout-minutes: 6
         env:
           HATCH_TEST_SHARD_REPORT: ${{ runner.temp }}/shard.txt
         run: |
           # The step says so when it passed more than half of its own cap, while
           # it is still green, rather than the first anyone hears of it being a
-          # step killed at the ceiling. 600 is this step's timeout-minutes times
-          # 60 and half of it, 300, is the warning line - the same number, not a
+          # step killed at the ceiling. 360 is this step's timeout-minutes times
+          # 60 and half of it, 180, is the warning line - the same number, not a
           # second one: change timeout-minutes and change both.
           start=$SECONDS
           set +e
@@ -161,8 +162,8 @@ jobs:
             --results-directory "${{ runner.temp }}/test-results"
           code=$?
           took=$((SECONDS - start))
-          if [ "$took" -gt 300 ]; then
-            echo "::warning title=Test step passed half its cap::${took} s of 600 s"
+          if [ "$took" -gt 180 ]; then
+            echo "::warning title=Test step passed half its cap::${took} s of 360 s"
           fi
           exit $code
 
