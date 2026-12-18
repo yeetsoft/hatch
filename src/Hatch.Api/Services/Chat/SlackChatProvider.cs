@@ -51,13 +51,19 @@ public class SlackChatProvider(
     /// <summary>The kinds of reply a person writes. Every other subtype is the service's own notice or a program's.</summary>
     private static readonly string[] PeopleSubtypes = ["file_share", "thread_broadcast", "me_message"];
 
-    /// <summary>A message that mentions the app: the one event the listener acts on.</summary>
+    /// <summary>A message that mentions the app.</summary>
     public const string MentionEvent = "app_mention";
 
     /// <summary>A link to this install pasted into a message. Subscribed only where there is a domain to match.</summary>
     public const string LinkSharedEvent = "link_shared";
 
-    /// <summary>The events the manifest always subscribes to. The listener drops all but <see cref="MentionEvent"/>.</summary>
+    /// <summary>Any message, however it was subscribed to. The listener reads only the replies in threads.</summary>
+    public const string MessageEvent = "message";
+
+    /// <summary>
+    /// The events the manifest always subscribes to. The listener reads <see cref="MentionEvent"/> and
+    /// the <c>message.*</c> events, and drops the rest.
+    /// </summary>
     private static readonly string[] BotEvents =
     [
         MentionEvent, "message.channels", "message.groups", "message.im", "message.mpim",
@@ -291,9 +297,14 @@ public class SlackChatProvider(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, CancellationToken ct) =>
         ListenAsync(appToken, opened, pressed, _ => { }, ct);
 
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, _ => { }, ct);
+
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
-        CancellationToken ct)
+        Action<ChatMessagePosted> messaged, CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -419,6 +430,17 @@ public class SlackChatProvider(
                                         logger.LogWarning("The Slack listener's mentioned callback failed: {Kind}", ex.GetType().Name);
                                     }
                                 }
+                                else if (MessageOf(root) is { } message)
+                                {
+                                    try
+                                    {
+                                        messaged(message);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's messaged callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
 
                                 break;
                         }
@@ -492,14 +514,57 @@ public class SlackChatProvider(
         if (member is null || channel is null || ts is null || text is null) return null;
 
         // The app's own member id, so its mention is the one taken out; others stay as people.
+        var self = SelfOf(payload);
+        var (plain, members) = PlainText(text, self);
+        return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members, self);
+    }
+
+    /// <summary>
+    /// A person's reply in a thread, from a <c>message</c> event of an <c>events_api</c> envelope, or
+    /// null for any other event: one that is not a reply, one a bot wrote, an edit or a deletion, one
+    /// with no words, one missing a part, and one that mentions the app, which Slack also sends as an
+    /// <c>app_mention</c> and which files a ticket of its own.
+    /// </summary>
+    private static ChatMessagePosted? MessageOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != MessageEvent) return null;
+        if (Str(e, "bot_id") is not null) return null;
+        if (Str(e, "subtype") is { } subtype && !PeopleSubtypes.Contains(subtype)) return null;
+
+        var member = Str(e, "user");
+        var channel = Str(e, "channel");
+        var ts = Str(e, "ts");
+        var thread = Str(e, "thread_ts");
+        var text = Str(e, "text");
+
+        // Only replies may reach the listener's queue: every other message in every channel would crowd it.
+        if (member is null || channel is null || ts is null || thread is null || thread == ts || string.IsNullOrWhiteSpace(text))
+            return null;
+
+        var self = SelfOf(payload);
+        if (self is not null
+            && (text.Contains($"<@{self}>", StringComparison.Ordinal) || text.Contains($"<@{self}|", StringComparison.Ordinal)))
+            return null;
+
+        // Empty, never null: null would take the first mention out, and it is somebody else's.
+        var (plain, members) = PlainText(text, self ?? "");
+        if (plain.Length == 0) return null;
+
+        return new ChatMessagePosted(member, channel, ts, thread, plain, members);
+    }
+
+    /// <summary>The app's own member id, as an <c>events_api</c> payload names it, or null when it does not.</summary>
+    private static string? SelfOf(JsonElement payload)
+    {
         string? self = null;
         if (payload.TryGetProperty("authorizations", out var auths) && auths.ValueKind == JsonValueKind.Array)
             foreach (var a in auths.EnumerateArray())
                 if (a.ValueKind == JsonValueKind.Object && Bool(a, "is_bot") && Str(a, "user_id") is { } id)
                     self = id;
 
-        var (plain, members) = PlainText(text, self);
-        return new ChatMention(member, channel, ts, Str(e, "thread_ts") ?? ts, plain, members, self);
+        return self;
     }
 
     private static readonly System.Text.RegularExpressions.Regex Markup = new("<([^<>]*)>");

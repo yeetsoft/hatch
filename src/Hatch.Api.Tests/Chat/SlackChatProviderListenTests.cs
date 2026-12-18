@@ -495,6 +495,82 @@ public class SlackChatProviderListenTests
         Assert.Equal("hi", got.Text);
     }
 
+    // ---- a reply in a thread ----
+
+    private static string Reply(string eventFields) =>
+        "{\"envelope_id\":\"env-r\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\","
+        + "\"authorizations\":[{\"user_id\":\"UBOT\",\"is_bot\":true}],"
+        + "\"event\":{\"type\":\"message\"," + eventFields + "}}}";
+
+    private const string ReplyFields = "\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\"";
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"subtype\":\"file_share\",")]
+    [InlineData("\"subtype\":\"thread_broadcast\",")]
+    [InlineData("\"subtype\":\"me_message\",")]
+    public async Task APersonsReplyInAThread_IsRead(string subtype)
+    {
+        var got = Assert.Single(await Replies(Reply(
+            subtype + ReplyFields + ",\"text\":\"<@U2> the menu &amp; the page\"")));
+
+        Assert.Equal("U1", got.MemberId);
+        Assert.Equal("C1", got.ChannelId);
+        Assert.Equal("1.9", got.MessageId);
+        Assert.Equal("1.5", got.ThreadId);
+        // The first member mentioned is somebody else's, and stays.
+        Assert.Equal("@U2 the menu & the page", got.Text);
+        Assert.Equal(["U2"], got.Members);
+    }
+
+    [Theory]
+    [InlineData(ReplyFields + ",\"bot_id\":\"B1\",\"text\":\"secret-unread-words\"")]
+    [InlineData(ReplyFields + ",\"subtype\":\"message_changed\",\"text\":\"secret-unread-words\"")]
+    [InlineData(ReplyFields + ",\"subtype\":\"message_deleted\",\"text\":\"secret-unread-words\"")]
+    [InlineData(ReplyFields + ",\"text\":\"<@UBOT> secret-unread-words\"")]
+    [InlineData(ReplyFields + ",\"text\":\"secret-unread-words <@UBOT|hatch>\"")]
+    [InlineData(ReplyFields + ",\"text\":\"\"")]
+    [InlineData(ReplyFields)]
+    [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.9\",\"text\":\"secret-unread-words\"")]
+    [InlineData("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    [InlineData("\"channel\":\"C1\",\"ts\":\"1.9\",\"thread_ts\":\"1.5\",\"text\":\"secret-unread-words\"")]
+    public async Task AnyOtherMessage_IsAcknowledgedAndDropped_AndItsWordsAreNotLogged(string fields)
+    {
+        var (provider, _, sockets, logs) = Build(Frame.Text(Hello), Frame.Text(Reply(fields)), Frame.Close());
+        var handed = 0;
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => handed++, _ => handed++, _ => handed++, default);
+
+        Assert.Equal(0, handed);
+        Assert.Equal(["{\"envelope_id\":\"env-r\"}"], sockets.Connection.Sent);
+        Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    [Fact]
+    public async Task AThrowingMessagedCallback_DoesNotEndTheListening()
+    {
+        var frame = Reply(ReplyFields + ",\"text\":\"secret-unread-words\"");
+        var (provider, _, _, logs) = Build(Frame.Text(Hello), Frame.Text(frame), Frame.Text(frame), Frame.Close());
+        var seen = 0;
+
+        var end = await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { },
+            _ => { seen++; throw new InvalidOperationException(Unread); }, default);
+
+        Assert.Equal(2, seen);
+        Assert.Equal(ChatListenEndKind.Reopen, end.Kind);
+        Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    [Fact]
+    public void AReplyPrintsWithoutItsText()
+    {
+        var text = new ChatMessagePosted("U1", "C1", "1.9", "1.5", "a private thought", []).ToString();
+
+        Assert.DoesNotContain("private", text);
+        Assert.Contains("U1", text);
+    }
+
     [Fact]
     public void AMentionPrintsWithoutItsText()
     {
@@ -526,6 +602,19 @@ public class SlackChatProviderListenTests
         var seen = new List<ChatMention>();
 
         await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, seen.Add, default);
+
+        return seen;
+    }
+
+    private static async Task<IReadOnlyList<ChatMessagePosted>> Replies(params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var (provider, _, _, _) = Build(script.ToArray());
+        var seen = new List<ChatMessagePosted>();
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, seen.Add, default);
 
         return seen;
     }

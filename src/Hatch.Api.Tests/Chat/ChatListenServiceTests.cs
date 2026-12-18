@@ -338,6 +338,22 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task AThreadReply_ReachesTheMessageHandlers_AndNoOther()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken);
+        var message = new ChatMessagePosted("U1", "C1", "1.9", "1.1", "details in thread", []);
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript { Messages = [message], Presses = [Press] };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Messaged.Count == 1 && h.Handled.Count == 2);
+
+        Assert.Equal((acme, message), Assert.Single(h.Messaged));
+        Assert.Empty(h.Mentioned);
+        Assert.All(h.Handled, s => Assert.Equal(Press, s.Press));
+    }
+
+    [Fact]
     public async Task AHandlerThatThrows_DoesNotStopTheNextHandler_OrTheNextPress()
     {
         await using var h = new Harness { ThrowOn = "first" };
@@ -606,6 +622,7 @@ public class ChatListenServiceTests
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("first", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatPressHandler>(sp => new RecordingHandler("second", this, sp.GetRequiredService<ScopeMarker>()));
             collection.AddScoped<IChatMentionHandler>(_ => new RecordingMentionHandler(this));
+            collection.AddScoped<IChatMessageHandler>(_ => new RecordingMessageHandler(this));
             services = collection.BuildServiceProvider();
 
             Service = new ChatListenService(
@@ -630,6 +647,8 @@ public class ChatListenServiceTests
         public System.Collections.Concurrent.ConcurrentQueue<Handled> Handled { get; } = new();
 
         public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMention Mention)> Mentioned { get; } = new();
+
+        public System.Collections.Concurrent.ConcurrentQueue<(int Workspace, ChatMessagePosted Message)> Messaged { get; } = new();
 
         /// <summary>The handler named <c>first</c> or <c>second</c> that throws, when set.</summary>
         public string? ThrowOn { get; init; }
@@ -769,6 +788,15 @@ public class ChatListenServiceTests
         public Task HandleAsync(int workspaceId, ChatMention mention, CancellationToken ct)
         {
             h.Mentioned.Enqueue((workspaceId, mention));
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class RecordingMessageHandler(Harness h) : IChatMessageHandler
+    {
+        public Task HandleAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
+        {
+            h.Messaged.Enqueue((workspaceId, message));
             return Task.CompletedTask;
         }
     }
