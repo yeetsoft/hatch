@@ -170,14 +170,21 @@ public sealed partial class Workspace
             name => Exists($"refs/remotes/origin/{name}") || Exists($"refs/heads/{name}"));
 
     /// <summary>
-    /// Which of the candidates to use, or none: the one origin has, or the one
-    /// a person named when there were several.
+    /// Which of the candidates to use, or none: the one origin has, the one a
+    /// person named when there were several, or the one that holds every commit
+    /// of the others.
     /// </summary>
+    /// <param name="prefer">The branch the recorded pull request is on, taken where it holds the others too.</param>
+    /// <param name="held">The other branches, where the one taken was taken for holding them.</param>
+    /// <param name="leftOn"><paramref name="prefer"/> where it is one of <paramref name="held"/>, else empty.</param>
     private (BranchEntry? Settled, string? Branch) Settle(
-        string key, string title, string trunk, string? answer, bool planned, out List<string> open, out List<string> merged,
+        string key, string title, string trunk, string? answer, string? prefer, bool planned,
+        out List<string> open, out List<string> merged, out IReadOnlyList<string> held, out string leftOn,
         bool trunkLanding = false)
     {
         (open, merged) = Branched(key, trunk);
+        held = [];
+        leftOn = "";
 
         if (open.Count == 0)
         {
@@ -200,6 +207,13 @@ public sealed partial class Workspace
 
         if (Branches.Chosen(answer, open) is { } chosen) return (null, chosen);
 
+        if (Holder(open, prefer) is { } holder)
+        {
+            held = open.Where(o => o != holder).ToList();
+            if (prefer is not null && held.Contains(prefer)) leftOn = prefer;
+            return (null, holder);
+        }
+
         return (new BranchEntry
         {
             Path = root,
@@ -213,6 +227,22 @@ public sealed partial class Workspace
         }, null);
     }
 
+    /// <summary>
+    /// The branch that holds every commit of the others, as origin has them, or
+    /// null where they have diverged. More than one holds the rest only when
+    /// they are the same commit: <paramref name="prefer"/> settles that, and the
+    /// first by name otherwise.
+    /// </summary>
+    private string? Holder(IReadOnlyList<string> open, string? prefer)
+    {
+        var holders = open
+            .Where(c => open.All(o => o == c
+                || Git("merge-base", "--is-ancestor", $"refs/remotes/origin/{o}", $"refs/remotes/origin/{c}").Ok))
+            .ToList();
+
+        return prefer is not null && holders.Contains(prefer) ? prefer : holders.FirstOrDefault();
+    }
+
     public BranchPresence Presence(string key)
     {
         if (BaseBranch() is not { Length: > 0 } trunk) return BranchPresence.None;
@@ -221,12 +251,13 @@ public sealed partial class Workspace
         return open.Count > 0 ? BranchPresence.Open : merged.Count > 0 ? BranchPresence.MergedOnly : BranchPresence.None;
     }
 
-    public BranchEntry Enter(string key, string title, string? answer, bool trunkLanding = false)
+    public BranchEntry Enter(string key, string title, string? answer, bool trunkLanding = false, string? prefer = null)
     {
         if (BaseBranch() is not { Length: > 0 } trunk)
             return Failed("cannot tell which branch is the trunk here");
 
-        var (settled, branch) = Settle(key, title, trunk, answer, planned: false, out var open, out var merged, trunkLanding);
+        var (settled, branch) = Settle(
+            key, title, trunk, answer, prefer, planned: false, out var open, out var merged, out var held, out var leftOn, trunkLanding);
         if (settled is not null)
         {
             say($"hatch:   {settled.Sentence()}");
@@ -302,6 +333,8 @@ public sealed partial class Workspace
             KeptAs = keptAs,
             LocalAhead = localAhead,
             Candidates = open,
+            Held = held,
+            PullRequestLeftOn = leftOn,
             Merged = merged,
             Trunk = trunk,
             TrunkLanding = trunkLanding,
@@ -357,12 +390,13 @@ public sealed partial class Workspace
         return (MergeOutcome.Failed, [], merge.Why);
     }
 
-    public BranchEntry Plan(string key, string title, string? answer, bool trunkLanding = false)
+    public BranchEntry Plan(string key, string title, string? answer, bool trunkLanding = false, string? prefer = null)
     {
         if (BaseBranch() is not { Length: > 0 } trunk)
             return new BranchEntry { Path = root, Kind = BranchKind.Failed, Problem = "cannot tell which branch is the trunk here", Planned = true };
 
-        var (settled, branch) = Settle(key, title, trunk, answer, planned: true, out var open, out var merged, trunkLanding);
+        var (settled, branch) = Settle(
+            key, title, trunk, answer, prefer, planned: true, out var open, out var merged, out var held, out var leftOn, trunkLanding);
         if (settled is not null) return settled;
         ArgumentNullException.ThrowIfNull(branch);
 
@@ -416,6 +450,8 @@ public sealed partial class Workspace
             Conflicted = conflicted,
             LocalAhead = localAhead,
             Candidates = open,
+            Held = held,
+            PullRequestLeftOn = leftOn,
             Merged = merged,
             Trunk = trunk,
             TrunkLanding = trunkLanding,

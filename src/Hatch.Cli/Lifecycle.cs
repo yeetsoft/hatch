@@ -141,15 +141,20 @@ public sealed class Lifecycle(Runtime runtime)
         var answer = Answer(work);
         var trunkLanding = work.Landing == Landings.Trunk;
 
+        var prefer = Branches.RecordedFor(work);
         var entries = chosen.Resets
-            .Select(r => runtime.Workspace(r.Path, r.BaseBranch).Enter(branchKey, branchTitle, answer, trunkLanding))
+            .Select(r => runtime.Workspace(r.Path, r.BaseBranch).Enter(branchKey, branchTitle, answer, trunkLanding, prefer))
             .ToList();
 
         // Two or more branches and nobody has said which: the runner does not
         // guess. This is off the happy path, and a guess is how a night comes to
         // have a branch for every increment.
         var undecided = entries.Where(e => e is { Kind: BranchKind.Several, Decided: false }).ToList();
-        if (undecided.Count == 0) return new Entering(entries, false);
+        if (undecided.Count == 0)
+        {
+            await SayTakenAsync(key, chosen, entries, ct);
+            return new Entering(entries, false);
+        }
 
         var candidates = undecided.SelectMany(e => e.Candidates).Distinct().ToList();
         var offered = candidates.Take(QuestionOptionDto.MaxPerQuestion).ToList();
@@ -176,6 +181,37 @@ public sealed class Lifecycle(Runtime runtime)
         }
 
         return new Entering(entries, true);
+    }
+
+    /// <summary>
+    /// Tells the ticket which branch was taken where one held the others, so
+    /// that a choice nobody was asked for is still seen. Every later increment
+    /// enters the same branch, so a choice already said is not said again. The
+    /// pull request's sentence does not count towards that: it goes once a
+    /// session opens one from the branch taken, and the choice is the same.
+    /// </summary>
+    private async Task SayTakenAsync(string key, Checkouts.Choice chosen, IReadOnlyList<BranchEntry> entries, CancellationToken ct)
+    {
+        var taken = entries.Where(e => e.Held.Count > 0).Select(e =>
+        {
+            var where = chosen.Resets.Count > 1 ? $"{Path.GetFileName(e.Path.TrimEnd('/', '\\'))}: " : "";
+            var held = string.Join(", ", e.Held.Select(h => $"`{h}`"));
+            var choice = $"{where}This ticket continues on `{e.Branch}`: it holds everything on {held}, so nobody was asked.";
+            var leftOn = e.PullRequestLeftOn.Length > 0 ? $" The recorded pull request is on `{e.PullRequestLeftOn}`." : "";
+            return (Choice: choice, Line: choice + leftOn);
+        }).ToList();
+        if (taken.Count == 0) return;
+
+        try
+        {
+            var comments = await runtime.Board.CommentsAsync(key, ct);
+            if (taken.All(t => comments.Any(c => c.Body.Contains(t.Choice, StringComparison.Ordinal)))) return;
+            await runtime.Board.CommentAsync(key, string.Join('\n', taken.Select(t => t.Line)), ct);
+        }
+        catch (HatchException e)
+        {
+            runtime.Say.Complain($"hatch: {key} could not be told which branch was taken - {e.Message}");
+        }
     }
 
     /// <summary>
@@ -232,8 +268,9 @@ public sealed class Lifecycle(Runtime runtime)
     {
         var answer = Answer(work);
         var trunkLanding = work.Landing == Landings.Trunk;
+        var prefer = Branches.RecordedFor(work);
         return chosen.Resets
-            .Select(r => runtime.Workspace(r.Path, r.BaseBranch).Plan(Branches.KeyOf(work), Branches.TitleOf(work), answer, trunkLanding))
+            .Select(r => runtime.Workspace(r.Path, r.BaseBranch).Plan(Branches.KeyOf(work), Branches.TitleOf(work), answer, trunkLanding, prefer))
             .ToList();
     }
 
@@ -322,7 +359,7 @@ public sealed class Lifecycle(Runtime runtime)
             foreach (var (path, baseBranch) in chosen.Resets)
             {
                 var carry = Carry(entered, signing, path);
-                var left = runtime.Workspace(path, baseBranch).Leave(branchKey, pullRequest, Branches.RecordedFor(work), carry);
+                var left = runtime.Workspace(path, baseBranch).Leave(branchKey, pullRequest, WorkedOn(entered, path) ?? Branches.RecordedFor(work), carry);
                 var where = chosen.Resets.Count > 1 ? $"{Path.GetFileName(path.TrimEnd('/', '\\'))}: " : "";
                 lines.AddRange(left.Notes.Select(n => $"- {where}{n}"));
 
@@ -379,6 +416,15 @@ public sealed class Lifecycle(Runtime runtime)
             return new LeaveOutcome(false, false);
         }
     }
+
+    /// <summary>
+    /// The branch this increment was put on, where the recorded pull request is
+    /// on one it holds, else null. The tidy step then works on this one: merging
+    /// the trunk into the older branch would give it a commit the newer one
+    /// lacks, and the next increment would find the two diverged and ask.
+    /// </summary>
+    private static string? WorkedOn(IReadOnlyList<BranchEntry>? entered, string path) =>
+        entered?.FirstOrDefault(e => e.Path == path) is { PullRequestLeftOn.Length: > 0 } e ? e.Branch : null;
 
     /// <summary>
     /// What the readme step is owed about one checkout: null where either half

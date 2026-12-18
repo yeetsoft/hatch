@@ -300,6 +300,25 @@ public sealed class PromptTests
     }
 
     [Fact]
+    public void A_branch_holding_several_others_names_them_and_says_not_to_push_to_them()
+    {
+        var branches = new[]
+        {
+            new BranchEntry
+            {
+                Path = "/checkouts/repo", Kind = BranchKind.Entered, Branch = "aer-12-c", Sha = "abc123", Ahead = 4,
+                Merge = MergeOutcome.NoOp, Held = ["aer-12-a", "aer-12-b"],
+            },
+        };
+
+        var prompt = Prompt.Compose(Fixtures.Work("AER-12"), branches: branches);
+
+        Assert.Contains("origin also has `aer-12-a`, `aer-12-b`; this branch holds all of them. Do not push to them.", prompt, StringComparison.Ordinal);
+        Assert.Contains("so the pull request follows", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("The recorded pull request is from", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_row_that_denies_git_writes_hears_nothing_about_the_readme()
     {
         var branches = new[]
