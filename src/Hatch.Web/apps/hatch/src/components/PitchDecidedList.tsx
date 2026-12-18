@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { getPitch, getPitches } from '../api/client';
 import { PitchCalls } from './PitchCalls';
-import { PitchAgentsLine, PitchSource, PitchVerdicts } from './PitchCard';
+import { PitchAgentsLine, PitchLinks, PitchSource, PitchVerdicts } from './PitchCard';
 import { message } from '../lib/errors';
 import { afterWords, agentsWords, appendDecided, askedWords, decidedRequest, turnedDownReason } from '../lib/pitches';
 import type { VerdictOutcome } from '../lib/pitches';
@@ -135,6 +135,7 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
           Filed as <Link to={`/issues/${now.issueKey}`}>{now.issueKey}</Link>
         </p>
       )}
+      <PitchLinks pitch={now} />
       {now.state === 'waiting' && <p className="hatch-pitch-note">Waiting again, on the Pitches page's queue.</p>}
       {down && <p className="hatch-pitch-reason-shown">{reason ? `Turned down: ${reason}` : 'Turned down, with no reason given.'}</p>}
       <PitchAgentsLine agents={now.agents} open={open} onToggle={() => void toggle()} />

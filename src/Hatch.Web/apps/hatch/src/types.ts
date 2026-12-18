@@ -2543,6 +2543,16 @@ export interface PitchAgents {
 /** The orders the pitch list takes; none is waiting first, then the decided. */
 export type PitchOrder = 'oldest' | 'agents' | 'asked';
 
+/** A pitch named from another pitch: the link between a seed and the pitch that drew on it. Mirrors PitchLinkDto. */
+export interface PitchLink {
+  id: number;
+  title: string;
+  source: string;
+  state: PitchState;
+  /** The issue a yes filed; null until then. */
+  issueKey: string | null;
+}
+
 /** An idea put to a project for a yes or a no. Mirrors PitchDto. */
 export interface Pitch {
   id: number;
@@ -2568,6 +2578,10 @@ export interface Pitch {
   canFile: boolean | null;
   /** What the keys think; null only on an older read. */
   agents: PitchAgents | null;
+  /** The seeds this pitch drew on; null only on an older server. */
+  drewOn?: PitchLink[] | null;
+  /** The pitches that drew on this one; null only on an older server. */
+  drawnOnBy?: PitchLink[] | null;
 }
 
 /** A page of pitches, and how many matched before paging. Mirrors PitchesPageDto. */
@@ -2603,6 +2617,8 @@ export interface PitchCreateRequest {
   body: string;
   /** A brainstorm in the same project the pitch came from. */
   brainstormKey?: string;
+  /** Outside pitches in the same project this one drew on. */
+  seedIds?: number[];
 }
 
 /** What it takes to add a dream. Mirrors DreamCreateRequest. */
