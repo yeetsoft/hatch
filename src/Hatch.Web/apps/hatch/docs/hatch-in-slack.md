@@ -73,6 +73,8 @@ You need:
    except a project's [blockers channel](#set-up-a-blockers-channel). Each room has:
    - Four switches: **Changelog**, **Questions**, **Problems**, and **Problems
      that belong to no project**. A change saves at once.
+   - A switch of its own for [every message in the channel](#every-message-in-a-channel):
+     **File every message**, off until you tick it.
    - A choice of projects. **Every bound project** carries whatever the
      workspace is bound to. **Chosen projects** shows a checkbox for each
      project bound to this workspace, and the room carries only the ones
@@ -106,7 +108,7 @@ You need:
    the channel in Slack and read it: that is the room working. If the line says
    something else, see [The test message is refused](#the-test-message-is-refused).
 
-A room posts nothing else until a switch is on and a project is carried, except
+A room posts nothing else until one of the four switches is on and a project is carried, except
 a project's [blockers channel](#set-up-a-blockers-channel), which its name
 chooses. After that, the board does the posting. [The next section](#what-a-message-looks-like)
 shows what it posts.
@@ -143,9 +145,9 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `chat:write.customize` | **Not used yet:** post under another name and icon |
 | `channels:read` | List public channels, for **Add a room** |
 | `channels:join` | [Join every public channel](#join-every-public-channel), where a workspace has that ticked |
-| `channels:history` | Read the thread a mention is in, or the message a [filing emoji](#with-an-emoji) reacts to, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows), in a public channel |
+| `channels:history` | Read the thread a mention is in, or the message a [filing emoji](#with-an-emoji) reacts to, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows) and [every message in a channel](#every-message-in-a-channel) that files them, in a public channel |
 | `groups:read` | List private channels it is in, for **Add a room** |
-| `groups:history` | Read the thread a mention is in and hear a reply that follows, in a private channel |
+| `groups:history` | Read the thread a mention is in, hear a reply that follows, and hear [every message in a channel](#every-message-in-a-channel) that files them, in a private channel |
 | `im:write` | Send a direct message to a person |
 | `im:read` | **Not used yet:** see a direct message's details |
 | `im:history` | **Not used yet:** read direct messages sent to it |
@@ -163,7 +165,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
 | `links:read` | **Not used yet:** hear links to your Hatch's domain |
 | `links:write` | **Not used yet:** draw a card under such a link |
-| `commands` | **Not used yet:** offer the `/hatch` command |
+| `commands` | Offer the [`/hatch` command](#the-hatch-command) |
 
 The manifest also:
 
@@ -182,14 +184,15 @@ the [app-level token](#turn-answering-on).
 
 **Slack now sends Hatch every message in the channels the app is in, and every
 direct message and group direct message the app is part of.** Hatch discards
-each one unless it acts on it, and today it acts on three: a message that
-mentions the app, [a reply that follows one](#a-reply-that-follows), and a
-[reaction naming the workspace's filing emoji](#with-an-emoji). It does not
+each one unless it acts on it, and today it acts on five: a message that
+mentions the app, [a reply that follows one](#a-reply-that-follows), a
+[reaction naming the workspace's filing emoji](#with-an-emoji),
+[any message posted in a channel set to file them all](#every-message-in-a-channel), and the
+[`/hatch` command](#the-hatch-command). It does not
 store or log the text of a message it does not act on. When a mention is inside
 a thread, Hatch also reads that thread up to the mention, and what it quotes is
 stored on the ticket, with the pictures it brings along.
-A direct message, somebody joining a channel, a pasted link and `/hatch` get no
-answer yet.
+A direct message, somebody joining a channel and a pasted link get no answer yet.
 
 ### After an upgrade
 
@@ -526,6 +529,61 @@ Reacting needs the `reactions:read` scope, and reading the message needs the
 same `channels:history`, `groups:history` or `mpim:history` scope reading a
 mention's thread does. An app made before these scopes were asked for needs
 installing again: see [After an upgrade](#after-an-upgrade).
+
+### The /hatch command
+
+Type `/hatch` in any channel to file a ticket, look one up,
+or ask how it works. **Only you see the answer.** Nothing is posted in the channel,
+and the channel need not be one the app is in.
+
+- `/hatch bug The export page will not load` files that ticket. The answer names
+  the type, the key and the title, and the key is a link. The words are read as a
+  [mention](#file-a-ticket-from-slack) is: the type first, then the title, with
+  any detail under it, and the project from a key such as `DEMO` written first or
+  from the channel's name.
+- `/hatch DEMO-12`, in any case, shows that ticket's title, type, column and a
+  link. It files nothing. Only a key on its own is a lookup: `/hatch DEMO-12 is
+  broken` files a ticket titled that.
+- `/hatch` alone, or `/hatch help`, says how to use it.
+
+Only tickets of a project bound to the workspace can be shown, and only those
+of a type the board shows. A key that does not exist, one in another project and
+one of any other kind all get the same answer, `There is no ticket DEMO-99 here.`
+
+Where no project can be chosen, the answer asks which, with a button for each
+candidate, and only you can press them. Pressing one files the ticket, and the
+answer takes the place of the question. Nobody else can answer your question for
+you. Like a question in a thread, it is kept for 24 hours.
+
+A ticket filed by command comes with no buttons to correct its type or project,
+since a private answer has no message to tie the ticket to. Its answer says to
+use Hatch. A command never reads a thread, never reacts to a message, and
+starts no follow-up: a reply you post later is not added to the ticket.
+
+### Every message in a channel
+
+A channel can be set to file a ticket from every message a person posts in it,
+with no mention. On the Chat screen, tick **File every message** on the
+channel's room. It is off for every room until you do, and a room with only this
+switch on is fine. Add Hatch to the channel in Slack: it hears nothing from a
+channel it is not in.
+
+Each message posted to the channel files one ticket, the same way a mention
+does: the title, the type and the project come from the text. The ticket is
+filed in the name of whoever posted it, and Hatch answers in the message's own
+thread. Where it cannot tell which project, it asks there with buttons. A
+message that also mentions the app files one ticket, not two.
+
+These file nothing and get no answer:
+
+- a reply in a thread (one to a ticket you filed is still [appended](#a-reply-that-follows));
+- a bot's post, an edit, and the note that somebody joined;
+- a message with no words, or one that only says hello or help;
+- any message while no project is bound to the workspace.
+
+Turning the switch off stops it for the next message. Direct messages are never
+filed this way. Hatch needs the `channels:history` scope for a public channel
+and `groups:history` for a private one: see [After an upgrade](#after-an-upgrade).
 
 ## Join every public channel
 

@@ -72,7 +72,7 @@ public sealed partial class ChatFilingFixes(
         if (ChatFixAction.Read(press.ActionId) is not { } target) return new FixOutcome(FixCase.Ignored);
 
         if (target.Kind == ChatFixKind.Ask)
-            return new FixOutcome(await filer.FileFromAskAsync(workspaceId, press, target.ProjectId, ct) ? FixCase.Changed : FixCase.AskClosed);
+            return new FixOutcome(await filer.FileFromAskAsync(workspaceId, press, target.ProjectId, ct, target.AskId) ? FixCase.Changed : FixCase.AskClosed);
 
         // The reply is the ticket's: found by where the button is, never by what it says.
         var row = await db.ChatFilingReplies.AsNoTracking().FirstOrDefaultAsync(

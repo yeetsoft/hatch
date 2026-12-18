@@ -277,19 +277,21 @@ public record ChatChannelDto(string Id, string Name, bool IsPrivate, bool IsMemb
 /// A channel set up as a room: which of the four kinds of message it takes, and
 /// which projects it carries. <c>ProjectIds</c> is empty under
 /// <c>AllProjects</c>, and is the caller's own visible set otherwise.
+/// <c>FilesMessages</c> files a ticket from every message a person posts there.
 /// </summary>
 public record ChatRoomDto(
     int Id, int WorkspaceId, string ChannelId, string ChannelName, bool Changelog, bool Questions, bool Problems,
-    bool UnownedProblems, bool AllProjects, IReadOnlyList<int> ProjectIds);
+    bool UnownedProblems, bool AllProjects, IReadOnlyList<int> ProjectIds, bool FilesMessages = false);
 
 /// <summary>A channel to set up as a room, or the switches and project list it starts with.</summary>
 public record ChatRoomCreateRequest(
     string ChannelId, string ChannelName, bool Changelog, bool Questions, bool Problems, bool UnownedProblems,
-    bool AllProjects, IReadOnlyList<int>? ProjectIds);
+    bool AllProjects, IReadOnlyList<int>? ProjectIds, bool FilesMessages = false);
 
 /// <summary>A change to a room. A field left null leaves it as it was.</summary>
 public record ChatRoomPatchRequest(
-    bool? Changelog, bool? Questions, bool? Problems, bool? UnownedProblems, bool? AllProjects, IReadOnlyList<int>? ProjectIds);
+    bool? Changelog, bool? Questions, bool? Problems, bool? UnownedProblems, bool? AllProjects, IReadOnlyList<int>? ProjectIds,
+    bool? FilesMessages = null);
 
 /// <summary>The stretch of time a progress report covers: from when the last one was composed (or the first day of the period) to when this one posts.</summary>
 public record ChatReportCoversDto(DateTimeOffset From, DateTimeOffset To);

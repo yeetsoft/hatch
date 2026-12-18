@@ -7168,6 +7168,9 @@ public class EfHatchChatRoom
     /// </summary>
     public bool AllProjects { get; set; } = true;
 
+    /// <summary>True files a ticket from every message a person posts in the channel, with no mention.</summary>
+    public bool FilesMessages { get; set; }
+
     /// <summary>When sends to this channel began failing while the workspace's others work, or null.</summary>
     public DateTimeOffset? SendFailingSince { get; set; }
 

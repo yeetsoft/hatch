@@ -874,7 +874,10 @@ public class ChatMentionFilerTests
         var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:project:" + t.Ha, null, "https://chat.example.test/reply");
         Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
 
-        Assert.Equal(t.Leftmost, (await t.Db.Issues.SingleAsync()).StatusId);
+        var issue = await t.Db.Issues.SingleAsync();
+        Assert.Equal(t.Leftmost, issue.StatusId);
+        Assert.NotNull(issue.ChatProvider);
+        Assert.Equal(Channel, issue.ChatChannelName);
     }
 
     [Fact]
@@ -1373,6 +1376,19 @@ public class ChatMentionFilerTests
 
         // An unknown channel is no room: every bound project is offered.
         Assert.Equal(2, Assert.Single(t.Provider.ThreadPosts).Content.Actions!.Count);
+    }
+
+    [Fact]
+    public async Task APostToTheChannel_IsNoFollowUp_AndTheReplyHandlerDoesNothing()
+    {
+        var t = await NewAsync();
+        await t.Filer.HandleAsync(t.Workspace, Said("bug One"), default);
+
+        await t.Filer.HandleAsync(t.Workspace, new ChatMessagePosted("U1", Channel, "1.6", "1.6", "bug Two", [], "channel"), default);
+
+        Assert.Single(await t.Db.Issues.ToListAsync());
+        Assert.Single(t.Provider.ThreadPosts);
+        Assert.Equal("", (await t.Db.Issues.SingleAsync()).Description ?? "");
     }
 
     // ---- cancel ----

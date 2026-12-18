@@ -13,8 +13,8 @@ using NpgsqlTypes;
 namespace Hatch.Api.Modules.Hatch.Migrations
 {
     [DbContext(typeof(HatchContext))]
-    [Migration("20261218215331_AddIssueChatOrigin")]
-    partial class AddIssueChatOrigin
+    [Migration("20261218212942_AddChatRoomFilesMessages")]
+    partial class AddChatRoomFilesMessages
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -872,6 +872,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("FilesMessages")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("LastRefusal")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1064,9 +1067,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
-                    b.Property<int?>("FilingStatusId")
-                        .HasColumnType("integer");
-
                     b.Property<DateTimeOffset?>("HoldUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -1115,9 +1115,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("FilingStatusId")
-                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("Provider", "ExternalId")
                         .IsUnique();
@@ -1662,14 +1659,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<decimal?>("BudgetUsd")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
-
-                    b.Property<string>("ChatChannelName")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
-
-                    b.Property<string>("ChatProvider")
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
 
                     b.Property<string>("ClaimChatter")
                         .HasMaxLength(512)
@@ -5081,14 +5070,6 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Room");
-                });
-
-            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatWorkspace", b =>
-                {
-                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchStatus", null)
-                        .WithMany()
-                        .HasForeignKey("FilingStatusId")
-                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatWorkspaceProject", b =>

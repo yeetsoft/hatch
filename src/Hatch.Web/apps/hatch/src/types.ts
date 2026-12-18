@@ -5130,6 +5130,8 @@ export interface ChatRoom {
   unownedProblems: boolean;
   allProjects: boolean;
   projectIds: number[];
+  /** Every message a person posts in the channel files a ticket. */
+  filesMessages: boolean;
 }
 
 /** A room to create. Mirrors ChatRoomCreateRequest. */
@@ -5142,6 +5144,7 @@ export interface ChatRoomCreate {
   unownedProblems: boolean;
   allProjects: boolean;
   projectIds?: number[];
+  filesMessages?: boolean;
 }
 
 /** A change to a room; a field left out stays as it was. Mirrors ChatRoomPatchRequest. */
@@ -5152,6 +5155,7 @@ export interface ChatRoomPatch {
   unownedProblems?: boolean;
   allProjects?: boolean;
   projectIds?: number[];
+  filesMessages?: boolean;
 }
 
 /** Whether a test message was delivered, and the sentence if not. A refusal is

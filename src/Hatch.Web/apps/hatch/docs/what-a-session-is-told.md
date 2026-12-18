@@ -241,8 +241,9 @@ built and stored nowhere.
 ### Where this ticket came from
 
 On any dispatch that spawns a session, when the ticket was filed from chat: by a
-mention, an emoji or a project button. A ticket filed any other way has no
-section, and a hop carries none. It stands after *The files the ticket links*
+mention, an emoji, a project button, the `/hatch` command, or a channel that
+files every message. A ticket filed any other way has no section, and a hop
+carries none. It stands after *The files the ticket links*
 where there is one, and ahead of *How long the brief may be*.
 
 It names the service and the channel, or says only the service where the channel

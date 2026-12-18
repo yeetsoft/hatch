@@ -27,6 +27,8 @@ public class ChatReactionFilerTests
         Assert.Equal("bug", issue.Type);
         Assert.Equal("The page will not load", issue.Title);
         Assert.Equal("It spins.", issue.Description);
+        Assert.NotNull(issue.ChatProvider);
+        Assert.Equal(Channel, issue.ChatChannelName);
 
         var (token, channel, thread, _) = Assert.Single(t.Provider.ThreadPosts);
         Assert.Equal(FakeChatProvider.AcmeToken, token);

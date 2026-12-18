@@ -18,7 +18,8 @@ public enum ChatFixKind
 /// <summary>What a button of a filing reply says: the kind, and its type or its project.</summary>
 /// <param name="Type">The type to set, for <see cref="ChatFixKind.Type"/>; null otherwise.</param>
 /// <param name="ProjectId">The project, for <see cref="ChatFixKind.Project"/> and <see cref="ChatFixKind.Ask"/>; 0 otherwise.</param>
-public sealed record ChatFixTarget(ChatFixKind Kind, string? Type, int ProjectId);
+/// <param name="AskId">The row that holds an ask made by a command, for <see cref="ChatFixKind.Ask"/>; 0 for an ask in a thread, found by its message.</param>
+public sealed record ChatFixTarget(ChatFixKind Kind, string? Type, int ProjectId, long AskId = 0);
 
 /// <summary>
 /// The one place that writes and reads what a button under a filing reply carries, so the reply that
@@ -27,7 +28,7 @@ public sealed record ChatFixTarget(ChatFixKind Kind, string? Type, int ProjectId
 /// </summary>
 /// <remarks>
 /// Forms: <c>hatch.fix:type:{epic|story|task|bug}</c>, <c>hatch.fix:project:{projectId}</c> and
-/// <c>hatch.fix:ask:{projectId}</c>. Anything else reads as null, a <c>hatch.answer:</c> button
+/// <c>hatch.fix:ask:{projectId}</c>, or <c>hatch.fix:ask:{projectId}:{askId}</c> where a command asked, since a private reply has no message id to find it by. Anything else reads as null, a <c>hatch.answer:</c> button
 /// included: a button of another kind is not an error.
 /// </remarks>
 public static class ChatFixAction
@@ -45,7 +46,14 @@ public static class ChatFixAction
 
     public static string WriteProject(int projectId) => $"{Prefix}project:{Id(projectId)}";
 
-    public static string WriteAsk(int projectId) => $"{Prefix}ask:{Id(projectId)}";
+    /// <summary>The ask button; with an <paramref name="askId"/> above 0, the one under a command's private ask.</summary>
+    public static string WriteAsk(int projectId, long askId = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(askId);
+        return askId > 0
+            ? $"{Prefix}ask:{Id(projectId)}:{askId.ToString(CultureInfo.InvariantCulture)}"
+            : $"{Prefix}ask:{Id(projectId)}";
+    }
 
     /// <summary>What <paramref name="actionId"/> says, or null when it is not one of these.</summary>
     public static ChatFixTarget? Read(string? actionId)
@@ -53,6 +61,11 @@ public static class ChatFixAction
         if (actionId is null || !actionId.StartsWith(Prefix, StringComparison.Ordinal)) return null;
 
         var parts = actionId[Prefix.Length..].Split(':');
+        // Three parts only for an ask a command made.
+        if (parts.Length == 3 && parts[0] == "ask")
+            return ProjectOf(parts[1]) is { } cp && IdOf(parts[2]) is { } row && row > 0
+                ? new ChatFixTarget(ChatFixKind.Ask, null, cp, row)
+                : null;
         if (parts.Length != 2) return null;
 
         switch (parts[0])
@@ -73,6 +86,10 @@ public static class ChatFixAction
         ArgumentOutOfRangeException.ThrowIfNegative(projectId);
         return projectId.ToString(CultureInfo.InvariantCulture);
     }
+
+    private static long? IdOf(string text) =>
+        text.Length > 0 && text.All(c => c is >= '0' and <= '9')
+        && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? id : null;
 
     // The form is ASCII digits only: NumberStyles.None still lets some others through.
     private static int? ProjectOf(string text) =>
