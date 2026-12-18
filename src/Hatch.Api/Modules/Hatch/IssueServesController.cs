@@ -8,15 +8,17 @@ using Microsoft.EntityFrameworkCore;
 namespace Hatch.Api.Modules.Hatch;
 
 /// <summary>
-/// What an epic serves: the capabilities of the ambition it hangs beneath,
-/// read and replaced whole.
+/// What an epic serves: the capabilities of the ambition it hangs beneath and
+/// its own project's loose ones, read and replaced whole.
 /// </summary>
 /// <remarks>
-/// Only an epic writes, and only capabilities of the one ambition above it, at
-/// any depth - <see cref="EfHatchIssue.LegalParentTypes"/> lets at most one
-/// ambition stand anywhere above an epic. <see cref="IssuesController"/>
+/// Only an epic writes. It may serve a capability of the one ambition above it,
+/// at any depth - <see cref="EfHatchIssue.LegalParentTypes"/> lets at most one
+/// ambition stand anywhere above an epic - and any capability of its own
+/// project that no ambition drives. <see cref="IssuesController"/>
 /// holds the other half of the rule: a reparent that would leave an epic
-/// serving a capability of an ambition it no longer hangs beneath is refused.
+/// serving a capability of an ambition it no longer hangs beneath is refused;
+/// a loose capability hangs beneath nothing, so it never refuses one.
 /// A key may write in any column - a link is a statement about the work, as a
 /// dependency is, not about what an ambition asks for.
 /// </remarks>
@@ -41,25 +43,38 @@ public class IssueServesController(HatchContext db, ICallerIdentity caller, Time
 
         var owners = await db.Capabilities.AsNoTracking()
             .Where(c => requested.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => c.IssueId, ct);
+            .ToDictionaryAsync(c => c.Id, c => new { c.IssueId, c.ProjectId }, ct);
 
         foreach (var id in requested)
         {
-            if (!owners.TryGetValue(id, out var owner)) return BadRequest($"there is no capability {id}");
-            if (owner is null) return BadRequest($"capability {id} has no ambition, and no epic can serve it yet");
+            if (!owners.TryGetValue(id, out var row)) return BadRequest($"there is no capability {id}");
+            if (row.IssueId is not { } owner)
+            {
+                // No ambition drives it: an epic of its own project may serve it.
+                if (row.ProjectId == issue.ProjectId) continue;
+
+                var projectKey = row.ProjectId is { } pid
+                    ? await db.Projects.Where(p => p.Id == pid).Select(p => p.Key).FirstOrDefaultAsync(ct)
+                    : null;
+                return BadRequest(projectKey is null
+                    ? $"capability {id} belongs to no project and no ambition, and {key} is in {issue.Project!.Key}"
+                    : $"capability {id} belongs to project {projectKey}, and {key} is in {issue.Project!.Key}");
+            }
+
             if (owner == ambitionId) continue;
 
-            var ownerKey = await IssueProjection.KeyOfAsync(db, owner.Value, ct);
+            var ownerKey = await IssueProjection.KeyOfAsync(db, owner, ct);
             return BadRequest(ambitionId is null
                 ? $"capability {id} belongs to {ownerKey}, and {key} hangs beneath no ambition"
                 : $"capability {id} belongs to {ownerKey}, not to {await IssueProjection.KeyOfAsync(db, ambitionId.Value, ct)}, "
                     + $"the ambition {key} hangs beneath");
         }
 
-        // A link to a capability no ambition drives is hidden here: it is neither listed nor counted,
-        // so a PUT that names none of them leaves them alone.
+        // A link the epic cannot see - a loose capability of another project, or the leftover of a
+        // moved epic - is neither listed nor counted, so a PUT that names none of them leaves it alone.
         var current = await db.CapabilityLinks
-            .Where(l => l.IssueId == issue.Id && l.Capability!.IssueId != null)
+            .Where(l => l.IssueId == issue.Id)
+            .Where(VisibleTo(issue.ProjectId))
             .Select(l => l.CapabilityId).ToListAsync(ct);
 
         if (!current.ToHashSet().SetEquals(requested))
@@ -133,27 +148,43 @@ public class IssueServesController(HatchContext db, ICallerIdentity caller, Time
         return null;
     }
 
+    /// <summary>
+    /// The links an epic of <paramref name="projectId"/> can see: a capability an
+    /// ambition drives, or a loose one of its own project. A loose link from
+    /// another project stays hidden, as a deleted ambition's capability's was.
+    /// </summary>
+    internal static System.Linq.Expressions.Expression<Func<EfHatchCapabilityLink, bool>> VisibleTo(int projectId) =>
+        l => l.Capability!.IssueId != null || l.Capability!.ProjectId == projectId;
+
     private async Task<ServedCapabilityDto[]> ReadAsync(long issueId, CancellationToken ct)
     {
+        var projectId = await db.Issues.Where(i => i.Id == issueId).Select(i => i.ProjectId).FirstAsync(ct);
+
         var rows = await db.CapabilityLinks.AsNoTracking()
-            .Where(l => l.IssueId == issueId && l.Capability!.IssueId != null)
+            .Where(l => l.IssueId == issueId)
+            .Where(VisibleTo(projectId))
             .Select(l => new
             {
-                AmbitionProject = l.Capability!.Issue!.Project!.Key,
-                AmbitionNumber = l.Capability!.Issue!.Number,
+                AmbitionProject = l.Capability!.Issue == null ? null : l.Capability.Issue.Project!.Key,
+                AmbitionNumber = l.Capability!.Issue == null ? (int?)null : l.Capability.Issue.Number,
                 l.CapabilityId,
-                Position = l.Capability!.Position!.Value,
+                l.Capability!.Position,
                 l.Capability!.Statement,
+                CapabilityProject = l.Capability!.Project == null ? null : l.Capability.Project.Key,
             })
             .ToListAsync(ct);
 
         var newest = await IssueCapabilitiesController.NewestVerdictsAsync(db, rows.Select(r => r.CapabilityId), ct);
 
+        // Capabilities an ambition drives first, as before; then the loose ones, by id.
         return rows
-            .OrderBy(r => r.AmbitionProject, StringComparer.Ordinal).ThenBy(r => r.AmbitionNumber).ThenBy(r => r.Position).ThenBy(r => r.CapabilityId)
+            .OrderBy(r => r.AmbitionProject is null ? 1 : 0)
+            .ThenBy(r => r.AmbitionProject, StringComparer.Ordinal).ThenBy(r => r.AmbitionNumber).ThenBy(r => r.Position).ThenBy(r => r.CapabilityId)
             .Select(r => new ServedCapabilityDto(
-                IssueKey.Format(r.AmbitionProject, r.AmbitionNumber), r.CapabilityId, r.Position, r.Statement,
-                newest.TryGetValue(r.CapabilityId, out var verdict) ? verdict.Verdict : EfHatchCapabilityVerdict.NotChecked))
+                r.AmbitionProject is null ? null : IssueKey.Format(r.AmbitionProject, r.AmbitionNumber!.Value),
+                r.CapabilityId, r.Position, r.Statement,
+                newest.TryGetValue(r.CapabilityId, out var verdict) ? verdict.Verdict : EfHatchCapabilityVerdict.NotChecked,
+                r.CapabilityProject ?? r.AmbitionProject ?? ""))
             .ToArray();
     }
 

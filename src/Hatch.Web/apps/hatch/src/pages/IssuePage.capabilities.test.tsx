@@ -297,7 +297,7 @@ describe('CapabilityEditForm', () => {
 
 describe('Serves', () => {
   it('returns null off an epic', () => {
-    expect(renderServes([{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds' }], ambition)).toBe('');
+    expect(renderServes([{ ambitionKey: 'AER-1', capabilityId: 1, position: 1, statement: 'a', state: 'holds', projectKey: 'AER' }], ambition)).toBe('');
   });
 
   it('returns null when it serves nothing', () => {
@@ -307,8 +307,8 @@ describe('Serves', () => {
 
   it('draws the ambition key, position, statement and state per row, in array order', () => {
     const html = renderServes([
-      { ambitionKey: 'AER-1', capabilityId: 1, position: 2, statement: 'zeta', state: 'holds' },
-      { ambitionKey: 'AER-1', capabilityId: 2, position: 1, statement: 'alpha', state: 'not_checked' },
+      { ambitionKey: 'AER-1', capabilityId: 1, position: 2, statement: 'zeta', state: 'holds', projectKey: 'AER' },
+      { ambitionKey: 'AER-1', capabilityId: 2, position: 1, statement: 'alpha', state: 'not_checked', projectKey: 'AER' },
     ]);
     expect(html).toContain('href="/issues/AER-1"');
     expect(html).toContain('#2');
@@ -316,6 +316,17 @@ describe('Serves', () => {
     expect(html).toContain('Holds');
     expect(html).toContain('Not checked');
     expect(html.indexOf('zeta')).toBeLessThan(html.indexOf('alpha'));
+  });
+
+  it('draws a loose capability with its project key as plain text and no position', () => {
+    const html = renderServes([
+      { ambitionKey: null, capabilityId: 7, position: null, statement: 'loose one', state: 'holds', projectKey: 'AER' },
+    ]);
+    expect(html).toContain('AER');
+    expect(html).toContain('loose one');
+    expect(html).not.toContain('/issues/null');
+    expect(html).not.toContain('href="/issues/AER"');
+    expect(html).not.toMatch(/#\d/);
   });
 });
 
@@ -345,7 +356,7 @@ describe('Serves, edited by a person', () => {
 
   it('ticks only the capabilities the epic serves', () => {
     const html = renderServes(
-      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked' }],
+      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked', projectKey: 'AER' }],
       epic,
       person,
     );
@@ -390,7 +401,7 @@ describe('Serves, edited by a person', () => {
 
   it('reads the list, without tick boxes or Save, when the reader is not a person', () => {
     const html = renderServes(
-      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked' }],
+      [{ ambitionKey: 'AER-1', capabilityId: 2, position: 2, statement: 'beta', state: 'not_checked', projectKey: 'AER' }],
       epic,
       { canEdit: false, servable },
     );

@@ -187,6 +187,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPitch> Pitches => Set<EfHatchPitch>();
     public DbSet<EfHatchPitchVerdict> PitchVerdicts => Set<EfHatchPitchVerdict>();
     public DbSet<EfHatchPitchSeed> PitchSeeds => Set<EfHatchPitchSeed>();
+    public DbSet<EfHatchArea> Areas => Set<EfHatchArea>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
     public DbSet<EfHatchCapabilityLink> CapabilityLinks => Set<EfHatchCapabilityLink>();
     public DbSet<EfHatchCapabilityVerdict> CapabilityVerdicts => Set<EfHatchCapabilityVerdict>();
@@ -1274,8 +1275,36 @@ public class HatchContext : DbContext, IModuleContext
                 .HasForeignKey(c => c.IssueId)
                 .OnDelete(DeleteBehavior.SetNull);
 
+            // A capability has an area and a level together, or neither: an older build's insert
+            // leaves both null. The area is Restrict, so one that holds a capability cannot go.
+            e.HasOne(c => c.Area)
+                .WithMany()
+                .HasForeignKey(c => c.AreaId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            e.ToTable(t => t.HasCheckConstraint(
+                "CK_Capabilities_AreaAndLevel",
+                "(\"AreaId\" IS NULL) = (\"Level\" IS NULL) AND (\"Level\" IS NULL OR \"Level\" BETWEEN 1 AND 9)"));
+
             e.HasIndex(c => new { c.IssueId, c.Position });
             e.HasIndex(c => c.ProjectId).IsCreatedConcurrently();
+            e.HasIndex(c => c.AreaId).IsCreatedConcurrently();
+        });
+
+        // An area goes with its project. Its parent is NoAction, not Restrict: Postgres checks
+        // Restrict per row, so a project delete reaching a parent and its child could trip it.
+        // A parent that still has areas under it is refused by AreaWrites, with a count.
+        modelBuilder.Entity<EfHatchArea>(e =>
+        {
+            e.HasOne(a => a.Project)
+                .WithMany()
+                .HasForeignKey(a => a.ProjectId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(a => a.Parent)
+                .WithMany()
+                .HasForeignKey(a => a.ParentId)
+                .OnDelete(DeleteBehavior.NoAction);
         });
 
         // History goes with its project, and with nothing narrower: the capability
@@ -1417,6 +1446,9 @@ public class HatchContext : DbContext, IModuleContext
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchProjectEvent>().HasQueryFilter(e =>
+            (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
+            || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        modelBuilder.Entity<EfHatchArea>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchPitch>().HasQueryFilter(e =>

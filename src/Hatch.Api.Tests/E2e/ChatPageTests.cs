@@ -245,7 +245,9 @@ public class ChatPageTests(ITestOutputHelper output)
         const string general = acmeRooms + " section[aria-label=\"Room general\"]";
         const string generalChosen = general + " [aria-label=\"Projects general carries\"]";
 
-        // Every project is offered, none is bound yet, and there is no room.
+        // Every project is offered, none is bound yet, and there is no room. The projects are read apart from the
+        // workspaces, so wait for them before counting.
+        await harness.WaitForVisibleAsync(deadline, acmeBound + " label:has-text(\"CHC\")");
         Assert.Equal(3, await CountAsync(harness, deadline, acmeBound + " input[type=checkbox]"));
         Assert.Equal(0, await CountAsync(harness, deadline, acmeBound + " input:checked"));
         await harness.WaitForVisibleAsync(deadline, acmeRooms + " :text(\"No room is set up on Acme.\")");

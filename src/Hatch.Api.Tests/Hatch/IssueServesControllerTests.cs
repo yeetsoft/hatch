@@ -95,6 +95,70 @@ public class IssueServesControllerTests
     }
 
     [Fact]
+    public async Task OnePut_ServesTheAmbitionsCapabilitiesAndTheProjectsLooseOnesTogether()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var driven = await h.CapabilityAsync(ambition, "driven");
+        var loose = await h.LooseAsync("loose");
+        var epic = await h.FileAsync("epic", parent: ambition);
+
+        var served = await h.PutAsync(epic, loose.Id, driven.Id);
+
+        Assert.Equal([driven.Id, loose.Id], served.Select(s => s.CapabilityId));
+        Assert.Equal(ambition, served[0].AmbitionKey);
+        Assert.Equal(1, served[0].Position);
+        Assert.Null(served[1].AmbitionKey);
+        Assert.Null(served[1].Position);
+        Assert.Equal("AER", served[1].ProjectKey);
+        Assert.Equal(served.Select(s => s.CapabilityId), (await h.ServedAsync(epic)).Select(s => s.CapabilityId));
+    }
+
+    [Fact]
+    public async Task AnEpicBeneathNoAmbition_ServesALooseCapabilityOfItsProject()
+    {
+        var h = await NewAsync();
+        var loose = await h.LooseAsync("loose");
+        var epic = await h.FileAsync("epic");
+
+        var served = Assert.Single(await h.PutAsync(epic, loose.Id));
+
+        Assert.Equal(loose.Id, served.CapabilityId);
+        Assert.Null(served.AmbitionKey);
+    }
+
+    [Fact]
+    public async Task ALooseCapabilityOfAnotherProject_IsRefused_NamingItAndTheProjects()
+    {
+        var h = await NewAsync();
+        var other = await h.OtherProjectAsync();
+        var loose = await h.LooseAsync("elsewhere", other);
+        var epic = await h.FileAsync("epic");
+
+        var refusal = await h.RefusalAsync(epic, loose.Id);
+
+        Assert.Equal($"capability {loose.Id} belongs to project OPS, and {epic} is in AER", refusal);
+    }
+
+    [Fact]
+    public async Task ALooseLinkOfAnotherProject_IsHidden_AndAPutKeepsIt()
+    {
+        var h = await NewAsync();
+        var other = await h.OtherProjectAsync();
+        var foreign = await h.LooseAsync("elsewhere", other);
+        var epic = await h.FileAsync("epic");
+        h.Db.CapabilityLinks.Add(new EfHatchCapabilityLink
+        {
+            CapabilityId = foreign.Id, IssueId = h.IdOf(epic), Actor = "a person", At = Now,
+        });
+        await h.Db.SaveChangesAsync();
+
+        Assert.Empty(await h.ServedAsync(epic));
+        Assert.Empty(await h.PutAsync(epic));
+        Assert.Single(await h.Db.CapabilityLinks.ToListAsync());
+    }
+
+    [Fact]
     public async Task ACapabilityThatDoesNotExist_IsRefused()
     {
         var h = await NewAsync();
@@ -300,6 +364,22 @@ public class IssueServesControllerTests
     }
 
     [Fact]
+    public async Task AReparentOutOfTheAmbition_IsNotRefused_ForALooseCapability()
+    {
+        var h = await NewAsync();
+        var ambition = await h.FileAsync("ambition");
+        var other = await h.FileAsync("ambition");
+        var loose = await h.LooseAsync("loose");
+        var epic = await h.FileAsync("epic", parent: ambition);
+        var elsewhere = await h.FileAsync("epic", parent: other);
+        await h.PutAsync(epic, loose.Id);
+
+        Assert.Null(await h.ReparentAsync(epic, elsewhere));
+        Assert.Equal(elsewhere, (await h.ReadAsync(epic)).ParentKey);
+        Assert.Equal([loose.Id], (await h.ServedAsync(epic)).Select(s => s.CapabilityId));
+    }
+
+    [Fact]
     public async Task AReparentToNoParent_IsRefused()
     {
         var h = await NewAsync();
@@ -426,6 +506,27 @@ public class IssueServesControllerTests
             return result.Result is CreatedAtActionResult created
                 ? (CapabilityDto)created.Value!
                 : throw new InvalidOperationException($"expected a created capability, got {result.Result}");
+        }
+
+        /// <summary>A capability of a project, driven by no ambition - written straight onto the table.</summary>
+        public async Task<EfHatchCapability> LooseAsync(string statement, int? project = null)
+        {
+            var row = new EfHatchCapability
+            {
+                ProjectId = project ?? ProjectId, IssueId = null, Position = null, Statement = statement, HowToTell = "look",
+                CreatedBy = "a person", CreatedAt = Now, UpdatedAt = Now,
+            };
+            Db.Capabilities.Add(row);
+            await Db.SaveChangesAsync();
+            return row;
+        }
+
+        public async Task<int> OtherProjectAsync()
+        {
+            var project = new EfHatchProject { Key = "OPS", Name = "Ops", CreatedAt = Now };
+            Db.Add(project);
+            await Db.SaveChangesAsync();
+            return project.Id;
         }
 
         public async Task<CapabilityDto[]> CapabilitiesAsync(string ambition) =>

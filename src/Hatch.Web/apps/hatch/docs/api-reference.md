@@ -2400,6 +2400,12 @@ written either. Two yeses at once file one epic.
 | GET | `/capabilities/{id}/verdicts` | A capability's verdicts by id, newest first |
 | POST | `/capabilities/{id}/verdicts` | Records a verdict on a capability by id |
 | GET | `/capabilities/{id}/events` | What happened to a capability, newest first, also after it was removed |
+| GET | `/projects/{id}/areas` | A project's areas in order, each top-level area followed by those under it, each with how many capabilities it holds at each level |
+| POST | `/projects/{id}/areas` | **person** - adds an area, under `parentId` where given, last among its siblings or at a position |
+| PUT | `/projects/{id}/areas/order` | **person** - puts the areas under one parent (`null` for the top level) in the order the body names |
+| PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
+| DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
+| GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
 | POST | `/issues/{key}/changes/{eventId}/outcomes` | Records one epic's outcome on one change |
@@ -2436,13 +2442,58 @@ there is neither a capability nor an event.
 
 Each is a `CapabilityDto(Id, Position, Statement, HowToTell, Name, ShortName,
 CreatedBy, CreatedAt, UpdatedAt, State, NewestVerdict, ServedBy, ProjectId,
-AmbitionKey)`. `Position` runs 1 to n within an ambition with no gaps, so a read
+AmbitionKey, AreaId, AreaName, Level)`. `Position` runs 1 to n within an ambition with no gaps, so a read
 is already in order and a write leaves it so; it is null, as is `AmbitionKey`,
 on a capability no ambition drives. `ProjectId` is the project that holds it. GET answers
 `CapabilityDto[]`, empty for a fresh ambition. `State` and `NewestVerdict` are
 derived on read, in one query for the whole list, and never stored - see
 "A capability's verdicts" below. `ServedBy` is the keys of every epic that
 serves the capability, in key order, empty when none does - see "Serves".
+
+### Areas and placement
+
+An area is a named group of capabilities in one project, one level deep: an area
+can sit under another, and an area under another takes none under it. A capability
+sits in at most one area, at a level from 1 to 9 of the readiness scale -
+[Readiness](readiness) says what each level means. `AreaId` and `Level` on a
+capability are both set or both `null`; `AreaName` names an area under another with
+the one above it first, `Alerts › Email alerts`.
+
+`GET /projects/{id}/areas` answers `AreaDto[]`: each top-level area, then the areas
+under it, each in `Position` order. An `AreaDto` is `(Id, ProjectId, ParentId,
+Position, Name, FullName, Summary, GoalLevel, GoalBy, CapabilitiesByLevel, CreatedBy,
+CreatedAt, UpdatedAt)`. `CapabilitiesByLevel` is nine counts, index 0 being level 1,
+and counts only the area's own capabilities - nothing rolls up. `GoalLevel` and
+`GoalBy` are `null` until goals are written. A project that is not a board the caller
+can see answers `404`, and so does an area id its scope does not hold.
+
+`POST /projects/{id}/areas` takes `AreaCreateRequest(Name, Summary, ParentId,
+Position)` and answers `201` with the area. A name is one line of 1 to 60 characters
+once trimmed and a summary at most 300; both refusals are `400` with a sentence. A
+name is unique in its project however it is cased and wherever the area sits.
+`PATCH /areas/{id}` takes `Name`, `Summary` and `ParentId`, each left out to be left
+alone: `ParentId` set moves the area under that one, last among its new siblings,
+and `null` moves it to the top level. `PUT /projects/{id}/areas/order` takes
+`AreaOrderRequest(ParentId, Ids)` and must name every area under that parent once.
+A `400` says why: a parent in another project, a parent that is itself under another
+area, an area under itself, and moving an area that has areas under it under another.
+A write that changes nothing writes no event.
+
+`DELETE /areas/{id}` answers `204`, or `409` with a count where the area still holds
+something: `Alerts still has 2 capabilities in it`, `Alerts still has 2 areas under it`.
+
+`PATCH /capabilities/{id}` and `POST` on either capabilities route take `AreaId` and
+`Level` together to place a capability, or both `null` on a `PATCH` to take it out. Left
+out of a `PATCH`, the placement is left alone. Only one of the two, a level outside 1
+to 9 or an area of another project is `400`. A capability an ambition drives can be
+placed and keeps its ambition; a placement writes `capability_placed` on the project
+and no event on the ambition.
+
+A key reads every area and is refused each area write, each placement, and each
+patch or delete of a capability that sits in an area, with `403` and a sentence. Its
+verdict on a capability in an area is accepted. Every area write leaves a project
+event naming it: `area_added`, `area_renamed`, `area_moved` and `area_removed`,
+and `capability_placed` for a placement.
 
 `Name` is the capability's short name as written, or null where none was
 written. `ShortName` is never blank: the written name, or, where there is
