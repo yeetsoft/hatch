@@ -2027,10 +2027,11 @@ public class EfHatchIssue
     public string? EffortOverride { get; set; }
 
     /// <summary>
-    /// A person's pick of model tier for the moves that leave a column left of
-    /// the implementation column - the planning side. A tier word, one of
-    /// <see cref="ModelLadder.Picks"/>, or null for none. Nothing reads it
-    /// until dispatch does (HA-3579): storing it changes nothing a session runs on.
+    /// A pick of model tier for the moves that leave a column left of the
+    /// implementation column - the planning side. A tier word, one of
+    /// <see cref="ModelLadder.Picks"/>, or null for none. Dispatch runs such a
+    /// move on it only where it is lower than the playbook row's model - see
+    /// <see cref="Dispatch.Resolve"/>.
     /// </summary>
     [MaxLength(EfHatchPlaybook.MaxModelLength)]
     public string? PlanningModel { get; set; }

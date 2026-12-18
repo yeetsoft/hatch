@@ -12,10 +12,10 @@ namespace Hatch.Api.Modules.Hatch;
 /// same for coding moves.
 /// </summary>
 /// <remarks>
-/// Stored and shown only. Nothing a session runs on reads a pick until dispatch
-/// does (HA-3579). Its own controller for one verb, like
-/// <see cref="IssuePlaybookController"/>, because it carries no class-level key
-/// attribute. Unlike that route it accepts a key, on a narrower rule than a
+/// Dispatch runs on them, and a pick only lowers (<see cref="Dispatch.Resolve"/>).
+/// Its own controller for one verb, like <see cref="IssuePlaybookController"/>,
+/// because it carries no class-level key attribute. Unlike that route it
+/// accepts a key, on a narrower rule than a
 /// person's: the project's owner has to have turned
 /// <see cref="EfHatchProject.KeysPickModels"/> on, and a key may then only set a
 /// pick where there is none or lower one (<see cref="PickWrites"/>). A caller

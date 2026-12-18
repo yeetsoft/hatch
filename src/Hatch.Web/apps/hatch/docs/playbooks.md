@@ -115,6 +115,10 @@ goes through a proposal, as the page says further down.
 does not recognise is one the CLI refuses at spawn time, not one the Playbooks
 page catches first.
 
+A row's model and effort are not always what a session runs on. An issue can
+[override either or lower either](#when-one-issue-says-the-matrix-is-wrong-about-it),
+and the issue that fixes a failing trunk runs on the project's trunk-bug choice.
+
 ## The local model
 
 A row can carry a second model, the **local model**: the Ollama id a move under
@@ -461,10 +465,41 @@ rather than on one transition. The two are independent: set one and the other
 still comes from the row. They reach that issue and nothing beneath it, and they
 accept exactly what a row accepts, refused in the same words.
 
+An issue can also carry **picks**, which only ever lower. A planning pick
+speaks for a move out of a column left of the implementation column, and a
+coding pick for a move out of that column or one right of it. Each is a model
+tier (`haiku`, `sonnet` or `opus`) and an effort. On a board with no
+implementation column, picks do nothing.
+
+The model and the effort are decided on their own, and each takes the first of
+these that speaks:
+
+1. The issue's override, which may raise.
+2. The project's trunk-bug model and effort, while the issue is the named fix
+   of a failing trunk.
+3. For the model, the row's [local model](#the-local-model), where the move runs
+   locally. Such a move ignores both picks.
+4. The pick for that side of the board, where it is strictly lower than the row.
+5. The row as written.
+
+Tiers climb `haiku`, `sonnet`, `opus`, `fable`, and efforts `low`, `medium`,
+`high`, `xhigh`, `max`. A pick never lifts a step: a `sonnet` pick on a `haiku`
+row runs `haiku`. A tie runs the row as written, a pinned id included, and a
+pick below a pinned Claude id runs the alias. A row pinned to another agent's
+id, or to an id naming no tier, runs as written.
+
+[`hatch queue`](cli-reference#queue), the check that holds a heavy move and a
+runner's model lists all judge what the session would spawn on. Where a pick
+lowered a session, its prompt and the runner's output name the pick, who set it
+and what the row named.
+
 There is no per-issue prompt. A prompt is the method for a transition, and a
 method for one issue is what the description is for.
 
-Anyone who can read the issue can see its overrides. Setting one is a person's.
+Anyone who can read the issue can see its overrides and picks. Setting an
+override is a person's. So is setting a pick, except where the project's owner
+lets [keys set picks](people-roles-and-keys#owners-and-approvers): a key may then
+set one where there is none, or lower one.
 
 ## Proposed changes
 

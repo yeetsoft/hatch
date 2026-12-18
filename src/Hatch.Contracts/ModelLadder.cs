@@ -1,6 +1,38 @@
 namespace Hatch.Contracts;
 
 /// <summary>
+/// Where the model, or the effort, a move runs on came from - see
+/// <see cref="WorkModelChoiceDto"/>.
+/// </summary>
+public static class ModelSources
+{
+    /// <summary>A person's override on the issue.</summary>
+    public const string Override = "override";
+
+    /// <summary>The project's trunk-bug choice, for the issue that fixes a failing trunk.</summary>
+    public const string Trunk = "trunk";
+
+    /// <summary>The playbook row's local model.</summary>
+    public const string Local = "local";
+
+    /// <summary>The issue's planning or coding pick, lower than the row.</summary>
+    public const string Pick = "pick";
+
+    /// <summary>The playbook row as written.</summary>
+    public const string Row = "row";
+}
+
+/// <summary>Which of an issue's two picks a move reads.</summary>
+public static class PickSides
+{
+    /// <summary>A move out of a column left of implementation.</summary>
+    public const string Planning = "planning";
+
+    /// <summary>A move out of the implementation column, or one right of it.</summary>
+    public const string Coding = "coding";
+}
+
+/// <summary>
 /// The model tiers and effort levels in the order they climb, so one pick can
 /// be compared with another. A pick is a tier, not a pinned id.
 /// </summary>

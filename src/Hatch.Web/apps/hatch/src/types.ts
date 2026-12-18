@@ -963,9 +963,9 @@ export interface Issue {
       Independent of `modelOverride`: an issue may carry either, both or
       neither. One of PLAYBOOK_EFFORTS. */
   effortOverride: string | null;
-  /** A person's model tier pick (haiku, sonnet or opus) for planning moves, or
-      null. Stored and shown only: nothing a session runs on reads it until
-      dispatch does (HA-3579). */
+  /** A model tier pick (haiku, sonnet or opus) for planning moves, or null.
+      A move on that side of the board runs on it where it is lower than the
+      playbook row's model. */
   planningModel: string | null;
   /** The effort of the planning pick, or null. One of PLAYBOOK_EFFORTS. */
   planningEffort: string | null;

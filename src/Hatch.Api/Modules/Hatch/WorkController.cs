@@ -2118,8 +2118,9 @@ public class WorkController(
 
         // A named dispatch runs no scan, so the free-runner question the scan asks
         // of a preferring ticket is asked here. A pass has asked it already.
+        var fixesTrunk = Dispatch.FixesTrunk(issue, fixOutages);
         var leftFor = askPeers && !hop && asking is not null
-            ? await _dispatch.LeftForLocalAsync(ScanCaller.Next, issue, playbook, localModelLevel, models, asking, ct)
+            ? await _dispatch.LeftForLocalAsync(ScanCaller.Next, issue, playbook, localModelLevel, models, asking, fixesTrunk, ct)
             : null;
         var blocked = Dispatch.Blocked(
             issue, from, rowTo, playbook, letGo, sendBackStreak, loop, pace, gate, family, claimed, implementationStatus,
@@ -2149,44 +2150,35 @@ public class WorkController(
             nextBriefLimit = (await _dispatch.MatchAsync(rowTo.Id, beyond.Id, issue.Type, false, issue.ProjectId, ct))?.Playbook?.BriefLimit;
 
         // The values the increment will actually run on, in place rather than
-        // beside them. An issue's own model and effort beat whichever playbook
-        // speaks for its next move, and a client that had to remember to check
-        // a second pair of fields is a client that will one day spawn sonnet
-        // on a ticket set to opus - silently. Nothing is hidden by folding
-        // them in: issue.modelOverride rides the same payload, and is how a
-        // printed line says where the value came from. Everything else stays
-        // the matched row's own, so the dispatch names the playbook that
-        // spoke *and* the values that won.
+        // beside them - see Dispatch.Resolve. A client that had to remember to
+        // check further fields is a client that will one day spawn sonnet on a
+        // ticket set to opus - silently. ModelChoice says where each value came
+        // from and what the row named, so a printed line can say so. Everything
+        // else stays the matched row's own, so the dispatch names the playbook
+        // that spoke *and* the values that won. The trunk fix's values are
+        // worked out fresh on every dispatch and written nowhere: once the trunk
+        // passes, the playbook speaks again.
         //
         // Null on a hop, even where a playbook covers the move, so no client
         // can spawn a session for it by accident - see WorkDto.Hop.
         PlaybookDto? playbookDto = null;
+        WorkModelChoiceDto? modelChoice = null;
         string? sessionModel = null;
         var sessionModelIsLocal = false;
         var sessionModelFellBack = false;
         if (!hopped && playbook is not null)
         {
             var baseDto = PlaybooksController.ToDto(playbook);
-            (sessionModel, sessionModelIsLocal) = Dispatch.ResolveModel(issue, playbook, localModelLevel, models);
-            sessionModelFellBack = Dispatch.FellBack(issue, playbook, localModelLevel, sessionModelIsLocal);
-
-            // The issue that fixes a failing trunk runs on what the project chose for a trunk bug,
-            // whether it was filed as one or only elected to the fix. Worked out fresh on every
-            // dispatch and written nowhere: once the trunk passes the outage stops naming it, and
-            // the playbook speaks again. A trunk bug's model is flat, so there is no local-model
-            // question to fall back from.
-            var fixesTrunk = outages?.Any(o => o.IsThisIssue) == true;
-            if (fixesTrunk)
-            {
-                sessionModel = !string.IsNullOrWhiteSpace(issue.ModelOverride) ? issue.ModelOverride : issue.Project!.AutoHealBugModel;
-                sessionModelIsLocal = false;
-                sessionModelFellBack = false;
-            }
+            var resolved = Dispatch.Resolve(issue, playbook, from, statuses, localModelLevel, models, fixesTrunk);
+            (sessionModel, sessionModelIsLocal) = (resolved.Model, resolved.Local);
+            sessionModelFellBack = Dispatch.FellBack(playbook, localModelLevel, resolved);
+            modelChoice = new WorkModelChoiceDto(
+                resolved.ModelFrom, resolved.EffortFrom, playbook.Model, playbook.Effort, resolved.PickSide, resolved.PickBy);
 
             playbookDto = baseDto with
             {
-                Model = sessionModel ?? playbook.Model,
-                Effort = issue.EffortOverride ?? (fixesTrunk ? issue.Project!.AutoHealBugEffort : playbook.Effort),
+                Model = resolved.Model ?? playbook.Model,
+                Effort = resolved.Effort ?? playbook.Effort,
                 Source = match!.Source!,
                 ProjectKey = match.Source == "file" ? issue.Project!.Key : baseDto.ProjectKey,
                 ProjectName = match.Source == "file" ? issue.Project!.Name : baseDto.ProjectName,
@@ -2250,7 +2242,8 @@ public class WorkController(
             // Read from the entity's own texts: issueDto may hold the Specification
             // under description. Not on a hop: no session is spawned for one.
             !hopped ? await ShapeBrief.FilesAsync(db, issue, ct) : null,
-            outages);
+            outages,
+            modelChoice);
     }
 
     /// <summary>
