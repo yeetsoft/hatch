@@ -135,7 +135,11 @@ public class SlackChatProvider(
     /// <summary>An app-level token's prefix, the kind that opens a socket connection.</summary>
     public const string AppTokenPrefix = "xapp-";
 
-    public const string AppName = "Hatch";
+    /// <summary>
+    /// What the app and its bot are called in Slack, in every install: Hatch's own name for its chat
+    /// bot. The slash command keeps the product's name, <c>/hatch</c>.
+    /// </summary>
+    public const string AppName = "Quacker";
 
     /// <summary>
     /// The bot scopes the app asks for, each with the Slack method or event that needs it. Some are
