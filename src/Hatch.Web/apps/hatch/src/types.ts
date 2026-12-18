@@ -5020,6 +5020,8 @@ export interface ChatWorkspace {
       `issue-{type}` for custom emoji `:issue-task:` and the rest. Null or absent means the standard
       emoji and the type in words. */
   typeEmoji?: string | null;
+  /** The column its chat tickets are born in. Null or absent means the column marked for filing. */
+  filingStatusId?: number | null;
 }
 
 /** The caller's link in a chat workspace. Mirrors MeChatLinkDto. `expiresAt`

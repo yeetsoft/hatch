@@ -280,6 +280,38 @@ public class ChatController(
         return Dto(row, await BoundProjectIdsAsync(row.Id, ct));
     }
 
+    /// <summary>
+    /// Sets the column this workspace's chat tickets are born in. Null clears it, and they are born in
+    /// the column marked for filing again. A deferred or a done column is refused, as it is for a program.
+    /// </summary>
+    [HttpPut("workspaces/{id:int}/filing-column")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatWorkspaceDto>> PutFilingColumn(int id, ChatFilingColumnRequest request, CancellationToken ct)
+    {
+        var row = await db.ChatWorkspaces.FirstOrDefaultAsync(w => w.Id == id, ct);
+        if (row is null) return NotFound();
+
+        if (request.StatusId is { } statusId)
+        {
+            var status = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == statusId, ct);
+            if (status is null) return BadRequest("No such column.");
+            if (status.IsDeferred) return BadRequest($"\"{status.Name}\" is deferred - a program's issues are not born there");
+            if (status.IsTerminal) return BadRequest($"\"{status.Name}\" is a done column - a program's issues are not born there");
+        }
+
+        if (row.FilingStatusId != request.StatusId)
+        {
+            row.FilingStatusId = request.StatusId;
+            row.UpdatedAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+
+            logger.LogInformation("Chat workspace {WorkspaceId} ({Provider}) had its filing column set to {StatusId} by {Actor}",
+                row.Id, row.Provider, request.StatusId, await caller.ActorNameAsync(ct));
+        }
+
+        return Dto(row, await BoundProjectIdsAsync(row.Id, ct));
+    }
+
     /// <summary>Removes a workspace. Whatever hangs off it goes with it, in the database.</summary>
     [HttpDelete("workspaces/{id:int}")]
     [RequireAdmin]
@@ -647,7 +679,7 @@ public class ChatController(
         var unreadable = !protector.TryUnprotect(w.AppToken, SecretStores.ChatWorkspaceAppToken(w.Provider, w.ExternalId), out var secret);
         var hasAppToken = !unreadable && secret is not null;
 
-        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji);
+        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji, w.FilingStatusId);
     }
 
     private static ChatRoomDto Dto(EfHatchChatRoom r, IReadOnlyList<int> projectIds) =>

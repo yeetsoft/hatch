@@ -275,7 +275,7 @@ public sealed class ChatMentionFiler(
         foreach (var image in images)
             filing = filing with { Description = Under(filing.Description, $"![image](/api/images/{image.Id})") };
 
-        var filed = await FileAsync(workspaceId, mention, project.Id, filing, unread, images, actor, asked, ct);
+        var filed = await FileAsync(workspaceId, workspace.FilingStatusId, mention, project.Id, filing, unread, images, actor, asked, ct);
         if (filed is null)
         {
             await ReplyAsync(secret, mention, Said("The ticket could not be filed.", "Try again in a moment."), ct);
@@ -717,11 +717,15 @@ public sealed class ChatMentionFiler(
     /// filed from in one save. Its key, or null when no number could be had.
     /// </summary>
     private async Task<Filed?> FileAsync(
-        int workspaceId, ChatMention mention, int projectId, ChatFiling filing, bool unread,
+        int workspaceId, int? filingStatusId, ChatMention mention, int projectId, ChatFiling filing, bool unread,
         IReadOnlyList<EfHatchAttachment> images, string actor, AskedReply? asked, CancellationToken ct)
     {
-        // Where a program files: nothing here chose a column, so it is never gated by WIP.
-        var status = await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.AgentFiles && !s.IsDeferred && !s.IsTerminal, ct)
+        // The column the workspace chose, where it still can be one; else where a program files. Either
+        // way no person chose it for this ticket, so it is never gated by WIP.
+        var status = filingStatusId is { } chosen
+            ? await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.Id == chosen && !s.IsDeferred && !s.IsTerminal, ct)
+            : null;
+        status ??= await db.Statuses.AsNoTracking().FirstOrDefaultAsync(s => s.AgentFiles && !s.IsDeferred && !s.IsTerminal, ct)
             ?? await db.Statuses.AsNoTracking().OrderBy(s => s.SortOrder).ThenBy(s => s.Id).FirstOrDefaultAsync(ct);
         if (status is null) return null;
 
@@ -740,6 +744,8 @@ public sealed class ChatMentionFiler(
                 Type = filing.Type,
                 Title = filing.Title,
                 Description = filing.Description,
+                TitleLevel = filing.TitleGiven ? TitleLevels.Tidy : TitleLevels.Rewrite,
+                TitleStandIn = filing.TitleIsGuess,
                 StatusId = status.Id,
                 Rank = await ranks.BottomAsync(status.Id, ct),
                 CreatedBy = actor,

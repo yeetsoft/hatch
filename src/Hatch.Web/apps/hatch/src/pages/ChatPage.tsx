@@ -9,7 +9,9 @@ import {
   getChatWorkspaces,
   removeChatAppToken,
   replaceChatToken,
+  getStatuses,
   setChatAppToken,
+  setChatFilingColumn,
   setChatTypeEmoji,
 } from '../api/client';
 import { ChatBindings } from '../components/ChatBindings';
@@ -21,7 +23,7 @@ import { facetClass } from '../lib/facet';
 import { POLL_MS } from '../lib/refresh';
 import { useLoaded } from '../lib/useLoaded';
 import { useProjects } from '../lib/useProjects';
-import type { ChatDelivery, ChatManifestAddition, ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
+import type { ChatDelivery, ChatManifestAddition, ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 /**
  * An Admin's view of the chat workspaces Hatch is connected to: connect one by
@@ -46,6 +48,7 @@ export function ChatPage() {
   // What is waiting and what Slack last said move every few seconds, so they
   // are their own read, kept fresh while the page is on screen.
   const { data: delivery, reload: reloadDelivery } = useLoaded<ChatDelivery>(getChatDelivery, { everyMs: POLL_MS });
+  const { data: statuses } = useLoaded<Status[]>(getStatuses);
 
   const load = useCallback(async () => {
     try {
@@ -111,6 +114,16 @@ export function ChatPage() {
     setBusy(true);
     try {
       await setChatTypeEmoji(workspace.id, pattern);
+    } finally {
+      setBusy(false);
+      await loadAll();
+    }
+  }
+
+  async function setFilingColumn(workspace: ChatWorkspace, statusId: number | null) {
+    setBusy(true);
+    try {
+      await setChatFilingColumn(workspace.id, statusId);
     } finally {
       setBusy(false);
       await loadAll();
@@ -187,6 +200,8 @@ export function ChatPage() {
             onSetAppToken={setAppToken}
             onRemoveAppToken={removeAppToken}
             onSetTypeEmoji={setTypeEmoji}
+            statuses={statuses ?? []}
+            onSetFilingColumn={setFilingColumn}
             onRemove={setPending}
           />
         </Card>
@@ -346,6 +361,8 @@ export function WorkspaceTable({
   onSetAppToken,
   onRemoveAppToken,
   onSetTypeEmoji,
+  statuses = [],
+  onSetFilingColumn,
   onRemove,
 }: {
   workspaces: ChatWorkspace[];
@@ -363,6 +380,10 @@ export function WorkspaceTable({
   onRemoveAppToken: (workspace: ChatWorkspace) => void;
   /** Rejects with the server's sentence when the pattern is refused. */
   onSetTypeEmoji: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
+  /** Every column; the ones a ticket may not be born in are left out of the choice. */
+  statuses?: Status[];
+  /** Null clears the choice. Rejects with the server's sentence when the column is refused. */
+  onSetFilingColumn: (workspace: ChatWorkspace, statusId: number | null) => Promise<void>;
   onRemove: (workspace: ChatWorkspace) => void;
 }) {
   return (
@@ -373,6 +394,7 @@ export function WorkspaceTable({
           <th>Token</th>
           <th>App token</th>
           <th>Type emoji</th>
+          <th>Ticket column</th>
           <th>Projects</th>
           <th>Sending</th>
           <th>Connected</th>
@@ -398,6 +420,9 @@ export function WorkspaceTable({
             <td className="hatch-chat-typeemoji-cell">
               {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
               <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
+            </td>
+            <td className="hatch-chat-column-cell">
+              <FilingColumnCell workspace={workspace} statuses={statuses} busy={busy} onSet={onSetFilingColumn} />
             </td>
             <td className="hatch-chat-projects-cell">
               <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
@@ -586,6 +611,53 @@ export function TypeEmojiCell({
       </Button>
       {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
     </form>
+  );
+}
+
+/** The column a workspace's chat tickets are born in. The first choice is the column marked for
+    filing, which is what a workspace with no choice gets. A done or a deferred column is not offered:
+    the server refuses both. A choice is saved as soon as it is made. */
+export function FilingColumnCell({
+  workspace,
+  statuses,
+  busy,
+  onSet,
+}: {
+  workspace: ChatWorkspace;
+  statuses: Status[];
+  busy: boolean;
+  /** Rejects with the server's sentence when the column is refused. */
+  onSet: (workspace: ChatWorkspace, statusId: number | null) => Promise<void>;
+}) {
+  const [failure, setFailure] = useState<string | null>(null);
+  const choices = statuses.filter((s) => !s.isTerminal && !s.isDeferred).sort((a, b) => a.sortOrder - b.sortOrder);
+
+  async function change(value: string) {
+    try {
+      await onSet(workspace, value === '' ? null : Number(value));
+      setFailure(null);
+    } catch (err) {
+      setFailure(message(err));
+    }
+  }
+
+  return (
+    <div className="hatch-chat-replace">
+      <select
+        aria-label={`Ticket column for ${workspace.name}`}
+        value={workspace.filingStatusId ?? ''}
+        disabled={busy}
+        onChange={(e) => void change(e.target.value)}
+      >
+        <option value="">The column marked for filing</option>
+        {choices.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
+    </div>
   );
 }
 

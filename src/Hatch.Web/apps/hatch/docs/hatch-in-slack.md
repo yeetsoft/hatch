@@ -412,8 +412,19 @@ The reply names the project, the type, the key and the title, and adds
 - **Who filed it** is the Hatch person the Slack member has
   [linked](#link-your-slack-account), or the member's own Slack name where they
   have not linked. Anybody in the channel may file: Slack decides who is in it.
-- **Where it lands** is the column marked for filing, as a program's ticket
-  does, or the leftmost column when none is.
+- **Where it lands** is the column the workspace chose, set under **Ticket
+  column** on the workspace's row on the Chat screen. With none chosen it is
+  the column marked for filing, as a program's ticket does, and with none
+  marked the leftmost column. A chosen column that has since become a done or
+  a deferred one is passed over, the same way. The ticket is never held back by
+  the column's work-in-progress limit.
+- **How its title reads** is set so a runner can tidy it. A title the person
+  wrote on a `title:` line is kept as written: the ticket is at title level
+  `tidy`, and a runner may fix spelling, grammar and length only. Any other
+  title is taken from the message, so the ticket is at level `rewrite`, and a
+  runner may reword it. Where the title is only a guess, such as "the OP in
+  this thread" with nothing else to go on, the ticket also carries the
+  stand-in mark until somebody sets a real one.
 
 A workspace with no project bound and a message with no title each get a reply
 in the thread saying so, and nothing is filed. A title longer than a ticket

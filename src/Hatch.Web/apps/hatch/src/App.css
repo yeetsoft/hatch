@@ -5061,7 +5061,8 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
-.hatch-chat-replace input {
+.hatch-chat-replace input,
+.hatch-chat-replace select {
   min-width: 0;
   max-width: 100%;
 }
@@ -5106,6 +5107,7 @@ button.hatch-chip {
 
   .hatch-chat-name,
   .hatch-chat-apptoken-cell,
+  .hatch-chat-column-cell,
   .hatch-chat-actions-cell {
     grid-column: 1 / -1;
   }
@@ -5120,8 +5122,20 @@ button.hatch-chip {
     align-items: stretch;
   }
 
-  .hatch-chat-replace input {
+  .hatch-chat-replace input,
+  .hatch-chat-replace select {
     width: 100%;
+  }
+
+  /* A select has no .hatch-btn to inherit 44px from; a finger needs the height. */
+  .hatch-chat-replace select {
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .hatch-chat-replace select {
+    min-height: 44px;
   }
 }
 

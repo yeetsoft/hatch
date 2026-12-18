@@ -27,6 +27,7 @@ import {
   getChatWorkspaces,
   replaceChatToken,
   setChatAppToken,
+  setChatFilingColumn,
   removeChatAppToken,
   getActivity,
   getAllRunners,
@@ -1115,6 +1116,25 @@ describe('chat page calls', () => {
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/chat/workspaces/4/token',
       expect.objectContaining({ method: 'PUT', body: '{"token":"xoxb-d.e.f"}' }),
+    );
+  });
+
+  it('setChatFilingColumn PUTs the column, or null to clear it, to the workspace filing-column route', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(workspace), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(setChatFilingColumn(4, 7)).resolves.toEqual(workspace);
+    await expect(setChatFilingColumn(4, null)).resolves.toEqual(workspace);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/chat/workspaces/4/filing-column',
+      expect.objectContaining({ method: 'PUT', body: '{"statusId":7}' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/chat/workspaces/4/filing-column',
+      expect.objectContaining({ method: 'PUT', body: '{"statusId":null}' }),
     );
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
-import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
+import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, FilingColumnCell, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -27,6 +27,17 @@ const PROJECTS = [project(1, 'AER', 'Aerie'), project(2, 'BEE', 'Hive')];
 const FELLOWSHIP = workspace(1, 'Fellowship');
 const noop = () => {};
 
+const status = (id: number, name: string, sortOrder: number, over: Partial<Status> = {}): Status =>
+  ({ id, name, sortOrder, isTerminal: false, isDeferred: false, ...over }) as Status;
+// Out of order on purpose: the choice is read in column order.
+const STATUSES = [
+  status(3, 'Doing', 2),
+  status(1, 'Backlog', 0),
+  status(2, 'Ready', 1),
+  status(4, 'Shipped', 3, { isTerminal: true }),
+  status(5, 'Parked', 4, { isDeferred: true }),
+];
+
 const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDelivery[] = []) =>
   renderToStaticMarkup(
     <WorkspaceTable
@@ -40,6 +51,8 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetAppToken={async () => {}}
       onRemoveAppToken={noop}
       onSetTypeEmoji={async () => {}}
+      statuses={STATUSES}
+      onSetFilingColumn={async () => {}}
       onRemove={noop}
     />,
   );
@@ -73,6 +86,35 @@ describe('the type emoji cell', () => {
     const html = table([FELLOWSHIP]);
     expect(html).toContain('<th>Type emoji</th>');
     expect(html).toContain('Standard emoji, with the type');
+  });
+});
+
+const filingColumn = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<FilingColumnCell workspace={w} statuses={STATUSES} busy={busy} onSet={async () => {}} />);
+
+describe('the ticket column cell', () => {
+  it('offers the column marked for filing first, and chooses it where nothing is saved', () => {
+    const html = filingColumn(FELLOWSHIP);
+    expect(html).toContain('aria-label="Ticket column for Fellowship"');
+    expect(html).toMatch(/<option value="" selected="">The column marked for filing<\/option>/);
+  });
+
+  it('lists the columns in order, and leaves out a done and a deferred one', () => {
+    const html = filingColumn(FELLOWSHIP);
+    expect(html.indexOf('Backlog')).toBeLessThan(html.indexOf('Ready'));
+    expect(html.indexOf('Ready')).toBeLessThan(html.indexOf('Doing'));
+    expect(html).not.toContain('Shipped');
+    expect(html).not.toContain('Parked');
+  });
+
+  it('selects the saved column', () => {
+    expect(filingColumn({ ...FELLOWSHIP, filingStatusId: 2 })).toMatch(/<option value="2" selected="">Ready<\/option>/);
+  });
+
+  it('is a column of the workspace table', () => {
+    const html = table([FELLOWSHIP]);
+    expect(html).toContain('<th>Ticket column</th>');
+    expect(html).toContain('Ticket column for Fellowship');
   });
 });
 
@@ -124,7 +166,7 @@ describe('the app token cell', () => {
     const html = table([SET]);
     expect(html).toContain('<th>App token</th>');
     expect(html).toContain('class="hatch-chat-apptoken-cell"');
-    expect(html.match(/<td[ >]/g)).toHaveLength(8);
+    expect(html.match(/<td[ >]/g)).toHaveLength(9);
   });
 
   it('says App token set where one is held', () => {
@@ -293,7 +335,7 @@ describe('whether Hatch is listening', () => {
     const cellHtml = html.slice(html.indexOf('hatch-chat-apptoken-cell'), html.indexOf('hatch-chat-projects-cell'));
     expect(cellHtml).toContain('hatch-chat-listen');
     expect(cellHtml).toContain('opened 3 minutes ago');
-    expect(html.match(/<td[ >]/g)).toHaveLength(8);
+    expect(html.match(/<td[ >]/g)).toHaveLength(9);
   });
 });
 
