@@ -162,6 +162,24 @@ public interface IAgentAdapter
     string ResumeCommand(string sessionId);
 
     /// <summary>
+    /// Whether this agent can hold a conversation: one turn at a time that may
+    /// read the board and the code and may not write either. False names why.
+    /// </summary>
+    bool CanConverse(out string refusal)
+    {
+        refusal = $"{DisplayName} cannot hold a conversation yet";
+        return false;
+    }
+
+    /// <summary>
+    /// What spawns one reading-only conversation turn. Refused anything that
+    /// writes by the CLI's own permission mode, not by the prompt. Only an agent
+    /// whose <see cref="CanConverse"/> says true has one.
+    /// </summary>
+    ProcessStartInfo BuildConversationTurn(ConversationTurnRequest request) =>
+        throw new NotSupportedException($"{DisplayName} cannot hold a conversation yet");
+
+    /// <summary>
     /// The hooks that carry a message sent while a session works into its
     /// context, or null where none could be written - a session without them
     /// still works its ticket, a message sent mid-run waits for the next one.

@@ -9274,6 +9274,10 @@ public enum RunnerBoardDrift
 /// every loop beat. Absent (an older CLI, or any <c>once</c> beat) leaves the
 /// stored value alone.
 /// </param>
+/// <param name="Conversations">
+/// Whether this session can hold a conversation (HA-3601). Absent leaves a stored answer alone.
+/// </param>
+/// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false: one line of at most 200 characters.</param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -9337,7 +9341,9 @@ public record RunnerHeartbeatRequest(
     string? Install = null,
     string? InstallWhy = null,
     int? MergeIntervalSeconds = null,
-    string? ExhaustedWindow = null);
+    string? ExhaustedWindow = null,
+    bool? Conversations = null,
+    string? ConversationsWhy = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's
@@ -9882,3 +9888,61 @@ public record GooseFindingDto(
 public record GooseActionDto(
     string Kind, DateTimeOffset At, string State, string Line, string? Runner, string? Where, DateTimeOffset? EndedAt,
     string? IssueKey, string? IssueTitle, IReadOnlyList<string>? Runners, string? Answer, string? AnsweredBy);
+
+// ---- Conversations (HA-3601) ----
+
+/// <summary>Starts a conversation on a runner the caller owns.</summary>
+/// <param name="Runner">The runner's name, as the Runners page spells it.</param>
+public record ConversationStartRequest(string? Runner = null);
+
+/// <summary>A conversation that was just started.</summary>
+public record ConversationStartedDto(Guid Id);
+
+/// <summary>What a person sends: one message, which becomes a turn.</summary>
+public record ConversationMessageRequest(string? Text = null);
+
+/// <summary>One line of a transcript. <paramref name="Id"/> is the cursor a reader passes as <c>after</c>.</summary>
+/// <param name="Kind"><c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c> or <c>stopped</c>.</param>
+public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Body, DateTimeOffset At);
+
+/// <summary>A conversation, and its transcript where the read asks for it.</summary>
+/// <param name="State"><c>idle</c> with no turn open, <c>queued</c> while a turn waits for a runner, <c>running</c> while a runner has it.</param>
+/// <param name="StopRequested">A person asked the open turn to stop and the runner has not yet ended it.</param>
+/// <param name="Tokens">Tokens spent over every ended turn.</param>
+/// <param name="Cost">What every ended turn cost.</param>
+/// <param name="Events">The transcript, oldest first. Null on the list.</param>
+public record ConversationDto(
+    Guid Id,
+    string Runner,
+    string State,
+    bool StopRequested,
+    long Tokens,
+    decimal Cost,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<ConversationEventDto>? Events = null);
+
+/// <summary>The turn a runner was handed.</summary>
+/// <param name="AgentSessionId">The agent's own session id from an earlier turn, to resume; null on the first.</param>
+public record ConversationTurnDto(Guid TurnId, Guid ConversationId, string Prompt, string? AgentSessionId);
+
+/// <summary>One piece of an answer.</summary>
+/// <param name="Kind"><c>activity</c>, <c>text</c> or <c>error</c>.</param>
+public record ConversationPieceDto(string? Kind = null, string? Body = null);
+
+/// <summary>A runner posting what the agent has done so far.</summary>
+/// <param name="AgentSessionId">The agent's session id, kept where the conversation has none yet.</param>
+public record ConversationPiecesRequest(string? AgentSessionId = null, IReadOnlyList<ConversationPieceDto>? Pieces = null);
+
+/// <summary>What a runner is told after each post.</summary>
+/// <param name="Stop">A person asked this turn to stop; end it with outcome <c>stopped</c>.</param>
+public record ConversationPiecesResponse(bool Stop);
+
+/// <summary>A runner ending its turn.</summary>
+/// <param name="Outcome"><c>done</c>, <c>failed</c> or <c>stopped</c>.</param>
+/// <param name="Tokens">Tokens this turn spent.</param>
+/// <param name="Cost">What this turn cost.</param>
+/// <param name="AgentSessionId">The agent's session id, kept where the conversation has none yet.</param>
+/// <param name="Error">One line to put in the transcript, if the turn went wrong.</param>
+public record ConversationEndRequest(
+    string? Outcome = null, long Tokens = 0, decimal Cost = 0, string? AgentSessionId = null, string? Error = null);

@@ -1935,7 +1935,7 @@ public class RunnersController(
         || (callerPerson is not null && (callerPerson.Id == forId || callerPerson.Role >= PersonRole.Admin));
 
     /// <summary>Whether this row is the caller's own: the wall off, or the caller being the row's owner. Unlike <see cref="CanControl"/>, an admin does not have it on others' rows, and nobody has it on a row that belongs to nobody.</summary>
-    private static bool Yours(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>
+    internal static bool Yours(Guid? forPersonId, bool wallEnabled, EfPerson? callerPerson) =>
         !wallEnabled || (forPersonId is { } id && callerPerson?.Id == id);
 
     /// <summary>Whether the caller owns this key, or is an admin. Built on <see cref="Yours"/>, so a key that belongs to nobody is an admin's alone.</summary>
@@ -2293,6 +2293,8 @@ public class RunnersController(
             AcceleratorBackend = Fits(request.AcceleratorBackend, EfHatchRunner.MaxAcceleratorBackendLength),
             Signing = NormaliseSigning(request.Signing),
             SigningWhy = SigningWhy(request.Signing, request.SigningWhy),
+            Conversations = request.Conversations,
+            ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy),
             Forge = NormaliseForge(request.Forge),
             ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy),
             Os = Fits(request.Os, EfHatchRunnerSession.MaxOsLength),
@@ -2359,6 +2361,13 @@ public class RunnersController(
         {
             session.Signing = NormaliseSigning(request.Signing);
             session.SigningWhy = SigningWhy(request.Signing, request.SigningWhy);
+        }
+
+        // Whether it can hold a conversation is written on the same terms.
+        if (request.Conversations is not null)
+        {
+            session.Conversations = request.Conversations;
+            session.ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy);
         }
 
         // The forge sign-in is written on the same terms.
@@ -2538,6 +2547,10 @@ public class RunnersController(
         var normal = word?.Trim().ToLowerInvariant();
         return normal is not null && Array.IndexOf(RunnerSigning.Words, normal) >= 0 ? normal : null;
     }
+
+    /// <summary>Why a session cannot hold a conversation, kept only beside a false answer and cut to one line that fits.</summary>
+    internal static string? ConversationsWhy(bool? offers, string? why) =>
+        offers == false ? Fits(why?.Split('\n', 2)[0], EfHatchRunner.MaxSigningWhyLength) : null;
 
     /// <summary>What git said, kept only beside <see cref="RunnerSigning.Fails"/> and cut to one line that fits.</summary>
     internal static string? SigningWhy(string? word, string? why) =>
