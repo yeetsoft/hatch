@@ -36,10 +36,11 @@ You need:
 
 1. **Open the Chat screen.** Open **Manage → Chat**. With no workspace
    connected, it says **No workspace is connected.**
-2. **Make the app from the manifest.** Press **Copy manifest for a new app**.
-   The manifest is also shown in the box under **App manifest**, so it can be
-   selected by hand where the browser will not allow a copy. In Slack, create an
-   app **from a manifest**, paste the manifest in, and pick the workspace the app is for.
+2. **Make the app from the manifest.** The app is called **Quacker** in Slack,
+   and its slash command is `/hatch`. Press **Copy manifest for a new app**. The manifest is
+   also shown in the box under **App manifest**, so it can be selected by hand
+   where the browser will not allow a copy. In Slack, create an app **from a
+   manifest**, paste the manifest in, and pick the workspace the app is for.
 3. **Install the app to the workspace.** Use the install button on the app's
    page in Slack.
 4. **Copy the bot token.** On the app's install page, copy the **bot token**. It
@@ -192,9 +193,10 @@ An app keeps the permissions it was installed with. A new release of Hatch can
 ask for more, and an admin adds them to the app they already have.
 
 **Do not replace an app's manifest with the one on the Chat screen.** That one
-is for making a new app. It names the app and its bot **Hatch** and holds no
-description or colour, so pasting it over an existing app renames the app and
-takes away its description, its colour and any setting you made.
+is for making a new app. It names the app and its bot **Quacker** and holds no
+description or colour, so pasting it over an existing app takes away its
+description, its colour and any setting you made in Slack's own screens, and
+renames an app you called something else. If you did paste it, add those back.
 
 1. On the Chat screen, press **What's new in the manifest**. It is beside the
    copy button while a workspace is connected.
@@ -287,15 +289,15 @@ manifest on the Chat screen asks for both. An app made from an earlier one
 needs them added, and installing again: see [After an upgrade](#after-an-upgrade).
 
 ```
-@Hatch bug The export page will not load
+@Quacker bug The export page will not load
 It spins, then shows a blank page.
 ```
 
 Write it the way you would ask a person. Hatch takes the request off the front,
-so `@Hatch please file a DEMO bug: the export page will not load`,
-`@Hatch create a story faster search` and `@Hatch new issue to push an empty
+so `@Quacker please file a DEMO bug: the export page will not load`,
+`@Quacker create a story faster search` and `@Quacker new issue to push an empty
 commit` file the work, not the request. It only does that when the front names
-a ticket or a type, so `@Hatch add dark mode to settings` keeps its first word.
+a ticket or a type, so `@Quacker add dark mode to settings` keeps its first word.
 The asking around the title goes too: `can we`, `we need to`, `please`,
 `thanks` and a closing question mark.
 
@@ -328,8 +330,8 @@ fetched in time is left out. Downloading them needs the `files:read` scope;
 without it the ticket is filed without them, and the reply does not say so. A
 picture on the mention itself is not brought along.
 
-A mention that asks what Hatch does, such as `@Hatch help` or
-`@Hatch what can you do?`, gets an answer instead of a ticket.
+A mention that asks what Hatch does, such as `@Quacker help` or
+`@Quacker what can you do?`, gets an answer instead of a ticket.
 Hatch answers in the message's thread, and puts ✅ on the message:
 
 ```
@@ -346,13 +348,13 @@ created 🪲 bug DEMO-12 The export page will not load
   request, other words work: `bug report`, `regression` or `defect` for a bug,
   `feature request` for an epic, `chore` for a task and `idea` for a
   brainstorm. A message that names no type files an **epic**: Hatch never
-  guesses the type from the words, so `@Hatch The export page will not load`
+  guesses the type from the words, so `@Quacker The export page will not load`
   is an epic. Say `bug` to get a bug.
 - **A front is a request only when it reads as one.** A type or ticket word
   after `the`, or one that starts a longer name, is part of the work:
-  `@Hatch Make the issue list sortable` and `@Hatch Add a task list to the
+  `@Quacker Make the issue list sortable` and `@Quacker Add a task list to the
   sidebar` keep every word and file epics. Where nothing marks the end of a
-  request, as in `@Hatch new bug bounty page`, Hatch takes the type and the
+  request, as in `@Quacker new bug bounty page`, Hatch takes the type and the
   rest as the title, but it quotes the line as written at the top of the
   description, so a misreading never loses words.
 - **A title that only points somewhere**, such as `the OP in this thread`,
@@ -365,13 +367,13 @@ created 🪲 bug DEMO-12 The export page will not load
   Otherwise it is the first of these that names one of the projects bound to the
   workspace:
   1. A project key in the request. In lower case it counts only before a type,
-     a ticket word or a colon, as in `@Hatch demo bug The export page will not
-     load` or `@Hatch make a demo epic for search`, since a short key is often
+     a ticket word or a colon, as in `@Quacker demo bug The export page will not
+     load` or `@Quacker make a demo epic for search`, since a short key is often
      just a word.
   2. A project key in the first line, written as the project writes it, where
      it reads as the project: before a colon, beside a type or ticket word, or
-     after `for`, `in`, `to` or `under`. So `@Hatch please file a DEMO bug` and
-     `@Hatch file this in DEMO` name DEMO, but `@Hatch Fix the UI spacing` does
+     after `for`, `in`, `to` or `under`. So `@Quacker please file a DEMO bug` and
+     `@Quacker file this in DEMO` name DEMO, but `@Quacker Fix the UI spacing` does
      not name a project keyed `UI`, since a key is often an acronym in the work.
      A key that starts an issue key, such as the `DEMO` in `DEMO-12`, does not
      count.
