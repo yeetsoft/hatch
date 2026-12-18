@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const phoneAt = css.indexOf('@media (max-width: 720px) {', css.indexOf('.hatch-readiness-chart'));
+const phoneAt = css.indexOf('@media screen and (max-width: 720px) {', css.indexOf('.hatch-readiness-chart'));
+const printAt = css.indexOf('@media print {', css.indexOf('.hatch-readiness-chart'));
 
 const rulesIn = (source: string) =>
   [...source.matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
@@ -15,19 +16,20 @@ const rulesIn = (source: string) =>
     body: body.replace(/\s+/g, ' '),
   }));
 
-/** The phone block's own text, found by counting braces from its opening one. */
-function phoneBlock(): string {
-  const open = css.indexOf('{', phoneAt);
+/** The block's own text, found by counting braces from its opening one. */
+function blockAt(at: number): string {
+  const open = css.indexOf('{', at);
   let depth = 0;
   for (let i = open; i < css.length; i++) {
     if (css[i] === '{') depth++;
     if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i);
   }
-  throw new Error('The phone block never closes.');
+  throw new Error('The block never closes.');
 }
 
 const outside = css.slice(0, phoneAt);
-const phone = phoneBlock();
+const phone = blockAt(phoneAt);
+const print = blockAt(printAt);
 
 const bodyOf = (source: string, selector: string): string =>
   rulesIn(source)
@@ -126,5 +128,55 @@ describe('the chart on a phone', () => {
 
   it('stacks the scale so nothing scrolls sideways', () => {
     expect(bodyOf(phone, '.hatch-readiness-scale__table')).toContain('display: block');
+  });
+});
+
+describe('on paper', () => {
+  it('grows the shell with the chart instead of scrolling it', () => {
+    for (const part of [
+      'html:has(.hatch-readiness-page)',
+      'body:has(.hatch-readiness-page)',
+      '#root:has(.hatch-readiness-page)',
+      '.hatch-app:has(.hatch-readiness-page)',
+      '.hatch-content:has(.hatch-readiness-page)',
+    ]) {
+      const body = bodyOf(print, part);
+      expect(body).toContain('height: auto');
+      expect(body).toContain('overflow: visible');
+    }
+    expect(bodyOf(print, '.hatch-readiness-page')).toContain('overflow: visible');
+  });
+
+  it('hides the nav, the chicklets, a dot\'s tooltip, the open detail and the scale', () => {
+    for (const part of [
+      '.hatch-app:has(.hatch-readiness-page) > .hatch-topbar',
+      '.hatch-app:has(.hatch-readiness-page) > .hatch-newer-hatch-notice',
+      '.hatch-app:has(.hatch-readiness-page) > .hatch-pull-indicator',
+      'body:has(.hatch-readiness-page) .hatch-confirmations',
+      '.hatch-readiness-link',
+      '.hatch-readiness-scale__toggle',
+      '.hatch-readiness-dot::after',
+      '.hatch-readiness-detail',
+      '.hatch-readiness-scale',
+    ]) {
+      expect(bodyOf(print, part)).toContain('display: none');
+    }
+  });
+
+  it('breaks only between rows, band heads and the legend, never inside one', () => {
+    for (const part of ['.hatch-readiness-row', '.hatch-readiness-project__head', '.hatch-readiness-legend', '.hatch-readiness-about']) {
+      expect(bodyOf(print, part)).toContain('break-inside: avoid');
+    }
+    for (const part of ['.hatch-readiness-top', '.hatch-readiness-heads', '.hatch-readiness-project__head']) {
+      expect(bodyOf(print, part)).toContain('break-after: avoid');
+    }
+  });
+
+  it('keeps every fill\'s colour', () => {
+    expect(bodyOf(print, '.hatch-readiness-page *')).toContain('print-color-adjust: exact');
+  });
+
+  it('sets no page size: that is global, not the chart\'s to decide', () => {
+    expect(print).not.toContain('@page');
   });
 });
