@@ -82,6 +82,7 @@ public class TodoKeyRefusalTests
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
         "IssueOnePrController.PutIssueOnePr",
+        "IssuePicksController.PatchIssuePicks",
         "IssueReleaseNoteController.PutIssueReleaseNote",
         "IssueRemandController.Remand",
         "IssueRunnerOmissionsController.DeleteOmittedRunner",

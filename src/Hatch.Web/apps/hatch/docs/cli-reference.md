@@ -60,6 +60,7 @@ without the flag.
 | `one-pr` | No | Only with `on`, `off` or `inherit` |
 | `dangerous` | No | Only with a reason or `--clear` |
 | `stopgap` | No | Only with a reason, `--cause` or `--clear` |
+| `pick` | No | Only with `--planning` or `--coding` |
 | `omit` | No | Only with a runner and reason, or `--lift` |
 | `recuse` | No | Yes: omits this runner's own name |
 | `dream` | No | Yes: adds a dream |
@@ -913,7 +914,7 @@ that is expedited, emergency, low, economy, paused, express or pre-approved
 says so, and a level it holds only because an ancestor carries it names that
 ancestor. A ticket at a local-model level of `prefer` or `require` prints a
 `local model:` line, naming the ancestor when the level is inherited, and a
-ticket at `none` prints nothing. Every ticket the board sent a title level for
+ticket at `none` prints nothing. A ticket with a [pick](#pick) prints a `planning pick:` or a `coding pick:` line, each with who set it - `coding pick:    sonnet, low effort (set by Ada)` - and nothing for a side nobody picked. Every ticket the board sent a title level for
 prints a `title level:` line on its own, `tidy` included, with a few words on what
 the level allows: `title level:  locked - a session may not change it`. It is the
 ticket's own level, so no ancestor is named, and against a board that sends no
@@ -1442,6 +1443,33 @@ queue` says "a stopgap with no cause issue - a person approves the plan", and a
 person's own move of the ticket is untouched. `hatch show` prints a `stopgap:`
 line, with `(cause AER-6)` or `(no cause issue)` after the text, and nothing
 for an issue that is not marked.
+
+### pick
+
+```
+hatch pick AER-5 [--planning <model>[:<effort>]] [--coding <model>[:<effort>]]
+```
+
+The model and effort picked for an issue's planning moves and for its coding
+moves. With only the key it reads, and prints `none` for a side nobody picked:
+
+```
+planning pick:  sonnet, low effort (set by Ada)
+coding pick:    none
+```
+
+- `--planning sonnet` sets the model and leaves the effort alone.
+- `--coding sonnet:low` sets both.
+- `--coding :low` sets the effort alone.
+
+A model is `haiku`, `sonnet` or `opus`; an effort is `low`, `medium`, `high`,
+`xhigh` or `max`. The board judges the values. An empty value, or nothing after
+the colon, is refused and calls nothing.
+
+A key may write only where the project's owner turned
+[keys may set picks](people-roles-and-keys#owners-and-approvers) on, and then only
+to set a pick where there is none or to lower one. There is no clear, since a
+key cannot; a person clears a pick at the browser.
 
 ### omit
 
