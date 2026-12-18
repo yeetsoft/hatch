@@ -115,6 +115,16 @@ public interface IChatProvider
         ListenAsync(appToken, opened, pressed, ct);
 
     /// <summary>
+    /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, CancellationToken)"/>,
+    /// with <paramref name="messaged"/> called, and returning at once, for each reply a person posts in a
+    /// thread that does not mention the app. A service that cannot hear replies listens for the rest alone.
+    /// </summary>
+    Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, ct);
+
+    /// <summary>
     /// Posts a message as a reply in a message's thread. Fail-soft like <see cref="PostAsync"/>.
     /// </summary>
     Task<ChatSendResult> PostInThreadAsync(
@@ -178,6 +188,24 @@ public record ChatMention(
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>
         $"ChatMention {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
+}
+
+/// <summary>
+/// One reply in a thread that does not mention the app, as the service reported it, in plain text
+/// as a <see cref="ChatMention"/>'s is.
+/// </summary>
+/// <param name="MemberId">Who wrote the reply.</param>
+/// <param name="ChannelId">The channel it is in.</param>
+/// <param name="MessageId">The service's id for the reply.</param>
+/// <param name="ThreadId">The thread it replies in: the id of the message that started it.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Members">The members the text mentions, by id.</param>
+public record ChatMessagePosted(
+    string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members)
+{
+    /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
+    public override string ToString() =>
+        $"ChatMessagePosted {{ MemberId = {MemberId}, ChannelId = {ChannelId}, MessageId = {MessageId}, ThreadId = {ThreadId} }}";
 }
 
 /// <summary>

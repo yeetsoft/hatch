@@ -242,6 +242,16 @@ internal sealed class FakeChatProvider : IChatProvider
         return await ListenAsync(appToken, opened, pressed, ct);
     }
 
+    public async Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, CancellationToken ct)
+    {
+        var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
+        foreach (var message in script?.Messages ?? []) messaged(message);
+
+        return await ListenAsync(appToken, opened, pressed, mentioned, ct);
+    }
+
     /// <summary>Every reply in a thread, in order, whatever the script answered.</summary>
     public List<(string Token, string ChannelId, string ThreadId, ChatMessageContent Content)> ThreadPosts { get; } = [];
 
@@ -331,6 +341,9 @@ internal sealed class ListenScript
 
     /// <summary>The mentions reported, before the presses.</summary>
     public IReadOnlyList<ChatMention> Mentions { get; init; } = [];
+
+    /// <summary>The thread replies reported, before the mentions.</summary>
+    public IReadOnlyList<ChatMessagePosted> Messages { get; init; } = [];
 
     public ChatListenEnd? End { get; init; }
 

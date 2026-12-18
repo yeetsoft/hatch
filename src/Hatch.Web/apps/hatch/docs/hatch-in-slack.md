@@ -140,15 +140,15 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `chat:write.customize` | **Not used yet:** post under another name and icon |
 | `channels:read` | List public channels, for **Add a room** |
 | `channels:join` | **Not used yet:** join a public channel |
-| `channels:history` | Read the thread a mention is in, in a public channel, to [file a ticket](#file-a-ticket-from-slack) |
+| `channels:history` | Read the thread a mention is in, to [file a ticket](#file-a-ticket-from-slack), and hear a [reply that follows](#a-reply-that-follows), in a public channel |
 | `groups:read` | List private channels it is in, for **Add a room** |
-| `groups:history` | Read the thread a mention is in, in a private channel |
+| `groups:history` | Read the thread a mention is in and hear a reply that follows, in a private channel |
 | `im:write` | Send a direct message to a person |
 | `im:read` | **Not used yet:** see a direct message's details |
 | `im:history` | **Not used yet:** read direct messages sent to it |
 | `mpim:write` | **Not used yet:** open a group direct message |
 | `mpim:read` | **Not used yet:** see a group direct message's details |
-| `mpim:history` | Read the thread a mention is in, in a group direct message |
+| `mpim:history` | Read the thread a mention is in and hear a reply that follows, in a group direct message |
 | `users:read` | List members and their names, for [linking accounts](#link-your-slack-account) and naming who filed a ticket |
 | `users:read.email` | Find a member by email, for linking accounts |
 | `usergroups:read` | **Not used yet:** list user groups |
@@ -178,10 +178,11 @@ the [app-level token](#turn-answering-on).
 
 **Slack now sends Hatch every message in the channels the app is in, and every
 direct message and group direct message the app is part of.** Hatch discards
-each one unless it acts on it, and today it acts only on a message that mentions
-the app. It does not store or log the text of a message it does not act on.
-When a mention is inside a thread, Hatch also reads that thread up to the
-mention, and what it quotes is stored on the ticket.
+each one unless it acts on it, and today it acts on two: a message that mentions
+the app, and [a reply that follows one](#a-reply-that-follows). It does not store
+or log the text of a message it does not act on. When a mention is inside a
+thread, Hatch also reads that thread up to the mention, and what it quotes is
+stored on the ticket.
 A direct message, a reaction, somebody joining a channel, a pasted link and
 `/hatch` get no answer yet.
 
@@ -369,6 +370,26 @@ created 🪲 bug DEMO-12 The export page will not load
 A workspace with no project bound and a message with no title each get a reply
 in the thread saying so, and nothing is filed. A title longer than a ticket
 allows is cut, and the whole message goes in the description.
+
+### A reply that follows
+
+A reply posted just after the mention, such as "details in thread", is added to
+the ticket. Hatch appends it to the description, after a blank line, as an edit
+by the person who filed. It does so only when all of these hold:
+
+- the reply is in the thread the mention is in, or the thread it started;
+- the same Slack member who filed the ticket wrote it;
+- it arrives within ten minutes of filing;
+- the ticket is still in the column it was filed in; and
+- the description still has room for it.
+
+Hatch says nothing and reacts to nothing. Editing or deleting a reply in Slack
+changes nothing on the ticket. A reply that mentions the app is not appended: it
+files a ticket of its own. When one member files twice from one thread, their
+replies follow the later ticket. A screenshot or other file on a reply is not
+brought along, though the words beside it are. A reply posted while Hatch holds
+no connection to Slack may be missed. Every other message changes nothing, and
+its text is neither logged nor stored.
 
 ## What a message looks like
 
