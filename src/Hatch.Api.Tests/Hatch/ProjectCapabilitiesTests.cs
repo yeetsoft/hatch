@@ -385,16 +385,32 @@ public class ProjectCapabilitiesTests
     // ---- Serving ----
 
     [Fact]
-    public async Task AnEpicCannotServe_ALooseCapability_YetAndTheRefusalSaysSo()
+    public async Task AnEpicServes_ALooseCapabilityOfItsOwnProject_AndReadsItWithNoAmbition()
     {
         var h = await NewAsync();
         var loose = await h.AddLooseAsync(h.A, "loose", "how");
         var epic = await h.FileAsync(h.A, "epic");
 
+        var served = Assert.Single((await h.Serves.PutServes(epic, new IssueServesWriteRequest([loose.Id]), default)).Value!);
+
+        Assert.Equal(loose.Id, served.CapabilityId);
+        Assert.Null(served.AmbitionKey);
+        Assert.Null(served.Position);
+        Assert.Equal("AER", served.ProjectKey);
+        Assert.Equal("not_checked", served.State);
+    }
+
+    [Fact]
+    public async Task AnEpicCannotServe_ALooseCapabilityOfAnotherProject_AndTheRefusalNamesBoth()
+    {
+        var h = await NewAsync();
+        var loose = await h.AddLooseAsync(h.B, "loose", "how");
+        var epic = await h.FileAsync(h.A, "epic");
+
         var result = await h.Serves.PutServes(epic, new IssueServesWriteRequest([loose.Id]), default);
 
         var refused = Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal($"capability {loose.Id} has no ambition, and no epic can serve it yet", refused.Value);
+        Assert.Equal($"capability {loose.Id} belongs to project OPS, and {epic} is in AER", refused.Value);
         Assert.Empty(await h.Db.CapabilityLinks.ToListAsync());
     }
 

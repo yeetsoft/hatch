@@ -183,6 +183,21 @@ to weigh, one line each: a link built the way the question's link is, and the
 bare key where it cannot be, then the title, the column in brackets, and the
 positions of the capabilities the epic serves, or `serves no capability`.
 
+### Capabilities this epic serves
+
+Only when an epic with every story finished is moving into the review column,
+and it serves at least one capability: the ambition's or the project's own loose
+ones. It says every story under the epic is finished, and asks for a verdict on
+each capability against the trunk's tip, not the branch, recorded with `hatch
+capability judge <id> holds|does_not_hold|cannot_tell --looked-at "..." --sha
+<trunk sha>`. Then it asks for the verdicts to be said in the comment on the
+epic. Each capability is a bullet, `- #41 Short name (holds)`, with `statement:`
+and `how to tell:` under it; the state is the newest verdict's word, or
+`not_checked`. Every field is folded to one line, so a capability cannot open a
+heading or a code fence in the prompt. An epic that serves none carries no
+section. It follows *Said to you since the last session* and comes before
+*Known failures on this project*.
+
 ### What you were given
 
 Only on a shaping dispatch: a draft ambition sent to the row that shapes it. It

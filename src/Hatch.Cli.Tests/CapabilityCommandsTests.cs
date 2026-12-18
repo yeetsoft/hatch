@@ -25,7 +25,11 @@ public sealed class CapabilityCommandsTests : RepoFixture
         new(id, key, key, 0, DateTimeOffset.UtcNow, null, null, [], null, [], false, false);
 
     private static ServedCapabilityDto Served(string ambition, long id, string state = "not_checked", string statement = "It works") =>
-        new(ambition, id, 1, statement, state);
+        new(ambition, id, 1, statement, state, "AER");
+
+    /// <summary>A capability no ambition drives: no ambition and no position, only its project.</summary>
+    private static ServedCapabilityDto ServedLoose(string project, long id, string state = "not_checked", string statement = "It works") =>
+        new(null, id, null, statement, state, project);
 
     private static Task<int> CapabilityIn(CliHarness h, string directory, params string[] args) =>
         new CapabilityCommands(h.Cli, directory).CapabilityAsync(args, default);
@@ -595,6 +599,32 @@ public sealed class CapabilityCommandsTests : RepoFixture
             """.ReplaceLineEndings("\n"),
             h.Said);
         Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-5/serves"));
+    }
+
+    [Fact]
+    public async Task Serves_names_a_loose_capability_by_its_project()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-5/serves", new[] { Served("AER-1", 7, "holds", "It starts"), ServedLoose("HA", 41, "holds") });
+
+        Assert.Equal(0, await Serves(h, "AER-5"));
+
+        Assert.Contains("  AER-1 #7  holds  It starts", h.Said);
+        Assert.Contains("  HA #41  holds  It works", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_prints_a_loose_capability_by_its_project()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-5", Fixtures.Issue("AER-5", "epic"));
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "To Do") });
+        h.Wire.Json("GET", "/api/issues/AER-5/comments", Array.Empty<CommentDto>());
+        h.Wire.Json("GET", "/api/issues/AER-5/serves", new[] { ServedLoose("HA", 41, "holds") });
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-5"], default));
+
+        Assert.Contains("serves:   HA #41 (holds)", h.Said);
     }
 
     [Fact]
