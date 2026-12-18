@@ -3673,7 +3673,7 @@ Who reaches a todo through them is decided by [the list's members](lists-and-tod
 | GET | `/issues/{key}/work-log` | key | This issue's own sessions, and what its whole subtree has cost |
 | GET | `/work-log/history` | key | Spend over time, in equal buckets |
 | GET | `/work-log/sessions` | key | The sessions in a range, ranked, and what the range cost in total |
-| GET | `/work-log/by-playbook` | key | The sessions in a range, folded by the playbook, transition, issue type, model, effort, outcome and reason they ran under |
+| GET | `/work-log/by-playbook` | key | The sessions in a range, folded by the playbook, transition, issue type, model, effort, outcome, reason and model source they ran under |
 | GET | `/activity` | key | The event trail across every issue, newest first, a page at a time |
 | GET | `/changelog` | key | What shipped, a window of days at a time |
 | GET | `/changelog/file` | key | What shipped, as the YAML file a repository keeps checked in |
@@ -3692,7 +3692,16 @@ that ran: `dispatchModel`, `modelPlacement` (`local`, `fallback`, `cloud`, or
 null from a CLI built before it was recorded) and `modelDigest` (a local
 model's digest as the local server listed it before the session, null
 otherwise); the `POST` accepts the same three, stores any other placement as
-null and keeps a digest only on a `local` row. Each entry also carries `outcome` and `reason`,
+null and keeps a digest only on a `local` row. Each entry also says what set the
+model and, separately, the effort: `modelFrom` and `effortFrom`, each `row`,
+`override`, `trunk`, `local`, `pick` or `flag` (the runner's `--model` or
+`--effort`). `rowModel` and `rowEffort` keep the playbook row's own values
+beside `playbookModel` and `playbookEffort`, which are what the session ran on.
+`pickSide` (`planning` or `coding`) and `pickBy` name the pick where either
+source is `pick`. The `POST` accepts all six, stores any other source or side as
+null and drops the side and the name where neither source is `pick`. All six are
+null on a row from a CLI built before they were recorded: the source is unknown,
+not `row`. Each entry also carries `outcome` and `reason`,
 stamped by the claim release that named this session's id - null on a row never stamped, including
 every row written before this shipped. It also carries `questionId`, the question
 a session answered, which the `POST` accepts and is null on every other row; a `worked` row
@@ -3718,9 +3727,10 @@ nothing rather than a refusal. It is ANDed with `ancestorKey` when both are
 given, and narrows the totals, the buckets and the `first`/`last` bounds
 alike.
 `/work-log/by-playbook` folds the same range by the playbook, transition,
-issue type, model, effort, outcome and reason each session ran under - eight
+issue type, model, effort, outcome, reason and model source (`modelFrom`) each
+session ran under - nine
 fields; it answers every group, heaviest first by total tokens, ties broken on
-the eight fields in that order, with no sort or limit to choose, and an id
+the nine fields in that order, with no sort or limit to choose, and an id
 naming no project or an `ancestorKey` matching nothing contributes no rows
 rather than a refusal (an `ancestorKey` naming no issue at all is still a
 400). Sessions from an older runner, which did not record those, fold into one

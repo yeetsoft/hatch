@@ -5471,11 +5471,21 @@ public class EfHatchWorkLogEntry
     public const int MaxSummaryLength = 2000;
     public const int MaxModelPlacementLength = 8;
     public const int MaxModelDigestLength = 80;
+    public const int MaxModelSourceLength = 10;
+    public const int MaxPickSideLength = 10;
     public const int MaxOutcomeLength = 13;
     public const int MaxReasonLength = 8;
 
     /// <summary>The placements a row may carry. Anything else is stored as null, never guessed.</summary>
     public static readonly string[] ModelPlacements = ["local", "fallback", "cloud"];
+
+    /// <summary>What may have set a row's model or effort. Anything else is stored as null, never guessed.</summary>
+    public static readonly string[] ModelSourceNames =
+    [
+        Contracts.ModelSources.Row, Contracts.ModelSources.Override, Contracts.ModelSources.Trunk,
+        Contracts.ModelSources.Local, Contracts.ModelSources.Pick, Contracts.ModelSources.Flag,
+    ];
+
     public const int MaxReads = 50;
     public const int MaxReadPathLength = 300;
 
@@ -5591,6 +5601,24 @@ public class EfHatchWorkLogEntry
 
     /// <summary>The effort the session ran at. Null on a row posted by an older runner.</summary>
     [MaxLength(EfHatchPlaybook.MaxEffortLength)] public string? PlaybookEffort { get; set; }
+
+    /// <summary>What set <see cref="PlaybookModel"/>, one of <see cref="ModelSourceNames"/>. Null is unknown: a row posted by an older runner.</summary>
+    [MaxLength(MaxModelSourceLength)] public string? ModelFrom { get; set; }
+
+    /// <summary>What set <see cref="PlaybookEffort"/>, read the same way as <see cref="ModelFrom"/>.</summary>
+    [MaxLength(MaxModelSourceLength)] public string? EffortFrom { get; set; }
+
+    /// <summary>The model the playbook row named, whatever the session ran on.</summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)] public string? RowModel { get; set; }
+
+    /// <summary>The effort the playbook row named.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)] public string? RowEffort { get; set; }
+
+    /// <summary><c>planning</c> or <c>coding</c> where a pick lowered a value, and null otherwise.</summary>
+    [MaxLength(MaxPickSideLength)] public string? PickSide { get; set; }
+
+    /// <summary>Who set that pick.</summary>
+    [MaxLength(Common.PersonName.MaxChars)] public string? PickBy { get; set; }
 
     /// <summary>
     /// The model dispatch chose for the move. It differs from <see cref="PlaybookModel"/>

@@ -20,7 +20,7 @@
      with no session of its own. */
 
 import { shortSha } from './playbookFiles';
-import type { Status, WorkLog, WorkLogEntry, WorkLogTotals } from '../types';
+import type { ModelSource, Status, WorkLog, WorkLogEntry, WorkLogTotals } from '../types';
 
 /**
  * The headline figure, short enough to sit in a row: `1.4M`, `912k`, `840`.
@@ -253,13 +253,53 @@ export function transitionPhrase(
   return `${name(entry.playbookFromStatusId)} → ${name(entry.playbookToStatusId)}`;
 }
 
-/** What a row says about the model and effort its session ran at, e.g.
-    `"opus/high"`. Null for the reason `transitionPhrase` is - an older
-    runner's row. The CLI only ever sends the two together, so there is no
-    partial case to decide. */
-export function modelEffortPhrase(entry: Pick<WorkLogEntry, 'playbookModel' | 'playbookEffort'>): string | null {
-  if (entry.playbookModel === null && entry.playbookEffort === null) return null;
-  return `${entry.playbookModel}/${entry.playbookEffort}`;
+/** What a row says about the model and effort its session ran at and what set
+    them, e.g. `"sonnet/medium (playbook row)"`, or, where the two differ,
+    `"haiku (coding pick by Bo Perigee, row: sonnet) · medium (playbook row)"`. The
+    playbook row's own value is named where something else set a different one.
+    Null for the reason `transitionPhrase` is - a row with neither a model nor
+    an effort. */
+export function modelEffortPhrase(
+  entry: Pick<
+    WorkLogEntry,
+    'playbookModel' | 'playbookEffort' | 'modelFrom' | 'effortFrom' | 'rowModel' | 'rowEffort' | 'pickSide' | 'pickBy'
+  >,
+): string | null {
+  const { playbookModel: model, playbookEffort: effort } = entry;
+  if (model === null && effort === null) return null;
+
+  const note = (ran: string | null, from: ModelSource | null, row: string | null): string => {
+    const source = sourceWords(entry, from);
+    return from !== 'row' && row !== null && row !== ran ? `${source}, row: ${row}` : source;
+  };
+  const modelNote = note(model, entry.modelFrom, entry.rowModel);
+  const effortNote = note(effort, entry.effortFrom, entry.rowEffort);
+
+  if (modelNote === effortNote) return `${model}/${effort} (${modelNote})`;
+  return `${model} (${modelNote}) · ${effort} (${effortNote})`;
+}
+
+/** The words for one source. A row that names none is unknown, never the
+    playbook row. */
+function sourceWords(entry: Pick<WorkLogEntry, 'pickSide' | 'pickBy'>, from: ModelSource | null): string {
+  switch (from) {
+    case 'row':
+      return 'playbook row';
+    case 'override':
+      return 'override';
+    case 'trunk':
+      return 'trunk-bug setting';
+    case 'local':
+      return 'local model';
+    case 'pick': {
+      const pick = entry.pickSide === null ? 'pick' : `${entry.pickSide} pick`;
+      return entry.pickBy === null ? pick : `${pick} by ${entry.pickBy}`;
+    }
+    case 'flag':
+      return 'runner flag';
+    default:
+      return 'source unknown';
+  }
 }
 
 /** How a row's session ended, as the release that ended it said: the outcome

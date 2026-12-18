@@ -4187,6 +4187,9 @@ export interface WorkLogModelUse {
   costUsd: number | null;
 }
 
+/** What set a session's model or effort. Mirrors ModelSources. */
+export type ModelSource = 'row' | 'override' | 'trunk' | 'local' | 'pick' | 'flag';
+
 /** One agent session against one issue. Mirrors WorkLogEntryDto. */
 export interface WorkLogEntry {
   id: number;
@@ -4258,6 +4261,19 @@ export interface WorkLogEntry {
   playbookModel: string | null;
   /** The effort the session ran at. */
   playbookEffort: string | null;
+  /** What set the model. Null on a row posted before this was recorded, which
+      is unknown and never the playbook row. */
+  modelFrom: ModelSource | null;
+  /** What set the effort, read the same way as `modelFrom`. */
+  effortFrom: ModelSource | null;
+  /** The model the playbook row named, whatever the session ran on. */
+  rowModel: string | null;
+  /** The effort the playbook row named. */
+  rowEffort: string | null;
+  /** Which pick lowered a value. Null where no pick did. */
+  pickSide: 'planning' | 'coding' | null;
+  /** Who set that pick. */
+  pickBy: string | null;
   /** The model dispatch chose for the move. Null on a row posted by a CLI built before this existed. */
   dispatchModel: string | null;
   /** Where that model ran: on a local server, as the ordinary model after a
@@ -4472,10 +4488,10 @@ export interface WorkLogHistory {
   buckets: WorkLogBucket[];
 }
 
-/** One playbook/transition/type/model/effort/outcome/reason combination, and
-    what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
+/** One playbook/transition/type/model/effort/outcome/reason/model-source
+    combination, and what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
 
-    A row whose eight grouping fields are all null is every session an older
+    A row whose nine grouping fields are all null is every session an older
     runner wrote, folded together as the unknown group. */
 export interface WorkLogByPlaybookRow {
   /** The stored playbook key, never re-read against the playbook's current
@@ -4494,6 +4510,8 @@ export interface WorkLogByPlaybookRow {
       sessions that recorded none. */
   outcome: string | null;
   reason: string | null;
+  /** What set the model those sessions ran on, or null where unknown. */
+  modelFrom: ModelSource | null;
   sessions: number;
   errors: number;
   /** Sessions that never wrote a work-log block. */

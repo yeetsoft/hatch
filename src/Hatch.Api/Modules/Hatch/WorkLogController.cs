@@ -268,8 +268,8 @@ public class WorkLogController(HatchContext db, TimeProvider time) : ControllerB
 
     /// <summary>
     /// The sessions in a range, folded by the playbook they ran under: one row
-    /// per distinct playbook, transition, issue type, model, effort, outcome and
-    /// reason.
+    /// per distinct playbook, transition, issue type, model, effort, outcome,
+    /// reason and model source.
     /// </summary>
     /// <remarks>
     /// The range is used as given, half-open, as <see cref="GetSessions"/> reads

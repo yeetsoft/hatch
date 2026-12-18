@@ -118,4 +118,14 @@ describe('GET /api/work-log/by-playbook', () => {
     const recent = (await readFrom<WorkLogByPlaybook>(state, `/api/work-log/by-playbook?${range}`)).body.rows;
     expect(recent.reduce((sum, row) => sum + row.sessions, 0)).toBe(2);
   });
+
+  it('keeps what set the model apart, with unknown as its own group', async () => {
+    const mixed = withSessions({ ...blankState(), issues }, [
+      ['L-2', sessionOf(1, 1 * HOUR, 30, { ...plan, modelFrom: 'row' })],
+      ['L-3', sessionOf(2, 2 * HOUR, 20, { ...plan, modelFrom: 'pick' })],
+      ['L-4', sessionOf(3, 3 * HOUR, 10, plan)],
+    ]);
+    const { body } = await readFrom<WorkLogByPlaybook>(mixed, `/api/work-log/by-playbook?${range}`);
+    expect(body.rows.map((row) => [row.modelFrom, row.sessions])).toEqual([['row', 1], ['pick', 1], [null, 1]]);
+  });
 });
