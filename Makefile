@@ -74,11 +74,11 @@ test-hatch:
 		-- RunConfiguration.TestSessionTimeout=120000
 
 # The few tests that spawn a real `claude` session (src/Hatch.Cli.Tests/
-# DeniedToolsProofTests.cs). Opt-in: they spend the caller's own usage and answer
+# DeniedToolsProofTests.cs and ConversationTurnProofTests.cs). Opt-in: they spend the caller's own usage and answer
 # with what a live model chose to do, so `make test-hatch` skips them.
 test-hatch-live:
 	HATCH_LIVE_CLAUDE_TESTS=1 dotnet test ./src/Hatch.Cli.Tests/Hatch.Cli.Tests.csproj \
-		--filter "FullyQualifiedName~DeniedToolsProofTests" \
+		--filter "FullyQualifiedName~DeniedToolsProofTests|FullyQualifiedName~ConversationTurnProofTests" \
 		--blame-hang-timeout 300s --blame-hang-dump-type none
 
 # The grok equivalent (src/Hatch.Cli.Tests/GrokDeniedToolsProofTests.cs) - a

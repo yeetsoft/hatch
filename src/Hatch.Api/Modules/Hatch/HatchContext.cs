@@ -172,6 +172,9 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchStatus> Statuses => Set<EfHatchStatus>();
     public DbSet<EfHatchIssue> Issues => Set<EfHatchIssue>();
     public DbSet<EfHatchComment> Comments => Set<EfHatchComment>();
+    public DbSet<EfHatchConversation> Conversations => Set<EfHatchConversation>();
+    public DbSet<EfHatchConversationTurn> ConversationTurns => Set<EfHatchConversationTurn>();
+    public DbSet<EfHatchConversationEvent> ConversationEvents => Set<EfHatchConversationEvent>();
     public DbSet<EfHatchDream> Dreams => Set<EfHatchDream>();
     public DbSet<EfHatchIssueEvent> IssueEvents => Set<EfHatchIssueEvent>();
     public DbSet<EfHatchPlaybook> Playbooks => Set<EfHatchPlaybook>();
@@ -427,6 +430,33 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex([nameof(EfHatchComment.CreatedAt)], "IX_Comments_Answers")
                 .HasFilter("\"AnswersId\" IS NOT NULL");
         });
+
+        // A conversation's turns and lines go with it. Its person and its key are
+        // not foreign keys: a key lives in another store, and a person's id is
+        // only ever compared, as the runners' owner ids are.
+        modelBuilder.Entity<EfHatchConversationTurn>(e =>
+        {
+            e.HasOne(t => t.Conversation)
+                .WithMany()
+                .HasForeignKey(t => t.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.Property(t => t.Cost).HasPrecision(18, 8);
+
+            // The database holds the refusal of a second send: one open turn
+            // per conversation, however two requests race.
+            e.HasIndex(t => t.ConversationId)
+                .IsUnique()
+                .HasFilter($"\"State\" <> '{EfHatchConversationTurn.Ended}'");
+        });
+
+        modelBuilder.Entity<EfHatchConversation>().Property(c => c.Cost).HasPrecision(18, 8);
+
+        modelBuilder.Entity<EfHatchConversationEvent>()
+            .HasOne<EfHatchConversation>()
+            .WithMany()
+            .HasForeignKey(x => x.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         modelBuilder.Entity<EfHatchIssueEvent>(e =>
         {

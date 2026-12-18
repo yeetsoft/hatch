@@ -992,6 +992,17 @@ public class AdminSurfaceTests
         "ServingBuildsController.Get",
         "ListsController.HandListOver",
         "ListsController.DeleteListForAdmin",
+
+        // A conversation with a runner: the person routes, then the runner's own.
+        "ConversationsController.Start",
+        "ConversationsController.List",
+        "ConversationsController.Get",
+        "ConversationsController.Events",
+        "ConversationsController.Send",
+        "ConversationsController.Stop",
+        "ConversationTurnsController.Next",
+        "ConversationTurnsController.Pieces",
+        "ConversationTurnsController.End",
     ];
 
     /// <summary>
@@ -1057,6 +1068,14 @@ public class AdminSurfaceTests
         "RunnersController.RevokeRunner",
         "RunnersController.RotateRunner",
         "RunnersController.SetRunnerOwner",
+
+        // A person's own conversations with a runner they own, never a key's. See ConversationsController.
+        "ConversationsController.Start",
+        "ConversationsController.List",
+        "ConversationsController.Get",
+        "ConversationsController.Events",
+        "ConversationsController.Send",
+        "ConversationsController.Stop",
 
         // What each person may see of the projects: an admin's, and a person's
         // alone, since a key that could write a scope could widen its own
@@ -1233,6 +1252,10 @@ public class AdminSurfaceTests
     /// </summary>
     private static readonly string[] AcceptsKey =
     [
+        // The runner's side of a conversation. See ConversationTurnsController.
+        "ConversationTurnsController.Next",
+        "ConversationTurnsController.Pieces",
+        "ConversationTurnsController.End",
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",
