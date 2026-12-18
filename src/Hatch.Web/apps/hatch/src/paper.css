@@ -420,6 +420,17 @@ body,
   border: 4px double var(--capability-waiting);
 }
 
+/* The small dot's too, at a width that fits 9px. */
+.hatch-paper .hatch-trl-dot--waiting {
+  border: 3px double var(--capability-waiting);
+}
+
+/* Stopped holding is dotted: its red ring would be in flight's in grayscale. */
+.hatch-paper .hatch-capability-dot--stopped,
+.hatch-paper .hatch-trl-dot--stopped {
+  border-style: dotted;
+}
+
 .hatch-paper .hatch-ambition-card__dot-word {
   font-size: var(--t-label);
   color: var(--warn-ink);
