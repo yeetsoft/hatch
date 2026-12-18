@@ -265,6 +265,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The threads a ticket was lately filed from - see <see cref="EfHatchChatFiledThread"/>.</summary>
     public DbSet<EfHatchChatFiledThread> ChatFiledThreads => Set<EfHatchChatFiledThread>();
 
+    /// <summary>The replies to tickets filed from chat, found by a button press - see <see cref="EfHatchChatFilingReply"/>.</summary>
+    public DbSet<EfHatchChatFilingReply> ChatFilingReplies => Set<EfHatchChatFilingReply>();
+
     /// <summary>The channels somebody removed the app from - see <see cref="EfHatchChatLeftChannel"/>.</summary>
     public DbSet<EfHatchChatLeftChannel> ChatLeftChannels => Set<EfHatchChatLeftChannel>();
 
@@ -963,6 +966,20 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // Cascade both ways, as above. The ticket is null while the reply asks which project.
+        modelBuilder.Entity<EfHatchChatFilingReply>(e =>
+        {
+            e.HasOne(r => r.Workspace)
+                .WithMany()
+                .HasForeignKey(r => r.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(r => r.Issue)
+                .WithMany()
+                .HasForeignKey(r => r.IssueId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<EfHatchChatLeftChannel>()
             .HasOne(l => l.Workspace)
             .WithMany()
@@ -1526,6 +1543,10 @@ public class HatchContext : DbContext, IModuleContext
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchChatFiledThread>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
+            || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
+        modelBuilder.Entity<EfHatchChatFilingReply>().HasQueryFilter(e =>
+            e.Issue == null
+            || (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))
             || (e.Issue!.Project!.Kind == List && Lists.Contains(e.Issue!.ProjectId)));
         modelBuilder.Entity<EfHatchRunnerFailureIssue>().HasQueryFilter(e =>
             (e.Issue!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Issue!.ProjectId)))

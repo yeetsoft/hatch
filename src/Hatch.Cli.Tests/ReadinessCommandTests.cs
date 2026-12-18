@@ -1,0 +1,147 @@
+namespace Hatch.Cli.Tests;
+
+/// <summary><c>readiness</c>: each area's TRL and what stops the next level.</summary>
+public sealed class ReadinessCommandTests : RepoFixture
+{
+    private const string Route = "/api/readiness";
+
+    private static ReadinessAreaDto AnArea(
+        long id, long? parentId, string name, int? level, string? levelName, ReadinessStopDto? stops = null) =>
+        new(id, 3, parentId, name, null, level, levelName, null, stops, []);
+
+    private static readonly ReadinessProjectDto Hatch = new(3, "HA", "Hatch",
+    [
+        AnArea(1, null, "Alerts", 4, "Works in the lab", new ReadinessStopDto(5, "Works in a relevant setting",
+        [
+            new ReadinessBlockerDto(12, "Page the on-call", "does_not_hold"),
+            new ReadinessBlockerDto(14, "Quiet hours", "not_checked"),
+        ])),
+        AnArea(2, 1, "Email alerts", 9, "Proven in operation"),
+        AnArea(3, null, "Operations", null, null),
+        AnArea(4, 3, "Stations", 2, "Concept"),
+    ]);
+
+    private const string Block =
+        """
+        HA Alerts  TRL 4  Works in the lab
+          next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call; #14 not_checked Quiet hours
+          HA Email alerts  TRL 9  Proven in operation
+            at TRL 9
+        Operations
+          HA Stations  TRL 2  Concept
+            nothing is written above TRL 2
+        """;
+
+    private static ReadinessDto ARead(params ReadinessProjectDto[] projects) =>
+        new(DateTimeOffset.UnixEpoch, [], [], projects);
+
+    private static void WireProjects(CliHarness h) =>
+        h.Wire.Json("GET", "/api/projects", new List<ProjectDto> { AProject(3, "HA"), AProject(4, "PYC") });
+
+    private static ProjectDto AProject(int id, string key) =>
+        new(id, key, key, 0, DateTimeOffset.UtcNow, null, null, [], null, [], false, false);
+
+    private static Task<int> Readiness(CliHarness h, params string[] args) =>
+        new ReadinessCommand(h.Cli).RunAsync(args, default);
+
+    [Fact]
+    public async Task Each_area_prints_its_level_and_what_stops_the_next_one()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", Route, ARead(Hatch));
+
+        Assert.Equal(0, await Readiness(h));
+
+        Assert.Equal(Block.ReplaceLineEndings("\n"), h.Said);
+        Assert.Equal("", Assert.Single(h.Wire.To("GET", Route)).Query);
+        Assert.Empty(h.Wire.To("GET", "/api/projects"));
+    }
+
+    [Fact]
+    public async Task With_no_flag_every_project_is_printed_in_the_order_read()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", Route, ARead(
+            Hatch with { Areas = [AnArea(1, null, "Alerts", 2, "Concept")] },
+            new ReadinessProjectDto(4, "PYC", "Other", [])));
+
+        Assert.Equal(0, await Readiness(h));
+
+        Assert.Equal("HA Alerts  TRL 2  Concept\n  nothing is written above TRL 2\nPYC has no areas", h.Said);
+    }
+
+    [Fact]
+    public async Task With_project_only_that_one_is_read()
+    {
+        using var h = new CliHarness();
+        WireProjects(h);
+        h.Wire.Json("GET", Route, ARead(Hatch));
+
+        Assert.Equal(0, await Readiness(h, "--project", "ha"));
+
+        Assert.Equal("?projectId=3", Assert.Single(h.Wire.To("GET", Route)).Query);
+        Assert.Equal(Block.ReplaceLineEndings("\n"), h.Said);
+    }
+
+    [Fact]
+    public async Task A_key_that_sees_no_project_is_told_so()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", Route, ARead());
+
+        Assert.Equal(0, await Readiness(h));
+
+        Assert.Equal("this key can see no project", h.Said);
+    }
+
+    [Theory]
+    [InlineData("--project takes a key", "--project")]
+    [InlineData("--project takes a key", "--project", " ")]
+    [InlineData("there is no project NOPE", "--project", "NOPE")]
+    [InlineData("readiness does not take \"list\"", "list")]
+    public async Task A_bad_argument_is_refused_before_the_read(string said, params string[] args)
+    {
+        using var h = new CliHarness();
+        WireProjects(h);
+
+        Assert.Equal(1, await Readiness(h, args));
+
+        Assert.Contains(said, h.Complained);
+        Assert.Empty(h.Wire.To("GET", Route));
+    }
+
+    [Theory]
+    [InlineData("-h")]
+    [InlineData("--help")]
+    public async Task Help_prints_the_usage(string flag)
+    {
+        using var h = new CliHarness();
+
+        Assert.Equal(0, await Readiness(h, flag));
+
+        Assert.Contains("hatch readiness --project", h.Said);
+        Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public void Draw_folds_a_name_onto_its_line()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            new ReadinessProjectDto(3, "HA", "Hatch",
+            [
+                AnArea(1, null, "Two\nwords", null, null),
+                AnArea(2, 1, "Email\r\nalerts", 0, "Not yet at level 1", new ReadinessStopDto(1, "Basic principles",
+                    [new ReadinessBlockerDto(7, "Two\nlines", "cannot_tell")])),
+            ]),
+        ]);
+
+        Assert.Equal(
+            [
+                "Two words",
+                "  HA Email alerts  TRL 0  Not yet at level 1",
+                "    next TRL 1  Basic principles: #7 cannot_tell Two lines",
+            ],
+            lines);
+    }
+}

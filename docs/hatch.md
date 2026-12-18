@@ -5003,7 +5003,8 @@ there for the goals story and nothing writes them yet.
   newest holding one, none for one that never held. `CapabilityState` is untouched. The
   read is seven statements however many areas there are, and has its row in
   `ReportReadCostTests`. A capability is read in its **area's** project, never its own
-  `ProjectId`, which an older row leaves null. A key may read it.
+  `ProjectId`, which an older row leaves null. A key may read it, and `hatch readiness`
+  prints it.
 
 ### Capability
 

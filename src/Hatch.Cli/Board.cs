@@ -885,6 +885,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public async Task<IReadOnlyList<AreaDto>> ProjectAreasAsync(int projectId, CancellationToken ct) =>
         await Client.GetAsync<List<AreaDto>>($"/api/projects/{projectId}/areas", ct) ?? [];
 
+    /// <summary>Each area's TRL and what stops the next level, for the one project or every one the key can see.</summary>
+    public Task<ReadinessDto?> ReadinessAsync(int? projectId, CancellationToken ct) =>
+        Client.GetAsync<ReadinessDto>($"/api/readiness{(projectId is { } id ? $"?projectId={id}" : "")}", ct);
+
     /// <summary>A new loose capability on a project: no ambition, so no position.</summary>
     public Task<CapabilityDto?> AddProjectCapabilityAsync(int projectId, CapabilityCreateRequest request, CancellationToken ct) =>
         Client.PostAsync<CapabilityDto>($"/api/projects/{projectId}/capabilities", request, ct);

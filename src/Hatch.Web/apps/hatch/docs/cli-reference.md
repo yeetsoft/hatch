@@ -53,6 +53,7 @@ without the flag.
 | `designed` | No | Yes: says the design is done |
 | `verdict` | No | Yes: records a verdict |
 | `depends` | No | Only with a second key |
+| `readiness` | No | No |
 | `capability` | Only `judge` with no `--sha`: it reads the head of the checkout it stands in | Only with `add`, `edit`, `move`, `remove` or `judge` |
 | `serves` | No | Only with ids or `--none` |
 | `attachment` | No | Only `add`, which uploads a file onto an issue or into a project |
@@ -1343,6 +1344,34 @@ project the key can see, and where there are several it refuses and says to pass
 
 Area writes are a person's, in the browser. A key is refused them, and `add`,
 `rename`, `move`, `remove` and `order` are not verbs of this command.
+
+### readiness
+
+```
+hatch readiness [--project HA]
+```
+
+Each area's [TRL](readiness), and what stops the next level, read only. It
+prints every project the key can see, or the one `--project` names by key, in
+any case. Areas come in the order the board keeps them:
+
+```
+HA Alerts  TRL 4  Works in the lab
+  next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call; #14 not_checked Quiet hours
+  HA Email alerts  TRL 9  Proven in operation
+    at TRL 9
+Operations
+  HA Stations  TRL 2  Concept
+    nothing is written above TRL 2
+```
+
+An area is a line of `<key> <name>  TRL <n>  <level name>`. The line under it
+names the next level and each capability that stops it, as
+`#<id> <state> <short name>`. Where nothing stops it, the line says the area is
+`at TRL 9` or that `nothing is written above TRL <n>`. An area under another is
+indented two spaces beneath the one above it. A heading prints its name alone.
+A project with no area says `<key> has no areas`, and a key that can see none
+says `this key can see no project`.
 
 ### attachment
 
