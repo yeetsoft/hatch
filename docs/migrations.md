@@ -139,8 +139,11 @@ written for. A pull request whose migrations break that build fails its own
 build, even when no single operation looks unsafe.
 
 The `old-code` job in `.github/workflows/ci.yml` does it on every pull request
-and on every push to the trunk. It is one of the `ci` job's `needs`, so a red
-`old-code` is a red `CI`. `make old-code` runs the same script on a developer
+and on every push to the trunk, with one exception: a pull request that changes
+only web files and docs, and none a .NET build or test reads, skips it
+(`.github/ci-scope.sh` says which). A push to the trunk and a manual run never
+skip it. It is one of the `ci` job's `needs`, so a red `old-code` is a red
+`CI`, and a skip the scope called for still passes. `make old-code` runs the same script on a developer
 machine: [`scripts/old-code-check.cs`](../scripts/old-code-check.cs).
 
 What it catches that an operation check cannot: a new value an older reader

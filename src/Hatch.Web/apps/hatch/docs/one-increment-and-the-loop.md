@@ -900,8 +900,10 @@ so a session never has to work out its own base:
   conflict is left in progress for the session, and the prompt says so
   ([what a session is told](what-a-session-is-told#the-branch)). With no
   branch, or only one already merged, the checkout stays on the trunk and
-  the prompt names a branch to cut. With two unmerged branches the loop
-  asks on the ticket which to use and spawns nothing. In a project that
+  the prompt names a branch to cut. With two or more unmerged branches, one
+  that holds every commit of the others is taken, and a comment on the ticket
+  says which; where they have diverged, the loop asks on the ticket which to
+  use and spawns nothing. An answer naming a branch is the one used. In a project that
   lands on the trunk, the checkout stays on `<trunk>` when origin has no
   branch for the ticket, and the session pushes `<trunk>` itself; the
   runner never does. Never a rebase, never a force-push.
