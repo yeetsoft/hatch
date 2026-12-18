@@ -8601,9 +8601,136 @@ input.hatch-inline-title-input {
   border-color: var(--capability-not-started);
 }
 
+/* Stopped holding: the red ring, on the danger tint as waiting sits on its own. */
+.hatch-capability-dot--stopped {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+
 .hatch-capability-dot:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* ---- The readiness chart's bar, band and small dot ---- */
+
+/* Nine cells with a gap, rounded at the two ends alone, so it reads as a row of
+   levels and not as one progress bar. A filled cell takes its stage's colour. */
+.hatch-trl-bar {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.hatch-trl-bar__cell {
+  height: 10px;
+  background: var(--trl-empty);
+}
+
+.hatch-trl-bar__cell:first-child {
+  border-radius: var(--r-in) 0 0 var(--r-in);
+}
+
+.hatch-trl-bar__cell:last-child {
+  border-radius: 0 var(--r-in) var(--r-in) 0;
+}
+
+.hatch-trl-bar__cell--concept {
+  background: var(--trl-concept);
+}
+
+.hatch-trl-bar__cell--prototype {
+  background: var(--trl-prototype);
+}
+
+.hatch-trl-bar__cell--beta {
+  background: var(--trl-beta);
+}
+
+.hatch-trl-bar__cell--live {
+  background: var(--trl-live);
+}
+
+.hatch-trl-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 4px solid;
+  border-radius: var(--r-in);
+  background: var(--bg);
+}
+
+.hatch-trl-band--concept {
+  border-top-color: var(--trl-concept);
+}
+
+.hatch-trl-band--prototype {
+  border-top-color: var(--trl-prototype);
+}
+
+.hatch-trl-band--beta {
+  border-top-color: var(--trl-beta);
+}
+
+.hatch-trl-band--live {
+  border-top-color: var(--trl-live);
+}
+
+.hatch-trl-band__count {
+  font-size: var(--t-heading);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hatch-trl-band__word {
+  font-weight: 700;
+}
+
+.hatch-trl-band__range {
+  flex-basis: 100%;
+  font-size: var(--t-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* The small dot: the numbered dot's colours at 9px. Not started takes the muted
+   ink, since the line colour vanishes at this size. */
+.hatch-trl-dot {
+  display: inline-block;
+  box-sizing: border-box;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.hatch-trl-dot--holds {
+  border-color: var(--capability-holds);
+  background: var(--capability-holds);
+}
+
+.hatch-trl-dot--stopped {
+  border-color: var(--danger);
+}
+
+.hatch-trl-dot--in-flight {
+  border-color: var(--capability-in-flight);
+}
+
+.hatch-trl-dot--waiting {
+  border-color: var(--capability-waiting);
+  background: var(--warn-ground);
+}
+
+.hatch-trl-dot--not-started {
+  border-style: dashed;
+  border-color: var(--muted);
 }
 
 .hatch-ambition-card__label {
@@ -18934,6 +19061,44 @@ button.hatch-option.chosen {
 
 /* ---------------------------------------------------------------------------
    Series */
+
+/* The chart's parts stand on a card, which is the ground their inks are checked on. */
+.design-trl-sheet {
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.design-trl-bands {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+@media (max-width: 40rem) {
+  .design-trl-bands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.design-trl-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.design-trl-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6);
+}
+
+.design-trl-dot-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
 
 /* Edge to edge with no gaps: the bands touch in a state timeline, which is the
    adjacency the ramp was validated for. */

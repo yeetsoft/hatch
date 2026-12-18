@@ -417,7 +417,7 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
     /// The first of three that is true wins. None names a key or quotes a
     /// reason, because the cause may sit on an ancestor the reader cannot see.
     /// </summary>
-    private static string? WaitingWhy(PriorityTree priorities, long epicId, bool held)
+    internal static string? WaitingWhy(PriorityTree priorities, long epicId, bool held)
     {
         var question = priorities.EffectiveQuestion(epicId);
 

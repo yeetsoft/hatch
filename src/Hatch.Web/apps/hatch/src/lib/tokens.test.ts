@@ -207,6 +207,50 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The readiness chart's four stages. A stage's word is written in its -ink on
+     a card, and the four fills are one ramp: deeper as the level climbs in light,
+     brighter in dark. */
+  const TRL_STAGES = ['concept', 'prototype', 'beta', 'live'];
+  const BLOCKS = [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const;
+
+  it('declares each stage fill and ink on :root and in both dark blocks, authored per theme', () => {
+    for (const token of TRL_STAGES.flatMap((stage) => [`--trl-${stage}`, `--trl-${stage}-ink`])) {
+      for (const [name, block] of BLOCKS) {
+        expect(block, `${token} is missing from ${name}`).toHaveProperty(token);
+        expect(block[token], `${token} in ${name} is not an opaque 6-digit hex`).toMatch(/^#[0-9a-f]{6}$/i);
+      }
+      expect(darkAttr[token], `${token} is not authored for dark`).not.toBe(light[token]);
+    }
+  });
+
+  it('keeps an empty stage cell the line colour in every theme', () => {
+    for (const [name, block] of BLOCKS) {
+      expect(block['--trl-empty'], `--trl-empty in ${name}`).toBe('var(--line)');
+    }
+  });
+
+  it('keeps each stage ink at 4.5:1 or better on --card, in every theme', () => {
+    for (const token of TRL_STAGES.map((stage) => `--trl-${stage}-ink`)) {
+      for (const [name, block] of BLOCKS) {
+        const inkLuminance = luminance(block[token]);
+        const cardLuminance = luminance(block['--card']);
+        const [hi, lo] = inkLuminance >= cardLuminance ? [inkLuminance, cardLuminance] : [cardLuminance, inkLuminance];
+        const ratio = (hi + 0.05) / (lo + 0.05);
+
+        expect(ratio, `${token} on --card in ${name} is below 4.5:1`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('runs the stage ramp pale to deep in light and dim to bright in dark', () => {
+    const ramp = (block: Record<string, string>) => TRL_STAGES.map((stage) => luminance(block[`--trl-${stage}`]));
+
+    expect(ramp(light)).toEqual([...ramp(light)].sort((a, b) => b - a));
+    for (const block of [darkAttr, darkMedia]) {
+      expect(ramp(block)).toEqual([...ramp(block)].sort((a, b) => a - b));
+    }
+  });
+
   /* The ambition's tile (AmbitionTile) lays --on-accent on the gradient, so
      here the pairing is the ink against each stop, not the stop against --bg. */
   it('keeps --on-accent at 4.5:1 or better on each gradient ink stop, in every theme', () => {

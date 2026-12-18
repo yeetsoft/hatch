@@ -1,6 +1,6 @@
 import type { ComponentPropsWithRef } from 'react';
-import { CLASS_OF } from '../lib/ambitionCards';
-import type { CapabilityState } from '../types';
+import { LOOK_CLASS } from '../lib/trl';
+import type { DotLook } from '../lib/trl';
 
 /** One capability's numbered dot, in the capability bar's colour for its state.
     The number is inside it, so it is told apart without its colour. It has no
@@ -10,8 +10,8 @@ export function CapabilityDot({
   number,
   className,
   ...span
-}: { state: CapabilityState; number: number } & ComponentPropsWithRef<'span'>) {
-  const classes = ['hatch-capability-dot', `hatch-capability-dot--${CLASS_OF[state]}`];
+}: { state: DotLook; number: number } & ComponentPropsWithRef<'span'>) {
+  const classes = ['hatch-capability-dot', `hatch-capability-dot--${LOOK_CLASS[state]}`];
   if (className) classes.push(className);
 
   return (

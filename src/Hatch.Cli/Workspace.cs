@@ -45,10 +45,11 @@ public interface IWorkspace
     /// </summary>
     /// <param name="answer">A person's answer to which of several branches to use, if one has been given.</param>
     /// <param name="trunkLanding">This project lands work on the trunk rather than a branch per issue.</param>
-    BranchEntry Enter(string key, string title, string? answer, bool trunkLanding = false);
+    /// <param name="prefer">The branch the recorded pull request is on, taken where several branches would do.</param>
+    BranchEntry Enter(string key, string title, string? answer, bool trunkLanding = false, string? prefer = null);
 
     /// <summary>What <see cref="Enter"/> would do, read from the refs as they stand. Changes nothing, and fetches nothing.</summary>
-    BranchEntry Plan(string key, string title, string? answer, bool trunkLanding = false);
+    BranchEntry Plan(string key, string title, string? answer, bool trunkLanding = false, string? prefer = null);
 
     /// <summary>
     /// What origin has for a key, from the refs as they stand: an unmerged branch,

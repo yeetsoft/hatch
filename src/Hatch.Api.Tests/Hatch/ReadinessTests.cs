@@ -282,7 +282,7 @@ public class ReadinessTests
             Current = new VisibleProjects(false, new HashSet<int> { h.A }),
         };
         await using var db = new HatchContext(h.Options, scope);
-        var controller = new ReadinessController(db, h.Time);
+        var controller = new ReadinessController(db, new StubActorDirectory(), h.Time);
 
         var all = (await controller.Get(null, default)).Value!;
         Assert.Equal([h.A], all.Projects.Select(p => p.Id));
@@ -293,7 +293,7 @@ public class ReadinessTests
         Assert.IsType<NotFoundResult>((await controller.Get(999_999, default)).Result);
 
         // Everything in scope sees both, and ?projectId= narrows to one.
-        var everything = new ReadinessController(h.Db, h.Time);
+        var everything = new ReadinessController(h.Db, new StubActorDirectory(), h.Time);
         Assert.Equal([h.A, h.B], (await everything.Get(null, default)).Value!.Projects.Select(p => p.Id));
         Assert.Equal([h.B], (await everything.Get(h.B, default)).Value!.Projects.Select(p => p.Id));
     }
@@ -306,6 +306,95 @@ public class ReadinessTests
         Assert.Equal(Start, (await h.ReadAsync()).ReadAt);
         h.Time.Advance(TimeSpan.FromMinutes(5));
         Assert.Equal(Start.AddMinutes(5), (await h.ReadAsync()).ReadAt);
+    }
+
+    // ---- Waiting on a person ----
+
+    [Fact]
+    public async Task AHeldOpenEpic_MakesTheCapabilityWaitOnAPerson()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.LinkAsync(await h.EpicAsync("Held work", h.Doing, held: true), capability);
+
+        Assert.True(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task AHoldLevelQuestionOnTheEpic_MakesTheCapabilityWaitOnAPerson()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+        var epic = await h.EpicAsync("Asked work", h.Doing);
+        await h.AskAsync(epic, QuestionLevels.HoldName);
+        await h.LinkAsync(epic, capability);
+
+        Assert.True(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task ADangerousEpicWithABuildLevelQuestion_MakesTheCapabilityWaitOnAPerson()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+        var epic = await h.EpicAsync("Risky work", h.Doing, dangerous: "crashes the machine");
+        await h.AskAsync(epic, QuestionLevels.BuildName);
+        await h.LinkAsync(epic, capability);
+
+        Assert.True(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task ADangerousEpicWithNoQuestion_DoesNotMakeTheCapabilityWait()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.LinkAsync(await h.EpicAsync("Risky work", h.Doing, dangerous: "crashes the machine"), capability);
+
+        Assert.False(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task OneWaitingEpicAndOneThatIsNot_DoNotMakeTheCapabilityWait()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.LinkAsync(await h.EpicAsync("Held work", h.Doing, held: true), capability);
+        await h.LinkAsync(await h.EpicAsync("Free work", h.Doing), capability);
+
+        Assert.False(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task ACapabilityWithNoOpenEpic_DoesNotWait()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+
+        Assert.False(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task ACapabilityThatHolds_DoesNotWaitEvenWithAHeldEpic()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.Holds);
+        await h.LinkAsync(await h.EpicAsync("Held work", h.Doing, held: true), capability);
+
+        Assert.False(await h.WaitsAsync(capability));
+    }
+
+    [Fact]
+    public async Task AHeldEpicInATerminalColumn_IsNotOpen_AndDoesNotMakeTheCapabilityWait()
+    {
+        var h = await NewAsync();
+        var capability = await h.CapabilityAsync(await h.AreaAsync("Alerts"), 4, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.LinkAsync(await h.EpicAsync("Done work", h.Done, held: true), capability);
+
+        var read = (await h.ReadAsync()).Capability(capability);
+
+        Assert.False(read.WaitsOnPerson);
+        Assert.Equal(CapabilityStage.NotStarted, read.Stage);
     }
 
     // ---- The harness ----
@@ -324,7 +413,7 @@ public class ReadinessTests
         private int _issue;
 
         public async Task<ReadinessDto> ReadAsync() =>
-            (await new ReadinessController(Db, Time).Get(null, default)).Value!;
+            (await new ReadinessController(Db, new StubActorDirectory(), Time).Get(null, default)).Value!;
 
         public async Task<long> AreaAsync(string name, long? parent = null, int? project = null)
         {
@@ -369,17 +458,31 @@ public class ReadinessTests
             return row;
         }
 
-        public async Task<EfHatchIssue> EpicAsync(string title, int status, string type = "epic")
+        public async Task<EfHatchIssue> EpicAsync(
+            string title, int status, string type = "epic", bool held = false, long? parentId = null, string? dangerous = null)
         {
             var issue = new EfHatchIssue
             {
                 ProjectId = A, Number = ++_issue, Type = type, Title = title, StatusId = status, Rank = _issue,
+                Held = held, ParentId = parentId, Dangerous = dangerous,
                 CreatedBy = "operator", CreatedAt = Start, UpdatedAt = Start,
             };
             Db.Add(issue);
             await Db.SaveChangesAsync();
             return issue;
         }
+
+        public async Task AskAsync(EfHatchIssue issue, string level)
+        {
+            Db.Comments.Add(new EfHatchComment
+            {
+                IssueId = issue.Id, Author = "hatch-agent", Body = "which way?", Kind = EfHatchComment.Question, Level = level, CreatedAt = Start,
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>Whether the readiness read says the capability waits on a person.</summary>
+        public async Task<bool> WaitsAsync(long capability) => (await ReadAsync()).Capability(capability).WaitsOnPerson;
 
         public async Task LinkAsync(EfHatchIssue epic, long capability)
         {

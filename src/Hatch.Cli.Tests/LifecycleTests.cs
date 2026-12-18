@@ -164,6 +164,86 @@ public sealed class LifecycleTests
         Assert.Equal(["That way."], h.Workspace.Answers);
     }
 
+    private const string Taken =
+        "This ticket continues on `aer-1-b`: it holds everything on `aer-1-a`, so nobody was asked. The recorded pull request is on `aer-1-a`.";
+
+    private static BranchEntry Holding(string path) =>
+        new()
+        {
+            Path = path, Kind = BranchKind.Entered, Branch = "aer-1-b", Sha = "abc123def", Ahead = 3, Merge = MergeOutcome.NoOp,
+            Held = ["aer-1-a"], PullRequestLeftOn = "aer-1-a",
+        };
+
+    private static List<string> SaidTaken(Harness h) =>
+        h.Wire.To("POST", "/api/issues/AER-1/comments").Select(c => c.Read<CommentCreateRequest>().Body)
+            .Where(b => b.StartsWith("This ticket continues on", StringComparison.Ordinal)).ToList();
+
+    [Fact]
+    public async Task A_branch_taken_for_holding_the_others_is_said_on_the_ticket_and_worked_on()
+    {
+        using var h = new Harness();
+        var issue = Fixtures.Issue("AER-1", pullRequestUrl: "https://forge.invalid/pr/1") with { PullRequestHeadBranch = "aer-1-a" };
+        Board(h, work: Fixtures.Work("AER-1", from: "In Review", issue: issue));
+        h.Wire.Json("GET", "/api/issues/AER-1/comments", Array.Empty<CommentDto>());
+        h.Workspace.Entry = (path, _) => Holding(path);
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Equal([Taken], SaidTaken(h));
+        Assert.Equal(["aer-1-a"], h.Workspace.Preferred);
+        var prompt = Assert.Single(h.Sessions.Spawned).Prompt;
+        Assert.Contains("origin also has `aer-1-a`; this branch holds all of it. Do not push to it.", prompt);
+        Assert.Contains("The recorded pull request is from `aer-1-a`, which will not get your commits", prompt);
+        Assert.DoesNotContain("so the pull request follows", prompt);
+
+        // The tidy step works on the branch the session was on, so the older one is left as it is.
+        Assert.Equal("aer-1-b", Assert.Single(h.Workspace.Left).RecordedBranch);
+    }
+
+    [Fact]
+    public async Task A_branch_already_said_is_not_said_again()
+    {
+        using var h = new Harness();
+        Board(h);
+        h.Wire.Json("GET", "/api/issues/AER-1/comments", new[] { Fixtures.Comment(Taken) });
+        h.Workspace.Entry = (path, _) => Holding(path);
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Empty(SaidTaken(h));
+        Assert.Single(h.Sessions.Spawned);
+    }
+
+    [Fact]
+    public async Task A_new_pull_request_from_the_branch_taken_does_not_say_it_again()
+    {
+        using var h = new Harness();
+        Board(h);
+        h.Wire.Json("GET", "/api/issues/AER-1/comments", new[] { Fixtures.Comment(Taken) });
+        h.Workspace.Entry = (path, _) => new BranchEntry
+        {
+            Path = path, Kind = BranchKind.Entered, Branch = "aer-1-b", Sha = "abc123def", Merge = MergeOutcome.NoOp,
+            Held = ["aer-1-a"],
+        };
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Empty(SaidTaken(h));
+    }
+
+    [Fact]
+    public async Task A_branch_nobody_could_be_told_about_is_still_worked()
+    {
+        using var h = new Harness();
+        Board(h);
+        h.Wire.Reply("GET", "/api/issues/AER-1/comments", HttpStatusCode.InternalServerError, "\"no\"");
+        h.Workspace.Entry = (path, _) => Holding(path);
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        Assert.Single(h.Sessions.Spawned);
+    }
+
     [Fact]
     public async Task What_the_tidy_found_goes_to_the_ticket_in_one_comment()
     {
