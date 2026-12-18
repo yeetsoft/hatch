@@ -196,6 +196,8 @@ public class ChatPageTests(ITestOutputHelper output)
 
             await AssertListeningShownAsync(harness, deadline, profile, provider);
 
+            await AssertJoiningShownAsync(harness, deadline, profile, provider);
+
             await BindAndSetUpRoomsAsync(harness, deadline, baseUrl, provider, profile);
 
             await AssertDeliveryShownAsync(harness, deadline, profile);
@@ -279,7 +281,9 @@ public class ChatPageTests(ITestOutputHelper output)
         const string general = acmeRooms + " section[aria-label=\"Room general\"]";
         const string generalChosen = general + " [aria-label=\"Projects general carries\"]";
 
-        // Every project is offered, none is bound yet, and there is no room.
+        // Every project is offered, none is bound yet, and there is no room. The projects are read apart from the
+        // workspaces, so wait for them before counting.
+        await harness.WaitForVisibleAsync(deadline, acmeBound + " label:has-text(\"CHC\")");
         Assert.Equal(3, await CountAsync(harness, deadline, acmeBound + " input[type=checkbox]"));
         Assert.Equal(0, await CountAsync(harness, deadline, acmeBound + " input:checked"));
         await harness.WaitForVisibleAsync(deadline, acmeRooms + " :text(\"No room is set up on Acme.\")");
@@ -475,6 +479,58 @@ public class ChatPageTests(ITestOutputHelper output)
             "() => { document.querySelector('main tbody').scrollIntoView(); return true; }");
         output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-listening-rows"));
     }
+
+    /// <summary>
+    /// Every workspace offers joining every public channel, off. Ticking Acme's saves at once, and the listener, which
+    /// Acme already has, joins the one public channel the app is not in. Unticking saves too.
+    /// </summary>
+    private async Task AssertJoiningShownAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile, FakeChatProvider provider)
+    {
+        const string label = "main tbody tr:has-text(\"Acme\") label.hatch-chat-joinchannels__label";
+        const string tick = label + " input";
+
+        Assert.Equal(3, await CountAsync(harness, deadline, "main tbody .hatch-chat-joinchannels__label:has-text(\"Join every public channel\")"));
+        Assert.Equal(0, await CountAsync(harness, deadline, "main tbody .hatch-chat-joinchannels input:checked"));
+        lock (provider.Joins) Assert.Empty(provider.Joins);
+
+        if (profile is not null)
+        {
+            var height = await harness.EvaluateAsync<double>(
+                deadline, "measuring the tick's label",
+                "() => Math.min(...[...document.querySelectorAll('.hatch-chat-joinchannels__label')].map(l => l.getBoundingClientRect().height))");
+            output.WriteLine($"the tick's label is {height}px tall");
+            Assert.True(height >= 44, $"the tick's label is {height}px tall, under 44px");
+        }
+
+        await harness.ClickAsync(deadline, tick);
+        await WaitForTickAsync(harness, deadline, wanted: true);
+
+        while (true)
+        {
+            lock (provider.Joins)
+                if (provider.Joins.Count > 0) break;
+            await deadline.BoundAsync("waiting for the listener to join", () => Task.Delay(500));
+        }
+
+        lock (provider.Joins) Assert.Equal((FakeChatProvider.AcmeNewToken, "C2"), Assert.Single(provider.Joins));
+
+        await AssertFitsAsync(harness, deadline, profile);
+        await harness.EvaluateAsync<bool>(
+            deadline, "bringing the tick into view",
+            "() => { document.querySelector('.hatch-chat-joinchannels').scrollIntoView({ block: 'center' }); return true; }");
+        output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-joining"));
+
+        await harness.ClickAsync(deadline, tick);
+        await WaitForTickAsync(harness, deadline, wanted: false);
+    }
+
+    /// <summary>Until Acme's tick is as wanted and enabled again: a saved change.</summary>
+    private static Task WaitForTickAsync(E2eHarness harness, Deadline deadline, bool wanted) =>
+        harness.WaitForFunctionAsync(
+            deadline, $"waiting for the public channels tick to be {(wanted ? "on" : "off")}",
+            "(w) => { const r = [...document.querySelectorAll('main tbody tr')].find(x => x.textContent.includes('Acme')); " +
+            "const i = r && r.querySelector('.hatch-chat-joinchannels input'); return !!i && i.checked === w && !i.disabled; }",
+            wanted);
 
     /// <summary>
     /// What waits to be sent is shown in the workspace's own row. Acme is given two messages waiting, one dropped and

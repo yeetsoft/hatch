@@ -31,6 +31,12 @@ public static class ChatListen
     /// <summary>What the wait is worked out from when the service says the app has the connection turned off: the longest wait there is.</summary>
     public const int LinkDisabledFailures = 20;
 
+    /// <summary>How long after one sweep of a workspace's channels the next is due, for one that joins every public channel.</summary>
+    public static readonly TimeSpan SweepInterval = TimeSpan.FromHours(1);
+
+    /// <summary>The wait between one join and the next in a sweep: 50 a minute, what Slack asks a join to stay under.</summary>
+    public static readonly TimeSpan JoinPause = TimeSpan.FromSeconds(1.2);
+
     /// <summary>What a workspace says when the stored app-level token will not open.</summary>
     public const string UnreadableToken = "the stored app-level token cannot be opened; paste it again";
 }
@@ -121,8 +127,14 @@ public sealed class PostgresChatListenLock(DatabaseConnections connections, ILog
 /// and the workspace row says why. What a press does is up to the registered
 /// <see cref="IChatPressHandler"/>s, what a mention does is up to the
 /// <see cref="IChatMentionHandler"/>s, and what a reply in a thread does is up
-/// to the <see cref="IChatMessageHandler"/>s, all run apart from the
+/// to the <see cref="IChatMessageHandler"/>s, and what a change to a channel does is up to the
+/// <see cref="IChatChannelHandler"/>s, all run apart from the
 /// connection.
+///
+/// <para>A workspace that joins every public channel is also swept by
+/// <see cref="ChatChannelJoiner"/>: when its connection opens, when the setting
+/// is turned on, and every <see cref="ChatListen.SweepInterval"/>. Only the
+/// holder of the lock sweeps, and only while connected.</para>
 ///
 /// <para>The first service in Hatch that runs for the life of the server:
 /// <see cref="SecretReseal"/> runs once. It does nothing in migrate mode or
@@ -195,7 +207,7 @@ public sealed class ChatListenService(
             await (loop ?? Task.CompletedTask).WaitAsync(ct);
 
             foreach (var connection in running.Values) connection.Cts.Cancel();
-            await Task.WhenAll(running.Values.SelectMany(c => new[] { c.Run, c.Reader })).WaitAsync(ct);
+            await Task.WhenAll(running.Values.SelectMany(c => new[] { c.Run, c.Reader, c.Sweep })).WaitAsync(ct);
         }
         catch (OperationCanceledException)
         {
@@ -365,7 +377,7 @@ public sealed class ChatListenService(
 
             wanted = await db.ChatWorkspaces.AsNoTracking()
                 .Where(w => w.Provider == provider && w.AppToken != null && w.AppToken != "")
-                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!))
+                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.JoinPublicChannels))
                 .ToListAsync(ct);
         }
 
@@ -393,6 +405,55 @@ public sealed class ChatListenService(
             running[token.Id] = connection;
             logger.LogInformation("Chat workspace {WorkspaceId} has an app-level token, so a connection is being opened.", token.Id);
         }
+
+        foreach (var token in wanted) SweepWhenDue(running[token.Id], token.JoinPublicChannels);
+    }
+
+    /// <summary>
+    /// Starts a sweep of the workspace's channels where one is due and none is running. Turning the
+    /// setting off forgets the last one, so turning it on again sweeps at the next tick.
+    /// </summary>
+    private void SweepWhenDue(Connection c, bool join)
+    {
+        if (!join)
+        {
+            c.SweptAt = null;
+            return;
+        }
+
+        if (!c.Connected || !c.Sweep.IsCompleted) return;
+
+        var now = time.GetUtcNow();
+        if (!c.TakeOpened() && c.SweptAt is { } last && now - last < ChatListen.SweepInterval) return;
+
+        c.SweptAt = now;
+        c.Sweep = Task.Run(() => SweepAsync(c), CancellationToken.None);
+    }
+
+    private async Task SweepAsync(Connection c)
+    {
+        var ct = c.Cts.Token;
+
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<ChatChannelJoiner>() is not { } joiner) return;
+
+            await joiner.SweepAsync(c.Id, async t =>
+            {
+                await (Waiter?.Invoke(ChatListen.JoinPause, t) ?? Task.Delay(ChatListen.JoinPause, time, t));
+
+                // Joining goes on only while the workspace is listened to; a connection that opens again sweeps again.
+                if (!c.Connected) throw new OperationCanceledException("The connection ended.");
+            }, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested || !c.Connected)
+        {
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Joining the public channels of chat workspace {WorkspaceId} failed; a later sweep tries again.", c.Id);
+        }
     }
 
     private async Task StopAllAsync(CancellationToken ct)
@@ -408,7 +469,7 @@ public sealed class ChatListenService(
 
         try
         {
-            await Task.WhenAll(connection.Run, connection.Reader).WaitAsync(ChatListen.StopBudget, time, ct);
+            await Task.WhenAll(connection.Run, connection.Reader, connection.Sweep).WaitAsync(ChatListen.StopBudget, time, ct);
             connection.Cts.Dispose();
         }
         catch (TimeoutException)
@@ -481,11 +542,14 @@ public sealed class ChatListenService(
                                 {
                                     opened = true;
                                     c.Streak = 0;
+                                    // Before the row says so, so a tick that reads it finds the connection ready.
+                                    c.MarkOpened();
                                     if (!await RecordOpenedAsync(c, openedCt)) await c.Cts.CancelAsync();
                                 },
                                 press => Enqueue(c, press),
                                 mention => Enqueue(c, mention),
                                 message => Enqueue(c, message),
+                                channel => Enqueue(c, channel),
                                 ct);
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -497,6 +561,10 @@ public sealed class ChatListenService(
                             // The provider says it never throws; what it would say is not logged in case it held the token.
                             logger.LogWarning("The connection for chat workspace {WorkspaceId} ended with {Error}.", c.Id, e.GetType().Name);
                             end = ChatListenEnd.Refused("the connection ended unexpectedly");
+                        }
+                        finally
+                        {
+                            c.MarkClosed();
                         }
                     }
                 }
@@ -584,7 +652,11 @@ public sealed class ChatListenService(
         if (!c.Presses.Writer.TryWrite(heard))
             logger.LogWarning(
                 "A {What} for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.",
-                heard switch { ChatMention => "mention", ChatMessagePosted => "thread reply", _ => "button press" },
+                heard switch
+                {
+                    ChatMention => "mention", ChatMessagePosted => "thread reply", ChatChannelEvent => "channel change",
+                    _ => "button press",
+                },
                 c.Id, ChatListen.PressQueue);
     }
 
@@ -602,6 +674,7 @@ public sealed class ChatListenService(
                     if (heard is ChatPress press) await DeliverAsync(c.Id, press, ct);
                     else if (heard is ChatMention mention) await DeliverAsync(c.Id, mention, ct);
                     else if (heard is ChatMessagePosted message) await DeliverAsync(c.Id, message, ct);
+                    else if (heard is ChatChannelEvent channel) await DeliverAsync(c.Id, channel, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -622,6 +695,9 @@ public sealed class ChatListenService(
 
     private Task DeliverAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct) =>
         DeliverAsync<IChatMessageHandler>(workspaceId, "a thread reply", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatChannelEvent channel, CancellationToken ct) =>
+        DeliverAsync<IChatChannelHandler>(workspaceId, "a channel change", (h, t) => h.HandleAsync(workspaceId, channel, t), ct);
 
     private async Task DeliverAsync<THandler>(
         int workspaceId, string what, Func<THandler, CancellationToken, Task> handle, CancellationToken ct) where THandler : notnull
@@ -662,9 +738,9 @@ public sealed class ChatListenService(
         }
     }
 
-    private sealed record WorkspaceToken(int Id, string Provider, string ExternalId, string Sealed);
+    private sealed record WorkspaceToken(int Id, string Provider, string ExternalId, string Sealed, bool JoinPublicChannels);
 
-    /// <summary>What the listener holds for one workspace: its own cancellation, its press queue and its two tasks.</summary>
+    /// <summary>What the listener holds for one workspace: its own cancellation, its press queue and its three tasks.</summary>
     private sealed class Connection(int id, string rowName, string sealedToken)
     {
         public int Id { get; } = id;
@@ -677,7 +753,7 @@ public sealed class ChatListenService(
 
         public CancellationTokenSource Cts { get; } = new();
 
-        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/> or a <see cref="ChatMessagePosted"/>.</summary>
+        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/> or a <see cref="ChatChannelEvent"/>.</summary>
         public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 
@@ -687,5 +763,28 @@ public sealed class ChatListenService(
         public Task Run { get; set; } = Task.CompletedTask;
 
         public Task Reader { get; set; } = Task.CompletedTask;
+
+        /// <summary>The sweep of the workspace's public channels, apart from the reader so it never holds up what was heard.</summary>
+        public Task Sweep { get; set; } = Task.CompletedTask;
+
+        /// <summary>When the last sweep began, or null while the next one is due. The tick's alone.</summary>
+        public DateTimeOffset? SweptAt { get; set; }
+
+        private volatile bool connected;
+        private int opened;
+
+        /// <summary>Whether the connection is open now.</summary>
+        public bool Connected => connected;
+
+        public void MarkOpened()
+        {
+            Interlocked.Exchange(ref opened, 1);
+            connected = true;
+        }
+
+        public void MarkClosed() => connected = false;
+
+        /// <summary>Whether the connection has opened since this was last asked.</summary>
+        public bool TakeOpened() => Interlocked.Exchange(ref opened, 0) == 1;
     }
 }
