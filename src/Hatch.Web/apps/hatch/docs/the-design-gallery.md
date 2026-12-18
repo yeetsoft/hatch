@@ -10,6 +10,9 @@ rendered in both themes and in the states an app never shows you - color,
 type, spacing, radius, elevation and motion, the categorical series ramp, and
 every component the board is built out of.
 
+One of its pages is **TRL chart**, at `/design/trl`: the Technology Readiness
+Level stage colours, and the bar, bands and dots drawn with them.
+
 It is a workbench, not a product surface. Its purpose is that a component
 built after it exists is developed *there* - against its own disabled,
 loading, error, empty and long-content states - rather than inside a page of
