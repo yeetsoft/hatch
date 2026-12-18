@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ReadinessBody, ReadinessFailed } from './ReadinessPage';
+import { ReadinessDetail } from '../components/ReadinessDetail';
 import type {
+  CapabilityVerdict,
   Project,
   ReadinessArea,
   ReadinessCapability,
@@ -108,7 +110,7 @@ const NOW = new Date('2026-12-18T12:00:00Z');
 const page = (r: ReadinessRead) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <ReadinessBody read={r} marks={marks} now={NOW} offsetMinutes={0} />
+      <ReadinessBody read={r} marks={marks} now={NOW} offsetMinutes={0} scopeKeys={[]} />
     </MemoryRouter>,
   );
 
@@ -137,7 +139,7 @@ describe('the page with areas across two projects', () => {
   });
 
   it('draws each row as the picture does: name, summary, level and stage, the bar and the sentence', () => {
-    expect(html).toContain('hatch-readiness-row__title">Alerts<');
+    expect(html).toMatch(/<button[^>]*class="hatch-readiness-row__title"[^>]*>Alerts</);
     expect(html).toContain('Warnings to the people who asked');
     expect(html).toContain('hatch-readiness-row__number">5<');
     expect(html).toContain('hatch-readiness-row__stage--prototype">Prototype<');
@@ -145,8 +147,12 @@ describe('the page with areas across two projects', () => {
     expect(html).toContain('To TRL 6: <strong class="hatch-readiness-row__capability">Partner sandbox</strong> is being built; ');
   });
 
-  it('draws each capability as a focusable dot that says its name, its look and its epics', () => {
-    expect(html).toContain('tabindex="0" role="img" aria-label="Partner sandbox, In flight, AER-152"');
+  it('presses the title to open the area, its aria-expanded and aria-controls following', () => {
+    expect(html).toMatch(/<button type="button" class="hatch-readiness-row__title" aria-expanded="false" aria-controls="readiness-detail-\d+">Alerts</);
+  });
+
+  it('draws each capability as a focusable dot button that says its name, its look and its epics', () => {
+    expect(html).toMatch(/<button type="button" class="hatch-readiness-dot" aria-label="Partner sandbox, In flight, AER-152" data-tip="Partner sandbox, In flight, AER-152">/);
     expect(html).toContain('data-tip="Rate limits, Not started"');
     expect(html).toContain('grid-column:6');
   });
@@ -234,5 +240,78 @@ describe('the read failing', () => {
     expect(html).toContain('<h1>Readiness</h1>');
     expect(html).toContain('Readiness could not be read: the server said no');
     expect(html).toContain('Try again');
+  });
+});
+
+describe('an open area\'s detail', () => {
+  const verdict: CapabilityVerdict = {
+    id: 1,
+    capabilityId: 101,
+    verdict: 'holds',
+    lookedAt: '2026-12-17T09:00:00Z',
+    sha: 'abcdef12345',
+    author: 'maya',
+    at: '2026-12-17T09:00:00Z',
+  };
+  const high = cap({
+    id: 101,
+    shortName: 'Readings endpoint',
+    level: 7,
+    state: 'holds',
+    newestVerdict: verdict,
+    ambitionKey: 'AER-1',
+    ambitionTitle: 'Readings',
+    servedBy: [{ key: 'AER-9', title: 'Readings epic' }],
+  });
+  const low = cap({ id: 102, shortName: 'Rate limits', level: 3, state: 'does_not_hold' });
+  const detailArea = area('Partner API', 7, { capabilities: [high, low] });
+
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <ReadinessDetail area={detailArea} levels={levels} scopeKeys={[]} now={NOW} id="readiness-detail-x" />
+    </MemoryRouter>,
+  );
+
+  it('groups capabilities by level, highest first, each with its number and name heading', () => {
+    expect(html.indexOf('>7 Shown in operation<')).toBeGreaterThan(-1);
+    expect(html.indexOf('>7 Shown in operation<')).toBeLessThan(html.indexOf('>3 Proof of concept<'));
+  });
+
+  it('shows a numbered dot, the short name, the state pill, the statement, the how-to-tell line and the newest verdict', () => {
+    expect(html).toContain('hatch-capability-dot');
+    expect(html).toContain('>Readings endpoint<');
+    expect(html).toContain('>Holds<');
+    expect(html).toContain('Holds, maya, 17 Dec, abcdef1');
+  });
+
+  it('says a capability has not been checked with no verdict', () => {
+    expect(html).toContain('Not checked yet');
+  });
+
+  it('links a capability to its ambition and the epics serving it', () => {
+    expect(html).toContain('href="/issues/AER-1"');
+    expect(html).toContain('>Readings<');
+    expect(html).toContain('href="/issues/AER-9"');
+    expect(html).toContain('>Readings epic<');
+  });
+
+  it('says what is missing above the highest written level', () => {
+    expect(html).toContain('Nothing is written at 8 or 9. A goal above 7 needs a capability there first.');
+  });
+
+  it('shows Loading for the history before it has answered, with no fetch run under static rendering', () => {
+    expect(html).toContain('Loading');
+  });
+});
+
+describe('a heading\'s detail', () => {
+  it('says nothing is written on it', () => {
+    const heading = area('Stations', null, { summary: 'The hardware in the field' });
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail area={heading} levels={levels} scopeKeys={[]} now={NOW} id="readiness-detail-heading" />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('Nothing is written on it.');
   });
 });

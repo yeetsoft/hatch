@@ -149,6 +149,7 @@ import type {
   QuestionLevel,
   QuestionOverturn,
   QuestionPromote,
+  ProjectEvent,
   QueueEntry,
   ReadinessRead,
   Train,
@@ -815,6 +816,9 @@ export const getBallot = (projectId?: number | number[]) => {
     project in the caller's scope, so a page narrowed to several reads unscoped and keeps the ones it wants. */
 export const getReadiness = (projectId?: number) =>
   fetchJson<ReadinessRead>(`/api/readiness${projectId === undefined ? '' : `?projectId=${projectId}`}`);
+
+/** What has happened to one area or the capabilities in it, newest first, unpaged. */
+export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);
 
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();
