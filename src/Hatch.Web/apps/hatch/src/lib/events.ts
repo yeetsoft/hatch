@@ -290,6 +290,17 @@ export function describe(event: IssueEvent): string {
       : `${runner}'s omission lifted`;
   }
 
+  /* A pick changed: { model?: { from, to }, effort?: { from, to } }, only the
+     halves that changed, so there is no from and to for the arrow below. */
+  if (event.kind === 'planning_pick_changed' || event.kind === 'coding_pick_changed') {
+    return (['model', 'effort'] as const)
+      .flatMap((half) => {
+        const change = event.payload?.[half] as { from?: unknown; to?: unknown } | null | undefined;
+        return change ? [`${half} ${short(change.from)} → ${short(change.to)}`] : [];
+      })
+      .join(', ');
+  }
+
   if (from === undefined && to === undefined) return '';
   return `${short(from)} → ${short(to)}`;
 }

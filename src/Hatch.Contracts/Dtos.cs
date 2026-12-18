@@ -69,6 +69,9 @@ namespace Hatch.Contracts;
 /// <param name="FeedBrief">What the feed is told to file about - see <see cref="EfHatchProject.FeedBrief"/>.</param>
 /// <param name="FeedDailyLimit">How many feeds a day the project may file - see <see cref="EfHatchProject.FeedDailyLimit"/>.</param>
 /// <param name="DecisionsOwed">How many decisions the project owes right now: a waiting question counts one, and so does a pull request waiting on an approver. Null unless the project has a limit, and filled only by <c>GET /api/projects</c>.</param>
+/// <param name="KeysPickModels">Whether an API key may set an issue's picks here, only where there is none or lower - see <see cref="EfHatchProject.KeysPickModels"/>. Off by default.</param>
+/// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
+/// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -96,7 +99,8 @@ public record ProjectDto(
     int? DecisionsLimit = null, string? DecisionsLimitBy = null, DateTimeOffset? DecisionsLimitAt = null,
     int? DecisionsOwed = null,
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
-    int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1)
+    int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
+    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -433,6 +437,9 @@ public record ProjectFilesContributionsWriteRequest(bool FilesContributions);
 
 /// <summary>A write to whether a project allows unsigned commits - see <see cref="EfHatchProject.AllowsUnsignedCommits"/>.</summary>
 public record ProjectAllowsUnsignedCommitsWriteRequest(bool AllowsUnsignedCommits);
+
+/// <summary>A write to whether an API key may set picks in a project - see <see cref="EfHatchProject.KeysPickModels"/>.</summary>
+public record ProjectKeysPickModelsWriteRequest(bool KeysPickModels);
 
 /// <summary>A write to a project's decisions limit, or null to clear it - see <see cref="EfHatchProject.DecisionsLimit"/>.</summary>
 public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
@@ -1278,10 +1285,10 @@ public record IssueClaimDto(
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 /// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
-/// <param name="PlanningModel">A person's model tier pick for planning moves, or null. Stored and shown only: nothing a session runs on reads it until HA-3579.</param>
+/// <param name="PlanningModel">A model tier pick for planning moves, or null. A move out of a column left of implementation runs on it where it is lower than the playbook row's.</param>
 /// <param name="PlanningEffort">The effort of the planning pick, or null.</param>
 /// <param name="PlanningPickBy">Who last changed the planning pick, or null.</param>
-/// <param name="CodingModel">A person's model tier pick for coding moves, or null. Stored and shown only, like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingModel">A model tier pick for coding moves, or null. A move out of the implementation column or one right of it runs on it where it is lower than the playbook row's.</param>
 /// <param name="CodingEffort">The effort of the coding pick, or null.</param>
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 public record IssueDto(
@@ -2524,6 +2531,16 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// refused before anything else is read. Born in the one
 /// save, with no <c>human_work_changed</c> event.
 /// </param>
+/// <param name="PlanningModel">
+/// The issue's planning pick, a model tier - haiku, sonnet or opus. Absent (or
+/// null) is no pick. The four pick fields follow the picks route's rule: a key
+/// may send one only where the project's owner turned that on, and may not send
+/// <c>""</c>. Saved with the filing, with a <c>planning_pick_changed</c> or
+/// <c>coding_pick_changed</c> event.
+/// </param>
+/// <param name="PlanningEffort">The planning pick's effort - low, medium, high, xhigh or max - like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingModel">The coding pick's model tier, like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingEffort">The coding pick's effort, like <paramref name="PlanningEffort"/>.</param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2541,7 +2558,11 @@ public record IssueCreateRequest(
     string? TitleLevel = null,
     string? HumanWork = null,
     bool? Design = null,
-    int? StatusId = null);
+    int? StatusId = null,
+    string? PlanningModel = null,
+    string? PlanningEffort = null,
+    string? CodingModel = null,
+    string? CodingEffort = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -4274,8 +4295,10 @@ public record IssuePlaybookRequest(string? Model, string? Effort);
 /// <summary>
 /// Set, change or clear an issue's planning pick and coding pick. Null leaves a
 /// field alone; <c>""</c> or whitespace clears it. A model is haiku, sonnet or
-/// opus and an effort is low, medium, high, xhigh or max. Written only by a
-/// person at the browser - see <see cref="IssuePlaybookController"/>'s guard.
+/// opus and an effort is low, medium, high, xhigh or max. A person at the
+/// browser may write any of them. An API key may only where the project's owner
+/// turned it on, and then only to set a pick where there is none or to lower
+/// one - see <see cref="IssuePicksController"/>.
 /// </summary>
 public record IssuePicksRequest(string? PlanningModel, string? PlanningEffort, string? CodingModel, string? CodingEffort);
 
@@ -5340,6 +5363,10 @@ public record DreamRemandResultDto(
 /// <c>IsThisIssue</c> marks the ones this issue fixes. Null where no trunk is failing,
 /// and on an older board's answer; never an empty list. Read on a hop too.
 /// </param>
+/// <param name="ModelChoice">
+/// Where the playbook's model and effort came from. Null on a hop, where no
+/// playbook matched, and on an older board's answer.
+/// </param>
 public record WorkDto(
     IssueDto Issue,
     StatusDto FromStatus,
@@ -5383,7 +5410,26 @@ public record WorkDto(
     WorkSinceBreakdownDto? SinceBreakdown = null,
     IReadOnlyList<KnownFailureDto>? KnownFailures = null,
     IReadOnlyList<WorkFileDto>? Files = null,
-    IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null);
+    IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
+    WorkModelChoiceDto? ModelChoice = null);
+
+/// <summary>
+/// Where the model and effort a dispatch names came from. The values themselves
+/// are on <see cref="WorkDto.Playbook"/>.
+/// </summary>
+/// <param name="ModelFrom">The source of the model: one of <see cref="ModelSources"/>.</param>
+/// <param name="EffortFrom">The source of the effort: one of <see cref="ModelSources"/>.</param>
+/// <param name="RowModel">The model the playbook row names, or null.</param>
+/// <param name="RowEffort">The effort the playbook row names, or null.</param>
+/// <param name="PickSide">Which pick lowered a value, one of <see cref="PickSides"/>; null where neither source is <see cref="ModelSources.Pick"/>.</param>
+/// <param name="PickBy">Who last changed that pick, or null where it does not say or no pick applied.</param>
+public record WorkModelChoiceDto(
+    string ModelFrom,
+    string EffortFrom,
+    string? RowModel,
+    string? RowEffort,
+    string? PickSide = null,
+    string? PickBy = null);
 
 /// <summary>
 /// The question an answering dispatch is for: where it stands, what it says,
@@ -6514,6 +6560,12 @@ public record WorkLogReadDto(string Path, int Count);
 /// <param name="Reads">The files the session read, heaviest first. Capped and clipped by the endpoint rather than refused. Null from a CLI built before this shipped.</param>
 /// <param name="QuestionId">The question this session answered, set only by an answering session. Once a <c>worked</c> row names a question, the board does not aim another session at it.</param>
 /// <param name="ChangeEventId">The id of the change this session recorded outcomes on, set only by such a session.</param>
+/// <param name="ModelFrom">What set the model the session ran on: one of <see cref="ModelSources"/>. Null from a CLI built before this shipped, and for any other value; never guessed by the server.</param>
+/// <param name="EffortFrom">What set the effort, read the same way as <paramref name="ModelFrom"/>.</param>
+/// <param name="RowModel">The model the playbook row named, whatever the session ran on. Null from a CLI built before this shipped, or where the row names none.</param>
+/// <param name="RowEffort">The effort the playbook row named, read the same way as <paramref name="RowModel"/>.</param>
+/// <param name="PickSide">Which pick lowered a value, one of <see cref="PickSides"/>. Null unless <paramref name="ModelFrom"/> or <paramref name="EffortFrom"/> is <see cref="ModelSources.Pick"/>.</param>
+/// <param name="PickBy">Who set that pick. Null unless a pick lowered a value, and where the dispatch did not say.</param>
 public record WorkLogEntryRequest(
     string SessionId,
     DateTimeOffset StartedAt,
@@ -6544,7 +6596,13 @@ public record WorkLogEntryRequest(
     string? ModelPlacement = null,
     string? ModelDigest = null,
     long? QuestionId = null,
-    long? ChangeEventId = null);
+    long? ChangeEventId = null,
+    string? ModelFrom = null,
+    string? EffortFrom = null,
+    string? RowModel = null,
+    string? RowEffort = null,
+    string? PickSide = null,
+    string? PickBy = null);
 
 /// <summary>
 /// One row of the work log, as the issue page draws it.
@@ -6574,6 +6632,12 @@ public record WorkLogEntryRequest(
 /// <param name="Reason">Why the runner let go: <c>quiet</c>, <c>run-time</c> or <c>error</c>, stamped beside the outcome. Null where the release named none.</param>
 /// <param name="QuestionId">The question an answering session answered. Null on every other row.</param>
 /// <param name="ChangeEventId">The change this session recorded outcomes on. Null on every other row.</param>
+/// <param name="ModelFrom">What set the model the session ran on: one of <see cref="ModelSources"/>. Null is unknown - a row written before this was recorded - and never the playbook row.</param>
+/// <param name="EffortFrom">What set the effort, read the same way as <paramref name="ModelFrom"/>.</param>
+/// <param name="RowModel">The model the playbook row named. Null where the row names none, or the poster did not say.</param>
+/// <param name="RowEffort">The effort the playbook row named, read the same way as <paramref name="RowModel"/>.</param>
+/// <param name="PickSide">Which pick lowered a value, one of <see cref="PickSides"/>; null where no pick did.</param>
+/// <param name="PickBy">Who set that pick, or null where no pick applied or it did not say.</param>
 public record WorkLogEntryDto(
     long Id,
     string SessionId,
@@ -6613,7 +6677,13 @@ public record WorkLogEntryDto(
     string? Outcome,
     string? Reason,
     long? QuestionId = null,
-    long? ChangeEventId = null);
+    long? ChangeEventId = null,
+    string? ModelFrom = null,
+    string? EffortFrom = null,
+    string? RowModel = null,
+    string? RowEffort = null,
+    string? PickSide = null,
+    string? PickBy = null);
 
 /// <summary>
 /// What a set of sessions cost, added up. See <see cref="WorkLogRollup"/> for
@@ -6822,8 +6892,8 @@ public record WorkLogByPlaybookDto(
     IReadOnlyList<WorkLogReadDto> TopReads);
 
 /// <summary>
-/// One playbook/transition/type/model/effort/outcome/reason combination, and what
-/// its sessions cost. A row whose eight grouping fields are all null is every session an older
+/// One playbook/transition/type/model/effort/outcome/reason/model-source combination, and what
+/// its sessions cost. A row whose nine grouping fields are all null is every session an older
 /// runner wrote, folded together as the unknown group.
 /// </summary>
 /// <param name="PlaybookKey">The stored playbook key: a row's id as text, or <c>"{types}:{shape}"</c> for a file row. Never re-read against the playbook's current prompt.</param>
@@ -6836,6 +6906,7 @@ public record WorkLogByPlaybookDto(
 /// <param name="MedianPeakContextTokens">Over the sessions that reported a peak context only; null when none did.</param>
 /// <param name="MaxPeakContextTokens">The largest of those, or null when none reported one.</param>
 /// <param name="MedianPromptChars">Over the sessions that recorded a prompt length only; null when none did.</param>
+/// <param name="ModelFrom">What set the model those sessions ran on, one of <see cref="ModelSources"/>, or null where unknown.</param>
 public record WorkLogByPlaybookRowDto(
     string? PlaybookKey,
     int? FromStatusId,
@@ -6860,7 +6931,8 @@ public record WorkLogByPlaybookRowDto(
     int UnpricedSessions,
     double? MedianPeakContextTokens,
     long? MaxPeakContextTokens,
-    double? MedianPromptChars);
+    double? MedianPromptChars,
+    string? ModelFrom = null);
 
 // ---- Changelog ----
 

@@ -346,6 +346,7 @@ public class ScopeListMatrixTests
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutCheckApprovesMerge",
         "ProjectsController.PutFilesContributions",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutLanding",
         "ProjectsController.PutLogo",
         "ProjectsController.PutMember",

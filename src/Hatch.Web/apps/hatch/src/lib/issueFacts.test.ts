@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assigneeFact, effortFact, modelFact, wipLimitFact } from './issueFacts';
+import { assigneeFact, effortFact, modelFact, pickFact, wipLimitFact } from './issueFacts';
 import type { Assignee } from '../types';
 
 const person = (name: string, id = `p-${name}`): Assignee => ({ kind: 'person', id, name });
@@ -46,5 +46,21 @@ describe('wipLimitFact', () => {
 
   it('says no limit when unset', () => {
     expect(wipLimitFact(null)).toBe('no limit');
+  });
+});
+
+describe('pickFact', () => {
+  it('reads a model, an effort and who set them', () => {
+    expect(pickFact('sonnet', 'medium', 'Pipette')).toBe('sonnet, medium effort, set by Pipette');
+  });
+
+  it('reads either half alone', () => {
+    expect(pickFact('haiku', null, 'Pipette')).toBe('haiku, set by Pipette');
+    expect(pickFact(null, 'low', null)).toBe('low effort');
+  });
+
+  it('says the playbook decides when unset, though a clear keeps the name', () => {
+    expect(pickFact(null, null, null)).toBe('the playbook decides');
+    expect(pickFact(null, null, 'Pipette')).toBe('the playbook decides');
   });
 });

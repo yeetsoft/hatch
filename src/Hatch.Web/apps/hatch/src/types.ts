@@ -182,6 +182,12 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
+  /** Whether an API key may set an issue's picks here, only where there is none or lower. Off until an owner says otherwise. */
+  keysPickModels: boolean;
+  /** Who last changed keysPickModels, or null until the first write. */
+  keysPickModelsBy: string | null;
+  /** When keysPickModels was last changed on this project, or null until the first write. */
+  keysPickModelsAt: string | null;
   /** Whether a ticket's work must land in one pull request, or may land in several. See ProjectDto.OnePullRequestPolicy. */
   onePullRequestPolicy: OnePullRequestPolicy;
   /** Who last changed onePullRequestPolicy, or null until the first write. See ProjectDto.OnePullRequestPolicyBy. */
@@ -963,9 +969,9 @@ export interface Issue {
       Independent of `modelOverride`: an issue may carry either, both or
       neither. One of PLAYBOOK_EFFORTS. */
   effortOverride: string | null;
-  /** A person's model tier pick (haiku, sonnet or opus) for planning moves, or
-      null. Stored and shown only: nothing a session runs on reads it until
-      dispatch does (HA-3579). */
+  /** A model tier pick (haiku, sonnet or opus) for planning moves, or null.
+      A move on that side of the board runs on it where it is lower than the
+      playbook row's model. */
   planningModel: string | null;
   /** The effort of the planning pick, or null. One of PLAYBOOK_EFFORTS. */
   planningEffort: string | null;
@@ -2044,6 +2050,10 @@ export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
 }
 
+export interface ProjectKeysPickModelsWriteRequest {
+  keysPickModels: boolean;
+}
+
 /** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
 export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
@@ -2231,6 +2241,14 @@ export interface IssuePatchRequest {
 export interface IssuePlaybookRequest {
   model?: string | null;
   effort?: string | null;
+}
+
+/** Set, change or clear an issue's picks. A field left out is left alone, and "" clears it. */
+export interface IssuePicksRequest {
+  planningModel?: string;
+  planningEffort?: string;
+  codingModel?: string;
+  codingEffort?: string;
 }
 
 /** How many of an epic's stories may run at once. Null leaves it alone and
@@ -2739,6 +2757,9 @@ export interface CommentCreateRequest {
 export type PlaybookModel = 'haiku' | 'sonnet' | 'opus' | 'fable';
 
 export const PLAYBOOK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus', 'fable'];
+
+/** The model tiers a pick may name, cheapest first. Mirrors ModelLadder.Picks. */
+export const PICK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus'];
 
 /** What a playbook gets when it is created without one said. Mirrors
     EfHatchPlaybook.DefaultModel, so the form shows what the server would have
@@ -4166,6 +4187,9 @@ export interface WorkLogModelUse {
   costUsd: number | null;
 }
 
+/** What set a session's model or effort. Mirrors ModelSources. */
+export type ModelSource = 'row' | 'override' | 'trunk' | 'local' | 'pick' | 'flag';
+
 /** One agent session against one issue. Mirrors WorkLogEntryDto. */
 export interface WorkLogEntry {
   id: number;
@@ -4237,6 +4261,19 @@ export interface WorkLogEntry {
   playbookModel: string | null;
   /** The effort the session ran at. */
   playbookEffort: string | null;
+  /** What set the model. Null on a row posted before this was recorded, which
+      is unknown and never the playbook row. */
+  modelFrom: ModelSource | null;
+  /** What set the effort, read the same way as `modelFrom`. */
+  effortFrom: ModelSource | null;
+  /** The model the playbook row named, whatever the session ran on. */
+  rowModel: string | null;
+  /** The effort the playbook row named. */
+  rowEffort: string | null;
+  /** Which pick lowered a value. Null where no pick did. */
+  pickSide: 'planning' | 'coding' | null;
+  /** Who set that pick. */
+  pickBy: string | null;
   /** The model dispatch chose for the move. Null on a row posted by a CLI built before this existed. */
   dispatchModel: string | null;
   /** Where that model ran: on a local server, as the ordinary model after a
@@ -4451,10 +4488,10 @@ export interface WorkLogHistory {
   buckets: WorkLogBucket[];
 }
 
-/** One playbook/transition/type/model/effort/outcome/reason combination, and
-    what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
+/** One playbook/transition/type/model/effort/outcome/reason/model-source
+    combination, and what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
 
-    A row whose eight grouping fields are all null is every session an older
+    A row whose nine grouping fields are all null is every session an older
     runner wrote, folded together as the unknown group. */
 export interface WorkLogByPlaybookRow {
   /** The stored playbook key, never re-read against the playbook's current
@@ -4473,6 +4510,8 @@ export interface WorkLogByPlaybookRow {
       sessions that recorded none. */
   outcome: string | null;
   reason: string | null;
+  /** What set the model those sessions ran on, or null where unknown. */
+  modelFrom: ModelSource | null;
   sessions: number;
   errors: number;
   /** Sessions that never wrote a work-log block. */

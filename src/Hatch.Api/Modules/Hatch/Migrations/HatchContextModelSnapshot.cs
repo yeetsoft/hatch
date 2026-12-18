@@ -2856,6 +2856,18 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)");
 
+                    b.Property<bool>("KeysPickModels")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("KeysPickModelsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("KeysPickModelsBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -4307,6 +4319,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long>("DurationMs")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("EffortFrom")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<DateTimeOffset>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -4327,6 +4343,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<string>("ModelFrom")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("ModelPlacement")
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
@@ -4343,6 +4363,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<long?>("PeakContextTokens")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("PickBy")
+                        .HasMaxLength(240)
+                        .HasColumnType("character varying(240)");
+
+                    b.Property<string>("PickSide")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<string>("PlaybookEffort")
                         .HasMaxLength(10)
@@ -4393,6 +4421,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
 
                     b.Property<int?>("Requests")
                         .HasColumnType("integer");
+
+                    b.Property<string>("RowEffort")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("RowModel")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<NpgsqlTsVector>("SearchVector")
                         .IsRequired()

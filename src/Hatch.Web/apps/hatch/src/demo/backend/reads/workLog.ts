@@ -165,6 +165,7 @@ function byPlaybookOf(ctx: RouteContext): WorkLogByPlaybook {
       entry.playbookEffort,
       entry.outcome,
       entry.reason,
+      entry.modelFrom,
     ]);
     groups.set(key, [...(groups.get(key) ?? []), session]);
   }
@@ -184,6 +185,7 @@ function byPlaybookOf(ctx: RouteContext): WorkLogByPlaybook {
       effort: first.playbookEffort,
       outcome: first.outcome,
       reason: first.reason,
+      modelFrom: first.modelFrom,
       sessions: totals.sessions,
       errors: totals.errors,
       undescribed: entries.filter((entry) => !entry.described).length,

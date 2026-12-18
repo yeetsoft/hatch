@@ -479,6 +479,9 @@ nobody on the board knows as a task in review; off, the default, the project is 
 that are not signed), with `AllowsUnsignedCommitsBy` and `AllowsUnsignedCommitsAt`
 beside it - who changed it last and when, a name and an instant, null until the
 first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
+`KeysPickModels` (`bool`, default `false` - whether an API key may set an issue's
+picks, and then only where there is none or lower), with `KeysPickModelsBy` and
+`KeysPickModelsAt` beside it, a name and an instant, null until the first change.
 `DecisionsLimit` (`int?`, default null - how many decisions the project may owe a
 person at once, null for no limit), with `DecisionsLimitBy` and `DecisionsLimitAt`
 beside it - who changed it last and when, a clear included, null until the first
@@ -624,6 +627,12 @@ nothing, the stamp included. `PATCH` and `POST` do not reach it. Every existing
 project allows unsigned commits after the migration. The project dialog shows an
 owner a checkbox, *"Allow unsigned commits"*, ticked by default; anyone else reads
 a sentence, only where the project allows only signed commits.
+
+`KeysPickModels` is written through its own route, `PUT
+/projects/{id}/keys-pick-models` (`ProjectsController.PutKeysPickModels`),
+guarded the same way, owner only, stamped and idempotent the same way. It is off
+on every project, old and new. What it opens is under
+[The one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut).
 
 `DecisionsLimit` is written through its own route, `PUT
 /projects/{id}/decisions-limit` (`ProjectsController.PutDecisionsLimit`), guarded
@@ -1143,7 +1152,10 @@ role gate and the scope filter run as they do for a browser and a runner. Every
 Hatch action is on exactly one of two lists in the test: `ProjectBearing`, with a
 probe, or `ProjectFree`, with the reason it names no project. An action on
 neither fails the build, which is how a new route is made to answer the
-question. It needs no database.
+question. It needs no database. The probes live in `ScopeRouteMatrixTests`; the
+four callers and the unbounded control each run as a case of their own class
+(`ScopeRouteMatrixPersonNoneTests` and its siblings), so their hosts run side by
+side.
 
 A probe is a *lookup* or a *list*. A lookup names a project or an issue: for a
 caller who cannot see it, the status must equal the status for an id nothing has,
@@ -5657,13 +5669,32 @@ issue patch would have been an agent that can raise its own budget. Reading an
 override is open, like everything else a dispatch needs: an agent is entitled to
 know what it is being spent on, and both fields ride `IssueDto`.
 
-**An issue's picks are cut the same way.** `PATCH /api/issues/{key}/picks` sets a
+**An issue's picks bend this edge, downward only.** `PATCH /api/issues/{key}/picks` sets a
 planning pick and a coding pick - a model tier and an effort each - on its own
-controller (`IssuePicksController`), behind the same `PlaybookWrites` guard, so a
-key is refused with the same sentence. Reading them is open: `IssueDto` carries the
-four values and `planningPickBy` and `codingPickBy`. Nothing a session runs on reads
-a pick yet; dispatch starts to in a later story, so until then a pick is stored and
-shown and changes nothing.
+controller (`IssuePicksController`). A person at the browser may write any value.
+A key may write only where the project's owner turned `KeysPickModels` on, and
+then only field by field: set a pick where there is none, or lower one. A raise
+or a clear is `403`, `fable` or a pinned id is the `400` everyone gets, and a
+refused request writes nothing. `POST /api/issues` takes the same four fields
+under the same rule. A call with neither a key nor `Sec-Fetch-Mode` is still
+refused by the `PlaybookWrites` guard, or a keyless script could raise a pick.
+The rule is in one file, `PickWrites.cs`.
+
+The edge can bend here because the loop it guards against needs an agent to raise
+its own budget. A breakdown or planning session knows which work is small, and
+letting it say so only ever spends less. The one way up is a person's. Reading is
+open: `IssueDto` carries the four values and `planningPickBy` and `codingPickBy`.
+
+**Dispatch runs on the picks, and a pick only lowers.** A move out of a column left
+of implementation reads the planning pick, and one out of that column or right of
+it the coding pick. `Dispatch.Resolve` answers the model and the effort on their
+own, first match: the issue's override; the project's trunk-bug value, where the
+issue is the named fix of a failing trunk; the row's local model, where the move
+runs locally (which ignores both picks); the pick, where strictly lower than the
+row; the row. Tiers are compared by `ModelLadder.TierOf` and efforts by
+`ModelLadder.EffortRank`. A row pinned to another agent's id, or naming no tier,
+runs as written; an unknown effort is never lowered. `WorkDto.ModelChoice` says
+which source won each field.
 
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
@@ -5848,6 +5879,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/files-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesContributions }` — whether the board files its repositories' outside pull requests as contributions (on, the project's elected driver files an open pull request nobody on the board knows as a task in review; off, the default, the project is left alone); this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `filesContributionsBy`/`filesContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, off until an owner says otherwise; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
 | `/projects/{id}/members/{personId}` | PUT | **Person only** — plain `[RequireRole(User)]`, and only an owner of the project may call it. `{ role }` — `"owner"` or `"approver"`. `403` from anybody else, `400` on an unknown person or role, `409` where it would leave the project with no owner |
@@ -5885,7 +5917,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
-| `/issues/{key}/picks` | PATCH | **Person only** — plain `[RequireRole(User)]`, and refused to a key and to a call with no `Sec-Fetch-Mode`, as `/playbook` is. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. Stored and shown only: nothing a session runs on reads a pick until dispatch does |
+| `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |
 | `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic is `400` naming its type |
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |
@@ -5952,10 +5984,10 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/settings` | GET, PUT | **Person only** — plain `[RequireRole(User)]`, so a key is refused the read as well as the write. The Claude subscription token and the two agent API keys a Hatch install of its own has — see [the credentials, still](#the-credentials-still). GET answers `canSaveSecrets`, true when `HATCH_SECRET_KEY` is set, and `secretStates`, keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `unset`, `set` or `unreadable` — a value that is stored and cannot be opened, which the three fields themselves still show as empty. PUT follows the bulk rule: a field left out is left alone, `""` clears it. A secret it stores is sealed under that key (`v2`, the row named as associated data, so a value copied onto another row does not open); with no key set a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` that writes nothing, the other fields with it, while `""` and a body with no secret in it are not refused. It also carries the site's default token caps, `defaultMaxTokens` and `defaultMaxTokensPerHour` (`500k`, `2M`, a whole number; zero or junk is a `400` that writes nothing) — **admin-only to write** inside this person-only route: a `403` for a person who is not an admin with the wall up, and for a key, but only when either default is present in the body. Runners with no cap of their own run under them — see [Runners on the board](#runners-on-the-board) |
 | `/settings/claude-token` | GET | The token itself, wrapped for the wire as `v1:<base64>` — `v1` on purpose, and not how Hatch stores anything. The one route in Hatch that hands a live secret back out, and it is cut the opposite way to `/settings` beside it — **a key may take it**, because its ordinary caller is the container runner's entrypoint (`containers/hatch-runner/`) authenticating a `claude` CLI it starts itself. **Refused outright wherever the wall is up** — every caller, key or person — because a token crossing a network is a different question from one handed to a container on the same laptop. `204` when none is set. Kept for an older container; new callers use `/settings/credentials/{agent}` below |
 | `/settings/credentials/{agent}` | GET | The same kind of route, generalised past Claude: `{agent}` is `claude`, `codex` or `grok`, else `404`. Wrapped the same way (the `v1` wire, not how Hatch stores anything), taken by a key the same way, and refused outright wherever the wall is up — all exactly as `/settings/claude-token`'s row above. `204` when that agent's credential is unset |
-| `/issues/{key}/work-log` | GET, POST | What each session on this issue cost, each entry also carrying its playbook's source and, for a file-sourced row, the trunk, sha and hash it was confirmed against, and which agent ran it (`PlaybookSource`, `PlaybookFileTrunk`, `PlaybookFileSha`, `PlaybookFileHash`, `Agent`), and the playbook, transition, issue type, model and effort it ran under (`PlaybookKey`, `PlaybookFromStatusId`, `PlaybookToStatusId`, `IssueType`, `PlaybookModel`, `PlaybookEffort`), and the model dispatch chose, where it ran and a local model's digest (`DispatchModel`, `ModelPlacement` of `local`, `fallback`, `cloud` or null, `ModelDigest`; `/work-log/sessions` rows carry the same three), and whether the increment moved its ticket and why (`Outcome`, `Reason`), stamped by the claim release that named this row's session id and null on a row never stamped; an entry's cost is null when the agent reported no price — unpriced, not `$0` — and a `GET`'s totals carry `unpricedSessions` beside the priced sum. **POST is a key only** — a browser is refused outright, because the only honest writer of a meter reading is the dispatcher that read it. See [the leaderboard](#the-leaderboard) |
+| `/issues/{key}/work-log` | GET, POST | What each session on this issue cost, each entry also carrying its playbook's source and, for a file-sourced row, the trunk, sha and hash it was confirmed against, and which agent ran it (`PlaybookSource`, `PlaybookFileTrunk`, `PlaybookFileSha`, `PlaybookFileHash`, `Agent`), and the playbook, transition, issue type, model and effort it ran under (`PlaybookKey`, `PlaybookFromStatusId`, `PlaybookToStatusId`, `IssueType`, `PlaybookModel`, `PlaybookEffort`), and the model dispatch chose, where it ran and a local model's digest (`DispatchModel`, `ModelPlacement` of `local`, `fallback`, `cloud` or null, `ModelDigest`; `/work-log/sessions` rows carry the same three), and what set the model and the effort, beside the row's own values and the pick that lowered them (`ModelFrom` and `EffortFrom` of `row`, `override`, `trunk`, `local`, `pick`, `flag` or null, `RowModel`, `RowEffort`, `PickSide`, `PickBy`), and whether the increment moved its ticket and why (`Outcome`, `Reason`), stamped by the claim release that named this row's session id and null on a row never stamped; an entry's cost is null when the agent reported no price — unpriced, not `$0` — and a `GET`'s totals carry `unpricedSessions` beside the priced sum. **POST is a key only** — a browser is refused outright, because the only honest writer of a meter reading is the dispatcher that read it. See [the leaderboard](#the-leaderboard) |
 | `/work-log/sessions` | GET | The sessions in a range, ranked, with the range's own totals — see [the leaderboard](#the-leaderboard) |
 | `/work-log/history` | GET | The same rows folded into equal buckets of time, for the graph |
-| `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
+| `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason/model-source combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
 | `/reports/timeline` | GET | When the work happened: top-level epics active in a range, and the work beneath each, as stretches in the board's active columns. `from`, `to` (default: the 90 days ending now), `projectId`, `createdBy`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `projectId` — see [the timeline](#the-timeline) |
 | `/reports/cumulative-flow` | GET | How many issues sat in each board column over time, read off the same status history as the timeline; a terminal column baselines at zero at the window start and counts only what closed inside it. Also cut by project (`projects`/`projectCounts`), agreeing with `columns`/`counts` on the total at every point. `from`, `to` (default: the 90 days ending now), `project` (repeatable). Open to a key. `400` for an unparseable or inverted bound, or an unknown `project` key — see [the cumulative flow](#the-cumulative-flow) |
 | `/reports/flow` | GET | How work moved through the board in a range: per column how many issues entered, left and dwelled, with median and p90 dwell and how many stand there at the end; and the window's drops, hops, send-backs, questions and sessions, as counts and durations with no per-issue rows. `from`, `to` (default: the 90 days ending now), `projectId`, `type`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `type` or `projectId` — see [the flow](#the-flow) |
@@ -6526,9 +6558,12 @@ else the project's `AutoHealBugModel`, and the effort is its `EffortOverride`, e
 `AutoHealBugEffort`, in place of the playbook's. A trunk bug's model is flat, so the
 playbook's local model is not consulted and `ModelFellBack` stays false. Nothing is
 written to the issue: once `TrunkFixes.LetGo` clears the outage on a passing build,
-the issue is no longer named and its playbook's values apply again. Which runner
-may take the move is still decided by `Dispatch.ResolveModel`, `ModelFold` and
-`Blocked`, which this does not change. The prompt for the dispatch carries a
+the issue is no longer named and its playbook's values apply again. `Dispatch.Resolve`
+answers these values for everything that judges a move, so `ModelFold`,
+`RefusalFold`, `hatch queue` and the heavy-move check read them too: a trunk fix
+on opus or fable at `xhigh` or `max` can be held by the usage limit, and a runner
+without that model skips it. A fix is also never left for a preferred local model.
+The prompt for the dispatch carries a
 *This ticket fixes the trunk* section with the failing checks and the same ask.
 
 ### The backup that is failing or stale
@@ -6856,8 +6891,16 @@ before this shipped wrote, and never guessed by the server. Six more say what
 the session ran under: the playbook's key, the two columns of the transition it
 was spawned for, the issue's type, and the model and effort the playbook asked
 for - null on the same two kinds of row, a table-sourced one and an older
-runner's, and likewise never guessed by the server.
-[`by-playbook`](#what-each-playbook-costs) folds on them. **No Claude
+runner's, and likewise never guessed by the server. Six more say what set those
+two: `ModelFrom` and `EffortFrom`, each the playbook row, a person's override,
+the trunk-bug setting, a local model, a pick or the runner's `--model` or
+`--effort` flag; `RowModel` and `RowEffort`, what the playbook row itself named;
+and `PickSide` and `PickBy`, which pick lowered a value and who set it. The
+runner reads them off the dispatch, and calls a value `flag` where it is not the
+one the dispatch named. All six are null on an older runner's row, which reads
+as source unknown and never as the row.
+[`by-playbook`](#what-each-playbook-costs) folds on the first six and
+`ModelFrom`. **No Claude
 credential is anywhere in this path.**
 A leaderboard on an installation with no subscription token is the whole
 leaderboard rather than a reduced one.
@@ -6979,15 +7022,17 @@ key, and `POST /api/issues/{key}/work-log` refuses a person outright — see
 
 `by-playbook` folds the same rows a third way: not along the hierarchy or a time
 axis, but by what the session ran under and how it ended. A row is one
-combination of eight fields - `PlaybookKey`, `PlaybookFromStatusId`,
-`PlaybookToStatusId`, `IssueType`, `Model`, `Effort`, `Outcome`, `Reason` - with
+combination of nine fields - `PlaybookKey`, `PlaybookFromStatusId`,
+`PlaybookToStatusId`, `IssueType`, `Model`, `Effort`, `Outcome`, `Reason`,
+`ModelFrom` - with
 its sessions, errors, turns, the four token counts and `TotalTokens`.
 
 - **Every older-runner session is one row.** A session written before the six
   playbook fields existed has all six null, and null is a value to group on like
   any other: those sessions fold together as a single "unknown" row, with no
   branch in the fold that treats them specially. A session with no outcome or
-  reason groups under null for those two the same way.
+  reason groups under null for those two the same way, and one with no recorded
+  model source groups under null for `ModelFrom`, apart from `row`.
 - **`outcome` narrows the read.** `history`, `sessions` and `by-playbook` all
   take an optional `outcome`: one of the claim outcomes, or `none` for
   sessions with no outcome. Given, it narrows the buckets, the sessions
@@ -7015,8 +7060,8 @@ its sessions, errors, turns, the four token counts and `TotalTokens`.
   reported one. A median of two values averages them; of three, it takes the
   middle.
 - **Every group comes back, heaviest first.** There is no sort parameter and no
-  limit. Rows are ordered by `TotalTokens` descending, ties broken on the eight
-  grouping fields in the order above, `Outcome` and `Reason` last, so two reads of one window agree on their
+  limit. Rows are ordered by `TotalTokens` descending, ties broken on the nine
+  grouping fields in the order above, so two reads of one window agree on their
   order.
 
 ## The goose

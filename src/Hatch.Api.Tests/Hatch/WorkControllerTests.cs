@@ -4956,6 +4956,81 @@ public class WorkControllerTests
         Assert.False(Value(await h.Work.GetWork(Key(task), null, default)).ModelFellBack);
     }
 
+    // ---- The issue's picks ----
+
+    /// <summary>Every row at opus and xhigh, and a task with a different pick for each side of the board.</summary>
+    private static async Task<EfHatchIssue> PickedAsync(Harness h, int statusId)
+    {
+        foreach (var row in h.Db.Playbooks) (row.Model, row.Effort) = ("opus", "xhigh");
+        var task = await h.FileAsync("task", "cheaper than its row", statusId);
+        (task.PlanningModel, task.PlanningEffort, task.PlanningPickBy) = ("sonnet", "medium", "planner");
+        (task.CodingModel, task.CodingEffort, task.CodingPickBy) = ("haiku", "low", "coder");
+        await h.Db.SaveChangesAsync();
+        return task;
+    }
+
+    [Theory]
+    [InlineData(false, "sonnet", "medium", PickSides.Planning, "planner")]
+    [InlineData(true, "haiku", "low", PickSides.Coding, "coder")]
+    public async Task Work_APick_LowersTheMoveOnItsSide_AndSaysSo(bool coding, string model, string effort, string side, string by)
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, coding ? h.InProgress : h.Todo);
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal((model, effort), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(model, work.Model);
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Pick, ModelSources.Pick, "opus", "xhigh", side, by), work.ModelChoice);
+        Assert.Equal(model, Only(await h.Work.GetQueue(0, null, default)).Model);
+    }
+
+    [Fact]
+    public async Task Work_AnOverride_BeatsThePick_OnItsOwnField()
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, h.Todo);
+        await h.OverrideAsync(task, model: "fable");
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal(("fable", "medium"), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Override, ModelSources.Pick, "opus", "xhigh", PickSides.Planning, "planner"), work.ModelChoice);
+        Assert.Equal("fable", Only(await h.Work.GetQueue(0, null, default)).Model);
+    }
+
+    [Fact]
+    public async Task Work_ALocalRun_IgnoresThePicks()
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, h.Todo);
+        foreach (var row in h.Db.Playbooks) row.LocalModel = "fake:1b";
+        task.LocalModel = LocalModelLevels.Require;
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal(("fake:1b", "xhigh"), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Local, ModelSources.Row, "opus", "xhigh"), work.ModelChoice);
+    }
+
+    [Fact]
+    public async Task Work_TheIssueFixingATrunk_RunsOnTheTrunkBugValues_NotItsPicks()
+    {
+        var h = await NewAsync();
+        var task = await PickedAsync(h, h.Todo);
+        await FailTrunkAsync(h, task);
+        var project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
+        (project.AutoHealBugModel, project.AutoHealBugEffort) = ("fable", "max");
+        await h.Db.SaveChangesAsync();
+
+        var work = Value(await h.Work.GetWork(Key(task), null, default));
+
+        Assert.Equal(("fable", "max"), (work.Playbook!.Model, work.Playbook.Effort));
+        Assert.Equal(new WorkModelChoiceDto(ModelSources.Trunk, ModelSources.Trunk, "opus", "xhigh"), work.ModelChoice);
+        Assert.Equal("fable", Only(await h.Work.GetQueue(0, null, default)).Model);
+    }
+
     // ---- A preferred local model, when a local runner is free ----
 
     private static readonly List<string> CloudModels = ["haiku", "sonnet"];
@@ -8529,9 +8604,9 @@ public class WorkControllerTests
         issue.Project = await h.Db.Projects.SingleAsync(p => p.Id == h.ProjectId);
         var todo = new EfHatchStatus { Name = "todo", SortOrder = 20 };
 
-        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", ["fable", "opus", "sonnet", "haiku"])));
-        Assert.Null(Dispatch.RefusalFold(issue, todo, null, null));
-        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", [])));
+        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", ["fable", "opus", "sonnet", "haiku"]), [todo], false));
+        Assert.Null(Dispatch.RefusalFold(issue, todo, null, null, [todo], false));
+        Assert.Null(Dispatch.RefusalFold(issue, todo, null, new RunnerRefusal("a", []), [todo], false));
     }
 
     [Fact]

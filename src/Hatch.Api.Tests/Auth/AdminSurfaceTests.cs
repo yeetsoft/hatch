@@ -625,9 +625,9 @@ public class AdminSurfaceTests
         // IssuePlaybookController.
         "IssuePlaybookController.PatchIssuePlaybook",
 
-        // An issue's planning and coding picks, cut the same way and behind
-        // the same PlaybookWrites guard. Reading them is open - they ride
-        // IssueDto - and only the write is here. See IssuePicksController.
+        // An issue's planning and coding picks. Reading them is open - they ride
+        // IssueDto - and only the write is here, key-accepting on the project
+        // owner's say. See IssuePicksController.
         "IssuePicksController.PatchIssuePicks",
 
         // How many of an epic's stories may be in progress at once, cut the
@@ -902,6 +902,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
@@ -1009,7 +1010,6 @@ public class AdminSurfaceTests
         "PlaybookProposalsController.RejectAll",
         "PlaybookProposalsController.ApproveAll",
         "IssuePlaybookController.PatchIssuePlaybook",
-        "IssuePicksController.PatchIssuePicks",
         "IssueWipLimitController.PatchIssueWipLimit",
         "IssueWaitingPullRequestController.DeleteWaitingPullRequest",
         "IssueBudgetController.PatchIssueBudget",
@@ -1158,6 +1158,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
@@ -1264,6 +1265,9 @@ public class AdminSurfaceTests
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
         "IssueStopgapController.PutIssueStopgap",
+        // Open to a key, on a narrower rule than a person's: the project's owner
+        // turns it on, and a key may only set or lower. See IssuePicksController.
+        "IssuePicksController.PatchIssuePicks",
         "IssueWaitingPullRequestController.PutWaitingPullRequest",
         "IssueOnePrController.PutIssueOnePr",
         "IssuePassesController.GetPasses",

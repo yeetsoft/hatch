@@ -518,7 +518,10 @@ has nothing to advertise sends none and leaves the row's list as it was.
 `hatch next`, `hatch work KEY` and the loop's own pass send one `model=` per
 model the runner offers - less any narrowed, read afresh each time - and
 `agent=` for its agent; a hop sends neither. A move whose model the runner
-does not offer is folded for it, with the board's own sentence: *"HA-12 in
+does not offer is folded for it. The model judged is the one the session would
+spawn on: a [pick that lowered it](playbooks#when-one-issue-says-the-matrix-is-wrong-about-it),
+or the trunk-bug model for the issue fixing a failing trunk. The fold reads in
+the board's own sentence: *"HA-12 in
 Breakdown runs on fable - this runner's claude does not offer it"*. So a runner
 never claims a ticket only to refuse it. A playbook or an issue pinned to a
 model id rather than an alias is choosing an agent, not a list ([model and

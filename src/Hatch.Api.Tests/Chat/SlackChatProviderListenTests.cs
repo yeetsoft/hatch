@@ -448,6 +448,52 @@ public class SlackChatProviderListenTests
         Assert.Equal(["{\"envelope_id\":\"env-m\"}"], sockets.Connection.Sent);
     }
 
+    private const string Unread = "secret-unread-words";
+
+    private static string Event(string fields) =>
+        "{\"envelope_id\":\"env-e\",\"type\":\"events_api\",\"payload\":{\"type\":\"event_callback\","
+        + "\"event\":{" + fields + "}}}";
+
+    private static string Message(string channelType) => Event(
+        $"\"type\":\"message\",\"channel_type\":\"{channelType}\",\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"{Unread}\"");
+
+    public static TheoryData<string> EventsNothingHandlesYet() => new()
+    {
+        Message("channel"),
+        Message("group"),
+        Message("im"),
+        Message("mpim"),
+        Event($"\"type\":\"reaction_added\",\"user\":\"U1\",\"reaction\":\"{Unread}\",\"item\":{{\"channel\":\"C1\",\"ts\":\"1.5\"}}"),
+        Event($"\"type\":\"member_joined_channel\",\"user\":\"U1\",\"channel\":\"{Unread}\""),
+        Event($"\"type\":\"link_shared\",\"user\":\"U1\",\"channel\":\"C1\",\"links\":[{{\"url\":\"https://hatch.example/{Unread}\"}}]"),
+        "{\"envelope_id\":\"env-e\",\"type\":\"slash_commands\",\"payload\":{\"command\":\"/hatch\",\"user_id\":\"U1\","
+            + $"\"channel_id\":\"C1\",\"text\":\"{Unread}\"}}}}",
+    };
+
+    [Theory]
+    [MemberData(nameof(EventsNothingHandlesYet))]
+    public async Task AnEventNothingHandlesYet_IsAcknowledgedAndDropped_AndItsWordsAreNotLogged(string frame)
+    {
+        var (provider, _, sockets, logs) = Build(Frame.Text(Hello), Frame.Text(frame), Frame.Close());
+        var handed = 0;
+
+        await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => handed++, _ => handed++, default);
+
+        Assert.Equal(0, handed);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+        Assert.DoesNotContain(Unread, string.Join("\n", logs.Messages));
+    }
+
+    [Fact]
+    public async Task APostSlackSendsAsAMessageAndAsAMention_IsOneMention()
+    {
+        var mention = Mention("\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.5\",\"text\":\"<@UBOT> hi\"");
+
+        var got = Assert.Single(await Mentions(Message("channel"), mention));
+
+        Assert.Equal("hi", got.Text);
+    }
+
     [Fact]
     public void AMentionPrintsWithoutItsText()
     {

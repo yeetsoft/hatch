@@ -236,6 +236,11 @@ public sealed class IssueCommands(Cli cli)
             cli.Say.Line($"local model:  {issue.LocalModel}{localModelFrom}");
         }
 
+        // Only a side somebody set; most issues hold neither.
+        var (planningPick, codingPick) = PickCommand.Draw(issue);
+        if (planningPick is not null) cli.Say.Line(planningPick);
+        if (codingPick is not null) cli.Say.Line(codingPick);
+
         // Said for every level, tidy too, since tidy is a setting a person may
         // want to see and not merely an absence. Said only where the board sent
         // a level: a board older than this command sends none, and a line for
