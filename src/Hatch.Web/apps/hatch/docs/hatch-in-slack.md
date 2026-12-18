@@ -308,16 +308,17 @@ bullets become a list in the description.
 
 **A mention inside a thread brings the thread with it.** The ticket quotes the
 thread's first message, whoever wrote it, and what people replied before the
-mention, each by their Slack name, and its description ends with a link back to
-the thread. Replies from apps are left out. A long thread is quoted from its
+mention, each by their Slack name, with a link back to the thread under the
+quote. Screenshots follow the link. A name Slack does not give in time is
+`Somebody`. Replies from apps are left out. A long thread is quoted from its
 latest replies, and the earlier ones are counted.
 
 Reading a thread needs the `channels:history`, `groups:history` or
 `mpim:history` scope, for a public channel, a private one or a group direct
-message. Where the app lacks it, or Slack otherwise will not give the thread,
-Hatch files the ticket from the mention alone and the reply says
-`the thread could not be read`. An app installed before these scopes were asked
-for needs installing again: see [After an upgrade](#after-an-upgrade).
+message. Where the app lacks it, or Slack otherwise will not give the thread or
+does not give it in time, Hatch files the ticket from the mention alone and the
+reply says `the thread could not be read`. An app installed before these scopes
+were asked for needs installing again: see [After an upgrade](#after-an-upgrade).
 
 **Screenshots in the thread come along.** PNG, JPEG, GIF and WebP pictures on
 the thread's first message and its recent replies are stored on the ticket, as

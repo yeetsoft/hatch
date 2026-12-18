@@ -116,7 +116,7 @@ public sealed partial class ChatFilingFixes(
             return new FixOutcome(FixCase.Unchanged);
         }
 
-        var actor = await filer.ActorAsync(workspaceId, token, press.MemberId, ct);
+        var actor = await filer.ActorAsync(workspaceId, token, press.MemberId, ct, ct);
         var now = time.GetUtcNow();
 
         if (destination is null)
