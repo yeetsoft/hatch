@@ -275,7 +275,7 @@ public sealed class ChatMentionFiler(
                 (answer.InThread
                     ? "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. "
                     : "Type /hatch and the title, with any detail beneath it, like: /hatch bug The page will not load. ") +
-                "Name the type and the project first if you like; without a type it is an epic."), ct);
+                "Name the type and the project first if you like; without a type it is a story."), ct);
             return;
         }
 

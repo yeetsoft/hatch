@@ -195,7 +195,7 @@ export function NewIssueDialog({
   scopeKeys: string[];
 }) {
   const [projectId, setProjectId] = useState<number | null>(null);
-  const [type, setType] = useState<IssueType>('epic');
+  const [type, setType] = useState<IssueType>('story');
   const [onePr, setOnePr] = useState<OnePrSetting>('inherit');
   const [priority, setPriority] = useState<PriorityOwn>('inherit');
   const [preApproval, setPreApproval] = useState<PreApprovalOwn>('inherit');
