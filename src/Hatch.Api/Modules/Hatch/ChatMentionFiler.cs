@@ -12,7 +12,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// Files a ticket from a message that mentions the app in any channel it is in, in the project the
 /// message, the channel's name or the channel's room names (<see cref="ChatProjectChoice"/>), then
 /// answers in the message's thread - "created 🔧 task HA-12 Title" - and puts
-/// <see cref="FiledReaction"/> on the message, so it is plain the ticket exists. Anybody in the
+/// <see cref="FiledReaction"/> and the type's emoji on the message, so it is plain the ticket exists
+/// and what it is. Anybody in the
 /// channel may file. The ticket is filed in the name of the person the member is linked to, else in
 /// the member's own name, and lands where a program's ticket does: the column marked for filing,
 /// else the leftmost. A mention inside a thread brings the thread and its screenshots along, with a
@@ -307,6 +308,22 @@ public sealed class ChatMentionFiler(
 
         if (messageId is not null) await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, asked, ct);
         await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
+        await ReactWithTypeAsync(secret, mention, filing.Type, workspace.TypeEmoji, ct);
+    }
+
+    /// <summary>
+    /// Puts the type's emoji on the message: the workspace's own where it has a pattern, else the
+    /// standard one. Where the service does not know the workspace's, the standard one instead. Any other
+    /// refusal changes nothing, and nothing is tried again.
+    /// </summary>
+    private async Task ReactWithTypeAsync(string secret, ChatMention mention, string type, string? pattern, CancellationToken ct)
+    {
+        if (ChatTypeEmoji.ReactionName(type, pattern) is not { } name) return;
+
+        var outcome = await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, name, ct);
+        if (outcome == ChatReactOutcome.UnknownName && !string.IsNullOrEmpty(pattern) &&
+            ChatTypeEmoji.ReactionName(type, null) is { } standard)
+            await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, standard, ct);
     }
 
     /// <summary>

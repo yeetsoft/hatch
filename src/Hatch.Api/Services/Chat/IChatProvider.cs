@@ -140,9 +140,12 @@ public interface IChatProvider
 
     /// <summary>
     /// Puts a reaction, by its emoji name, on a message somebody else posted. Already there is done.
-    /// Never throws; a refusal is logged and dropped, as nothing waits on it.
+    /// Returns <see cref="ChatReactOutcome.UnknownName"/> where the service has no emoji by that name,
+    /// <see cref="ChatReactOutcome.Refused"/> for any other refusal, and <see cref="ChatReactOutcome.Done"/>
+    /// otherwise. Never throws; a refusal is logged, as nothing waits on it.
     /// </summary>
-    Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) => Task.CompletedTask;
+    Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        Task.FromResult(ChatReactOutcome.Done);
 
     /// <summary>
     /// The member with this id, or a null member when there is none. Fail-soft like

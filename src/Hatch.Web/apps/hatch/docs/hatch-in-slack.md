@@ -154,7 +154,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `users:read.email` | Find a member by email, for linking accounts |
 | `usergroups:read` | **Not used yet:** list user groups |
 | `app_mentions:read` | Hear messages that mention it, to [file a ticket](#file-a-ticket-from-slack) |
-| `reactions:write` | Put ✅ on an answered question or a filed ticket, and take it off |
+| `reactions:write` | Put ✅ on an answered question, or ✅ and the type's emoji on a filed ticket, and take it off |
 | `reactions:read` | **Not used yet:** hear reactions added to messages |
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
 | `files:write` | Upload a progress report's [PDF](#the-pdf) |
@@ -332,7 +332,9 @@ picture on the mention itself is not brought along.
 
 A mention that asks what Hatch does, such as `@Quacker help` or
 `@Quacker what can you do?`, gets an answer instead of a ticket.
-Hatch answers in the message's thread, and puts ✅ on the message:
+Hatch answers in the message's thread, and puts ✅ and the type's emoji on the
+message, the workspace's own where it has one and the standard one otherwise, 🪲
+for a bug:
 
 ```
 created 🪲 bug DEMO-12 The export page will not load
@@ -998,7 +1000,8 @@ on the workspace's row on the Chat screen, set **Type emoji** to the name with
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
-type with one.
+type with one. The same emoji is the reaction on the message that filed it, and a
+name Slack does not know there falls back to the standard emoji.
 
 The name is lower-case letters, numbers, hyphens and underscores, and colons
 around it are taken off. Clear the box and save to go back to the standard emoji.
