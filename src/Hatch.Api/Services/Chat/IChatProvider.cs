@@ -124,8 +124,9 @@ public interface IChatProvider
     /// <summary>
     /// <see cref="ListenAsync(string, Func{CancellationToken, Task}, Action{ChatPress}, Action{ChatMention}, CancellationToken)"/>,
     /// with <paramref name="messaged"/> called, and returning at once, for each message a person posts that
-    /// does not mention the app: a reply in a thread, or a message posted to a channel. A service that
-    /// cannot hear them listens for the rest alone.
+    /// does not mention the app: a reply in a thread, a message posted to a channel, or a direct message
+    /// (in a group one, only a post that does mention it). A service that cannot hear them listens for
+    /// the rest alone.
     /// </summary>
     Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
@@ -253,7 +254,8 @@ public record ChatMention(
 
 /// <summary>
 /// One message that does not mention the app, as the service reported it, in plain text as a
-/// <see cref="ChatMention"/>'s is: a reply in a thread, or a message posted to a channel.
+/// <see cref="ChatMention"/>'s is: a reply in a thread, a message posted to a channel, or a direct message.
+/// A group direct message's post is here only where it does mention the app.
 /// </summary>
 /// <param name="MemberId">Who wrote it.</param>
 /// <param name="ChannelId">The channel it is in.</param>
