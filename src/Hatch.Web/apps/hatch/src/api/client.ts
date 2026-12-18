@@ -1558,7 +1558,7 @@ export interface WorkLogByPlaybookQuery {
 }
 
 /** A person's own home screen; a key is refused. Answers the fresh `/api/me`. */
-export const putMyHome = (home: 'board' | 'ambitions') =>
+export const putMyHome = (home: 'board' | 'ambitions' | 'readiness') =>
   fetchJson<Me>('/api/me/home', { method: 'PUT', ...asJson({ home }) });
 
 /** Records that the person opened the Ambitions page just now; a key is refused. */
