@@ -46,7 +46,7 @@ A capability that has no verdict yet does not hold. An area under another is rea
 
 **When it stopped holding.** For a capability that does not hold by its newest verdict, the read says when it stopped holding, where an earlier verdict held: the time of the first verdict after its newest holding one. A capability that never held has none.
 
-[The API reference](api-reference#areas-and-placement) names the route, `GET /readiness`.
+[The API reference](api-reference#areas-and-placement) names the route, `GET /readiness`. At a terminal, [`hatch readiness`](cli-reference#readiness) prints this read.
 
 ## The four stages
 
