@@ -327,6 +327,8 @@ const WORK_LOG_DEFAULTS: Omit<WorkLogEntry, WorkLogAlways | 'id' | 'sessionId'> 
   issueType: null,
   playbookModel: 'sonnet',
   playbookEffort: 'medium',
+  modelFrom: null, effortFrom: null,
+  rowModel: null, rowEffort: null, pickSide: null, pickBy: null,
   dispatchModel: 'sonnet',
   modelPlacement: 'cloud',
   modelDigest: null,

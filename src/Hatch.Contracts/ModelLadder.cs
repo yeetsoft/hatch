@@ -20,6 +20,12 @@ public static class ModelSources
 
     /// <summary>The playbook row as written.</summary>
     public const string Row = "row";
+
+    /// <summary>
+    /// The runner's <c>--model</c> or <c>--effort</c> flag. No dispatch names it:
+    /// only a work-log row carries it.
+    /// </summary>
+    public const string Flag = "flag";
 }
 
 /// <summary>Which of an issue's two picks a move reads.</summary>

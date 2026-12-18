@@ -5984,10 +5984,10 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/settings` | GET, PUT | **Person only** — plain `[RequireRole(User)]`, so a key is refused the read as well as the write. The Claude subscription token and the two agent API keys a Hatch install of its own has — see [the credentials, still](#the-credentials-still). GET answers `canSaveSecrets`, true when `HATCH_SECRET_KEY` is set, and `secretStates`, keyed by `claudeSubscriptionToken`, `codexApiKey` and `xaiApiKey`, each `unset`, `set` or `unreadable` — a value that is stored and cannot be opened, which the three fields themselves still show as empty. PUT follows the bulk rule: a field left out is left alone, `""` clears it. A secret it stores is sealed under that key (`v2`, the row named as associated data, so a value copied onto another row does not open); with no key set a body carrying a secret to store is a `400` naming `HATCH_SECRET_KEY` that writes nothing, the other fields with it, while `""` and a body with no secret in it are not refused. It also carries the site's default token caps, `defaultMaxTokens` and `defaultMaxTokensPerHour` (`500k`, `2M`, a whole number; zero or junk is a `400` that writes nothing) — **admin-only to write** inside this person-only route: a `403` for a person who is not an admin with the wall up, and for a key, but only when either default is present in the body. Runners with no cap of their own run under them — see [Runners on the board](#runners-on-the-board) |
 | `/settings/claude-token` | GET | The token itself, wrapped for the wire as `v1:<base64>` — `v1` on purpose, and not how Hatch stores anything. The one route in Hatch that hands a live secret back out, and it is cut the opposite way to `/settings` beside it — **a key may take it**, because its ordinary caller is the container runner's entrypoint (`containers/hatch-runner/`) authenticating a `claude` CLI it starts itself. **Refused outright wherever the wall is up** — every caller, key or person — because a token crossing a network is a different question from one handed to a container on the same laptop. `204` when none is set. Kept for an older container; new callers use `/settings/credentials/{agent}` below |
 | `/settings/credentials/{agent}` | GET | The same kind of route, generalised past Claude: `{agent}` is `claude`, `codex` or `grok`, else `404`. Wrapped the same way (the `v1` wire, not how Hatch stores anything), taken by a key the same way, and refused outright wherever the wall is up — all exactly as `/settings/claude-token`'s row above. `204` when that agent's credential is unset |
-| `/issues/{key}/work-log` | GET, POST | What each session on this issue cost, each entry also carrying its playbook's source and, for a file-sourced row, the trunk, sha and hash it was confirmed against, and which agent ran it (`PlaybookSource`, `PlaybookFileTrunk`, `PlaybookFileSha`, `PlaybookFileHash`, `Agent`), and the playbook, transition, issue type, model and effort it ran under (`PlaybookKey`, `PlaybookFromStatusId`, `PlaybookToStatusId`, `IssueType`, `PlaybookModel`, `PlaybookEffort`), and the model dispatch chose, where it ran and a local model's digest (`DispatchModel`, `ModelPlacement` of `local`, `fallback`, `cloud` or null, `ModelDigest`; `/work-log/sessions` rows carry the same three), and whether the increment moved its ticket and why (`Outcome`, `Reason`), stamped by the claim release that named this row's session id and null on a row never stamped; an entry's cost is null when the agent reported no price — unpriced, not `$0` — and a `GET`'s totals carry `unpricedSessions` beside the priced sum. **POST is a key only** — a browser is refused outright, because the only honest writer of a meter reading is the dispatcher that read it. See [the leaderboard](#the-leaderboard) |
+| `/issues/{key}/work-log` | GET, POST | What each session on this issue cost, each entry also carrying its playbook's source and, for a file-sourced row, the trunk, sha and hash it was confirmed against, and which agent ran it (`PlaybookSource`, `PlaybookFileTrunk`, `PlaybookFileSha`, `PlaybookFileHash`, `Agent`), and the playbook, transition, issue type, model and effort it ran under (`PlaybookKey`, `PlaybookFromStatusId`, `PlaybookToStatusId`, `IssueType`, `PlaybookModel`, `PlaybookEffort`), and the model dispatch chose, where it ran and a local model's digest (`DispatchModel`, `ModelPlacement` of `local`, `fallback`, `cloud` or null, `ModelDigest`; `/work-log/sessions` rows carry the same three), and what set the model and the effort, beside the row's own values and the pick that lowered them (`ModelFrom` and `EffortFrom` of `row`, `override`, `trunk`, `local`, `pick`, `flag` or null, `RowModel`, `RowEffort`, `PickSide`, `PickBy`), and whether the increment moved its ticket and why (`Outcome`, `Reason`), stamped by the claim release that named this row's session id and null on a row never stamped; an entry's cost is null when the agent reported no price — unpriced, not `$0` — and a `GET`'s totals carry `unpricedSessions` beside the priced sum. **POST is a key only** — a browser is refused outright, because the only honest writer of a meter reading is the dispatcher that read it. See [the leaderboard](#the-leaderboard) |
 | `/work-log/sessions` | GET | The sessions in a range, ranked, with the range's own totals — see [the leaderboard](#the-leaderboard) |
 | `/work-log/history` | GET | The same rows folded into equal buckets of time, for the graph |
-| `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
+| `/work-log/by-playbook` | GET | One row per playbook/transition/type/model/effort/outcome/reason/model-source combination in a range, heaviest first; all three of `history`, `sessions` and `by-playbook` take an optional `outcome` (one of the claim outcomes, or `none`) and `ancestorKey`, and `sessions`/`by-playbook` carry `outcome` and `reason` on their rows — see [the leaderboard](#the-leaderboard) |
 | `/reports/timeline` | GET | When the work happened: top-level epics active in a range, and the work beneath each, as stretches in the board's active columns. `from`, `to` (default: the 90 days ending now), `projectId`, `createdBy`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `projectId` — see [the timeline](#the-timeline) |
 | `/reports/cumulative-flow` | GET | How many issues sat in each board column over time, read off the same status history as the timeline; a terminal column baselines at zero at the window start and counts only what closed inside it. Also cut by project (`projects`/`projectCounts`), agreeing with `columns`/`counts` on the total at every point. `from`, `to` (default: the 90 days ending now), `project` (repeatable). Open to a key. `400` for an unparseable or inverted bound, or an unknown `project` key — see [the cumulative flow](#the-cumulative-flow) |
 | `/reports/flow` | GET | How work moved through the board in a range: per column how many issues entered, left and dwelled, with median and p90 dwell and how many stand there at the end; and the window's drops, hops, send-backs, questions and sessions, as counts and durations with no per-issue rows. `from`, `to` (default: the 90 days ending now), `projectId`, `type`. Open to a key. `400` for an unparseable or inverted bound and for an unknown `type` or `projectId` — see [the flow](#the-flow) |
@@ -6891,8 +6891,16 @@ before this shipped wrote, and never guessed by the server. Six more say what
 the session ran under: the playbook's key, the two columns of the transition it
 was spawned for, the issue's type, and the model and effort the playbook asked
 for - null on the same two kinds of row, a table-sourced one and an older
-runner's, and likewise never guessed by the server.
-[`by-playbook`](#what-each-playbook-costs) folds on them. **No Claude
+runner's, and likewise never guessed by the server. Six more say what set those
+two: `ModelFrom` and `EffortFrom`, each the playbook row, a person's override,
+the trunk-bug setting, a local model, a pick or the runner's `--model` or
+`--effort` flag; `RowModel` and `RowEffort`, what the playbook row itself named;
+and `PickSide` and `PickBy`, which pick lowered a value and who set it. The
+runner reads them off the dispatch, and calls a value `flag` where it is not the
+one the dispatch named. All six are null on an older runner's row, which reads
+as source unknown and never as the row.
+[`by-playbook`](#what-each-playbook-costs) folds on the first six and
+`ModelFrom`. **No Claude
 credential is anywhere in this path.**
 A leaderboard on an installation with no subscription token is the whole
 leaderboard rather than a reduced one.
@@ -7014,15 +7022,17 @@ key, and `POST /api/issues/{key}/work-log` refuses a person outright — see
 
 `by-playbook` folds the same rows a third way: not along the hierarchy or a time
 axis, but by what the session ran under and how it ended. A row is one
-combination of eight fields - `PlaybookKey`, `PlaybookFromStatusId`,
-`PlaybookToStatusId`, `IssueType`, `Model`, `Effort`, `Outcome`, `Reason` - with
+combination of nine fields - `PlaybookKey`, `PlaybookFromStatusId`,
+`PlaybookToStatusId`, `IssueType`, `Model`, `Effort`, `Outcome`, `Reason`,
+`ModelFrom` - with
 its sessions, errors, turns, the four token counts and `TotalTokens`.
 
 - **Every older-runner session is one row.** A session written before the six
   playbook fields existed has all six null, and null is a value to group on like
   any other: those sessions fold together as a single "unknown" row, with no
   branch in the fold that treats them specially. A session with no outcome or
-  reason groups under null for those two the same way.
+  reason groups under null for those two the same way, and one with no recorded
+  model source groups under null for `ModelFrom`, apart from `row`.
 - **`outcome` narrows the read.** `history`, `sessions` and `by-playbook` all
   take an optional `outcome`: one of the claim outcomes, or `none` for
   sessions with no outcome. Given, it narrows the buckets, the sessions
@@ -7050,8 +7060,8 @@ its sessions, errors, turns, the four token counts and `TotalTokens`.
   reported one. A median of two values averages them; of three, it takes the
   middle.
 - **Every group comes back, heaviest first.** There is no sort parameter and no
-  limit. Rows are ordered by `TotalTokens` descending, ties broken on the eight
-  grouping fields in the order above, `Outcome` and `Reason` last, so two reads of one window agree on their
+  limit. Rows are ordered by `TotalTokens` descending, ties broken on the nine
+  grouping fields in the order above, so two reads of one window agree on their
   order.
 
 ## The goose

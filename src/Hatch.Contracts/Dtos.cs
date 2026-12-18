@@ -6560,6 +6560,12 @@ public record WorkLogReadDto(string Path, int Count);
 /// <param name="Reads">The files the session read, heaviest first. Capped and clipped by the endpoint rather than refused. Null from a CLI built before this shipped.</param>
 /// <param name="QuestionId">The question this session answered, set only by an answering session. Once a <c>worked</c> row names a question, the board does not aim another session at it.</param>
 /// <param name="ChangeEventId">The id of the change this session recorded outcomes on, set only by such a session.</param>
+/// <param name="ModelFrom">What set the model the session ran on: one of <see cref="ModelSources"/>. Null from a CLI built before this shipped, and for any other value; never guessed by the server.</param>
+/// <param name="EffortFrom">What set the effort, read the same way as <paramref name="ModelFrom"/>.</param>
+/// <param name="RowModel">The model the playbook row named, whatever the session ran on. Null from a CLI built before this shipped, or where the row names none.</param>
+/// <param name="RowEffort">The effort the playbook row named, read the same way as <paramref name="RowModel"/>.</param>
+/// <param name="PickSide">Which pick lowered a value, one of <see cref="PickSides"/>. Null unless <paramref name="ModelFrom"/> or <paramref name="EffortFrom"/> is <see cref="ModelSources.Pick"/>.</param>
+/// <param name="PickBy">Who set that pick. Null unless a pick lowered a value, and where the dispatch did not say.</param>
 public record WorkLogEntryRequest(
     string SessionId,
     DateTimeOffset StartedAt,
@@ -6590,7 +6596,13 @@ public record WorkLogEntryRequest(
     string? ModelPlacement = null,
     string? ModelDigest = null,
     long? QuestionId = null,
-    long? ChangeEventId = null);
+    long? ChangeEventId = null,
+    string? ModelFrom = null,
+    string? EffortFrom = null,
+    string? RowModel = null,
+    string? RowEffort = null,
+    string? PickSide = null,
+    string? PickBy = null);
 
 /// <summary>
 /// One row of the work log, as the issue page draws it.
@@ -6620,6 +6632,12 @@ public record WorkLogEntryRequest(
 /// <param name="Reason">Why the runner let go: <c>quiet</c>, <c>run-time</c> or <c>error</c>, stamped beside the outcome. Null where the release named none.</param>
 /// <param name="QuestionId">The question an answering session answered. Null on every other row.</param>
 /// <param name="ChangeEventId">The change this session recorded outcomes on. Null on every other row.</param>
+/// <param name="ModelFrom">What set the model the session ran on: one of <see cref="ModelSources"/>. Null is unknown - a row written before this was recorded - and never the playbook row.</param>
+/// <param name="EffortFrom">What set the effort, read the same way as <paramref name="ModelFrom"/>.</param>
+/// <param name="RowModel">The model the playbook row named. Null where the row names none, or the poster did not say.</param>
+/// <param name="RowEffort">The effort the playbook row named, read the same way as <paramref name="RowModel"/>.</param>
+/// <param name="PickSide">Which pick lowered a value, one of <see cref="PickSides"/>; null where no pick did.</param>
+/// <param name="PickBy">Who set that pick, or null where no pick applied or it did not say.</param>
 public record WorkLogEntryDto(
     long Id,
     string SessionId,
@@ -6659,7 +6677,13 @@ public record WorkLogEntryDto(
     string? Outcome,
     string? Reason,
     long? QuestionId = null,
-    long? ChangeEventId = null);
+    long? ChangeEventId = null,
+    string? ModelFrom = null,
+    string? EffortFrom = null,
+    string? RowModel = null,
+    string? RowEffort = null,
+    string? PickSide = null,
+    string? PickBy = null);
 
 /// <summary>
 /// What a set of sessions cost, added up. See <see cref="WorkLogRollup"/> for
@@ -6868,8 +6892,8 @@ public record WorkLogByPlaybookDto(
     IReadOnlyList<WorkLogReadDto> TopReads);
 
 /// <summary>
-/// One playbook/transition/type/model/effort/outcome/reason combination, and what
-/// its sessions cost. A row whose eight grouping fields are all null is every session an older
+/// One playbook/transition/type/model/effort/outcome/reason/model-source combination, and what
+/// its sessions cost. A row whose nine grouping fields are all null is every session an older
 /// runner wrote, folded together as the unknown group.
 /// </summary>
 /// <param name="PlaybookKey">The stored playbook key: a row's id as text, or <c>"{types}:{shape}"</c> for a file row. Never re-read against the playbook's current prompt.</param>
@@ -6882,6 +6906,7 @@ public record WorkLogByPlaybookDto(
 /// <param name="MedianPeakContextTokens">Over the sessions that reported a peak context only; null when none did.</param>
 /// <param name="MaxPeakContextTokens">The largest of those, or null when none reported one.</param>
 /// <param name="MedianPromptChars">Over the sessions that recorded a prompt length only; null when none did.</param>
+/// <param name="ModelFrom">What set the model those sessions ran on, one of <see cref="ModelSources"/>, or null where unknown.</param>
 public record WorkLogByPlaybookRowDto(
     string? PlaybookKey,
     int? FromStatusId,
@@ -6906,7 +6931,8 @@ public record WorkLogByPlaybookRowDto(
     int UnpricedSessions,
     double? MedianPeakContextTokens,
     long? MaxPeakContextTokens,
-    double? MedianPromptChars);
+    double? MedianPromptChars,
+    string? ModelFrom = null);
 
 // ---- Changelog ----
 

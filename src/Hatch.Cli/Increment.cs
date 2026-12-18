@@ -2215,6 +2215,15 @@ public sealed class Increment(
             : work.ModelFellBack ? "fallback"
             : "cloud";
         var endedAt = DateTimeOffset.UtcNow;
+
+        // What set each value the session was spawned with: the dispatch's own
+        // answer where the value is the one it named, and the runner's flag
+        // where it is not. A dispatch that did not say leaves all six unknown.
+        var choice = work.ModelChoice;
+        var modelFrom = choice is null ? null : work.Playbook?.Model == model ? choice.ModelFrom : ModelSources.Flag;
+        var effortFrom = choice is null ? null : work.Playbook?.Effort == effort ? choice.EffortFrom : ModelSources.Flag;
+        var picked = modelFrom == ModelSources.Pick || effortFrom == ModelSources.Pick;
+
         var row = entry with
         {
             StartedAt = started,
@@ -2238,6 +2247,12 @@ public sealed class Increment(
             // differ exactly when `--model`/`--effort` overrode it.
             PlaybookModel = model.Length > 0 ? model : null,
             PlaybookEffort = effort.Length > 0 ? effort : null,
+            ModelFrom = modelFrom,
+            EffortFrom = effortFrom,
+            RowModel = choice?.RowModel,
+            RowEffort = choice?.RowEffort,
+            PickSide = picked ? choice!.PickSide : null,
+            PickBy = picked ? choice!.PickBy : null,
             DispatchModel = string.IsNullOrEmpty(dispatchModel) ? null : dispatchModel,
             ModelPlacement = placement,
             ModelDigest = placement == "local" ? adapter.Digest(dispatchModel) : null,

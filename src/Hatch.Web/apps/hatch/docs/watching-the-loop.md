@@ -637,6 +637,16 @@ since the runner never prices a session itself. Only a session that spent no
 tokens before it was stopped, or one that never reported a session id, has no
 row at all.
 
+Beside the model and effort, a row says what set each: the **playbook row**, a
+person's **override**, the project's **trunk-bug setting**, a playbook's **local
+model**, a **pick** (planning or coding, with who set it), or the **runner
+flag** (`--model` or `--effort`). Where something other than the playbook row
+set a different value, the row's own value is named too. Where one thing set
+both, it is said once, as in `sonnet/medium (playbook row)`. Where not, each is
+said on its own, as in `haiku (coding pick by Bo Perigee, row: sonnet) ·
+medium (playbook row)`. A row posted by a runner too old to say reads **source
+unknown**, which does not mean the playbook row.
+
 A row also says which model the session ran on. A cloud session names the
 model and nothing more. A session that ran on a local model says it ran
 locally and shows that model's digest, short, with the whole digest on hover. A
