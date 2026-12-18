@@ -188,7 +188,6 @@ public class ScopeListMatrixTests
         "ChatController.GetDelivery",
         "ChatController.GetLinks",
         "ChatController.GetManifest",
-        "ChatController.PutAppName",
         "ChatController.GetRooms",
         "ChatController.GetWorkspaces",
         "ChatController.PatchRoom",

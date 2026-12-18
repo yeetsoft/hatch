@@ -11,11 +11,8 @@ public interface IChatProvider
     /// <summary>The value stored in <c>ChatWorkspaces.Provider</c>.</summary>
     string Name { get; }
 
-    /// <summary>
-    /// The app manifest, as the JSON text to paste into the service's own screen. <paramref name="appName"/>
-    /// is what the app and its bot are called; null is the provider's default.
-    /// </summary>
-    string Manifest(string? appName = null);
+    /// <summary>The app manifest, as the JSON text to paste into the service's own screen.</summary>
+    string Manifest();
 
     /// <summary>
     /// Asks the service who the token belongs to. Never throws for a refusal or

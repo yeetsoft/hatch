@@ -5207,10 +5207,6 @@ export interface ChatReportPosted {
 export interface ChatManifest {
   provider: string;
   manifest: string;
-  /** What the manifest calls the app and its bot. */
-  appName: string;
-  /** False while the install has not named its app, and the name is the default. */
-  appNameSet: boolean;
 }
 
 /** The device answering, and who holds it. Mirrors AuthMeDto; the Users page

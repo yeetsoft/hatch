@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppNameForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, LinksOffNote, ListenState, ManifestBlock, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -345,22 +345,6 @@ describe('the add form', () => {
     const button = (html: string) => html.match(/<button[^>]*>/)![0];
     expect(button(form(null))).toContain('disabled=""');
     expect(button(form(null, 'xoxb-a.b.c'))).not.toContain('disabled');
-  });
-});
-
-describe('the app name form', () => {
-  const noop = async () => {};
-
-  it('says the default name while the app is not named, with an empty box', () => {
-    const html = renderToStaticMarkup(<AppNameForm appName="Hatch" appNameSet={false} busy={false} onSet={noop} />);
-    expect(html).toContain('Not named, so the app and its bot are called Hatch.');
-    expect(html).toMatch(/<input[^>]*aria-label="App name"[^>]*value=""/);
-  });
-
-  it('shows a chosen name in the box and the sentence', () => {
-    const html = renderToStaticMarkup(<AppNameForm appName="Lantern Bot" appNameSet={true} busy={false} onSet={noop} />);
-    expect(html).toContain('The app and its bot are called Lantern Bot.');
-    expect(html).toMatch(/value="Lantern Bot"/);
   });
 });
 

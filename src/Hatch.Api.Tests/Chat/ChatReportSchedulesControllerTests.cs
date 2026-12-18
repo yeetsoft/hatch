@@ -633,7 +633,7 @@ public class ChatReportSchedulesControllerTests
             Time = time,
             Actor = actor,
             Schedules = Controller(db, options, time, actor),
-            Chat = new ChatController(db, new FakeChatProvider(), new StubCaller("Root"), time, protector, links, RosterSeed.For(db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance, RosterSeed.NewAppDb(), new StubSiteSettings())
+            Chat = new ChatController(db, new FakeChatProvider(), new StubCaller("Root"), time, protector, links, RosterSeed.For(db, RosterSeed.NewAppDb()), NullLogger<ChatController>.Instance)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             },

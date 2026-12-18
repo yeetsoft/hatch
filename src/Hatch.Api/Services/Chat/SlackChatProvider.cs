@@ -118,8 +118,7 @@ public class SlackChatProvider(
     /// <summary>An app-level token's prefix, the kind that opens a socket connection.</summary>
     public const string AppTokenPrefix = "xapp-";
 
-    /// <summary>What the app and its bot are called where the install has not named it.</summary>
-    public const string AppName = ChatAppName.Default;
+    public const string AppName = "Hatch";
 
     /// <summary>
     /// The bot scopes the app asks for, each with the Slack method or event that needs it. Some are
@@ -217,13 +216,11 @@ public class SlackChatProvider(
 
     public string Name => ProviderName;
 
-    public string Manifest(string? appName = null)
+    public string Manifest()
     {
-        var name = string.IsNullOrWhiteSpace(appName) ? AppName : appName.Trim();
-
         var features = new Dictionary<string, object?>
         {
-            ["bot_user"] = new Dictionary<string, object?> { ["display_name"] = name },
+            ["bot_user"] = new Dictionary<string, object?> { ["display_name"] = AppName },
             ["app_home"] = new Dictionary<string, object?>
             {
                 ["messages_tab_enabled"] = true,
@@ -252,7 +249,7 @@ public class SlackChatProvider(
 
         var manifest = new Dictionary<string, object?>
         {
-            ["display_information"] = new Dictionary<string, object?> { ["name"] = name },
+            ["display_information"] = new Dictionary<string, object?> { ["name"] = AppName },
             ["features"] = features,
             ["oauth_config"] = new Dictionary<string, object?>
             {

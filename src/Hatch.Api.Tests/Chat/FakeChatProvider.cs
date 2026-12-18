@@ -85,14 +85,7 @@ internal sealed class FakeChatProvider : IChatProvider
 
     public string Name => "fake";
 
-    /// <summary>The name the last manifest was asked for with; null for the default.</summary>
-    public string? ManifestAppName { get; private set; }
-
-    public string Manifest(string? appName = null)
-    {
-        ManifestAppName = appName;
-        return ManifestText;
-    }
+    public string Manifest() => ManifestText;
 
     public Task<ChatTokenCheck> CheckTokenAsync(string token, CancellationToken ct)
     {

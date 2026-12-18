@@ -28,10 +28,10 @@ public class ChatManifestTests
     private static readonly string[] Events =
         ["app_mention", "message.channels", "message.groups", "message.im", "message.mpim", "reaction_added", "member_joined_channel"];
 
-    private static string Manifest(string publicUrl = "", string? appName = null) =>
+    private static string Manifest(string publicUrl = "") =>
         new SlackChatProvider(
             new StubHttpClientFactory(new StubHttpMessageHandler()), NullLogger<SlackChatProvider>.Instance,
-            links: new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicUrl }))).Manifest(appName);
+            links: new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicUrl }))).Manifest();
 
     private static List<string?> BotEvents(JsonElement root) =>
         root.GetProperty("settings").GetProperty("event_subscriptions").GetProperty("bot_events")
@@ -46,17 +46,6 @@ public class ChatManifestTests
 
         Assert.Equal(JsonValueKind.Object, document.RootElement.ValueKind);
         Assert.Contains('\n', text);
-    }
-
-    [Fact]
-    public void ANamedApp_NamesItsBotTheSame_AndKeepsTheSlashCommand()
-    {
-        using var document = JsonDocument.Parse(Manifest(appName: "Lantern Bot"));
-        var root = document.RootElement;
-
-        Assert.Equal("Lantern Bot", root.GetProperty("display_information").GetProperty("name").GetString());
-        Assert.Equal("Lantern Bot", root.GetProperty("features").GetProperty("bot_user").GetProperty("display_name").GetString());
-        Assert.Equal("/hatch", root.GetProperty("features").GetProperty("slash_commands")[0].GetProperty("command").GetString());
     }
 
     [Fact]

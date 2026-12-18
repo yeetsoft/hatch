@@ -10,7 +10,6 @@ import {
   replaceChatToken,
   setChatAppToken,
   setChatTypeEmoji,
-  setChatAppName,
 } from '../api/client';
 import { ChatBindings } from '../components/ChatBindings';
 import { ChatRooms } from '../components/ChatRooms';
@@ -20,7 +19,7 @@ import { message } from '../lib/errors';
 import { POLL_MS } from '../lib/refresh';
 import { useLoaded } from '../lib/useLoaded';
 import { useProjects } from '../lib/useProjects';
-import type { ChatDelivery, ChatManifest, ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
+import type { ChatDelivery, ChatWorkspace, ChatWorkspaceDelivery, Project } from '../types';
 
 /**
  * An Admin's view of the chat workspaces Hatch is connected to: connect one by
@@ -36,7 +35,7 @@ import type { ChatDelivery, ChatManifest, ChatWorkspace, ChatWorkspaceDelivery, 
 export function ChatPage() {
   const [workspaces, setWorkspaces] = useState<ChatWorkspace[] | null>(null);
   const { projects } = useProjects();
-  const [manifest, setManifest] = useState<ChatManifest | null>(null);
+  const [manifest, setManifest] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [addFailure, setAddFailure] = useState<string | null>(null);
   const [token, setToken] = useState('');
@@ -63,7 +62,7 @@ export function ChatPage() {
   useEffect(() => {
     void load();
     getChatManifest()
-      .then((m) => setManifest(m))
+      .then((m) => setManifest(m.manifest))
       .catch((err) => setFailure(message(err)));
   }, [load]);
 
@@ -156,16 +155,7 @@ export function ChatPage() {
       />
 
       <Card>
-        {manifest && (
-          <AppNameForm
-            key={manifest.appName}
-            appName={manifest.appName}
-            appNameSet={manifest.appNameSet}
-            busy={busy}
-            onSet={async (name) => setManifest(await setChatAppName(name))}
-          />
-        )}
-        <ManifestBlock manifest={manifest?.manifest ?? null} />
+        <ManifestBlock manifest={manifest} />
       </Card>
 
       <Card>
@@ -221,8 +211,7 @@ export function ManifestBlock({ manifest }: { manifest: string | null }) {
       <h2 className="hatch-chat-heading">App manifest</h2>
       <p>
         Paste this into Slack&apos;s &ldquo;create an app from a manifest&rdquo; screen. Once the app is installed to the
-        workspace, copy its bot token from the app&apos;s install page and connect it below. To update an app made
-        before, paste it over the app&apos;s own manifest: it carries the app name above, so the app keeps its name.
+        workspace, copy its bot token from the app&apos;s install page and connect it below.
       </p>
       {manifest === null ? (
         <Text tone="muted">Reading the manifest…</Text>
@@ -237,57 +226,6 @@ export function ManifestBlock({ manifest }: { manifest: string | null }) {
         </>
       )}
     </div>
-  );
-}
-
-/** What the chat app and its bot are called in the manifest. The slash
-    command keeps its own name. Blank goes back to the default. */
-export function AppNameForm({
-  appName,
-  appNameSet,
-  busy,
-  onSet,
-}: {
-  appName: string;
-  appNameSet: boolean;
-  busy: boolean;
-  /** Rejects with the server's sentence when the name is refused. */
-  onSet: (name: string) => Promise<void>;
-}) {
-  const saved = appNameSet ? appName : '';
-  const [name, setName] = useState(saved);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    try {
-      await onSet(name.trim());
-      setFailure(null);
-    } catch (err) {
-      setFailure(message(err));
-    }
-  }
-
-  return (
-    <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
-      <h2 className="hatch-chat-heading">App name</h2>
-      <Text tone="muted">
-        {appNameSet ? `The app and its bot are called ${appName}.` : `Not named, so the app and its bot are called ${appName}.`}
-      </Text>
-      <input
-        type="text"
-        autoComplete="off"
-        maxLength={35}
-        placeholder={appName}
-        aria-label="App name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <Button type="submit" disabled={busy || name.trim() === saved}>
-        Save
-      </Button>
-      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
-    </form>
   );
 }
 

@@ -24,7 +24,6 @@ import {
   deleteChatWorkspace,
   getChatDelivery,
   getChatManifest,
-  setChatAppName,
   getChatWorkspaces,
   replaceChatToken,
   setChatAppToken,
@@ -1150,19 +1149,6 @@ describe('chat page calls', () => {
     await expect(deleteChatWorkspace(4)).resolves.toBeUndefined();
 
     expect(fetchMock).toHaveBeenCalledWith('/api/chat/workspaces/4', expect.objectContaining({ method: 'DELETE' }));
-  });
-
-  it('setChatAppName PUTs the name and answers with the manifest', async () => {
-    const manifest = { provider: 'slack', manifest: '{}', appName: 'Lantern Bot', appNameSet: true };
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(manifest), { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    await expect(setChatAppName('Lantern Bot')).resolves.toEqual(manifest);
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/chat/app-name',
-      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ name: 'Lantern Bot' }) }),
-    );
   });
 
   it('getChatManifest GETs the manifest', async () => {

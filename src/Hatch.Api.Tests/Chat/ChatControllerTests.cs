@@ -207,45 +207,6 @@ public class ChatControllerTests
     }
 
     [Fact]
-    public async Task TheAppName_IsHatchUntilNamed_ThenTheManifestCarriesIt_AndBlankClearsIt()
-    {
-        var h = NewHarness();
-
-        var unset = Value(await h.Chat.GetManifest(default));
-        Assert.Equal("Hatch", unset.AppName);
-        Assert.False(unset.AppNameSet);
-        Assert.Null(h.Provider.ManifestAppName);
-
-        var named = Value(await h.Chat.PutAppName(new ChatAppNameRequest("  Lantern Bot "), default));
-
-        Assert.Equal("Lantern Bot", named.AppName);
-        Assert.True(named.AppNameSet);
-        Assert.Equal("Lantern Bot", h.Provider.ManifestAppName);
-        Assert.Equal("Lantern Bot", (await h.Site.Settings.GetAsync(default)).ChatAppName);
-
-        var cleared = Value(await h.Chat.PutAppName(new ChatAppNameRequest(""), default));
-
-        Assert.Equal("Hatch", cleared.AppName);
-        Assert.False(cleared.AppNameSet);
-        Assert.Null(h.Provider.ManifestAppName);
-    }
-
-    [Theory]
-    [InlineData("A name far too long for Slack to take as one")]
-    [InlineData("...")]
-    [InlineData("Two\nlines")]
-    public async Task AnAppName_SlackWouldRefuse_IsABadRequest_AndKeepsTheOldOne(string name)
-    {
-        var h = NewHarness();
-        Value(await h.Chat.PutAppName(new ChatAppNameRequest("Lantern Bot"), default));
-
-        var result = await h.Chat.PutAppName(new ChatAppNameRequest(name), default);
-
-        Assert.IsType<BadRequestObjectResult>(result.Result);
-        Assert.Equal("Lantern Bot", (await h.Site.Settings.GetAsync(default)).ChatAppName);
-    }
-
-    [Fact]
     public async Task ATypeEmojiPattern_ForNoWorkspace_IsNotFound()
     {
         var h = NewHarness();
@@ -506,11 +467,11 @@ public class ChatControllerTests
     }
 
     [Fact]
-    public async Task TheManifest_IsTheProvidersJson_UnderItsName()
+    public void TheManifest_IsTheProvidersJson_UnderItsName()
     {
         var h = NewHarness();
 
-        var manifest = Value(await h.Chat.GetManifest(default));
+        var manifest = Value(h.Chat.GetManifest());
 
         Assert.Equal("fake", manifest.Provider);
         Assert.Equal(FakeChatProvider.ManifestText, manifest.Manifest);
@@ -532,7 +493,7 @@ public class ChatControllerTests
         bodies.Add(Text(await h.Chat.ReplaceToken(acme.Id, new ChatTokenRequest(RefusedToken), default)));
         bodies.Add(Text(await h.Chat.ReplaceToken(404, new ChatTokenRequest(AcmeToken), default)));
         bodies.Add(Text(await h.Chat.GetWorkspaces(default)));
-        bodies.Add(Text(await h.Chat.GetManifest(default)));
+        bodies.Add(Text(h.Chat.GetManifest()));
         bodies.Add(Text(await h.Chat.PutAppToken(acme.Id, new ChatTokenRequest(AcmeAppToken), default)));
         bodies.Add(Text(await h.Chat.PutAppToken(acme.Id, new ChatTokenRequest(RefusedAppToken), default)));
         bodies.Add(Text(await h.Chat.PutAppToken(acme.Id, new ChatTokenRequest("xapp-1-not-sent-anywhere"), default)));
@@ -1063,7 +1024,6 @@ public class ChatControllerTests
     {
         public required ChatController Chat { get; init; }
         public required HatchContext Db { get; init; }
-        public required ChatSite Site { get; init; }
         public required FakeChatProvider Provider { get; init; }
         public required FakeTimeProvider Time { get; init; }
         public required CapturingLogger Log { get; init; }
@@ -1076,7 +1036,7 @@ public class ChatControllerTests
             Scoped(ScopeSeed.Request(Options, visible));
 
         private ChatController Scoped(HatchContext scoped) =>
-            new(scoped, Provider, new StubCaller("Root"), Time, Protector, Links, RosterSeed.For(scoped, RosterSeed.NewAppDb()), Log, Site.Db, Site.Settings)
+            new(scoped, Provider, new StubCaller("Root"), Time, Protector, Links, RosterSeed.For(scoped, RosterSeed.NewAppDb()), Log)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             };
@@ -1097,12 +1057,10 @@ public class ChatControllerTests
         var log = new CapturingLogger();
         var links = new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = publicUrl }));
         var protector = new SecretProtector(new SecretCipher(withKey ? RandomNumberGenerator.GetBytes(32) : null, null));
-        var site = ChatSite.New();
 
         return new Harness
         {
-            Site = site,
-            Chat = new ChatController(db, provider, new StubCaller("Root"), time, protector, links, RosterSeed.For(db, RosterSeed.NewAppDb()), log, site.Db, site.Settings)
+            Chat = new ChatController(db, provider, new StubCaller("Root"), time, protector, links, RosterSeed.For(db, RosterSeed.NewAppDb()), log)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
             },

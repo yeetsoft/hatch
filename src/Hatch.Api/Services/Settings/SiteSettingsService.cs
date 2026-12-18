@@ -24,8 +24,7 @@ public record SiteSettingsSnapshot(
     long? RunnerDefaultMaxTokensPerHour,
     IReadOnlySet<string>? UnreadableSecrets = null,
     bool PeckEnabled = true,
-    int HeavyRowThreshold = SiteSettingsSnapshot.DefaultHeavyRowThreshold,
-    string? ChatAppName = null)
+    int HeavyRowThreshold = SiteSettingsSnapshot.DefaultHeavyRowThreshold)
 {
     /// <summary>The percent of the session window heavy rows may start under where nobody has said.</summary>
     public const int DefaultHeavyRowThreshold = 80;
@@ -122,9 +121,7 @@ public class SiteSettingsService(IDbContextFactory<AppDbContext> dbFactory, Time
                 PeckEnabled: values.GetValueOrDefault(SiteSettingKeys.Peck) != "off",
                 // A whole number from 1 to 100; "" (cleared), junk and
                 // anything out of range read as the default.
-                HeavyRowThreshold: ParseHeavyRowThreshold(values),
-                // Unset and cleared ("") both mean the chat provider's own default name.
-                ChatAppName: NullIfEmpty(values.GetValueOrDefault(SiteSettingKeys.ChatAppName)?.Trim()));
+                HeavyRowThreshold: ParseHeavyRowThreshold(values));
 
             cached = snapshot;
             expiresAt = time.GetUtcNow() + CacheTtl;
