@@ -190,7 +190,8 @@ admin must install the app again:
 
 1. On the Chat screen, press **Copy manifest**.
 2. In Slack, open the app's manifest page, replace what is there with the new
-   manifest, and save.
+   manifest, and save. The manifest names the app **Hatch**. If you gave yours
+   another name, put that name back in the manifest before you save.
 3. Install the app to the workspace again, and approve the permissions.
 4. If Slack shows a new bot token, use **Replace token** on the workspace's row,
    as in [Change a token](#change-a-token).
