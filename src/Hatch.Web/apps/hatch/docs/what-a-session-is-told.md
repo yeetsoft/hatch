@@ -241,13 +241,13 @@ built and stored nowhere.
 ### Where this ticket came from
 
 On any dispatch that spawns a session, when the ticket was filed from chat: by a
-mention, an emoji, a project button, the `/hatch` command, or a channel that
-files every message. A ticket filed any other way has no section, and a hop
-carries none. It stands after *The files the ticket links*
+mention, an emoji, a project button, the `/hatch` command, a channel that files
+every message, or a direct message. A ticket filed any other way has no section,
+and a hop carries none. It stands after *The files the ticket links*
 where there is one, and ahead of *How long the brief may be*.
 
-It names the service and the channel, or says only the service where the channel
-could not be named. It says the description is a chat message as it was posted,
+It names the service and the channel. Where there is no channel name, as in a
+direct message or a group direct message, it says so instead. It says the description is a chat message as it was posted,
 with its thread where there was one, and not a written request. Whoever filed the
 ticket may not be who wrote it. What Hatch works out goes in the Specification,
 and the description stays the person's.

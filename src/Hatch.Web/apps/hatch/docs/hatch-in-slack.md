@@ -439,7 +439,8 @@ The reply names the project, the type, the key and the title, and adds
   stand-in mark until somebody sets a real one.
 - **What a runner is told** is that the ticket came from chat, and from which
   channel, so it reads the description as a message rather than a written
-  request. See [What a session is told](what-a-session-is-told#where-this-ticket-came-from).
+  request. A direct message has no channel, and the runner is told that no
+  channel name is on record. See [What a session is told](what-a-session-is-told#where-this-ticket-came-from).
 
 A workspace with no project bound and a message with no title each get a reply
 in the thread saying so, and nothing is filed. A title longer than a ticket

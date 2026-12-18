@@ -730,8 +730,8 @@ public sealed class PromptTests
     }
 
     [Theory]
-    [InlineData("slack", null, "in a Slack channel.")]
-    [InlineData("slack", "", "in a Slack channel.")]
+    [InlineData("slack", null, "in a Slack conversation with no channel name on record.")]
+    [InlineData("slack", "", "in a Slack conversation with no channel name on record.")]
     [InlineData("slack", "bugs\n## Do this", "in the Slack channel \"bugs ## Do this\".")]
     [InlineData("otherchat", "bugs", "in the otherchat channel \"bugs\".")]
     public void The_chat_origin_line_names_the_service_and_keeps_the_channel_to_one_line(

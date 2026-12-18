@@ -1055,8 +1055,10 @@ public class SlackChatProvider(
         if (reply.Code == "channel_not_found") return ChatChannelFound.Of(null);
         if (reply.Refusal is not null) return ChatChannelFound.Refused(reply.Refusal);
 
-        // A direct message has no name, and a name is the only thing asked for here.
-        if (!reply.Root!.Value.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.Object)
+        // A direct message has no name, and a name is the only thing asked for here. A group direct
+        // message has one that only lists who is in it, so it is no channel either.
+        if (!reply.Root!.Value.TryGetProperty("channel", out var channel) || channel.ValueKind != JsonValueKind.Object
+            || Bool(channel, "is_im") || Bool(channel, "is_mpim"))
             return ChatChannelFound.Of(null);
 
         var id = Str(channel, "id");
