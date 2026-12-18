@@ -383,6 +383,7 @@ public class ScopeRouteMatrixTests
         ("IssuesController.SearchIssues", Rows(true, t => Get("/api/issues"), t => Get($"/api/issues?projectId={t.ProjectId}"))),
         ("DreamsController.GetDreams", Rows(true, t => Get("/api/dreams"), t => Get($"/api/dreams?projectId={t.ProjectId}"))),
         ("PitchesController.GetPitches", Rows(true, t => Get("/api/pitches"), t => Get($"/api/pitches?projectId={t.ProjectId}"))),
+        ("PitchesController.GetPitchSources", Rows(false, t => Get("/api/pitches/sources"), t => Get($"/api/pitches/sources?projectId={t.ProjectId}"))),
         ("ReportsController.GetTimeline", Rows(false, t => Get("/api/reports/timeline"), t => Get($"/api/reports/timeline?projectId={t.ProjectId}"))),
         ("ReportsController.GetFlow", Rows(false, t => Get("/api/reports/flow"), t => Get($"/api/reports/flow?projectId={t.ProjectId}"))),
         ("ReportsController.GetRework", Rows(false, t => Get("/api/reports/rework"), t => Get($"/api/reports/rework?projectId={t.ProjectId}"))),

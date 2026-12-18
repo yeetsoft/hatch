@@ -260,6 +260,7 @@ public class AdminSurfaceTests
         // like the module around it, reads included - a brainstorm's session
         // files one with a key. The scope filters hide another project's.
         "PitchesController.GetPitches",
+        "PitchesController.GetPitchSources",
         "PitchesController.GetPitch",
         "PitchesController.AddPitch",
         "PitchesController.AddPitchBatch",
@@ -1317,6 +1318,7 @@ public class AdminSurfaceTests
         "PitchVerdictsController.PostVerdict",
         "PitchesController.GetPitch",
         "PitchesController.GetPitches",
+        "PitchesController.GetPitchSources",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",

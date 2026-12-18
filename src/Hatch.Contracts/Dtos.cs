@@ -2846,6 +2846,15 @@ public record PitchVerdictDto(long Id, string Actor, bool ByKey, string Call, st
 /// <summary>A page of pitches, and how many matched before paging.</summary>
 public record PitchesPageDto(IReadOnlyList<PitchDto> Pitches, int Total);
 
+/// <summary>How many pitches match, per source, most first.</summary>
+public record PitchSourcesDto(IReadOnlyList<PitchSourceCountDto> Sources);
+
+/// <summary>How many pitches one source has sent.</summary>
+/// <param name="SourceKind">One of the pitch source kinds.</param>
+/// <param name="Source">Where an <c>outside</c> pitch came from, or null for every other kind.</param>
+/// <param name="Count">How many pitches, always at least one.</param>
+public record PitchSourceCountDto(string SourceKind, string? Source, int Count);
+
 /// <summary>
 /// What a person or a key sends to file a pitch. The first three are nullable so
 /// a missing one is a sentence, not a bound default.
