@@ -278,6 +278,11 @@ public static class Prompt
             lines.Add("");
         }
 
+        // An epic moving into review with every story finished: the capabilities it
+        // serves, each for a verdict.
+        if (work.Serving is { Count: > 0 } serving)
+            lines.AddRange(CapabilitiesToJudge(serving));
+
         // Failures confirmed on the trunk before any change, so a session does
         // not spend its budget diagnosing one again.
         if (work.KnownFailures is { Count: > 0 } knownFailures)
@@ -398,6 +403,31 @@ public static class Prompt
                 ? "serves no capability"
                 : $"serves {(epic.Serves.Count == 1 ? "capability" : "capabilities")} {string.Join(", ", epic.Serves)}";
             yield return $"- {Reference(issueUrl, ambitionKey, epic.Key)} {epic.Title} ({epic.Column}) {serves}";
+        }
+
+        yield return "";
+    }
+
+    /// <summary>
+    /// The capabilities an epic serves, for the session that verifies it: each
+    /// with its statement and how to tell, and a verdict asked for against the
+    /// trunk's tip. Every free-text field is folded to one line.
+    /// </summary>
+    internal static IEnumerable<string> CapabilitiesToJudge(IReadOnlyList<WorkServedCapabilityDto> capabilities)
+    {
+        yield return "## Capabilities this epic serves";
+        yield return "";
+        yield return "Every story under this epic is finished. Judge each capability below against the trunk's tip,";
+        yield return "not this branch: read what it says to check, or run it, then record the verdict with";
+        yield return "`hatch capability judge <id> holds|does_not_hold|cannot_tell --looked-at \"what you read or ran\" --sha <trunk sha>`.";
+        yield return "Then say the verdicts in your comment on the epic.";
+        yield return "";
+
+        foreach (var capability in capabilities)
+        {
+            yield return $"- #{capability.Id} {Folded(capability.ShortName)} ({Folded(capability.State)})";
+            yield return $"  statement: {Folded(capability.Statement)}";
+            yield return $"  how to tell: {Folded(capability.HowToTell)}";
         }
 
         yield return "";

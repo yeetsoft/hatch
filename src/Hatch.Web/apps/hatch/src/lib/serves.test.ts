@@ -9,6 +9,7 @@ const row = (capabilityId: number): ServedCapability => ({
   ambitionKey: 'AER-1',
   capabilityId,
   position: capabilityId,
+  projectKey: 'AER',
   statement: 'statement',
   state: 'not_checked',
 });

@@ -5067,21 +5067,33 @@ to a project; an [ambition](#issue) may drive it.
   composite-keyed on the pair, each a cascade-delete FK, the shape of a
   [dream thread](#dream): deleting the epic or the capability removes the
   link alone and leaves the other side standing. `PUT /issues/{key}/serves`
-  replaces an epic's whole set; every id must belong to the one ambition the
-  epic hangs beneath, at any depth - `LegalParentTypes` lets at most one
-  ambition stand anywhere above an epic, reached through any number of
-  intervening epics and reflections - else `400`, naming the capability and
-  the ambition it belongs to. A reparent that would leave an epic (or one
+  replaces an epic's whole set; every id must either belong to the one
+  ambition the epic hangs beneath, at any depth - `LegalParentTypes` lets at
+  most one ambition stand anywhere above an epic, reached through any number
+  of intervening epics and reflections - or be a capability of the epic's own
+  project that no ambition drives, else `400`, naming the capability and why
+  (the ambition it belongs to, or the project it is in). One `PUT` serves
+  both kinds together. A reparent that would leave an epic (or one
   below it) serving a capability of an ambition it no longer hangs beneath is
   refused, naming the capability. `GET` reads from any issue, and
   `CapabilityDto.ServedBy` reads from the ambition: the keys of every epic
   linked, in key order. A key may write in any column - a link says which
-  work serves which line, not what the line asks for. **An epic serves only its
-  ambition's capabilities**: a `PUT` naming a capability with no ambition is
-  `400` (`capability N has no ambition, and no epic can serve it yet`). A link
-  to a capability whose ambition was deleted stays in the table but is
-  hidden - the reads, the set a `PUT` compares and the reparent refusal all take
-  driven links only - so a `PUT` keeps it.
+  work serves which line, not what the line asks for. **An epic serves its
+  ambition's capabilities and its own project's loose ones**: a `PUT` naming a
+  capability of another project that no ambition drives is `400` (`capability N
+  belongs to project OPS, and AER-5 is in AER`). A loose link reads with no
+  ambition and no position and names its project (`ServedCapabilityDto`:
+  `AmbitionKey` and `Position` null, `ProjectKey` set). A link is visible to an
+  epic when `Capability.IssueId != null || Capability.ProjectId == epic.ProjectId`
+  - one predicate, `IssueServesController.VisibleTo`, shared by the reads, the
+  set a `PUT` compares and the verification prompt. A link to a capability
+  whose ambition was deleted stays in the table, and so does a loose link
+  from another project (an epic moved out of its project): neither is visible
+  and a `PUT` keeps it. The reparent refusal counts driven links only, since a
+  loose capability hangs beneath nothing. The dispatch that moves an epic with
+  every story finished into review carries the visible links in
+  `WorkDto.Serving` (null where none), for the session that verifies it to
+  judge.
 
 ### CapabilityVerdict
 

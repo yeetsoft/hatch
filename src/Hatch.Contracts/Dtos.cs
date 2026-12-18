@@ -5216,10 +5216,14 @@ public record ChangeDecisionRequest(string Decision);
 public record IssueServesWriteRequest(IReadOnlyList<long> CapabilityIds);
 
 /// <summary>
-/// One capability an issue serves, with the ambition it belongs to.
+/// One capability an issue serves, with the ambition it belongs to - or, for a
+/// loose capability no ambition drives, with its project alone.
 /// </summary>
+/// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
+/// <param name="Position">Its place under the ambition, or null for a loose capability.</param>
 /// <param name="State">As on <see cref="CapabilityDto"/>: the newest verdict's word, or <c>not_checked</c>.</param>
-public record ServedCapabilityDto(string AmbitionKey, long CapabilityId, int Position, string Statement, string State);
+/// <param name="ProjectKey">The key of the capability's project.</param>
+public record ServedCapabilityDto(string? AmbitionKey, long CapabilityId, int? Position, string Statement, string State, string ProjectKey = "");
 
 /// <summary>Replaces the set of dreams an issue drew on, with the dream ids it should now carry.</summary>
 public record IssueDreamsWriteRequest(IReadOnlyList<long> DreamIds);
@@ -5519,7 +5523,16 @@ public record WorkDto(
     IReadOnlyList<KnownFailureDto>? KnownFailures = null,
     IReadOnlyList<WorkFileDto>? Files = null,
     IReadOnlyList<WorkTrunkOutageDto>? TrunkOutages = null,
-    WorkModelChoiceDto? ModelChoice = null);
+    WorkModelChoiceDto? ModelChoice = null,
+    IReadOnlyList<WorkServedCapabilityDto>? Serving = null);
+
+/// <summary>
+/// One capability an epic serves, for the session that verifies the epic: asked
+/// to judge each. See <see cref="WorkDto.Serving"/>.
+/// </summary>
+/// <param name="ShortName">The written short name, or the start of the statement standing in.</param>
+/// <param name="State">The newest verdict's word, or <c>not_checked</c>.</param>
+public record WorkServedCapabilityDto(long Id, string ShortName, string Statement, string HowToTell, string State);
 
 /// <summary>
 /// Where the model and effort a dispatch names came from. The values themselves

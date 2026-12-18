@@ -965,7 +965,8 @@ line, indented and on a line of its own, comes `name:` where one was written
 and then `how to tell:`. The verdict and served-by lines stay with
 `hatch capability list`. An epic
 prints a `serves:` line such as `serves:   AER-1 #7 (holds), AER-1 #9
-(not_checked)`. Neither prints when there is nothing to say, and a Hatch that
+(not_checked)`; a capability no ambition drives is named by its project
+instead, as `HA #41 (holds)`. Neither prints when there is nothing to say, and a Hatch that
 does not have the routes shows the ticket without them.
 
 A todo is read as a todo, not as board work: `state:` in place of a column
@@ -1254,7 +1255,8 @@ anything is sent.
 
 - `list` prints each capability on one line, `<position>  #<id>  <state>
   <statement>`, and under it, indented, `name:` where one was written,
-  `how to tell:`, the newest verdict
+  `area:` and the level where it is placed in one (`area: Alerts › Email alerts,
+  level 5`; a capability in none prints no such line), `how to tell:`, the newest verdict
   (`verdict: holds at <sha> by <who>, <date> - <what was looked at>`, or
   `verdict: none yet`) and `served by:` with the epics that serve it, or `no
   epic`. An ambition with none says `<key> has no capabilities`. A state is the
@@ -1316,7 +1318,31 @@ the whole set, so name every capability the epic should serve; `--none` clears
 it, and ids with `--none` are refused. The ids are the ones `hatch capability
 list` prints after the `#`. It prints `<epic> serves nothing`, or `<epic> serves
 2 capabilities:` and then `  <ambition> #<id>  <state>  <statement>` for each.
-A key is never refused this.
+An epic may serve a capability of the ambition above it and any capability of
+its own project that no ambition drives; a loose one is printed with its project
+key where the ambition would be (`  HA #41  holds  ...`). A capability of
+another project is refused with a sentence saying so. A key is never refused
+this.
+
+### area
+
+```
+hatch area list [--project HA]
+```
+
+A project's areas, read only. `list` prints `<key> areas`, then each area as
+`<name>  #<id>`, with `  (no capabilities)` after it where it holds none of its
+own. Under an area, indented two spaces, goes each capability placed in it,
+by level and then id: `level <n>  #<id>  <state>  <short name>`. An area under
+another is indented two spaces beneath the one above it. A project with no
+area says `<key> has no areas`.
+
+`--project` names the project by key. Without it the command uses the only
+project the key can see, and where there are several it refuses and says to pass
+`--project`.
+
+Area writes are a person's, in the browser. A key is refused them, and `add`,
+`rename`, `move`, `remove` and `order` are not verbs of this command.
 
 ### attachment
 
