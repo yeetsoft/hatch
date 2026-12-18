@@ -281,6 +281,33 @@ public class ChatController(
     }
 
     /// <summary>
+    /// Sets the emoji that files a ticket from a message: adding it as a reaction files the
+    /// message's text. Empty clears it, and no emoji files one.
+    /// </summary>
+    [HttpPut("workspaces/{id:int}/filing-emoji")]
+    [RequireAdmin]
+    public async Task<ActionResult<ChatWorkspaceDto>> PutFilingEmoji(int id, ChatFilingEmojiRequest request, CancellationToken ct)
+    {
+        var row = await db.ChatWorkspaces.FirstOrDefaultAsync(w => w.Id == id, ct);
+        if (row is null) return NotFound();
+
+        var (name, refusal) = ChatFilingEmoji.Normalize(request.Name);
+        if (refusal is not null) return BadRequest(refusal);
+
+        if (row.FilingEmoji != name)
+        {
+            row.FilingEmoji = name;
+            row.UpdatedAt = time.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+
+            logger.LogInformation("Chat workspace {WorkspaceId} ({Provider}) had its filing emoji set to {Name} by {Actor}",
+                row.Id, row.Provider, name ?? "none", await caller.ActorNameAsync(ct));
+        }
+
+        return Dto(row, await BoundProjectIdsAsync(row.Id, ct));
+    }
+
+    /// <summary>
     /// Sets whether the workspace's app joins every public channel on its own. Nothing is asked of the
     /// chat service here: the listener does the joining (<see cref="ChatChannelJoiner"/>). Turning it
     /// off leaves the app in the channels it joined.
@@ -673,7 +700,7 @@ public class ChatController(
         var unreadable = !protector.TryUnprotect(w.AppToken, SecretStores.ChatWorkspaceAppToken(w.Provider, w.ExternalId), out var secret);
         var hasAppToken = !unreadable && secret is not null;
 
-        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji, w.JoinPublicChannels);
+        return new(w.Id, w.Provider, w.ExternalId, w.Name, !string.IsNullOrEmpty(w.Token), hasAppToken, unreadable, w.CreatedAt, projectIds, w.TypeEmoji, w.FilingEmoji, w.JoinPublicChannels);
     }
 
     private static ChatRoomDto Dto(EfHatchChatRoom r, IReadOnlyList<int> projectIds) =>

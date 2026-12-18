@@ -417,11 +417,17 @@ public class SlackChatProvider(
     public Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
         Action<ChatMessagePosted> messaged, CancellationToken ct) =>
-        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, ct);
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, _ => { }, ct);
+
+    public Task<ChatListenEnd> ListenAsync(
+        string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
+        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct) =>
+        ListenAsync(appToken, opened, pressed, mentioned, messaged, _ => { }, channelChanged, ct);
 
     public async Task<ChatListenEnd> ListenAsync(
         string appToken, Func<CancellationToken, Task> opened, Action<ChatPress> pressed, Action<ChatMention> mentioned,
-        Action<ChatMessagePosted> messaged, Action<ChatChannelEvent> channelChanged, CancellationToken ct)
+        Action<ChatMessagePosted> messaged, Action<ChatReactionAdded> reacted, Action<ChatChannelEvent> channelChanged,
+        CancellationToken ct)
     {
         // Before any request, as CheckAppTokenAsync does: a token of the wrong kind is not sent.
         if (!appToken.StartsWith(AppTokenPrefix, StringComparison.Ordinal))
@@ -558,6 +564,17 @@ public class SlackChatProvider(
                                         logger.LogWarning("The Slack listener's messaged callback failed: {Kind}", ex.GetType().Name);
                                     }
                                 }
+                                else if (ReactionOf(root) is { } r)
+                                {
+                                    try
+                                    {
+                                        reacted(r);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's reacted callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
                                 else if (ChannelEventOf(root) is { } changed)
                                 {
                                     try
@@ -681,6 +698,35 @@ public class SlackChatProvider(
         if (plain.Length == 0) return null;
 
         return new ChatMessagePosted(member, channel, ts, thread, plain, members);
+    }
+
+    /// <summary>
+    /// The <c>reaction_added</c> event of an <c>events_api</c> envelope, or null for any other event, a
+    /// reaction the app itself added, one added to the app's own message, and one missing a part. A
+    /// skin tone is cut: <c>+1::skin-tone-2</c> reads as <c>+1</c>.
+    /// </summary>
+    private static ChatReactionAdded? ReactionOf(JsonElement envelope)
+    {
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != "reaction_added") return null;
+
+        if (!e.TryGetProperty("item", out var item) || item.ValueKind != JsonValueKind.Object) return null;
+        if (Str(item, "type") != "message") return null;
+
+        var member = Str(e, "user");
+        var channel = Str(item, "channel");
+        var ts = Str(item, "ts");
+        var name = Str(e, "reaction");
+        if (member is null || channel is null || ts is null || name is null) return null;
+
+        var self = SelfOf(payload);
+        if (self is not null && (member == self || Str(e, "item_user") == self)) return null;
+
+        var skinTone = name.IndexOf("::", StringComparison.Ordinal);
+        if (skinTone >= 0) name = name[..skinTone];
+
+        return new ChatReactionAdded(member, channel, ts, name);
     }
 
     /// <summary>
@@ -1059,6 +1105,46 @@ public class SlackChatProvider(
             }
 
         return new ChatThreadPost(Str(message, "user") ?? "", plain, members, files);
+    }
+
+    public async Task<ChatMessageRead> ReadMessageAsync(
+        string token, string channelId, string messageId, string? appMemberId, CancellationToken ct)
+    {
+        var reply = await CallAsync("conversations.replies", token,
+            () => new HttpRequestMessage(HttpMethod.Post, ConversationsRepliesEndpoint)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["channel"] = channelId,
+                    ["ts"] = messageId,
+                    ["oldest"] = messageId,
+                    ["latest"] = messageId,
+                    ["inclusive"] = "true",
+                    ["limit"] = "1",
+                }),
+            }, ct);
+        if (reply.Refusal is not null) return ChatMessageRead.Refused(reply.Refusal);
+
+        var root = reply.Root!.Value;
+        if (!root.TryGetProperty("messages", out var list) || list.ValueKind != JsonValueKind.Array)
+            return ChatMessageRead.Refused("Slack named no message");
+
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || Str(item, "ts") != messageId) continue;
+
+            var post = ThreadPostOf(item, Str(item, "text"), appMemberId);
+
+            var reactions = new List<string>();
+            if (item.TryGetProperty("reactions", out var rs) && rs.ValueKind == JsonValueKind.Array)
+                foreach (var r in rs.EnumerateArray())
+                    if (r.ValueKind == JsonValueKind.Object && Str(r, "name") is { } name)
+                        reactions.Add(name);
+
+            return ChatMessageRead.Of(post.AuthorId, post.Text, post.Members, post.Files, Str(item, "thread_ts") ?? messageId, reactions);
+        }
+
+        return ChatMessageRead.Refused("Slack did not return that message");
     }
 
     public async Task<ChatPermalinkFound> GetPermalinkAsync(string token, string channelId, string messageId, CancellationToken ct)

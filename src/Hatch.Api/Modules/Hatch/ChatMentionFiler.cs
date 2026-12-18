@@ -227,7 +227,7 @@ public sealed class ChatMentionFiler(
                 filing.IsHelp ? "I file tickets." : "What should the ticket say?",
                 (unread ? "The thread could not be read. " : "") +
                 "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. " +
-                "Name the type and the project first if you like; without a type it is an epic."), ct);
+                "Name the type and the project first if you like; without a type it is a story."), ct);
             return;
         }
 
