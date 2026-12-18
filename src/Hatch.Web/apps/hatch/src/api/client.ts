@@ -25,6 +25,7 @@ import type {
   Capability,
   CapabilityCreateRequest,
   CapabilityPatchRequest,
+  LooseCapability,
   ChangelogReport,
   Comment,
   CommentCreateRequest,
@@ -977,6 +978,10 @@ export const addTodo = (listKey: string, request: PullInRequest) =>
 /** An ambition's capabilities, each with its state, its newest verdict and the
     epics serving it. 400 off an ambition - see IssueCapabilitiesController. */
 export const getIssueCapabilities = (key: string) => fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities`);
+/** The capabilities of a project that no ambition drives, each with its state.
+    Takes a person's session - see ProjectCapabilitiesController. */
+export const getLooseCapabilities = (projectId: number) =>
+  fetchJson<LooseCapability[]>(`/api/projects/${projectId}/capabilities?loose=true`);
 /** Adds a capability, last unless the server is given a position. A
     refusal past the implementation column is a key's alone - see
     IssueCapabilitiesController. */

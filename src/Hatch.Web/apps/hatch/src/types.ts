@@ -2461,6 +2461,14 @@ export interface AmbitionPass {
   comments: Comment[];
 }
 
+/** A capability no ambition drives: it belongs to its project alone, so it has
+    no place in a list. Mirrors CapabilityDto from the project's loose read. */
+export type LooseCapability = Omit<Capability, 'position'> & {
+  position: null;
+  projectId: number;
+  ambitionKey: null;
+};
+
 /** One capability an issue serves, with the ambition it belongs to. Mirrors
     ServedCapabilityDto. */
 export interface ServedCapability {
