@@ -46,16 +46,21 @@ public class IssueServesController(HatchContext db, ICallerIdentity caller, Time
         foreach (var id in requested)
         {
             if (!owners.TryGetValue(id, out var owner)) return BadRequest($"there is no capability {id}");
+            if (owner is null) return BadRequest($"capability {id} has no ambition, and no epic can serve it yet");
             if (owner == ambitionId) continue;
 
-            var ownerKey = await IssueProjection.KeyOfAsync(db, owner, ct);
+            var ownerKey = await IssueProjection.KeyOfAsync(db, owner.Value, ct);
             return BadRequest(ambitionId is null
                 ? $"capability {id} belongs to {ownerKey}, and {key} hangs beneath no ambition"
                 : $"capability {id} belongs to {ownerKey}, not to {await IssueProjection.KeyOfAsync(db, ambitionId.Value, ct)}, "
                     + $"the ambition {key} hangs beneath");
         }
 
-        var current = await db.CapabilityLinks.Where(l => l.IssueId == issue.Id).Select(l => l.CapabilityId).ToListAsync(ct);
+        // A link to a capability no ambition drives is hidden here: it is neither listed nor counted,
+        // so a PUT that names none of them leaves them alone.
+        var current = await db.CapabilityLinks
+            .Where(l => l.IssueId == issue.Id && l.Capability!.IssueId != null)
+            .Select(l => l.CapabilityId).ToListAsync(ct);
 
         if (!current.ToHashSet().SetEquals(requested))
         {
@@ -131,13 +136,13 @@ public class IssueServesController(HatchContext db, ICallerIdentity caller, Time
     private async Task<ServedCapabilityDto[]> ReadAsync(long issueId, CancellationToken ct)
     {
         var rows = await db.CapabilityLinks.AsNoTracking()
-            .Where(l => l.IssueId == issueId)
+            .Where(l => l.IssueId == issueId && l.Capability!.IssueId != null)
             .Select(l => new
             {
                 AmbitionProject = l.Capability!.Issue!.Project!.Key,
                 AmbitionNumber = l.Capability!.Issue!.Number,
                 l.CapabilityId,
-                l.Capability!.Position,
+                Position = l.Capability!.Position!.Value,
                 l.Capability!.Statement,
             })
             .ToListAsync(ct);

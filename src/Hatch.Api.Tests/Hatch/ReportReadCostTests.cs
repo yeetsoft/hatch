@@ -255,10 +255,12 @@ public class ReportReadCostTests
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
         // few for Postgres to prefer an index to a scan, so the large size reads more of it. The anti-join's
         // answer is one row per capability either way. Comments reads less at the large size, and is no growth.
+        // Projects reads six more than it did (HA-3619): a capability's filter now reads its own project and falls
+        // back to its ambition's, so its reads touch Projects more often.
         // Do not move it to Same unless it is measured the same at both sizes.
         ["GET /api/ambitions/changes"] = (
-            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=47;Statuses=22"),
-            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=46;Statuses=17")),
+            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=53;Statuses=22"),
+            new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=52;Statuses=17")),
         // The whole status history of every issue that moved in the two windows, and every session of the
         // tickets done or merged in them: both grow with history, and the seed's large size has more of each
         // inside the window. The measured table, from a run against Postgres (HA-3475).

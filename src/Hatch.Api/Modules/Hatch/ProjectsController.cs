@@ -276,6 +276,11 @@ public class ProjectsController(
         var count = await db.Issues.CountAsync(i => i.ProjectId == id, ct);
         if (count > 0) return Conflict($"{project.Key} still has {count} issue{(count == 1 ? "" : "s")} in it");
 
+        // A capability belongs to its project, with or without an ambition, so one left loose keeps it here.
+        var capabilityCount = await CapabilityWrites.OfProject(db, id).CountAsync(ct);
+        if (capabilityCount > 0)
+            return Conflict($"{project.Key} still has {capabilityCount} capabilit{(capabilityCount == 1 ? "y" : "ies")} in it");
+
         var playbookCount = await db.Playbooks.CountAsync(p => p.ProjectId == id, ct);
         if (playbookCount > 0)
             return Conflict($"{project.Key} still has {playbookCount} playbook{(playbookCount == 1 ? "" : "s")} naming it");

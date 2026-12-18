@@ -129,10 +129,10 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
             .ToLookup(e => e.IssueId, e => new ProgressEvent(e.Id, e.Kind, e.At, e.Payload));
 
         var capabilities = await db.Capabilities.AsNoTracking()
-            .Where(c => ambitionIds.Contains(c.IssueId))
+            .Where(c => c.IssueId != null && ambitionIds.Contains(c.IssueId.Value))
             .OrderBy(c => c.Position)
             .ThenBy(c => c.Id)
-            .Select(c => new CapabilityRow(c.Id, c.IssueId, c.Position, c.Name, c.Statement))
+            .Select(c => new CapabilityRow(c.Id, c.IssueId!.Value, c.Position!.Value, c.Name, c.Statement))
             .ToListAsync(ct);
         var openEpics = (await OpenEpicsAsync(
                 priorities, ambitionIds, capabilities.Select(c => new CapabilityAt(c.Id, c.IssueId, c.Position)).ToList(), ct))
@@ -457,8 +457,8 @@ internal sealed class AmbitionReads(HatchContext db, IActorDirectory actors, Tim
 
         var ids = candidates.Select(c => c.Id).ToList();
         var counted = await db.Capabilities.AsNoTracking()
-            .Where(c => ids.Contains(c.IssueId))
-            .GroupBy(c => c.IssueId)
+            .Where(c => c.IssueId != null && ids.Contains(c.IssueId.Value))
+            .GroupBy(c => c.IssueId!.Value)
             .Select(g => new { IssueId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.IssueId, g => g.Count, ct);
 

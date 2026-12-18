@@ -67,8 +67,10 @@ the next heading of the same level and stop.
   - [Search](#search) - How are issues, comments and work logs searched?
   - [Dream](#dream) - What is a half-thought, before it becomes an issue?
   - [Pitch](#pitch) - What is an idea put to a project for a yes or a no?
-  - [Capability](#capability) - What does an ambition say has to be true, and
-    how would anyone tell?
+  - [Capability](#capability) - What has to be true of a project, and how
+    would anyone tell? An ambition may drive it.
+  - [ProjectEvents](#projectevents) - What happened to a project's
+    capabilities, and who did it?
   - [Issue event](#issue-event) - What has happened to an issue, and what
     kinds of event record it?
   - [Todo change](#todo-change) - How is a change sent twice written once?
@@ -976,7 +978,7 @@ read these four for a repository only a list binds. No route can bind one:
 
 - Directly, by project: `Projects`, `Issues`, `ProjectRepositories`,
   `ProjectMembers`, `ListAgents`, `ProjectLogos`, `ProjectReportNotes`,
-  `ProjectKnownFailures`,
+  `ProjectKnownFailures`, `ProjectEvents`,
   `ChatWorkspaceProjects` and `ChatRoomProjects`; and `Playbooks`, `Dreams`,
   `Attachments` and `ChatMessages` where `ProjectId` is set. A global playbook,
   a dream with no project, an unlinked attachment and a message about no project
@@ -988,8 +990,10 @@ read these four for a repository only a list binds. No route can bind one:
 - Through an issue: `Comments`, `IssueEvents`, `WorkLog`, `MergeChecks`,
   `BuildChecks`, `Landings`, `Verdicts`, `Contributions`, `RunnerOmissions`,
   `IssueBreakdowns`, `RunnerFailureIssues`, `Dependencies` (by `IssueId`),
-  `DreamThreads`, `DreamRemands`, `Capabilities`, `CapabilityLinks`,
-  `CapabilityVerdicts`, `ChangeOutcomes` and `ChangelogTasks`.
+  `DreamThreads`, `DreamRemands`, `CapabilityLinks`,
+  `ChangeOutcomes` and `ChangelogTasks`. `Capabilities` and
+  `CapabilityVerdicts` are read by the capability's own project, or, where that
+  is null (a row an older build wrote), by its ambition's.
   `PlaybookProposals` and `PlaybookProposalChanges` read their issue, else the
   playbook they edit; a proposal with neither is nobody's and only an unbounded
   caller reads it. A proposal with a change that edits a list's playbook is
@@ -4929,24 +4933,52 @@ brainstorm's pitch loop.
 
 ### Capability
 
-`EfHatchCapability` — `Id`, `IssueId`, `Position`, `Statement`, `HowToTell`,
-`Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing an [ambition](#issue) says
-has to be true, and the line that says how anyone would tell.
+`EfHatchCapability` — `Id`, `ProjectId`, `IssueId`, `Position`, `Statement`,
+`HowToTell`, `Name`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. One thing that has to
+be true of a project, and the line that says how anyone would tell. It belongs
+to a project; an [ambition](#issue) may drive it.
 
 - **A row, not text in the description** — for the reason a question is a
   row and not text in a comment (see [Comment, question and
   answer](#comment-question-and-answer)): it can be counted, and it can
   carry a verdict — see [CapabilityVerdict](#capabilityverdict), below.
-- **Only an ambition has them.** Every route answers `400` on an issue of any
-  other type, with a sentence naming it. `IssueId` is a cascade-delete FK:
-  deleting the ambition takes its capabilities with it. A retype that would
-  stop an ambition being one is refused while it holds any, counting them.
-- **`Position` runs 1 to n within one ambition, with no gaps.** The
-  controller holds that, not the database: a unique index is checked per
-  statement in Postgres, not at commit, so a renumber inside one
-  `SaveChangesAsync` would trip it. An add at a position shifts the rows from
-  there up by one, a removal shifts the rows above it down by one, and a
-  reorder renumbers from the list it was given.
+- **It belongs to a project, and an ambition may drive it.** `ProjectId` is a
+  cascade-delete FK, so the project owns the row. `IssueId` is the ambition
+  that drives it, or null: it is a set-null FK, so **deleting the ambition
+  leaves its capabilities on the project, loose, with their verdicts and
+  history**. `IssuesController.DeleteIssue` does the same in code, for the
+  providers that do not apply `SetNull`. An ambition moved to another project
+  takes its capabilities with it. A project that still holds any cannot be
+  deleted: `409`, `{KEY} still has N capabilities in it`.
+- **A row from the old build reads as its ambition's project.** An older build
+  inserts a capability with no `ProjectId` while it is still serving during a
+  rollout. Every read takes the project as `ProjectId ?? Issue.ProjectId`, in
+  the query filter and in `CapabilityWrites.OfProject` alike, and nothing fills
+  the column at start-up, since that step runs while the old build still writes.
+  The migration `AddCapabilityProject` fills every row that exists when it
+  runs. An old build that deletes the ambition of a row still unfilled leaves
+  it with neither project nor ambition, since the migrated foreign key sets the
+  ambition null: the row reads as nobody's and is hidden from every caller,
+  until the old build stops serving.
+- **Two ways to reach it.** Through the ambition, `/issues/{key}/capabilities`
+  as before, which answers `400` on an issue of any other type with a sentence
+  naming it. Through the project, `/projects/{id}/capabilities` (`GET`, with
+  `?loose=true` for those no ambition drives, and `POST`, which makes a loose
+  one and answers `400` if a `Position` is given), and by id,
+  `/capabilities/{id}` (`PATCH`, `DELETE`, `verdicts`, `events`). A project that
+  is not a board the caller can see answers `404` to the first, and so does a
+  capability id the caller's scope does not hold. `CapabilityWrites` holds the
+  writes, their validation and the shared reads, so the three controllers
+  cannot drift apart.
+- **`Position` runs 1 to n within one ambition, with no gaps, and is null on a
+  capability no ambition drives.** The controller holds that, not the
+  database: a unique index is checked per statement in Postgres, not at commit,
+  so a renumber inside one `SaveChangesAsync` would trip it. An add at a
+  position shifts the rows from there up by one, a removal shifts the rows
+  above it down by one (by either route), and a reorder renumbers from the
+  list it was given. `CapabilityDto.Position` reads null wherever `IssueId` is,
+  whatever the column holds. `CapabilityDto` also carries `ProjectId` and
+  `AmbitionKey`.
 - **`Statement` and `HowToTell` are one line each**, a title's bound (300
   characters), and neither may be blank. `CapabilityDto` is the row as it is.
 - **`Name` is an optional short name**: one line, at most 60 characters once
@@ -4958,16 +4990,22 @@ has to be true, and the line that says how anyone would tell.
   `CapabilityShortName.Of` is the one function that makes it. A key is refused
   a name on the terms it is refused the rest of the row.
 - **A write that changes nothing writes nothing** — no event, no
-  `UpdatedAt`. Each write that does change something writes one issue event
-  on the ambition: `capability_added`, `capability_edited`,
-  `capability_named` (the name changed and nothing else), `capability_moved`
-  or `capability_removed`.
-- **A key reads anywhere and writes only left of the implementation
-  column.** Once the ambition is in the [implementation
+  `UpdatedAt`. Each write that does change something writes one
+  [ProjectEvent](#projectevents) on the project - `capability_added`,
+  `capability_edited`, `capability_named` (the name changed and nothing else),
+  `capability_removed` or, for a verdict, `capability_judged` - and, where an
+  ambition drives the row, the same-named issue event on the ambition as it
+  always has, so a change opens whichever route a person used. `capability_moved`
+  stays an issue event alone: a reorder changes no capability, so it writes no
+  project history.
+- **A key reads anywhere and writes a driven capability only left of the
+  implementation column.** Once the ambition is in the [implementation
   column](#status), past it, in a terminal column or in a deferred one, a key
-  gets `403` on every write and a person is never refused. What an ambition
+  gets `403` on every write to a capability it drives - by `/issues/...` or by
+  `/capabilities/{id}` - and a person is never refused. What an ambition
   asks for is settled before the work starts; changing it after is a
-  person's call.
+  person's call. A capability no ambition drives has no such promise, so a key
+  may write it in any column. A verdict is never gated.
 - **An epic serves capabilities through `CapabilityLinks`.**
   `EfHatchCapabilityLink` — `CapabilityId`, `IssueId`, `Actor`, `At`,
   composite-keyed on the pair, each a cascade-delete FK, the shape of a
@@ -4982,7 +5020,12 @@ has to be true, and the line that says how anyone would tell.
   refused, naming the capability. `GET` reads from any issue, and
   `CapabilityDto.ServedBy` reads from the ambition: the keys of every epic
   linked, in key order. A key may write in any column - a link says which
-  work serves which line, not what the line asks for.
+  work serves which line, not what the line asks for. **An epic serves only its
+  ambition's capabilities**: a `PUT` naming a capability with no ambition is
+  `400` (`capability N has no ambition, and no epic can serve it yet`). A link
+  to a capability whose ambition was deleted stays in the table but is
+  hidden - the reads, the set a `PUT` compares and the reparent refusal all take
+  driven links only - so a `PUT` keeps it.
 
 ### CapabilityVerdict
 
@@ -5010,10 +5053,36 @@ the other.
   list, the way an [open question](#comment-question-and-answer) is
   computed rather than flagged. `CapabilityDto` carries `State` and
   `NewestVerdict` alongside the row.
-- **A verdict writes one `capability_judged` event** on the ambition — see
-  [Issue event](#issue-event). `CapabilityId` is a cascade-delete FK:
-  removing a capability removes its verdicts, but the events already on the
-  ambition remain its history.
+- **A verdict writes one `capability_judged` event** on the project - see
+  [ProjectEvents](#projectevents) - and, where an ambition drives the capability,
+  on the ambition too: see [Issue event](#issue-event). The routes are
+  `/issues/{key}/capabilities/{id}/verdicts` and `/capabilities/{id}/verdicts`.
+  `CapabilityId` is a cascade-delete FK: removing a capability removes its
+  verdicts, but the events already on the project and ambition remain its
+  history. Deleting the ambition removes neither.
+
+### ProjectEvents
+
+`EfHatchProjectEvent` — `Id`, `ProjectId`, `AreaId`, `CapabilityId`, `Actor`,
+`Kind`, `Payload`, `At`. What happened to a project's capabilities, and who did
+it. It is the history of a [capability](#capability) that has no ambition, kept
+on the project because an ambition's own history is the issue's events and a
+loose capability has none. Table `ProjectEvents`, indexed on `CapabilityId` and
+on `ProjectId`.
+
+- **`ProjectId` is a cascade-delete FK; `CapabilityId` and `AreaId` have none.**
+  A removed capability's trail has to outlive the row, and areas are not a table
+  yet. `GET /capabilities/{id}/events` answers newest first, answers for a
+  capability that has since been removed, and is `404` only where there is
+  neither a row nor an event.
+- **Kinds**: `capability_added`, `capability_edited`, `capability_named`,
+  `capability_removed` and `capability_judged`, the issue events' words and
+  payloads, with `position` null where no ambition drives the row. Written by
+  every route that writes the capability, for a person or a key, in the same
+  save as the write. A reorder writes none.
+- **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
+  `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
+  [issue event](#issue-event)'s shape with the project, area and capability.
 
 ### ChangeOutcome
 
@@ -5915,6 +5984,10 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/order` | PUT | `{ ids }` - every capability's id once, in the wanted order; `400` when the list misses, repeats or names an id that is not this ambition's. Answers the reordered list. A write (POST, PATCH, PUT or DELETE) from a key is `403` once the ambition is at or past the implementation column, or deferred; a person is never refused |
 | `/issues/{key}/serves` | GET, PUT | The [capabilities](#capability) an epic serves. GET reads them on an issue of any type - each row `{ ambitionKey, capabilityId, position, statement, state }`, empty for an issue that serves none. PUT `{ capabilityIds }` replaces the whole set and answers the same list; `400` on an issue that is not an epic, an id that is no capability, or one that belongs to an ambition the epic does not hang beneath (naming both). A set already there writes nothing and leaves the event log and `UpdatedAt` alone. Open to a key in every column |
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
+| `/projects/{id}/capabilities` | GET, POST | A project's [capabilities](#capability), whether or not an ambition drives them. GET answers those an ambition drives first, by ambition key then position, then the rest by id; `?loose=true` keeps only the rest. POST `{ statement, howToTell, name? }` adds one with no ambition and no position, `201`; a `position` is `400`. `404` unless the project is a board the caller can see. Open to a key in every column |
+| `/capabilities/{id}` | PATCH, DELETE | Edit or remove one capability by id, the same writes as under `/issues/{key}/capabilities/{id}`. A key is `403` only where an ambition drives the capability and is at or past the implementation column, or deferred. Deleting a driven one renumbers the rest |
+| `/capabilities/{id}/verdicts` | GET, POST | The capability's [verdicts](#capabilityverdict) by id, as the route under an ambition. Never gated |
+| `/capabilities/{id}/events` | GET | The capability's [ProjectEvents](#projectevents), newest first, also for one since removed. `404` only with no row and no event |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
 | `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. A pick lowers the model or effort of the moves on its side of the board, and never raises either |

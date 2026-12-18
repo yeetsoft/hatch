@@ -47,7 +47,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | GET | `/projects/feeds` | key | Where every project's feed stands, in key order: `projectId`, `projectKey`, `floor` (null where the feed is off), `count` (ideas waiting: epics and a brainstorm's waiting pitches together), `kind` (`off`, `atFloor`, `open`, `limitReached`, `noRow` or `due`), `sentence` (the verdict's own, the one the feed job logs), `openKey` and `nextMayFileAt` (each null unless the kind says so) |
 | POST | `/projects` | key | Creates one; the creating person (if any) becomes owner |
 | PATCH | `/projects/{id}` | key | Renames and/or rekeys; both optional, null leaves each alone |
-| DELETE | `/projects/{id}` | key | Deletes an empty project |
+| DELETE | `/projects/{id}` | key | Deletes an empty project: `409` while it holds issues, capabilities or playbooks naming it (`AER still has 2 capabilities in it`) |
 | GET | `/projects/{id}/repositories` | key | The bound remotes, in order, primary first |
 | PUT | `/projects/{id}/repositories` | **person** | Replaces the whole ordered list, each remote's `changelog` flag included |
 | GET | `/projects/{id}/logo` | key | The image bytes |
@@ -2392,6 +2392,13 @@ written either. Two yeses at once file one epic.
 | DELETE | `/issues/{key}/capabilities/{id}` | Removes one and closes the gap |
 | GET | `/issues/{key}/capabilities/{id}/verdicts` | A capability's verdicts, newest first |
 | POST | `/issues/{key}/capabilities/{id}/verdicts` | Records a verdict on a capability |
+| GET | `/projects/{id}/capabilities` | A project's capabilities, an ambition's first and the rest after; `?loose=true` keeps those no ambition drives |
+| POST | `/projects/{id}/capabilities` | Adds a capability to a project with no ambition |
+| PATCH | `/capabilities/{id}` | Edits one capability by id, whichever project holds it |
+| DELETE | `/capabilities/{id}` | Removes one by id |
+| GET | `/capabilities/{id}/verdicts` | A capability's verdicts by id, newest first |
+| POST | `/capabilities/{id}/verdicts` | Records a verdict on a capability by id |
+| GET | `/capabilities/{id}/events` | What happened to a capability, newest first, also after it was removed |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
 | POST | `/issues/{key}/changes/{eventId}/outcomes` | Records one epic's outcome on one change |
@@ -2399,18 +2406,38 @@ written either. Two yeses at once file one epic.
 | GET | `/issues/{key}/budget` | An ambition's dollar budget, what it has spent, and whether that is spent |
 | PATCH | `/issues/{key}/budget` | **person** - sets, changes or clears the budget; answers the same body |
 
-A capability is one thing an ambition says has to be true, and a line saying
-how anyone would tell. Every route answers `400` on an issue that is not an
+A capability is one thing that has to be true of a project, and a line saying
+how anyone would tell. It belongs to a project, and an ambition may drive it.
+The routes under `/issues/{key}` answer `400` on an issue that is not an
 ambition, with a sentence naming its type: `only an ambition takes
-capabilities - AER-12 is a story`. A key is open on all five, but may write
-(POST, PATCH, PUT or DELETE) only while the ambition stands left of the
-implementation column: in that column, past it, in a terminal column or in a
-deferred one it gets `403`, and a person is never refused. Reading is open to
-a key anywhere.
+capabilities - AER-12 is a story`. A key is open on every route, but may write
+a capability an ambition drives (POST, PATCH, PUT or DELETE, by either route)
+only while the ambition stands left of the implementation column: in that
+column, past it, in a terminal column or in a deferred one it gets `403`, and a
+person is never refused. A capability no ambition drives is never gated, and a
+verdict never is. Reading is open to a key anywhere.
+
+The routes under `/projects/{id}/capabilities` and `/capabilities/{id}` reach a
+capability without naming an ambition. `GET /projects/{id}/capabilities` lists
+every capability of the project: those an ambition drives first, by ambition
+key and then position, then the rest by id; `?loose=true` keeps only the rest.
+`POST /projects/{id}/capabilities` takes the same `CapabilityCreateRequest` and
+adds one with no ambition, so a `Position` is a `400`. A project that is not a
+board the caller can see answers `404`, and so does a capability id the caller's
+scope does not hold. `PATCH` and `DELETE` on `/capabilities/{id}` are the writes
+of the same name under an ambition, with the same rules and answers, and a driven
+capability's change is opened exactly as it would be by the ambition's own
+route. `GET` and `POST` on `/capabilities/{id}/verdicts` are the verdict routes.
+`GET /capabilities/{id}/events` answers `ProjectEventDto[]`, newest first -
+`Id`, `ProjectId`, `AreaId`, `CapabilityId`, `Actor`, `Kind`, `Payload`, `At` -
+also for a capability that has since been removed; it is a `404` only where
+there is neither a capability nor an event.
 
 Each is a `CapabilityDto(Id, Position, Statement, HowToTell, Name, ShortName,
-CreatedBy, CreatedAt, UpdatedAt, State, NewestVerdict, ServedBy)`. `Position` runs 1 to n with no
-gaps, so a read is already in order and a write leaves it so. GET answers
+CreatedBy, CreatedAt, UpdatedAt, State, NewestVerdict, ServedBy, ProjectId,
+AmbitionKey)`. `Position` runs 1 to n within an ambition with no gaps, so a read
+is already in order and a write leaves it so; it is null, as is `AmbitionKey`,
+on a capability no ambition drives. `ProjectId` is the project that holds it. GET answers
 `CapabilityDto[]`, empty for a fresh ambition. `State` and `NewestVerdict` are
 derived on read, in one query for the whole list, and never stored - see
 "A capability's verdicts" below. `ServedBy` is the keys of every epic that
@@ -2449,15 +2476,22 @@ nothing.
 DELETE answers `204`, and shifts every row above it down by one. An unknown
 `id` is a `404`.
 
-Each write that changes something writes one issue event on the ambition:
+Each write that changes something writes one event on the project - the
+capability's history, which `GET /capabilities/{id}/events` reads - and, where
+an ambition drives the capability, one issue event on the ambition:
 `capability_added`, `capability_edited`, `capability_named` (a change to the name
-alone), `capability_moved` (one per reorder, however many rows moved) or
-`capability_removed` - see docs/hatch.md. An add and a removal carry the name; an
+alone) or `capability_removed`; a verdict is `capability_judged`. A reorder
+writes the ambition's `capability_moved` alone (one per reorder, however many
+rows moved) and nothing on the project, since it changes no capability - see
+docs/hatch.md. An add and a removal carry the name; an
 edit that changes the statement or the how-to-tell line is still
 `capability_edited`, with the name on both sides; `capability_named` carries the
 name before and after, null for none. Retyping
-an ambition away from `ambition` is refused while it holds any capabilities,
-and deleting the ambition deletes them.
+an ambition away from `ambition` is refused while it holds any capabilities.
+Deleting the ambition keeps them: they stay on the project with no ambition,
+no position, and their verdicts and history. Moving the ambition to another
+project takes them with it, and a project that still holds any cannot be
+deleted (`409`).
 
 ### A capability's verdicts
 

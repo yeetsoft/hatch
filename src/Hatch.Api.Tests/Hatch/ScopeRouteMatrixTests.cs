@@ -237,7 +237,7 @@ public class ScopeRouteMatrixTests
     /// <summary>What a request is about, built three ways from the seed: B's, A's, and one nothing has.</summary>
     internal sealed record Target(
         string ProjectKey, int ProjectId, long DreamId, int PlaybookId, int[] ProposalIds, long TrunkBuildId, long FindingId,
-        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default, long PitchId = 0)
+        string Remote, int StatusId, int OtherStatusId, Guid PersonId, int ChatWorkspaceId, int ChatRoomId, int ScheduleRoomId, Guid AttachmentId = default, long PitchId = 0, long CapabilityId = 0)
     {
         public string Key => $"{ProjectKey}-1";
     }
@@ -454,6 +454,13 @@ public class ScopeRouteMatrixTests
         ("IssueCapabilitiesController.DeleteCapability", Lookup(t => Delete($"/api/issues/{t.Key}/capabilities/1")) with { Destructive = true }),
         ("IssueCapabilitiesController.GetVerdicts", Lookup(t => Get($"/api/issues/{t.Key}/capabilities/1/verdicts"))),
         ("IssueCapabilitiesController.PostVerdict", Lookup(t => Post($"/api/issues/{t.Key}/capabilities/1/verdicts", new { verdict = "holds", lookedAt = "x", sha = "abc" }))),
+        ("ProjectCapabilitiesController.GetCapabilities", Lookup(t => Get($"/api/projects/{t.ProjectId}/capabilities"))),
+        ("ProjectCapabilitiesController.PostCapability", Lookup(t => Post($"/api/projects/{t.ProjectId}/capabilities", new { statement = "s", howToTell = "h" }))),
+        ("CapabilitiesController.PatchCapability", Lookup(t => Patch($"/api/capabilities/{t.CapabilityId}", new { statement = "s" }))),
+        ("CapabilitiesController.DeleteCapability", Lookup(t => Delete($"/api/capabilities/{t.CapabilityId}")) with { Destructive = true }),
+        ("CapabilitiesController.GetVerdicts", Lookup(t => Get($"/api/capabilities/{t.CapabilityId}/verdicts"))),
+        ("CapabilitiesController.PostVerdict", Lookup(t => Post($"/api/capabilities/{t.CapabilityId}/verdicts", new { verdict = "holds", lookedAt = "x", sha = "abc" }))),
+        ("CapabilitiesController.GetEvents", Lookup(t => Get($"/api/capabilities/{t.CapabilityId}/events"))),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
         ("IssueChangesController.PostOutcome", Lookup(t => Post($"/api/issues/{t.Key}/changes/1/outcomes", new { epicKey = OtherIssue, outcome = "carries_on", why = "x" }))),
@@ -916,9 +923,9 @@ public class ScopeRouteMatrixTests
 
         return new Dictionary<Who, Target>
         {
-            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB, PitchId: seed.PitchB),
-            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA, PitchId: seed.PitchA),
-            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999, PitchId: 999_999),
+            [Who.Hidden] = new("BBB", seed.ProjectB, seed.DreamB, ids.PlaybookB, ids.ProposalsB, ids.TrunkBuildB, ids.FindingB, ScopeSeed.CanonicalB, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyB, PitchId: seed.PitchB, CapabilityId: seed.CapabilityB),
+            [Who.Visible] = new("AAA", seed.ProjectA, seed.DreamA, ids.PlaybookA, ids.ProposalsA, ids.TrunkBuildA, ids.FindingA, ScopeSeed.CanonicalA, ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, ids.ChatRoomOnlyA, PitchId: seed.PitchA, CapabilityId: seed.CapabilityA),
+            [Who.Missing] = new("ZZZ", 999_999, 999_999, 999_999, [999_999], 999_999, 999_999, "host/zzz", ids.Todo, ids.Done, host.Some.Id, ids.ChatWorkspaceId, ids.ChatRoomId, 999_999, PitchId: 999_999, CapabilityId: 999_999),
         };
     }
 }
