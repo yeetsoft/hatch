@@ -17,8 +17,8 @@ namespace Hatch.Api.Modules.Hatch;
 /// line too long for a title gives its first sentence, and the rest goes to the description.</item>
 /// <item>The title loses the asking around it: "can we", "we need to", "please", "thanks", a
 /// question mark.</item>
-/// <item>A type not named is a bug where the title or the line it came from says something is
-/// broken, else <see cref="DefaultType"/>.</item>
+/// <item>A type is only ever named, never guessed from the words: a type not named is
+/// <see cref="DefaultType"/>.</item>
 /// <item>A project not named is the workspace's one project, where it has one.</item>
 /// </list>
 /// Mentioned in a thread, a message whose own title only points at the thread - "the OP", "this",
@@ -30,7 +30,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// </summary>
 public static class ChatFilingText
 {
-    /// <summary>The type of a ticket whose message names none and says nothing is broken.</summary>
+    /// <summary>The type of a ticket whose message names none.</summary>
     public const string DefaultType = "epic";
 
     /// <summary>The most thread replies quoted under a description; the earlier ones are counted, not quoted.</summary>
@@ -63,12 +63,47 @@ public static class ChatFilingText
 
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(1);
 
-    /// <summary>Words a request opens with that say nothing about the work: taken off before the ticket word.</summary>
-    private static readonly HashSet<string> Asking = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>Words of asking that say nothing about the work.</summary>
+    private static readonly HashSet<string> Polite = new(StringComparer.OrdinalIgnoreCase)
     {
         "please", "pls", "plz", "kindly", "hey", "hi", "can", "could", "would", "will", "you", "u", "me", "us",
-        "create", "make", "file", "open", "add", "log", "raise", "write", "start", "put", "up", "in", "turn",
-        "new", "another", "a", "an", "the", "quick", "small", "this", "that", "it", "into",
+    };
+
+    /// <summary>Verbs a request opens with.</summary>
+    private static readonly HashSet<string> Verbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "create", "make", "file", "open", "add", "log", "raise", "write", "start", "put", "turn",
+    };
+
+    /// <summary>Verbs that only ever ask for a ticket, so the work may follow the type directly: "create a bug the page is blank".</summary>
+    private static readonly HashSet<string> StrongVerbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "create", "file", "raise",
+    };
+
+    /// <summary>Words before a type in a request. "new" and "another" also let the work follow the type directly.</summary>
+    private static readonly HashSet<string> Articles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "an", "new", "another", "quick", "small",
+    };
+
+    /// <summary>Words that point at something said elsewhere: "ticket this", "make this a bug".</summary>
+    private static readonly HashSet<string> Pointers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "this", "that", "it", "these", "those",
+    };
+
+    /// <summary>
+    /// Words that, after a type or a ticket word, make it the first half of a noun: "a task list", "an
+    /// issue template", "the bug report form". Then the front is the work, not a request.
+    /// </summary>
+    private static readonly HashSet<string> Compounds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "list", "lists", "template", "templates", "form", "forms", "bar", "bars", "picker", "pickers", "type", "types",
+        "view", "views", "page", "pages", "board", "boards", "tracker", "trackers", "count", "counts", "label", "labels",
+        "field", "fields", "filter", "filters", "button", "buttons", "column", "columns", "status", "title", "titles",
+        "number", "numbers", "link", "links", "menu", "menus", "icon", "icons", "tab", "tabs", "panel", "panels",
+        "badge", "badges", "card", "cards", "queue", "queues", "id", "ids", "key", "keys", "owner", "owners",
     };
 
     /// <summary>Words that name a ticket without naming its type. One of these, or a type, makes the front a request.</summary>
@@ -109,13 +144,19 @@ public static class ChatFilingText
 
     /// <summary>"file this as a bug", "- as an epic": the type, said at the end of the first line.</summary>
     private static readonly Regex AsAType = new(
-        @"(?:(?:^|\s+)(?:please\s+)?(?:file|log|make|open|add|create|put|raise)\s+(?:it|this|that)\s+" +
+        @"(?:^\s*(?:please\s+)?(?:file|log|make|open|add|create|put|raise)\s+(?:it|this|that)\s+" +
         @"|\s*[,;(\-–—]\s*(?:(?:please\s+)?(?:file|log|make|open|add|create|put|raise)\s+(?:it|this|that)?\s*)?)" +
         @"as\s+(?:an?\s+)?(?<type>[\w-]+)(?:\s+(?:report|request|ticket|issue))?[\s.!)]*$",
         Options, Limit);
 
-    /// <summary>"the X project - the work": the work after the project it is for.</summary>
-    private static readonly Regex ForAProject = new(@"^.{1,80}?\bproject\s*[-–—:]\s+(?<work>.+)$", Options, Limit);
+    /// <summary>"(for) the X project - the work": the work after the project it is for. Read only after "for".</summary>
+    private static readonly Regex ForAProject = new(@"^.{1,60}?\bproject\s*[-–—:]\s+(?<work>.+)$", Options, Limit);
+
+    /// <summary>"(for) the X project": a line that only names the project it is for. Read only after "for".</summary>
+    private static readonly Regex ProjectOnly = new(@"^.{1,60}?\bproject\W*$", Options, Limit);
+
+    /// <summary>A list mark at the front of a line taken as a title.</summary>
+    private static readonly Regex TitleBullet = new(@"^(?:[-–—•▪◦‣∙]|\*(?=\s))\s*", RegexOptions.CultureInvariant, Limit);
 
     /// <summary>A title that points at something else rather than naming the work.</summary>
     private static readonly Regex Pointing = new(
@@ -135,12 +176,6 @@ public static class ChatFilingText
     /// <summary>The asking after the work: "please", "thanks", "asap", a question mark.</summary>
     private static readonly Regex AskingBack = new(
         @"(?:[\s,;]*(?:please|pls|plz|thanks|thank\s+you|thx|ty|asap|!+|\?+))+\s*$", Options, Limit);
-
-    /// <summary>Words that say something is broken: a bug, where no type is named.</summary>
-    private static readonly Regex Broken = new(
-        @"\b(?:bugs?|buggy|broken|breaks|crash\w*|fail\w*|throws|exception|regression|wrong|incorrect(?:ly)?|not\s+working|isn'?t\s+working|doesn'?t\s+work|does\s+not\s+work|stopped\s+working|won'?t\s+(?:load|open|save|start)|will\s+not\s+(?:load|open|save|start)|500)\b" +
-        @"|(?<!\b(?:add|adding|handle|handling|show|better|clearer|friendlier|nicer|custom)\s+)\berrors?\b",
-        Options, Limit);
 
     /// <summary>A sentence's end inside a line, where a long first line is split.</summary>
     private static readonly Regex SentenceEnd = new(@"(?<=[.!?])\s+(?=\S)", RegexOptions.CultureInvariant, Limit);
@@ -171,7 +206,6 @@ public static class ChatFilingText
         var title = own.Title;
         var description = own.Description;
         var guess = own.Guess;
-        var said = own.Said;
         var quoted = thread?.Replies ?? [];
 
         // A message that only points at the thread takes the thread's first message as the work.
@@ -182,25 +216,27 @@ public static class ChatFilingText
             key ??= parent.Key;
             title = parent.Title;
             guess = parent.Guess;
-            said = parent.Said;
             description = string.Join("\n\n", new[] { parent.Description, description }.Where(d => d.Length > 0));
         }
         else if (thread is not null)
             quoted = [thread.Parent, .. thread.Replies];
         else if (guess)
         {
-            // Pointing at a thread that could not be read: better to ask than to file the pointing.
-            title = "";
-            guess = false;
+            // Pointing at a thread that could not be read. What the message says beneath is the best
+            // title there is, marked as a guess; with nothing beneath, better to ask than to file the pointing.
+            var lines = description.Split('\n').ToList();
+            var at = lines.FindIndex(l => l.Trim().Length > 0);
+            title = at < 0 ? "" : Capital(Tidy(lines[at]));
+            guess = title.Length > 0;
+            description = at < 0 ? "" : string.Join('\n', lines.Skip(at + 1)).Trim();
         }
 
         if (key is null && projectKeys.Count == 1) key = projectKeys[0];
-        type ??= Broken.IsMatch(said) || Broken.IsMatch(title) ? "bug" : DefaultType;
 
         description = Bullets(description);
         if (quoted.Count > 0) description = WithThread(description, quoted);
 
-        return new ChatFiling(type, key, title, description, guess);
+        return new ChatFiling(type ?? DefaultType, key, title, description, guess);
     }
 
     /// <summary>One message's own type, project, title and description, before any thread is read.</summary>
@@ -215,16 +251,18 @@ public static class ChatFilingText
             var end = rest.IndexOfAny([' ', '\t', '\n']);
             var word = end < 0 ? rest : rest[..end];
             var bare = word.TrimEnd(':', ',', '.');
+            var after = end < 0 ? "" : rest[end..].TrimStart(Spaces);
+            var next = Bare(Regex.Match(after, @"^\S*", RegexOptions.None, Limit).Value);
 
             // An emoji's name ends in a colon of its own, so it is read whole.
             if (type is null && (TypeWord(bare) ?? ChatTypeEmoji.TypeOf(word.TrimEnd(',', '.'), typeEmoji) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)) is { } named)
                 type = named;
-            else if (key is null && projectKeys.FirstOrDefault(k => string.Equals(k, bare, StringComparison.OrdinalIgnoreCase)) is { } found)
+            else if (key is null && FrontKey(bare, word, next, projectKeys, typeEmoji) is { } found)
                 key = found;
             else
                 break;
 
-            rest = (end < 0 ? "" : rest[end..]).TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim();
+            rest = after.TrimStart(':', '-', '–', '—').Trim();
 
             // "bug report:", "task ticket": the word after a type adds nothing to it.
             if (type is not null && !word.EndsWith(':') && Regex.Match(rest, @"^(?<tail>\w+)(?=[\s:,.\-]|$)", RegexOptions.None, Limit) is { Success: true } tail
@@ -233,8 +271,12 @@ public static class ChatFilingText
         }
 
         // "MAP task for this", "bug about login": after a type or project, a join only leads into the work.
-        if ((type ?? key) is not null && Regex.Match(rest, @"^(?:for|to|about|on|re|regarding|with)\s+", Options, Limit) is { Success: true } join)
+        var leadJoin = (string?)null;
+        if ((type ?? key) is not null && Regex.Match(rest, @"^(?<join>for|to|about|on|re|regarding|with)\s+", Options, Limit) is { Success: true } join)
+        {
+            leadJoin = join.Groups["join"].Value;
             rest = rest[join.Length..];
+        }
 
         var lines = rest.Split('\n').ToList();
 
@@ -259,19 +301,25 @@ public static class ChatFilingText
 
         if (lines.Count == 0) lines.Add("");
 
-        // "file this as a bug": the type said at the end of the first line.
-        var asType = (string?)null;
-        if (AsAType.Match(lines[0]) is { Success: true } asA && (TypeWord(asA.Groups["type"].Value) ?? Synonym(asA.Groups["type"].Value)) is { } said)
+        // The request on the first line, taken off where it names a ticket or a type.
+        var asked = Unask(lines[0], projectKeys, typeEmoji, typed: false);
+
+        // "file this as a bug", "..., file it as a bug": the type said at the end, where nothing before named one.
+        if (type is null && asked.Type is null && AsAType.Match(asked.Line) is { Success: true } asA
+            && (TypeWord(asA.Groups["type"].Value) ?? Synonym(asA.Groups["type"].Value)) is { } said)
         {
-            asType = said;
-            lines[0] = lines[0][..asA.Index];
+            var cut = asked.Line[..asA.Index];
+            asked = asked.Taken ? asked with { Line = cut.Trim() } : Unask(cut, projectKeys, typeEmoji, typed: true);
+            type = said;
         }
 
-        // The request on the first line, taken off where it names a ticket or a type.
-        var asked = Unask(lines[0], projectKeys, typeEmoji, asType is not null);
         lines[0] = asked.Line;
-        type ??= asked.Type ?? asType;
+        type ??= asked.Type;
         key ??= asked.Key;
+        var forJoin = string.Equals(asked.Join ?? leadJoin, "for", StringComparison.OrdinalIgnoreCase);
+
+        // "a ticket for the X project": a line left naming only the project it is for says nothing more.
+        if (forJoin && ProjectOnly.IsMatch(lines[0])) lines[0] = "";
 
         string title;
         string description;
@@ -289,7 +337,7 @@ public static class ChatFilingText
         else
         {
             var first = lines[0].Trim();
-            if (asked.Taken && ForAProject.Match(first) is { Success: true } forAProject) first = forAProject.Groups["work"].Value.Trim();
+            if (forJoin && ForAProject.Match(first) is { Success: true } forAProject) first = forAProject.Groups["work"].Value.Trim();
 
             // Nothing left on the first line: the next line is the title.
             var at = 0;
@@ -305,8 +353,11 @@ public static class ChatFilingText
             line = first;
             var below = lines.Skip(at + 1).ToList();
 
-            // A first line too long for a title gives its first sentence, and the rest of it leads the description.
-            var (head, more) = FirstSentence(first);
+            // A quoted title ends at its closing quote. A first line too long for a title gives its first
+            // sentence. Either way, the rest of the line leads the description.
+            var (head, more) = first.Length > 0 && Quotes.Contains(first[0]) && GivenTitle(first) is var (quoted, after) && quoted != first.Trim()
+                ? (quoted, after.TrimStart('-', '–', '—', ':', ' ').Trim())
+                : FirstSentence(first);
             if (more.Length > 0) below.Insert(0, more);
 
             title = head;
@@ -323,82 +374,145 @@ public static class ChatFilingText
             title = Cut(title, EfHatchIssue.MaxTitleLength);
         }
 
-        if (title.Length > 0) title = char.ToUpperInvariant(title[0]) + title[1..];
-
-        return new Parsed(type, key, title, description, guess, line);
+        return new Parsed(type, key, Capital(title), description, guess);
     }
 
-    private sealed record Parsed(string? Type, string? Key, string Title, string Description, bool Guess, string Said);
+    private sealed record Parsed(string? Type, string? Key, string Title, string Description, bool Guess);
+
+    /// <summary>
+    /// The project a message's first word names. Written as the project writes it, a key always does;
+    /// in another case only where a colon or a type follows it ("demo: ...", "demo bug ..."), since a
+    /// short key in lower case is often just a word ("it crashes").
+    /// </summary>
+    private static string? FrontKey(string bare, string word, string next, IReadOnlyList<string> projectKeys, string? typeEmoji)
+    {
+        if (projectKeys.FirstOrDefault(k => string.Equals(k, bare, StringComparison.Ordinal)) is { } exact) return exact;
+        if (!word.EndsWith(':') && !NamesAType(next, typeEmoji) && !TicketWords.Contains(next)) return null;
+        return projectKeys.FirstOrDefault(k => string.Equals(k, bare, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool NamesAType(string word, string? typeEmoji) =>
+        word.Length > 0 && (TypeWord(word) ?? Synonym(word) ?? ChatTypeEmoji.TypeOf(word, typeEmoji)) is not null;
 
     /// <summary>
     /// The first line with the request taken off its front - "create a new DEMO ticket for" - and the
-    /// type and project the request named. The line is left whole where the front names neither a
-    /// ticket nor a type, since then the first words are the work. <paramref name="typed"/> says the
-    /// line's end already named the type ("file this as a bug"), which makes its front a request too.
+    /// type and project the request named. A front is a request only where it reads as one:
+    /// <list type="bullet">
+    /// <item>it holds only asking words (please, create, file, a, new, ...), keys, and then a type or
+    /// a ticket word - never "the", so "Make the issue list sortable" is work;</item>
+    /// <item>and after the type or ticket word comes a lead - a join ("for", "to", "about"), a colon or a
+    /// dash, a project key, the end of the line, or "this" alone - or, after "new", "create" or
+    /// "file", the work itself ("new task post empty commit"), unless the next word makes the type a
+    /// noun's first half ("Add a new issue template", "a task list").</item>
+    /// </list>
+    /// The line is left whole otherwise, since then its first words are the work. <paramref name="typed"/>
+    /// says the line's end already named the type ("file this as a bug"), which makes its front a request too.
     /// </summary>
     private static Unasked Unask(string line, IReadOnlyList<string> projectKeys, string? typeEmoji, bool typed)
     {
         var words = Regex.Matches(line, @"\S+", RegexOptions.None, Limit);
         string? type = null;
         string? key = null;
+        string? joined = null;
         var asked = false;
+        var led = false;
+        var verb = false;
         var end = 0;
+
+        string BareAt(int at) => at < words.Count ? Bare(words[at].Value) : "";
+        bool PunctuationAt(int at) => at < words.Count && BareAt(at).Length == 0;
+        string? KeyAt(int at, bool anyCase) => at < words.Count
+            ? projectKeys.FirstOrDefault(k => string.Equals(k, BareAt(at), anyCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            : null;
 
         for (var i = 0; i < words.Count; i++)
         {
             var word = words[i].Value;
             var bare = Bare(word);
-            var next = i + 1 < words.Count ? Bare(words[i + 1].Value) : "";
-            var leads = word.EndsWith(':') || next.Length == 0 && i + 1 < words.Count
-                || TicketWords.Contains(next) || TypeTails.Contains(next) || Joins.Contains(next);
+            var after = words[i].Index + word.Length;
 
             if (bare.Length == 0)
             {
-                // A dash or a colon on its own: after the ticket word, it ends the request.
-                end = words[i].Index + word.Length;
+                // A dash or a colon on its own: at the very front it is nothing; after the ticket word, it ends the request.
+                if (i > 0 && !asked) break;
+                end = after;
                 if (asked) break;
                 continue;
             }
 
-            if ((TypeWord(bare) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)) is { } named)
+            var next = BareAt(i + 1);
+            var ticket = TicketWords.Contains(bare);
+            var named = TypeWord(bare) ?? ChatTypeEmoji.TypeOf(bare, typeEmoji)
+                ?? (Synonym(bare) is { } like && (word.EndsWith(':') || PunctuationAt(i + 1) || Joins.Contains(next) || TypeTails.Contains(next)) ? like : null);
+
+            if (!asked && (named is not null || ticket))
             {
+                // "bug report", "chore ticket": the word after the type goes with it.
+                var last = i;
+                if (i + 1 < words.Count && TypeTails.Contains(next)) last = i + 1;
+
+                var lastWord = words[last].Value;
+                var following = BareAt(last + 1);
+                var lead = lastWord.EndsWith(':') || lastWord.EndsWith('-')
+                    || last + 1 >= words.Count
+                    || PunctuationAt(last + 1)
+                    || Joins.Contains(following)
+                    || KeyAt(last + 1, anyCase: false) is not null
+                    || Pointers.Contains(following) && last + 2 >= words.Count;
+                var direct = led && !Compounds.Contains(following) && !Pointers.Contains(following);
+
+                if (!lead && !direct) break;
+
                 type ??= named;
                 asked = true;
+                i = last;
+                end = words[last].Index + lastWord.Length;
+
+                if (lastWord.EndsWith(':') || lastWord.EndsWith('-') || direct && !lead) break;
+                if (Joins.Contains(following))
+                {
+                    joined = following;
+                    end = words[last + 1].Index + words[last + 1].Value.Length;
+                    break;
+                }
+
+                continue;
             }
-            else if (Synonym(bare) is { } like && leads && (asked || i > 0 || word.EndsWith(':') || TypeTails.Contains(next)))
-            {
-                type ??= like;
-                asked = true;
-            }
-            else if (TicketWords.Contains(bare) || asked && TypeTails.Contains(bare))
-                asked = true;
-            else if (projectKeys.FirstOrDefault(k => string.Equals(k, bare, StringComparison.Ordinal)) is { } found)
-                key ??= found;
-            else if (KeyLike.IsMatch(bare) && (TicketWords.Contains(next) || TypeWord(next) is not null || Synonym(next) is not null))
+
+            if (!asked && KeyAt(i, anyCase: false) is { } exact)
+                key ??= exact;
+            else if (!asked && (NamesAType(next, typeEmoji) || TicketWords.Contains(next)) && KeyAt(i, anyCase: true) is { } any)
+                key ??= any;
+            else if (!asked && KeyLike.IsMatch(bare) && (TicketWords.Contains(next) || NamesAType(next, typeEmoji)))
             {
                 // A key the workspace does not carry: part of the request, never the project.
             }
-            else if (!asked && Asking.Contains(bare))
+            else if (!asked && Polite.Contains(bare))
             {
             }
-            else if (asked && Joins.Contains(bare))
+            else if (!asked && Verbs.Contains(bare))
             {
-                end = words[i].Index + word.Length;
-                break;
+                verb = true;
+                led |= StrongVerbs.Contains(bare);
+            }
+            else if (!asked && Articles.Contains(bare))
+                led |= bare.Equals("new", StringComparison.OrdinalIgnoreCase) || bare.Equals("another", StringComparison.OrdinalIgnoreCase);
+            else if (!asked && verb && Pointers.Contains(bare))
+            {
+                // "make this a bug", "file it": what the verb points at.
             }
             else
                 break;
 
-            end = words[i].Index + word.Length;
-            if (asked && (word.EndsWith(':') || word.EndsWith('-'))) break;
+            end = after;
         }
 
         return asked || typed
-            ? new Unasked(line[end..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim(), type, key, asked)
-            : new Unasked(line, null, null, false);
+            ? new Unasked(line[end..].TrimStart(Spaces).TrimStart(':', '-', '–', '—').Trim(), type, key, asked, joined)
+            : new Unasked(line, null, null, false, null);
     }
 
-    private sealed record Unasked(string Line, string? Type, string? Key, bool Taken);
+    private sealed record Unasked(string Line, string? Type, string? Key, bool Taken, string? Join);
 
     private static string Bare(string word) => word.Trim('-', '–', '—', ':', ',', '.', '!', '?', ';');
 
@@ -459,15 +573,16 @@ public static class ChatFilingText
     {
         for (var pass = 0; pass < 2; pass++)
         {
-            title = title.Trim();
+            title = TitleBullet.Replace(title.Trim(), "");
             if (title.Length > 1 && Quotes.Contains(title[0]) && Quotes.Contains(title[^1])) title = title[1..^1].Trim();
             if (Emphasis.Match(title) is { Success: true } emphasis) title = emphasis.Groups["inner"].Value.Trim();
 
+            // Asking and nothing else ("please", "thanks!") is no title.
             var front = AskingFront.Match(title);
-            if (front.Success && front.Length < title.Length) title = title[front.Length..];
+            if (front.Success) title = title[front.Length..];
 
             var back = AskingBack.Match(title);
-            if (back.Success && back.Index > 0) title = title[..back.Index];
+            if (back.Success) title = title[..back.Index];
 
             title = title.Trim().TrimEnd(',', ';', ':');
             if (title.EndsWith('.') && !title.EndsWith("..", StringComparison.Ordinal)) title = title[..^1].TrimEnd();
@@ -475,6 +590,9 @@ public static class ChatFilingText
 
         return title;
     }
+
+    private static string Capital(string title) =>
+        title.Length > 0 ? char.ToUpperInvariant(title[0]) + title[1..] : title;
 
     /// <summary>
     /// The description with the thread quoted under it: each message as its author and their words. The

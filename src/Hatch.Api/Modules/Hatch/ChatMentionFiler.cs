@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Hatch.Api.Common;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
@@ -67,7 +68,20 @@ public sealed class ChatMentionFiler(
         List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
         var text = await NamedAsync(secret, mention, ct);
-        var filing = ChatFilingText.Read(text, bound.Select(p => p.Key).ToList(), workspace.TypeEmoji);
+        ChatFiling filing;
+        try
+        {
+            filing = ChatFilingText.Read(text, bound.Select(p => p.Key).ToList(), workspace.TypeEmoji);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // The text is somebody's words: never logged, only that it could not be read.
+            logger.LogWarning("A mention in chat workspace {WorkspaceId} took too long to read.", workspaceId);
+            await ReplyAsync(secret, mention, Said(
+                "I could not read that message.",
+                "Try a shorter one, with the title on the first line, like: bug The page will not load"), ct);
+            return;
+        }
 
         // A question, or a message with nothing to file, is answered before any project is asked for.
         if (filing.IsHelp || filing.Title.Length == 0)
@@ -75,7 +89,7 @@ public sealed class ChatMentionFiler(
             await ReplyAsync(secret, mention, Said(
                 filing.IsHelp ? "I file tickets." : "What should the ticket say?",
                 "Mention me with the title on the first line and any detail beneath it, like: bug The page will not load. " +
-                "Name the type and the project first if you like; without a type it is a bug where something is broken, else an epic."), ct);
+                "Name the type and the project first if you like; without a type it is an epic."), ct);
             return;
         }
 
@@ -138,14 +152,14 @@ public sealed class ChatMentionFiler(
 
     /// <summary>
     /// The project a message that did not open with one is for: see <see cref="ChatProjectChoice"/>.
-    /// The channel's name is asked of the service only when the message names no project, and is the
+    /// The channel's name is asked of the service only when the message writes no key, and is the
     /// room's stored name where the service cannot say.
     /// </summary>
     private async Task<ChatProject?> ChooseAsync(
         string token, ChatMention mention, string text, List<ChatProject> bound, List<ChatProject> roomProjects,
         EfHatchChatRoom? room, CancellationToken ct)
     {
-        if (ChatProjectChoice.Named(text, bound) is { } named) return named;
+        if (ChatProjectChoice.ByKey(text, bound) is { } keyed) return keyed;
 
         var found = await provider.FindChannelAsync(token, mention.ChannelId, ct);
         var channelName = found.Channel?.Name ?? room?.Name;

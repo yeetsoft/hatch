@@ -19,23 +19,41 @@ public static class ChatProjectChoice
     /// <summary>
     /// The project <paramref name="text"/> is for. <paramref name="bound"/> are the workspace's
     /// projects, <paramref name="room"/> those the channel's room carries (empty where it is no room),
-    /// and <paramref name="channelName"/> is asked for only when the message names no project.
+    /// and <paramref name="channelName"/> is asked for only when the message names no key. A key
+    /// is written on purpose; a project's name may be just a word in the work ("tiles hatch too
+    /// early"), so the channel the message was posted in comes before it.
     /// </summary>
     public static ChatProject? Choose(
         string text, IReadOnlyList<ChatProject> bound, IReadOnlyList<ChatProject> room, Func<string?> channelName) =>
-        Named(text, bound) ?? FromChannel(channelName(), bound) ?? (room.Count == 1 ? room[0] : null);
+        ByKey(text, bound) ?? FromChannel(channelName(), bound) ?? ByName(text, bound) ?? (room.Count == 1 ? room[0] : null);
 
     /// <summary>
-    /// The project the message names: the earliest key written as the project writes it, as a word
-    /// of its own and not the front of an issue key like <c>HA-12</c>; else the earliest name, in any
-    /// case. A key must match its case, so that a key that is also a word is not read in a sentence.
+    /// The project the message's first line names: the earliest key written as the project writes it,
+    /// as a word of its own and not the front of an issue key like <c>HA-12</c>; else the earliest
+    /// name, in any case. A key must match its case, so that a key that is also a word is not read in a
+    /// sentence. Only the first line is read, where a request names its project, and a channel or a
+    /// person mentioned there (<c>#hatch-ops</c>, <c>@sam</c>) names none: lower down, and in those,
+    /// a project's name is just a word, and the channel the message was posted in says more.
     /// </summary>
-    public static ChatProject? Named(string text, IReadOnlyList<ChatProject> projects)
+    public static ChatProject? Named(string text, IReadOnlyList<ChatProject> projects) =>
+        ByKey(text, projects) ?? ByName(text, projects);
+
+    /// <summary>The project whose key the message's first line writes, as <see cref="Named"/> reads it.</summary>
+    public static ChatProject? ByKey(string text, IReadOnlyList<ChatProject> projects) =>
+        FirstLine(text) is { } line ? Earliest(line, projects, p => KeyPattern(p.Key), RegexOptions.None) : null;
+
+    /// <summary>The project whose name the message's first line holds, as <see cref="Named"/> reads it.</summary>
+    public static ChatProject? ByName(string text, IReadOnlyList<ChatProject> projects) =>
+        FirstLine(text) is { } line
+            ? Earliest(line, projects.Where(p => p.Name.Trim().Length >= ShortestName).ToList(), p => NamePattern(p.Name), RegexOptions.IgnoreCase)
+            : null;
+
+    /// <summary>The message's first line, without the channels and people it mentions; null where it has no words.</summary>
+    private static string? FirstLine(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-
-        return Earliest(text, projects, p => KeyPattern(p.Key), RegexOptions.None)
-            ?? Earliest(text, projects.Where(p => p.Name.Trim().Length >= ShortestName).ToList(), p => NamePattern(p.Name), RegexOptions.IgnoreCase);
+        var first = text.Replace("\r\n", "\n").Trim().Split('\n')[0];
+        return Regex.Replace(first, @"[#@][^\s]+", " ", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>

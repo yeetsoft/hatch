@@ -224,27 +224,37 @@ created 🪲 bug DEMO-12 The export page will not load
   at the end too: `Login fails on Safari, file it as a bug`. Inside the
   request, other words work: `bug report`, `regression` or `defect` for a bug,
   `feature request` for an epic, `chore` for a task and `idea` for a
-  brainstorm. A message that names no type files a **bug** when its first line
-  says something is broken, such as "crashes", "fails", "is wrong" or "will not
-  load", and an **epic** otherwise. Asking for errors, as in "add error
-  handling", is not broken.
+  brainstorm. A message that names no type files an **epic**: Hatch never
+  guesses the type from the words, so `@Hatch The export page will not load`
+  is an epic. Say `bug` to get a bug.
+- **A front is a request only when it reads as one.** A type or ticket word
+  after `the`, or one that starts a longer name, is part of the work:
+  `@Hatch Make the issue list sortable` and `@Hatch Add a task list to the
+  sidebar` keep every word and file epics.
 - **A title that only points somewhere**, such as `the OP in this thread` or
-  `ticket this`, files nothing: Hatch asks what the ticket should say.
+  `ticket this`, takes the next line of the message as the title. With nothing
+  beneath it, Hatch asks what the ticket should say and files nothing.
 - **The project** is the workspace's one bound project, when it has only one.
   Otherwise it is the first of these that names one of the projects bound to the
   workspace:
-  1. A project key at the front, in any case: `@Hatch demo bug The export page
-     will not load`.
-  2. A project key anywhere in the message, written as the project writes it:
-     `@Hatch please file a DEMO bug`. A key that starts an issue key, such as
-     the `DEMO` in `DEMO-12`, does not count.
-  3. A project's name anywhere in the message, in any case.
-  4. The channel's name. Hatch reads the channel name and each project's key and
+  1. A project key in the request. In lower case it counts only before a type,
+     a ticket word or a colon, as in `@Hatch demo bug The export page will not
+     load` or `@Hatch make a demo epic for search`, since a short key is often
+     just a word.
+  2. A project key anywhere in the first line, written as the project writes
+     it: `@Hatch please file a DEMO bug`. A key that starts an issue key, such
+     as the `DEMO` in `DEMO-12`, does not count.
+  3. The channel's name. Hatch reads the channel name and each project's key and
      name as lower-case words joined by hyphens, and drops words from the end of
      the channel name until exactly one project matches. So `#demo` and
      `#demo-bugs` both file in the project with the key `DEMO`, or in one named
      `Demo`.
+  4. A project's name in the first line, in any case. It comes after the
+     channel because a name can be an ordinary word in the work.
   5. The room's project, when the channel is a room that carries exactly one.
+
+  Lines below the first, and channels or people mentioned (`#demo-ops`,
+  `@sam`), never name the project.
 
   When none of these names a project, Hatch asks which, in the thread, and
   files nothing. A room's chosen projects decide only this last step: a message
