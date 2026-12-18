@@ -150,10 +150,10 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `groups:history` | Read the thread a mention is in, hear a reply that follows, and hear [every message in a channel](#every-message-in-a-channel) that files them, in a private channel |
 | `im:write` | Send a direct message to a person |
 | `im:read` | **Not used yet:** see a direct message's details |
-| `im:history` | **Not used yet:** read direct messages sent to it |
+| `im:history` | Read a direct message sent to the app, to [file a ticket](#in-a-direct-message) from it |
 | `mpim:write` | **Not used yet:** open a group direct message |
 | `mpim:read` | **Not used yet:** see a group direct message's details |
-| `mpim:history` | Read the thread a mention is in and hear a reply that follows, in a group direct message |
+| `mpim:history` | Read the thread a mention is in, hear a reply that follows, and hear a [group direct message that mentions the app](#in-a-direct-message) |
 | `users:read` | List members and their names, for [linking accounts](#link-your-slack-account) and naming who filed a ticket |
 | `users:read.email` | Find a member by email, for linking accounts |
 | `usergroups:read` | **Not used yet:** list user groups |
@@ -184,16 +184,17 @@ the [app-level token](#turn-answering-on).
 
 **Slack now sends Hatch every message in the channels the app is in, and every
 direct message and group direct message the app is part of.** Hatch discards
-each one unless it acts on it, and today it acts on six: a message that
+each one unless it acts on it, and today it acts on seven: a message that
 mentions the app, [a reply that follows one](#a-reply-that-follows), a
 [reaction naming the workspace's filing emoji](#with-an-emoji),
-[any message posted in a channel set to file them all](#every-message-in-a-channel), and the
+[any message posted in a channel set to file them all](#every-message-in-a-channel),
+[a direct message to the app](#in-a-direct-message), the
 [`/hatch` command](#the-hatch-command), and a
 [pasted link to a ticket](#cards-for-pasted-ticket-links). It does not
 store or log the text of a message it does not act on. When a mention is inside
 a thread, Hatch also reads that thread up to the mention, and what it quotes is
 stored on the ticket, with the pictures it brings along.
-A direct message and somebody joining a channel get no answer yet.
+Somebody joining a channel gets no answer yet.
 
 ### After an upgrade
 
@@ -579,9 +580,27 @@ These file nothing and get no answer:
 - a message with no words, or one that only says hello or help;
 - any message while no project is bound to the workspace.
 
-Turning the switch off stops it for the next message. Direct messages are never
-filed this way. Hatch needs the `channels:history` scope for a public channel
-and `groups:history` for a private one: see [After an upgrade](#after-an-upgrade).
+Turning the switch off stops it for the next message. The switch has no say over
+[direct messages](#in-a-direct-message). Hatch needs the `channels:history` scope
+for a public channel and `groups:history` for a private one: see
+[After an upgrade](#after-an-upgrade).
+
+### In a direct message
+
+Anybody can send the app a direct message to file a ticket, with no mention and
+no channel. The title, the type and the project come from the text, the same way
+a mention's do, and Hatch answers in the message's own thread. Where the
+workspace has several projects and the message names none, Hatch asks there with
+a button for each. `help` or `hello` gets the same help a mention gets.
+
+In a group direct message, only a message that mentions the app files a ticket.
+
+A reply in a thread files no new ticket; one to a ticket you filed is still
+[appended](#a-reply-that-follows). Hatch's own direct messages, such as news of
+a failing runner or a link to claim an account, file nothing.
+
+Hatch needs the `im:history` scope, or `mpim:history` for a group direct
+message: see [After an upgrade](#after-an-upgrade).
 
 ## Join every public channel
 

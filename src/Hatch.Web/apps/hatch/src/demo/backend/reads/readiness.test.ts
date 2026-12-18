@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ReadinessRead } from '../../../types';
+import type { ProjectEvent, ReadinessRead } from '../../../types';
 import { lookOf } from '../../../lib/readiness';
 import { sentenceText } from '../../../lib/readinessSentence';
 import { blankState, readFrom } from './smallState';
@@ -42,5 +42,35 @@ describe('GET /api/readiness', () => {
   it('answers no areas for a project the sample does not hold', async () => {
     const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness?projectId=99');
     expect(body.projects).toEqual([]);
+  });
+});
+
+describe('GET /api/areas/:id/events', () => {
+  it('answers Ordering\'s events newest first, with a capability added, judged, renamed and added', async () => {
+    const { body: read } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const ordering = read.projects[0].areas.find((a) => a.name === 'Ordering')!;
+
+    const { body: events } = await readFrom<ProjectEvent[]>(state(), `/api/areas/${ordering.id}/events`);
+    expect(events.map((e) => e.kind)).toEqual(['capability_judged', 'capability_added', 'area_renamed', 'area_added']);
+    expect(events.every((e) => e.areaId === ordering.id)).toBe(true);
+    expect(new Date(events[0].at).getTime()).toBeGreaterThan(new Date(events[1].at).getTime());
+  });
+
+  it('names the capability the events route points at from the read', async () => {
+    const { body: read } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const ordering = read.projects[0].areas.find((a) => a.name === 'Ordering')!;
+    const rush = ordering.capabilities.find((c) => c.shortName === 'Orders hold up at a full lunch rush')!;
+
+    const { body: events } = await readFrom<ProjectEvent[]>(state(), `/api/areas/${ordering.id}/events`);
+    const added = events.find((e) => e.kind === 'capability_added')!;
+    expect(added.capabilityId).toBe(rush.id);
+  });
+
+  it('answers at least one event for every other sample area', async () => {
+    const { body: read } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    for (const area of read.projects[0].areas.filter((a) => a.name !== 'Ordering')) {
+      const { body: events } = await readFrom<ProjectEvent[]>(state(), `/api/areas/${area.id}/events`);
+      expect(events.length).toBeGreaterThan(0);
+    }
   });
 });

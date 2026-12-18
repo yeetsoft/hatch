@@ -6,6 +6,7 @@
    server's, carried across unchanged. */
 
 import type {
+  ProjectEvent,
   ReadinessArea,
   ReadinessCapability,
   ReadinessLevel,
@@ -181,19 +182,98 @@ const AREAS: AreaSeed[] = [
   },
 ];
 
+/** Each area's id, by name, in the order the sample gives them - the server's own id, which the events route
+    needs to agree with the read's. */
+const AREA_IDS = new Map<string, number>(AREAS.map((a, i) => [a.name, i + 1]));
+
+const idOf = (name: string): number => {
+  const id = AREA_IDS.get(name);
+  if (id === undefined) throw new Error(`The sample has no area named ${name}.`);
+  return id;
+};
+
+/** Each capability's id, by its area and its own name, in the order the sample gives them - so an event naming a
+    capability can be built against the same id the read answers. */
+const CAP_IDS = new Map<string, number>();
+{
+  let capId = 1;
+  for (const seed of AREAS) for (const c of seed.caps ?? []) CAP_IDS.set(`${seed.name}::${c.name}`, capId++);
+}
+
+const capIdOf = (areaName: string, capName: string): number => {
+  const id = CAP_IDS.get(`${areaName}::${capName}`);
+  if (id === undefined) throw new Error(`The sample has no capability named ${capName} in ${areaName}.`);
+  return id;
+};
+
+/** What has happened to an area, newest first - a handful of sample events for the areas with something to show,
+    and one `area_added` for the rest, so every sample area opens to some history. */
+function sampleEvents(areaId: number, projectId: number, now: number): ProjectEvent[] {
+  const name = [...AREA_IDS.entries()].find(([, id]) => id === areaId)?.[0];
+  if (name === undefined) return [];
+
+  const DAY_AGO = (days: number) => new Date(now - days * DAY).toISOString();
+  const added = (id: number): ProjectEvent => ({
+    id,
+    projectId,
+    areaId,
+    capabilityId: null,
+    actor: 'maya',
+    kind: 'area_added',
+    payload: { id: areaId, name, summary: null, parentId: null, position: areaId },
+    at: DAY_AGO(60),
+  });
+
+  if (name === 'Ordering') {
+    const rush = capIdOf('Ordering', 'Orders hold up at a full lunch rush');
+    const allergens = capIdOf('Ordering', 'Allergens show on each drink');
+    return [
+      {
+        id: 4,
+        projectId,
+        areaId,
+        capabilityId: allergens,
+        actor: 'maya',
+        kind: 'capability_judged',
+        payload: { id: allergens, position: null, verdict: 'does_not_hold', sha: '3f2a91cdef', author: 'maya' },
+        at: DAY_AGO(1),
+      },
+      {
+        id: 3,
+        projectId,
+        areaId,
+        capabilityId: rush,
+        actor: 'cron',
+        kind: 'capability_added',
+        payload: { id: rush, position: null, statement: 'Orders hold up at a full lunch rush.', howToTell: 'The check passes against the trunk.', name: 'Orders hold up at a full lunch rush', areaId, level: 6 },
+        at: DAY_AGO(5),
+      },
+      {
+        id: 2,
+        projectId,
+        areaId,
+        capabilityId: null,
+        actor: 'maya',
+        kind: 'area_renamed',
+        payload: { id: areaId, from: { name: 'Order flow', summary: null }, to: { name: 'Ordering', summary: 'A drink ordered from the table' } },
+        at: DAY_AGO(20),
+      },
+      added(1),
+    ];
+  }
+
+  return [added(areaId * 10)];
+}
+
 /** The sample's one project. A read narrowed to a project that is not it has no areas to show. */
 export const routes: Route[] = [
+  get('/api/areas/:id/events', ({ params, state }) => json(sampleEvents(Number(params.id), state.project.id, state.now.getTime()))),
+
   get('/api/readiness', ({ state, query }) => {
     const { project } = state;
     const ids = numbersOf(query, 'projectId');
     const now = state.now.getTime();
 
-    const areaIds = new Map<string, number>(AREAS.map((a, i) => [a.name, i + 1]));
-    const idOf = (name: string): number => {
-      const id = areaIds.get(name);
-      if (id === undefined) throw new Error(`The sample has no area named ${name}.`);
-      return id;
-    };
     let capId = 1;
 
     const areas: ReadinessArea[] = AREAS.map((seed): ReadinessArea => {

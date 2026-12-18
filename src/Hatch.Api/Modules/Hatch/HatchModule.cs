@@ -171,6 +171,7 @@ public static class HatchModule
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatChannelMessageFiler>();
+        services.AddScoped<IChatMessageHandler, ChatDirectMessageFiler>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
         services.AddScoped<IChatCommandHandler, ChatCommandHandler>();
         services.AddScoped<IChatLinkHandler, ChatLinkCards>();
