@@ -260,8 +260,10 @@ public class AdminSurfaceTests
         // like the module around it, reads included - a brainstorm's session
         // files one with a key. The scope filters hide another project's.
         "PitchesController.GetPitches",
+        "PitchesController.GetPitchSources",
         "PitchesController.GetPitch",
         "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
         "PitchVerdictsController.PostVerdict",
 
         // The read a meter is drawn from, key-accepting like the rest of the
@@ -623,6 +625,11 @@ public class AdminSurfaceTests
         // IssuePlaybookController.
         "IssuePlaybookController.PatchIssuePlaybook",
 
+        // An issue's planning and coding picks. Reading them is open - they ride
+        // IssueDto - and only the write is here, key-accepting on the project
+        // owner's say. See IssuePicksController.
+        "IssuePicksController.PatchIssuePicks",
+
         // How many of an epic's stories may be in progress at once, cut the
         // same way as the playbook override just above: a key that could
         // raise its own epic's ceiling could pull more of its own stories
@@ -895,6 +902,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
@@ -1150,6 +1158,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutRunnersWorkContributions",
         "ProjectsController.PutFilesContributions",
         "ProjectsController.PutAllowsUnsignedCommits",
+        "ProjectsController.PutKeysPickModels",
         "ProjectsController.PutDecisionsLimit",
         "ProjectsController.PutOnePrPolicy",
         "ProjectsController.PutPriority",
@@ -1256,6 +1265,9 @@ public class AdminSurfaceTests
         "IssueMessagesController.Deliver",
         "IssueNoCodeController.PutIssueNoCode",
         "IssueStopgapController.PutIssueStopgap",
+        // Open to a key, on a narrower rule than a person's: the project's owner
+        // turns it on, and a key may only set or lower. See IssuePicksController.
+        "IssuePicksController.PatchIssuePicks",
         "IssueWaitingPullRequestController.PutWaitingPullRequest",
         "IssueOnePrController.PutIssueOnePr",
         "IssuePassesController.GetPasses",
@@ -1312,9 +1324,11 @@ public class AdminSurfaceTests
         "MergeCheckController.PutMergeCheck",
         "PeckController.GetPeck",
         "PitchesController.AddPitch",
+        "PitchesController.AddPitchBatch",
         "PitchVerdictsController.PostVerdict",
         "PitchesController.GetPitch",
         "PitchesController.GetPitches",
+        "PitchesController.GetPitchSources",
         "PlanController.GetIssuePlan",
         "PlanController.GetPlan",
         "PlaybookFileController.GetPlaybookFiles",

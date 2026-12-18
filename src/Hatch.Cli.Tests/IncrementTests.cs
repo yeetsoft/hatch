@@ -644,6 +644,68 @@ public sealed class IncrementTests
     }
 
     /// <summary>
+    /// HA-3580: each half of the row says what set it - the dispatch's answer where
+    /// the session ran on the value it named, and the runner's flag where it did not.
+    /// The fixture's row names opus and high.
+    /// </summary>
+    [Theory]
+    [InlineData(ModelSources.Row, ModelSources.Row, "opus", "high", ModelSources.Row, ModelSources.Row, false)]
+    [InlineData(ModelSources.Override, ModelSources.Row, "opus", "high", ModelSources.Override, ModelSources.Row, false)]
+    [InlineData(ModelSources.Trunk, ModelSources.Trunk, "opus", "high", ModelSources.Trunk, ModelSources.Trunk, false)]
+    [InlineData(ModelSources.Local, ModelSources.Row, "opus", "high", ModelSources.Local, ModelSources.Row, false)]
+    [InlineData(ModelSources.Pick, ModelSources.Row, "opus", "high", ModelSources.Pick, ModelSources.Row, true)]
+    [InlineData(ModelSources.Row, ModelSources.Pick, "opus", "high", ModelSources.Row, ModelSources.Pick, true)]
+    [InlineData(ModelSources.Pick, ModelSources.Row, "sonnet", "high", ModelSources.Flag, ModelSources.Row, false)]
+    [InlineData(ModelSources.Row, ModelSources.Override, "opus", "low", ModelSources.Row, ModelSources.Flag, false)]
+    public async Task An_increment_bills_what_set_its_model_and_effort(
+        string modelFrom, string effortFrom, string ranModel, string ranEffort,
+        string expectedModelFrom, string expectedEffortFrom, bool keepsPick)
+    {
+        var choice = new WorkModelChoiceDto(modelFrom, effortFrom, "fable", "max", PickSides.Coding, "Bo Perigee");
+
+        var billed = await BilledAsync(choice, ranModel, ranEffort);
+
+        Assert.Equal(expectedModelFrom, billed.ModelFrom);
+        Assert.Equal(expectedEffortFrom, billed.EffortFrom);
+        Assert.Equal("fable", billed.RowModel);
+        Assert.Equal("max", billed.RowEffort);
+        Assert.Equal(keepsPick ? PickSides.Coding : null, billed.PickSide);
+        Assert.Equal(keepsPick ? "Bo Perigee" : null, billed.PickBy);
+    }
+
+    [Fact]
+    public async Task An_increment_whose_dispatch_named_no_source_bills_none()
+    {
+        var billed = await BilledAsync(null, "opus", "high");
+
+        Assert.Null(billed.ModelFrom);
+        Assert.Null(billed.EffortFrom);
+        Assert.Null(billed.RowModel);
+        Assert.Null(billed.RowEffort);
+        Assert.Null(billed.PickSide);
+        Assert.Null(billed.PickBy);
+    }
+
+    private static async Task<WorkLogEntryRequest> BilledAsync(WorkModelChoiceDto? choice, string model, string effort)
+    {
+        using var h = new Harness();
+        var token = Guid.NewGuid();
+        var (claim, _) = await HoldingAsync(h, "AER-1", token);
+
+        h.Wire.Reply("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.NoContent);
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1", from: "In Review"));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+
+        await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1", modelChoice: choice), h.Root, model, effort, quiet: false, claim, default);
+
+        var billed = h.Wire.To("POST", "/api/issues/AER-1/work-log")[0].Read<WorkLogEntryRequest>();
+        await claim.ReleaseAsync();
+        return billed;
+    }
+
+    /// <summary>
     /// HA-245: <see cref="IncrementReport.EndedInReview"/> is the board's own
     /// read of whether the ticket is sitting in the review column right now,
     /// taken in the same call <see cref="IncrementReport.Ended"/> is - not the

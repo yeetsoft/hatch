@@ -493,6 +493,28 @@ public class EfHatchProject
     public DateTimeOffset? AllowsUnsignedCommitsAt { get; set; }
 
     /// <summary>
+    /// Whether an API key may set an issue's picks in this project, and then
+    /// only where there is none or lower than the one held. Off by default.
+    /// The rule is <see cref="PickWrites"/>. Written only by
+    /// <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    public bool KeysPickModels { get; set; }
+
+    /// <summary>
+    /// Who last changed <see cref="KeysPickModels"/>, as a name rather than a
+    /// foreign key - the same shape as <see cref="RepoSourcedBy"/>. Null until
+    /// the first change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? KeysPickModelsBy { get; set; }
+
+    /// <summary>
+    /// When <see cref="KeysPickModels"/> was last changed. Null until the first
+    /// change. Written only by <see cref="ProjectsController.PutKeysPickModels"/>.
+    /// </summary>
+    public DateTimeOffset? KeysPickModelsAt { get; set; }
+
+    /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
     /// limit. A decision is a question waiting on an answer, or a pull request
     /// waiting on an approver. The board reads how many a limited project owes
@@ -2005,6 +2027,40 @@ public class EfHatchIssue
     public string? EffortOverride { get; set; }
 
     /// <summary>
+    /// A pick of model tier for the moves that leave a column left of the
+    /// implementation column - the planning side. A tier word, one of
+    /// <see cref="ModelLadder.Picks"/>, or null for none. Dispatch runs such a
+    /// move on it only where it is lower than the playbook row's model - see
+    /// <see cref="Dispatch.Resolve"/>.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string? PlanningModel { get; set; }
+
+    /// <summary>The effort of the planning pick, or null for none. See <see cref="PlanningModel"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string? PlanningEffort { get; set; }
+
+    /// <summary>Who last changed either planning field, as a name. Null until the first change.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? PlanningPickBy { get; set; }
+
+    /// <summary>
+    /// A person's pick of model tier for the moves that leave the
+    /// implementation column or one right of it - the coding side. See
+    /// <see cref="PlanningModel"/>.
+    /// </summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)]
+    public string? CodingModel { get; set; }
+
+    /// <summary>The effort of the coding pick, or null for none. See <see cref="CodingModel"/>.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)]
+    public string? CodingEffort { get; set; }
+
+    /// <summary>Who last changed either coding field, as a name. Null until the first change.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? CodingPickBy { get; set; }
+
+    /// <summary>
     /// <em>This one first.</em> Set by a person, honoured by both halves of
     /// Hatch: the board floats the card to the top of its column, and the
     /// dispatcher considers every issue at a higher level before anything at a
@@ -3019,7 +3075,35 @@ public static class PitchSourceKinds
     public const string Person = "person";
     public const string Key = "key";
 
-    public static readonly IReadOnlyList<string> All = [Brainstorm, Person, Key];
+    /// <summary>Sent in bulk by a program outside Hatch, under a source name.</summary>
+    public const string Outside = "outside";
+
+    public static readonly IReadOnlyList<string> All = [Brainstorm, Person, Key, Outside];
+}
+
+/// <summary>The caps on a batch of pitches sent to <c>POST /api/pitches/batch</c>.</summary>
+public static class PitchBatchLimits
+{
+    public const int MaxBatchSize = 100;
+    public const int MaxBodyLength = 20_000;
+    public const int MaxRefLength = 2000;
+    public const int MinAsked = 1;
+    public const int MaxAsked = 1_000_000;
+    public const string SourcePattern = "^[a-z0-9-]{1,40}$";
+}
+
+/// <summary>The cap on the seeds one pitch names it drew on.</summary>
+public static class PitchSeedLimits
+{
+    public const int Max = 20;
+}
+
+/// <summary>What a batch did with one pitch it was sent.</summary>
+public static class PitchBatchOutcomes
+{
+    public const string Created = "created";
+    public const string Raised = "raised";
+    public const string Unchanged = "unchanged";
 }
 
 /// <summary>The calls a person or key can make on a waiting pitch.</summary>
@@ -3030,6 +3114,16 @@ public static class PitchCalls
     public const string No = "no";
 
     public static readonly IReadOnlyList<string> All = [Yes, YesDesign, No];
+}
+
+/// <summary>The orders the pitch list can take. No order at all is the default: waiting first.</summary>
+public static class PitchOrders
+{
+    public const string Oldest = "oldest";
+    public const string Agents = "agents";
+    public const string Asked = "asked";
+
+    public static readonly IReadOnlyList<string> All = [Oldest, Agents, Asked];
 }
 
 /// <summary>
@@ -3056,9 +3150,23 @@ public class EfHatchPitch
     [MaxLength(20)]
     public required string SourceKind { get; set; }
 
-    /// <summary>The brainstorm's key for <c>brainstorm</c>, else the name of who filed it.</summary>
+    /// <summary>
+    /// The brainstorm's key for <c>brainstorm</c>, the sender's own source name
+    /// for <c>outside</c>, else the name of who filed it.
+    /// </summary>
     [MaxLength(500)]
     public required string Source { get; set; }
+
+    /// <summary>How many times the idea has been put. A repeat sent in bulk raises it.</summary>
+    public int Asked { get; set; } = 1;
+
+    /// <summary>For <c>outside</c> only: the normalised ref, or title, a repeat is matched on.</summary>
+    [MaxLength(PitchBatchLimits.MaxRefLength)]
+    public string? MatchKey { get; set; }
+
+    /// <summary>For <c>outside</c> only: the hex SHA-256 of <see cref="MatchKey"/>, which the unique index holds.</summary>
+    [MaxLength(64)]
+    public string? MatchHash { get; set; }
 
     [MaxLength(Common.PersonName.MaxChars)]
     public required string FiledBy { get; set; }
@@ -3102,7 +3210,25 @@ public class EfHatchPitchVerdict
     [MaxLength(MaxReasonLength)]
     public string? Reason { get; set; }
 
+    /// <summary>The issue the verdict says the pitch repeats, or null. Cleared if that issue is deleted.</summary>
+    public long? SameAsIssueId { get; set; }
+    public EfHatchIssue? SameAsIssue { get; set; }
+
     public required DateTimeOffset At { get; set; }
+}
+
+/// <summary>
+/// One pitch drew on one seed: a waiting pitch from outside the project that
+/// a brainstorm read and used. The seed's own state is never touched by it.
+/// </summary>
+[Table("PitchSeeds")]
+public class EfHatchPitchSeed
+{
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+
+    public required long SeedId { get; set; }
+    public EfHatchPitch? Seed { get; set; }
 }
 
 /// <summary>
@@ -4174,6 +4300,15 @@ public class EfHatchIssueEvent
 
     /// <summary>The same, for the thinking budget - see <see cref="EfHatchIssue.EffortOverride"/>.</summary>
     public const string EffortOverrideChanged = "effort_override_changed";
+
+    /// <summary>
+    /// The planning pick on the issue changed - see <see cref="EfHatchIssue.PlanningModel"/>.
+    /// The payload carries <c>model</c> and <c>effort</c>, each <c>{ from, to }</c>, for the fields that changed.
+    /// </summary>
+    public const string PlanningPickChanged = "planning_pick_changed";
+
+    /// <summary>The same, for the coding pick - see <see cref="EfHatchIssue.CodingModel"/>.</summary>
+    public const string CodingPickChanged = "coding_pick_changed";
 
     /// <summary>
     /// The issue's priority level changed - see
@@ -5336,11 +5471,21 @@ public class EfHatchWorkLogEntry
     public const int MaxSummaryLength = 2000;
     public const int MaxModelPlacementLength = 8;
     public const int MaxModelDigestLength = 80;
+    public const int MaxModelSourceLength = 10;
+    public const int MaxPickSideLength = 10;
     public const int MaxOutcomeLength = 13;
     public const int MaxReasonLength = 8;
 
     /// <summary>The placements a row may carry. Anything else is stored as null, never guessed.</summary>
     public static readonly string[] ModelPlacements = ["local", "fallback", "cloud"];
+
+    /// <summary>What may have set a row's model or effort. Anything else is stored as null, never guessed.</summary>
+    public static readonly string[] ModelSourceNames =
+    [
+        Contracts.ModelSources.Row, Contracts.ModelSources.Override, Contracts.ModelSources.Trunk,
+        Contracts.ModelSources.Local, Contracts.ModelSources.Pick, Contracts.ModelSources.Flag,
+    ];
+
     public const int MaxReads = 50;
     public const int MaxReadPathLength = 300;
 
@@ -5456,6 +5601,24 @@ public class EfHatchWorkLogEntry
 
     /// <summary>The effort the session ran at. Null on a row posted by an older runner.</summary>
     [MaxLength(EfHatchPlaybook.MaxEffortLength)] public string? PlaybookEffort { get; set; }
+
+    /// <summary>What set <see cref="PlaybookModel"/>, one of <see cref="ModelSourceNames"/>. Null is unknown: a row posted by an older runner.</summary>
+    [MaxLength(MaxModelSourceLength)] public string? ModelFrom { get; set; }
+
+    /// <summary>What set <see cref="PlaybookEffort"/>, read the same way as <see cref="ModelFrom"/>.</summary>
+    [MaxLength(MaxModelSourceLength)] public string? EffortFrom { get; set; }
+
+    /// <summary>The model the playbook row named, whatever the session ran on.</summary>
+    [MaxLength(EfHatchPlaybook.MaxModelLength)] public string? RowModel { get; set; }
+
+    /// <summary>The effort the playbook row named.</summary>
+    [MaxLength(EfHatchPlaybook.MaxEffortLength)] public string? RowEffort { get; set; }
+
+    /// <summary><c>planning</c> or <c>coding</c> where a pick lowered a value, and null otherwise.</summary>
+    [MaxLength(MaxPickSideLength)] public string? PickSide { get; set; }
+
+    /// <summary>Who set that pick.</summary>
+    [MaxLength(Common.PersonName.MaxChars)] public string? PickBy { get; set; }
 
     /// <summary>
     /// The model dispatch chose for the move. It differs from <see cref="PlaybookModel"/>

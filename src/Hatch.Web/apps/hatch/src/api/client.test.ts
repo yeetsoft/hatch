@@ -6,6 +6,7 @@ import {
   addPitchVerdict,
   getPitch,
   getPitches,
+  getPitchSources,
   confirmChatLink,
   createChatWorkspace,
   deleteChatLink,
@@ -1398,6 +1399,27 @@ describe('pitch calls', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/pitches?projectId=3&state=waiting', expect.anything());
     expect(result).toEqual(page);
+  });
+
+  it('getPitches passes an order and unjudged through', async () => {
+    const page = { pitches: [], total: 0 };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await getPitches(new URLSearchParams({ order: 'agents', unjudged: 'true' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches?order=agents&unjudged=true', expect.anything());
+  });
+
+  it('getPitchSources GETs the counts by source with the params it was given', async () => {
+    const counts = { sources: [{ sourceKind: 'outside', source: 'sentinel', count: 4 }] };
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(counts), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await getPitchSources(new URLSearchParams({ projectId: '3', state: 'waiting' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/pitches/sources?projectId=3&state=waiting', expect.anything());
+    expect(result).toEqual(counts);
   });
 
   it('getPitch GETs the one pitch by id', async () => {

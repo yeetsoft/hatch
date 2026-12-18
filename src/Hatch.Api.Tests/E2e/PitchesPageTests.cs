@@ -26,6 +26,12 @@ public class PitchesPageTests(ITestOutputHelper output)
 
     private const string Reason = "Too big for one quarter";
 
+    /// <summary>The source an outside pitch is sent under; lowercase letters, digits and hyphens.</summary>
+    private const string OutsideSource = "e2e-sender";
+
+    /// <summary>An address nothing serves, so a request to it can only come from the page asking.</summary>
+    private const string ProbeHost = "probe.invalid";
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
@@ -54,8 +60,18 @@ public class PitchesPageTests(ITestOutputHelper output)
 
             await harness.CreateDatabasesAsync(deadline);
             var baseUrl = await harness.StartHostAsync(deadline);
-            await deadline.BoundAsync("filing the three pitches", () => SeedAsync(baseUrl));
-            await harness.OpenAsync(deadline, baseUrl, "/pitches");
+            await deadline.BoundAsync("filing the pitches", () => SeedAsync(baseUrl));
+
+            // An outside pitch's image and link are text: nothing may ask for them.
+            var probed = new List<string>();
+            await harness.OpenAsync(deadline, baseUrl, "/pitches", context =>
+            {
+                context.Request += (_, request) =>
+                {
+                    if (request.Url.Contains(ProbeHost, StringComparison.Ordinal)) lock (probed) probed.Add(request.Url);
+                };
+                return Task.CompletedTask;
+            });
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForVisibleAsync(deadline, ".hatch-pitch-card");
             var page = harness.Page!;
@@ -78,7 +94,7 @@ public class PitchesPageTests(ITestOutputHelper output)
 
             // The oldest first, and the count in the header.
             await deadline.BoundAsync("reading the oldest title", () => Assertions.Expect(title).ToHaveTextAsync("First pitch"));
-            await deadline.BoundAsync("reading the count", () => Assertions.Expect(page.GetByText("3 pitches waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the count", () => Assertions.Expect(page.GetByText("4 pitches waiting")).ToBeVisibleAsync());
             await deadline.BoundAsync("reading the position", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 3"));
             await deadline.BoundAsync("reading what a yes will do", () => Assertions.Expect(card.Locator(".hatch-pitch-yes-words")).ToContainTextAsync("files this as an epic"));
             await Shot("waiting");
@@ -93,14 +109,14 @@ public class PitchesPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("reading the third title", () => Assertions.Expect(title).ToHaveTextAsync("Third pitch"));
             var filed = page.Locator(".hatch-pitch-filed a[href^='/issues/']");
             await deadline.BoundAsync("reading the filed epic", () => Assertions.Expect(filed).ToHaveCountAsync(1));
-            await deadline.BoundAsync("reading the count again", () => Assertions.Expect(page.GetByText("2 pitches waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the count again", () => Assertions.Expect(page.GetByText("3 pitches waiting")).ToBeVisibleAsync());
             await Shot("filed");
 
             // A no with a reason moves it out of the queue.
             await deadline.BoundAsync("writing the reason", () => card.GetByLabel("Reason").FillAsync(Reason));
             await deadline.BoundAsync("pressing No", () => Press(card, "No").ClickAsync());
             await deadline.BoundAsync("reading the last title", () => Assertions.Expect(title).ToHaveTextAsync("First pitch"));
-            await deadline.BoundAsync("reading the last count", () => Assertions.Expect(page.GetByText("1 pitch waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("reading the last count", () => Assertions.Expect(page.GetByText("2 pitches waiting")).ToBeVisibleAsync());
 
             // The decided list: the turned-down pitch, newest decision first, with its reason and its calls.
             await deadline.BoundAsync("opening the decided list", () => Press(page.Locator("body"), "Decided").ClickAsync());
@@ -125,6 +141,32 @@ public class PitchesPageTests(ITestOutputHelper output)
             await deadline.BoundAsync("reading the way to the decided list", () => Assertions.Expect(Press(card, "Show the decided list")).ToBeVisibleAsync());
             await Shot("empty");
 
+            // The outside pitch waits under its own switch: its count, its source, and its text as sent.
+            var whose = page.GetByRole(AriaRole.Group, new() { Name = "Whose pitches" });
+            var outside = whose.GetByRole(AriaRole.Button, new() { Name = $"From {OutsideSource}" });
+            await deadline.BoundAsync("reading the outside switch", () => Assertions.Expect(outside).ToContainTextAsync("1"));
+            await deadline.BoundAsync("reading the header with only the outside pitch left", () => Assertions.Expect(page.GetByText("1 pitch waiting")).ToBeVisibleAsync());
+            await deadline.BoundAsync("pressing the outside switch", () => outside.ClickAsync());
+            await deadline.BoundAsync("reading the outside title", () => Assertions.Expect(title).ToHaveTextAsync("Outside pitch"));
+            await deadline.BoundAsync("reading the outside switch pressed", () => Assertions.Expect(outside).ToHaveAttributeAsync("aria-pressed", "true"));
+            await deadline.BoundAsync("reading the source", () => Assertions.Expect(card.Locator(".hatch-pitch-outside")).ToContainTextAsync(OutsideSource));
+            await deadline.BoundAsync("reading how often it was asked", () => Assertions.Expect(card.Locator(".hatch-pitch-outside")).ToContainTextAsync("asked for 3 times"));
+            var plain = card.Locator(".hatch-pitch-plain");
+            await deadline.BoundAsync("reading the outside text as sent", () => Assertions.Expect(plain).ToContainTextAsync("**Strong** words"));
+            await deadline.BoundAsync("reading the link as text", () => Assertions.Expect(plain).ToContainTextAsync($"[a link](http://{ProbeHost}/link)"));
+            await deadline.BoundAsync("reading the image as text", () => Assertions.Expect(plain).ToContainTextAsync($"![probe](http://{ProbeHost}/probe.png)"));
+            await deadline.BoundAsync("counting links in the text", () => Assertions.Expect(plain.Locator("a")).ToHaveCountAsync(0));
+            await deadline.BoundAsync("counting images in the text", () => Assertions.Expect(plain.Locator("img")).ToHaveCountAsync(0));
+            await Shot("outside");
+
+            // The order switch changes what the position line ends with.
+            await deadline.BoundAsync("pressing Agents' pick", () => page.GetByRole(AriaRole.Group, new() { Name = "Order" }).GetByRole(AriaRole.Button, new() { Name = "Agents' pick", Exact = true }).ClickAsync());
+            await deadline.BoundAsync("reading the order on the position line", () => Assertions.Expect(card.Locator(".hatch-pitch-position")).ToContainTextAsync("1 of 1, agents' pick"));
+            await Shot("outside-ordered");
+
+            // Nothing asked anywhere for what the outside text names.
+            lock (probed) Assert.Empty(probed);
+
             // Every yes filed an epic the API can find.
             using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
             var epics = await deadline.BoundAsync("reading the epics", () =>
@@ -148,8 +190,9 @@ public class PitchesPageTests(ITestOutputHelper output)
         Assert.True(scroll <= inner, $"the pitches page at {look} scrolls sideways at the {profileName} profile: {scroll}px in {inner}px");
 
     /// <summary>
-    /// Three pitches put to one project, filed in order so the first is the oldest. The host's
-    /// person made the project, so is its owner and may file a yes.
+    /// Three pitches put to one project, filed in order so the first is the oldest, and one
+    /// outside pitch, sent three times, whose text carries Markdown, a link and an image. The
+    /// host's person made the project, so is its owner and may file a yes.
     /// </summary>
     private static async Task SeedAsync(string baseUrl)
     {
@@ -161,6 +204,15 @@ public class PitchesPageTests(ITestOutputHelper output)
             await SendAsync<PitchCreateRequest, PitchDto>(
                 http, HttpMethod.Post, "/api/pitches",
                 new(project.Id, $"{word} pitch", $"The **{word.ToLowerInvariant()}** idea, said in a sentence."));
+
+        await SendAsync<PitchBatchRequest, PitchBatchResultDto>(
+            http, HttpMethod.Post, "/api/pitches/batch",
+            new(project.Id, OutsideSource,
+            [
+                new("Outside pitch",
+                    $"**Strong** words\nA [a link](http://{ProbeHost}/link) and ![probe](http://{ProbeHost}/probe.png)",
+                    Asked: 3),
+            ]));
     }
 
     private static async Task<TResponse> SendAsync<TRequest, TResponse>(HttpClient http, HttpMethod method, string path, TRequest body)

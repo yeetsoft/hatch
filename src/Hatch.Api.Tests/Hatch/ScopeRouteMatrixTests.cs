@@ -64,7 +64,7 @@ public class ScopeRouteMatrixTests
     private const int CaseBudgetSeconds = 90;
 
     /// <summary>Belt and braces over <see cref="Deadline"/>, a little past its own budget.</summary>
-    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+    internal const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
 
     private const string Namespace = "Hatch.Api.Modules.Hatch";
 
@@ -383,6 +383,7 @@ public class ScopeRouteMatrixTests
         ("IssuesController.SearchIssues", Rows(true, t => Get("/api/issues"), t => Get($"/api/issues?projectId={t.ProjectId}"))),
         ("DreamsController.GetDreams", Rows(true, t => Get("/api/dreams"), t => Get($"/api/dreams?projectId={t.ProjectId}"))),
         ("PitchesController.GetPitches", Rows(true, t => Get("/api/pitches"), t => Get($"/api/pitches?projectId={t.ProjectId}"))),
+        ("PitchesController.GetPitchSources", Rows(false, t => Get("/api/pitches/sources"), t => Get($"/api/pitches/sources?projectId={t.ProjectId}"))),
         ("ReportsController.GetTimeline", Rows(false, t => Get("/api/reports/timeline"), t => Get($"/api/reports/timeline?projectId={t.ProjectId}"))),
         ("ReportsController.GetFlow", Rows(false, t => Get("/api/reports/flow"), t => Get($"/api/reports/flow?projectId={t.ProjectId}"))),
         ("ReportsController.GetRework", Rows(false, t => Get("/api/reports/rework"), t => Get($"/api/reports/rework?projectId={t.ProjectId}"))),
@@ -488,6 +489,7 @@ public class ScopeRouteMatrixTests
         ("IssueDesignController.PostIssueDesigned", Lookup(t => Post($"/api/issues/{t.Key}/designed", new { }))),
         ("IssueReleaseNoteController.PutIssueReleaseNote", Lookup(t => Put($"/api/issues/{t.Key}/release-note", new { note = "" }))),
         ("IssuePlaybookController.PatchIssuePlaybook", Lookup(t => Patch($"/api/issues/{t.Key}/playbook", new { model = (string?)null, effort = (string?)null }))),
+        ("IssuePicksController.PatchIssuePicks", Lookup(t => Patch($"/api/issues/{t.Key}/picks", new { planningModel = (string?)null, planningEffort = (string?)null, codingModel = (string?)null, codingEffort = (string?)null }))),
         ("IssueWipLimitController.PatchIssueWipLimit", Lookup(t => Patch($"/api/issues/{t.Key}/wip", new { limit = (string?)null }))),
         ("IssueBudgetController.PatchIssueBudget", Lookup(t => Patch($"/api/issues/{t.Key}/budget", new { amount = (string?)null }))),
         ("IssueBrainstormController.GetBrainstorm", Lookup(t => Get($"/api/issues/{t.Key}/brainstorm"))),
@@ -521,7 +523,11 @@ public class ScopeRouteMatrixTests
         ("DreamsController.AddDream", Lookup(t => Post("/api/dreams", new { body = "a dream", projectId = t.ProjectId }))),
         ("PitchesController.GetPitch", Lookup(t => Get($"/api/pitches/{t.PitchId}"))),
         ("PitchesController.AddPitch", Lookup(t => Post("/api/pitches", new { projectId = t.ProjectId, title = "a pitch", body = "a body" }))),
-        ("PitchVerdictsController.PostVerdict", Lookup(t => Post($"/api/pitches/{t.PitchId}/verdicts", new { call = "no" }))),
+        ("PitchesController.AddPitchBatch", Lookup(t => Post("/api/pitches/batch", new
+        {
+            projectId = t.ProjectId, source = "support-desk", pitches = new[] { new { title = "a pitch", body = "a body" } },
+        }))),
+        ("PitchVerdictsController.PostVerdict",Lookup(t => Post($"/api/pitches/{t.PitchId}/verdicts", new { call = "no" }))),
         ("DreamWeaveController.PostWeave", Lookup(t => Post("/api/dreams/weave", new { projectId = t.ProjectId, mode = "common" }))),
         ("DreamShapeController.PostShape", Lookup(t => Post("/api/dreams/shape", new { projectId = t.ProjectId, words = "a draft" }))),
         ("PlaybookProposalsController.SubmitProposal", Lookup(t => Post("/api/playbook-proposals", new
@@ -593,6 +599,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutRunnersWorkContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/runners-work-contributions", new { runnersWorkContributions = false }))),
         ("ProjectsController.PutFilesContributions", Lookup(t => Put($"/api/projects/{t.ProjectId}/files-contributions", new { filesContributions = false }))),
         ("ProjectsController.PutAllowsUnsignedCommits", Lookup(t => Put($"/api/projects/{t.ProjectId}/allows-unsigned-commits", new { allowsUnsignedCommits = true }))),
+        ("ProjectsController.PutKeysPickModels", Lookup(t => Put($"/api/projects/{t.ProjectId}/keys-pick-models", new { keysPickModels = false }))),
         ("ProjectsController.PutDecisionsLimit", Lookup(t => Put($"/api/projects/{t.ProjectId}/decisions-limit", new { decisionsLimit = 3 }))),
         ("ProjectsController.PutNoCodeCloses", Lookup(t => Put($"/api/projects/{t.ProjectId}/no-code-closes", new { noCodeCloses = false }))),
         ("ProjectsController.PutOnePrPolicy", Lookup(t => Put($"/api/projects/{t.ProjectId}/one-pr-policy", new { policy = "optional" }))),
@@ -703,12 +710,13 @@ public class ScopeRouteMatrixTests
 
     // ---- The matrix ----
 
-    [SkippableTheory(Timeout = CaseTimeoutMs)]
-    [InlineData("person", "none")]
-    [InlineData("person", "some")]
-    [InlineData("key", "none")]
-    [InlineData("key", "some")]
-    public async Task EveryProjectBearingRoute_ReadsAsAbsent_ToACallerWhoCannotSeeTheProject(string kind, string scope)
+    /// <summary>
+    /// One caller's run of the matrix. Four classes, from
+    /// <see cref="ScopeRouteMatrixPersonNoneTests"/> on, hold one case each for
+    /// the four callers, each in a class of its own so the four hosts run side
+    /// by side (HA-3595).
+    /// </summary>
+    internal static async Task RunMatrixAsync(string kind, string scope)
     {
         Skip.IfNot(
             HatchDatabase.Available,
@@ -875,10 +883,9 @@ public class ScopeRouteMatrixTests
     /// The two controls: an unbounded caller reads B's issue, as a person and as
     /// a key that has no owner. Without them every 404 above could be a seed
     /// nobody can reach, and "unowned means unbounded" would be a claim and not
-    /// a fact.
+    /// a fact. Run by <see cref="ScopeRouteMatrixControlTests"/>.
     /// </summary>
-    [SkippableFact(Timeout = CaseTimeoutMs)]
-    public async Task AnUnboundedCaller_ReadsTheHiddenProjectsIssue()
+    internal static async Task RunUnboundedControlAsync()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset. Run `make test-api-db`.");
 

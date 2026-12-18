@@ -185,6 +185,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchDreamRemand> DreamRemands => Set<EfHatchDreamRemand>();
     public DbSet<EfHatchPitch> Pitches => Set<EfHatchPitch>();
     public DbSet<EfHatchPitchVerdict> PitchVerdicts => Set<EfHatchPitchVerdict>();
+    public DbSet<EfHatchPitchSeed> PitchSeeds => Set<EfHatchPitchSeed>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
     public DbSet<EfHatchCapabilityLink> CapabilityLinks => Set<EfHatchCapabilityLink>();
     public DbSet<EfHatchCapabilityVerdict> CapabilityVerdicts => Set<EfHatchCapabilityVerdict>();
@@ -758,6 +759,7 @@ public class HatchContext : DbContext, IModuleContext
             e.Property(p => p.RunnersWorkContributions).HasDefaultValue(false);
             e.Property(p => p.FilesContributions).HasDefaultValue(false);
             e.Property(p => p.AllowsUnsignedCommits).HasDefaultValue(true);
+            e.Property(p => p.KeysPickModels).HasDefaultValue(false);
 
             e.Property(p => p.AutoHealBugEnabled).HasDefaultValue(false);
             e.Property(p => p.AutoHealBugPriority).HasDefaultValue(global::Hatch.Contracts.PriorityLevels.Emergency);
@@ -831,6 +833,15 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(p => p.IssueId)
                 .OnDelete(DeleteBehavior.SetNull);
+            // A pitch put once has been asked once, including every one that
+            // was there before the column was.
+            e.Property(p => p.Asked).HasDefaultValue(1);
+            // One pitch per idea per source, which is what lets a repeat
+            // sent in bulk raise a count rather than make a second pitch.
+            e.HasIndex(p => new { p.ProjectId, p.Source, p.MatchHash })
+                .IsUnique()
+                .HasFilter($"\"SourceKind\" = '{PitchSourceKinds.Outside}'")
+                .IsCreatedConcurrently();
         });
         modelBuilder.Entity<EfHatchPitchVerdict>(e =>
         {
@@ -838,6 +849,27 @@ public class HatchContext : DbContext, IModuleContext
                 .WithMany()
                 .HasForeignKey(v => v.PitchId)
                 .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.SameAsIssue)
+                .WithMany()
+                .HasForeignKey(v => v.SameAsIssueId)
+                .OnDelete(DeleteBehavior.SetNull);
+            // The table holds rows, so the index is built without blocking writes.
+            e.HasIndex(v => v.SameAsIssueId).IsCreatedConcurrently();
+        });
+        // A link goes with either pitch it joins. The seed's own state is not
+        // read or written through it.
+        modelBuilder.Entity<EfHatchPitchSeed>(e =>
+        {
+            e.HasKey(l => new { l.PitchId, l.SeedId });
+            e.HasOne(l => l.Pitch)
+                .WithMany()
+                .HasForeignKey(l => l.PitchId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.Seed)
+                .WithMany()
+                .HasForeignKey(l => l.SeedId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(l => l.SeedId);
         });
 
         // A runner set aside goes with its project. One row per project and
@@ -1340,6 +1372,8 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchPitch>().HasQueryFilter(e =>
             e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchPitchVerdict>().HasQueryFilter(e =>
+            e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
+        modelBuilder.Entity<EfHatchPitchSeed>().HasQueryFilter(e =>
             e.Pitch!.Project!.Kind == Board && (Unbounded || Visible.Contains(e.Pitch!.ProjectId)));
         modelBuilder.Entity<EfHatchProjectRunnerAside>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))

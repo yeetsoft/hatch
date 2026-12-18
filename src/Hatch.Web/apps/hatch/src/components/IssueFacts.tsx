@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Field, ProjectMark } from '@hatch/ui';
-import { assigneeFact, effortFact, modelFact, wipLimitFact } from '../lib/issueFacts';
+import { assigneeFact, effortFact, modelFact, pickFact, wipLimitFact } from '../lib/issueFacts';
 import { dangerousFact } from '../lib/dangerous';
 import { designStateFact } from '../lib/design';
 import { humanWorkFact, keepsRunnersOff } from '../lib/humanWork';
@@ -114,6 +114,14 @@ export function IssueFacts({ issue, project, stopped }: { issue: Issue; project:
 
       <Field label="Effort" as="div">
         {effortFact(issue.effortOverride)}
+      </Field>
+
+      <Field label="Planning pick" as="div">
+        {pickFact(issue.planningModel, issue.planningEffort, issue.planningPickBy)}
+      </Field>
+
+      <Field label="Coding pick" as="div">
+        {pickFact(issue.codingModel, issue.codingEffort, issue.codingPickBy)}
       </Field>
 
       {issue.localModel !== 'none' && (

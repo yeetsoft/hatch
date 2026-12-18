@@ -534,13 +534,15 @@ public sealed class Dispatch(
                     }
 
                     var localLevel = gate.EffectiveLocalModel(issue.Id).Level;
+                    var fixesTrunk = FixesTrunk(issue, fixOutages);
+                    var resolved = Resolve(issue, playbook, status, statuses, localLevel, models, fixesTrunk);
 
                     // A preferred local model some other runner is free to run: the
                     // move is left for it, so the cloud never waits on a GPU but
                     // never spends a move a free one could have taken. A peer's own
                     // scan asks nobody, so the peers never ask each other in turn.
                     (string Runner, string Model)? leftFor = null;
-                    if (!hop && foldLetGo && asking is not null && PreferredElsewhere(issue, playbook, localLevel, models) is { } preferred)
+                    if (!hop && foldLetGo && asking is not null && PreferredElsewhere(issue, playbook, localLevel, models, fixesTrunk) is { } preferred)
                     {
                         peers ??= new PeerScans(this, caller, asking, now, offsetMinutes, load);
                         if (await peers.FreeLocalAsync(issue.Id, preferred, ct) is { } free)
@@ -550,7 +552,7 @@ public sealed class Dispatch(
                     // A heavy row is held while the session window is used past the
                     // threshold. Asked only for a row a pass would run: a hop is the
                     // loop's own move and spends no session.
-                    var usage = !hop && playbook is not null && IsHeavy(issue, playbook, localLevel, models)
+                    var usage = !hop && playbook is not null && IsHeavy(issue, playbook, status, statuses, localLevel, fixesTrunk, models)
                         ? await UsageHoldAsync(ct)
                         : null;
 
@@ -564,8 +566,8 @@ public sealed class Dispatch(
                         signing: signing, forge: forge, shaping: shapingColumn,
                         designMissing: DesignPending(issue, status, statuses) && designingColumn is null,
                         trunks: outages, fixOutages: fixOutages, usage: usage);
-                    if (!hop && (ModelFold(issue, status, playbook, models, localLevel, leftFor) is not null
-                                  || RefusalFold(issue, status, playbook, refusal, localLevel, models) is not null
+                    if (!hop && (ModelFold(issue, status, playbook, models, statuses, fixesTrunk, localLevel, leftFor) is not null
+                                  || RefusalFold(issue, status, playbook, refusal, statuses, fixesTrunk, localLevel, models) is not null
                                   || ColumnFold(issue, status, refusal, statuses) is not null
                                   || SigningFold(issue, signing) is not null
                                   || forge.Fails))
@@ -655,12 +657,12 @@ public sealed class Dispatch(
                             : null,
                         effective[issue.Id].Level,
                         effective[issue.Id].FromKey,
-                        Model: ResolveModel(issue, playbook, localLevel, models).Model,
+                        Model: resolved.Model,
                         DeniedTools: playbook is null ? null : EfHatchPlaybook.ReadDeniedTools(playbook.DeniedTools) ?? [],
                         WaitsOn: blocking.WaitsOn,
                         AnyOf: blocking.AnyOf,
                         ProjectLevel: gate.ProjectLevel(issue.Id),
-                        ModelIsLocal: ResolveModel(issue, playbook, localLevel, models).Local,
+                        ModelIsLocal: resolved.Local,
                         Across: blocking.Across,
                         Answering: answering,
                         DeadEnd: blocking.DeadEnd,
@@ -2462,47 +2464,112 @@ public sealed class Dispatch(
     }
 
     /// <summary>
-    /// The model a move runs on, and whether it is the row's local model. The
-    /// issue's own override is the most specific thing said about it and wins.
-    /// Else a ticket whose live level is <see cref="LocalModelLevels.Require"/>
-    /// runs a row that names a local model on that model, and nowhere else; and
-    /// one at <see cref="LocalModelLevels.Prefer"/> runs it there when
-    /// <paramref name="asker"/> is a runner that can - see <see cref="RunsLocally"/>.
-    /// Anything else - a row with no local model, a level of
-    /// <see cref="LocalModelLevels.None"/>, or a preferring ticket asked by a
-    /// runner that cannot run the model, or by none - runs on the row's own model.
+    /// What a move runs on: the model, whether it is the row's local one, the
+    /// effort, where each came from (<see cref="ModelSources"/>), and which pick
+    /// lowered one, set only where a source is <see cref="ModelSources.Pick"/>.
     /// </summary>
-    internal static (string? Model, bool Local) ResolveModel(
-        EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration? asker = null)
+    internal readonly record struct Resolution(
+        string? Model, bool Local, string? Effort, string ModelFrom, string EffortFrom, string? PickSide, string? PickBy);
+
+    /// <summary>
+    /// The model and effort a move runs on. Each takes the first of these that
+    /// speaks: the issue's own override; the project's trunk-bug choice where
+    /// <paramref name="fixesTrunk"/>; for the model, the row's local model where
+    /// the move runs locally; the issue's pick for this side of the board, where
+    /// strictly lower than the row; and the row as written.
+    /// </summary>
+    /// <remarks>
+    /// <para>A move runs locally where the ticket's live level is
+    /// <see cref="LocalModelLevels.Require"/> and the row names a local model, or
+    /// is <see cref="LocalModelLevels.Prefer"/> and <paramref name="asker"/> is a
+    /// runner that can run it - see <see cref="RunsLocally"/>. A local run costs
+    /// the account nothing, so it ignores both picks.</para>
+    /// <para>A pick only lowers. A row pinned to another agent's id, or naming no
+    /// tier, runs as written. With no playbook, only the override answers.</para>
+    /// </remarks>
+    internal static Resolution Resolve(
+        EfHatchIssue issue, EfHatchPlaybook? playbook, EfHatchStatus from, List<EfHatchStatus> statuses,
+        int localModelLevel, ModelDeclaration? asker, bool fixesTrunk)
     {
-        if (!string.IsNullOrWhiteSpace(issue.ModelOverride)) return (issue.ModelOverride, false);
-        if (!string.IsNullOrWhiteSpace(playbook?.LocalModel))
+        var overrideModel = string.IsNullOrWhiteSpace(issue.ModelOverride) ? null : issue.ModelOverride;
+        var overrideEffort = string.IsNullOrWhiteSpace(issue.EffortOverride) ? null : issue.EffortOverride;
+
+        var model = playbook?.Model;
+        var effort = playbook?.Effort;
+        var modelFrom = ModelSources.Row;
+        var effortFrom = ModelSources.Row;
+        var local = false;
+        string? pickSide = null;
+        string? pickBy = null;
+
+        if (playbook is not null && fixesTrunk)
         {
-            if (localModelLevel == LocalModelLevels.Require) return (playbook.LocalModel, true);
-            if (localModelLevel == LocalModelLevels.Prefer && RunsLocally(asker, playbook.LocalModel)) return (playbook.LocalModel, true);
+            (model, modelFrom) = (issue.Project!.AutoHealBugModel, ModelSources.Trunk);
+            (effort, effortFrom) = (issue.Project!.AutoHealBugEffort, ModelSources.Trunk);
+        }
+        else if (playbook is not null && overrideModel is null && !string.IsNullOrWhiteSpace(playbook.LocalModel)
+                 && (localModelLevel == LocalModelLevels.Require
+                     || (localModelLevel == LocalModelLevels.Prefer && RunsLocally(asker, playbook.LocalModel))))
+        {
+            (model, modelFrom, local) = (playbook.LocalModel, ModelSources.Local, true);
+        }
+        else if (playbook is not null && RowTier(playbook.Model) is { } rowTier)
+        {
+            var side = Columns.LeftOfImplementation(statuses, from.Id) ? PickSides.Planning
+                : Columns.AtOrPastImplementation(statuses, from.Id) ? PickSides.Coding
+                : null;
+            var (picked, pickedEffort, by) = side switch
+            {
+                PickSides.Planning => (issue.PlanningModel, issue.PlanningEffort, issue.PlanningPickBy),
+                PickSides.Coding => (issue.CodingModel, issue.CodingEffort, issue.CodingPickBy),
+                _ => (null, null, null),
+            };
+
+            if (overrideModel is null && ModelLadder.TierOf(picked) is { } tier && tier < rowTier)
+                (model, modelFrom, pickSide, pickBy) = (picked, ModelSources.Pick, side, by);
+
+            if (overrideEffort is null && ModelLadder.EffortRank(pickedEffort) is { } rank
+                && ModelLadder.EffortRank(playbook.Effort) is { } rowRank && rank < rowRank)
+                (effort, effortFrom, pickSide, pickBy) = (pickedEffort, ModelSources.Pick, side, by);
         }
 
-        return (playbook?.Model, false);
+        if (overrideModel is not null) (model, modelFrom) = (overrideModel, ModelSources.Override);
+        if (overrideEffort is not null) (effort, effortFrom) = (overrideEffort, ModelSources.Override);
+
+        return new Resolution(model, local, effort, modelFrom, effortFrom, pickSide, pickBy);
     }
 
     /// <summary>
-    /// Whether a move spends a lot of the session window: it runs on opus or
-    /// fable, at xhigh or max effort. A local model costs the account nothing,
-    /// so it is never heavy. The effort is the issue's own override, else the
-    /// playbook's - the same order <see cref="ResolveModel"/> reads the model in.
+    /// The tier a pick is compared with: that of an alias or a pinned Claude id.
+    /// Null for another agent's id and for one naming no tier.
     /// </summary>
-    internal static bool IsHeavy(EfHatchIssue issue, EfHatchPlaybook playbook, int localModelLevel, ModelDeclaration? asker = null)
+    private static int? RowTier(string? model) =>
+        model is not null && (ModelFamilies.Aliases.Contains(model) || ModelFamilies.Default.AgentOf(model) == "claude")
+            ? ModelLadder.TierOf(model)
+            : null;
+
+    /// <summary>Whether <paramref name="issue"/> is the named fix of a failing trunk in its own project's repositories.</summary>
+    internal static bool FixesTrunk(EfHatchIssue issue, TrunkOutageMap? fixOutages) =>
+        fixOutages?.IsFixing(issue.Id, issue.Project!.Repositories.Select(r => r.Canonical)) == true;
+
+    /// <summary>
+    /// Whether a move spends a lot of the session window: it runs on opus or
+    /// fable, at xhigh or max effort, both as <see cref="Resolve"/> answers. A
+    /// local model costs the account nothing, so it is never heavy.
+    /// </summary>
+    internal static bool IsHeavy(
+        EfHatchIssue issue, EfHatchPlaybook playbook, EfHatchStatus from, List<EfHatchStatus> statuses,
+        int localModelLevel, bool fixesTrunk, ModelDeclaration? asker = null)
     {
-        var (model, local) = ResolveModel(issue, playbook, localModelLevel, asker);
-        if (local || string.IsNullOrWhiteSpace(model)) return false;
+        var resolved = Resolve(issue, playbook, from, statuses, localModelLevel, asker, fixesTrunk);
+        var model = resolved.Model;
+        if (resolved.Local || string.IsNullOrWhiteSpace(model)) return false;
 
         var heavyModel = model is "opus" or "fable"
             || (ModelFamilies.Default.AgentOf(model) == "claude"
                 && (model.Contains("opus", StringComparison.Ordinal) || model.Contains("fable", StringComparison.Ordinal)));
-        if (!heavyModel) return false;
 
-        var effort = string.IsNullOrWhiteSpace(issue.EffortOverride) ? playbook.Effort : issue.EffortOverride;
-        return effort is "xhigh" or "max";
+        return heavyModel && resolved.Effort is "xhigh" or "max";
     }
 
     /// <summary>
@@ -2520,10 +2587,12 @@ public sealed class Dispatch(
     /// the asker is a judged runner that cannot run it itself - the only case
     /// another runner being free to run it changes what the asker is told.
     /// Null for any other level, a row with no local model, an issue with its
-    /// own model, and an asker that runs the model or declared nothing.
+    /// own model, one fixing a failing trunk, and an asker that runs the model
+    /// or declared nothing.
     /// </summary>
-    internal static string? PreferredElsewhere(EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration models) =>
-        localModelLevel == LocalModelLevels.Prefer && models.Judged
+    internal static string? PreferredElsewhere(
+        EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration models, bool fixesTrunk) =>
+        localModelLevel == LocalModelLevels.Prefer && models.Judged && !fixesTrunk
         && string.IsNullOrWhiteSpace(issue.ModelOverride)
         && playbook?.LocalModel is { Length: > 0 } preferred
         && !RunsLocally(models, preferred)
@@ -2537,9 +2606,9 @@ public sealed class Dispatch(
     /// </summary>
     public async Task<(string Runner, string Model)?> LeftForLocalAsync(
         ScanCaller caller, EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, ModelDeclaration models, RunnerAsking asking,
-        CancellationToken ct)
+        bool fixesTrunk, CancellationToken ct)
     {
-        if (PreferredElsewhere(issue, playbook, localModelLevel, models) is not { } preferred) return null;
+        if (PreferredElsewhere(issue, playbook, localModelLevel, models, fixesTrunk) is not { } preferred) return null;
 
         var free = await new PeerScans(this, caller, asking, time.GetUtcNow(), 0).FreeLocalAsync(issue.Id, preferred, ct);
         return free is null ? null : (free, preferred);
@@ -2559,21 +2628,19 @@ public sealed class Dispatch(
     }
 
     /// <summary>
-    /// True where a preferring ticket's move runs on the row's ordinary model
-    /// though the row names a local one: the level is
-    /// <see cref="LocalModelLevels.Prefer"/>, the row names a local model, the
-    /// issue has no override, and <paramref name="local"/> - what
-    /// <see cref="ResolveModel"/> answered - is false.
+    /// True where a preferring ticket's move runs on the row's own side though
+    /// the row names a local model: the level is
+    /// <see cref="LocalModelLevels.Prefer"/>, the row names a local model, and
+    /// <paramref name="resolved"/> took its model from the row or a pick.
     /// </summary>
-    internal static bool FellBack(EfHatchIssue issue, EfHatchPlaybook? playbook, int localModelLevel, bool local) =>
+    internal static bool FellBack(EfHatchPlaybook? playbook, int localModelLevel, Resolution resolved) =>
         localModelLevel == LocalModelLevels.Prefer
         && !string.IsNullOrWhiteSpace(playbook?.LocalModel)
-        && string.IsNullOrWhiteSpace(issue.ModelOverride)
-        && !local;
+        && resolved.ModelFrom is ModelSources.Row or ModelSources.Pick;
 
     /// <summary>
     /// Why this caller's runner cannot spawn the move: the model it runs on -
-    /// the issue's override, else the matched playbook's - is an alias the
+    /// see <see cref="Resolve"/> - is an alias the
     /// runner does not offer, or a pinned id of an agent other than the
     /// runner's. Null for a scan that is <see cref="ModelDeclaration.Unjudged"/>,
     /// and for a move that names no model. <paramref name="playbook"/> is the
@@ -2581,18 +2648,20 @@ public sealed class Dispatch(
     /// </summary>
     internal static string? ModelFold(
         EfHatchIssue issue, EfHatchStatus from, EfHatchPlaybook? playbook, ModelDeclaration models,
+        List<EfHatchStatus> statuses, bool fixesTrunk,
         int localModelLevel = LocalModelLevels.None, (string Runner, string Model)? leftFor = null)
     {
         if (!models.Judged) return null;
 
-        var (model, local) = ResolveModel(issue, playbook, localModelLevel, models);
+        var resolved = Resolve(issue, playbook, from, statuses, localModelLevel, models, fixesTrunk);
+        var (model, local) = (resolved.Model, resolved.Local);
         if (string.IsNullOrWhiteSpace(model)) return null;
 
         // A preferred local model that another runner is free to run: this
         // asker cannot run it itself, so the move is left for that runner
         // rather than spent on the row's ordinary model.
         if (localModelLevel == LocalModelLevels.Prefer && !local && leftFor is { } left
-            && string.IsNullOrWhiteSpace(issue.ModelOverride))
+            && resolved.ModelFrom is not (ModelSources.Override or ModelSources.Trunk))
             return ModelFamilies.LeftForLocal(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, left.Runner, left.Model);
 
         // A required local model is not an alias: only a runner of its agent
@@ -2627,19 +2696,20 @@ public sealed class Dispatch(
         || !declared.Has.Any(m => ModelFamilies.Default.AgentOf(m) == owner);
 
     /// <summary>
-    /// Why the asking runner will not take the move: the model it runs on - the
-    /// issue's override, else the matched playbook's - is one the runner
+    /// Why the asking runner will not take the move: the model it runs on - see
+    /// <see cref="Resolve"/> - is one the runner
     /// refuses, see <see cref="RunnerModels.Refuses"/>. Null for a scan with no
     /// refusal, for a runner that refuses nothing, and for a move that names no
     /// model.
     /// </summary>
     internal static string? RefusalFold(
         EfHatchIssue issue, EfHatchStatus from, EfHatchPlaybook? playbook, RunnerRefusal? refusal,
+        List<EfHatchStatus> statuses, bool fixesTrunk,
         int localModelLevel = LocalModelLevels.None, ModelDeclaration? models = null)
     {
         if (refusal is null || refusal.Models.Count == 0) return null;
 
-        var model = ResolveModel(issue, playbook, localModelLevel, models).Model;
+        var model = Resolve(issue, playbook, from, statuses, localModelLevel, models, fixesTrunk).Model;
         return RunnerModels.Refuses(refusal.Models, model)
             ? ModelFamilies.Refused(IssueKey.Format(issue.Project!.Key, issue.Number), from.Name, model!, refusal.Runner)
             : null;
@@ -3821,12 +3891,13 @@ public sealed class Dispatch(
 
         // A move the runner cannot spawn. Not a hop, which spawns nothing, and
         // not an idle review self-move, which the review judge speaks for.
-        if (!hop && !reviewIdle && ModelFold(issue, from, playbook, models ?? ModelDeclaration.Unjudged, gate.EffectiveLocalModel(issue.Id).Level, leftFor) is { } modelBlock)
+        var fixesTrunk = FixesTrunk(issue, fixOutages);
+        if (!hop && !reviewIdle && ModelFold(issue, from, playbook, models ?? ModelDeclaration.Unjudged, statuses, fixesTrunk, gate.EffectiveLocalModel(issue.Id).Level, leftFor) is { } modelBlock)
             return new Blocking(modelBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the model fold, and gated as it is: a runner that refuses the
         // model is never dispatched a move on it, from any door.
-        if (!hop && !reviewIdle && RefusalFold(issue, from, playbook, refusal, gate.EffectiveLocalModel(issue.Id).Level, models) is { } refusalBlock)
+        if (!hop && !reviewIdle && RefusalFold(issue, from, playbook, refusal, statuses, fixesTrunk, gate.EffectiveLocalModel(issue.Id).Level, models) is { } refusalBlock)
             return new Blocking(refusalBlock, BlockedKinds.Other) { Stuck = false };
 
         // Beside the refusal fold, and gated as it is: a runner that does not

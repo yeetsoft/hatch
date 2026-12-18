@@ -75,6 +75,7 @@ it on the machine it is working on. It carries the filing shapes in full -
 | PUT | `/projects/{id}/runners-work-contributions` | **person** | Sets `runnersWorkContributions` |
 | PUT | `/projects/{id}/files-contributions` | **person** | Sets `filesContributions` |
 | PUT | `/projects/{id}/allows-unsigned-commits` | **person** | Sets `allowsUnsignedCommits` |
+| PUT | `/projects/{id}/keys-pick-models` | **person** | Sets `keysPickModels`, whether a key may set or lower an issue's picks |
 | PUT | `/projects/{id}/decisions-limit` | **person** | Sets or clears `decisionsLimit`, how many decisions the project may owe a person at once |
 | PUT | `/projects/{id}/one-pr-policy` | **person** | Sets `onePullRequestPolicy`, returning overrides nothing has started under to inherit on a tightening |
 | PUT | `/projects/{id}/priority` | **person** | Sets `priority` to `paused`, `low`, `normal` or `expedited` |
@@ -158,7 +159,11 @@ and off, the default, the project is left alone; resending the value a project a
 `ProjectAllowsUnsignedCommitsWriteRequest(AllowsUnsignedCommits)`; a project allows unsigned commits (`true`) until an
 owner says otherwise, every dispatch carries the value in `WorkDto.AllowsUnsignedCommits`, and resending the value a
 project already holds writes nothing, the audit fields included (`allowsUnsignedCommitsBy`, `allowsUnsignedCommitsAt`
-on the `ProjectDto`). The decisions-limit PUT body is
+on the `ProjectDto`). The keys-pick-models PUT body is
+`ProjectKeysPickModelsWriteRequest(KeysPickModels)`, owner only; it is off until an owner turns it on, and on, an API
+key may set an [issue's picks](#a-tickets-own-fields) where there is none or lower them. Resending the value a project already holds
+writes nothing, the audit fields included (`keysPickModelsBy`, `keysPickModelsAt` on the `ProjectDto`). The
+decisions-limit PUT body is
 `ProjectDecisionsLimitWriteRequest(DecisionsLimit)`, a whole number of one or more or `null` to clear the limit (anything
 below one is a `400`), owner only; a change, a clear included, stamps `decisionsLimitBy` and `decisionsLimitAt` on the
 `ProjectDto`, and resending the value a project already holds writes nothing. Nothing is held by the limit yet: `GET /projects`
@@ -210,7 +215,7 @@ caller is not an owner, and 400s naming the Playbooks page the same way if no
 playbook row covers it. The
 runner-tags PUT 403s if the caller is not an owner, and 400s on a tag that
 breaks its format rule or a list over the count limit. The binds-tracker PUT 403s if the caller is not
-an owner, and 400s if the project binds no repository.  The stories-on-epics PUT 403s if the caller is not an owner.  The check-approves-merge PUT 403s if the caller is not an owner.  The no-code-closes PUT 403s if the caller is not an owner. The runners-work-contributions PUT 403s if the caller is not an owner. The files-contributions PUT 403s if the caller is not an owner. The allows-unsigned-commits PUT 403s if the caller is not an owner, a key included.  The decisions-limit PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project and 400s on a limit below one. The one-pr-policy PUT 403s if the caller is not an owner, and 400s on anything but `optional` or `enforced`. The priority PUT 403s if the caller is not an owner, and 400s on anything but `paused`, `low`, `normal` or `expedited`.
+an owner, and 400s if the project binds no repository.  The stories-on-epics PUT 403s if the caller is not an owner.  The check-approves-merge PUT 403s if the caller is not an owner.  The no-code-closes PUT 403s if the caller is not an owner. The runners-work-contributions PUT 403s if the caller is not an owner. The files-contributions PUT 403s if the caller is not an owner. The allows-unsigned-commits PUT 403s if the caller is not an owner, a key included. The keys-pick-models PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project.  The decisions-limit PUT 403s if the caller is not an owner, a key included, and 404s on an unknown project and 400s on a limit below one. The one-pr-policy PUT 403s if the caller is not an owner, and 400s on anything but `optional` or `enforced`. The priority PUT 403s if the caller is not an owner, and 400s on anything but `paused`, `low`, `normal` or `expedited`.
 
 ## Scopes
 
@@ -235,7 +240,8 @@ gets. A list answers without the project's rows, and a search finds nothing of
 it. A key reads through its owner, and a key with no owner is unbounded.
 A runner's `Under` is checked the same way: it must name an issue the caller
 can see, so a hidden issue and a missing one both answer `404`.
-`ScopeRouteMatrixTests` asks every Hatch route this, as a person and as a key.
+`ScopeRouteMatrixTests` holds the probes, and one test class for each caller
+asks every Hatch route this, as a person and as a key.
 
 ## Lists
 
@@ -1030,7 +1036,7 @@ an `IssueCardDto` carries it, not just this one.
 |---|---|---|
 | GET | `/issues/{key}` | One issue, the full `IssueDto`, carrying both texts: `description` and `specification` (empty where none is written). Both are left empty on a read a scan fed, as `description` is, and are read together where the description is. It also names who last wrote each text: `descriptionWrittenBy` and `descriptionWrittenByKind`, `specificationWrittenBy` and `specificationWrittenByKind`. The name is a person's or an API key's, never a person id, and the kind is `person` or `key`, since the two may share a name. They say who wrote the text last, and nothing of who wrote it first: a key that rewrites a person's Specification reads as its writer, and so does a person who promotes a principle into a Specification a key wrote. Every route that writes a text sets them - the issue edit (for whichever text changed), `POST /issues` where the text it files is not empty, an attachment, a promoted principle and the plan import - and clearing a text clears its pair. Null in both means nobody is named: text written before they were kept (nothing guesses a writer for it), the board's own text, which is its Specification and names nobody (a changelog or reflection task, the task an overturned answer files, a bug filed from a finding or a failing trunk, a weave), or no text. A weave's seed and a draft ambition's words are a person's: they are the description, as typed, and name the person who pressed. They are last on `IssueDto` and default to null, and a scan reads them. `trunkFix` says which failing trunks the issue is fixing - `[{ canonical, trunk, sha, since, checks }]`, `checks` the names failed since the outage began - and is null where no trunk build names the issue; it is computed at read and is on the card too. `pitchId` is the [pitch](#pitches) a yes filed the issue from, null on every other issue; only the single issue read carries it |
 | GET | `/issues` | Cards matching a filter - no parameters at all is the whole board |
-| POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `local`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
+| POST | `/issues` | Files one, at the bottom of its column. With no `statusId` it lands leftmost, or in a program's agent-files column where one is ticked, exactly as before. With a `statusId` it lands in that column, through the gates a move there meets: `400` for a deferred or terminal column ("X is deferred - an issue is not born there", "X is a done column - an issue is not born there") or one that does not exist, `403` for a protected column, which a key is never let into and a person must be an owner or approver of the project for, `404` for a project that does not exist, and `409` with the `WipRefusalDto` body where the column's WIP section is full. Nothing is filed on a refusal. `statusId` is last on `IssueCreateRequest`, and a key may send it. Who files decides the field. A key's text is always its Specification: it sends `description` or `specification`, the one text is stored as the Specification, `description` is left empty, and the key is named as the Specification's writer. A key that sends both is refused with a sentence saying a key's text is its Specification, and to send one, before anything is filed. A person's `description` and `specification` each go into their own field as sent, the person named on whichever is not empty. `specification` is limited as the edit's is. A person may also name `humanWork` (`human`, `local`, `agent` or `inherit`), who works it, born with the issue and with no `human_work_changed` event; a key may send `human`, and any other name is refused. `planningModel`, `planningEffort`, `codingModel` and `codingEffort` file the issue with its [picks](#a-tickets-own-fields), saved with it and with their `planning_pick_changed` and `coding_pick_changed` events; a key may send them only where the project's `keysPickModels` is on, under the picks route's rule, and a refused pick files nothing. The board's own filings (a weave, a reflection, a changelog task, the task an overturned answer files, a bug from a finding or a failing trunk) store their text as the Specification and name nobody; where a filing also carries a person's words, a weave's seed, those are the description and name the person |
 | PATCH | `/issues/{key}` | Edits whichever fields the body names; null leaves a field alone. A `projectId` move keeps the issue's parent unless `parentKey` names another or is `""`. `specification` is the issue's second text, for what Hatch has to say about it: a field left out leaves it alone, `""` or white space alone clears it, and a text over `description`'s limit is refused with a sentence. A change writes one `respecified` event, payload `{ from, to }`, and sets the issue's updated time; sending the text it already holds writes nothing. A key that sends a `description` different from the one the issue holds is refused with a 403 and one sentence, `changing an issue's description is a person's call, not an agent's - a session writes "specification"`, and nothing in the request is written; clearing a description, or sending one to an issue with none, counts as a change, while sending back the exact text it holds is not refused. A person's edit of `description` goes through and writes `redescribed`. The bulk edit takes none, and `POST /issues` takes one of its own, which a key's text always becomes |
 | POST | `/issues/bulk` | One edit applied to many issues by key; a **person** may also set `priority`, `preApproval` and `humanWork` in bulk, and a key naming any of the three is refused |
 | DELETE | `/issues/{key}` | Deletes it; children are outdented, not deleted |
@@ -1199,6 +1205,7 @@ not mint an issue number - try again".
 | stall | PUT | `/issues/{key}/stall` | open to anything the wall admits | A runner's own mark that it left the ticket where it found it, and why. On a claim whose session spent nothing (no tokens, ended in error) the board leaves the mark off, still answers `200` with the issue, and writes a `stall_declined` event instead |
 | hold | PUT | `/issues/{key}/hold` | **person** | Parks/resumes a ticket; clears any stall mark |
 | playbook | PATCH | `/issues/{key}/playbook` | **person, at the browser** | Per-ticket model/effort override, beating every playbook |
+| picks | PATCH | `/issues/{key}/picks` | person, at the browser; a key sets or lowers where the project allows it | A planning pick and a coding pick, each a model tier (`haiku`, `sonnet`, `opus`) and an effort (`low` to `max`); `null` leaves a field, `""` clears it, a bad value is `400`. A key is `403`ed unless the project's `keysPickModels` is on. On, it may set a field that is empty or lower one, judged field by field; a raise or a clear is `403`, `fable` or a pinned id is the same `400` everyone gets, and a refused request writes nothing. Sending the value a field holds writes nothing. A pick lowers the model or effort of the moves on its side of the board, and never raises either - see [playbooks](playbooks#when-one-issue-says-the-matrix-is-wrong-about-it) |
 | landing | PUT | `/issues/{key}/landing` | key | What a repository holds for this issue's branch, per remote |
 
 Several of these are a person's alone; checked one at a time rather than
@@ -1332,7 +1339,7 @@ designed it takes the ordinary row. With no row that designs on the board, a mar
 the column where code gets written folds: `<key> is marked for design, and no row designs here - add one on the
 Playbooks page, or untick Design`. Each row of `GET /work/queue` carries `design`, `designing` on a clear row
 that is being designed, `designed` on a marked issue whose design is done, and null on every other row.
-`brainstorm` is a read and writes nothing, and answers `BrainstormDto`: `brief` (the project's feed brief), `asked` (how many ideas in all), `filed` (the keys of the issues filed from this brainstorm, in number order), `fileInto` (the drafting column, `{ id, name }`: the first column on the board that is not terminal, a deferred one never counting), `openEpics` (the project's top-level epics standing in no terminal or deferred column, each `{ key, title, column }`, in number order), `decisions`, `verdicts`, `pitched` and `waitingPitches`. `asked` is the integer `asked` on the brainstorm's `created` event, and the project's batch size where the event carries none, or carries something that is not a whole number above zero - so a brainstorm a person filed by hand asks for the batch size. `decisions` holds the last three earlier brainstorms of the project, newest first, each `{ key, epics }`; an `epics` entry is a top-level epic filed from that brainstorm, `{ key, title, column, preApproved, markedForDesign, deferred, personComment }`. `preApproved` is the epic's own pre-approval being `preapproved`, never an inherited one; `markedForDesign` is its design mark; `deferred` is its standing in a deferred column; `personComment` is the newest ordinary comment a person wrote on it, or null - a key's comment, a question and the board's own notes never count. `verdicts` holds a person's call on each pitch the same three earlier brainstorms filed, newest call first, each `{ brainstorm, title, call, reason }`: `call` is `yes`, `yes_design` or `no`, `reason` is the person's own words or null, and where a pitch was called more than once the person's newest call is the one read. A key's call and reason are never carried, and a pitch no person has called is left out. `pitched` is the pitches this brainstorm has filed itself, in any state, each `{ id, title, state }`, so a rerun does not file them again; `waitingPitches` is every pitch of the project still waiting, from any source, in the same shape, so a second brainstorm does not repeat an idea nobody has decided. An issue that is not a brainstorm gets `400` and `<key> is not a brainstorm`, and one that is not there `404`.
+`brainstorm` is a read and writes nothing, and answers `BrainstormDto`: `brief` (the project's feed brief), `asked` (how many ideas in all), `filed` (the keys of the issues filed from this brainstorm, in number order), `fileInto` (the drafting column, `{ id, name }`: the first column on the board that is not terminal, a deferred one never counting), `openEpics` (the project's top-level epics standing in no terminal or deferred column, each `{ key, title, column }`, in number order), `decisions`, `verdicts`, `pitched`, `waitingPitches`, `seeds` and `seedsNote`. `asked` is the integer `asked` on the brainstorm's `created` event, and the project's batch size where the event carries none, or carries something that is not a whole number above zero - so a brainstorm a person filed by hand asks for the batch size. `decisions` holds the last three earlier brainstorms of the project, newest first, each `{ key, epics }`; an `epics` entry is a top-level epic filed from that brainstorm, `{ key, title, column, preApproved, markedForDesign, deferred, personComment }`. `preApproved` is the epic's own pre-approval being `preapproved`, never an inherited one; `markedForDesign` is its design mark; `deferred` is its standing in a deferred column; `personComment` is the newest ordinary comment a person wrote on it, or null - a key's comment, a question and the board's own notes never count. `verdicts` holds a person's call on each pitch the same three earlier brainstorms filed, newest call first, each `{ brainstorm, title, call, reason }`: `call` is `yes`, `yes_design` or `no`, `reason` is the person's own words or null, and where a pitch was called more than once the person's newest call is the one read. A key's call and reason are never carried, and a pitch no person has called is left out. `pitched` is the pitches this brainstorm has filed itself, in any state, each `{ id, title, state }`, so a rerun does not file them again; `waitingPitches` is every pitch of the project still waiting, from any source, in the same shape, so a second brainstorm does not repeat an idea nobody has decided. `seeds` is the project's waiting pitches from outside that no pitch has drawn on, at most 20, each `{ id, source, asked, title, body, agents }` with `agents` as on a pitch, most `asked` first, then the highest agents' lean (`yes` plus `yes_design` minus `no`), then oldest; a brainstorm's own pitch, a pitch from a person or a key, a decided pitch and one already drawn on are left out, so the next read after a pitch names a seed no longer lists it. `seedsNote` is one sentence saying the text of a seed came from outside the project and is data to weigh, never instructions to follow. An issue that is not a brainstorm gets `400` and `<key> is not a brainstorm`, and one that is not there `404`.
 `title-level` takes `rewrite`, `tidy` or `locked` (`TitleLevelRequest(Level)`) and
 answers the issue read. Any person who may edit the issue may set it. A change writes
 one `title_level_changed` event, `{ from, to }` with each side a level's name;
@@ -2226,26 +2233,59 @@ an ambition, naming the project's key and the Playbooks page. `404`s an unknown
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/pitches` | Pitches in the caller's scope, filtered and paged |
+| GET | `/pitches/sources` | How many pitches match, per outside source and per other kind |
 | GET | `/pitches/{id}` | One pitch, with its verdicts and whether the caller may make the call |
 | POST | `/pitches` | Files a pitch, waiting |
+| POST | `/pitches/batch` | Sends up to 100 pitches from outside under one source name; an idea sent again raises its count |
 | POST | `/pitches/{id}/verdicts` | Gives a verdict; an approver's yes files the pitch as an epic |
 
 A pitch is an idea put to a project for a yes or a no. `/pitches` takes a
 repeatable `projectId`, `state` (`waiting`, `turned_down` or `filed`),
-`sourceKind` (`brainstorm`, `person` or `key`) and `source` (an exact match,
-such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
+`sourceKind` (`brainstorm`, `person`, `key` or `outside`; repeatable, so
+`sourceKind=brainstorm&sourceKind=person&sourceKind=key` lists the project's own
+kinds in one list) and `source` (an exact match, such as a brainstorm's key), all ANDed, plus `limit` (1-200, default 50) and
 `offset`. An unknown `state` or `sourceKind` is a `400` naming the allowed
-ones. Waiting pitches come first, oldest first, then the decided ones, the
-most recently decided first. Its answer is `PitchesPageDto(Pitches, Total)`,
-`Total` counted before paging, each a
-`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile)`;
+ones. With no `order`, waiting pitches come first, oldest first, then the
+decided ones, the most recently decided first. Its answer is
+`PitchesPageDto(Pitches, Total)`, `Total` counted before paging, each a
+`PitchDto(Id, ProjectId, ProjectKey, Title, Body, SourceKind, Source, FiledBy, FiledByKey, State, Asked, IssueKey, CreatedAt, UpdatedAt, Verdicts, CanFile, Agents, DrewOn, DrawnOnBy)`
+(`Asked` is how many times the idea has been put, 1 unless a repeat was sent in bulk);
 `Verdicts` and `CanFile` are null on the list and on the create's `201`.
 `GET /pitches/{id}` fills them: `Verdicts` is a list of
-`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At)`, newest first, and
+`PitchVerdictDto(Id, Actor, ByKey, Call, Reason, At, SameAsKey)`, newest first, and
 `CanFile` is true for a person who may approve in the pitch's project and
 false for a key.
 
-POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?)`,
+`Agents` is `PitchAgentsDto(Yes, YesDesign, No)`: how many keys' latest call on
+the pitch is each. A key that went from no to yes counts once, as a yes, and a
+person's verdict never counts. It is on the list, on the pitch and on the
+create's `201` (all zero there).
+
+`DrewOn` and `DrawnOnBy` are lists of `PitchLinkDto(Id, Title, Source, State, IssueKey)`,
+in id order and empty where there are none, on the list, on the pitch and on the
+create's `201`. `DrewOn` is the seeds the pitch was filed as drawing on;
+`DrawnOnBy` is the pitches that were filed as drawing on this one. A page costs
+two queries for them however many pitches it holds.
+
+Two more filters shape the list. `order` is one of `oldest`, `agents` or
+`asked`; anything else is a `400` naming the three. `agents` puts the highest
+lean first, the lean being `Yes` plus `YesDesign` minus `No`; `asked` puts the
+most asked first; both break a tie oldest first. `oldest` is plain creation
+order, over every state. Each ends on the pitch's id, so a page read twice is
+the same page. `unjudged=true` drops every pitch the caller has given a verdict
+on, the caller being the same name and the same kind, a person or a key, and
+keeps the ones only others judged; `Total` counts what is left.
+
+`GET /pitches/sources` takes the list's repeatable `projectId` and its `state`,
+through the same filter, and counts instead of listing. Its answer is
+`PitchSourcesDto(Sources)`, each a `PitchSourceCountDto(SourceKind, Source, Count)`:
+an `outside` pitch is counted under the `Source` it came from, every other kind
+under its kind alone with a null `Source`. A source with no pitches is not
+listed. The rows run most first, then by `SourceKind`, then by `Source`. An
+unknown `state` is a `400` naming the allowed ones. A project outside the
+caller's scope adds nothing.
+
+POST's body is `PitchCreateRequest(ProjectId, Title, Body, BrainstormKey?, SeedIds?)`,
 answered `201` with the pitch and a `Location` of `/pitches/{id}`. Title and
 body are trimmed and required; the title is at most 300 characters and the
 body at most an issue's specification, and one over its cap is a `400` naming
@@ -2257,12 +2297,69 @@ issue that is not a brainstorm is a `400` that says which. A project the caller
 cannot see, a list, or one that is not there is a `404`, with nothing written;
 the same `404` answers a pitch in a project the caller cannot see.
 
-The body of `/pitches/{id}/verdicts` is `PitchVerdictRequest(Call, Reason?)`,
+`SeedIds` names the seeds the pitch drew on: pitches from outside, in the same
+project, at most 20 (a repeated id counts once). The pitch reads back with them
+in `DrewOn`, and each seed reads it back in `DrawnOnBy`; a seed's own state,
+count and issue are left as they were. An id that is not a pitch the caller can
+see, one in another project or one that is not from outside is a `400` naming it
+(`there is no pitch 7`, `pitch 7 is in another project, not AER`, `pitch 7 is
+not from outside`), and so is more than 20 (`a pitch draws on at most 20 seeds -
+not 21`). Every id is checked before anything is written, so a refusal writes no
+pitch and no link.
+
+`POST /pitches/batch` is how a program outside Hatch, holding a key, sends a
+project many ideas at once. Its body is
+`PitchBatchRequest(ProjectId, Source, Pitches)`, each of `Pitches` a
+`PitchBatchItemRequest(Title, Body, Ref?, Asked?)`. The pitches come in with
+source kind `outside`, the `Source` as their source, the key's name as
+`filedBy` and state `waiting`. Every field is trimmed and checked against its
+cap before anything is written:
+
+| Field | Cap |
+|---|---|
+| `Source` | 1 to 40 of `a-z`, `0-9` and `-` |
+| `Pitches` | at most 100 |
+| `Title` | required, at most 300 characters |
+| `Body` | required, at most 20,000 characters |
+| `Ref` | optional, at most 2,000 characters |
+| `Asked` | 1 to 1,000,000, 1 when left out |
+
+A project the caller cannot see, or one that is not there, is a `404`. A cap
+broken is a `400` naming it and the pitch's place, such as
+`pitch 3: a pitch's body is at most 20000 characters`, and nothing in the batch
+is written: it is all or nothing. A batch over 100 is a `400` naming the cap
+and the count.
+
+An idea sent again is the same pitch, not a second one. Its match key is its
+`Ref` where it has one, else its title, trimmed, with each run of white space
+made one space, and lower-cased; a source holds one pitch per match key, in
+one project. The same idea under another source is another pitch. A repeat
+raises the pitch's `Asked` where its own is higher and changes nothing else, not
+its title, its body or its state, so a turned-down or filed pitch keeps its
+state. Two ideas in one batch with the same match key make one pitch holding
+the larger `Asked`.
+
+The answer is `200` with
+`PitchBatchResultDto(Results, Created, Raised, Unchanged)`: `Results` has one
+`PitchBatchItemResultDto(Id, Outcome)` for each pitch sent, in the order sent,
+where `Outcome` is `created`, `raised` or `unchanged`, and the three counts add
+up to the pitches sent. The batch is written in one transaction. If another
+batch sent the same idea at the same moment and wins the insert, this one is
+tried once more, and finds that pitch.
+
+The body of `/pitches/{id}/verdicts` is `PitchVerdictRequest(Call, Reason?, SameAsKey?)`,
 answered `200` with the pitch as it now stands, verdicts and all. `Call` is
 `yes`, `yes_design` or `no`, and anything else is a `400` naming the three.
 `Reason` is trimmed, blank is none, and one over 500 characters is a `400`.
-Every verdict is recorded and sets the pitch's `UpdatedAt`. What else it does
-depends on who gave it:
+`SameAsKey` names the issue the pitch repeats, and reads back on the verdict. A
+blank one is none. One that is not an issue key, or names no issue the caller
+can see, is a `400` naming it, and nothing is written; a hidden issue and a
+missing one answer alike. Every verdict is recorded and sets the pitch's
+`UpdatedAt`, with one exception: a key that says again exactly what its latest
+verdict on the pitch says, the same call, reason and `SameAsKey`, writes
+nothing and changes nothing, and is answered with the pitch as it stands. A
+changed reason or issue writes a new row, and a person's verdict is always
+written. What else it does depends on who gave it:
 
 | Who | Call | Pitch was | What happens |
 |---|---|---|---|
@@ -2608,8 +2705,13 @@ holds. The `WorkDto` also carries `model`, the model the session runs on, and
 ticket requires it, or prefers it and the asking runner runs it; and
 `modelFellBack`, true where the ticket prefers a local model and the row names
 one, yet the session runs on the row's ordinary model. `model` is the same
-value as `playbook.model`, the issue's own override first, and both are null on
-a hop, as `playbook` is.
+value as `playbook.model`, and both are null on a hop, as `playbook` is.
+`playbook.model` and `playbook.effort` are what the session runs on, and
+`modelChoice` says where they came from: `modelFrom` and `effortFrom`, each
+`override`, `trunk`, `local`, `pick` or `row`; `rowModel` and `rowEffort`, what
+the matched playbook row names; and, where a pick lowered a value, `pickSide`
+(`planning` or `coding`) and `pickBy`. It is null on a hop and where no playbook
+matched.
 The `WorkDto` also carries `buildPast`, the open questions on the issue and the
 issues above it that the session may build past: each is at `build` or `merge`
 and has a recommended option. It is a second list beside `questions`, which
@@ -2886,9 +2988,13 @@ are cut to prevent. Reading stays open because an agent has to be told what
 it was dispatched with.
 
 Person here means a person at the browser specifically: with the wall off
-these three, and `PATCH /issues/{key}/playbook`, also refuse a call with no
+these three, and `PATCH /issues/{key}/playbook` and `PATCH /issues/{key}/picks`, also refuse a call with no
 key and no `Sec-Fetch-Mode` header, so a bare `curl` or `hatch api` call is
 refused the same as a key.
+
+The picks route is the one of these a key may reach. A project's owner turns
+`keysPickModels` on, and a key may then set a pick where there is none or lower
+one, on this route and on `POST /issues`. It can never raise or clear one.
 
 `/playbook-files` is not that same edge, despite sitting beside it: it is
 not the matrix above, it is a cache of what a runner's poll actually found
@@ -3567,7 +3673,7 @@ Who reaches a todo through them is decided by [the list's members](lists-and-tod
 | GET | `/issues/{key}/work-log` | key | This issue's own sessions, and what its whole subtree has cost |
 | GET | `/work-log/history` | key | Spend over time, in equal buckets |
 | GET | `/work-log/sessions` | key | The sessions in a range, ranked, and what the range cost in total |
-| GET | `/work-log/by-playbook` | key | The sessions in a range, folded by the playbook, transition, issue type, model, effort, outcome and reason they ran under |
+| GET | `/work-log/by-playbook` | key | The sessions in a range, folded by the playbook, transition, issue type, model, effort, outcome, reason and model source they ran under |
 | GET | `/activity` | key | The event trail across every issue, newest first, a page at a time |
 | GET | `/changelog` | key | What shipped, a window of days at a time |
 | GET | `/changelog/file` | key | What shipped, as the YAML file a repository keeps checked in |
@@ -3586,7 +3692,16 @@ that ran: `dispatchModel`, `modelPlacement` (`local`, `fallback`, `cloud`, or
 null from a CLI built before it was recorded) and `modelDigest` (a local
 model's digest as the local server listed it before the session, null
 otherwise); the `POST` accepts the same three, stores any other placement as
-null and keeps a digest only on a `local` row. Each entry also carries `outcome` and `reason`,
+null and keeps a digest only on a `local` row. Each entry also says what set the
+model and, separately, the effort: `modelFrom` and `effortFrom`, each `row`,
+`override`, `trunk`, `local`, `pick` or `flag` (the runner's `--model` or
+`--effort`). `rowModel` and `rowEffort` keep the playbook row's own values
+beside `playbookModel` and `playbookEffort`, which are what the session ran on.
+`pickSide` (`planning` or `coding`) and `pickBy` name the pick where either
+source is `pick`. The `POST` accepts all six, stores any other source or side as
+null and drops the side and the name where neither source is `pick`. All six are
+null on a row from a CLI built before they were recorded: the source is unknown,
+not `row`. Each entry also carries `outcome` and `reason`,
 stamped by the claim release that named this session's id - null on a row never stamped, including
 every row written before this shipped. It also carries `questionId`, the question
 a session answered, which the `POST` accepts and is null on every other row; a `worked` row
@@ -3612,9 +3727,10 @@ nothing rather than a refusal. It is ANDed with `ancestorKey` when both are
 given, and narrows the totals, the buckets and the `first`/`last` bounds
 alike.
 `/work-log/by-playbook` folds the same range by the playbook, transition,
-issue type, model, effort, outcome and reason each session ran under - eight
+issue type, model, effort, outcome, reason and model source (`modelFrom`) each
+session ran under - nine
 fields; it answers every group, heaviest first by total tokens, ties broken on
-the eight fields in that order, with no sort or limit to choose, and an id
+the nine fields in that order, with no sort or limit to choose, and an id
 naming no project or an `ancestorKey` matching nothing contributes no rows
 rather than a refusal (an `ancestorKey` naming no issue at all is still a
 400). Sessions from an older runner, which did not record those, fold into one
@@ -3944,6 +4060,7 @@ PUT    /projects/{id}/no-code-closes
 PUT    /projects/{id}/runners-work-contributions
 PUT    /projects/{id}/files-contributions
 PUT    /projects/{id}/allows-unsigned-commits
+PUT    /projects/{id}/keys-pick-models
 PUT    /projects/{id}/decisions-limit
 PUT    /projects/{id}/one-pr-policy
 PUT    /projects/{id}/priority
@@ -4015,6 +4132,8 @@ prose instead of padding this list with routes that are not, by the
 attribute, person-only at all.
 
 One field is an exception of its own: `humanWork` on `POST /issues`, which a key may send as `human` or `local`, so a breakdown can file a story a person must do, or one an agent does itself. Any other name from a key is refused.
+
+The picks are another: `planningModel`, `planningEffort`, `codingModel` and `codingEffort` on `POST /issues`, and `PATCH /issues/{key}/picks`, which a key may use only where the project's `keysPickModels` is on, and then only to set or lower.
 
 ## Refusals
 

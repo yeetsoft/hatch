@@ -323,6 +323,7 @@ describe('foldDropped and droppedRowLabel', () => {
     effort: 'high',
     outcome: 'dropped',
     reason: 'quiet',
+    modelFrom: 'row',
     sessions: 1,
     errors: 0,
     undescribed: 0,

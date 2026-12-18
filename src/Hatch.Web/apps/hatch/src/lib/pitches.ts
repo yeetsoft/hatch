@@ -2,7 +2,7 @@
    requests that fetch the waiting and the decided, and what a press leaves
    behind. Pure, so each can be read without a page to render. */
 
-import type { Pitch, PitchVerdict, PitchVerdictRequest } from '../types';
+import type { Pitch, PitchAgents, PitchOrder, PitchSourceCount, PitchSourceKind, PitchVerdict, PitchVerdictRequest } from '../types';
 
 /** How many decided pitches one page of the decided list holds. */
 export const DECIDED_PAGE = 20;
@@ -34,11 +34,169 @@ function scoped(params: URLSearchParams, ids: number[]): URLSearchParams {
   return params;
 }
 
-/** The request for the waiting pitches: all of them the server will give at once. */
-export function waitingRequest(ids: number[]): URLSearchParams {
+/** The request for the waiting pitches of one choice, in one order: all of them the server will give at once. */
+export function waitingRequest(ids: number[], choice: Choice, order: PitchOrder): URLSearchParams {
   const params = new URLSearchParams({ state: 'waiting', limit: String(WAITING_LIMIT) });
+  if (choice.kind === 'own') for (const kind of OWN_KINDS) params.append('sourceKind', kind);
+  else {
+    params.set('sourceKind', 'outside');
+    params.set('source', choice.source);
+  }
+  if (order !== 'oldest') params.set('order', order);
   return scoped(params, ids);
 }
+
+/** The request for the waiting pitches counted by source, in each scoped project. */
+export function tallyRequest(ids: number[]): URLSearchParams {
+  return scoped(new URLSearchParams({ state: 'waiting' }), ids);
+}
+
+// ---- Whose pitches ----
+
+/** The kinds a person or a session on this project filed: everything but outside. */
+export const OWN_KINDS: PitchSourceKind[] = ['brainstorm', 'person', 'key'];
+
+/** Whose waiting pitches the queue shows: the project's own, or one outside source's. */
+export type Choice = { kind: 'own' } | { kind: 'outside'; source: string };
+
+export const OWN: Choice = { kind: 'own' };
+
+const OUTSIDE_PREFIX = 'outside:';
+
+/** A choice as the `from` in the address: `own`, or the bare source name - and
+    `outside:<name>` for a source that is itself called `own`. */
+export function choiceParam(choice: Choice): string {
+  if (choice.kind === 'own') return 'own';
+  return choice.source === 'own' ? `${OUTSIDE_PREFIX}own` : choice.source;
+}
+
+/** A `from` read back: `own`, `outside:<name>`, or a bare source name. Null where there is none. */
+export function parseChoice(value: string | null): Choice | null {
+  if (!value) return null;
+  if (value === 'own') return OWN;
+  const source = value.startsWith(OUTSIDE_PREFIX) ? value.slice(OUTSIDE_PREFIX.length) : value;
+  return source ? { kind: 'outside', source } : null;
+}
+
+export const sameChoice = (a: Choice | null, b: Choice | null): boolean =>
+  a !== null && b !== null && choiceParam(a) === choiceParam(b);
+
+const isOwn = (s: PitchSourceCount): boolean => s.sourceKind !== 'outside';
+
+/** How many pitches wait under a choice. */
+export function countFor(sources: PitchSourceCount[], choice: Choice): number {
+  return sources
+    .filter((s) => (choice.kind === 'own' ? isOwn(s) : !isOwn(s) && s.source === choice.source))
+    .reduce((sum, s) => sum + s.count, 0);
+}
+
+/** Every waiting pitch, the header's count. */
+export const tallyTotal = (sources: PitchSourceCount[]): number => sources.reduce((sum, s) => sum + s.count, 0);
+
+/** The outside sources with something waiting, most first, ties by name. */
+export function outsideSources(sources: PitchSourceCount[]): { source: string; count: number }[] {
+  const by = new Map<string, number>();
+  for (const s of sources) if (!isOwn(s) && s.source) by.set(s.source, (by.get(s.source) ?? 0) + s.count);
+  return [...by.entries()]
+    .filter(([, count]) => count > 0)
+    .map(([source, count]) => ({ source, count }))
+    .sort((a, b) => b.count - a.count || a.source.localeCompare(b.source));
+}
+
+/** Where the page starts: the own pitches if any wait, else the outside source with most waiting. */
+export function defaultChoice(sources: PitchSourceCount[]): Choice {
+  if (countFor(sources, OWN) > 0) return OWN;
+  const top = outsideSources(sources)[0];
+  return top ? { kind: 'outside', source: top.source } : OWN;
+}
+
+/**
+ * The choice in force. `held` is what this page chose already - it stays, even
+ * emptied, or finishing the last pitch of a queue would jump to another. An
+ * address `from` that is the held choice, or has something waiting, wins over
+ * the default; one that names a source with nothing waiting is not taken.
+ */
+export function resolveChoice(from: string | null, sources: PitchSourceCount[], held: Choice | null): Choice {
+  const asked = parseChoice(from);
+  if (asked && (sameChoice(asked, held) || countFor(sources, asked) > 0)) return asked;
+  return held ?? defaultChoice(sources);
+}
+
+/** One button of the source switch. */
+export interface SourceItem {
+  choice: Choice;
+  label: string;
+  count: number;
+}
+
+/** The source switch's buttons: own, then each outside source. The chosen one
+    stays where it is emptied, with a count of 0. */
+export function sourceItems(sources: PitchSourceCount[], chosen: Choice): SourceItem[] {
+  const items: SourceItem[] = [{ choice: OWN, label: 'Own pitches', count: countFor(sources, OWN) }];
+  for (const { source, count } of outsideSources(sources)) items.push({ choice: { kind: 'outside', source }, label: `From ${source}`, count });
+  if (chosen.kind === 'outside' && !items.some((i) => sameChoice(i.choice, chosen)))
+    items.push({ choice: chosen, label: `From ${chosen.source}`, count: 0 });
+  return items;
+}
+
+// ---- In what order ----
+
+/** The orders on the switch, with the words each is pressed by. */
+export const ORDERS: { order: PitchOrder; label: string }[] = [
+  { order: 'oldest', label: 'Oldest first' },
+  { order: 'agents', label: "Agents' pick" },
+  { order: 'asked', label: 'Most asked for' },
+];
+
+/** Where the tab keeps the order. */
+export const ORDER_KEY = 'hatch.pitches.order';
+
+/** A stored order; anything unknown is oldest first. */
+export const parseOrder = (raw: string | null | undefined): PitchOrder =>
+  ORDERS.find((o) => o.order === raw)?.order ?? 'oldest';
+
+type OrderStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+/** The order this tab last chose. Reading can throw where storage is locked. */
+export function readOrder(storage: OrderStorage | null): PitchOrder {
+  try {
+    return parseOrder(storage?.getItem(ORDER_KEY));
+  } catch {
+    return 'oldest';
+  }
+}
+
+/** Keeps the order for the tab. A tab that cannot store it just forgets it. */
+export function saveOrder(storage: OrderStorage | null, order: PitchOrder): void {
+  try {
+    storage?.setItem(ORDER_KEY, order);
+  } catch {
+    // The order still holds for this page.
+  }
+}
+
+/** The order as it ends the position line: "3 of 8, agents' pick". */
+export const orderWords = (order: PitchOrder): string =>
+  order === 'agents' ? "agents' pick" : order === 'asked' ? 'most asked for' : 'oldest first';
+
+// ---- What an outside pitch says ----
+
+/** The keys' reads as one line, `Agents: 2 yes, 1 yes with design, 1 no`; a part at zero is left out, and null where there are none. */
+export function agentsWords(agents: PitchAgents | null): string | null {
+  if (!agents) return null;
+  const parts = [
+    agents.yes > 0 ? `${agents.yes} yes` : null,
+    agents.yesDesign > 0 ? `${agents.yesDesign} yes with design` : null,
+    agents.no > 0 ? `${agents.no} no` : null,
+  ].filter((p): p is string => p !== null);
+  return parts.length === 0 ? null : `Agents: ${parts.join(', ')}`;
+}
+
+/** How often the idea was put, said only for a repeat. */
+export const askedWords = (asked: number): string | null => (asked > 1 ? `asked for ${asked} times` : null);
+
+/** What sent an outside pitch, and that its words are shown as they came. */
+export const outsideWords = (source: string): string => `Sent from outside by ${source}. Shown as sent, as plain text.`;
 
 /**
  * The request for the `n`th decided pitch onward. The server lists the waiting
@@ -128,7 +286,10 @@ export const waitingCountWords = (total: number): string =>
   total === 0 ? 'No pitch is waiting' : `${total} ${total === 1 ? 'pitch' : 'pitches'} waiting`;
 
 /** The empty state: nothing waits, and where the rest are. */
-export const pitchEmptyWords = (): string => 'No pitch is waiting. The ones already decided are in the decided list.';
+export const pitchEmptyWords = (choice: Choice = OWN): string =>
+  choice.kind === 'own'
+    ? 'No pitch is waiting. The ones already decided are in the decided list.'
+    : `No pitch from ${choice.source} is waiting. The ones already decided are in the decided list.`;
 
 /** Where a pitch points: the page showing just that one. */
 export const pitchPath = (id: number): string => `/pitches?pitch=${id}`;

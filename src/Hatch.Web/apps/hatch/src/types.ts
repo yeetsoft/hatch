@@ -182,6 +182,12 @@ export interface Project {
   allowsUnsignedCommitsBy: string | null;
   /** When allowsUnsignedCommits was last changed on this project, or null until the first write. */
   allowsUnsignedCommitsAt: string | null;
+  /** Whether an API key may set an issue's picks here, only where there is none or lower. Off until an owner says otherwise. */
+  keysPickModels: boolean;
+  /** Who last changed keysPickModels, or null until the first write. */
+  keysPickModelsBy: string | null;
+  /** When keysPickModels was last changed on this project, or null until the first write. */
+  keysPickModelsAt: string | null;
   /** Whether a ticket's work must land in one pull request, or may land in several. See ProjectDto.OnePullRequestPolicy. */
   onePullRequestPolicy: OnePullRequestPolicy;
   /** Who last changed onePullRequestPolicy, or null until the first write. See ProjectDto.OnePullRequestPolicyBy. */
@@ -963,6 +969,20 @@ export interface Issue {
       Independent of `modelOverride`: an issue may carry either, both or
       neither. One of PLAYBOOK_EFFORTS. */
   effortOverride: string | null;
+  /** A model tier pick (haiku, sonnet or opus) for planning moves, or null.
+      A move on that side of the board runs on it where it is lower than the
+      playbook row's model. */
+  planningModel: string | null;
+  /** The effort of the planning pick, or null. One of PLAYBOOK_EFFORTS. */
+  planningEffort: string | null;
+  /** Who last changed the planning pick, or null. */
+  planningPickBy: string | null;
+  /** The same as `planningModel`, for coding moves. */
+  codingModel: string | null;
+  /** The effort of the coding pick, or null. */
+  codingEffort: string | null;
+  /** Who last changed the coding pick, or null. */
+  codingPickBy: string | null;
   /** Who owns it, or null for nobody. Readable by anybody a dispatch reaches
       and writable only by a person, through its own route - see
       AssigneeController. */
@@ -1647,6 +1667,8 @@ export type IssueEventKind =
   | 'pull_request_changed'
   | 'model_override_changed'
   | 'effort_override_changed'
+  | 'planning_pick_changed'
+  | 'coding_pick_changed'
   | 'assignee_changed'
   | 'priority_changed'
   | 'express_changed'
@@ -2028,6 +2050,10 @@ export interface ProjectAllowsUnsignedCommitsWriteRequest {
   allowsUnsignedCommits: boolean;
 }
 
+export interface ProjectKeysPickModelsWriteRequest {
+  keysPickModels: boolean;
+}
+
 /** A write to a project's decisions limit; null clears it. See ProjectDecisionsLimitWriteRequest (Hatch.Contracts). */
 export interface ProjectDecisionsLimitWriteRequest {
   decisionsLimit: number | null;
@@ -2215,6 +2241,14 @@ export interface IssuePatchRequest {
 export interface IssuePlaybookRequest {
   model?: string | null;
   effort?: string | null;
+}
+
+/** Set, change or clear an issue's picks. A field left out is left alone, and "" clears it. */
+export interface IssuePicksRequest {
+  planningModel?: string;
+  planningEffort?: string;
+  codingModel?: string;
+  codingEffort?: string;
 }
 
 /** How many of an epic's stories may run at once. Null leaves it alone and
@@ -2516,7 +2550,7 @@ export interface DreamsPage {
 // ---- Pitches ----
 
 /** Where a pitch came from. */
-export type PitchSourceKind = 'brainstorm' | 'person' | 'key';
+export type PitchSourceKind = 'brainstorm' | 'person' | 'key' | 'outside';
 
 /** Where a pitch stands. */
 export type PitchState = 'waiting' | 'turned_down' | 'filed';
@@ -2529,6 +2563,28 @@ export interface PitchVerdict {
   call: 'yes' | 'yes_design' | 'no';
   reason: string | null;
   at: string;
+  /** The issue the call says the pitch repeats, or null. */
+  sameAsKey: string | null;
+}
+
+/** How many keys' latest call on a pitch is each of the three. A person's call is never counted. Mirrors PitchAgentsDto. */
+export interface PitchAgents {
+  yes: number;
+  yesDesign: number;
+  no: number;
+}
+
+/** The orders the pitch list takes; none is waiting first, then the decided. */
+export type PitchOrder = 'oldest' | 'agents' | 'asked';
+
+/** A pitch named from another pitch: the link between a seed and the pitch that drew on it. Mirrors PitchLinkDto. */
+export interface PitchLink {
+  id: number;
+  title: string;
+  source: string;
+  state: PitchState;
+  /** The issue a yes filed; null until then. */
+  issueKey: string | null;
 }
 
 /** An idea put to a project for a yes or a no. Mirrors PitchDto. */
@@ -2539,11 +2595,13 @@ export interface Pitch {
   title: string;
   body: string;
   sourceKind: PitchSourceKind;
-  /** The brainstorm's key for a brainstorm, else the name of who filed it. */
+  /** The brainstorm's key for a brainstorm, the sender's source name for outside, else the name of who filed it. */
   source: string;
   filedBy: string;
   filedByKey: boolean;
   state: PitchState;
+  /** How many times the idea has been put; 1 unless a repeat was sent in bulk. */
+  asked: number;
   /** The issue a yes filed; null until then. */
   issueKey: string | null;
   createdAt: string;
@@ -2552,6 +2610,12 @@ export interface Pitch {
   verdicts: PitchVerdict[] | null;
   /** Whether the caller may make the call. Null on a list and on the create's 201. */
   canFile: boolean | null;
+  /** What the keys think; null only on an older read. */
+  agents: PitchAgents | null;
+  /** The seeds this pitch drew on; null only on an older server. */
+  drewOn?: PitchLink[] | null;
+  /** The pitches that drew on this one; null only on an older server. */
+  drawnOnBy?: PitchLink[] | null;
 }
 
 /** A page of pitches, and how many matched before paging. Mirrors PitchesPageDto. */
@@ -2560,10 +2624,24 @@ export interface PitchesPage {
   total: number;
 }
 
+/** How many pitches wait under one source. An outside pitch is counted under its `source`; each other kind under its kind, with `source` null. Mirrors PitchSourceCountDto. */
+export interface PitchSourceCount {
+  sourceKind: PitchSourceKind;
+  source: string | null;
+  count: number;
+}
+
+/** The waiting pitches counted by source, most first, empty groups absent. Mirrors PitchSourcesDto. */
+export interface PitchSources {
+  sources: PitchSourceCount[];
+}
+
 /** A call on a pitch: `yes`, `yes_design` or `no`, with an optional reason of at most 500 characters. */
 export interface PitchVerdictRequest {
   call: 'yes' | 'yes_design' | 'no';
   reason?: string | null;
+  /** The key of an issue the pitch repeats, if it does. */
+  sameAsKey?: string | null;
 }
 
 /** What it takes to file a pitch. Mirrors PitchCreateRequest. */
@@ -2573,6 +2651,8 @@ export interface PitchCreateRequest {
   body: string;
   /** A brainstorm in the same project the pitch came from. */
   brainstormKey?: string;
+  /** Outside pitches in the same project this one drew on. */
+  seedIds?: number[];
 }
 
 /** What it takes to add a dream. Mirrors DreamCreateRequest. */
@@ -2677,6 +2757,9 @@ export interface CommentCreateRequest {
 export type PlaybookModel = 'haiku' | 'sonnet' | 'opus' | 'fable';
 
 export const PLAYBOOK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus', 'fable'];
+
+/** The model tiers a pick may name, cheapest first. Mirrors ModelLadder.Picks. */
+export const PICK_MODELS: PlaybookModel[] = ['haiku', 'sonnet', 'opus'];
 
 /** What a playbook gets when it is created without one said. Mirrors
     EfHatchPlaybook.DefaultModel, so the form shows what the server would have
@@ -4104,6 +4187,9 @@ export interface WorkLogModelUse {
   costUsd: number | null;
 }
 
+/** What set a session's model or effort. Mirrors ModelSources. */
+export type ModelSource = 'row' | 'override' | 'trunk' | 'local' | 'pick' | 'flag';
+
 /** One agent session against one issue. Mirrors WorkLogEntryDto. */
 export interface WorkLogEntry {
   id: number;
@@ -4175,6 +4261,19 @@ export interface WorkLogEntry {
   playbookModel: string | null;
   /** The effort the session ran at. */
   playbookEffort: string | null;
+  /** What set the model. Null on a row posted before this was recorded, which
+      is unknown and never the playbook row. */
+  modelFrom: ModelSource | null;
+  /** What set the effort, read the same way as `modelFrom`. */
+  effortFrom: ModelSource | null;
+  /** The model the playbook row named, whatever the session ran on. */
+  rowModel: string | null;
+  /** The effort the playbook row named. */
+  rowEffort: string | null;
+  /** Which pick lowered a value. Null where no pick did. */
+  pickSide: 'planning' | 'coding' | null;
+  /** Who set that pick. */
+  pickBy: string | null;
   /** The model dispatch chose for the move. Null on a row posted by a CLI built before this existed. */
   dispatchModel: string | null;
   /** Where that model ran: on a local server, as the ordinary model after a
@@ -4389,10 +4488,10 @@ export interface WorkLogHistory {
   buckets: WorkLogBucket[];
 }
 
-/** One playbook/transition/type/model/effort/outcome/reason combination, and
-    what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
+/** One playbook/transition/type/model/effort/outcome/reason/model-source
+    combination, and what its sessions cost. Mirrors WorkLogByPlaybookRowDto.
 
-    A row whose eight grouping fields are all null is every session an older
+    A row whose nine grouping fields are all null is every session an older
     runner wrote, folded together as the unknown group. */
 export interface WorkLogByPlaybookRow {
   /** The stored playbook key, never re-read against the playbook's current
@@ -4411,6 +4510,8 @@ export interface WorkLogByPlaybookRow {
       sessions that recorded none. */
   outcome: string | null;
   reason: string | null;
+  /** What set the model those sessions ran on, or null where unknown. */
+  modelFrom: ModelSource | null;
   sessions: number;
   errors: number;
   /** Sessions that never wrote a work-log block. */

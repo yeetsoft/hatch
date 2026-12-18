@@ -18,6 +18,7 @@ import {
   putProjectRunnersWorkContributions,
   putProjectFilesContributions,
   putProjectAllowsUnsignedCommits,
+  putProjectKeysPickModels,
   putProjectDecisionsLimit,
   putProjectFeed,
   getProjectFeeds,
@@ -47,6 +48,7 @@ import {
   projectRunnersWorkContributionsDiff,
   projectFilesContributionsDiff,
   projectAllowsUnsignedCommitsDiff,
+  projectKeysPickModelsDiff,
   projectDecisionsLimitDiff,
   projectFeedDiff,
   projectOnePrPolicyDiff,
@@ -250,6 +252,7 @@ export function ProjectEditDialog({
     const runnersWorkContributionsDiff = projectRunnersWorkContributionsDiff(draft!);
     const filesContributionsDiff = projectFilesContributionsDiff(draft!);
     const allowsUnsignedCommitsDiff = projectAllowsUnsignedCommitsDiff(draft!);
+    const keysPickModelsDiff = projectKeysPickModelsDiff(draft!);
     const decisionsLimitDiff = projectDecisionsLimitDiff(draft!);
     const onePrPolicyDiff = projectOnePrPolicyDiff(draft!);
     const storiesOnEpicsDiff = projectStoriesOnEpicsDiff(draft!);
@@ -269,6 +272,7 @@ export function ProjectEditDialog({
       runnersWorkContributionsDiff === null &&
       filesContributionsDiff === null &&
       allowsUnsignedCommitsDiff === null &&
+      keysPickModelsDiff === null &&
       decisionsLimitDiff === null &&
       onePrPolicyDiff === null &&
       storiesOnEpicsDiff === null &&
@@ -299,6 +303,7 @@ export function ProjectEditDialog({
       if (filesContributionsDiff !== null) await putProjectFilesContributions(project!.id, filesContributionsDiff);
       if (allowsUnsignedCommitsDiff !== null)
         await putProjectAllowsUnsignedCommits(project!.id, allowsUnsignedCommitsDiff);
+      if (keysPickModelsDiff !== null) await putProjectKeysPickModels(project!.id, keysPickModelsDiff);
       if (decisionsLimitDiff !== null) await putProjectDecisionsLimit(project!.id, decisionsLimitDiff);
       if (storiesOnEpicsDiff !== null) await putProjectStoriesOnEpics(project!.id, storiesOnEpicsDiff);
       if (reflectionDiff !== null) await putProjectReflection(project!.id, reflectionDiff.cadenceDays);
@@ -803,6 +808,23 @@ export function ProjectEditDialog({
               </p>
             )}
             <label>
+              <input
+                type="checkbox"
+                checked={draft.keysPickModels}
+                onChange={(e) => setDraft((d) => d && { ...d, keysPickModels: e.target.checked })}
+              />
+              Keys may set or lower picks
+            </label>
+            <p className="hatch-section-hint text-muted">
+              A session's key may set a pick where there is none, or lower one. It can never raise or clear one.
+            </p>
+            {(project.keysPickModelsBy || project.keysPickModelsAt) && (
+              <p className="hatch-section-hint text-muted">
+                set by {project.keysPickModelsBy} on{' '}
+                {project.keysPickModelsAt ? new Date(project.keysPickModelsAt).toLocaleDateString() : ''}
+              </p>
+            )}
+            <label>
               Decisions limit{' '}
               <input
                 inputMode="numeric"
@@ -909,6 +931,13 @@ export function ProjectEditDialog({
                 .
               </p>
             )}
+            <p>
+              {project.keysPickModels ? 'Keys may set or lower picks' : 'Keys may not set picks'}
+              {project.keysPickModelsBy || project.keysPickModelsAt
+                ? `, set by ${project.keysPickModelsBy ?? 'unknown'} on ${project.keysPickModelsAt ? new Date(project.keysPickModelsAt).toLocaleDateString() : 'an unknown date'}`
+                : ''}
+              .
+            </p>
             <p>
               {project.decisionsLimit == null ? 'No decisions limit' : `Decisions limit of ${project.decisionsLimit}`}
               {project.decisionsLimit != null && (project.decisionsLimitBy || project.decisionsLimitAt)

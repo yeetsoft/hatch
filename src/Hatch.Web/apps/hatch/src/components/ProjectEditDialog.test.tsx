@@ -59,6 +59,9 @@ function project(overrides: Partial<Project>): Project {
     allowsUnsignedCommits: true,
     allowsUnsignedCommitsBy: null,
     allowsUnsignedCommitsAt: null,
+    keysPickModels: false,
+    keysPickModelsBy: null,
+    keysPickModelsAt: null,
     onePullRequestPolicy: 'optional',
     onePullRequestPolicyBy: null,
     onePullRequestPolicyAt: null,
@@ -557,6 +560,28 @@ describe('ProjectEditDialog', () => {
 
     expect(html).not.toContain('signed commits');
     expect(html).not.toContain('Allow unsigned commits');
+  });
+
+  it('shows an owner the keys-pick checkbox and its hint', () => {
+    const html = render(project({ canAdminister: true, keysPickModels: true }));
+
+    expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/>Keys may set or lower picks/);
+    expect(html).toContain('It can never raise or clear one.');
+  });
+
+  it('tells anyone else whether keys may pick, and who said so, with no control', () => {
+    const at = '2026-03-09T00:00:00Z';
+    const by = { keysPickModelsBy: 'Dana', keysPickModelsAt: at };
+    const when = new Date(at).toLocaleDateString();
+
+    const on = render(project({ canAdminister: false, keysPickModels: true, ...by }));
+    expect(on).toContain(`Keys may set or lower picks, set by Dana on ${when}.`);
+    expect(on).not.toContain('It can never raise or clear one.');
+
+    const off = render(project({ canAdminister: false, keysPickModels: false, ...by }));
+    expect(off).toContain(`Keys may not set picks, set by Dana on ${when}.`);
+
+    expect(render(project({ canAdminister: false }))).toContain('Keys may not set picks.');
   });
 
   it('shows an owner the Board heading and the stories-on-epics checkbox', () => {

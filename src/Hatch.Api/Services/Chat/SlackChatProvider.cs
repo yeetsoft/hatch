@@ -15,7 +15,8 @@ namespace Hatch.Api.Services.Chat;
 /// and is never in a URL, a body, a log line or a sentence returned from here.
 /// </summary>
 public class SlackChatProvider(
-    IHttpClientFactory httpClientFactory, ILogger<SlackChatProvider> logger, ISocketConnector? sockets = null) : IChatProvider
+    IHttpClientFactory httpClientFactory, ILogger<SlackChatProvider> logger, ISocketConnector? sockets = null,
+    ChatLinks? links = null) : IChatProvider
 {
     private readonly ISocketConnector connector = sockets ?? new ClientWebSocketConnector();
 
@@ -38,8 +39,18 @@ public class SlackChatProvider(
     /// <summary>One channel, by id: the name a mention's project can be read from.</summary>
     public const string ConversationsInfoEndpoint = "https://slack.com/api/conversations.info";
 
-    /// <summary>The one event the app subscribes to: a message that mentions it.</summary>
+    /// <summary>A message that mentions the app: the one event the listener acts on.</summary>
     public const string MentionEvent = "app_mention";
+
+    /// <summary>A link to this install pasted into a message. Subscribed only where there is a domain to match.</summary>
+    public const string LinkSharedEvent = "link_shared";
+
+    /// <summary>The events the manifest always subscribes to. The listener drops all but <see cref="MentionEvent"/>.</summary>
+    private static readonly string[] BotEvents =
+    [
+        MentionEvent, "message.channels", "message.groups", "message.im", "message.mpim",
+        "reaction_added", "member_joined_channel",
+    ];
 
     public const string ConversationsOpenEndpoint = "https://slack.com/api/conversations.open";
 
@@ -91,8 +102,10 @@ public class SlackChatProvider(
     public const string AppName = "Hatch";
 
     /// <summary>
-    /// The bot scopes the app asks for, each with the Slack method that needs it.
-    /// <c>chat:write</c> posts only to channels the bot has been added to.
+    /// The bot scopes the app asks for, each with the Slack method or event that needs it. Some are
+    /// for what Hatch does not do yet, so that an admin grants them all at once.
+    /// <c>chat:write</c> posts to channels the bot has been added to; <c>chat:write.public</c> adds
+    /// the public channels it has not.
     /// </summary>
     public static readonly IReadOnlyList<(string Scope, string Method)> BotScopes =
     [
@@ -105,6 +118,23 @@ public class SlackChatProvider(
         ("files:write", "files.getUploadURLExternal, files.completeUploadExternal"),
         ("reactions:write", "reactions.add, reactions.remove (the mark on an answered question, or a filed ticket)"),
         ("app_mentions:read", "the app_mention event (a message that mentions the app files a ticket)"),
+        ("channels:history", "the message.channels event, conversations.replies"),
+        ("groups:history", "the message.groups event, conversations.replies"),
+        ("channels:join", "conversations.join"),
+        ("chat:write.public", "chat.postMessage (a public channel the app is not in)"),
+        ("im:history", "the message.im event"),
+        ("im:read", "conversations.info (a direct message)"),
+        ("mpim:history", "the message.mpim event"),
+        ("mpim:read", "conversations.info (a group direct message)"),
+        ("mpim:write", "conversations.open (a group direct message)"),
+        ("files:read", "files.info and a file's download"),
+        ("reactions:read", "the reaction_added event"),
+        ("emoji:read", "emoji.list"),
+        ("chat:write.customize", "chat.postMessage under another name and icon"),
+        ("links:read", "the link_shared event"),
+        ("links:write", "chat.unfurl"),
+        ("commands", "the /hatch slash command"),
+        ("usergroups:read", "usergroups.list"),
     ];
 
     /// <summary>
@@ -169,13 +199,39 @@ public class SlackChatProvider(
 
     public string Manifest()
     {
+        var features = new Dictionary<string, object?>
+        {
+            ["bot_user"] = new Dictionary<string, object?> { ["display_name"] = AppName },
+            ["app_home"] = new Dictionary<string, object?>
+            {
+                ["messages_tab_enabled"] = true,
+                ["messages_tab_read_only_enabled"] = false,
+            },
+            // No url: in Socket Mode the command arrives over the socket.
+            ["slash_commands"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["command"] = "/hatch",
+                    ["description"] = "File a ticket, or show one",
+                    ["usage_hint"] = "a request, or a ticket key",
+                    ["should_escape"] = false,
+                },
+            },
+        };
+
+        // Both or neither: without a domain to match, Slack never sends link_shared.
+        var events = BotEvents.ToList();
+        if (links?.Domain() is { } domain)
+        {
+            features["unfurl_domains"] = new[] { domain };
+            events.Add(LinkSharedEvent);
+        }
+
         var manifest = new Dictionary<string, object?>
         {
             ["display_information"] = new Dictionary<string, object?> { ["name"] = AppName },
-            ["features"] = new Dictionary<string, object?>
-            {
-                ["bot_user"] = new Dictionary<string, object?> { ["display_name"] = AppName },
-            },
+            ["features"] = features,
             ["oauth_config"] = new Dictionary<string, object?>
             {
                 ["scopes"] = new Dictionary<string, object?> { ["bot"] = BotScopes.Select(s => s.Scope).ToList() },
@@ -184,7 +240,7 @@ public class SlackChatProvider(
             {
                 ["socket_mode_enabled"] = true,
                 ["interactivity"] = new Dictionary<string, object?> { ["is_enabled"] = true },
-                ["event_subscriptions"] = new Dictionary<string, object?> { ["bot_events"] = new[] { MentionEvent } },
+                ["event_subscriptions"] = new Dictionary<string, object?> { ["bot_events"] = events },
                 ["org_deploy_enabled"] = false,
                 ["token_rotation_enabled"] = false,
             },

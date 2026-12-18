@@ -42,12 +42,34 @@ describe('the pitches stylesheet', () => {
     expect(declarationsOf(selector)['min-width']).toBe('0');
   });
 
-  it.each(['.hatch-pitch-card', '.hatch-pitch-row', '.hatch-pitch-title', '.hatch-pitch-body', '.hatch-pitch-verdicts'])(
+  it.each(['.hatch-pitch-card', '.hatch-pitch-row', '.hatch-pitch-title', '.hatch-pitch-body', '.hatch-pitch-outside', '.hatch-pitch-verdicts', '.hatch-pitch-links'])(
     'wraps a long unbroken token in %s',
     (selector) => {
       expect(declarationsOf(selector)['overflow-wrap']).toBe('anywhere');
     },
   );
+
+  it('keeps the line breaks of an outside pitch, which is plain text', () => {
+    expect(declarationsOf('.hatch-pitch-plain')['white-space']).toBe('pre-wrap');
+  });
+
+  it('wraps the agents line and makes it thumb-sized', () => {
+    expect(declarationsOf('.hatch-pitch-agents')['overflow-wrap']).toBe('anywhere');
+    expect(declarationsOf('.hatch-pitch-agents')['min-height']).toBe('44px');
+  });
+
+  it('makes each pitch link thumb-sized', () => {
+    expect(declarationsOf('.hatch-pitch-links a')['min-height']).toBe('44px');
+  });
+
+  it('lets the switches wrap, and makes their buttons thumb-sized on a phone', () => {
+    expect(declarationsOf('.hatch-pitch-switch')['flex-wrap']).toBe('wrap');
+    const phone = /@media \(max-width: 30rem\)\s*\{([\s\S]*?)\n\}/.exec(
+      readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''),
+    );
+    expect(phone?.[1]).toContain('.hatch-pitch-switch button');
+    expect(phone?.[1]).toContain('min-height: 44px');
+  });
 
   it('makes each call at least thumb-sized', () => {
     expect(declarationsOf('.hatch-pitch-buttons > *')['min-height']).toBe('44px');

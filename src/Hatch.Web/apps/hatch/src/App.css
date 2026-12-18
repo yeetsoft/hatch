@@ -13662,11 +13662,78 @@ button.hatch-option.chosen {
   overflow-wrap: anywhere;
 }
 
+/* An outside pitch is somebody else's text: shown as it came, its line breaks
+   kept, and never read as Markdown. */
+.hatch-pitch-plain {
+  white-space: pre-wrap;
+}
+
+.hatch-pitch-outside {
+  margin: 0;
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
 .hatch-pitch-verdicts {
   margin: 0;
   padding-left: var(--sp-4);
   font-size: var(--t-label);
   overflow-wrap: anywhere;
+}
+
+/* The seeds a pitch drew on, and the pitches that drew on it. */
+.hatch-pitch-links {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-links-label {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+/* Thumb-sized by padding, not line-height: a title that wraps keeps its own line spacing. */
+.hatch-pitch-links a {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding-block: 12px;
+}
+
+/* The agents' line opens and closes the verdicts under it. */
+.hatch-pitch-agents {
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--sp-1-5) var(--sp-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-label);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.hatch-pitch-agents[aria-expanded='true'] {
+  background: var(--line);
+}
+
+/* The queue's two switches. The ballot's switch is one nowrap row that clips;
+   these hold more buttons, so they wrap, and each is thumb-sized on a phone. */
+.hatch-pitch-switch {
+  flex-wrap: wrap;
+  max-width: 68ch;
+  border-radius: var(--r);
+}
+
+.hatch-pitch-switch-count {
+  font-weight: 400;
 }
 
 .hatch-pitch-calls {
@@ -13753,6 +13820,11 @@ button.hatch-option.chosen {
 
   .hatch-pitch-buttons > * {
     width: 100%;
+  }
+
+  .hatch-pitch-switch button {
+    flex: 1 1 auto;
+    min-height: 44px;
   }
 }
 

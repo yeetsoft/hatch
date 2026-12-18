@@ -234,6 +234,76 @@ public class IssueWorkLogControllerTests
         Assert.Null(row.PlaybookEffort);
     }
 
+    [Fact]
+    public async Task WhatSetTheModelAndEffort_IsStoredAndReadBack()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var entry = await h.PostAsync(issue.Key, Reported() with
+        {
+            ModelFrom = "pick",
+            EffortFrom = "flag",
+            RowModel = "sonnet",
+            RowEffort = "medium",
+            PickSide = "coding",
+            PickBy = "Bo Perigee",
+        });
+
+        var row = Assert.Single((await h.ReadAsync(issue.Key)).Entries);
+        Assert.All([entry, row], e =>
+        {
+            Assert.Equal("pick", e.ModelFrom);
+            Assert.Equal("flag", e.EffortFrom);
+            Assert.Equal("sonnet", e.RowModel);
+            Assert.Equal("medium", e.RowEffort);
+            Assert.Equal("coding", e.PickSide);
+            Assert.Equal("Bo Perigee", e.PickBy);
+        });
+    }
+
+    [Fact]
+    public async Task ARowFromAnOlderRunner_ReadsAsUnknown_NeverAsTheRow()
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        await h.PostAsync(issue.Key, Reported() with { PlaybookModel = "sonnet", PlaybookEffort = "medium" });
+
+        var row = Assert.Single((await h.ReadAsync(issue.Key)).Entries);
+        Assert.Null(row.ModelFrom);
+        Assert.Null(row.EffortFrom);
+        Assert.Null(row.RowModel);
+        Assert.Null(row.RowEffort);
+        Assert.Null(row.PickSide);
+        Assert.Null(row.PickBy);
+    }
+
+    [Theory]
+    [InlineData("guess", "row", "coding", null, "row", null, null)]
+    [InlineData("row", "override", "coding", "row", "override", null, null)]
+    [InlineData("row", "pick", "sideways", "row", "pick", null, "Bo Perigee")]
+    public async Task AnUnknownWordIsStoredAsNothing_AndAPickIsKeptOnlyWhereOneLowered(
+        string modelFrom, string effortFrom, string side,
+        string? expectedModelFrom, string? expectedEffortFrom, string? expectedSide, string? expectedBy)
+    {
+        var h = await NewAsync();
+        var issue = await h.FileAsync();
+
+        var entry = await h.PostAsync(issue.Key, Reported() with
+        {
+            ModelFrom = modelFrom,
+            EffortFrom = effortFrom,
+            PickSide = side,
+            PickBy = "Bo Perigee",
+        });
+
+        Assert.Equal(expectedModelFrom, entry.ModelFrom);
+        Assert.Equal(expectedEffortFrom, entry.EffortFrom);
+        Assert.Equal(expectedSide, entry.PickSide);
+        Assert.Equal(expectedBy, entry.PickBy);
+    }
+
     [Theory]
     [InlineData("gemma3:4b", "local", "sha256:abc", "gemma3:4b", "local", "sha256:abc")]
     [InlineData("sonnet", "fallback", null, "sonnet", "fallback", null)]

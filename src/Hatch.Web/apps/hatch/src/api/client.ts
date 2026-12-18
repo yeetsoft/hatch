@@ -42,6 +42,7 @@ import type {
   PitchCreateRequest,
   PitchVerdictRequest,
   PitchesPage,
+  PitchSources,
   DreamShapeRequest,
   DreamWeaveRequest,
   HatchSettings,
@@ -64,6 +65,7 @@ import type {
   DreamRemandRequest,
   DreamRemandResult,
   IssuePatchRequest,
+  IssuePicksRequest,
   IssuePlaybookRequest,
   IssueRollup,
   IssueRunnerTagsWriteRequest,
@@ -128,6 +130,7 @@ import type {
   ProjectRunnersWorkContributionsWriteRequest,
   ProjectFilesContributionsWriteRequest,
   ProjectAllowsUnsignedCommitsWriteRequest,
+  ProjectKeysPickModelsWriteRequest,
   ProjectDecisionsLimitWriteRequest,
   ProjectFeedStanding,
   ProjectFeedWriteRequest,
@@ -301,6 +304,9 @@ export const putProjectFilesContributions = (id: number, request: ProjectFilesCo
 /** Sets whether a project allows unsigned commits. */
 export const putProjectAllowsUnsignedCommits = (id: number, request: ProjectAllowsUnsignedCommitsWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/allows-unsigned-commits`, { method: 'PUT', ...asJson(request) });
+/** Sets whether an API key may set or lower an issue's picks. */
+export const putProjectKeysPickModels = (id: number, request: ProjectKeysPickModelsWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/keys-pick-models`, { method: 'PUT', ...asJson(request) });
 /** Sets, or with null clears, how many decisions a project may owe at once. */
 export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLimitWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/decisions-limit`, { method: 'PUT', ...asJson(request) });
@@ -747,6 +753,9 @@ export const clearClaim = (key: string) =>
 
 export const patchIssuePlaybook = (key: string, request: IssuePlaybookRequest) =>
   fetchJson<Issue>(`/api/issues/${seg(key)}/playbook`, { method: 'PATCH', ...asJson(request) });
+/** Sets, changes or clears an issue's planning and coding picks. */
+export const patchIssuePicks = (key: string, request: IssuePicksRequest) =>
+  fetchJson<Issue>(`/api/issues/${seg(key)}/picks`, { method: 'PATCH', ...asJson(request) });
 /** How many of an epic's stories may run at once. Its own route for
     IssuePlaybookController's reason: writing it is closed to an API key,
     because a key that could raise its own epic's ceiling could pull more of
@@ -940,9 +949,15 @@ export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/$
 
 // ---- Pitches ----
 
-/** A page of pitches: `params` carries projectId, state, sourceKind, source, limit and offset. */
+/**
+ * A page of pitches: `params` carries projectId, state, sourceKind, source, limit, offset,
+ * `order` (a PitchOrder) and `unjudged` (true drops what the caller has given a verdict on).
+ */
 export const getPitches = (params: URLSearchParams) =>
   fetchJson<PitchesPage>(`/api/pitches?${params.toString()}`);
+/** The pitches counted by source: `params` carries projectId and state. */
+export const getPitchSources = (params: URLSearchParams) =>
+  fetchJson<PitchSources>(`/api/pitches/sources?${params.toString()}`);
 /** One pitch, with its verdicts newest first and whether the caller may make the call. */
 export const getPitch = (id: number) => fetchJson<Pitch>(`/api/pitches/${id}`);
 /** Files a pitch, waiting. A `brainstormKey` names the brainstorm it came from. */
