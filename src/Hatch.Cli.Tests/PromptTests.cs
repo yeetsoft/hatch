@@ -167,6 +167,30 @@ public sealed class PromptTests
     }
 
     private const string MachineFaultSentence = "A tool or a sign-in this runner lacks is not a decision, so do not ask about it.";
+    [Theory]
+    [InlineData("ordinary", true)]
+    [InlineData("check", false)]
+    [InlineData("trunk", true)]
+    [InlineData("conflict", true)]
+    [InlineData("build", true)]
+    [InlineData("denied", true)]
+    public void What_a_session_decides_for_itself_comes_before_how_to_ask(string prompt, bool ordersAndFiles)
+    {
+        var text = WorkOf(prompt);
+
+        var cannotDecide = text.IndexOf("## When you cannot decide", StringComparison.Ordinal);
+        var yours = text.IndexOf("Most calls are yours.", StringComparison.Ordinal);
+        var decide = text.IndexOf("Decide the rest", StringComparison.Ordinal);
+        var never = text.IndexOf("Never ask for more than an earlier answer gave", StringComparison.Ordinal);
+        var ask = text.IndexOf("hatch ask AER-12 \"the question, in one sentence\"", StringComparison.Ordinal);
+
+        Assert.True(cannotDecide >= 0 && cannotDecide < yours && yours < decide && decide < never && never < ask, text);
+        Assert.Equal(yours, text.LastIndexOf("Most calls are yours.", StringComparison.Ordinal));
+        Assert.Contains("give the decision and why in one line", text, StringComparison.Ordinal);
+        Assert.Equal(ordersAndFiles, text.Contains("use `hatch depends`", StringComparison.Ordinal));
+        Assert.Equal(ordersAndFiles, text.Contains("file that part as a task", StringComparison.Ordinal));
+    }
+
     private const string MachineFaultPullRequestSentence = "To open a pull request, use `hatch pr` with a title and a body";
 
     [Theory]
