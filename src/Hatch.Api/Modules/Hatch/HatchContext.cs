@@ -951,6 +951,17 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A deleted column sends the workspace back to the column marked for filing.
+        modelBuilder.Entity<EfHatchChatWorkspace>(e =>
+        {
+            e.HasOne<EfHatchStatus>()
+                .WithMany()
+                .HasForeignKey(w => w.FilingStatusId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            e.HasIndex(w => w.FilingStatusId).IsCreatedConcurrently();
+        });
+
         // Cascade both ways: a follow-up reply has nothing to land on once the
         // workspace or the ticket is gone.
         modelBuilder.Entity<EfHatchChatFiledThread>(e =>

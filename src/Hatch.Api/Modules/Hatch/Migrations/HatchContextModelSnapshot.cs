@@ -1061,6 +1061,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int?>("FilingStatusId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset?>("HoldUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -1109,6 +1112,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FilingStatusId")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("Provider", "ExternalId")
                         .IsUnique();
@@ -5064,6 +5070,14 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatWorkspace", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchStatus", null)
+                        .WithMany()
+                        .HasForeignKey("FilingStatusId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchChatWorkspaceProject", b =>

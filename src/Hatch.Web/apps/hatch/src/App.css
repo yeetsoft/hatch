@@ -5061,7 +5061,8 @@ button.hatch-chip {
   gap: var(--sp-2);
 }
 
-.hatch-chat-replace input {
+.hatch-chat-replace input,
+.hatch-chat-replace select {
   min-width: 0;
   max-width: 100%;
 }
@@ -5095,6 +5096,16 @@ button.hatch-chip {
 
 .hatch-chat-joinchannels__failure {
   margin: 0;
+}
+
+/* The ticket column choice, under the public channels tick: in the same cell, not a column of its own,
+   and only as wide as its first choice needs. */
+.hatch-chat-replace.hatch-chat-column {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-1);
+  max-width: 15rem;
+  margin-top: var(--sp-3);
 }
 
 /* On a phone a row is a small card, not a table row: the name, then the token
@@ -5131,7 +5142,8 @@ button.hatch-chip {
     grid-column: 1 / -1;
   }
 
-  .hatch-chat-joinchannels {
+  .hatch-chat-joinchannels,
+  .hatch-chat-replace.hatch-chat-column {
     max-width: none;
   }
 
@@ -5149,8 +5161,27 @@ button.hatch-chip {
     align-items: stretch;
   }
 
-  .hatch-chat-replace input {
+  .hatch-chat-replace input,
+  .hatch-chat-replace select {
     width: 100%;
+  }
+}
+
+/* A select has no .hatch-btn to inherit 44px from; a finger needs the height. WebKit ignores a height
+   on a natively drawn select, so the native face goes and the arrow is drawn here. */
+@media (max-width: 40rem), (pointer: coarse) {
+  .hatch-chat-replace select {
+    appearance: none;
+    min-height: 44px;
+    padding-right: 2rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      right 1rem center,
+      right 0.7rem center;
+    background-size: 0.3rem 0.3rem;
+    background-repeat: no-repeat;
   }
 }
 

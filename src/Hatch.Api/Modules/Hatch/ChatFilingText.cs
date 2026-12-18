@@ -210,6 +210,7 @@ public static class ChatFilingText
         var title = own.Title;
         var description = own.Description;
         var guess = own.Guess;
+        var given = own.Given;
         var quoted = thread?.Replies ?? [];
 
         // A message that only points at the thread takes the thread's first message as the work.
@@ -220,6 +221,7 @@ public static class ChatFilingText
             key ??= parent.Key;
             title = parent.Title;
             guess = parent.Guess;
+            given = parent.Given;
             description = string.Join("\n\n", new[] { parent.Description, description }.Where(d => d.Length > 0));
         }
         else
@@ -235,6 +237,7 @@ public static class ChatFilingText
                 var at = lines.FindIndex(l => l.Trim().Length > 0);
                 title = at < 0 ? "" : Capital(Tidy(lines[at]));
                 guess = title.Length > 0;
+                given = false;
                 description = at < 0 ? "" : string.Join('\n', lines.Skip(at + 1)).Trim();
             }
         }
@@ -244,7 +247,7 @@ public static class ChatFilingText
         description = Bullets(description);
         if (quoted.Count > 0) description = WithThread(description, quoted);
 
-        return new ChatFiling(type ?? DefaultType, key, title, description, guess);
+        return new ChatFiling(type ?? DefaultType, key, title, description, guess, TitleGiven: given && !guess);
     }
 
     /// <summary>One message's own type, project, title and description, before any thread is read.</summary>
@@ -334,9 +337,11 @@ public static class ChatFilingText
         string description;
         string line;
 
+        var taken = false;
         var given = lines.FindIndex(l => TitleLine.IsMatch(l));
         if (given >= 0)
         {
+            taken = true;
             // A title the person gave. What else they wrote stays, in their own words.
             var (named, tail) = GivenTitle(TitleLine.Match(lines[given]).Groups["rest"].Value);
             title = named;
@@ -389,10 +394,10 @@ public static class ChatFilingText
             title = Cut(title, EfHatchIssue.MaxTitleLength);
         }
 
-        return new Parsed(type, key, Capital(title), description, guess);
+        return new Parsed(type, key, Capital(title), description, guess, taken && title.Length > 0);
     }
 
-    private sealed record Parsed(string? Type, string? Key, string Title, string Description, bool Guess);
+    private sealed record Parsed(string? Type, string? Key, string Title, string Description, bool Guess, bool Given);
 
     /// <summary>
     /// The project a message's first word names. Written as the project writes it, a key always does;
@@ -691,9 +696,10 @@ public static class ChatFilingText
 /// projects and the message's request named none of them. <see cref="Title"/> is empty where it said
 /// nothing but a request. <see cref="TitleIsGuess"/> is set where the title points at something else -
 /// "the OP in this thread" - rather than naming the work. <see cref="IsHelp"/> is set where the
-/// message asks what the app does, or says nothing at all.
+/// message asks what the app does, or says nothing at all. <see cref="TitleGiven"/> is set where the
+/// person wrote the title themselves, on a <c>title:</c> line, and it is never set for a guess.
 /// </summary>
-public record ChatFiling(string Type, string? ProjectKey, string Title, string Description, bool TitleIsGuess = false, bool IsHelp = false);
+public record ChatFiling(string Type, string? ProjectKey, string Title, string Description, bool TitleIsGuess = false, bool IsHelp = false, bool TitleGiven = false);
 
 /// <summary>The thread a message was posted in: its first message, and the replies before the message.</summary>
 public sealed record ChatThreadContext(ChatThreadMessage Parent, IReadOnlyList<ChatThreadMessage> Replies);

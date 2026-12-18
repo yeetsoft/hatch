@@ -420,8 +420,19 @@ The reply names the project, the type, the key and the title, and adds
 - **Who filed it** is the Hatch person the Slack member has
   [linked](#link-your-slack-account), or the member's own Slack name where they
   have not linked. Anybody in the channel may file: Slack decides who is in it.
-- **Where it lands** is the column marked for filing, as a program's ticket
-  does, or the leftmost column when none is.
+- **Where it lands** is the column the workspace chose, set under **Ticket
+  column** on the workspace's row on the Chat screen. With none chosen it is
+  the column marked for filing, as a program's ticket does, and with none
+  marked the leftmost column. A chosen column that has since become a done or
+  a deferred one is passed over, the same way. The ticket is never held back by
+  the column's work-in-progress limit.
+- **How its title reads** is set so a runner can tidy it. A title the person
+  wrote on a `title:` line is kept as written: the ticket is at title level
+  `tidy`, and a runner may fix spelling, grammar and length only. Any other
+  title is taken from the message, so the ticket is at level `rewrite`, and a
+  runner may reword it. Where the title is only a guess, such as "the OP in
+  this thread" with nothing else to go on, the ticket also carries the
+  stand-in mark until somebody sets a real one.
 
 A workspace with no project bound and a message with no title each get a reply
 in the thread saying so, and nothing is filed. A title longer than a ticket
@@ -504,7 +515,7 @@ A message that already carries ✅ is not filed again, whoever adds the emoji
 and however often. With no filing emoji set, or a different one added, nothing
 happens and nothing is logged.
 
-Set the filing emoji on the Chat screen, under **Emoji and channels** on the
+Set the filing emoji on the Chat screen, under **Emoji, channels and ticket column** on the
 workspace's row: type a name
 such as `ticket`, with or without colons around it. It cannot be set to
 `white_check_mark`, the one Hatch puts on a message once it has filed it.
@@ -1068,7 +1079,7 @@ A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
-on the workspace's row on the Chat screen, under **Emoji and channels**,
+on the workspace's row on the Chat screen, under **Emoji, channels and ticket column**,
 type the name with `{type}` where the type goes, here `issue-{type}`, and save. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)

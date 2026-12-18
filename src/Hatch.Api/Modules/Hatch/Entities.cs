@@ -7039,6 +7039,12 @@ public class EfHatchChatWorkspace
     [MaxLength(Services.Chat.ChatTypeEmoji.MaxPatternLength)]
     public string? TypeEmoji { get; set; }
 
+    /// <summary>
+    /// The column this workspace's chat tickets are born in. Null means the column marked for filing,
+    /// and then the leftmost. Never a deferred or a done column: the route refuses one, and the filer
+    /// passes over one that was changed since.
+    /// </summary>
+    public int? FilingStatusId { get; set; }
     public const int MaxFilingEmojiLength = 100;
 
     /// <summary>

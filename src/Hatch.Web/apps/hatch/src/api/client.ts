@@ -1620,6 +1620,8 @@ export const setChatAppToken = (id: number, token: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/app-token`, { method: 'PUT', ...asJson({ token }) });
 export const setChatTypeEmoji = (id: number, pattern: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
+export const setChatFilingColumn = (id: number, statusId: number | null) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-column`, { method: 'PUT', ...asJson({ statusId }) });
 export const setChatFilingEmoji = (id: number, name: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-emoji`, { method: 'PUT', ...asJson({ name }) });
 
