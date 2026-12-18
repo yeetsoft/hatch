@@ -336,7 +336,13 @@ Hatch answers in the message's thread, and puts ✅ on the message:
 
 ```
 created 🪲 bug DEMO-12 The export page will not load
+Project: Demo (DEMO) · Type: bug
+[epic] [story] [task] [bug] [HA]
 ```
+
+The reply names the project, the type, the key and the title, and adds
+`Title will be tidied` where Hatch guessed the title. The buttons under it
+[correct the ticket](#correct-a-ticket-from-the-reply).
 
 - **The type** is named at the front or in the request: `ambition`, `epic`,
   `brainstorm`, `story`, `task`, `bug` or `reflection`, with or without a colon after it, as
@@ -390,8 +396,19 @@ created 🪲 bug DEMO-12 The export page will not load
   `@sam`), never name the project.
 
   When none of these names a project, Hatch asks which, in the thread, and
-  files nothing. A room's chosen projects decide only this last step: a message
-  may name any project bound to the workspace.
+  files nothing yet. The question has one button for each project the room
+  carries, or for every bound project where the room carries none or is no
+  room; its text also names them, for a workspace whose buttons do not show.
+  Press one and Hatch files the ticket in that project, as the member who
+  asked, and the question becomes the reply to the filed ticket. Anybody in the
+  channel may press. A room's chosen projects decide only this last step: a
+  message may name any project bound to the workspace.
+
+  While the question waits, Hatch keeps the text of the mention it came from,
+  so a press can file it. It keeps it until a press files the ticket, or for 24
+  hours, whichever is first; a later question drops any that have lapsed. A
+  press after that says the question is no longer open, and the mention can be
+  made again.
 - **Who filed it** is the Hatch person the Slack member has
   [linked](#link-your-slack-account), or the member's own Slack name where they
   have not linked. Anybody in the channel may file: Slack decides who is in it.
@@ -414,13 +431,56 @@ by the person who filed. It does so only when all of these hold:
 - the ticket is still in the column it was filed in; and
 - the description still has room for it.
 
-Hatch says nothing and reacts to nothing. Editing or deleting a reply in Slack
+Hatch says nothing and reacts to nothing, except to a reply that says only
+[cancel](#cancel). Editing or deleting a reply in Slack
 changes nothing on the ticket. A reply that mentions the app is not appended: it
 files a ticket of its own. When one member files twice from one thread, their
 replies follow the later ticket. A screenshot or other file on a reply is not
 brought along, though the words beside it are. A reply posted while Hatch holds
 no connection to Slack may be missed. Every other message changes nothing, and
-its text is neither logged nor stored.
+its text is neither logged nor stored. The one text Hatch keeps is a
+[pending question's](#file-a-ticket-from-slack), as described there.
+
+### Correct a ticket from the reply
+
+The buttons under the reply set the ticket's type or move it to another project,
+with one press. The type buttons are `epic`, `story`, `task` and `bug`, and the
+ticket's current type is shown as the primary button. There is one more button
+for each other project bound to the workspace, by key, up to ten.
+
+A press changes the ticket, edits the reply in place to say so, and writes the
+change on the ticket as a **Retyped** or **Project changed** event, as an edit in
+Hatch does. The event is by the Hatch person the member has
+[linked](#link-your-slack-account), or by the member's Slack name where they
+have not linked. A move gives the ticket the next number in the new project, so
+its key changes, and takes the screenshots stored with it along. Pressing the
+type the ticket already has does nothing.
+
+A press changes nothing, and tells whoever pressed, in a reply only they see, to
+use Hatch, when:
+
+- the ticket has left the column it was filed in;
+- the ticket has a parent or children; or
+- the message is not a reply Hatch can match to a ticket.
+
+A member who has linked a Hatch account that cannot see the ticket's project, or
+the project the button names, is refused. A member who has not linked is not
+refused: anybody in the channel may file, so anybody may correct what they filed.
+Hatch finds the ticket from the message the button is on, never from the button,
+so a press cannot name another ticket. There is no Undo, and nothing here deletes
+a ticket or retitles it.
+
+### Cancel
+
+Where a ticket was filed by mistake, say `cancel` in the same thread. Hatch
+answers in the thread with how to remove it, linked to the ticket: open it in
+Hatch and use **Delete** on the issue page. It changes nothing itself.
+
+It answers only when the member who filed writes it, in a reply or in a mention
+(`@Hatch cancel`), within ten minutes of filing, as a message that says only
+`cancel`, with or without a closing full stop or exclamation mark, in any case.
+Anything else is read as before: a reply is appended to the description, and a
+mention files a ticket of its own.
 
 ## What a message looks like
 
