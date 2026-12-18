@@ -708,10 +708,11 @@ public class SlackChatProvider(
     }
 
     /// <summary>
-    /// A person's reply in a thread, from a <c>message</c> event of an <c>events_api</c> envelope, or
-    /// null for any other event: one that is not a reply, one a bot wrote, an edit or a deletion, one
-    /// with no words, one missing a part, and one that mentions the app, which Slack also sends as an
-    /// <c>app_mention</c> and which files a ticket of its own.
+    /// A person's message, from a <c>message</c> event of an <c>events_api</c> envelope: a reply in a
+    /// thread, or a message posted to a public or private channel. Null for any other event: a message
+    /// posted to a direct or group conversation outside a thread, one a bot wrote, an edit or a
+    /// deletion, one with no words, one missing a part, and one that mentions the app, which Slack also
+    /// sends as an <c>app_mention</c> and which files a ticket of its own.
     /// </summary>
     private static ChatMessagePosted? MessageOf(JsonElement envelope)
     {
@@ -727,9 +728,11 @@ public class SlackChatProvider(
         var thread = Str(e, "thread_ts");
         var text = Str(e, "text");
 
-        // Only replies may reach the listener's queue: every other message in every channel would crowd it.
-        if (member is null || channel is null || ts is null || thread is null || thread == ts || string.IsNullOrWhiteSpace(text))
-            return null;
+        if (member is null || channel is null || ts is null || string.IsNullOrWhiteSpace(text)) return null;
+
+        var channelType = Str(e, "channel_type");
+        var topLevel = thread is null || thread == ts;
+        if (topLevel && channelType is not ("channel" or "group")) return null;
 
         var self = SelfOf(payload);
         if (self is not null
@@ -740,7 +743,7 @@ public class SlackChatProvider(
         var (plain, members) = PlainText(text, self ?? "");
         if (plain.Length == 0) return null;
 
-        return new ChatMessagePosted(member, channel, ts, thread, plain, members);
+        return new ChatMessagePosted(member, channel, ts, thread ?? ts, plain, members, channelType);
     }
 
     /// <summary>

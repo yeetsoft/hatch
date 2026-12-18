@@ -284,6 +284,7 @@ internal sealed class FakeChatProvider : IChatProvider
         // Kept live, not just read once: a test can call it while the connection is open, to push a
         // reaction after a setting changed and see which value the caller's own closure reads now.
         ReactedCallbacks[appToken] = reacted;
+        MessagedCallbacks[appToken] = messaged;
 
         var script = ListenQueues.TryGetValue(appToken, out var queue) && queue.Count > 0 ? queue.Peek() : Listens.GetValueOrDefault(appToken);
         foreach (var reaction in script?.Reactions ?? []) reacted(reaction);
@@ -295,6 +296,9 @@ internal sealed class FakeChatProvider : IChatProvider
 
     /// <summary>The <c>reacted</c> callback given to the listen running now for each token, so a test can push a reaction while the connection is open.</summary>
     public System.Collections.Concurrent.ConcurrentDictionary<string, Action<ChatReactionAdded>> ReactedCallbacks { get; } = new();
+
+    /// <summary>The <c>messaged</c> callback given to the listen running now for each token, as <see cref="ReactedCallbacks"/>.</summary>
+    public System.Collections.Concurrent.ConcurrentDictionary<string, Action<ChatMessagePosted>> MessagedCallbacks { get; } = new();
 
     /// <summary>Every join asked for, in order, whatever the script answered.</summary>
     public List<(string Token, string ChannelId)> Joins { get; } = [];
