@@ -72,3 +72,48 @@ Four **stages** group the nine levels into words a client already knows. A stage
 | 7 | Shown in operation | Runs in production for real users, wired into the live system and unattended, with most bugs removed. Access may still be limited. | Results from real operation. |
 | 8 | Complete and qualified | Hardened and open to everyone it is for: security review, recovery drills, monitoring and documentation complete, acceptance passed. | Verification results and a formal sign-off. |
 | 9 | Proven in operation | Has run at scale over time, with support in place and a track record behind it. | A record of successful operation over time. |
+
+## The Readiness page
+
+The Readiness page, at `/readiness`, is a top-level link after Ambitions on the nav bar and in the phone menu. It draws every area of the projects in the tab's scope as one chart on the scale above, with what stops each one. Nothing is stored for it: it reads `GET /api/readiness` each time, as [the API reference](api-reference#areas-and-placement) lists it.
+
+It follows the tab's project scope as Plan and Ambitions do. With one project in scope the page asks for that project alone. With several it reads the lot and keeps the ones in scope. A scope that holds no project gets one sentence, as the Ambitions page does.
+
+A person may make it their home screen, in the **Home screen** card on the Settings page, beside Board and Ambitions. The root address (`/`) then opens Readiness, the **Hatch** logo leads there, and a **Board** link stands in its place on the bar and in the phone menu. The board keeps its own address, `/board`.
+
+The page has these parts, top to bottom.
+
+- **The lead.** One line: *11 areas on the 1 to 9 TRL scale · median TRL 5 · read today at 10:42*. It counts every area that has a level, wherever it sits, and a level 0 counts. A heading never does. A median between two levels shows one decimal. A part that would count nothing is left out.
+- **The stage bands.** Concept, Prototype, Beta and Live, each with the count of areas standing in it. They sit over the chart's level columns. An area at level 0 stands in Concept.
+- **The column heads.** Each level's number and name. Hovering a name shows what that level means. A touch screen has no hover and no long press for it, so the same words are in About TRL below.
+- **A line for each project.** Where the scope holds more than one project, its mark, key, name and count of areas sit above its rows. A project with no area says so, and names the route that adds one.
+- **One row for each area**, in the order a person gave them. The chart never sorts itself. A row has the area's name and summary; its level, large, with the stage word under it; the bar, nine cells filled to the level; each capability as a dot in the cell of its level; and a sentence under it. An area under another is indented with a tree mark on a faint ground, and a screen reader hears *Email alerts, under Alerts*. A heading, which is an area with areas under it and no capability of its own, shows its name and summary alone: no level, no bar, no sentence.
+- **The legend.** The five looks of a dot.
+- **About TRL.** A line on the scale and **Show the scale**, which opens the nine levels with their stage, meaning, proof and the count of areas at each. **How TRL works** in the page's heading opens the same thing. Level 0 is a line below the nine.
+
+A dot has one of five looks, and the first that is true decides.
+
+| Look | Word | When |
+| --- | --- | --- |
+| A filled green dot | Holds | Its newest verdict holds. |
+| A red ring | Stopped holding | It held once, and its newest verdict does not. |
+| An amber ring | Waiting on a person | An open epic serves it, and every one of them waits on a person. |
+| A blue ring | In flight | An open epic serves it. |
+| A dashed grey ring | Not started | None of the above. |
+
+A dot is focusable. Hovering it, or tabbing to it, names the capability, its look and the epics behind it.
+
+The sentence under a row opens with the level it is about, *To TRL 6:*, and gives each capability that stops that level one phrase. It names two. Where three or more stop the level it names the first and counts the rest: *Sign-in on a phone has not been checked, and 2 more.*
+
+| The capability | Its phrase |
+| --- | --- |
+| Stopped holding | *stopped holding on 12 Dec* |
+| Waiting on a person | *waits on a person* |
+| In flight | *is planned*, *is being built* or *is in review*, by the stage of its work |
+| Not started, and its newest verdict is "cannot tell" | *could not be told* |
+| Not started, and its newest verdict is "does not hold" | *does not hold yet* |
+| Not started, and never checked | *has not been checked* |
+
+Three other sentences stand where no capability is named: *Nothing is written above TRL 7.*, *Nothing is written yet.* on an area with no capability, and *Nothing is left to prove.* at level 9.
+
+On a phone the bands are two by two, the column heads and the dots go, each row stacks its name, level, a thin bar and its sentence, and the scale lists one block to a level. Nothing scrolls sideways. In the dark theme the stage colours invert, so a higher level is brighter on a dark ground. The page does not yet show what moved, goals, or a way to add an area, and pressing a row opens nothing.

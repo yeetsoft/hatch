@@ -85,9 +85,9 @@ describe('NAV', () => {
 });
 
 describe('the bar', () => {
-  it('shows Search, Ambitions, Track, Agents and Manage and nothing else, for anybody', () => {
+  it('shows Search, Ambitions, Readiness, Track, Agents and Manage and nothing else, for anybody', () => {
     for (const isAdmin of [false, true]) {
-      expect(navFor(isAdmin).map((entry) => entry.label)).toEqual(['Search', 'Ambitions', 'Track', 'Agents', 'Manage']);
+      expect(navFor(isAdmin).map((entry) => entry.label)).toEqual(['Search', 'Ambitions', 'Readiness', 'Track', 'Agents', 'Manage']);
     }
   });
 
@@ -119,6 +119,7 @@ describe('the bar', () => {
     expect(homeLabel('board')).toBe('Board');
     expect(homeLabel(undefined)).toBe('Board');
     expect(homeLabel('ambitions')).toBe('Ambitions');
+    expect(homeLabel('readiness')).toBe('Readiness');
   });
 
   it('puts Dreams, Pitches, Plan, Reports and History under Track, in that order', () => {
@@ -151,8 +152,29 @@ describe('the board has its own address', () => {
   it('puts Board where Ambitions was for a person who chose Ambitions', () => {
     for (const isAdmin of [false, true]) {
       const bar = navFor(isAdmin, 'ambitions');
-      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Board', 'Track', 'Agents', 'Manage']);
+      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Board', 'Readiness', 'Track', 'Agents', 'Manage']);
       expect(bar[1]).toEqual({ kind: 'link', to: '/board', label: 'Board' });
+    }
+  });
+
+  it('puts Board where Readiness was for a person who chose Readiness', () => {
+    for (const isAdmin of [false, true]) {
+      const bar = navFor(isAdmin, 'readiness');
+      expect(bar.map((entry) => entry.label)).toEqual(['Search', 'Ambitions', 'Board', 'Track', 'Agents', 'Manage']);
+      expect(bar[2]).toEqual({ kind: 'link', to: '/board', label: 'Board' });
+    }
+  });
+
+  it('lists /board and not /readiness in the phone rows for that person, with Docs still last', () => {
+    for (const isAdmin of [false, true]) {
+      const rows = navRows(isAdmin, 'readiness');
+      const tos = rows.map((row) => row.to);
+      expect(tos).toContain('/board');
+      expect(tos).toContain('/ambitions');
+      expect(tos).not.toContain('/readiness');
+      expect(tos.indexOf('/board')).toBe(2);
+      expect(rows[rows.length - 1].to).toBe('/docs');
+      expect(rows).toHaveLength(navRows(isAdmin).length);
     }
   });
 
@@ -170,6 +192,7 @@ describe('the board has its own address', () => {
 
   it('names the home page for the chosen home screen', () => {
     expect(homeAddress('ambitions')).toBe('/ambitions');
+    expect(homeAddress('readiness')).toBe('/readiness');
     expect(homeAddress('board')).toBe('/board');
     expect(homeAddress(undefined)).toBe('/board');
   });
@@ -183,6 +206,9 @@ describe('the board has its own address', () => {
     expect(isHomeCurrent('/ambitions', 'ambitions')).toBe(true);
     expect(isHomeCurrent('/board', 'ambitions')).toBe(false);
     expect(isHomeCurrent('/plan', 'ambitions')).toBe(false);
+    expect(isHomeCurrent('/', 'readiness')).toBe(true);
+    expect(isHomeCurrent('/readiness', 'readiness')).toBe(true);
+    expect(isHomeCurrent('/ambitions', 'readiness')).toBe(false);
   });
 });
 
@@ -265,11 +291,12 @@ describe('navRows', () => {
     return entries.reduce((sum, entry) => sum + (entry.kind === 'link' ? 1 : entry.rows.length), 0);
   }
 
-  it('puts Search and Ambitions first, both with no group label, then Track under its heading', () => {
-    const rows = navRows(false).slice(0, 7);
+  it('puts Search, Ambitions and Readiness first, all with no group label, then Track under its heading', () => {
+    const rows = navRows(false).slice(0, 8);
     expect(rows).toEqual([
       { to: '/search', label: 'Search', end: undefined, groupLabel: null },
       { to: '/ambitions', label: 'Ambitions', end: undefined, groupLabel: null },
+      { to: '/readiness', label: 'Readiness', end: undefined, groupLabel: null },
       { to: '/dreams', label: 'Dreams', groupLabel: 'Track' },
       { to: '/pitches', label: 'Pitches', groupLabel: 'Track' },
       { to: '/plan', label: 'Plan', groupLabel: 'Track' },

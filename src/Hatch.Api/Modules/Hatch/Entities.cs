@@ -956,16 +956,17 @@ public class EfHatchPersonScopeProject
     public EfHatchProject? Project { get; set; }
 }
 
-/// <summary>The two home screens a person can choose, and nothing else.</summary>
+/// <summary>The home screens a person can choose, and nothing else.</summary>
 public static class PersonHomeValue
 {
     public const string Board = "board";
     public const string Ambitions = "ambitions";
+    public const string Readiness = "readiness";
 
     /// <summary>What a person with no row, or a row nobody recognises, gets.</summary>
     public const string Default = Board;
 
-    public static bool IsKnown(string? home) => home is Board or Ambitions;
+    public static bool IsKnown(string? home) => home is Board or Ambitions or Readiness;
 }
 
 /// <summary>

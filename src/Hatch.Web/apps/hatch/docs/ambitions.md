@@ -653,7 +653,8 @@ follows the tab's project scope the same way Plan and Ballot do, and nothing is
 stored for it.
 
 A person may make this page their home screen, in the **Home screen** card
-on the Settings page. The root address (`/`) then opens Ambitions, and the
+on the Settings page, where [Readiness](readiness#the-readiness-page) is the
+other page offered beside the board. The root address (`/`) then opens Ambitions, and the
 **Hatch** logo leads here too; the board is the default, and what a person
 who has chosen nothing gets. The board is never lost to the choice: it has
 its own address, `/board`, which the **Board** link, the console's

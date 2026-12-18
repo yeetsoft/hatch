@@ -11,6 +11,7 @@ const SCREENS: Record<string, string> = {
   '/': 'the-board-and-its-columns',
   '/search': 'getting-started',
   '/ambitions': 'ambitions',
+  '/readiness': 'readiness',
   '/runners': 'watching-the-loop',
   '/leaderboard': 'watching-the-loop',
   '/goose': 'the-goose',
