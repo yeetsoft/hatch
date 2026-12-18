@@ -251,6 +251,12 @@ public record ChatTokenRequest(string? Token);
 /// <summary>The app manifest a chat service's own screen takes, as the JSON text it wants pasted.</summary>
 public record ChatManifestDto(string Provider, string Manifest);
 
+/// <summary>Lines to add to an existing app's manifest, at the place <c>Path</c> names.</summary>
+public record ChatManifestAdditionDto(string Path, string Lines);
+
+/// <summary>What a workspace's app lacks of the manifest. Empty when it lacks nothing.</summary>
+public record ChatManifestChangesDto(IReadOnlyList<ChatManifestAdditionDto> Additions);
+
 /// <summary>The projects to bind a workspace to, replacing the set it carries now.</summary>
 public record ChatProjectsRequest(IReadOnlyList<int>? ProjectIds);
 

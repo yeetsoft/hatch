@@ -20,7 +20,7 @@ public class SlackChatProviderUploadTests
     private const string FileName = "Hatch progress 2026-11-30.pdf";
 
     private const string MissingScope =
-        "the app lacks the files:write permission; paste the new manifest into the app in Slack and install it again";
+        "the app lacks the files:write permission; add it to the app's manifest in Slack and install the app again";
 
     private const string Unreachable = "Slack could not be reached; try again";
 
