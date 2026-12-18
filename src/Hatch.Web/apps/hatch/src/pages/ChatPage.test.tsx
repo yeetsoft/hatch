@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
@@ -53,6 +53,7 @@ const table = (rows: ChatWorkspace[], busy = false, delivery: ChatWorkspaceDeliv
       onSetTypeEmoji={async () => {}}
       statuses={STATUSES}
       onSetFilingColumn={async () => {}}
+      onSetFilingEmoji={async () => {}}
       onSetJoinPublicChannels={async () => {}}
       onRemove={noop}
     />,
@@ -111,11 +112,35 @@ describe('the ticket column cell', () => {
   it('selects the saved column', () => {
     expect(filingColumn({ ...FELLOWSHIP, filingStatusId: 2 })).toMatch(/<option value="2" selected="">Ready<\/option>/);
   });
+});
+
+const filingEmoji = (w: ChatWorkspace, busy = false) =>
+  renderToStaticMarkup(<FilingEmojiCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the filing emoji cell', () => {
+  it('says Off while no emoji is set, with a ticket hint', () => {
+    const html = filingEmoji(FELLOWSHIP);
+    expect(html).toContain('Off');
+    expect(html).toContain('placeholder="ticket"');
+    expect(html).toContain('aria-label="Filing emoji for Fellowship"');
+  });
+
+  it('shows the saved name, and what adding it does', () => {
+    const html = filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' });
+    expect(html).toContain('value="ticket"');
+    expect(html).toContain('Adding :ticket: files a ticket');
+  });
+
+  it('keeps Save off until the box differs from what is saved', () => {
+    expect(filingEmoji({ ...FELLOWSHIP, filingEmoji: 'ticket' })).toMatch(/<button[^>]*disabled[^>]*>Save<\/button>/);
+  });
 
   it('is drawn in the type emoji cell of the workspace table', () => {
     const html = table([FELLOWSHIP]);
     const cellHtml = html.slice(html.indexOf('hatch-chat-typeemoji-cell'), html.indexOf('hatch-chat-projects-cell'));
     expect(cellHtml).toContain('Ticket column for Fellowship');
+    expect(cellHtml).toContain('Filing emoji for Fellowship');
+    expect(cellHtml).toContain('Off');
   });
 });
 

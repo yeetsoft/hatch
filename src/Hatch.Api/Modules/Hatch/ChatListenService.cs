@@ -377,7 +377,7 @@ public sealed class ChatListenService(
 
             wanted = await db.ChatWorkspaces.AsNoTracking()
                 .Where(w => w.Provider == provider && w.AppToken != null && w.AppToken != "")
-                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.JoinPublicChannels))
+                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.FilingEmoji, w.JoinPublicChannels))
                 .ToListAsync(ct);
         }
 
@@ -386,7 +386,11 @@ public sealed class ChatListenService(
         foreach (var (id, connection) in running.ToList())
         {
             var token = byId.GetValueOrDefault(id);
-            if (token is not null && token.Sealed == connection.Sealed && !connection.Run.IsCompleted) continue;
+            if (token is not null && token.Sealed == connection.Sealed && !connection.Run.IsCompleted)
+            {
+                connection.FilingEmoji = token.FilingEmoji;
+                continue;
+            }
 
             await CloseAsync(connection, ct);
             running.Remove(id);
@@ -399,7 +403,10 @@ public sealed class ChatListenService(
         {
             if (running.ContainsKey(token.Id)) continue;
 
-            var connection = new Connection(token.Id, SecretStores.ChatWorkspaceAppToken(token.Provider, token.ExternalId), token.Sealed);
+            var connection = new Connection(token.Id, SecretStores.ChatWorkspaceAppToken(token.Provider, token.ExternalId), token.Sealed)
+            {
+                FilingEmoji = token.FilingEmoji,
+            };
             connection.Reader = Task.Run(() => ReadPressesAsync(connection), CancellationToken.None);
             connection.Run = Task.Run(() => RunAsync(connection), CancellationToken.None);
             running[token.Id] = connection;
@@ -549,6 +556,7 @@ public sealed class ChatListenService(
                                 press => Enqueue(c, press),
                                 mention => Enqueue(c, mention),
                                 message => Enqueue(c, message),
+                                reaction => { if (reaction.Name == c.FilingEmoji) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
                                 ct);
                         }
@@ -654,8 +662,8 @@ public sealed class ChatListenService(
                 "A {What} for chat workspace {WorkspaceId} was dropped: {Waiting} are already waiting.",
                 heard switch
                 {
-                    ChatMention => "mention", ChatMessagePosted => "thread reply", ChatChannelEvent => "channel change",
-                    _ => "button press",
+                    ChatMention => "mention", ChatMessagePosted => "thread reply", ChatReactionAdded => "reaction",
+                    ChatChannelEvent => "channel change", _ => "button press",
                 },
                 c.Id, ChatListen.PressQueue);
     }
@@ -674,6 +682,7 @@ public sealed class ChatListenService(
                     if (heard is ChatPress press) await DeliverAsync(c.Id, press, ct);
                     else if (heard is ChatMention mention) await DeliverAsync(c.Id, mention, ct);
                     else if (heard is ChatMessagePosted message) await DeliverAsync(c.Id, message, ct);
+                    else if (heard is ChatReactionAdded reaction) await DeliverAsync(c.Id, reaction, ct);
                     else if (heard is ChatChannelEvent channel) await DeliverAsync(c.Id, channel, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
@@ -695,6 +704,9 @@ public sealed class ChatListenService(
 
     private Task DeliverAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct) =>
         DeliverAsync<IChatMessageHandler>(workspaceId, "a thread reply", (h, t) => h.HandleAsync(workspaceId, message, t), ct);
+
+    private Task DeliverAsync(int workspaceId, ChatReactionAdded reaction, CancellationToken ct) =>
+        DeliverAsync<IChatReactionHandler>(workspaceId, "a reaction", (h, t) => h.HandleAsync(workspaceId, reaction, t), ct);
 
     private Task DeliverAsync(int workspaceId, ChatChannelEvent channel, CancellationToken ct) =>
         DeliverAsync<IChatChannelHandler>(workspaceId, "a channel change", (h, t) => h.HandleAsync(workspaceId, channel, t), ct);
@@ -738,7 +750,8 @@ public sealed class ChatListenService(
         }
     }
 
-    private sealed record WorkspaceToken(int Id, string Provider, string ExternalId, string Sealed, bool JoinPublicChannels);
+    private sealed record WorkspaceToken(
+        int Id, string Provider, string ExternalId, string Sealed, string? FilingEmoji, bool JoinPublicChannels);
 
     /// <summary>What the listener holds for one workspace: its own cancellation, its press queue and its three tasks.</summary>
     private sealed class Connection(int id, string rowName, string sealedToken)
@@ -751,9 +764,12 @@ public sealed class ChatListenService(
         /// <summary>The token as stored, to tell a replaced one from the same one.</summary>
         public string Sealed { get; } = sealedToken;
 
+        /// <summary>The emoji that files a ticket, as the workspace row has it now. A changed setting is picked up with no reconnect.</summary>
+        public string? FilingEmoji { get; set; }
+
         public CancellationTokenSource Cts { get; } = new();
 
-        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/> or a <see cref="ChatChannelEvent"/>.</summary>
+        /// <summary>What was heard, in order: a <see cref="ChatPress"/>, a <see cref="ChatMention"/>, a <see cref="ChatMessagePosted"/>, a <see cref="ChatReactionAdded"/> or a <see cref="ChatChannelEvent"/>.</summary>
         public Channel<object> Presses { get; } = Channel.CreateBounded<object>(
             new BoundedChannelOptions(ChatListen.PressQueue) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
 

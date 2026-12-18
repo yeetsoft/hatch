@@ -1616,6 +1616,8 @@ export const setChatTypeEmoji = (id: number, pattern: string) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/type-emoji`, { method: 'PUT', ...asJson({ pattern }) });
 export const setChatFilingColumn = (id: number, statusId: number | null) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-column`, { method: 'PUT', ...asJson({ statusId }) });
+export const setChatFilingEmoji = (id: number, name: string) =>
+  fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/filing-emoji`, { method: 'PUT', ...asJson({ name }) });
 
 export const setChatJoinPublicChannels = (id: number, on: boolean) =>
   fetchJson<ChatWorkspace>(`/api/chat/workspaces/${seg(String(id))}/join-public-channels`, { method: 'PUT', ...asJson({ on }) });
