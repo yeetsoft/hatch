@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, PageHeader } from '@hatch/ui';
-import { getPitch, getPitches } from '../api/client';
+import { getPitch, getPitches, getPitchSources } from '../api/client';
 import { PitchCard, PitchCards } from '../components/PitchCard';
 import { PitchDecidedList, PitchDecidedRow } from '../components/PitchDecidedList';
+import { PitchOrderSwitch, PitchSourceSwitch } from '../components/PitchSwitches';
 import { ScopeGate } from '../components/ScopeGate';
+import { tabStorage } from '../lib/deployReload';
 import { message } from '../lib/errors';
-import { waitingCountWords, waitingRequest } from '../lib/pitches';
-import type { VerdictOutcome } from '../lib/pitches';
+import {
+  choiceParam,
+  readOrder,
+  resolveChoice,
+  saveOrder,
+  tallyRequest,
+  tallyTotal,
+  waitingCountWords,
+  waitingRequest,
+} from '../lib/pitches';
+import type { Choice, VerdictOutcome } from '../lib/pitches';
 import { useLoaded } from '../lib/useLoaded';
 import { useScope } from '../lib/useScope';
-import type { Pitch, PitchesPage } from '../types';
+import type { Pitch, PitchesPage, PitchOrder, PitchSourceCount } from '../types';
 
 /** How long the key of an epic a yes filed stays above the next card. */
 const FILED_NOTICE_MS = 6000;
@@ -20,6 +31,13 @@ const NO_IDS: number[] = [];
 
 interface WaitingView {
   page: PitchesPage;
+  /** The waiting pitches counted by source: the switch's counts, and the header's. */
+  sources: PitchSourceCount[];
+  /** Whose pitches `page` holds. */
+  choice: Choice;
+  /** What the address's `from` said when this was fetched, and the order asked, so a view for another is not shown. */
+  from: string | null;
+  order: PitchOrder;
   /** The scope this was fetched under, in the form `scopeKey` below takes. */
   scopeKey: string;
 }
@@ -31,6 +49,12 @@ interface WaitingView {
  * decided list, and `?pitch=ID` is that one pitch - the card where it waits,
  * its decided row where it does not - which is where an epic's "From pitch"
  * link lands.
+ *
+ * The queue is one source's pitches in one order. The own pitches are the
+ * default, or the outside source with most waiting where none of them wait;
+ * that is chosen once per visit and never again, so finishing a queue does not
+ * jump to another. `?from=` names it and a press on the switch writes it. The
+ * order is kept for the tab.
  */
 export function PitchesPage() {
   return (
@@ -58,16 +82,25 @@ function PitchesContent() {
     setParams(next, { replace: true });
   };
 
+  const from = params.get('from');
+  const [order, setOrder] = useState<PitchOrder>(() => readOrder(tabStorage()));
+
   const ids = scope.isScoped ? scope.ids : NO_IDS;
   /* The scope in force, as one string: `scope.ids` is empty until the
      provider's own project list lands, so a read made before that was made
      unscoped, and this is what tells the two apart. */
   const scopeKey = scope.isScoped ? scope.keys.join(',') : '';
 
-  const load = useCallback(
-    async (): Promise<WaitingView> => ({ page: await getPitches(waitingRequest(ids)), scopeKey }),
-    [ids, scopeKey],
-  );
+  /* What this page chose, and for which scope: the choice is made once, from the
+     counts, and held. */
+  const held = useRef<{ scopeKey: string; choice: Choice } | null>(null);
+
+  const load = useCallback(async (): Promise<WaitingView> => {
+    const { sources } = await getPitchSources(tallyRequest(ids));
+    const choice = resolveChoice(from, sources, held.current?.scopeKey === scopeKey ? held.current.choice : null);
+    held.current = { scopeKey, choice };
+    return { page: await getPitches(waitingRequest(ids, choice, order)), sources, choice, from, order, scopeKey };
+  }, [ids, scopeKey, from, order]);
   const { data, error, reload } = useLoaded<WaitingView>(load);
 
   const [filed, setFiled] = useState<string | null>(null);
@@ -84,12 +117,24 @@ function PitchesContent() {
     [reload],
   );
 
-  const current = data !== null && scope.loaded && data.scopeKey === scopeKey;
+  const current = data !== null && scope.loaded && data.scopeKey === scopeKey && data.from === from && data.order === order;
+
+  const pickChoice = (choice: Choice) => {
+    held.current = { scopeKey, choice };
+    const next = new URLSearchParams(params);
+    next.set('from', choiceParam(choice));
+    setParams(next, { replace: true });
+  };
+  const pickOrder = (next: PitchOrder) => {
+    saveOrder(tabStorage(), next);
+    setOrder(next);
+  };
 
   if (error && !data) return <p className="text-danger">{error}</p>;
   if (!data || !current) return <p className="text-muted">Loading…</p>;
 
-  const total = data.page.total;
+  const total = tallyTotal(data.sources);
+  const queue = !decidedView && one === null;
 
   return (
     <div className="hatch-page">
@@ -106,6 +151,13 @@ function PitchesContent() {
         </button>
       </div>
 
+      {queue && (
+        <>
+          <PitchSourceSwitch sources={data.sources} choice={data.choice} onPick={pickChoice} />
+          <PitchOrderSwitch order={order} onPick={pickOrder} />
+        </>
+      )}
+
       {filed && (
         <p className="hatch-pitch-filed" role="status">
           Filed <Link to={`/issues/${filed}`}>{filed}</Link>
@@ -117,7 +169,14 @@ function PitchesContent() {
       ) : decidedView ? (
         <PitchDecidedList ids={ids} waitingTotal={total} onDecided={decided} />
       ) : (
-        <PitchCards pitches={data.page.pitches} onDecided={decided} onList={() => setView(true)} />
+        <PitchCards
+          key={`${choiceParam(data.choice)}|${data.order}`}
+          pitches={data.page.pitches}
+          choice={data.choice}
+          order={data.order}
+          onDecided={decided}
+          onList={() => setView(true)}
+        />
       )}
     </div>
   );

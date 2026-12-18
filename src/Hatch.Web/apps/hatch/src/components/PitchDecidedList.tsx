@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { getPitch, getPitches } from '../api/client';
 import { PitchCalls } from './PitchCalls';
-import { PitchSource, PitchVerdicts } from './PitchCard';
+import { PitchAgentsLine, PitchSource, PitchVerdicts } from './PitchCard';
 import { message } from '../lib/errors';
-import { afterWords, appendDecided, decidedRequest, turnedDownReason } from '../lib/pitches';
+import { afterWords, agentsWords, appendDecided, askedWords, decidedRequest, turnedDownReason } from '../lib/pitches';
 import type { VerdictOutcome } from '../lib/pitches';
 import type { Pitch } from '../types';
 
@@ -78,11 +78,14 @@ export function PitchDecidedList({ ids, waitingTotal, onDecided }: {
 }
 
 /** One decided pitch. A filed one links to its epic; a turned-down one shows
-    why, and keeps its calls so a person may change their mind. */
+    why, and keeps its calls so a person may change their mind. The agents' line
+    opens the verdicts; a turned-down row's start open, since it reads them
+    already, and any other starts closed. */
 export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided: (outcome: VerdictOutcome) => void }) {
   const [now, setNow] = useState<Pitch>(pitch);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [open, setOpen] = useState(pitch.state === 'turned_down');
 
   const down = now.state === 'turned_down';
   // The list leaves out the verdicts; a turned-down row reads its own.
@@ -99,6 +102,23 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
   }, [pitch.id, pitch.state]);
 
   const reason = turnedDownReason(now.verdicts);
+  const asked = askedWords(now.asked);
+  const hasLine = agentsWords(now.agents) !== null;
+
+  // The list leaves out the verdicts: a press on a row that has none reads them first, then opens.
+  const toggle = async () => {
+    if (open) return setOpen(false);
+    if (now.verdicts === null) {
+      try {
+        setNow(await getPitch(now.id));
+        setError(null);
+      } catch (err) {
+        setError(message(err));
+        return;
+      }
+    }
+    setOpen(true);
+  };
 
   return (
     <article className="hatch-pitch-row" aria-label={now.title}>
@@ -108,6 +128,7 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
       </div>
       <p className="text-muted hatch-pitch-source">
         <PitchSource pitch={now} /> · {new Date(now.updatedAt).toLocaleDateString()}
+        {asked && <> · {asked}</>}
       </p>
       {now.state === 'filed' && now.issueKey && (
         <p>
@@ -115,11 +136,12 @@ export function PitchDecidedRow({ pitch, onDecided }: { pitch: Pitch; onDecided:
         </p>
       )}
       {now.state === 'waiting' && <p className="hatch-pitch-note">Waiting again, on the Pitches page's queue.</p>}
+      {down && <p className="hatch-pitch-reason-shown">{reason ? `Turned down: ${reason}` : 'Turned down, with no reason given.'}</p>}
+      <PitchAgentsLine agents={now.agents} open={open} onToggle={() => void toggle()} />
+      {(open || (down && !hasLine)) && <PitchVerdicts verdicts={now.verdicts} />}
+      {error && <p className="text-danger">{error}</p>}
       {down && (
         <>
-          <p className="hatch-pitch-reason-shown">{reason ? `Turned down: ${reason}` : 'Turned down, with no reason given.'}</p>
-          <PitchVerdicts verdicts={now.verdicts} />
-          {error && <p className="text-danger">{error}</p>}
           {note && <p className="hatch-pitch-note">{note}</p>}
           <PitchCalls
             pitchId={now.id}

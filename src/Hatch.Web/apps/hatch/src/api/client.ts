@@ -42,6 +42,7 @@ import type {
   PitchCreateRequest,
   PitchVerdictRequest,
   PitchesPage,
+  PitchSources,
   DreamShapeRequest,
   DreamWeaveRequest,
   HatchSettings,
@@ -946,6 +947,9 @@ export const getIssueDreams = (key: string) => fetchJson<Dream[]>(`/api/issues/$
  */
 export const getPitches = (params: URLSearchParams) =>
   fetchJson<PitchesPage>(`/api/pitches?${params.toString()}`);
+/** The pitches counted by source: `params` carries projectId and state. */
+export const getPitchSources = (params: URLSearchParams) =>
+  fetchJson<PitchSources>(`/api/pitches/sources?${params.toString()}`);
 /** One pitch, with its verdicts newest first and whether the caller may make the call. */
 export const getPitch = (id: number) => fetchJson<Pitch>(`/api/pitches/${id}`);
 /** Files a pitch, waiting. A `brainstormKey` names the brainstorm it came from. */

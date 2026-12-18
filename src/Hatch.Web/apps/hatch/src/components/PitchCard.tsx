@@ -5,9 +5,18 @@ import { getPitch } from '../api/client';
 import { PitchCalls } from './PitchCalls';
 import { message } from '../lib/errors';
 import { renderMarkdown } from '../lib/markdown';
-import { afterWords, pitchEmptyWords, pitchQueue, verdictLine } from '../lib/pitches';
-import type { VerdictOutcome } from '../lib/pitches';
-import type { Pitch, PitchVerdict } from '../types';
+import {
+  afterWords,
+  agentsWords,
+  askedWords,
+  orderWords,
+  outsideWords,
+  pitchEmptyWords,
+  pitchQueue,
+  verdictLine,
+} from '../lib/pitches';
+import type { Choice, VerdictOutcome } from '../lib/pitches';
+import type { Pitch, PitchAgents, PitchOrder, PitchVerdict } from '../types';
 
 /** Where a pitch came from: a brainstorm's key as a link to it, else a name. */
 export function PitchSource({ pitch }: { pitch: Pitch }) {
@@ -31,14 +40,55 @@ export function PitchVerdicts({ verdicts }: { verdicts: PitchVerdict[] | null })
   return (
     <ul className="hatch-pitch-verdicts" aria-label="Verdicts so far">
       {verdicts.map((v) => (
-        <li key={v.id}>{verdictLine(v)}</li>
+        <li key={v.id}>
+          {verdictLine(v)}
+          {v.sameAsKey && (
+            <>
+              {' '}
+              (same as <Link to={`/issues/${v.sameAsKey}`}>{v.sameAsKey}</Link>)
+            </>
+          )}
+        </li>
       ))}
     </ul>
   );
 }
 
 /**
- * The waiting pitches one card at a time, the oldest first.
+ * What the keys think, as one line that opens and closes the verdicts under it.
+ * Advice only: a person's call is never counted here. Nothing is drawn where no
+ * key has called.
+ */
+export function PitchAgentsLine({ agents, open, onToggle }: { agents: PitchAgents | null; open: boolean; onToggle: () => void }) {
+  const words = agentsWords(agents);
+  if (!words) return null;
+  return (
+    <button type="button" className="hatch-pitch-agents" aria-expanded={open} onClick={onToggle}>
+      {words}
+    </button>
+  );
+}
+
+/** A pitch's words. An outside pitch is somebody else's text, so it is drawn
+    as plain text - never read as Markdown, so it carries no link, no image and
+    nothing that makes the browser ask anywhere. */
+export function PitchBody({ pitch }: { pitch: Pitch }) {
+  if (pitch.sourceKind !== 'outside')
+    return <div className="hatch-markdown hatch-pitch-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(pitch.body) }} />;
+  const asked = askedWords(pitch.asked);
+  return (
+    <>
+      <p className="text-muted hatch-pitch-outside">
+        {outsideWords(pitch.source)}
+        {asked && <strong className="hatch-pitch-asked"> · {asked}</strong>}
+      </p>
+      <div className="hatch-pitch-body hatch-pitch-plain">{pitch.body}</div>
+    </>
+  );
+}
+
+/**
+ * The waiting pitches one card at a time, in the order the page asked for.
  *
  * Skip is page state only. A skipped pitch goes to the back of the queue and
  * comes round again after the last; nothing is written, so a reload starts the
@@ -47,10 +97,16 @@ export function PitchVerdicts({ verdicts }: { verdicts: PitchVerdict[] | null })
  */
 export function PitchCards({
   pitches,
+  choice,
+  order,
   onDecided,
   onList,
 }: {
   pitches: Pitch[];
+  /** Whose pitches these are, which the empty state names. */
+  choice: Choice;
+  /** The order they came in, which the position line says. */
+  order: PitchOrder;
   /** A call landed: the page reads again, and says what it filed. */
   onDecided: (outcome: VerdictOutcome) => void;
   /** The switch to the decided list. */
@@ -62,7 +118,7 @@ export function PitchCards({
   if (queue.length === 0)
     return (
       <div className="hatch-pitch-card hatch-pitch-clear">
-        <p className="hatch-attention-empty">{pitchEmptyWords()}</p>
+        <p className="hatch-attention-empty">{pitchEmptyWords(choice)}</p>
         <Button onClick={onList}>Show the decided list</Button>
       </div>
     );
@@ -74,7 +130,7 @@ export function PitchCards({
     <PitchCard
       key={current.id}
       pitch={current}
-      position={`${pitches.findIndex((p) => p.id === current.id) + 1} of ${pitches.length}, oldest first`}
+      position={`${pitches.findIndex((p) => p.id === current.id) + 1} of ${pitches.length}, ${orderWords(order)}`}
       canSkip={queue.length > 1}
       onSkip={() => sendBack(current.id)}
       onDecided={(outcome) => {
@@ -103,6 +159,7 @@ export function PitchCard({
   const [full, setFull] = useState<Pitch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
 
   useEffect(() => {
     let live = true;
@@ -129,9 +186,10 @@ export function PitchCard({
         <PitchSource pitch={pitch} />
       </p>
 
-      <div className="hatch-markdown hatch-pitch-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(pitch.body) }} />
+      <PitchBody pitch={pitch} />
 
-      <PitchVerdicts verdicts={shown.verdicts} />
+      <PitchAgentsLine agents={shown.agents} open={open} onToggle={() => setOpen((o) => !o)} />
+      {(open || !agentsWords(shown.agents)) && <PitchVerdicts verdicts={shown.verdicts} />}
       {error && <p className="text-danger">{error}</p>}
       {note && <p className="hatch-pitch-note">{note}</p>}
 
