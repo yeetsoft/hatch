@@ -20,6 +20,25 @@ public class ChatTypeEmojiTests
     }
 
     [Fact]
+    public void WithNoPattern_EachTypeReactsWithItsStandardName()
+    {
+        foreach (var (type, name) in ChatTypeEmoji.StandardNames)
+            Assert.Equal(name, ChatTypeEmoji.ReactionName(type, null));
+    }
+
+    [Fact]
+    public void WithAPattern_ATypeReactsWithTheWorkspacesOwnName_ColonsLeftOff()
+    {
+        Assert.Equal("issue-bug", ChatTypeEmoji.ReactionName("bug", "issue-{type}"));
+    }
+
+    [Fact]
+    public void ATypeWithNoStandardName_AndNoPattern_HasNoReaction()
+    {
+        Assert.Null(ChatTypeEmoji.ReactionName("mystery", null));
+    }
+
+    [Fact]
     public void EveryBoardType_HasAStandardEmoji_AndNoneIsOneAQuestionUses()
     {
         Assert.Equal(EfHatchIssue.BoardTypes.Order(), ChatTypeEmoji.Standard.Keys.Order());

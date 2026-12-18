@@ -1169,7 +1169,7 @@ public class SlackChatProvider(
         SendAsync(PostMessageEndpoint, "chat.postMessage", token,
             new Dictionary<string, string> { ["channel"] = channelId, ["thread_ts"] = threadId }, content, ct);
 
-    public Task ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+    public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
@@ -1322,11 +1322,12 @@ public class SlackChatProvider(
     /// Puts the reaction on the message, or takes it off where an edit says it is off. A new message
     /// has nothing to take off, so nothing is asked. Slack's own "already there" and "not there" are
     /// the state wanted, and any other refusal - an app installed before it asked for
-    /// <c>reactions:write</c> - is logged and left: the message itself went.
+    /// <c>reactions:write</c> - is logged and left: the message itself went. Says whether Slack knew
+    /// the emoji, so a caller with a standard one to fall back on can.
     /// </summary>
-    private async Task ReactAsync(string token, string channel, string ts, ChatReaction reaction, bool edit, CancellationToken ct)
+    private async Task<ChatReactOutcome> ReactAsync(string token, string channel, string ts, ChatReaction reaction, bool edit, CancellationToken ct)
     {
-        if (!reaction.On && !edit) return;
+        if (!reaction.On && !edit) return ChatReactOutcome.Done;
 
         var (method, endpoint) = reaction.On
             ? ("reactions.add", ReactionsAddEndpoint)
@@ -1340,8 +1341,10 @@ public class SlackChatProvider(
             }),
         }, ct);
 
-        if (reply.Refusal is not null && reply.Code is not ("already_reacted" or "no_reaction"))
-            logger.LogWarning("Slack {Method} was not applied: {Code}", method, reply.Code ?? "unknown");
+        if (reply.Refusal is null || reply.Code is "already_reacted" or "no_reaction") return ChatReactOutcome.Done;
+
+        logger.LogWarning("Slack {Method} was not applied: {Code}", method, reply.Code ?? "unknown");
+        return reply.Code == "invalid_name" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Refused;
     }
 
     private async Task<ChatSendResult> SendAsync(

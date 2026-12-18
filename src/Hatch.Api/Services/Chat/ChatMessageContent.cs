@@ -66,6 +66,19 @@ public sealed record ChatSpan(
 /// </summary>
 public sealed record ChatReaction(string Name, bool On);
 
+/// <summary>What a service said to a reaction put on a message.</summary>
+public enum ChatReactOutcome
+{
+    /// <summary>It is on the message, or was already.</summary>
+    Done,
+
+    /// <summary>The service has no emoji by that name.</summary>
+    UnknownName,
+
+    /// <summary>Any other refusal: a missing scope, a message gone.</summary>
+    Refused,
+}
+
 /// <summary>A label and where it goes. A null <paramref name="Url"/> is shown as the label alone.</summary>
 public sealed record ChatLink(string Label, string? Url);
 
