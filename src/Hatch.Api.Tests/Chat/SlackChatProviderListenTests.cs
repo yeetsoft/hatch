@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text.Json;
+using Hatch.Api.Modules.Hatch;
 using Hatch.Api.Services.Chat;
 using Hatch.Api.Tests.Hatch;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Hatch.Api.Tests.Chat;
 
@@ -883,6 +885,91 @@ public class SlackChatProviderListenTests
         await provider.ListenAsync(AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, seen.Add, _ => { }, default);
 
         return seen;
+    }
+
+    // ---- a link to a ticket pasted into a message ----
+
+    private const string Home = "https://hatch.example";
+
+    private static string LinkShared(params string[] urls) => Event(
+        "\"type\":\"link_shared\",\"user\":\"U1\",\"channel\":\"C1\",\"message_ts\":\"1700000000.000100\",\"links\":["
+        + string.Join(",", urls.Select(u => $"{{\"domain\":\"hatch.example\",\"url\":\"{u}\"}}")) + "]");
+
+    private static async Task<(IReadOnlyList<ChatLinkShared> Seen, FakeSocketConnector Sockets, CapturedLogs Logs)> Links(
+        bool withLinks, Action<ChatLinkShared>? linked, params string[] frames)
+    {
+        var script = new List<Frame> { Frame.Text(Hello) };
+        script.AddRange(frames.Select(Frame.Text));
+        script.Add(Frame.Close());
+        var http = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, OpenReply));
+        var sockets = new FakeSocketConnector(new FakeConnection(script.ToArray()));
+        var logs = new CapturedLogs();
+        var chatLinks = withLinks ? new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = Home })) : null;
+        var provider = new SlackChatProvider(
+            new StubHttpClientFactory(http), new LoggerFactory([logs]).CreateLogger<SlackChatProvider>(), sockets, chatLinks);
+        var seen = new List<ChatLinkShared>();
+
+        await provider.ListenAsync(
+            AppToken, _ => Task.CompletedTask, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
+            linked ?? seen.Add, default);
+
+        return (seen, sockets, logs);
+    }
+
+    [Fact]
+    public async Task APastedLink_IsReadInFull_AndAcknowledged_WithOnlyTheAddressesThatNameATicket()
+    {
+        var ticket = $"{Home}/issues/DEMO-12?tab=1";
+        var (seen, sockets, _) = await Links(true, null, LinkShared(ticket, $"{Home}/board", "https://other.example/issues/DEMO-1", $"{Home}/issues/HA-3#c-4"));
+
+        var shared = Assert.Single(seen);
+        Assert.Equal(("C1", "1700000000.000100"), (shared.ChannelId, shared.MessageId));
+        Assert.Equal([ticket, $"{Home}/issues/HA-3#c-4"], shared.Urls);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task APastedLink_ToNoTicket_IsAcknowledgedAndHandsNothingOn()
+    {
+        var (seen, sockets, _) = await Links(true, null, LinkShared($"{Home}/board", $"{Home}/issues/DEMO-12/edit"));
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task APastedLink_WithNoAddressForTheInstall_HandsNothingOn()
+    {
+        var (seen, sockets, _) = await Links(false, null, LinkShared($"{Home}/issues/DEMO-12"));
+
+        Assert.Empty(seen);
+        Assert.Equal(["{\"envelope_id\":\"env-e\"}"], sockets.Connection.Sent);
+    }
+
+    [Fact]
+    public async Task APastedLink_WithAPartMissing_HandsNothingOn()
+    {
+        var noMessage = Event($"\"type\":\"link_shared\",\"channel\":\"C1\",\"links\":[{{\"url\":\"{Home}/issues/DEMO-12\"}}]");
+        var noLinks = Event("\"type\":\"link_shared\",\"channel\":\"C1\",\"message_ts\":\"1.5\"");
+
+        var (seen, _, _) = await Links(true, null, noMessage, noLinks);
+
+        Assert.Empty(seen);
+    }
+
+    [Fact]
+    public async Task ALinkedCallbackThatThrows_IsLoggedByItsTypeAlone_AndTheListenGoesOn()
+    {
+        var calls = 0;
+        var (_, sockets, logs) = await Links(
+            true, _ => { calls++; throw new InvalidOperationException("secret-words-in-here"); },
+            LinkShared($"{Home}/issues/DEMO-12"), LinkShared($"{Home}/issues/DEMO-13"));
+
+        Assert.Equal(2, calls);
+        Assert.Equal(2, sockets.Connection.Sent.Count);
+        var logged = string.Join("\n", logs.Messages);
+        Assert.Contains("linked callback failed: InvalidOperationException", logged);
+        Assert.DoesNotContain("secret-words-in-here", logged);
     }
 
     private static (SlackChatProvider Provider, StubHttpMessageHandler Http, FakeSocketConnector Sockets, CapturedLogs Logs) Build(
