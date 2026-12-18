@@ -1,0 +1,249 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
+using Hatch.Api.Services.Auth;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>
+/// A runner's side of a conversation (HA-3601): take the next turn, post the answer back in pieces,
+/// end the turn. The person's side is <see cref="ConversationsController"/>.
+/// </summary>
+/// <remarks>
+/// <para>A key only: a person has no turn to take. A key sees the conversations on its own runner and
+/// no others; a turn that is not on the caller's key reads as missing.</para>
+///
+/// <para>As the message claim (<see cref="IssueMessagesController"/>) does, every change that must
+/// happen once is one conditional <c>UPDATE</c> that repeats "and still in the state I read", and a
+/// row count of one is the proof this call made it. Two polls racing for one turn hand it out once;
+/// an end that arrives twice counts its tokens once.</para>
+/// </remarks>
+[ApiController]
+[Route("api/conversation-turns")]
+[RequireRole(PersonRole.User, AcceptKey = true)]
+public class ConversationTurnsController(HatchContext db, ICallerIdentity caller, TimeProvider time) : ControllerBase
+{
+    /// <summary>The most pieces one post takes.</summary>
+    public const int MaxPieces = 200;
+
+    private const string NotAKey = "a conversation turn is the runner's key's, not a person's";
+
+    /// <summary>
+    /// The oldest queued turn on a conversation of this key that <c>where</c> may take, claimed. A
+    /// conversation is pinned to the first machine that takes one of its turns, and only that machine
+    /// takes the rest. With <c>wait</c> (seconds, at most <see cref="ConversationsController.MaxWaitSeconds"/>)
+    /// it holds the request until a turn is queued; where none is, 204.
+    /// </summary>
+    [HttpGet("next")]
+    public async Task<ActionResult<ConversationTurnDto>> Next(
+        [FromQuery] string? where = null, [FromQuery] int wait = 0, CancellationToken ct = default)
+    {
+        if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
+
+        var machine = where?.Trim();
+        if (string.IsNullOrEmpty(machine)) return BadRequest("where is required");
+        if (machine.Length > EfHatchConversationTurn.MaxMachineLength)
+            return BadRequest($"where is at most {EfHatchConversationTurn.MaxMachineLength} characters");
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
+
+        while (true)
+        {
+            if (await TakeAsync(key.Id, machine, ct) is { } turn) return turn;
+
+            var left = limit - waited.Elapsed;
+            if (left <= TimeSpan.Zero) return NoContent();
+
+            try { await Task.Delay(left < ConversationsController.Poll ? left : ConversationsController.Poll, ct); }
+            catch (OperationCanceledException) { return NoContent(); }
+        }
+    }
+
+    /// <summary>
+    /// Appends what the agent did and said, and answers whether a person asked the turn to stop. A
+    /// turn that already ended is told to stop and takes nothing.
+    /// </summary>
+    [HttpPost("{turnId:guid}/pieces")]
+    public async Task<ActionResult<ConversationPiecesResponse>> Pieces(
+        Guid turnId, [FromBody] ConversationPiecesRequest? request, CancellationToken ct)
+    {
+        if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
+
+        var pieces = request?.Pieces;
+        if (pieces is null) return BadRequest("pieces is required");
+        if (pieces.Count > MaxPieces) return BadRequest($"pieces is at most {MaxPieces} at a time");
+        foreach (var piece in pieces)
+            if (piece.Kind is null || Array.IndexOf(EfHatchConversationEvent.PieceKinds, piece.Kind) < 0 || piece.Body is null)
+                return BadRequest($"a piece has a kind of {string.Join(", ", EfHatchConversationEvent.PieceKinds)} and a body");
+
+        if (await OwnTurnAsync(turnId, key.Id, ct) is not { } turn) return NotFound();
+        if (turn.State == EfHatchConversationTurn.Ended) return new ConversationPiecesResponse(true);
+        if (turn.State != EfHatchConversationTurn.Claimed) return Conflict("the turn has not been taken");
+
+        var now = time.GetUtcNow();
+        foreach (var piece in pieces)
+            db.ConversationEvents.Add(new EfHatchConversationEvent
+            {
+                ConversationId = turn.ConversationId,
+                TurnId = turn.Id,
+                Kind = piece.Kind!,
+                Body = Cut(piece.Body!, EfHatchConversationEvent.MaxBodyLength),
+                At = now,
+            });
+        if (pieces.Count > 0) await db.SaveChangesAsync(ct);
+
+        await KeepSessionAsync(turn.ConversationId, request?.AgentSessionId, now, ct);
+
+        // Read again: a person may have asked to stop while the pieces were being written.
+        var stop = await db.ConversationTurns.AsNoTracking()
+            .Where(t => t.Id == turnId)
+            .Select(t => t.StopRequested || t.State == EfHatchConversationTurn.Ended)
+            .FirstAsync(ct);
+
+        return new ConversationPiecesResponse(stop);
+    }
+
+    /// <summary>
+    /// Ends the turn and counts its tokens and cost into the conversation - once. A second call for a
+    /// turn that has already ended answers 200 and changes nothing.
+    /// </summary>
+    [HttpPost("{turnId:guid}/end")]
+    public async Task<IActionResult> End(Guid turnId, [FromBody] ConversationEndRequest? request, CancellationToken ct)
+    {
+        if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
+
+        var outcome = request?.Outcome;
+        if (outcome is null || Array.IndexOf(EfHatchConversationTurn.Outcomes, outcome) < 0)
+            return BadRequest($"outcome is one of {string.Join(", ", EfHatchConversationTurn.Outcomes)}");
+        if (request!.Tokens < 0 || request.Cost < 0) return BadRequest("tokens and cost are not negative");
+
+        if (await OwnTurnAsync(turnId, key.Id, ct) is not { } turn) return NotFound();
+
+        var now = time.GetUtcNow();
+        var tokens = request.Tokens;
+        var cost = request.Cost;
+
+        var ended = await db.ConversationTurns
+            .Where(t => t.Id == turnId && t.State != EfHatchConversationTurn.Ended)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.State, EfHatchConversationTurn.Ended)
+                .SetProperty(t => t.Outcome, outcome)
+                .SetProperty(t => t.Tokens, tokens)
+                .SetProperty(t => t.Cost, cost)
+                .SetProperty(t => t.EndedAt, (DateTimeOffset?)now), ct);
+
+        // Only the call that ended it counts it.
+        if (ended == 1)
+        {
+            await db.Conversations.Where(c => c.Id == turn.ConversationId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(c => c.Tokens, c => c.Tokens + tokens)
+                    .SetProperty(c => c.Cost, c => c.Cost + cost)
+                    .SetProperty(c => c.UpdatedAt, now), ct);
+
+            var error = request.Error?.Trim();
+            if (!string.IsNullOrEmpty(error))
+                db.ConversationEvents.Add(new EfHatchConversationEvent
+                {
+                    ConversationId = turn.ConversationId,
+                    TurnId = turn.Id,
+                    Kind = EfHatchConversationEvent.Error,
+                    Body = Cut(error, EfHatchConversationEvent.MaxBodyLength),
+                    At = now,
+                });
+            if (outcome == EfHatchConversationTurn.Stopped)
+                db.ConversationEvents.Add(new EfHatchConversationEvent
+                {
+                    ConversationId = turn.ConversationId,
+                    TurnId = turn.Id,
+                    Kind = EfHatchConversationEvent.Stopped,
+                    Body = "stopped",
+                    At = now,
+                });
+            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
+        }
+
+        await KeepSessionAsync(turn.ConversationId, request.AgentSessionId, now, ct);
+
+        return Ok();
+    }
+
+    /// <summary>
+    /// One pass of <see cref="Next"/>: the oldest queued turn this machine may take, or null. The claim
+    /// is a conditional update, and only a count of one means it is this call's; the pin on the machine
+    /// is a second, and a turn whose conversation turns out to be pinned elsewhere is put back.
+    /// </summary>
+    private async Task<ConversationTurnDto?> TakeAsync(Guid apiKeyId, string machine, CancellationToken ct)
+    {
+        var candidates = await (
+                from t in db.ConversationTurns.AsNoTracking()
+                join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
+                where t.State == EfHatchConversationTurn.Queued
+                      && c.ApiKeyId == apiKeyId
+                      && (c.Machine == null || c.Machine == machine)
+                orderby t.CreatedAt, t.Id
+                select new { t.Id, t.ConversationId, t.Prompt, c.AgentSessionId })
+            .Take(10)
+            .ToListAsync(ct);
+
+        foreach (var candidate in candidates)
+        {
+            var claimed = await db.ConversationTurns
+                .Where(t => t.Id == candidate.Id && t.State == EfHatchConversationTurn.Queued)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, EfHatchConversationTurn.Claimed), ct);
+            if (claimed != 1) continue;
+
+            var pinned = await db.Conversations
+                .Where(c => c.Id == candidate.ConversationId && c.Machine == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Machine, machine), ct);
+            if (pinned == 0)
+            {
+                var pin = await db.Conversations.AsNoTracking()
+                    .Where(c => c.Id == candidate.ConversationId)
+                    .Select(c => c.Machine)
+                    .FirstOrDefaultAsync(ct);
+                if (pin != machine)
+                {
+                    await db.ConversationTurns
+                        .Where(t => t.Id == candidate.Id && t.State == EfHatchConversationTurn.Claimed)
+                        .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, EfHatchConversationTurn.Queued), ct);
+                    continue;
+                }
+            }
+
+            return new ConversationTurnDto(candidate.Id, candidate.ConversationId, candidate.Prompt, candidate.AgentSessionId);
+        }
+
+        return null;
+    }
+
+    /// <summary>The turn, if its conversation is on this key; anything else reads as missing.</summary>
+    private async Task<EfHatchConversationTurn?> OwnTurnAsync(Guid turnId, Guid apiKeyId, CancellationToken ct) =>
+        await (
+                from t in db.ConversationTurns.AsNoTracking()
+                join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
+                where t.Id == turnId && c.ApiKeyId == apiKeyId
+                select t)
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>Keeps the agent's session id where the conversation has none, so a later turn can resume it.</summary>
+    private async Task KeepSessionAsync(Guid conversationId, string? agentSessionId, DateTimeOffset now, CancellationToken ct)
+    {
+        var id = agentSessionId?.Trim();
+        if (string.IsNullOrEmpty(id)) id = null;
+        if (id is not null)
+        {
+            id = Cut(id, EfHatchConversationTurn.MaxAgentSessionIdLength);
+            await db.Conversations
+                .Where(c => c.Id == conversationId && c.AgentSessionId == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.AgentSessionId, id), ct);
+        }
+
+        await db.Conversations.Where(c => c.Id == conversationId)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.UpdatedAt, now), ct);
+    }
+
+    private static string Cut(string value, int max) => value.Length > max ? value[..max] : value;
+}
