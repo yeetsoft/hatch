@@ -47,7 +47,7 @@ public class MeHomeController(
             };
 
         if (body?.Home is not { } home || !PersonHomeValue.IsKnown(home))
-            return BadRequest($"a home screen is one of {PersonHomeValue.Board}, {PersonHomeValue.Ambitions}");
+            return BadRequest($"a home screen is one of {PersonHomeValue.Board}, {PersonHomeValue.Ambitions}, {PersonHomeValue.Readiness}");
 
         var now = time.GetUtcNow();
 

@@ -1,0 +1,109 @@
+/* The Readiness chart's measures: one set of columns for the bands, heads and
+   rows, nine same-gap cells, and the phone's rearrangement. Read as text, the
+   way trlCss.test.ts reads App.css - there is no DOM in this runner to lay
+   them out in. */
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(new URL('../App.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const phoneAt = css.indexOf('@media (max-width: 720px) {', css.indexOf('.hatch-readiness-chart'));
+
+const rulesIn = (source: string) =>
+  [...source.matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
+    selectors: selectors.split(',').map((s) => s.trim()),
+    body: body.replace(/\s+/g, ' '),
+  }));
+
+/** The phone block's own text, found by counting braces from its opening one. */
+function phoneBlock(): string {
+  const open = css.indexOf('{', phoneAt);
+  let depth = 0;
+  for (let i = open; i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i);
+  }
+  throw new Error('The phone block never closes.');
+}
+
+const outside = css.slice(0, phoneAt);
+const phone = phoneBlock();
+
+const bodyOf = (source: string, selector: string): string =>
+  rulesIn(source)
+    .filter((rule) => rule.selectors.includes(selector))
+    .map((rule) => rule.body)
+    .join(' ');
+
+describe('the chart on a desk', () => {
+  it('lays the bands, the heads and every row in one set of columns', () => {
+    const columns = bodyOf(outside, '.hatch-readiness-chart');
+    expect(columns).toContain('--readiness-columns:');
+    for (const part of ['.hatch-readiness-top', '.hatch-readiness-heads', '.hatch-readiness-row']) {
+      expect(bodyOf(outside, part)).toContain('grid-template-columns: var(--readiness-columns)');
+    }
+  });
+
+  it('keeps empty tracks for what moved and for more, 0 wide', () => {
+    expect(bodyOf(outside, '.hatch-readiness-chart')).toMatch(/var\(--readiness-since, 0\) var\(--readiness-more, 0\)/);
+  });
+
+  it('draws the bands, the heads and the dots in nine columns with the bar\'s own 3px gap', () => {
+    for (const part of ['.hatch-readiness-bands', '.hatch-readiness-heads__levels', '.hatch-readiness-dots']) {
+      expect(bodyOf(outside, part)).toContain('grid-template-columns: repeat(9, minmax(0, 1fr))');
+      expect(bodyOf(outside, part)).toContain('column-gap: 3px');
+    }
+  });
+
+  it('spans each stage over its own levels', () => {
+    expect(bodyOf(outside, '.hatch-readiness-bands__band--concept')).toContain('grid-column: 1 / span 3');
+    expect(bodyOf(outside, '.hatch-readiness-bands__band--prototype')).toContain('grid-column: 4 / span 2');
+    expect(bodyOf(outside, '.hatch-readiness-bands__band--beta')).toContain('grid-column: 6');
+    expect(bodyOf(outside, '.hatch-readiness-bands__band--live')).toContain('grid-column: 7 / span 3');
+  });
+
+  it('shows a dot\'s tooltip on a hover and on a keyboard focus, and not otherwise', () => {
+    expect(bodyOf(outside, '.hatch-readiness-dot::after')).toContain('opacity: 0');
+    expect(bodyOf(outside, '.hatch-readiness-dot:hover::after')).toContain('opacity: 1');
+    expect(bodyOf(outside, '.hatch-readiness-dot:focus-visible::after')).toContain('opacity: 1');
+    expect(bodyOf(outside, '.hatch-readiness-dot:focus-visible')).toContain('outline: 2px solid var(--primary)');
+  });
+
+  it('puts the stage word in the stage\'s own ink', () => {
+    for (const stage of ['concept', 'prototype', 'beta', 'live']) {
+      expect(bodyOf(outside, `.hatch-readiness-row__stage--${stage}`)).toContain(`color: var(--trl-${stage}-ink)`);
+    }
+  });
+
+  it('sets the level in tabular figures', () => {
+    expect(bodyOf(outside, '.hatch-readiness-row__number')).toContain('font-variant-numeric: tabular-nums');
+  });
+
+  it('draws an area under another on a faint ground', () => {
+    expect(bodyOf(outside, '.hatch-readiness-row--under')).toContain('background: var(--bg)');
+  });
+});
+
+describe('the chart on a phone', () => {
+  it('sets the bands two by two and drops the heads and the dots', () => {
+    expect(bodyOf(phone, '.hatch-readiness-bands')).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
+    expect(bodyOf(phone, '.hatch-readiness-heads')).toContain('display: none');
+    expect(bodyOf(phone, '.hatch-readiness-dots')).toContain('display: none');
+  });
+
+  it('puts the level at the right, the bar under the name and the bar thin', () => {
+    expect(bodyOf(phone, '.hatch-readiness-row')).toContain('grid-template-columns: minmax(0, 1fr) auto');
+    expect(bodyOf(phone, '.hatch-readiness-row__level')).toContain('grid-column: 2');
+    expect(bodyOf(phone, '.hatch-readiness-row__bar')).toContain('grid-column: 1 / -1');
+    expect(bodyOf(phone, '.hatch-readiness-row .hatch-trl-bar__cell')).toContain('height: 6px');
+  });
+
+  it('makes every press at least 44px tall', () => {
+    expect(bodyOf(phone, '.hatch-readiness-link')).toContain('min-height: 44px');
+    expect(bodyOf(phone, '.hatch-readiness-scale__toggle')).toContain('min-height: 44px');
+  });
+
+  it('stacks the scale so nothing scrolls sideways', () => {
+    expect(bodyOf(phone, '.hatch-readiness-scale__table')).toContain('display: block');
+  });
+});

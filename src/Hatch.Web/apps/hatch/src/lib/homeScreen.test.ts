@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chooseHome, homeCardApplies, homeOf } from './homeScreen';
+import { HOME_CHOICES, chooseHome, homeCardApplies, homeOf } from './homeScreen';
 import type { Me } from '../types';
 
 const meOf = (over: Partial<Me> = {}): Me => ({
@@ -39,6 +39,10 @@ describe('homeOf', () => {
     expect(homeOf(meOf({ home: 'ambitions' }))).toBe('ambitions');
   });
 
+  it('is readiness when that is saved', () => {
+    expect(homeOf(meOf({ home: 'readiness' }))).toBe('readiness');
+  });
+
   it('is board when that is saved', () => {
     expect(homeOf(meOf({ home: 'board' }))).toBe('board');
   });
@@ -49,6 +53,16 @@ describe('homeOf', () => {
 
   it('is board with no caller at all', () => {
     expect(homeOf(null)).toBe('board');
+  });
+});
+
+describe('HOME_CHOICES', () => {
+  it('offers Board, Ambitions and Readiness, in that order', () => {
+    expect(HOME_CHOICES.map((c) => [c.value, c.label])).toEqual([
+      ['board', 'Board'],
+      ['ambitions', 'Ambitions'],
+      ['readiness', 'Readiness'],
+    ]);
   });
 });
 

@@ -19,6 +19,7 @@ import { DesignIndexPage, DesignPage } from './design/DesignPage';
 import { HomeRoute } from './pages/HomeRoute';
 import { AmbitionsPage } from './pages/AmbitionsPage';
 import { AmbitionsPrintPage } from './pages/AmbitionsPrintPage';
+import { ReadinessPage } from './pages/ReadinessPage';
 import { BallotPage } from './pages/BallotPage';
 import { BoardPage } from './pages/BoardPage';
 import { PlanPage } from './pages/PlanPage';
@@ -128,7 +129,7 @@ function AppShell() {
             homeHref={appHref(scopedPath(HOME, keys))}
             /* The bar has no Board link: the logo is the way home, so it is
                named for where it goes - the board, unless the person chose
-               Ambitions as their home screen on Settings. */
+               Ambitions or Readiness as their home screen on Settings. */
             homeLabel={homeLabel(me?.home)}
             homeCurrent={isHomeCurrent(location.pathname, me?.home)}
             width="full"
@@ -229,6 +230,7 @@ function AppShell() {
               <Route path="/ballot" element={<BallotPage />} />
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/ambitions" element={<AmbitionsPage />} />
+              <Route path="/readiness" element={<ReadinessPage />} />
               <Route path="/dreams" element={<DreamsPage />} />
               <Route path="/pitches" element={<PitchesPage />} />
               <Route path="/reports" element={<ReportsPage />} />

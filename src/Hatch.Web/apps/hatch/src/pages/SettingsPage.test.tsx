@@ -348,6 +348,13 @@ describe('HomeScreenCard', () => {
     expect(checkedLabel(html)).toContain('Board');
   });
 
+  it('checks Readiness alone when that is saved', () => {
+    const html = renderHome({ checked: 'readiness' });
+
+    expect(html.match(/checked=""/g)).toHaveLength(1);
+    expect(checkedLabel(html)).toContain('Readiness');
+  });
+
   it('shows the refusal sentence and leaves the saved choice checked', () => {
     const html = renderHome({ checked: 'board', error: 'Nobody has signed in.' });
 
@@ -355,10 +362,10 @@ describe('HomeScreenCard', () => {
     expect(checkedLabel(html)).toContain('Board');
   });
 
-  it('disables both radios while a save is in flight', () => {
+  it('disables every radio while a save is in flight', () => {
     const html = renderHome({ busy: true });
 
-    expect(html.match(/disabled=""/g)).toHaveLength(2);
+    expect(html.match(/disabled=""/g)).toHaveLength(3);
   });
 
   it('names the root address, every device and the default in the hint', () => {

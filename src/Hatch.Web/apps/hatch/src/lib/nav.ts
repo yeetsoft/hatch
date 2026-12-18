@@ -29,6 +29,7 @@ export type NavEntry = ({ kind: 'link' } & NavRow) | ({ kind: 'group' } & NavGro
 export const NAV: NavEntry[] = [
   { kind: 'link', to: '/search', label: 'Search', icon: 'search' },
   { kind: 'link', to: '/ambitions', label: 'Ambitions' },
+  { kind: 'link', to: '/readiness', label: 'Readiness' },
   {
     kind: 'group',
     label: 'Track',
@@ -82,9 +83,8 @@ export const HOME_LABEL = 'Board';
     screen. */
 export const BOARD = '/board';
 
-/** The bar's Board link, offered in Ambitions' place to a person who chose
-    Ambitions: the logo goes to Ambitions for them, so the bar offers the
-    board. */
+/** The bar's Board link, offered in the place of the page a person chose as
+    home: the logo goes there for them, so the bar offers the board. */
 const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
 
 /** The bar's link to Peck, a separate app at its own address. It is not in
@@ -93,10 +93,19 @@ const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
     router never sees it. */
 export const PECK_ROW: NavRow = { to: '/peck/', label: 'Peck' };
 
-/** The address of the page `home` names: `/ambitions` for a person who chose
-    it, the board's own address for anybody else. */
+/** The pages other than the board a person can choose as home: where the logo
+    goes, and what it is called. One table, so a new home page is one line. */
+const HOMES: Record<'ambitions' | 'readiness', { to: string; label: string }> = {
+  ambitions: { to: '/ambitions', label: 'Ambitions' },
+  readiness: { to: '/readiness', label: 'Readiness' },
+};
+
+const chosenHome = (home?: Me['home']) => (home === 'ambitions' || home === 'readiness' ? HOMES[home] : null);
+
+/** The address of the page `home` names: `/ambitions` or `/readiness` for a
+    person who chose one, the board's own address for anybody else. */
 export function homeAddress(home?: Me['home']): string {
-  return home === 'ambitions' ? '/ambitions' : BOARD;
+  return chosenHome(home)?.to ?? BOARD;
 }
 
 /** Whether the logo is lit at `pathname`: on the root, and on the home page's
@@ -107,10 +116,10 @@ export function isHomeCurrent(pathname: string, home?: Me['home']): boolean {
 }
 
 /** The logo's accessible name for a person whose home screen is `home`:
-    `Ambitions` for a person who chose it on Settings, `Board` for anybody
-    else, including nobody answered yet. */
+    `Ambitions` or `Readiness` for a person who chose one on Settings,
+    `Board` for anybody else, including nobody answered yet. */
 export function homeLabel(home?: Me['home']): string {
-  return home === 'ambitions' ? 'Ambitions' : HOME_LABEL;
+  return chosenHome(home)?.label ?? HOME_LABEL;
 }
 
 /** Rows the phone menu lists that the desktop bar does not. Docs is one: on
@@ -120,12 +129,12 @@ export const PHONE_ONLY: NavRow[] = [{ to: '/docs', label: 'Docs' }];
 
 /** `NAV`, with the admin-only rows dropped for anybody else, and a group left
     with nothing in it dropped along with them - a menu never opens on
-    nothing. For a person whose `home` is Ambitions, the Board link stands in
-    Ambitions' place: the logo is their way to Ambitions. */
+    nothing. For a person whose `home` is Ambitions or Readiness, the Board link
+    stands in that page's place: the logo is their way to it. */
 export function navFor(isAdmin: boolean, home?: Me['home'], peck = false): NavEntry[] {
   const entries = NAV.map((entry): NavEntry | null => {
     if (entry.kind === 'link') {
-      return home === 'ambitions' && entry.to === '/ambitions' ? { kind: 'link', ...BOARD_ROW } : entry;
+      return entry.to === chosenHome(home)?.to ? { kind: 'link', ...BOARD_ROW } : entry;
     }
     const rows = isAdmin ? entry.rows : entry.rows.filter((row) => !row.adminOnly);
     return rows.length > 0 ? { ...entry, rows } : null;

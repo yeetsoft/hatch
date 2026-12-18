@@ -252,10 +252,10 @@ describe('commandRows', () => {
       'Go to Ballot',
       'Go to Search',
       'Go to Ambitions',
+      'Go to Readiness',
       'Go to Dreams',
       'Go to Pitches',
       'Go to Plan',
-      'Go to Reports',
     ]);
   });
 

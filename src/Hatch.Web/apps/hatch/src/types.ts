@@ -4064,7 +4064,7 @@ export interface Me {
   scope?: MeScope;
   /** The caller's chosen home screen - a key reads its owner's. Absent from a
       server that predates it, which reads as `board`. Mirrors MeDto.Home. */
-  home?: 'board' | 'ambitions';
+  home?: 'board' | 'ambitions' | 'readiness';
 }
 
 /** Whether Peck, the app at `/peck/`, is on. Mirrors what `GET /api/peck` answers. */
@@ -5547,4 +5547,95 @@ export interface TrainsRead {
   bounds: TrainBounds;
   /** The tests a runner is asked, in the order each runner's `checks` answers them. */
   tests: TrainTest[];
+}
+
+// ---- Readiness ----
+
+/** The verdict word a capability stands at. Not `CapabilityState`: that is the Ambitions page's four-state dot. */
+export type ReadinessVerdict = 'holds' | 'does_not_hold' | 'cannot_tell' | 'not_checked';
+
+/** One level of the scale. Mirrors ReadinessLevelDto; level 0 is where nothing holds. */
+export interface ReadinessLevel {
+  level: number;
+  name: string;
+  stage: string;
+  meaning: string;
+  proof: string;
+}
+
+/** Mirrors ReadinessStageDto. */
+export interface ReadinessStage {
+  name: string;
+  from: number;
+  to: number;
+  summary: string;
+}
+
+/** A capability that does not hold. Mirrors ReadinessBlockerDto. */
+export interface ReadinessBlocker {
+  capabilityId: number;
+  shortName: string;
+  state: Exclude<ReadinessVerdict, 'holds'>;
+}
+
+/** What stops an area reaching the next level. Mirrors ReadinessStopDto. */
+export interface ReadinessStop {
+  level: number;
+  levelName: string;
+  blockers: ReadinessBlocker[];
+}
+
+/** An epic that serves a capability. Mirrors ReadinessServedByDto. */
+export interface ReadinessServedBy {
+  key: string;
+  title: string;
+}
+
+/** One capability as the readiness read shows it. Mirrors ReadinessCapabilityDto. */
+export interface ReadinessCapability {
+  id: number;
+  shortName: string;
+  statement: string;
+  howToTell: string;
+  level: number;
+  state: ReadinessVerdict;
+  /** delivered, not_started, planned, building or in_review. */
+  stage: string;
+  waitsOnPerson: boolean;
+  newestVerdict: CapabilityVerdict | null;
+  /** Where it held once and no longer does; null where it holds, or never held. */
+  stoppedHoldingAt: string | null;
+  ambitionKey: string | null;
+  ambitionTitle: string | null;
+  servedBy: ReadinessServedBy[];
+}
+
+/** One area, read on its own. Level and its two words are null for a heading. Mirrors ReadinessAreaDto. */
+export interface ReadinessArea {
+  id: number;
+  projectId: number;
+  parentId: number | null;
+  name: string;
+  summary: string | null;
+  level: number | null;
+  levelName: string | null;
+  levelStage: string | null;
+  stops: ReadinessStop | null;
+  capabilities: ReadinessCapability[];
+}
+
+/** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
+export interface ReadinessProject {
+  id: number;
+  key: string;
+  name: string;
+  areas: ReadinessArea[];
+}
+
+/** `GET /api/readiness`. Mirrors ReadinessDto. */
+export interface ReadinessRead {
+  readAt: string;
+  levels: ReadinessLevel[];
+  stages: ReadinessStage[];
+  projects: ReadinessProject[];
 }
