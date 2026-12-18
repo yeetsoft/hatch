@@ -83,6 +83,8 @@ internal static class ScanCandidates
         DesignDoneAt = i.DesignDoneAt,
         TitleLevel = i.TitleLevel,
         TitleStandIn = i.TitleStandIn,
+        ChatProvider = i.ChatProvider,
+        ChatChannelName = i.ChatChannelName,
         LeftWholeReason = i.LeftWholeReason,
         LeftWholeName = i.LeftWholeName,
         RunnerTags = i.RunnerTags,

@@ -221,6 +221,10 @@ public sealed class ChatMentionFiler(
             .FirstOrDefaultAsync(r => r.WorkspaceId == workspaceId && r.ExternalId == mention.ChannelId, ct);
         List<ChatProject> roomProjects = room is null ? [] : await RoomProjectsAsync(room, bound, ct);
 
+        // Asked of the service at most once, and only where the choice of project or the ticket needs it.
+        Task<string?>? channelName = null;
+        Task<string?> ChannelOnceAsync() => channelName ??= ChannelNameAsync(secret, mention.ChannelId, room, gather.Token, ct);
+
         var text = await NamedAsync(secret, mention.Text, mention.Members, gather.Token, ct);
         var keys = bound.Select(p => p.Key).ToList();
         ChatFiling filing;
@@ -309,7 +313,7 @@ public sealed class ChatMentionFiler(
         {
             project = filing.ProjectKey is { } named
                 ? bound.First(p => p.Key == named)
-                : await ChooseAsync(secret, mention, text, bound, roomProjects, room, gather.Token, ct);
+                : await ChooseAsync(text, bound, roomProjects, ChannelOnceAsync);
         }
 
         if (project is null)
@@ -326,6 +330,9 @@ public sealed class ChatMentionFiler(
                 await StoreAskAsync(workspaceId, mention, askId, ct);
             return;
         }
+
+        // Read ahead of the screenshots, which could use up the time for reading the service.
+        var channel = await ChannelOnceAsync();
 
         var actor = await ActorAsync(workspaceId, secret, mention.MemberId, gather.Token, ct);
 
@@ -344,7 +351,9 @@ public sealed class ChatMentionFiler(
         foreach (var image in images)
             filing = filing with { Description = Under(filing.Description, $"![image](/api/images/{image.Id})") };
 
-        var filed = await FileAsync(workspaceId, workspace.FilingStatusId, answer, project.Id, filing, unread, images, actor, asked, ct);
+        var filed = await FileAsync(
+            workspaceId, workspace.FilingStatusId, workspace.Provider, channel, answer, project.Id, filing, unread, images,
+            actor, asked, ct);
         if (filed is null)
         {
             await ReplyAsync(secret, answer, Said("The ticket could not be filed.", "Try again in a moment."), ct);
@@ -658,22 +667,33 @@ public sealed class ChatMentionFiler(
 
     /// <summary>
     /// The project a message that did not open with one is for: see <see cref="ChatProjectChoice"/>.
-    /// The channel's name is asked of the service only when the message writes no key, and is the
-    /// room's stored name where the service cannot say.
+    /// A key written in the message settles it without the channel's name being read.
     /// </summary>
-    private async Task<ChatProject?> ChooseAsync(
-        string token, ChatMention mention, string text, List<ChatProject> bound, List<ChatProject> roomProjects,
-        EfHatchChatRoom? room, CancellationToken within, CancellationToken ct)
+    private static async Task<ChatProject?> ChooseAsync(
+        string text, List<ChatProject> bound, List<ChatProject> roomProjects, Func<Task<string?>> channel)
     {
         if (ChatProjectChoice.ByKey(text, bound) is { } keyed) return keyed;
 
+        var channelName = await channel();
+        return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
+    }
+
+    /// <summary>
+    /// The channel's name as the service says it, else the room's stored name, else null. No longer
+    /// than the ticket holds.
+    /// </summary>
+    private async Task<string?> ChannelNameAsync(
+        string token, string channelId, EfHatchChatRoom? room, CancellationToken within, CancellationToken ct)
+    {
         using var budget = new CancellationTokenSource(NameBudget, time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(within, budget.Token);
         var found = await InTimeAsync(
-            t => provider.FindChannelAsync(token, mention.ChannelId, t), ChatChannelFound.Refused(OutOfTime), linked.Token, ct);
-        var channelName = found.Channel?.Name ?? room?.Name;
+            t => provider.FindChannelAsync(token, channelId, t), ChatChannelFound.Refused(OutOfTime), linked.Token, ct);
+        var name = found.Channel?.Name ?? room?.Name;
 
-        return ChatProjectChoice.Choose(text, bound, roomProjects, () => channelName);
+        return name is { Length: > EfHatchIssue.MaxChatChannelNameLength }
+            ? name[..EfHatchIssue.MaxChatChannelNameLength]
+            : name;
     }
 
     /// <summary>A message's text, with each member it mentions named where the service can name them.</summary>
@@ -842,8 +862,9 @@ public sealed class ChatMentionFiler(
     /// filed from in one save. Its key, or null when no number could be had.
     /// </summary>
     private async Task<Filed?> FileAsync(
-        int workspaceId, int? filingStatusId, Answer answer, int projectId, ChatFiling filing, bool unread,
-        IReadOnlyList<EfHatchAttachment> images, string actor, AskedReply? asked, CancellationToken ct)
+        int workspaceId, int? filingStatusId, string chatProvider, string? channelName, Answer answer,
+        int projectId, ChatFiling filing, bool unread, IReadOnlyList<EfHatchAttachment> images, string actor,
+        AskedReply? asked, CancellationToken ct)
     {
         var mention = answer.Mention;
         // The column the workspace chose, where it still can be one; else where a program files. Either
@@ -872,6 +893,8 @@ public sealed class ChatMentionFiler(
                 Description = filing.Description,
                 TitleLevel = filing.TitleGiven ? TitleLevels.Tidy : TitleLevels.Rewrite,
                 TitleStandIn = filing.TitleIsGuess,
+                ChatProvider = chatProvider,
+                ChatChannelName = channelName,
                 StatusId = status.Id,
                 Rank = await ranks.BottomAsync(status.Id, ct),
                 CreatedBy = actor,

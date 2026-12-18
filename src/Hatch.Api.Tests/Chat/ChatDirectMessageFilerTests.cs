@@ -24,6 +24,8 @@ public class ChatDirectMessageFilerTests
         await t.Handler.HandleAsync(t.Workspace, Posted("bug The export page will not load") with { ChannelType = channelType }, default);
 
         var issue = await t.Db.Issues.SingleAsync();
+        Assert.NotNull(issue.ChatProvider);
+        Assert.Null(issue.ChatChannelName);
         Assert.Equal("bug", issue.Type);
         Assert.Equal("The export page will not load", issue.Title);
         Assert.Equal("Ada", issue.CreatedBy);
