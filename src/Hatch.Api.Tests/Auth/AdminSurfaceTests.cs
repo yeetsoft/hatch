@@ -510,6 +510,17 @@ public class AdminSurfaceTests
         // of its description. Key-accepting - see IssueAttachmentsController.
         "IssueAttachmentsController.PostIssueAttachment",
 
+        // A capability by its id, and a project's capabilities with or without an
+        // ambition. Key-accepting like the module around them; the gate applies in the
+        // action, and only where an ambition drives the row - see CapabilityWrites.
+        "CapabilitiesController.DeleteCapability",
+        "CapabilitiesController.GetEvents",
+        "CapabilitiesController.GetVerdicts",
+        "CapabilitiesController.PatchCapability",
+        "CapabilitiesController.PostVerdict",
+        "ProjectCapabilitiesController.GetCapabilities",
+        "ProjectCapabilitiesController.PostCapability",
+
         // An ambition's capabilities. Key-accepting like the module around it,
         // with the write refused in the action once the ambition has reached
         // the implementation column - see IssueCapabilitiesController.
@@ -1237,6 +1248,13 @@ public class AdminSurfaceTests
         "ImportController.Import",
         "ImportController.Preview",
         "ImportController.PreviewText",
+        "CapabilitiesController.DeleteCapability",
+        "CapabilitiesController.GetEvents",
+        "CapabilitiesController.GetVerdicts",
+        "CapabilitiesController.PatchCapability",
+        "CapabilitiesController.PostVerdict",
+        "ProjectCapabilitiesController.GetCapabilities",
+        "ProjectCapabilitiesController.PostCapability",
         "IssueCapabilitiesController.DeleteCapability",
         "IssueCapabilitiesController.GetCapabilities",
         "IssueCapabilitiesController.GetVerdicts",

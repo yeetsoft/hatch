@@ -30,18 +30,30 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     public static readonly string[] CapabilityUsage =
     [
         "usage: hatch capability list <ambition>",
+        "       hatch capability list --project <key> [--loose]",
         "       hatch capability add <ambition> \"<statement>\" --how \"<how to tell>\"",
         "                             [--name \"<short name>\"] [--at <position>]",
+        "       hatch capability add --project <key> \"<statement>\" --how \"<how to tell>\"",
+        "                             [--name \"<short name>\"]",
         "       hatch capability edit <ambition> <id> [--statement \"...\"] [--how \"...\"]",
         "                              [--name \"...\"]",
+        "       hatch capability edit <id> [--statement \"...\"] [--how \"...\"] [--name \"...\"]",
         "       hatch capability move <ambition> <id> <position>",
         "       hatch capability remove <ambition> <id>",
+        "       hatch capability remove <id>",
         "       hatch capability judge <ambition> <id> holds|does_not_hold|cannot_tell",
+        "                              --looked-at \"...\" [--sha <sha>]",
+        "       hatch capability judge <id> holds|does_not_hold|cannot_tell",
         "                              --looked-at \"...\" [--sha <sha>]",
         "",
         "  What has to be true of an ambition, and whether it is. Each capability is",
         "  named by its own id, which `list` prints after the #; a position is where",
         "  it stands now and moves as others come and go.",
+        "",
+        "  A bare number where an ambition goes is a capability id. --project names a",
+        "  project instead, and a capability written that way may be loose: it has no",
+        "  ambition, so no position and no key gate. --loose on `list --project` shows",
+        "  only those. move still takes an ambition.",
         "",
         "  list    every capability: its state, how to tell, the newest verdict, and",
         "          the epics serving it",
@@ -101,7 +113,30 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private async Task<int> ListAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("list", args, ["ambition"], []) is not { } given) return 1;
+        var loose = args.Count(a => a == "--loose");
+        if (loose > 1) return Usage.Refuse(cli.Say, "--loose is said twice", CapabilityUsage);
+        if (loose == 1) args = args.Where(a => a != "--loose").ToArray();
+
+        if (Parse("list", args, g => g.Flags.ContainsKey("--project") ? [] : ["ambition"], ["--project"]) is not { } given) return 1;
+        if (loose == 1 && !given.Flags.ContainsKey("--project"))
+            return Usage.Refuse(cli.Say, "--loose goes with --project", CapabilityUsage);
+
+        if (given.Flags.TryGetValue("--project", out var projectKey))
+        {
+            if (await ProjectIdAsync(projectKey, ct) is not { } projectId) return 1;
+
+            var inProject = await cli.Board.ProjectCapabilitiesAsync(projectId, loose == 1, ct);
+            if (inProject.Count == 0)
+            {
+                cli.Say.Line(loose == 1
+                    ? $"{projectKey} has no capabilities outside an ambition"
+                    : $"{projectKey} has no capabilities");
+                return 0;
+            }
+
+            foreach (var capability in inProject) cli.Say.Lines(Draw(capability, withAmbition: true));
+            return 0;
+        }
 
         var key = given.Positional[0];
         var capabilities = await cli.Board.CapabilitiesAsync(key, ct);
@@ -117,12 +152,27 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private async Task<int> AddAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("add", args, ["ambition", "statement"], ["--how", "--name", "--at"]) is not { } given) return 1;
+        if (Parse("add", args, g => g.Flags.ContainsKey("--project") ? ["statement"] : ["ambition", "statement"],
+                ["--how", "--name", "--at", "--project"]) is not { } given) return 1;
         if (given.Flags.GetValueOrDefault("--how") is not { Length: > 0 } how)
             return Usage.Refuse(cli.Say, "capability add needs --how, the way anyone would tell", CapabilityUsage);
 
-        var statement = given.Positional[1];
+        var byProject = given.Flags.TryGetValue("--project", out var projectKey);
+        if (byProject && given.Flags.ContainsKey("--at"))
+            return Usage.Refuse(cli.Say, "a capability added with --project is loose and has no position, so --at is refused", CapabilityUsage);
+
+        var statement = given.Positional[^1];
         var name = given.Flags.GetValueOrDefault("--name");
+        if (byProject)
+        {
+            if (await ProjectIdAsync(projectKey!, ct) is not { } projectId) return 1;
+
+            var loose = await cli.Board.AddProjectCapabilityAsync(
+                projectId, new CapabilityCreateRequest(statement, how, null, name), ct);
+            if (loose is not null) cli.Say.Line(DrawLine(loose));
+            return 0;
+        }
+
         int? at = null;
         if (given.Flags.TryGetValue("--at", out var typed))
         {
@@ -139,8 +189,8 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private async Task<int> EditAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("edit", args, ["ambition", "id"], ["--statement", "--how", "--name"]) is not { } given) return 1;
-        if (!Id(given.Positional[1], out var id)) return 1;
+        if (Parse("edit", args, NamedBy(), ["--statement", "--how", "--name"]) is not { } given) return 1;
+        if (!Id(given.IdTyped, out var id)) return 1;
 
         var statement = given.Flags.GetValueOrDefault("--statement");
         var how = given.Flags.GetValueOrDefault("--how");
@@ -148,8 +198,10 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         if (statement is null && how is null && name is null)
             return Usage.Refuse(cli.Say, "capability edit needs --statement, --how or --name", CapabilityUsage);
 
-        var edited = await cli.Board.EditCapabilityAsync(
-            given.Positional[0], id, new CapabilityPatchRequest(statement, how, name), ct);
+        var patch = new CapabilityPatchRequest(statement, how, name);
+        var edited = given.ById
+            ? await cli.Board.EditCapabilityByIdAsync(id, patch, ct)
+            : await cli.Board.EditCapabilityAsync(given.Positional[0], id, patch, ct);
         if (edited is not null) cli.Say.Line(DrawLine(edited));
         return 0;
     }
@@ -162,7 +214,7 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     /// </summary>
     private async Task<int> MoveAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("move", args, ["ambition", "id", "position"], []) is not { } given) return 1;
+        if (Parse("move", args, _ => ["ambition", "id", "position"], []) is not { } given) return 1;
         if (!Id(given.Positional[1], out var id)) return 1;
         if (!int.TryParse(given.Positional[2], NumberStyles.None, CultureInfo.InvariantCulture, out var position) || position < 1)
             return Usage.Refuse(cli.Say, "capability move takes a position, 1 or more", CapabilityUsage);
@@ -188,8 +240,15 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private async Task<int> RemoveAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("remove", args, ["ambition", "id"], []) is not { } given) return 1;
-        if (!Id(given.Positional[1], out var id)) return 1;
+        if (Parse("remove", args, NamedBy(), []) is not { } given) return 1;
+        if (!Id(given.IdTyped, out var id)) return 1;
+
+        if (given.ById)
+        {
+            await cli.Board.RemoveCapabilityByIdAsync(id, ct);
+            cli.Say.Line($"removed capability {id}");
+            return 0;
+        }
 
         var key = given.Positional[0];
         await cli.Board.RemoveCapabilityAsync(key, id, ct);
@@ -199,10 +258,10 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private async Task<int> JudgeAsync(string[] args, CancellationToken ct)
     {
-        if (Parse("judge", args, ["ambition", "id", "verdict"], ["--looked-at", "--sha"]) is not { } given) return 1;
-        if (!Id(given.Positional[1], out var id)) return 1;
+        if (Parse("judge", args, NamedBy("verdict"), ["--looked-at", "--sha"]) is not { } given) return 1;
+        if (!Id(given.IdTyped, out var id)) return 1;
 
-        var word = given.Positional[2];
+        var word = given.Positional[^1];
         if (!Verdicts.Contains(word))
             return Usage.Refuse(cli.Say, $"{word} is not a verdict - holds, does_not_hold or cannot_tell", CapabilityUsage);
         if (given.Flags.GetValueOrDefault("--looked-at") is not { Length: > 0 } lookedAt)
@@ -226,8 +285,16 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
             }
         }
 
+        var request = new CapabilityVerdictRequest(word, lookedAt, sha);
+        if (given.ById)
+        {
+            var byId = await cli.Board.JudgeCapabilityByIdAsync(id, request, ct);
+            cli.Say.Line($"capability {id} judged {byId?.Verdict ?? word} at {Short(byId?.Sha ?? sha)}");
+            return 0;
+        }
+
         var key = given.Positional[0];
-        var judged = await cli.Board.JudgeCapabilityAsync(key, id, new CapabilityVerdictRequest(word, lookedAt, sha), ct);
+        var judged = await cli.Board.JudgeCapabilityAsync(key, id, request, ct);
         cli.Say.Line($"{key}: capability {id} judged {judged?.Verdict ?? word} at {Short(judged?.Sha ?? sha)}");
         return 0;
     }
@@ -278,10 +345,16 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
     /// own id, its state and what has to be true.
     /// </summary>
     public static string DrawLine(CapabilityDto c) =>
-        $"{c.Position}  #{c.Id}  {c.State}  {Folded(c.Statement)}";
+        c.Position is { } position
+            ? $"{position}  #{c.Id}  {c.State}  {Folded(c.Statement)}"
+            : $"#{c.Id}  {c.State}  {Folded(c.Statement)}";
 
-    /// <summary>The line and what goes under it, which only <c>list</c> has room for.</summary>
-    public static IReadOnlyList<string> Draw(CapabilityDto c)
+    /// <summary>
+    /// The line and what goes under it, which only <c>list</c> has room for.
+    /// <paramref name="withAmbition"/> adds the ambition a capability belongs to, for a
+    /// list that spans a project; a loose capability has none to name.
+    /// </summary>
+    public static IReadOnlyList<string> Draw(CapabilityDto c, bool withAmbition = false)
     {
         var verdict = c.NewestVerdict is { } v
             ? $"verdict: {v.Verdict} at {Short(v.Sha)} by {v.Author}, " +
@@ -290,6 +363,7 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         var servedBy = c.ServedBy.Count > 0 ? string.Join(", ", c.ServedBy) : "no epic";
 
         var lines = new List<string> { DrawLine(c) };
+        if (withAmbition && c.AmbitionKey is { Length: > 0 } ambition) lines.Add($"    ambition: {ambition}");
         lines.AddRange(DrawDetail(c));
         lines.Add($"    {verdict}");
         lines.Add($"    served by: {servedBy}");
@@ -319,6 +393,23 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
 
     private static string Folded(string text) => text.ReplaceLineEndings(" ");
 
+    /// <summary>
+    /// The id of the project a key names, matched without regard to case. A key
+    /// nobody has is said so, before any capability call; null then.
+    /// </summary>
+    private async Task<int?> ProjectIdAsync(string key, CancellationToken ct)
+    {
+        var projects = await cli.Board.ProjectsAsync(ct);
+        var match = projects.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            cli.Say.Complain($"hatch: there is no project {key}");
+            return null;
+        }
+
+        return match.Id;
+    }
+
     private bool Id(string typed, out long id)
     {
         if (long.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0) return true;
@@ -327,16 +418,34 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
         return false;
     }
 
-    private sealed record Given(List<string> Positional, Dictionary<string, string> Flags);
+    private sealed record Given(List<string> Positional, Dictionary<string, string> Flags)
+    {
+        /// <summary>
+        /// True where the first positional is a capability id rather than an
+        /// ambition's key. A key is never a number, so the two do not clash.
+        /// </summary>
+        public bool ById => Positional.Count > 0
+            && long.TryParse(Positional[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0;
+
+        /// <summary>The id as typed, where the form puts it.</summary>
+        public string IdTyped => ById || Positional.Count < 2 ? Positional[0] : Positional[1];
+    }
+
+    /// <summary>
+    /// The names of the positionals edit, remove and judge take, chosen once the
+    /// first is seen: an id alone, or an ambition and then an id.
+    /// </summary>
+    private static Func<Given, string[]> NamedBy(params string[] after) =>
+        g => g.ById ? ["id", .. after] : ["ambition", "id", .. after];
 
     /// <summary>
     /// Splits one verb's arguments into what it was given and what it was told,
     /// refusing - before anything is sent - an unknown flag, a flag with no
     /// value or a blank one, a flag said twice, or the wrong number of
-    /// positional arguments, named by <paramref name="names"/>.
-    /// Null means the refusal has been printed.
+    /// positional arguments, named by <paramref name="namesFor"/> once the rest
+    /// of the arguments are seen. Null means the refusal has been printed.
     /// </summary>
-    private Given? Parse(string verb, string[] args, string[] names, string[] flags)
+    private Given? Parse(string verb, string[] args, Func<Given, string[]> namesFor, string[] flags)
     {
         var given = new Given([], []);
         for (var i = 0; i < args.Length; i++)
@@ -363,6 +472,13 @@ public sealed class CapabilityCommands(Cli cli, string? directory = null)
                     given.Positional.Add(args[i]);
                     break;
             }
+        }
+
+        var names = namesFor(given);
+        if (flags.Contains("--project") && given.Flags.ContainsKey("--project") && given.Positional.Count == names.Length + 1)
+        {
+            Usage.Refuse(cli.Say, $"capability {verb} takes an ambition or --project, not both", CapabilityUsage);
+            return null;
         }
 
         if (given.Positional.Count != names.Length || given.Positional.Any(p => p.Length == 0))

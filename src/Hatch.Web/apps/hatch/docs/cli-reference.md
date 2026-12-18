@@ -1234,11 +1234,16 @@ the refusal puts as the other issue "is already waiting on this issue".
 
 ```
 hatch capability list <ambition>
+hatch capability list --project <key> [--loose]
 hatch capability add <ambition> "<statement>" --how "<how to tell>" [--name "<short name>"] [--at <position>]
+hatch capability add --project <key> "<statement>" --how "<how to tell>" [--name "<short name>"]
 hatch capability edit <ambition> <id> [--statement "..."] [--how "..."] [--name "..."]
+hatch capability edit <id> [--statement "..."] [--how "..."] [--name "..."]
 hatch capability move <ambition> <id> <position>
 hatch capability remove <ambition> <id>
+hatch capability remove <id>
 hatch capability judge <ambition> <id> holds|does_not_hold|cannot_tell --looked-at "..." [--sha <sha>]
+hatch capability judge <id> holds|does_not_hold|cannot_tell --looked-at "..." [--sha <sha>]
 ```
 
 What has to be true of an ambition, and whether it is. A capability is named
@@ -1273,6 +1278,24 @@ anything is sent.
   is required. `--sha` names the commit and is sent as typed, and needs no git.
   Without it, `judge` reads the head of the checkout it stands in and sends
   the full sha, and outside a checkout it says so and sends nothing.
+
+- `--project <key>` on `list` and `add` names a project instead of an
+  ambition, the key in any case. It is refused with an ambition, and an
+  unknown key says `there is no project <key>` before any capability call.
+  `list --project` prints every capability of the project, the ones under an
+  ambition first, and under such a line `ambition: <key>` comes before
+  `name:`. `--loose` shows only the capabilities with no ambition, and is
+  refused without `--project` or said twice. With none it says `<key> has no
+  capabilities`, or `<key> has no capabilities outside an ambition`.
+  `add --project` writes a loose capability: it has no ambition, so no
+  position and no key gate, and the line it prints is `#<id>  <state>
+  <statement>`, with no position. `--at` with `--project` is refused, since
+  the server answers 400 to a position on a loose capability.
+- By id: a bare number where `edit`, `remove` or `judge` take an ambition is a
+  capability's own id, and the call goes to the capability, not to an
+  ambition. They print as the ambition forms do, without the `<key>: ` lead:
+  `removed capability 41`, `capability 41 judged holds at <sha>`. `move`
+  still takes an ambition.
 
 A key is refused by `add`, `edit`, `move` and `remove` once the ambition has
 reached the column where code is written, and the refusal is printed as it

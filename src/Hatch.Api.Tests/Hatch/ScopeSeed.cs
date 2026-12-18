@@ -22,7 +22,7 @@ namespace Hatch.Api.Tests.Hatch;
 /// <see cref="RequestScope.AllowedLists"/> names it: that is what
 /// <see cref="Probe.OfList"/> counts.</para>
 /// </remarks>
-internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, long PitchA, long PitchB, ScopeSeed.ListSeed List)
+internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long IssueB, long DreamA, long DreamB, long PitchA, long PitchB, long CapabilityA, long CapabilityB, ScopeSeed.ListSeed List)
 {
     public const string CanonicalA = "host/a";
     public const string CanonicalB = "host/b";
@@ -87,7 +87,9 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         new("Dependencies", db => db.Dependencies.CountAsync(), 2, 1, 0),
         new("DreamThreads", db => db.DreamThreads.CountAsync(), 2, 1, 0),
         new("DreamRemands", db => db.DreamRemands.CountAsync(), 2, 1, 0),
-        new("Capabilities", db => db.Capabilities.CountAsync(), 2, 1, 0),
+        // Two each: one an ambition drives (its project on the ambition alone) and one on the project alone.
+        new("Capabilities", db => db.Capabilities.CountAsync(), 4, 2, 0) { OfList = 2 },
+        new("ProjectEvents", db => db.ProjectEvents.CountAsync(), 2, 1, 0),
         new("CapabilityLinks", db => db.CapabilityLinks.CountAsync(), 2, 1, 0),
         new("CapabilityVerdicts", db => db.CapabilityVerdicts.CountAsync(), 2, 1, 0),
         new("ChangeOutcomes", db => db.ChangeOutcomes.CountAsync(), 2, 1, 0),
@@ -183,6 +185,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         await db.SaveChangesAsync();
 
         var issues = new Dictionary<int, (EfHatchIssue One, EfHatchIssue Two)>();
+        var capabilityOf = new Dictionary<int, EfHatchCapability>();
         foreach (var project in new[] { a, b, list })
         {
             var one = Issue(project.Id, 1, todo);
@@ -264,7 +267,20 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
             {
                 IssueId = one.Id, Position = 1, Statement = "a capability", HowToTell = "how to tell", CreatedBy = "test", CreatedAt = At, UpdatedAt = At,
             };
+            // This one has no project of its own, as a row an older build wrote has none: it reads as its ambition's.
             db.Capabilities.Add(capability);
+            capabilityOf[project.Id] = capability;
+
+            // And one on the project alone, with no ambition and no position.
+            var loose = new EfHatchCapability
+            {
+                ProjectId = project.Id, Position = null, Statement = "a loose capability", HowToTell = "how to tell", CreatedBy = "test", CreatedAt = At, UpdatedAt = At,
+            };
+            db.Capabilities.Add(loose);
+            db.ProjectEvents.Add(new EfHatchProjectEvent
+            {
+                ProjectId = project.Id, Actor = "test", Kind = EfHatchProjectEvent.CapabilityAdded, Payload = "{}", At = At,
+            });
             db.CapabilityLinks.Add(new EfHatchCapabilityLink { CapabilityId = 0, Capability = capability, IssueId = one.Id, Actor = "test", At = At });
             db.CapabilityVerdicts.Add(new EfHatchCapabilityVerdict
             {
@@ -330,7 +346,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         var listSeed = new ListSeed(
             list.Id, issues[list.Id].One.Id, dreamList.Id, playbookList.Id, [onIssueList.Id, onPlaybookList.Id], findings[list.Id].Id, attachmentList.Id);
 
-        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, pitchA.Id, pitchB.Id, listSeed);
+        return new ScopeSeed(a.Id, b.Id, issues[a.Id].One.Id, issues[b.Id].One.Id, dreamA.Id, dreamB.Id, pitchA.Id, pitchB.Id, capabilityOf[a.Id].Id, capabilityOf[b.Id].Id, listSeed);
     }
 
     private static EfHatchPitch Pitch(int projectId) => new()

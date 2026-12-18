@@ -1450,6 +1450,12 @@ public class IssuesController(
                 rekeyed.Add((oldKeys[m.Id], newKey));
             }
 
+            // A capability belongs to a project, so an ambition's go with it. Done for the rows
+            // an older build wrote with no project too: they now say where they are.
+            var movedIds = moving.Select(m => m.Id).ToList();
+            foreach (var held in await db.Capabilities.Where(c => c.IssueId != null && movedIds.Contains(c.IssueId.Value)).ToListAsync(ct))
+                held.ProjectId = target.Id;
+
             // A story or bug that carries an override and has nothing started
             // under it goes back to inheriting, so the invariant "every override
             // under an enforced project is locked" holds across a move too. In
@@ -1492,6 +1498,16 @@ public class IssuesController(
         // no event, since nothing about the issues filed from it was edited.
         var filed = await db.Issues.Where(i => i.FiledFromId == issue.Id).ToListAsync(ct);
         foreach (var other in filed) other.FiledFromId = null;
+
+        // An ambition's capabilities stay on its project, with no ambition and so no
+        // position, and their verdicts and history with them. The database's SetNull
+        // clears the ambition anyway; done here for the providers that do not apply it.
+        foreach (var capability in await db.Capabilities.Where(c => c.IssueId == issue.Id).ToListAsync(ct))
+        {
+            capability.IssueId = null;
+            capability.Position = null;
+            capability.ProjectId = issue.ProjectId;
+        }
 
         // The same for a stopgap whose cause this was: it is left with no
         // cause, so express stops carrying it until a person approves.
@@ -1776,9 +1792,9 @@ public class IssuesController(
         }
 
         var links = await db.CapabilityLinks.AsNoTracking()
-            .Where(l => subtree.Contains(l.IssueId))
+            .Where(l => subtree.Contains(l.IssueId) && l.Capability!.IssueId != null)
             .OrderBy(l => l.Issue!.Project!.Key).ThenBy(l => l.Issue!.Number).ThenBy(l => l.CapabilityId)
-            .Select(l => new { l.IssueId, l.CapabilityId, AmbitionId = l.Capability!.IssueId, l.Capability!.Statement })
+            .Select(l => new { l.IssueId, l.CapabilityId, AmbitionId = l.Capability!.IssueId!.Value, l.Capability!.Statement })
             .ToListAsync(ct);
         if (links.Count == 0) return null;
 
