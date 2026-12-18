@@ -13681,6 +13681,28 @@ button.hatch-option.chosen {
   overflow-wrap: anywhere;
 }
 
+/* The seeds a pitch drew on, and the pitches that drew on it. */
+.hatch-pitch-links {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--t-label);
+  overflow-wrap: anywhere;
+}
+
+.hatch-pitch-links-label {
+  margin: 0;
+  font-size: var(--t-label);
+}
+
+/* Thumb-sized by padding, not line-height: a title that wraps keeps its own line spacing. */
+.hatch-pitch-links a {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 44px;
+  padding-block: 12px;
+}
+
 /* The agents' line opens and closes the verdicts under it. */
 .hatch-pitch-agents {
   align-self: flex-start;

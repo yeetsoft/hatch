@@ -31,6 +31,10 @@ key is a link to that ticket. Under the body is [the agents' line](#what-the-age
 under that the calls already made on it: who made each, whether it was a key, the call, and the
 reason. Where a call says the pitch repeats an issue, the issue's key is a link.
 
+Under the body the card also lists **the seeds a pitch drew on** (*Drew on*) and **the pitches that drew on it** (*Drawn on by*).
+Each is a link to that pitch on this page, with its source and, once it is filed, a link to its epic. A pitch with neither shows
+nothing extra. A title is shown as text, never as markup.
+
 Under that is a **reason** box, one or two lines high and optional, and three buttons:
 
 | Button | What it does |
@@ -84,6 +88,8 @@ Nobody at the project wrote it, so the page treats its text as somebody else's:
 
 The same holds on the page that one pitch opens at, and a decided row shows how often it was asked.
 
+A seed that a pitch drew on says so: *Drawn on by* names each pitch that drew on it, as a link to that pitch and, once filed, to its epic.
+
 ## What the agents think
 
 Keys may give a call on a pitch, and a key's call is advice: it never decides one. Above the calls
@@ -121,7 +127,7 @@ tab starts at oldest first.
 The **Decided** switch under the title shows the pitches already decided, the newest decision first,
 a page at a time, from every source. A filed pitch links to its epic. A turned-down pitch shows the
 reason it was turned down with, and the calls made on it. A row says how often the idea was asked for
-where that was more than once, and carries the agents' line, which opens the calls on a row.
+where that was more than once, and carries the agents' line, which opens the calls on a row. A row lists the seeds a pitch drew on and the pitches that drew on it, each a link to that pitch and, once filed, to its epic.
 
 ## Filing a turned-down pitch later
 

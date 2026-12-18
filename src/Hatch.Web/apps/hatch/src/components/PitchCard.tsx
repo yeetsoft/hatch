@@ -12,11 +12,12 @@ import {
   orderWords,
   outsideWords,
   pitchEmptyWords,
+  pitchPath,
   pitchQueue,
   verdictLine,
 } from '../lib/pitches';
 import type { Choice, VerdictOutcome } from '../lib/pitches';
-import type { Pitch, PitchAgents, PitchOrder, PitchVerdict } from '../types';
+import type { Pitch, PitchAgents, PitchLink, PitchOrder, PitchVerdict } from '../types';
 
 /** Where a pitch came from: a brainstorm's key as a link to it, else a name. */
 export function PitchSource({ pitch }: { pitch: Pitch }) {
@@ -51,6 +52,43 @@ export function PitchVerdicts({ verdicts }: { verdicts: PitchVerdict[] | null })
         </li>
       ))}
     </ul>
+  );
+}
+
+function PitchLinkList({ label, links }: { label: string; links: PitchLink[] }) {
+  return (
+    <div className="hatch-pitch-links-group">
+      <p className="text-muted hatch-pitch-links-label" aria-hidden="true">
+        {label}
+      </p>
+      <ul className="hatch-pitch-links" aria-label={label}>
+        {links.map((l) => (
+          <li key={l.id}>
+            {/* The title is from outside: a text child, never markdown. */}
+            <Link to={pitchPath(l.id)}>{l.title}</Link> <span className="text-muted">from {l.source}</span>
+            {l.issueKey && (
+              <>
+                {' '}
+                <Link to={`/issues/${l.issueKey}`}>{l.issueKey}</Link>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The pitches that drew on this one, and the seeds this one drew on, as links. Nothing where there are none. */
+export function PitchLinks({ pitch }: { pitch: Pitch }) {
+  const drawnOnBy = pitch.drawnOnBy ?? [];
+  const drewOn = pitch.drewOn ?? [];
+  if (drawnOnBy.length === 0 && drewOn.length === 0) return null;
+  return (
+    <>
+      {drawnOnBy.length > 0 && <PitchLinkList label="Drawn on by" links={drawnOnBy} />}
+      {drewOn.length > 0 && <PitchLinkList label="Drew on" links={drewOn} />}
+    </>
   );
 }
 
@@ -187,6 +225,7 @@ export function PitchCard({
       </p>
 
       <PitchBody pitch={pitch} />
+      <PitchLinks pitch={shown} />
 
       <PitchAgentsLine agents={shown.agents} open={open} onToggle={() => setOpen((o) => !o)} />
       {(open || !agentsWords(shown.agents)) && <PitchVerdicts verdicts={shown.verdicts} />}

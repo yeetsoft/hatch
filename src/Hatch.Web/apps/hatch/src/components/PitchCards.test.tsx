@@ -294,3 +294,67 @@ describe('the switches', () => {
       expect(html).not.toContain(`>${taken}<`);
   });
 });
+
+describe('PitchLinks', () => {
+  const drawn = { id: 7, title: 'Drawn', source: 'Sam', state: 'filed', issueKey: 'PRJ-9' } as const;
+
+  it('names the pitch that drew on a seed, as a link to it and to its epic', () => {
+    const html = cards([pitch(1, { drawnOnBy: [drawn] })]);
+    expect(html).toContain('Drawn on by');
+    expect(html).toContain('href="/pitches?pitch=7"');
+    expect(html).toContain('href="/issues/PRJ-9"');
+  });
+
+  it('leaves out the epic link where none is filed', () => {
+    const html = cards([pitch(1, { drawnOnBy: [{ ...drawn, issueKey: null }] })]);
+    expect(html).toContain('href="/pitches?pitch=7"');
+    expect(html).not.toContain('href="/issues/');
+  });
+
+  it('lists each seed a pitch drew on, as a link', () => {
+    const html = cards([
+      pitch(1, {
+        drewOn: [
+          { id: 4, title: 'Seed four', source: 'ci', state: 'waiting', issueKey: null },
+          { id: 5, title: 'Seed five', source: 'ci', state: 'waiting', issueKey: null },
+        ],
+      }),
+    ]);
+    expect(html).toContain('Drew on');
+    expect(html).not.toContain('Drawn on by');
+    expect(html).toContain('href="/pitches?pitch=4"');
+    expect(html).toContain('href="/pitches?pitch=5"');
+  });
+
+  it.each([
+    ['neither', {}],
+    ['both empty', { drewOn: [], drawnOnBy: [] }],
+    ['both null', { drewOn: null, drawnOnBy: null }],
+  ])('shows nothing extra for a pitch with %s', (_name, over) => {
+    const html = cards([pitch(1, over)]);
+    expect(html).not.toContain('Drew on');
+    expect(html).not.toContain('Drawn on by');
+  });
+
+  it('escapes a title that is markup', () => {
+    const html = cards([pitch(1, { drawnOnBy: [{ ...drawn, title: '<b>x</b>' }] })]);
+    expect(html).toContain('&lt;b&gt;');
+    expect(html).not.toContain('<b>x</b>');
+  });
+
+  it('shows the same links on the decided list\'s row', () => {
+    const html = row(
+      pitch(1, {
+        state: 'filed',
+        issueKey: 'PRJ-2',
+        drewOn: [{ id: 4, title: 'Seed four', source: 'ci', state: 'waiting', issueKey: null }],
+        drawnOnBy: [drawn],
+      }),
+    );
+    expect(html).toContain('Drew on');
+    expect(html).toContain('Drawn on by');
+    expect(html).toContain('href="/pitches?pitch=4"');
+    expect(html).toContain('href="/pitches?pitch=7"');
+    expect(html).toContain('href="/issues/PRJ-9"');
+  });
+});
