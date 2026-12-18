@@ -11,7 +11,7 @@ namespace Hatch.Api.Tests.Hatch;
 
 /// <summary>
 /// The planning pick and the coding pick on an issue: what they accept, what
-/// they refuse, what they write in the trail, and that a key cannot set one.
+/// they refuse, what they write in the trail, and what a key may do with one.
 /// </summary>
 public class IssuePicksControllerTests
 {
@@ -287,12 +287,11 @@ public class IssuePicksControllerTests
     {
         var h = await NewAsync();
         var issue = await h.FileAsync();
-        var caller = new StubCallerIdentity { Key = new EfApiKey { Name = "Claude", Prefix = "hatch_ak_abc", Hash = [], CreatedAt = Now } };
-        var picks = Writing(h.Db, caller, browser: true, h.Time);
+        var picks = Writing(h.Db, ApiKey(), browser: true, h.Time);
 
         var refusal = await picks.PatchIssuePicks(issue.Key, new IssuePicksRequest("opus", "max", "opus", "max"), default);
 
-        AssertRefused(refusal.Result);
+        AssertForbidden(refusal.Result, PickWrites.OffSentence("AER"));
         await h.AssertUntouchedAsync(issue.Key);
     }
 
@@ -306,7 +305,7 @@ public class IssuePicksControllerTests
 
         var refusal = await picks.PatchIssuePicks(issue.Key, new IssuePicksRequest("opus", null, null, null), default);
 
-        AssertRefused(refusal.Result);
+        AssertForbidden(refusal.Result, PickWrites.OffSentence("AER"));
         await h.AssertUntouchedAsync(issue.Key);
     }
 
@@ -314,20 +313,222 @@ public class IssuePicksControllerTests
     public async Task APersonWithNoSecFetchMode_IsRefused_AndChangesNothing()
     {
         var h = await NewAsync();
+        await h.LetKeysPickAsync();
         var issue = await h.FileAsync();
         var picks = Writing(h.Db, new StubCallerIdentity { Person = new EfPerson { Name = "Nathan", CreatedAt = Now, UpdatedAt = Now } }, browser: false, h.Time);
 
         var refusal = await picks.PatchIssuePicks(issue.Key, new IssuePicksRequest("opus", null, null, null), default);
 
-        AssertRefused(refusal.Result);
+        AssertForbidden(refusal.Result, PlaybookWrites.Sentence);
         await h.AssertUntouchedAsync(issue.Key);
     }
 
-    private static void AssertRefused(IActionResult? result)
+    [Fact]
+    public async Task APerson_RaisesAndClears_WithTheSettingOn()
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new IssuePicksRequest("haiku", "low", null, null));
+
+        var raised = await h.SetAsync(issue.Key, new IssuePicksRequest("opus", "max", null, null));
+        var cleared = await h.SetAsync(issue.Key, new IssuePicksRequest("", "", null, null));
+
+        Assert.Equal("opus", raised.PlanningModel);
+        Assert.Null(cleared.PlanningModel);
+        Assert.Null(cleared.PlanningEffort);
+    }
+
+    // ---- A key, where the owner turned it on ----
+
+    [Fact]
+    public async Task AKey_SetsAPickWhereThereIsNone()
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        var issue = await h.FileAsync();
+
+        var patched = await h.KeySetAsync(issue.Key, new IssuePicksRequest("opus", "max", "sonnet", "low"));
+
+        Assert.Equal("opus", patched.PlanningModel);
+        Assert.Equal("max", patched.PlanningEffort);
+        Assert.Equal("sonnet", patched.CodingModel);
+        Assert.Equal("low", patched.CodingEffort);
+        Assert.Equal("Claude", patched.PlanningPickBy);
+        Assert.Equal("Claude", patched.CodingPickBy);
+        var planning = Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PlanningPickChanged));
+        Assert.Equal("Claude", planning.Actor);
+        Assert.Equal((null, "opus"), Pair(planning, "model"));
+    }
+
+    [Fact]
+    public async Task AKey_LowersAPick()
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new IssuePicksRequest("opus", "max", null, null));
+
+        var patched = await h.KeySetAsync(issue.Key, new IssuePicksRequest("sonnet", "medium", null, null));
+
+        Assert.Equal("sonnet", patched.PlanningModel);
+        Assert.Equal("medium", patched.PlanningEffort);
+        Assert.Equal("Claude", patched.PlanningPickBy);
+    }
+
+    [Fact]
+    public async Task AKey_SendingTheHeldValue_WritesNothing()
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new IssuePicksRequest("opus", "high", null, null));
+        var before = await h.ReadAsync(issue.Key);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var again = await h.KeySetAsync(issue.Key, new IssuePicksRequest("opus", "high", null, null));
+
+        Assert.Equal("Nathan", again.PlanningPickBy);
+        Assert.Equal(before.UpdatedAt, again.UpdatedAt);
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PlanningPickChanged));
+    }
+
+    /// <summary>One raise or clear per field, each beside a lowering that must not land either.</summary>
+    [Theory]
+    [InlineData("opus", null, "haiku", null, "planningModel")]
+    [InlineData("haiku", "max", null, null, "planningEffort")]
+    [InlineData("haiku", null, "opus", null, "codingModel")]
+    [InlineData("haiku", null, null, "max", "codingEffort")]
+    [InlineData("", null, "haiku", null, "planningModel")]
+    [InlineData("haiku", "  ", null, null, "planningEffort")]
+    [InlineData("haiku", null, "", null, "codingModel")]
+    [InlineData("haiku", null, null, "", "codingEffort")]
+    public async Task AKeysRaiseOrClear_Is403_AndWritesNothing(
+        string? planningModel, string? planningEffort, string? codingModel, string? codingEffort, string named)
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        var issue = await h.FileAsync();
+        await h.SetAsync(issue.Key, new IssuePicksRequest("sonnet", "medium", "sonnet", "medium"));
+        var before = await h.ReadAsync(issue.Key);
+
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var picks = Writing(h.Db, ApiKey(), browser: false, h.Time);
+        var result = await picks.PatchIssuePicks(
+            issue.Key, new IssuePicksRequest(planningModel, planningEffort, codingModel, codingEffort), default);
+
+        var refused = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
+        var sentence = Assert.IsType<string>(refused.Value);
+        Assert.StartsWith("a key may only set a pick where there is none or lower one - ", sentence);
+        Assert.Contains(named, sentence);
+
+        var after = await h.ReadAsync(issue.Key);
+        Assert.Equal(("sonnet", "medium", "sonnet", "medium"), (after.PlanningModel, after.PlanningEffort, after.CodingModel, after.CodingEffort));
+        Assert.Equal(before.UpdatedAt, after.UpdatedAt);
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.PlanningPickChanged));
+        Assert.Single(await h.EventsAsync(issue.Key, EfHatchIssueEvent.CodingPickChanged));
+    }
+
+    [Theory]
+    [InlineData("fable", null)]
+    [InlineData("claude-opus-5", null)]
+    [InlineData(null, "extreme")]
+    public async Task AKeysBadValue_Is400_AndWritesNothing_EvenWithAGoodFieldBesideIt(string? model, string? effort)
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        var issue = await h.FileAsync();
+        var picks = Writing(h.Db, ApiKey(), browser: false, h.Time);
+
+        var result = await picks.PatchIssuePicks(issue.Key, new IssuePicksRequest("sonnet", "low", model, effort), default);
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        await h.AssertUntouchedAsync(issue.Key);
+    }
+
+    // ---- Filing with picks ----
+
+    [Fact]
+    public async Task APersonsFiling_SavesThePicks_WithTheirEvents()
+    {
+        var h = await NewAsync();
+
+        var filed = Created(await h.Issues.CreateIssue(h.Filing("opus", "high", "sonnet", null), default));
+        var read = await h.ReadAsync(filed.Key);
+
+        Assert.Equal(("opus", "high", "sonnet", null), (read.PlanningModel, read.PlanningEffort, read.CodingModel, read.CodingEffort));
+        Assert.Equal("Nathan", read.PlanningPickBy);
+        var planning = Assert.Single(await h.EventsAsync(filed.Key, EfHatchIssueEvent.PlanningPickChanged));
+        Assert.Equal((null, "opus"), Pair(planning, "model"));
+        Assert.Equal((null, "high"), Pair(planning, "effort"));
+        Assert.Single(await h.EventsAsync(filed.Key, EfHatchIssueEvent.CodingPickChanged));
+    }
+
+    [Fact]
+    public async Task AKeysFiling_IsRefusedWhereTheSettingIsOff_AndFilesNothing()
+    {
+        var h = await NewAsync();
+        h.BecomeKey();
+
+        var result = await h.Issues.CreateIssue(h.Filing("haiku", null, null, null), default);
+
+        AssertForbidden(result.Result, PickWrites.OffSentence("AER"));
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task AKeysFiling_WithTheSettingOn_SavesThePicks()
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        h.BecomeKey();
+
+        var filed = Created(await h.Issues.CreateIssue(h.Filing(null, null, "opus", "low"), default));
+
+        Assert.Equal(("opus", "low"), (filed.CodingModel, filed.CodingEffort));
+        Assert.Equal("Claude", filed.CodingPickBy);
+        Assert.Null(filed.PlanningPickBy);
+        Assert.Single(await h.EventsAsync(filed.Key, EfHatchIssueEvent.CodingPickChanged));
+        Assert.Empty(await h.EventsAsync(filed.Key, EfHatchIssueEvent.PlanningPickChanged));
+    }
+
+    [Theory]
+    [InlineData("", null, 403)]
+    [InlineData("fable", null, 400)]
+    [InlineData("claude-opus-5", null, 400)]
+    [InlineData("sonnet", "extreme", 400)]
+    public async Task AKeysBadFiling_IsRefused_AndFilesNothing(string model, string? effort, int status)
+    {
+        var h = await NewAsync();
+        await h.LetKeysPickAsync();
+        h.BecomeKey();
+
+        var result = await h.Issues.CreateIssue(h.Filing(model, effort, "haiku", null), default);
+
+        Assert.Equal(status, Assert.IsAssignableFrom<ObjectResult>(result.Result).StatusCode);
+        Assert.Empty(h.Db.Issues);
+    }
+
+    [Fact]
+    public async Task AKeysFiling_WithNoPick_NeedsNoSetting()
+    {
+        var h = await NewAsync();
+        h.BecomeKey();
+
+        var filed = await h.FileAsync();
+
+        Assert.Null(filed.PlanningModel);
+    }
+
+    private static StubCallerIdentity ApiKey() =>
+        new() { Key = new EfApiKey { Name = "Claude", Prefix = "hatch_ak_abc", Hash = [], CreatedAt = Now } };
+
+    private static void AssertForbidden(IActionResult? result, string sentence)
     {
         var refused = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status403Forbidden, refused.StatusCode);
-        Assert.Equal(PlaybookWrites.Sentence, refused.Value);
+        Assert.Equal(sentence, refused.Value);
     }
 
     // ---- Harness ----
@@ -354,6 +555,27 @@ public class IssuePicksControllerTests
         }
 
         public async Task<IssueDto> ReadAsync(string key) => Value(await Issues.GetIssue(key, default));
+
+        public IssueCreateRequest Filing(string? planningModel, string? planningEffort, string? codingModel, string? codingEffort) =>
+            new(ProjectId, "task", "a thing", null, null, null, null,
+                PlanningModel: planningModel, PlanningEffort: planningEffort,
+                CodingModel: codingModel, CodingEffort: codingEffort);
+
+        public async Task LetKeysPickAsync()
+        {
+            (await Db.Projects.SingleAsync()).KeysPickModels = true;
+            await Db.SaveChangesAsync();
+        }
+
+        /// <summary>Makes the harness's own caller a key, for the routes built over it.</summary>
+        public void BecomeKey()
+        {
+            Caller.Person = null;
+            Caller.Key = ApiKey().Key;
+        }
+
+        public async Task<IssueDto> KeySetAsync(string key, IssuePicksRequest request) =>
+            Value(await Writing(Db, ApiKey(), browser: false, Time).PatchIssuePicks(key, request, default));
 
         /// <summary>One kind of pick event, in the order they were written.</summary>
         public async Task<IReadOnlyList<IssueEventDto>> EventsAsync(string key, string kind) =>
@@ -391,7 +613,10 @@ public class IssuePicksControllerTests
         {
             Db = db,
             Picks = Writing(db, caller, browser: true, time),
-            Issues = new IssuesController(db, new RankService(db), new StubActorDirectory(), TestClaims.With(), caller, time, new ProjectAccess(db, new StubActorDirectory())),
+            Issues = new IssuesController(db, new RankService(db), new StubActorDirectory(), TestClaims.With(), caller, time, new ProjectAccess(db, new StubActorDirectory()))
+            {
+                ControllerContext = Context(browser: true),
+            },
             Thread = new IssueThreadController(db, caller, time),
             Time = time,
             ProjectId = hatch.Id,
@@ -400,13 +625,16 @@ public class IssuePicksControllerTests
     }
 
     private static IssuePicksController Writing(HatchContext db, StubCallerIdentity caller, bool browser, TimeProvider time)
+        => new(db, new StubActorDirectory(), TestClaims.With(), caller, time)
+        {
+            ControllerContext = Context(browser),
+        };
+
+    private static ControllerContext Context(bool browser)
     {
         var http = new DefaultHttpContext();
         if (browser) http.Request.Headers["Sec-Fetch-Mode"] = "navigate";
-        return new IssuePicksController(db, new StubActorDirectory(), TestClaims.With(), caller, time)
-        {
-            ControllerContext = new ControllerContext { HttpContext = http },
-        };
+        return new ControllerContext { HttpContext = http };
     }
 
     private sealed class StubCallerIdentity : ICallerIdentity

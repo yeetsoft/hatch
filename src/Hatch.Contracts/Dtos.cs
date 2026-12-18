@@ -69,6 +69,9 @@ namespace Hatch.Contracts;
 /// <param name="FeedBrief">What the feed is told to file about - see <see cref="EfHatchProject.FeedBrief"/>.</param>
 /// <param name="FeedDailyLimit">How many feeds a day the project may file - see <see cref="EfHatchProject.FeedDailyLimit"/>.</param>
 /// <param name="DecisionsOwed">How many decisions the project owes right now: a waiting question counts one, and so does a pull request waiting on an approver. Null unless the project has a limit, and filled only by <c>GET /api/projects</c>.</param>
+/// <param name="KeysPickModels">Whether an API key may set an issue's picks here, only where there is none or lower - see <see cref="EfHatchProject.KeysPickModels"/>. Off by default.</param>
+/// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
+/// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -96,7 +99,8 @@ public record ProjectDto(
     int? DecisionsLimit = null, string? DecisionsLimitBy = null, DateTimeOffset? DecisionsLimitAt = null,
     int? DecisionsOwed = null,
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
-    int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1)
+    int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
+    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -433,6 +437,9 @@ public record ProjectFilesContributionsWriteRequest(bool FilesContributions);
 
 /// <summary>A write to whether a project allows unsigned commits - see <see cref="EfHatchProject.AllowsUnsignedCommits"/>.</summary>
 public record ProjectAllowsUnsignedCommitsWriteRequest(bool AllowsUnsignedCommits);
+
+/// <summary>A write to whether an API key may set picks in a project - see <see cref="EfHatchProject.KeysPickModels"/>.</summary>
+public record ProjectKeysPickModelsWriteRequest(bool KeysPickModels);
 
 /// <summary>A write to a project's decisions limit, or null to clear it - see <see cref="EfHatchProject.DecisionsLimit"/>.</summary>
 public record ProjectDecisionsLimitWriteRequest(int? DecisionsLimit);
@@ -1278,10 +1285,10 @@ public record IssueClaimDto(
 /// <param name="FailingTrunks">Every failing trunk of the issue's project, whoever fixes it - null where none fails. Carried by the single-issue read only, and last and defaulted for the reason <paramref name="Todos"/> is.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
 /// <param name="PitchId">The pitch a yes filed this issue from, or null. Only the single issue read carries it.</param>
-/// <param name="PlanningModel">A person's model tier pick for planning moves, or null. Stored and shown only: nothing a session runs on reads it until HA-3579.</param>
+/// <param name="PlanningModel">The model tier picked for planning moves, or null. Stored and shown only: nothing a session runs on reads it until HA-3579.</param>
 /// <param name="PlanningEffort">The effort of the planning pick, or null.</param>
 /// <param name="PlanningPickBy">Who last changed the planning pick, or null.</param>
-/// <param name="CodingModel">A person's model tier pick for coding moves, or null. Stored and shown only, like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingModel">The model tier picked for coding moves, or null. Stored and shown only, like <paramref name="PlanningModel"/>.</param>
 /// <param name="CodingEffort">The effort of the coding pick, or null.</param>
 /// <param name="CodingPickBy">Who last changed the coding pick, or null.</param>
 public record IssueDto(
@@ -2524,6 +2531,16 @@ public record TodoChangesAnswer(IReadOnlyList<TodoChangeResult> Results);
 /// refused before anything else is read. Born in the one
 /// save, with no <c>human_work_changed</c> event.
 /// </param>
+/// <param name="PlanningModel">
+/// The issue's planning pick, a model tier - haiku, sonnet or opus. Absent (or
+/// null) is no pick. The four pick fields follow the picks route's rule: a key
+/// may send one only where the project's owner turned that on, and may not send
+/// <c>""</c>. Saved with the filing, with a <c>planning_pick_changed</c> or
+/// <c>coding_pick_changed</c> event.
+/// </param>
+/// <param name="PlanningEffort">The planning pick's effort - low, medium, high, xhigh or max - like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingModel">The coding pick's model tier, like <paramref name="PlanningModel"/>.</param>
+/// <param name="CodingEffort">The coding pick's effort, like <paramref name="PlanningEffort"/>.</param>
 public record IssueCreateRequest(
     int ProjectId,
     string Type,
@@ -2541,7 +2558,11 @@ public record IssueCreateRequest(
     string? TitleLevel = null,
     string? HumanWork = null,
     bool? Design = null,
-    int? StatusId = null);
+    int? StatusId = null,
+    string? PlanningModel = null,
+    string? PlanningEffort = null,
+    string? CodingModel = null,
+    string? CodingEffort = null);
 
 /// <summary>
 /// An edit. Every field is optional and null means "leave this alone", which
@@ -4274,8 +4295,10 @@ public record IssuePlaybookRequest(string? Model, string? Effort);
 /// <summary>
 /// Set, change or clear an issue's planning pick and coding pick. Null leaves a
 /// field alone; <c>""</c> or whitespace clears it. A model is haiku, sonnet or
-/// opus and an effort is low, medium, high, xhigh or max. Written only by a
-/// person at the browser - see <see cref="IssuePlaybookController"/>'s guard.
+/// opus and an effort is low, medium, high, xhigh or max. A person at the
+/// browser may write any of them. An API key may only where the project's owner
+/// turned it on, and then only to set a pick where there is none or to lower
+/// one - see <see cref="IssuePicksController"/>.
 /// </summary>
 public record IssuePicksRequest(string? PlanningModel, string? PlanningEffort, string? CodingModel, string? CodingEffort);
 

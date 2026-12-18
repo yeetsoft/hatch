@@ -2172,6 +2172,92 @@ public class ProjectsControllerTests
         Assert.Equal(Now, read.FilesContributionsAt);
     }
 
+    // ---- Keys may set picks ----
+
+    [Fact]
+    public async Task AKey_Is403OnPutKeysPickModels()
+    {
+        var h = await NewAsync(program: true);
+
+        var result = await h.Projects.PutKeysPickModels(h.ProjectId, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        Assert.Equal(403, ((ObjectResult)result.Result!).StatusCode);
+        Assert.False((await h.Db.Projects.FindAsync(h.ProjectId))!.KeysPickModels);
+    }
+
+    [Fact]
+    public async Task ANonOwnerApprover_Is403OnPutKeysPickModelsNamingTheProjectKey()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+        var approver = h.Actors.AddPerson("Alice");
+        await h.Projects.PutMember(created.Id, approver.Id, new ProjectMemberWriteRequest(ProjectMemberRole.Approver), default);
+        h.Actors.Me = approver;
+
+        var result = await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        Assert.Contains("403", Reason(result.Result));
+        Assert.Contains("only an owner of TST may change whether keys may set picks", Reason(result.Result));
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        Assert.False(row.KeysPickModels);
+        Assert.Null(row.KeysPickModelsBy);
+        Assert.Null(row.KeysPickModelsAt);
+    }
+
+    [Fact]
+    public async Task PutKeysPickModels_OnAnUnknownProject_IsNotFound()
+    {
+        var h = await NewAsync();
+
+        var result = await h.Projects.PutKeysPickModels(h.ProjectId + 1000, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        Assert.IsType<NotFoundResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task KeysPickModels_IsOffOnANewProject_AndTheReadShowsWhoTurnedItOnAndWhen()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        Assert.False(created.KeysPickModels);
+        Assert.Null(created.KeysPickModelsBy);
+        Assert.Null(created.KeysPickModelsAt);
+
+        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+
+        var read = Value(await h.Projects.GetProjects(default)).Single(p => p.Id == created.Id);
+        Assert.True(read.KeysPickModels);
+        Assert.Equal(h.Nathan.Name, read.KeysPickModelsBy);
+        Assert.Equal(Now, read.KeysPickModelsAt);
+    }
+
+    [Fact]
+    public async Task ResendingTheKeysPickModelsSettingAProjectAlreadyHolds_WritesNothing()
+    {
+        var h = await NewAsync();
+        var created = Created(await h.Projects.CreateProject(new ProjectCreateRequest("TST", "Test"), default));
+
+        var fresh = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
+        Assert.Null(fresh.KeysPickModelsBy);
+        Assert.Null(fresh.KeysPickModelsAt);
+
+        await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default);
+        var row = (await h.Db.Projects.FindAsync(created.Id))!;
+        row.KeysPickModelsBy = "someone earlier";
+        row.KeysPickModelsAt = Now.AddDays(-1);
+        await h.Db.SaveChangesAsync();
+
+        var again = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(true), default));
+        Assert.Equal("someone earlier", again.KeysPickModelsBy);
+        Assert.Equal(Now.AddDays(-1), again.KeysPickModelsAt);
+
+        var off = Value(await h.Projects.PutKeysPickModels(created.Id, new ProjectKeysPickModelsWriteRequest(false), default));
+        Assert.False(off.KeysPickModels);
+        Assert.Equal(h.Nathan.Name, off.KeysPickModelsBy);
+        Assert.Equal(Now, off.KeysPickModelsAt);
+    }
+
     // ---- Allows unsigned commits ----
 
     [Fact]

@@ -273,7 +273,7 @@ public sealed class IssueCommandsTests
 
         await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default);
 
-        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "title level:", "stand-in:", "left whole:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
+        foreach (var absent in new[] { "parent:", "children:", "depends:", "blocks:", "ready:", "due:", "priority:", "pre-approval:", "local model:", "planning pick:", "coding pick:", "title level:", "stand-in:", "left whole:", "runner tags:", "dangerous:", "stories at once:", "runner:" })
             Assert.DoesNotContain(absent, h.Said);
     }
 
@@ -652,6 +652,24 @@ public sealed class IssueCommandsTests
         Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
 
         Assert.Contains("local model:  prefer (inherited from HA-2405)", h.Said);
+    }
+
+    [Fact]
+    public async Task Show_prints_both_picks_and_who_set_them()
+    {
+        using var h = new CliHarness();
+        h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+        {
+            PlanningModel = "opus", PlanningEffort = "high", PlanningPickBy = "Ada",
+            CodingModel = "sonnet", CodingPickBy = "Claude",
+        });
+        h.Wire.Json("GET", "/api/statuses", new[] { Fixtures.Status(3, "In Progress") });
+        h.Wire.Json("GET", "/api/issues/AER-12/comments", Array.Empty<CommentDto>());
+
+        Assert.Equal(0, await new IssueCommands(h.Cli).ShowAsync(["AER-12"], default));
+
+        Assert.Contains("planning pick:  opus, high effort (set by Ada)", h.Said);
+        Assert.Contains("coding pick:    sonnet (set by Claude)", h.Said);
     }
 
     [Fact]

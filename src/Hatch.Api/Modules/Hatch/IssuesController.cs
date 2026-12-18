@@ -389,6 +389,23 @@ public class IssuesController(
         // person at the wheel.
         if (await CreateLevelRefusal(request, ct) is { } notAPerson) return notAPerson;
 
+        // Only a filing that names a pick asks anything about picks.
+        IssuePicksRequest? picks = null;
+        if (request.PlanningModel is not null || request.PlanningEffort is not null
+            || request.CodingModel is not null || request.CodingEffort is not null)
+        {
+            picks = new IssuePicksRequest(request.PlanningModel, request.PlanningEffort, request.CodingModel, request.CodingEffort);
+            var program = await caller.IsProgramAsync(ct);
+            if (!program && await PlaybookWrites.Refusal(caller, Request, ct) is { } notABrowser) return notABrowser;
+
+            var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
+            if (project is null) return NotFound();
+
+            if (program && !project.KeysPickModels) return PickWrites.Off(project.Key);
+            if (PickWrites.Invalid(picks) is { } invalidPick) return BadRequest(invalidPick);
+            if (program && PickWrites.KeyRefusal(picks, null) is { } forbiddenPick) return forbiddenPick;
+        }
+
         int? priority = null;
         if (request.Priority is { } priorityName && !PriorityLevels.TryParseOwn(priorityName, out priority))
             return BadRequest(IssueExpediteController.UnknownPriority(priorityName));
@@ -426,7 +443,7 @@ public class IssuesController(
         // The caller's person id, written beside whichever level the filing
         // names - the filing is the setting - so the level can cross a project
         // line on this person's authority (SetterAuthority).
-        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, humanWorkLocal: humanWorkLocal, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct));
+        return await CreateIssueAsync(request, priority, ct, preApproval, localModel: localModel, titleLevel: titleLevel, humanWork: humanWork, humanWorkLocal: humanWorkLocal, design: request.Design == true, setBy: await SetterAuthority.CallerAsync(actors, ct), picks: picks);
     }
 
     /// <summary>
@@ -456,9 +473,11 @@ public class IssuesController(
     /// <paramref name="design"/> is the mark a person filed the issue with; when it is
     /// true the same save also writes one <c>design_changed</c> event, the one
     /// level that gets a trail at birth.
+    /// <paramref name="picks"/> are the picks a filing named, already judged by
+    /// <see cref="CreateIssue"/>; they are saved in the same save, with their events.
     /// </summary>
     internal async Task<ActionResult<IssueDto>> CreateIssueAsync(
-        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool humanWorkLocal = false, bool design = false)
+        IssueCreateRequest request, int? priority, CancellationToken ct, int? preApproval = null, int? statusId = null, int localModel = LocalModelLevels.None, Guid? setBy = null, bool boardWrote = false, bool titleStandIn = false, long? filedFromTodoId = null, int titleLevel = TitleLevels.Tidy, bool? humanWork = null, bool humanWorkLocal = false, bool design = false, IssuePicksRequest? picks = null)
     {
         var title = request.Title?.Trim();
         if (Invalid(title, request.Description, request.Type, specification: request.Specification) is { } invalid)
@@ -608,6 +627,8 @@ public class IssuesController(
             project.NextIssueNumber++;
             object createdPayload = new { type = issue.Type, title = issue.Title };
             issue.Events.Add(Event(actor, EfHatchIssueEvent.Created, createdPayload, now));
+            // Staged on this attempt's own issue, so a retried mint stages it again.
+            if (picks is not null) PickWrites.Stage(issue, picks, actor, now);
             if (design) issue.Events.Add(Event(actor, EfHatchIssueEvent.DesignChanged, new { from = false, to = true }, now));
             db.Issues.Add(issue);
             IssueTextWriters.RecordFiled(db, issue);

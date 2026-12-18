@@ -479,6 +479,9 @@ nobody on the board knows as a task in review; off, the default, the project is 
 that are not signed), with `AllowsUnsignedCommitsBy` and `AllowsUnsignedCommitsAt`
 beside it - who changed it last and when, a name and an instant, null until the
 first change. Every dispatch carries it as `WorkDto.AllowsUnsignedCommits`.
+`KeysPickModels` (`bool`, default `false` - whether an API key may set an issue's
+picks, and then only where there is none or lower), with `KeysPickModelsBy` and
+`KeysPickModelsAt` beside it, a name and an instant, null until the first change.
 `DecisionsLimit` (`int?`, default null - how many decisions the project may owe a
 person at once, null for no limit), with `DecisionsLimitBy` and `DecisionsLimitAt`
 beside it - who changed it last and when, a clear included, null until the first
@@ -624,6 +627,12 @@ nothing, the stamp included. `PATCH` and `POST` do not reach it. Every existing
 project allows unsigned commits after the migration. The project dialog shows an
 owner a checkbox, *"Allow unsigned commits"*, ticked by default; anyone else reads
 a sentence, only where the project allows only signed commits.
+
+`KeysPickModels` is written through its own route, `PUT
+/projects/{id}/keys-pick-models` (`ProjectsController.PutKeysPickModels`),
+guarded the same way, owner only, stamped and idempotent the same way. It is off
+on every project, old and new. What it opens is under
+[The one edge that is deliberately cut](#the-one-edge-that-is-deliberately-cut).
 
 `DecisionsLimit` is written through its own route, `PUT
 /projects/{id}/decisions-limit` (`ProjectsController.PutDecisionsLimit`), guarded
@@ -5660,13 +5669,23 @@ issue patch would have been an agent that can raise its own budget. Reading an
 override is open, like everything else a dispatch needs: an agent is entitled to
 know what it is being spent on, and both fields ride `IssueDto`.
 
-**An issue's picks are cut the same way.** `PATCH /api/issues/{key}/picks` sets a
+**An issue's picks bend this edge, downward only.** `PATCH /api/issues/{key}/picks` sets a
 planning pick and a coding pick - a model tier and an effort each - on its own
-controller (`IssuePicksController`), behind the same `PlaybookWrites` guard, so a
-key is refused with the same sentence. Reading them is open: `IssueDto` carries the
-four values and `planningPickBy` and `codingPickBy`. Nothing a session runs on reads
-a pick yet; dispatch starts to in a later story, so until then a pick is stored and
-shown and changes nothing.
+controller (`IssuePicksController`). A person at the browser may write any value.
+A key may write only where the project's owner turned `KeysPickModels` on, and
+then only field by field: set a pick where there is none, or lower one. A raise
+or a clear is `403`, `fable` or a pinned id is the `400` everyone gets, and a
+refused request writes nothing. `POST /api/issues` takes the same four fields
+under the same rule. A call with neither a key nor `Sec-Fetch-Mode` is still
+refused by the `PlaybookWrites` guard, or a keyless script could raise a pick.
+The rule is in one file, `PickWrites.cs`.
+
+The edge can bend here because the loop it guards against needs an agent to raise
+its own budget. A breakdown or planning session knows which work is small, and
+letting it say so only ever spends less. The one way up is a person's. Reading is
+open: `IssueDto` carries the four values and `planningPickBy` and `codingPickBy`.
+Nothing a session runs on reads a pick yet; dispatch starts to in a later story,
+so until then a pick is stored and shown and changes nothing.
 
 This is the one edge in the graph that would close a loop. A playbook chooses
 the model, the effort and the prompt for the next agent, so an agent able to
@@ -5851,6 +5870,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/files-contributions` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ filesContributions }` — whether the board files its repositories' outside pull requests as contributions (on, the project's elected driver files an open pull request nobody on the board knows as a task in review; off, the default, the project is left alone); this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `filesContributionsBy`/`filesContributionsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/decisions-limit` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ decisionsLimit }` — how many decisions the project may owe a person at once, or `null` to clear it; below one is a `400`. A project that owes as many decisions as its limit holds its own stories and bugs out of the WIP section ([a project's limit on decisions owed](#a-projects-limit-on-decisions-owed)). This route is the only way to write it, and the answer is the `ProjectDto`. A change, a clear included, stamps `decisionsLimitBy`/`decisionsLimitAt`. `403` naming the project's key from anybody but an owner, a key included, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/allows-unsigned-commits` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ allowsUnsignedCommits }` — whether the project allows commits that are not signed, on until an owner says otherwise; every dispatch carries it as `WorkDto.AllowsUnsignedCommits`, this route is the only way to write the flag, and the answer is the `ProjectDto`. A change stamps `allowsUnsignedCommitsBy`/`allowsUnsignedCommitsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
+| `/projects/{id}/keys-pick-models` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ keysPickModels }` — whether a key may set or lower an issue's picks, off until an owner says otherwise; the answer is the `ProjectDto`. A change stamps `keysPickModelsBy`/`keysPickModelsAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing |
 | `/projects/{id}/no-code-closes` | PUT | **Person only** — plain `[RequireRole(User)]`, owner only. `{ noCodeCloses }` — whether a no-code declaration on an issue closes it outright; this route is the only way to write the flag (`PATCH` and `POST` on `/projects` do not reach it), and the answer is the `ProjectDto`. A change stamps `noCodeClosesBy`/`noCodeClosesAt`. `403` naming the project's key from anybody but an owner, `404` on an unknown project. Re-sending what it already holds writes nothing. The close hop reads it, see [the hop](#the-hop) |
 | `/projects/{id}/members` | GET | Who owns or approves on this project — open to a key, reading who is on a project is not a power |
 | `/projects/{id}/members/{personId}` | PUT | **Person only** — plain `[RequireRole(User)]`, and only an owner of the project may call it. `{ role }` — `"owner"` or `"approver"`. `403` from anybody else, `400` on an unknown person or role, `409` where it would leave the project with no owner |
@@ -5888,7 +5908,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/issues/{key}/capabilities/{id}/verdicts` | GET, POST | A capability's [verdicts](#capabilityverdict), not `EfHatchVerdict`'s. GET answers them newest first. POST `{ verdict, lookedAt, sha }` - `verdict` one of `holds`, `does_not_hold`, `cannot_tell` - answers `201`. `400` on an unknown word (naming the three), a blank `lookedAt` or `sha`, or either over its bound; `404` on an unknown capability, or another ambition's. Never gated on the column: a key may write here in any column |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
-| `/issues/{key}/picks` | PATCH | **Person only** — plain `[RequireRole(User)]`, and refused to a key and to a call with no `Sec-Fetch-Mode`, as `/playbook` is. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. Stored and shown only: nothing a session runs on reads a pick until dispatch does |
+| `/issues/{key}/picks` | PATCH | A person, as `/playbook`, or a key where the project's `keysPickModels` is on - `[RequireRole(User, AcceptKey)]`; a call with no key and no `Sec-Fetch-Mode` is refused. `{ planningModel, planningEffort, codingModel, codingEffort }`; null leaves a field, `""` clears it; a model is `haiku`, `sonnet` or `opus`, an effort `low`, `medium`, `high`, `xhigh` or `max`, anything else is `400` and writes nothing. A key may only set an empty field or lower one; a raise or a clear is `403`. Stored and shown only: nothing a session runs on reads a pick until dispatch does |
 | `/issues/{key}/wip` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ limit }` — see [Stories at once](#stories-at-once). `""` clears it to no limit; a number below one, or not a number, is `400`; anything but an epic is `400` naming its type |
 | `/assignees` | GET | Every person and every live key, plus who the caller is — the picker's rows and *Assign to me* in one read |
 | `/issues/{key}/assignee` | PUT | **Person only** — plain `[RequireRole(User)]`. `{ kind, id }`, or both null to unassign — see [Assignee](#assignee) |

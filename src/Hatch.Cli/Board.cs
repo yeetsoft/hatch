@@ -947,6 +947,10 @@ public sealed class Board(HatchClient client, bool refusesDangerous = false)
     public Task<IssueDto?> SetStopgapAsync(string key, string reason, string? causeKey, CancellationToken ct) =>
         Client.WriteAsync<IssueDto>(HttpMethod.Put, $"/api/issues/{key}/stopgap", new StopgapRequest(reason, causeKey), ct);
 
+    /// <summary>Sets the issue's picks; a null field is left alone.</summary>
+    public Task<IssueDto?> SetPicksAsync(string key, IssuePicksRequest request, CancellationToken ct) =>
+        Client.WriteAsync<IssueDto>(HttpMethod.Patch, $"/api/issues/{key}/picks", request, ct);
+
     /// <summary>
     /// Stores the pull request a session wrote but could not open, on the issue. A `409` - a url is
     /// already recorded - is the program's ordinary error exit.

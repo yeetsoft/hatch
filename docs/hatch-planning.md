@@ -28,6 +28,13 @@ A planning session leaves the plan **on the ticket**, not in a chat log:
   narrow what the loop picks up and never widen it. `local` is how an agent tracks
   work it is doing itself. To work an existing ticket, `hatch start <key>`; hand
   it back with `hatch local <key> --clear`.
+- A project's owner may let keys pick models (`keysPickModels` on the project).
+  Then the same call takes `planningModel`, `planningEffort`, `codingModel` and
+  `codingEffort`: for example `"planningModel": "sonnet"` on a story that needs
+  little planning. A key sets or lowers a pick and never raises or clears one;
+  `./scripts/hatch.sh pick <key>` does the same on an issue that already exists.
+  Where the setting is off, a filing that names a pick is a `403` and nothing is
+  filed.
 - `./scripts/hatch.sh depends <waits> <waited on>` for each pair that must land
   in order. Filing them is not saying so: the loop takes siblings in whatever
   order the board puts them in, so five stories that are a sequence are a chain
