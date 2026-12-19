@@ -1,14 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, EmptyState, Modal } from '@hatch/ui';
-import { deleteConversation, markConversationSeen, renameConversation } from '../api/client';
+import { deleteConversation, renameConversation } from '../api/client';
 import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
 import { AssistantNotice } from '../components/AssistantNotice';
 import { AssistantRunnerCard, WALL_OFF_NOTE, type CardRunner } from '../components/AssistantRunnerCard';
 import { AssistantThread, RunnerChip, RunnerPicker } from '../components/AssistantThread';
 import { ASK_ABOUT } from '../lib/assistantPanel';
-import { announceAssistantSeen } from '../lib/assistantSeen';
 import { assistantNoticeState, pickRunner } from '../lib/assistantState';
 import { appHref } from '../lib/basename';
 import { conversationTitle, touched as touchedBy, turnsOf } from '../lib/conversationLines';
@@ -16,6 +15,7 @@ import { message } from '../lib/errors';
 import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
 import { useConversation } from '../lib/useConversation';
 import { useConversationList } from '../lib/useConversationList';
+import { useMarkConversationSeen } from '../lib/useMarkConversationSeen';
 import { useMe } from '../lib/useMe';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useProjects } from '../lib/useProjects';
@@ -175,20 +175,8 @@ export function AssistantPage() {
     if (before !== null && before.id === openId && before.at !== rowUpdatedAt) restart();
   }, [openId, rowUpdatedAt, restart]);
 
-  /* Once for each turn that has ended, however many lines the next one writes. */
   const ended = turns.filter((turn) => turn.end !== 'open').length;
-  const marked = useRef('');
-  useEffect(() => {
-    if (!conversation?.unseen || document.visibilityState !== 'visible') return;
-    const mark = `${conversation.id}:${ended}`;
-    if (marked.current === mark) return;
-    marked.current = mark;
-    markConversationSeen(conversation.id)
-      .then(announceAssistantSeen)
-      .catch(() => {
-        marked.current = '';
-      });
-  }, [conversation, ended]);
+  useMarkConversationSeen(conversation, ended);
 
   /* The log follows new text only while the reader is already at its foot. On a
      phone the document is the scroller. */
