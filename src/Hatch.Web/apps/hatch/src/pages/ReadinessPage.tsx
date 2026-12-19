@@ -1,24 +1,33 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, EmptyState, PageHeader } from '@hatch/ui';
-import { getReadiness } from '../api/client';
+import { getReadiness, putReadinessVisit } from '../api/client';
 import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { ReadinessScale } from '../components/ReadinessScale';
+import { ReadinessSince } from '../components/ReadinessSince';
 import { ScopeGate } from '../components/ScopeGate';
 import { TrlDot } from '../components/TrlDot';
+import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
+import { dayOf } from '../lib/ambitionLanes';
+import { holdFirstRead, shouldRecord, shownBasis } from '../lib/ambitionVisit';
+import type { HeldVisit } from '../lib/ambitionVisit';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
 import { mayShape } from '../lib/readinessShaping';
+import { sinceFor, sinceHead } from '../lib/readinessSince';
+import type { SinceChoice } from '../lib/readinessSince';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
 import { useMe } from '../lib/useMe';
 import { usePrintLight } from '../lib/usePrintLight';
 import { useScope } from '../lib/useScope';
-import type { Project, ReadinessRead } from '../types';
+import type { ChangeBasis, Project, ReadinessRead } from '../types';
 
 /** What the page draws: the read, narrowed to the projects in scope, and the scope it was made for. */
 export interface ReadinessView {
   read: ReadinessRead;
+  /** The basis to draw, which over a later read is the first one's: see lib/ambitionVisit. */
+  basis: ChangeBasis;
   /** The scope this was fetched under, so a read made before the provider's list landed is never drawn. */
   scopeKey: string;
 }
@@ -41,16 +50,46 @@ function ReadinessContent() {
   const scope = useScope();
   const { me } = useMe();
   const scopeKey = scope.isScoped ? scope.keys.join(',') : '';
+  const [choice, setChoice] = useState<SinceChoice>({ kind: 'visit' });
+  /* What the first drawn read ran from, and whether this mount has recorded its
+     visit: see lib/ambitionVisit. */
+  const heldRef = useRef<HeldVisit | null>(null);
+  const recordedRef = useRef(false);
 
-  const load = useCallback(async (): Promise<ReadinessView> => {
-    const read = await getReadiness(scope.isScoped && scope.ids.length === 1 ? scope.ids[0] : undefined);
-    return { read: { ...read, projects: inScope(read.projects, scope.isScoped ? scope.ids : []) }, scopeKey };
-  }, [scope.isScoped, scope.ids, scopeKey]);
+  const load = useCallback(async (): Promise<ReadinessView | null> => {
+    /* No read before the provider's project list has landed: one made then would still be on its way, asking from no
+       instant, as the visit is recorded - and would come back saying nothing has moved since a moment ago. */
+    if (!scope.loaded) return null;
+    const now = new Date();
+    const read = await getReadiness(
+      scope.isScoped && scope.ids.length === 1 ? scope.ids[0] : undefined,
+      sinceFor(choice, heldRef.current, now, -now.getTimezoneOffset()),
+    );
+    return {
+      read: { ...read, projects: inScope(read.projects, scope.isScoped ? scope.ids : []) },
+      basis: choice.kind === 'visit' ? shownBasis(heldRef.current, read) : 'given',
+      scopeKey,
+    };
+  }, [scope.loaded, scope.isScoped, scope.ids, scopeKey, choice]);
 
-  const { data, error, reload } = useLoaded<ReadinessView>(load);
+  const { data, error, reload } = useLoaded<ReadinessView | null>(load);
+
+  /* Only a read made for the scope now in force is drawn. */
+  const current = data !== null && scope.loaded && data.scopeKey === scopeKey;
+
+  /* Opening the page is looking at it, so the visit is recorded once a read has
+     been drawn. A write that fails changes nothing on screen: the next visit
+     reads from the earlier one. */
+  useEffect(() => {
+    const read = data?.read ?? null;
+    if (!read || !shouldRecord({ current, changes: read, recorded: recordedRef.current })) return;
+    recordedRef.current = true;
+    heldRef.current = holdFirstRead(heldRef.current, read);
+    putReadinessVisit().catch(() => {});
+  }, [current, data]);
 
   if (error && !data) return <ReadinessFailed error={error} onRetry={reload} />;
-  if (!data || !scope.loaded || data.scopeKey !== scopeKey) return <p className="text-muted">Loading…</p>;
+  if (!data || !current) return <p className="text-muted">Loading…</p>;
 
   return (
     <ReadinessBody
@@ -61,6 +100,7 @@ function ReadinessContent() {
       scopeKeys={scope.isScoped ? scope.keys : []}
       canShape={mayShape(me)}
       onChanged={reload}
+      since={{ choice, basis: data.basis, onChoose: setChoice }}
     />
   );
 }
@@ -126,6 +166,7 @@ export function ReadinessBody({
   scopeKeys,
   canShape = false,
   onChanged,
+  since,
 }: {
   read: ReadinessRead;
   /** The projects' own marks, for the line above each project's rows. */
@@ -139,20 +180,39 @@ export function ReadinessBody({
   canShape?: boolean;
   /** Reads the page again once a write has gone through. */
   onChanged?: () => Promise<void> | void;
+  /** The "Since" control: what was chosen, where the read's instant came from, and how to choose again. */
+  since?: { choice: SinceChoice; basis: ChangeBasis; onChoose: (choice: SinceChoice) => void };
 }) {
   const areas = areasOf(read.projects);
   const shape = canShape && onChanged !== undefined;
+  const chooser = since !== undefined && read.projects.length > 0;
+  const adder = shape && read.projects.length > 0;
 
   return (
     <div className="hatch-page hatch-readiness-page">
       <ReadinessHeader
         actions={
-          shape && read.projects.length > 0 ? <AddAreaButton projects={read.projects} onChanged={onChanged} /> : undefined
+          chooser || adder ? (
+            <>
+              {chooser && (
+                <>
+                  <ReadinessSince
+                    label={sinceHead(read.since, now, offsetMinutes)}
+                    choice={since.choice}
+                    today={dayOf(now.getTime(), offsetMinutes)}
+                    onChoose={since.onChoose}
+                  />
+                  {since.basis === 'week' && <span className="hatch-readiness-since-note">{FIRST_VISIT_NOTE}</span>}
+                </>
+              )}
+              {adder && <AddAreaButton projects={read.projects} onChanged={onChanged} />}
+            </>
+          ) : undefined
         }
       />
 
       <p className="hatch-readiness-lead">
-        {leadParts(areas, read.readAt, now, offsetMinutes).map((segment, i) => (
+        {leadParts(areas, read.readAt, now, offsetMinutes, read.since).map((segment, i) => (
           <span key={i} className="hatch-readiness-lead__part">
             {i > 0 && ' · '}
             {segment.map((p, j) => (p.strong ? <strong key={j}>{p.text}</strong> : p.text))}
@@ -169,6 +229,8 @@ export function ReadinessBody({
           marks={marks}
           scopeKeys={scopeKeys}
           now={now}
+          since={read.since}
+          offsetMinutes={offsetMinutes}
           canShape={shape}
           onChanged={onChanged}
         />

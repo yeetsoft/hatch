@@ -1608,13 +1608,15 @@ export interface AmbitionChangeLine {
   count: number | null;
 }
 
+/** Where the instant a read ran from came from: `given` when a `since` was sent, `visit` when it is the stored last
+    visit, `week` when there was nothing to go on and `since` is seven days ago. */
+export type ChangeBasis = 'given' | 'visit' | 'week';
+
 /** What changed under the reader's ambitions since an instant, newest first. */
 export interface AmbitionChanges {
   /** The instant the lines run from, inclusive. */
   since: string;
-  /** `given` when a `since` was sent, `visit` when it is the stored last visit,
-      `week` when there was nothing to go on and `since` is seven days ago. */
-  basis: 'given' | 'visit' | 'week';
+  basis: ChangeBasis;
   /** How many more lines there were than the read answers. */
   omitted: number;
   lines: AmbitionChangeLine[];
@@ -5636,10 +5638,10 @@ export interface ReadinessArea {
   levelStage: string | null;
   stops: ReadinessStop | null;
   capabilities: ReadinessCapability[];
-  /** The level the area stood at on `since`; null for a heading. Sent by every read, so optional only for older fixtures. */
-  levelThen?: number | null;
+  /** The level the area stood at on `since`; null for a heading. */
+  levelThen: number | null;
   /** When the level last changed, where that is after `since` and differs from now; null where it did not move. */
-  movedAt?: string | null;
+  movedAt: string | null;
 }
 
 /** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
@@ -5713,9 +5715,8 @@ export interface AreaOrderRequest {
 export interface ReadinessRead {
   readAt: string;
   /** The instant each area's `levelThen` is read at. */
-  since?: string;
-  /** Where `since` came from: `given`, `visit` or `week`. */
-  basis?: string;
+  since: string;
+  basis: ChangeBasis;
   levels: ReadinessLevel[];
   stages: ReadinessStage[];
   projects: ReadinessProject[];
