@@ -59,6 +59,11 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
             .ToList();
         if (emergencyRows.Count == 0) return null;
 
+        // What a conversation holds its machine for is a person's, not the
+        // loop's, so a held takeover's claims are never a victim.
+        var taken = await TakenAsync(ct);
+        var takenHeld = await NamedAsync(taken.Where(t => t.Held).ToList(), ct);
+
         // Every live claim below emergency level, carrying the dispatcher's
         // own row order - emergency first, then an expedited project's rows,
         // a normal project's and a low project's, each from expedited down to
@@ -69,6 +74,7 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
             .Select((row, index) => (row, index))
             .Where(x => x.row.EffectivePriority < PriorityLevels.Emergency)
             .Where(x => claims.IsLive(ClaimSnapshot.Of(x.row.Issue), now))
+            .Where(x => !takenHeld.Contains((x.row.Issue.ClaimedBy ?? "", x.row.Issue.ClaimRunner ?? "")))
             .ToList();
 
         // "Already told" is read off the trail rather than stored - see
@@ -190,6 +196,11 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
         var held = await runners.HeldAsync(db, claims, now, ct);
         var holdingNames = held.Keys.Select(k => k.Runner).ToHashSet(StringComparer.Ordinal);
         var holdingWheres = held.Keys.Select(k => k.Where).ToHashSet(StringComparer.Ordinal);
+
+        // A loop under an open takeover takes no ticket, so it is not free.
+        var taken = await TakenAsync(ct);
+        var takenWheres = taken.Select(t => t.Where).ToHashSet(StringComparer.Ordinal);
+        var takenSessions = taken.Select(t => (t.ApiKeyId, t.Where)).ToHashSet();
         var cutoff = runners.Cutoff(now);
 
         var live = await db.LegacyRunners.AsNoTracking()
@@ -197,7 +208,8 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
             .Select(r => new { r.Name, r.Where })
             .ToListAsync(ct);
 
-        if (live.Any(r => !holdingNames.Contains(r.Name) && !holdingWheres.Contains(r.Where ?? "")))
+        if (live.Any(r => !holdingNames.Contains(r.Name) && !holdingWheres.Contains(r.Where ?? "")
+                && !takenWheres.Contains(r.Where ?? "")))
             return true;
 
         if (keys is null) return false;
@@ -214,7 +226,41 @@ public sealed class Preemption(HatchContext db, Dispatch dispatch, IssueClaims c
         var keysById = (await keys.ListApiKeysAsync(ct)).ToDictionary(k => k.Id);
 
         return liveSessions
-            .Where(s => keysById.ContainsKey(s.ApiKeyId))
+            .Where(s => keysById.ContainsKey(s.ApiKeyId) && !takenSessions.Contains((s.ApiKeyId, s.Where ?? "")))
             .Any(s => !held.ContainsKey((keysById[s.ApiKeyId].Name, s.Where ?? "")));
+    }
+
+    /// <summary>The loop sessions on a machine under an open takeover, and whether it is held.</summary>
+    private async Task<List<(Guid ApiKeyId, string Where, bool Held)>> TakenAsync(CancellationToken ct)
+    {
+        var open = await db.RunnerTakeovers.AsNoTracking()
+            .Where(t => t.EndedAt == null)
+            .Select(t => new { t.ApiKeyId, t.Host, Held = t.HeldAt != null })
+            .ToListAsync(ct);
+        if (open.Count == 0) return [];
+
+        var ids = open.Select(t => t.ApiKeyId).ToList();
+        var loops = await db.RunnerSessions.AsNoTracking()
+            .Where(s => ids.Contains(s.ApiKeyId) && s.EndedAt == null && s.Kind == EfHatchRunner.LoopKind)
+            .Select(s => new { s.ApiKeyId, s.Host, s.Where })
+            .ToListAsync(ct);
+
+        return (from t in open
+                from s in loops
+                where s.ApiKeyId == t.ApiKeyId && (s.Host ?? "") == t.Host
+                select (s.ApiKeyId, s.Where ?? "", t.Held)).ToList();
+    }
+
+    /// <summary>Those sessions as a claim names its holder: the key's name and the <c>where</c>.</summary>
+    private async Task<HashSet<(string Runner, string Where)>> NamedAsync(
+        List<(Guid ApiKeyId, string Where, bool Held)> taken, CancellationToken ct)
+    {
+        if (taken.Count == 0 || keys is null) return [];
+
+        var keysById = (await keys.ListApiKeysAsync(ct)).ToDictionary(k => k.Id);
+        return taken
+            .Where(t => keysById.ContainsKey(t.ApiKeyId))
+            .Select(t => (keysById[t.ApiKeyId].Name, t.Where))
+            .ToHashSet();
     }
 }

@@ -1018,6 +1018,12 @@ public class AdminSurfaceTests
         "ConversationTurnsController.Next",
         "ConversationTurnsController.Pieces",
         "ConversationTurnsController.End",
+        "ConversationTurnsController.Takeover",
+        "ConversationTurnsController.Standing",
+        "ConversationTurnsController.Returned",
+        "ConversationTakeoverController.Take",
+        "ConversationTakeoverController.Give",
+        "ConversationTakeoverController.Offer",
     ];
 
     /// <summary>
@@ -1282,6 +1288,12 @@ public class AdminSurfaceTests
         "ConversationTurnsController.Next",
         "ConversationTurnsController.Pieces",
         "ConversationTurnsController.End",
+        "ConversationTurnsController.Takeover",
+        "ConversationTurnsController.Standing",
+        "ConversationTurnsController.Returned",
+        "ConversationTakeoverController.Take",
+        "ConversationTakeoverController.Give",
+        "ConversationTakeoverController.Offer",
         "ActivityController.GetActivity",
         "AssigneeController.GetAssignees",
         "AssigneeController.PutIssueAssignee",

@@ -41,6 +41,9 @@ public class ConversationsWallTests
             (HttpMethod.Get, "/api/conversation-turns/next?where=m", null),
             (HttpMethod.Post, $"/api/conversation-turns/{id}/pieces", """{"pieces":[]}"""),
             (HttpMethod.Post, $"/api/conversation-turns/{id}/end", """{"outcome":"done"}"""),
+            (HttpMethod.Get, "/api/conversation-turns/takeover?where=m", null),
+            (HttpMethod.Post, $"/api/conversation-turns/takeover/{id}/standing", """{"where":"m"}"""),
+            (HttpMethod.Post, $"/api/conversation-turns/takeover/{id}/returned", """{"where":"m"}"""),
         };
 
         var failures = new List<string>();
