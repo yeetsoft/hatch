@@ -7,6 +7,8 @@ summary: Take an idea to a running ambition in the browser, then every part of h
 
 An ambition is the largest aim Hatch tracks: what you are driving at, written as a few capabilities that each say how anyone would tell it is true. Sessions carve epics under it, a pass at a time, and check every capability against the trunk until all of them hold. Take an ambition when the aim is bigger than one epic and you cannot yet say which epics it needs; take an epic when you already know the work.
 
+An ambition can also begin from a gap on the [Readiness](readiness) page: **Put on the board** on an area's goal files one ambition for the capabilities in the gap that have nothing behind them.
+
 ## From an idea to a running ambition
 
 Every step below is a press in the browser. Each ends with a link to the part further down that holds the detail. A person who works from a terminal has `hatch capability` and `hatch serves` too, and [the CLI reference](cli-reference) lists them.

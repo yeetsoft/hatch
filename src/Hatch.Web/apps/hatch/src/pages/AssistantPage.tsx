@@ -1,14 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, EmptyState, Modal } from '@hatch/ui';
-import {
-  deleteConversation,
-  markConversationSeen,
-  renameConversation,
-  sendConversationMessage,
-  startConversation,
-  stopConversation,
-} from '../api/client';
+import { deleteConversation, markConversationSeen, renameConversation } from '../api/client';
 import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
 import { AssistantRunnerCard, WALL_OFF_NOTE, type CardRunner } from '../components/AssistantRunnerCard';
@@ -17,6 +10,7 @@ import { announceAssistantSeen } from '../lib/assistantSeen';
 import { appHref } from '../lib/basename';
 import { conversationTitle, turnsOf } from '../lib/conversationLines';
 import { message } from '../lib/errors';
+import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
 import { useConversation } from '../lib/useConversation';
 import { useConversationList } from '../lib/useConversationList';
 import { useMe } from '../lib/useMe';
@@ -25,18 +19,8 @@ import { useProjects } from '../lib/useProjects';
 import { useUtilization } from '../lib/useUtilization';
 import { usePhone } from '../lib/viewport';
 
-/** The draft, the error and the unsent message of the box that starts a conversation. */
-const NEW = 'new';
-
 /** How near the foot of the log counts as being at it, in px. */
 const FOOT_SLACK = 48;
-
-interface Pending {
-  key: string;
-  text: string;
-  /** The last line there was when it was sent: its own line comes after. */
-  after: number;
-}
 
 export function NoRunner() {
   return (
@@ -108,10 +92,6 @@ export function AssistantPage() {
   const thread = useConversation(id);
 
   const [picked, setPicked] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [errors, setErrors] = useState<Record<string, string | null>>({});
-  const [pending, setPending] = useState<Pending | null>(null);
-  const [sending, setSending] = useState(false);
   /* The question belongs to the conversation it was asked of: an address that changes under it closes it. */
   const [deleting, setDeleting] = useState<{ id: string; busy: boolean; error: string | null } | null>(null);
   const [now, setNow] = useState(() => new Date());
@@ -129,12 +109,21 @@ export function AssistantPage() {
   const lastEvent = events.at(-1)?.id ?? 0;
   const turns = conversation ? turnsOf(events, conversation.state) : [];
 
-  const arrived =
-    pending !== null && pending.key === openId && events.some((e) => e.kind === 'user' && e.id > pending.after);
-  const unsent = pending !== null && pending.key === key && !arrived ? pending.text : null;
-  useEffect(() => {
-    if (arrived) setPending(null);
-  }, [arrived]);
+  const runners = list.runners;
+  const runner = runners?.find((r) => r.name === picked) ?? runners?.[0] ?? null;
+  const noRunner = runners !== null && runners.length === 0;
+
+  const { restart } = thread;
+  const composer = useAssistantComposer({
+    key,
+    openId,
+    runner,
+    lastEvent,
+    restart,
+    reload: list.reload,
+    onStarted: (started) => navigate(`/assistant/${started}`),
+  });
+  const { unsent } = composer;
 
   const threadShown = openId !== undefined || unsent !== null;
 
@@ -153,7 +142,6 @@ export function AssistantPage() {
   /* The list says the open conversation changed: something was sent from somewhere else. */
   const rowUpdatedAt = list.conversations?.find((c) => c.id === openId)?.updatedAt;
   const lastRow = useRef<{ id: string; at: string } | null>(null);
-  const { restart } = thread;
   useEffect(() => {
     if (openId === undefined || rowUpdatedAt === undefined) return;
     const before = lastRow.current;
@@ -192,7 +180,7 @@ export function AssistantPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [isPhone]);
   /* Whatever changes what is on screen, the wall-off note and the linked keys included, which arrive late. */
-  const known = `${lastEvent} ${conversation?.id} ${conversation?.state} ${me?.kind} ${projects.length} ${errors[key]}`;
+  const known = `${lastEvent} ${conversation?.id} ${conversation?.state} ${me?.kind} ${projects.length} ${composer.error}`;
   useLayoutEffect(() => {
     if (!threadShown || !atFoot.current) return;
     if (isPhone) window.scrollTo(0, document.documentElement.scrollHeight);
@@ -209,57 +197,9 @@ export function AssistantPage() {
     if (el && !isPhone) atFoot.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOOT_SLACK;
   };
 
-  const runners = list.runners;
-  const runner = runners?.find((r) => r.name === picked) ?? runners?.[0] ?? null;
-  const noRunner = runners !== null && runners.length === 0;
-
-  const setDraft = (at: string, text: string) => setDrafts((held) => ({ ...held, [at]: text }));
-  const setError = (at: string, text: string | null) => setErrors((held) => ({ ...held, [at]: text }));
-
-  const send = async () => {
-    const text = drafts[key] ?? '';
-    if (text.trim() === '' || sending || (openId === undefined && runner === null)) return;
-
-    setSending(true);
-    setError(key, null);
-    setDraft(key, '');
-    const after = openId === undefined ? 0 : lastEvent;
-    setPending({ key, text, after });
+  const onSend = () => {
     atFoot.current = true;
-
-    let target = openId;
-    try {
-      if (target === undefined) target = (await startConversation(runner!.name)).id;
-      await sendConversationMessage(target, text);
-      setPending({ key: target, text, after });
-      if (openId === undefined) navigate(`/assistant/${target}`);
-      else restart();
-      void list.reload();
-    } catch (err) {
-      setPending(null);
-      /* A conversation started for a message that was then refused is where the draft goes. */
-      const home = target ?? NEW;
-      /* Ahead of anything typed since, so neither is lost. */
-      setDrafts((held) => ({ ...held, [home]: held[home] ? `${text}\n${held[home]}` : text }));
-      setError(home, message(err));
-      if (openId === undefined && target !== undefined) {
-        navigate(`/assistant/${target}`);
-        void list.reload();
-      }
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const stop = async () => {
-    if (openId === undefined) return;
-    setError(key, null);
-    try {
-      await stopConversation(openId);
-    } catch (err) {
-      setError(key, message(err));
-    }
-    restart();
+    void composer.send();
   };
 
   const rename = async (title: string) => {
@@ -314,10 +254,10 @@ export function AssistantPage() {
       : conversation?.runner && <RunnerChip name={conversation.runner} state={conversation.runnerState} />;
 
   const offWhy = openId === undefined && runner?.state === 'off' ? runner.why : null;
-  const composer =
+  const composerBox =
     openId === undefined && noRunner ? null : (
       <AssistantComposer
-        value={drafts[key] ?? ''}
+        value={composer.draft}
         placeholder={
           openId === undefined
             ? `Ask ${runner?.name ?? 'your runner'} something new…`
@@ -332,13 +272,13 @@ export function AssistantPage() {
         }
         running={running}
         stopping={conversation?.stopRequested ?? false}
-        sending={sending}
+        sending={composer.sending}
         disabled={openId === undefined ? runner === null || runner.state === 'off' : conversation === null}
-        error={errors[key] ?? null}
+        error={composer.error}
         notes={[...(offWhy ? [offWhy] : []), ...(isPhone && wallOff ? [WALL_OFF_NOTE] : [])]}
-        onChange={(text) => setDraft(key, text)}
-        onSend={() => void send()}
-        onStop={() => void stop()}
+        onChange={composer.setDraft}
+        onSend={onSend}
+        onStop={() => void composer.stop()}
       />
     );
 
@@ -390,7 +330,7 @@ export function AssistantPage() {
       logRef={logRef}
       onScroll={onLogScroll}
     >
-      {composer}
+      {composerBox}
     </AssistantThread>
   );
 
@@ -409,7 +349,7 @@ export function AssistantPage() {
                 {wallOff && <p className="hatch-assistant-note">{WALL_OFF_NOTE}</p>}
               </div>
             ) : (
-              composer
+              composerBox
             )}
           </>
         )

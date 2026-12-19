@@ -78,6 +78,11 @@ public class ConversationTakeoverTests
         await h.EditSessionsAsync(s => (s.Takeovers, s.Conversations, s.ConversationsWhy) = (true, false, "no agent installed"));
         Assert.Equal("no agent installed", Text(await h.TakeAsync(id)));
 
+        await h.EditSessionsAsync(s => (s.Conversations, s.ConversationsWhy) = (true, null));
+        await h.SwitchOffAsync(key.Id);
+        Assert.Equal("conversations are switched off for mine", Text(await h.TakeAsync(id)));
+        await h.SwitchOffAsync(key.Id, off: false);
+
         await h.EditSessionsAsync(s => s.LastSeenAt = Now.AddDays(-1));
         var gone = await h.TakeAsync(id);
         Assert.Equal((409, "the runner has stopped answering"), (Code(gone), Text(gone)));
@@ -576,6 +581,15 @@ public class ConversationTakeoverTests
         {
             time.Advance(by);
             await EditSessionsAsync(s => s.LastSeenAt = time.GetUtcNow());
+        }
+
+        public async Task SwitchOffAsync(Guid keyId, bool off = true)
+        {
+            await using var db = Connect();
+            var config = await db.RunnerConfigs.FirstOrDefaultAsync(c => c.ApiKeyId == keyId);
+            if (config is null) db.RunnerConfigs.Add(config = new EfHatchRunnerConfig { ApiKeyId = keyId, UpdatedAt = Now });
+            config.ConversationsOff = off;
+            await db.SaveChangesAsync();
         }
 
         public Task<bool> RevokeAsync(Guid keyId) => keys.RevokeApiKeyAsync(keyId, default);

@@ -3101,6 +3101,12 @@ public class EfHatchConversationTurn
 
     public required DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>
+    /// When a runner took it; null while it is queued. With the newest line, its last sign of
+    /// life: a turn that waited in the queue has an old line.
+    /// </summary>
+    public DateTimeOffset? ClaimedAt { get; set; }
+
     public DateTimeOffset? EndedAt { get; set; }
 }
 
@@ -3135,6 +3141,9 @@ public class EfHatchConversationEvent
 
     /// <summary>A takeover ended and the runner went back to its loop. Belongs to no turn.</summary>
     public const string Returned = "returned";
+
+    /// <summary>A turn was cut off: the runner that had it stopped answering. The board's own line, never a runner's piece.</summary>
+    public const string Cut = "cut";
 
     public static readonly string[] PieceKinds = [Activity, Text, Error];
 
@@ -5308,6 +5317,16 @@ public class EfHatchIssueEvent
     /// written outside a timed todo change.
     /// </summary>
     public DateTimeOffset? ArrivedAt { get; set; }
+
+    /// <summary>
+    /// The conversation whose turn wrote this event, kept only where that conversation's runner key is the key that made the
+    /// call (see <see cref="ConversationStamps"/>). Null for every other write. No foreign key, as
+    /// <see cref="EfHatchConversation.ApiKeyId"/> has none. Never sent to a client: <see cref="ForPersonId"/> is what is shown.
+    /// </summary>
+    public Guid? ConversationId { get; set; }
+
+    /// <summary>The person the conversation belongs to, copied when the event was written; null with the wall off, or with no conversation.</summary>
+    public Guid? ForPersonId { get; set; }
 }
 
 /// <summary>
@@ -6730,6 +6749,12 @@ public class EfHatchRunnerConfig
     /// its own. Nothing reads it for dispatch yet.
     /// </summary>
     public bool Preferred { get; set; }
+
+    /// <summary>
+    /// The runner's owner switched conversations off for it: it takes no new
+    /// message and is handed no turn. Only the owner writes it, never a key.
+    /// </summary>
+    public bool ConversationsOff { get; set; }
 
     /// <summary>The epic to stay inside, or null for the whole board, as <see cref="EfHatchRunner.Under"/>.</summary>
     [MaxLength(EfHatchRunner.MaxUnderLength)]

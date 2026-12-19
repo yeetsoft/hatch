@@ -65,6 +65,9 @@ public class ConversationTakeoverController(
             return NoContent();
         }
 
+        if (await db.RunnerConfigs.AnyAsync(c => c.ApiKeyId == key.Id && c.ConversationsOff, ct))
+            return Conflict($"conversations are switched off for {key.Name}");
+
         var loops = await takeovers.LiveLoopsAsync(key.Id, ct);
         var held = await runners.HeldAsync(db, claims, now, ct);
 

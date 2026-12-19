@@ -1481,6 +1481,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid");
 
@@ -2321,6 +2324,12 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<DateTimeOffset>("At")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ForPersonId")
+                        .HasColumnType("uuid");
+
                     b.Property<long>("IssueId")
                         .HasColumnType("bigint");
 
@@ -2333,6 +2342,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasColumnType("jsonb");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ConversationId")
+                        .HasFilter("\"ConversationId\" IS NOT NULL")
+                        .HasAnnotation("Npgsql:CreatedConcurrently", true);
 
                     b.HasIndex("Payload")
                         .HasFilter("\"Kind\" = 'claim_released'");
@@ -3935,6 +3948,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                 {
                     b.Property<Guid>("ApiKeyId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("ConversationsOff")
+                        .HasColumnType("boolean");
 
                     b.Property<int?>("MaxRuns")
                         .HasColumnType("integer");

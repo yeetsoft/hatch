@@ -347,7 +347,9 @@ runnerName ??= "";
 // LiveTerminal once the readout is known to apply, and a call made after that
 // point should still say "waiting" through whichever terminal is current
 // rather than the plain one this line started with.
-using var client = new HatchClient(settings, onWaiting: line => say.Complain(line));
+using var client = new HatchClient(
+    settings, onWaiting: line => say.Complain(line),
+    conversation: HatchClient.ConversationFrom(Environment.GetEnvironmentVariable(Cli.ConversationVariable)));
 var board = new Board(client, refusesDangerous: settings.RefusesDangerous);
 
 LiveTerminal? live = null;

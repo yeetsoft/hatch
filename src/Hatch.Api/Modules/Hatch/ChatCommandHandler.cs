@@ -8,7 +8,7 @@ namespace Hatch.Api.Modules.Hatch;
 /// so it works in a channel the app is not in. A key on its own, <c>DEMO-12</c>, shows that ticket and
 /// files nothing; empty text and <c>help</c> say how to use the command; anything else files a ticket
 /// as a mention would (<see cref="ChatMentionFiler"/>), with the answer private. <c>mine</c> on its own lists
-/// the typist's open tickets.
+/// the typist's open tickets; <c>search</c> and some words lists the tickets whose titles hold them.
 /// </summary>
 /// <remarks>
 /// Only a ticket of a project bound to the workspace, of a type the board shows, can be shown. One that
@@ -32,6 +32,18 @@ public sealed class ChatCommandHandler(
     /// <summary>The most tickets <c>mine</c> lists; the rest are counted and linked.</summary>
     public const int MineLimit = 20;
 
+    /// <summary>The first word that asks for tickets by their title, in any case.</summary>
+    public const string Search = "search";
+
+    /// <summary>The title of the list of tickets a search found.</summary>
+    public const string SearchTitle = "Matching tickets";
+
+    /// <summary>The most tickets <c>search</c> lists; the rest are counted and linked.</summary>
+    public const int SearchLimit = 20;
+
+    /// <summary>The most tickets <c>search</c> counts past its list: a count past this reads "more than".</summary>
+    public const int SearchCountCap = 100;
+
     /// <summary>The title of the answer that says how to use the command.</summary>
     public const string HelpTitle = "How to use /hatch";
 
@@ -49,6 +61,15 @@ public sealed class ChatCommandHandler(
         if (text.Equals(Mine, StringComparison.OrdinalIgnoreCase))
         {
             await MineAsync(workspaceId, command, ct);
+            return;
+        }
+
+        // The word first, with anything after it: to file a ticket whose title starts with it, put the type first.
+        var split = text.IndexOfAny([' ', '\t', '\n', '\r']);
+        var head = split < 0 ? text : text[..split];
+        if (head.Equals(Search, StringComparison.OrdinalIgnoreCase))
+        {
+            await SearchAsync(workspaceId, command, split < 0 ? "" : text[split..], ct);
             return;
         }
 
@@ -154,6 +175,77 @@ public sealed class ChatCommandHandler(
     }
 
     /// <summary>
+    /// The tickets, open or closed, whose titles hold every word, newest first, or the sentence that there are none
+    /// or how to use the command. Needs no linked account. Files nothing.
+    /// </summary>
+    private async Task SearchAsync(int workspaceId, ChatCommand command, string words, CancellationToken ct)
+    {
+        var tsquery = SearchQuery.ToTsQuery(words);
+        if (tsquery is null)
+        {
+            await SayAsync(
+                workspaceId,
+                command,
+                new ChatMessageContent("Type /hatch search and the words of a title, for example /hatch search export page.", null, [], []),
+                ct);
+            return;
+        }
+
+        // Only letters and digits, so the sentence below never echoes punctuation.
+        var terms = tsquery.Split(" & ").Select(t => t.EndsWith(":*", StringComparison.Ordinal) ? t[..^2] : t).ToList();
+
+        var bound = db.ChatWorkspaceProjects.Where(p => p.WorkspaceId == workspaceId).Select(p => p.ProjectId);
+        var matches = db.Issues.AsNoTracking()
+            .Where(i => EfHatchIssue.BoardTypes.Contains(i.Type) && bound.Contains(i.ProjectId))
+            .Where(i => i.TitleVector.Matches(EF.Functions.ToTsQuery(SearchQuery.Config, tsquery)));
+
+        var rows = await matches
+            .OrderByDescending(i => i.Id)
+            .Take(SearchLimit)
+            .Select(i => new { Key = i.Project!.Key, i.Number, i.Title, i.Type, Column = i.Status!.Name })
+            .ToListAsync(ct);
+
+        if (rows.Count == 0)
+        {
+            await SayAsync(
+                workspaceId, command, new ChatMessageContent($"No ticket here has \"{string.Join(" ", terms)}\" in its title.", null, [], []), ct);
+            return;
+        }
+
+        // Reads at most SearchCountCap + 1 rows past the page: a bare count of a common word's matches is slow.
+        var more = rows.Count < SearchLimit
+            ? 0
+            : await matches.OrderByDescending(i => i.Id).Skip(SearchLimit).Take(SearchCountCap + 1).CountAsync(ct);
+        IReadOnlyList<ChatSpan>? last = null;
+        if (more > 0)
+        {
+            var query = await SearchQueryAsync(workspaceId, terms, ct);
+            var count = more > SearchCountCap ? $"more than {SearchCountCap} more" : $"{more} more";
+            last = links.Search(query) is { } address
+                ? [new ChatSpan(count + " - "), new ChatSpan("See them all in Hatch", Url: address)]
+                : [new ChatSpan(count)];
+        }
+
+        var typeEmoji = await db.ChatWorkspaces.AsNoTracking()
+            .Where(w => w.Id == workspaceId)
+            .Select(w => w.TypeEmoji)
+            .FirstOrDefaultAsync(ct);
+
+        var tickets = rows
+            .Select(r => (IssueKey.Format(r.Key, r.Number), r.Title, r.Type, r.Column))
+            .ToList();
+
+        await SayAsync(workspaceId, command, ChatIssueCard.List(links, typeEmoji, tickets, SearchTitle, last), ct);
+    }
+
+    /// <summary>
+    /// The Search query that shows what <see cref="SearchAsync"/> lists: the words in the title, of the board's
+    /// types, in the bound projects, in any column.
+    /// </summary>
+    private async Task<string> SearchQueryAsync(int workspaceId, IReadOnlyList<string> terms, CancellationToken ct) =>
+        await ScopedQueryAsync(workspaceId, [$"title ~ {Quote(string.Join(" ", terms))}"], ct);
+
+    /// <summary>
     /// The Search query that shows what <see cref="MineAsync"/> lists: the person's tickets in the columns that
     /// are neither closed nor deferred, of the board's types, in the bound projects. It reads the columns, since
     /// the query's <c>closed</c> means no closing date and a deferred column never sets one.
@@ -167,15 +259,28 @@ public sealed class ChatCommandHandler(
             .OrderBy(n => n)
             .ToListAsync(ct);
 
+        var first = new List<string> { "assignee = me" };
+        if (columns.Count > 0) first.Add($"status in ({string.Join(", ", columns.Select(Quote))})");
+
+        return await ScopedQueryAsync(workspaceId, first, ct);
+    }
+
+    /// <summary>
+    /// <paramref name="first"/> clauses, then the board's types and the workspace's bound projects, newest first:
+    /// what every list the command draws is limited to.
+    /// </summary>
+    private async Task<string> ScopedQueryAsync(int workspaceId, List<string> first, CancellationToken ct)
+    {
         var projects = await db.ChatWorkspaceProjects.AsNoTracking()
             .Where(p => p.WorkspaceId == workspaceId)
             .Select(p => p.Project!.Key)
             .OrderBy(k => k)
             .ToListAsync(ct);
 
-        var clauses = new List<string> { "assignee = me" };
-        if (columns.Count > 0) clauses.Add($"status in ({string.Join(", ", columns.Select(Quote))})");
-        clauses.Add($"type in ({string.Join(", ", EfHatchIssue.BoardTypes.Select(Quote))})");
+        var clauses = new List<string>(first)
+        {
+            $"type in ({string.Join(", ", EfHatchIssue.BoardTypes.Select(Quote))})",
+        };
         if (projects.Count > 0) clauses.Add($"project in ({string.Join(", ", projects.Select(Quote))})");
 
         return string.Join(" and ", clauses) + " order by created desc";
@@ -192,6 +297,8 @@ public sealed class ChatCommandHandler(
             "Name a project first where there are several: /hatch DEMO bug The export page will not load",
             "Show a ticket: /hatch DEMO-12",
             "List your open tickets: /hatch mine",
+            "Find tickets by their title: /hatch search export page",
+            "File a ticket whose title starts with search by putting the type first: /hatch bug Search box is broken",
         ],
         []);
 
