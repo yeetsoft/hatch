@@ -245,6 +245,9 @@ public sealed partial record Runtime(
     /// </summary>
     public Runners Runners() => new(Board.Client);
 
+    /// <summary>This runner's side of a conversation (HA-3601): take a turn, post pieces, end it.</summary>
+    public Conversations Conversations() => new(Board.Client);
+
     /// <summary>
     /// The models a beat advertises: <c>HATCH_MODELS</c> where it was set and
     /// validated for the agent the adapter is, else the adapter's own list,
