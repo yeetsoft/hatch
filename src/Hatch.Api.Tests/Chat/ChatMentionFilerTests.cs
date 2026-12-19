@@ -1533,7 +1533,8 @@ public class ChatMentionFilerTests
         new(member, Channel, "1.5", "1.5", text, members ?? []);
 
     internal static async Task<Theatre> NewAsync(
-        bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null)
+        bool secondProject = false, bool agentFiles = true, string? typeEmoji = null, string? roomCarries = null,
+        string? filingEmoji = null)
     {
         var db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var appDb = RosterSeed.NewAppDb();
@@ -1552,6 +1553,7 @@ public class ChatMentionFilerTests
         Assert.True(protector.TrySeal(FakeChatProvider.AcmeToken, SecretStores.ChatWorkspace(row.Provider, row.ExternalId), out var sealedToken));
         row.Token = sealedToken;
         row.TypeEmoji = typeEmoji;
+        row.FilingEmoji = filingEmoji;
 
         var leftmost = new EfHatchStatus { Name = "Ideas", SortOrder = 5 };
         var backlog = new EfHatchStatus { Name = "Backlog", SortOrder = 10, AgentFiles = agentFiles };

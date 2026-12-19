@@ -379,7 +379,7 @@ public sealed class ChatListenService(
 
             wanted = await db.ChatWorkspaces.AsNoTracking()
                 .Where(w => w.Provider == provider && w.AppToken != null && w.AppToken != "")
-                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.FilingEmoji, w.JoinPublicChannels))
+                .Select(w => new WorkspaceToken(w.Id, w.Provider, w.ExternalId, w.AppToken!, w.FilingEmoji, w.TypeEmoji, w.JoinPublicChannels))
                 .ToListAsync(ct);
 
             var filing = (await db.ChatRooms.AsNoTracking()
@@ -398,6 +398,7 @@ public sealed class ChatListenService(
             if (token is not null && token.Sealed == connection.Sealed && !connection.Run.IsCompleted)
             {
                 connection.FilingEmoji = token.FilingEmoji;
+                connection.TypeEmoji = token.TypeEmoji;
                 connection.FilingChannels = token.FilingChannels;
                 continue;
             }
@@ -416,6 +417,7 @@ public sealed class ChatListenService(
             var connection = new Connection(token.Id, SecretStores.ChatWorkspaceAppToken(token.Provider, token.ExternalId), token.Sealed)
             {
                 FilingEmoji = token.FilingEmoji,
+                TypeEmoji = token.TypeEmoji,
                 FilingChannels = token.FilingChannels,
             };
             connection.Reader = Task.Run(() => ReadPressesAsync(connection), CancellationToken.None);
@@ -576,7 +578,7 @@ public sealed class ChatListenService(
                                             : c.FilingChannels.Contains(message.ChannelId));
                                     if (heard) Enqueue(c, message);
                                 },
-                                reaction => { if (reaction.Name == c.FilingEmoji) Enqueue(c, reaction); },
+                                reaction => { if (reaction.Name == c.FilingEmoji || ChatTypeEmoji.TypeOfReaction(reaction.Name, c.TypeEmoji) is not null) Enqueue(c, reaction); },
                                 channel => Enqueue(c, channel),
                                 command => Enqueue(c, command),
                                 link => Enqueue(c, link),
@@ -781,7 +783,7 @@ public sealed class ChatListenService(
     }
 
     private sealed record WorkspaceToken(
-        int Id, string Provider, string ExternalId, string Sealed, string? FilingEmoji, bool JoinPublicChannels)
+        int Id, string Provider, string ExternalId, string Sealed, string? FilingEmoji, string? TypeEmoji, bool JoinPublicChannels)
     {
         /// <summary>The channels whose every message files a ticket.</summary>
         public IReadOnlySet<string> FilingChannels { get; init; } = new HashSet<string>();
@@ -800,6 +802,9 @@ public sealed class ChatListenService(
 
         /// <summary>The emoji that files a ticket, as the workspace row has it now. A changed setting is picked up with no reconnect.</summary>
         public string? FilingEmoji { get; set; }
+
+        /// <summary>The workspace's pattern for a type's emoji, as the row has it now. A reaction it names files that type.</summary>
+        public string? TypeEmoji { get; set; }
 
         /// <summary>
         /// The channels whose every message files a ticket, as the rooms have them now. The tick replaces
