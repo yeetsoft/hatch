@@ -9,6 +9,7 @@ import {
   counted,
   inScope,
   leadLine,
+  leadParts,
   levelCounts,
   lookOf,
   medianOf,
@@ -157,6 +158,31 @@ describe('the lead line', () => {
 
   it('shows one decimal for a median between two levels', () => {
     expect(leadLine([area(4), area(5)], read, now, 0)).toContain('median TRL 4.5');
+  });
+
+  it('counts every set goal after the median, and those past their date in their own part', () => {
+    const goal = { level: 7, levelName: 'x', by: '2027-06-30', met: false, pastDate: false, nothingWritten: false, gap: [] };
+    const areas = [
+      area(5, { goal }),
+      area(6, { goal: { ...goal, pastDate: true } }),
+      area(7, { goal: { ...goal, met: true } }),
+      area(4),
+    ];
+
+    expect(leadLine(areas, read, now, 0)).toBe(
+      '4 areas on the 1 to 9 TRL scale · median TRL 5.5 · 3 goals, 1 past its date · read today at 10:42',
+    );
+    expect(leadParts(areas, read, now, 0)[2]).toEqual([
+      { text: '3 goals', strong: true },
+      { text: ', ' },
+      { text: '1 past its date', warn: true },
+    ]);
+  });
+
+  it('says one goal in the singular and leaves out a past part of none', () => {
+    const goal = { level: 7, levelName: 'x', by: null, met: false, pastDate: false, nothingWritten: false, gap: [] };
+
+    expect(leadLine([area(5, { goal })], read, now, 0)).toBe('1 area on the 1 to 9 TRL scale · median TRL 5 · 1 goal · read today at 10:42');
   });
 
   it('leaves out a part that would count nothing', () => {

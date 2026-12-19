@@ -18,7 +18,8 @@ const NAMED = 2;
 const day = (at: string): string =>
   new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-const IN_FLIGHT: Record<string, string> = {
+/** What an epic serving a capability is doing, by the capability's stage, as a phrase after the epic's key. */
+export const IN_FLIGHT: Record<string, string> = {
   planned: 'is planned',
   building: 'is being built',
   in_review: 'is in review',

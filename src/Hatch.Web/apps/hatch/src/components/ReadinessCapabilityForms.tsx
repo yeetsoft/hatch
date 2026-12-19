@@ -21,7 +21,7 @@ import { useWrite } from '../lib/useWrite';
 import type { Capability, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
 
 /** What reads the page again once a write has gone through. It may be async. */
-type Changed = () => Promise<void> | void;
+export type Changed = () => Promise<void> | void;
 
 /** The value a select holds before anything is chosen. */
 const NONE = '';
@@ -56,7 +56,7 @@ export function Refusal({ error }: { error: string | null }) {
 }
 
 /** The level select and, under it, what the chosen level is in the scale's own words. */
-function LevelField({
+export function LevelField({
   levels,
   value,
   of,

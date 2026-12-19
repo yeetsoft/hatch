@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { AreaFoot } from './AreaFoot';
 import { CapabilityDot } from './CapabilityDot';
+import { ReadinessGoal } from './ReadinessGoal';
 import { CapabilityFoot, CapabilityHereForm, MoveToLevelForm } from './ReadinessCapabilityForms';
 import { getAreaEvents } from '../api/client';
 import { areaEventWords, byLevelDescending, missingAbove, verdictWords } from '../lib/readinessDetail';
@@ -173,9 +174,14 @@ export function ReadinessDetail({
 
   return (
     <div className="hatch-readiness-detail" id={id}>
-      <div className="hatch-readiness-detail__history">
-        <h3 className="hatch-readiness-detail__heading">History</h3>
-        <History area={area} now={now} offsetMinutes={offsetMinutes} />
+      <div className="hatch-readiness-detail__left">
+        {area.level !== null && (
+          <ReadinessGoal area={area} levels={levels} scopeKeys={scopeKeys} now={now} onChanged={shape?.onChanged} />
+        )}
+        <div className="hatch-readiness-detail__history">
+          <h3 className="hatch-readiness-detail__heading">History</h3>
+          <History area={area} now={now} offsetMinutes={offsetMinutes} />
+        </div>
       </div>
       <div className="hatch-readiness-detail__capabilities">
         <h3 className="hatch-readiness-detail__heading">Capabilities</h3>
