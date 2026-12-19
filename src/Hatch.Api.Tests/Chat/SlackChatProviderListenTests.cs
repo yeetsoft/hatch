@@ -1012,6 +1012,9 @@ public class SlackChatProviderListenTests
         AppMessage($"\"bot_id\":\"B9\",\"text\":\"see {Ticket()}\""),
         AppMessage($"\"app_id\":\"A9\",\"text\":\"see {Ticket()}\""),
         AppMessage($"\"subtype\":\"bot_message\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"file_share\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"thread_broadcast\",\"text\":\"see {Ticket()}\""),
+        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"me_message\",\"text\":\"see {Ticket()}\""),
         AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"bot_message\",\"text\":\"see <{Ticket()}|DEMO-12>\""),
     };
 
@@ -1033,6 +1036,14 @@ public class SlackChatProviderListenTests
     public async Task ALinkInAnotherAppsMessage_InAThread_NamesTheThread()
     {
         var (seen, _, _, _) = await AppLinks(true, null, AppMessage($"\"bot_id\":\"B9\",\"thread_ts\":\"1700000000.000100\",\"text\":\"{Ticket()}\""));
+
+        Assert.Equal("1700000000.000100", Assert.Single(seen).ThreadId);
+    }
+
+    [Fact]
+    public async Task ALinkInAnotherAppsThreadBroadcast_NamesTheThreadItBelongsTo()
+    {
+        var (seen, _, _, _) = await AppLinks(true, null, AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"thread_broadcast\",\"thread_ts\":\"1700000000.000100\",\"text\":\"{Ticket()}\""));
 
         Assert.Equal("1700000000.000100", Assert.Single(seen).ThreadId);
     }
@@ -1069,8 +1080,8 @@ public class SlackChatProviderListenTests
         AppMessageOfApp($"\"app_id\":\"A1\",\"bot_id\":\"B1\",\"text\":\"{Ticket()}\""),
         AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"message_changed\",\"message\":{{\"text\":\"{Ticket()}\"}}"),
         AppMessage($"\"bot_id\":\"B9\",\"subtype\":\"message_deleted\",\"text\":\"{Ticket()}\""),
-        AppMessage($"\"app_id\":\"A9\",\"subtype\":\"file_share\",\"text\":\"{Ticket()}\""),
         AppMessage($"\"channel_type\":\"channel\",\"user\":\"U1\",\"text\":\"{Ticket()}\""),
+        AppMessage($"\"channel_type\":\"channel\",\"user\":\"U1\",\"subtype\":\"file_share\",\"text\":\"{Ticket()}\""),
         AppMessage($"\"bot_id\":\"B9\",\"text\":\"{Home}/board and {Home}/issues/DEMO-1/edit\""),
     };
 
