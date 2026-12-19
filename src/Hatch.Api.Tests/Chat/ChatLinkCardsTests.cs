@@ -32,7 +32,7 @@ public class ChatLinkCardsTests
         t.Db.Issues.Add(Issue(t.Demo, 12, "bug", "The export page will not load", t.Backlog));
         t.Db.Issues.Add(Issue(t.Ha, 3, "story", "A list of runners", t.Leftmost));
         await t.Db.SaveChangesAsync();
-        return new World(t, new ChatLinkCards(t.Db, t.Filer, t.Provider, links, NullLogger<ChatLinkCards>.Instance));
+        return new World(t, new ChatLinkCards(t.Db, t.Filer, t.Provider, links, new ChatLinkCardsReplied(t.Time), NullLogger<ChatLinkCards>.Instance));
     }
 
     private static EfHatchIssue Issue(int project, int number, string type, string title, int status) => new()
@@ -54,6 +54,111 @@ public class ChatLinkCardsTests
         var call = Assert.Single(w.T.Provider.Unfurls);
         Assert.Equal((FakeChatProvider.AcmeToken, Channel, Message), (call.Token, call.ChannelId, call.MessageId));
         Assert.Equal(url, Assert.Single(call.Cards).Key);
+    }
+
+    // ---- a reply where Slack will not draw the cards ----
+
+    private const string Thread = "1700000000.000001";
+
+    private static Task AppPostsAsync(World w, string message, string? thread, params string[] urls) =>
+        w.Cards.HandleAsync(w.T.Workspace, new ChatLinkShared(Channel, message, urls, thread, ByApp: true), default);
+
+    [Fact]
+    public async Task AnAppsMessage_RefusedAsNotShared_GetsOneReply_WithACardForEachTicket()
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = ChatUnfurlOutcome.NotShared;
+
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12", $"{Home}/issues/HA-3", $"{Home}/issues/DEMO-12?tab=1");
+
+        var post = Assert.Single(w.T.Provider.ThreadPosts);
+        Assert.Equal((FakeChatProvider.AcmeToken, Channel, Message), (post.Token, post.ChannelId, post.ThreadId));
+        Assert.Equal("Linked tickets", post.Content.Title);
+        Assert.Equal(
+            "*Linked tickets*\n" +
+            "🪲 bug <https://hatch.example/issues/DEMO-12|DEMO-12> The export page will not load - Backlog\n" +
+            "📘 story <https://hatch.example/issues/HA-3|HA-3> A list of runners - Ideas",
+            Plain(post.Content));
+    }
+
+    [Fact]
+    public async Task AnAppsMessage_InAThread_IsAnsweredUnderTheThread()
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = ChatUnfurlOutcome.NotShared;
+
+        await AppPostsAsync(w, Message, Thread, $"{Home}/issues/DEMO-12");
+
+        var post = Assert.Single(w.T.Provider.ThreadPosts);
+        Assert.Equal(Thread, post.ThreadId);
+        // One ticket is the card a pasted link gets.
+        Assert.Equal("DEMO-12 The export page will not load", post.Content.Title);
+        Assert.Contains("Column: Backlog", post.Content.Lines);
+    }
+
+    [Theory]
+    [InlineData(ChatUnfurlOutcome.Refused)]
+    [InlineData(ChatUnfurlOutcome.Drawn)]
+    public async Task AnAppsMessage_NotRefusedAsNotShared_GetsNoReply(ChatUnfurlOutcome outcome)
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = outcome;
+
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12");
+
+        Assert.Empty(w.T.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task APersonsLink_RefusedAsNotShared_GetsNoReply()
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = ChatUnfurlOutcome.NotShared;
+
+        await w.Paste($"{Home}/issues/DEMO-12");
+
+        Assert.Single(w.T.Provider.Unfurls);
+        Assert.Empty(w.T.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task TheSameAppsMessageHeardTwice_GetsOneReply()
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = ChatUnfurlOutcome.NotShared;
+
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12");
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12");
+
+        Assert.Single(w.T.Provider.ThreadPosts);
+        Assert.Single(w.T.Provider.Unfurls);
+    }
+
+    [Fact]
+    public async Task APastedLinksEvent_ForAMessageAlreadyRepliedTo_MakesNoUnfurlCall()
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = ChatUnfurlOutcome.NotShared;
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12");
+        w.T.Provider.Unfurls.Clear();
+
+        await w.Paste($"{Home}/issues/DEMO-12");
+
+        Assert.Empty(w.T.Provider.Unfurls);
+        Assert.Single(w.T.Provider.ThreadPosts);
+    }
+
+    [Fact]
+    public async Task AReplyThatFails_IsNotTriedAgain()
+    {
+        var w = await NewWorldAsync();
+        w.T.Provider.UnfurlOutcome = ChatUnfurlOutcome.NotShared;
+        w.T.Provider.ThreadScript = _ => ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "Slack refused");
+
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12");
+        await AppPostsAsync(w, Message, null, $"{Home}/issues/DEMO-12");
+
+        Assert.Single(w.T.Provider.ThreadPosts);
     }
 
     // ---- 1: a card for a ticket ----

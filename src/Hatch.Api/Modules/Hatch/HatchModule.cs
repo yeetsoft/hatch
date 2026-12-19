@@ -177,6 +177,8 @@ public static class HatchModule
         services.AddScoped<IChatMessageHandler, ChatDirectMessageFiler>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
         services.AddScoped<IChatCommandHandler, ChatCommandHandler>();
+        // One for the process: it remembers, for ten minutes, the messages already answered with cards.
+        services.AddSingleton<ChatLinkCardsReplied>();
         services.AddScoped<IChatLinkHandler, ChatLinkCards>();
         // By its own type too: the listener asks for it to sweep.
         services.AddScoped<ChatChannelJoiner>();

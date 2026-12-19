@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Children, type ReactElement, type ReactNode } from 'react';
 import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, ManifestMergeView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import { mergeSlackManifest } from '../lib/slackManifest';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
+import { sortWorkspaces } from '../lib/chatOrder';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -71,6 +73,7 @@ describe('the type emoji cell', () => {
   it('says the standard emoji and the type are used where no pattern is set, with an issue-{type} hint', () => {
     const html = typeEmoji(FELLOWSHIP);
     expect(html).toContain('Standard emoji, with the type');
+    expect(html).not.toContain('files a');
     expect(html).toContain('placeholder="issue-{type}"');
     expect(html).toContain('aria-label="Type emoji for Fellowship"');
   });
@@ -79,6 +82,7 @@ describe('the type emoji cell', () => {
     const html = typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' });
     expect(html).toContain('value="issue-{type}"');
     expect(html).toContain('Posts read shipped :issue-task:');
+    expect(html).toContain('Reacting with :issue-bug: files a bug');
   });
 
   it('keeps Save off until the box differs from what is saved', () => {
@@ -182,6 +186,12 @@ describe('the workspace table', () => {
     expect(html).toContain('Youth');
     expect(html.match(/Token set/g)).toHaveLength(2);
     expect(html).toContain('<th>Connected</th>');
+  });
+
+  it('draws the workspaces in the order it is given, which the page sorts by name', () => {
+    const html = table(sortWorkspaces([workspace(1, 'Zion'), workspace(2, 'alpha')]));
+    expect(html.indexOf('alpha')).toBeGreaterThan(-1);
+    expect(html.indexOf('alpha')).toBeLessThan(html.indexOf('Zion'));
   });
 
   it('never draws anything token-shaped', () => {
@@ -534,6 +544,37 @@ describe('merging a pasted manifest', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('gives each row its own key where several items are added to one list', () => {
+    const pasted = '{"display_information":{"name":"Quacker"},"oauth_config":{"scopes":{"bot":[]}}}';
+    const hatchs = '{"display_information":{"name":"Hatch"},"oauth_config":{"scopes":{"bot":["chat:write","im:history"]}}}';
+    const outcome = mergeSlackManifest(pasted, hatchs);
+    expect(outcome.status).toBe('merged');
+    if (outcome.status !== 'merged') return;
+    expect(outcome.changes.filter((c) => c.path === 'oauth_config.scopes.bot')).toHaveLength(2);
+
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+      expect(html.match(/<li>/g)).toHaveLength(2);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+      vi.unstubAllGlobals();
+    }
+
+    // The server renderer does not warn about a repeated key; only the client
+    // reconciler does, and no test here renders on the client. So read the keys
+    // off the element tree itself. The view has no hooks, so calling it is legal.
+    const tree = ManifestMergeView({ name: 'Fellowship', outcome }) as ReactElement<{ children: ReactNode }>;
+    const children = Children.toArray(tree.props.children) as ReactElement<{ children: ReactNode }>[];
+    const list = children.find((child) => child.type === 'ul');
+    expect(list).toBeDefined();
+    const keys = (list!.props.children as ReactElement[]).map((li) => li.key);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('shows a switched change where Hatch\'s own value must win', () => {

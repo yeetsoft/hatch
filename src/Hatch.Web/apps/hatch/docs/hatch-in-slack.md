@@ -68,6 +68,9 @@ You need:
    - A channel that is already a room says **Already a room**, and its **Add**
      button is off. A channel is one room only.
 
+   The workspaces, the rooms and the channels are listed by name, ignoring case,
+   so a room you have just added takes its place in that order.
+
    Press **Add** beside a channel. A new room starts with every switch off and
    **Every bound project** chosen, so it posts nothing until you tick something,
    except a project's [blockers channel](#set-up-a-blockers-channel). Each room has:
@@ -190,7 +193,7 @@ mentions the app, [a reply that follows one](#a-reply-that-follows), a
 [any message posted in a channel set to file them all](#every-message-in-a-channel),
 [a direct message to the app](#in-a-direct-message), the
 [`/hatch` command](#the-hatch-command), and a
-[pasted link to a ticket](#cards-for-pasted-ticket-links). It does not
+[link to a ticket, pasted or posted by another app](#cards-for-pasted-ticket-links). It does not
 store or log the text of a message it does not act on. When a mention is inside
 a thread, Hatch also reads that thread up to the mention, and what it quotes is
 stored on the ticket, with the pictures it brings along.
@@ -1214,7 +1217,13 @@ They see it whether or not they use Hatch.
 - **Another app's message too.** Slack sends no link event for a message an app
   posts, so Hatch reads the links in its text, blocks and attachments instead, in
   a channel the app is in, and asks Slack to draw the card under it. Where Slack
-  refuses, no card shows. Hatch's own messages and edits are not read.
+  will not attach a card, Hatch replies once in the message's thread instead.
+  The reply has a line for each ticket: its type, its key as a link, its title
+  and its column. A message gets its cards once, so hearing it twice makes one
+  reply. An app that names tickets often gets a reply under each post. Hatch
+  never replies to a link a person pasted, and any other refusal, such as a
+  missing permission or a throttle, posts nothing. Hatch's own messages and
+  edits are not read.
 
 An app made before Hatch asked for `links:write` shows no cards. Add the
 permission as [After an upgrade](#after-an-upgrade) says, and install the app

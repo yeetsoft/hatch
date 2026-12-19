@@ -343,11 +343,14 @@ internal sealed class FakeChatProvider : IChatProvider
     /// <summary>Every call to draw cards under links, in order: the token, the message and the cards by address.</summary>
     public List<(string Token, string ChannelId, string MessageId, IReadOnlyDictionary<string, ChatMessageContent> Cards)> Unfurls { get; } = [];
 
-    public Task UnfurlAsync(
+    /// <summary>What drawing cards under links comes to. Unset, they are drawn.</summary>
+    public ChatUnfurlOutcome UnfurlOutcome { get; set; } = ChatUnfurlOutcome.Drawn;
+
+    public Task<ChatUnfurlOutcome> UnfurlAsync(
         string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct)
     {
         Unfurls.Add((token, channelId, messageId, cards));
-        return Task.CompletedTask;
+        return Task.FromResult(UnfurlOutcome);
     }
 
     /// <summary>What a reaction by this name comes to. Unset, every one is done.</summary>

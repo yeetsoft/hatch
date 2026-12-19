@@ -9917,6 +9917,12 @@ public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Bod
 /// <param name="Tokens">Tokens spent over every ended turn.</param>
 /// <param name="Cost">What every ended turn cost.</param>
 /// <param name="Events">The transcript, oldest first. Null on the list.</param>
+/// <param name="Title">What the person calls it; the first message's start until they rename it. Empty before a first message.</param>
+/// <param name="RunnerState"><c>idle</c> where a live session of the runner can take a turn, <c>working</c> where every one is busy on a ticket, <c>off</c> where none offers conversations.</param>
+/// <param name="RunnerClaimKey">The ticket a working runner is on; null otherwise.</param>
+/// <param name="Machine">The machine the conversation lives on; null until a turn is taken.</param>
+/// <param name="Agent">The agent a live session of the runner runs; null where unknown.</param>
+/// <param name="Unseen">A turn has finished since the person last looked.</param>
 public record ConversationDto(
     Guid Id,
     string Runner,
@@ -9926,7 +9932,27 @@ public record ConversationDto(
     decimal Cost,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<ConversationEventDto>? Events = null);
+    IReadOnlyList<ConversationEventDto>? Events = null,
+    string Title = "",
+    string RunnerState = "off",
+    string? RunnerClaimKey = null,
+    string? Machine = null,
+    string? Agent = null,
+    bool Unseen = false);
+
+/// <summary>A new name for a conversation.</summary>
+public record ConversationRenameRequest(string? Title = null);
+
+/// <summary>How many of the caller's conversations have an answer they have not seen.</summary>
+public record ConversationUnseenDto(int Count);
+
+/// <summary>A runner the caller can start a conversation on.</summary>
+/// <param name="State"><c>idle</c>, <c>working</c> or <c>off</c>.</param>
+/// <param name="Where">The machine of a live session; null where none is live.</param>
+/// <param name="Agent">The agent that session runs.</param>
+/// <param name="ClaimKey">The ticket a working runner is on.</param>
+/// <param name="Why">Why a runner that is off does not offer conversations.</param>
+public record ConversationRunnerDto(string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why);
 
 /// <summary>The turn a runner was handed.</summary>
 /// <param name="AgentSessionId">The agent's own session id from an earlier turn, to resume; null on the first.</param>
