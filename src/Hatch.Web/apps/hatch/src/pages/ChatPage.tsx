@@ -1,5 +1,5 @@
-import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Card, EmptyState, Field, Modal, PageHeader, Table, Text } from '@hatch/ui';
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, Card, EmptyState, Field, Modal, PageHeader, Text } from '@hatch/ui';
 import {
   createChatWorkspace,
   deleteChatWorkspace,
@@ -212,12 +212,12 @@ export function ChatPage() {
 
       {workspaces?.length === 0 && <EmptyState message="No workspace is connected." />}
 
-      {workspaces && workspaces.length > 0 && (
-        <Card flush>
-          <WorkspaceTable
-            workspaces={ordered}
+      {ordered.map((workspace) => (
+        <Fragment key={workspace.id}>
+          <WorkspaceCard
+            workspace={workspace}
             projects={projects}
-            delivery={delivery?.workspaces ?? []}
+            delivery={delivery?.workspaces.find((d) => d.workspaceId === workspace.id)}
             now={new Date()}
             busy={busy}
             onBound={bound}
@@ -231,14 +231,11 @@ export function ChatPage() {
             onSetJoinPublicChannels={setJoinPublicChannels}
             onRemove={setPending}
           />
-        </Card>
-      )}
-
-      {ordered.map((workspace) => (
-        <Card key={workspace.id}>
-          <h2 className="hatch-chat-heading">Rooms on {workspace.name}</h2>
-          <ChatRooms workspace={workspace} projects={projects} />
-        </Card>
+          <Card>
+            <h2 className="hatch-chat-heading">Rooms on {workspace.name}</h2>
+            <ChatRooms workspace={workspace} projects={projects} />
+          </Card>
+        </Fragment>
       ))}
 
       <RemoveDialog workspace={pending} busy={busy} onClose={() => setPending(null)} onConfirm={(w) => void remove(w)} />
@@ -448,12 +445,12 @@ export function AddTokenForm({
   );
 }
 
-/** The connected workspaces. A token is never a column: only the word that says
-    whether one is held. */
-export function WorkspaceTable({
-  workspaces,
+/** One connected workspace, as a card: its name, then its settings in named groups, then Remove at
+    the foot. A token is never shown: only the word that says whether one is held. */
+export function WorkspaceCard({
+  workspace,
   projects,
-  delivery = [],
+  delivery,
   now,
   busy,
   onBound,
@@ -467,13 +464,13 @@ export function WorkspaceTable({
   onSetJoinPublicChannels,
   onRemove,
 }: {
-  workspaces: ChatWorkspace[];
+  workspace: ChatWorkspace;
   projects: Project[];
-  /** What waits to be sent to each workspace; a workspace with no entry shows nothing. */
-  delivery?: ChatWorkspaceDelivery[];
+  /** What waits to be sent to this workspace; with none, nothing is shown as waiting. */
+  delivery?: ChatWorkspaceDelivery;
   now: Date;
   busy: boolean;
-  /** A workspace's bound set changed; handed the set the server answered with. */
+  /** The workspace's bound set changed; handed the set the server answered with. */
   onBound: (workspace: ChatWorkspace, projectIds: number[]) => void;
   /** Rejects with the service's sentence when the token is refused. */
   onReplace: (workspace: ChatWorkspace, token: string) => Promise<void>;
@@ -492,75 +489,98 @@ export function WorkspaceTable({
   onSetJoinPublicChannels: (workspace: ChatWorkspace, on: boolean) => Promise<void>;
   onRemove: (workspace: ChatWorkspace) => void;
 }) {
+  const listens = workspace.hasAppToken || workspace.appTokenUnreadable;
+
   return (
-    <Table scroll className="hatch-chat-table">
-      <thead>
-        <tr>
-          <th>Workspace</th>
-          <th>Token</th>
-          <th>App token</th>
-          <th>Emoji, channels and ticket column</th>
-          <th>Projects</th>
-          <th>Sending</th>
-          <th>Connected</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {workspaces.map((workspace) => (
-          <tr key={workspace.id}>
-            <td className="hatch-chat-name">
-              <strong>{workspace.name}</strong>
-            </td>
-            <td>{workspace.hasToken ? 'Token set' : <Text tone="muted">No token</Text>}</td>
-            <td className="hatch-chat-apptoken-cell">
-              <AppTokenCell
-                workspace={workspace}
-                busy={busy}
-                onSet={onSetAppToken}
-                onRemove={onRemoveAppToken}
-              />
-              <ListenState workspace={workspace} state={delivery.find((d) => d.workspaceId === workspace.id)} now={now} />
-            </td>
-            <td className="hatch-chat-typeemoji-cell">
-              {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
-              <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
-              {/* In the same cell, not a column of its own: one more column pushes Remove off a laptop's screen. */}
-              <div className="hatch-chat-filingemoji-cell">
-                <FilingEmojiCell key={workspace.filingEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
-              </div>
-              <JoinChannelsCell workspace={workspace} busy={busy} onSet={onSetJoinPublicChannels} />
-              <FilingColumnCell workspace={workspace} statuses={statuses} busy={busy} onSet={onSetFilingColumn} />
-            </td>
-            <td className="hatch-chat-projects-cell">
-              <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
-            </td>
-            <td className="hatch-chat-delivery-cell">
-              <DeliveryState state={delivery.find((d) => d.workspaceId === workspace.id)} now={now} />
-            </td>
-            <td>{agoPhrase(workspace.createdAt, now)}</td>
-            <td className="hatch-chat-actions-cell">
-              <div className="hatch-chat-actions">
-                <ReplaceTokenForm workspace={workspace} busy={busy} onReplace={onReplace} />
-                <Button variant="danger" disabled={busy} onClick={() => onRemove(workspace)}>
-                  Remove
-                </Button>
-              </div>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+    <section className="hatch-chat-workspace" aria-label={workspace.name}>
+      <Card>
+        <h2 className="hatch-section-title hatch-chat-workspace__name">{workspace.name}</h2>
+
+        <Group title="Connection">
+          <Field as="div" label="Bot token" hint="Hatch never shows it again">
+            <div className="hatch-chat-value">
+              {workspace.hasToken ? 'Token set' : <Text tone="muted">No token</Text>}
+            </div>
+            <ReplaceTokenForm workspace={workspace} busy={busy} onReplace={onReplace} />
+          </Field>
+          <Field as="div" label="App token" hint="Lets Hatch hear button presses in Slack">
+            <AppTokenCell workspace={workspace} busy={busy} onSet={onSetAppToken} onRemove={onRemoveAppToken} />
+          </Field>
+          {listens && (
+            <Field as="div" label="Listening" hint="Whether Hatch has a live connection to Slack">
+              <ListenState workspace={workspace} state={delivery} now={now} />
+            </Field>
+          )}
+          <Field as="div" label="Connected">
+            <div className="hatch-chat-value">{agoPhrase(workspace.createdAt, now)}</div>
+          </Field>
+        </Group>
+
+        <Group title="Messages">
+          <Field as="div" label="Type emoji" hint={<TypeEmojiHint saved={workspace.typeEmoji ?? ''} />}>
+            {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
+            <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
+          </Field>
+          <Field as="div" label="Sending" hint="Messages waiting, dropped, and what Slack last said">
+            {deliveryIsQuiet(delivery) ? (
+              <Text tone="muted" className="hatch-chat-value">
+                Nothing waiting
+              </Text>
+            ) : (
+              <DeliveryState state={delivery} now={now} />
+            )}
+          </Field>
+        </Group>
+
+        <Group title="Filing">
+          <Field as="div" label="Filing emoji" hint="Reacting with it on a message files a ticket">
+            <FilingEmojiCell key={workspace.filingEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
+          </Field>
+          <Field as="div" label="Ticket column" hint="Where a ticket filed from chat starts">
+            <FilingColumnCell workspace={workspace} statuses={statuses} busy={busy} onSet={onSetFilingColumn} />
+          </Field>
+          <JoinChannelsCell workspace={workspace} busy={busy} onSet={onSetJoinPublicChannels} />
+        </Group>
+
+        <Group title="Projects">
+          <ChatBindings workspace={workspace} projects={projects} busy={busy} onChange={onBound} />
+        </Group>
+
+        <div className="hatch-chat-workspace__foot">
+          <Button variant="danger" disabled={busy} onClick={() => onRemove(workspace)}>
+            Remove
+          </Button>
+        </div>
+      </Card>
+    </section>
   );
+}
+
+/** A headed set of a workspace card's settings. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="hatch-chat-group">
+      <h3 className="hatch-chat-group__title">{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function lastSaid(state: ChatWorkspaceDelivery): string | null {
+  return state.lastSaid && state.lastSaid.trim() !== '' ? state.lastSaid : null;
+}
+
+/** Whether DeliveryState would draw nothing: no entry, or nothing waiting, dropped or said. */
+export function deliveryIsQuiet(state: ChatWorkspaceDelivery | undefined): boolean {
+  return !state || (state.waiting === 0 && state.dropped === 0 && !lastSaid(state));
 }
 
 /** What waits to be sent to a workspace, how many messages were dropped, and
     the last sentence Slack refused one with and when. A workspace with none of
     the three draws nothing. */
 export function DeliveryState({ state, now }: { state: ChatWorkspaceDelivery | undefined; now: Date }) {
-  if (!state) return null;
-  const said = state.lastSaid && state.lastSaid.trim() !== '' ? state.lastSaid : null;
-  if (state.waiting === 0 && state.dropped === 0 && !said) return null;
+  if (!state || deliveryIsQuiet(state)) return null;
+  const said = lastSaid(state);
 
   return (
     <div className="hatch-chat-delivery">
@@ -673,9 +693,20 @@ export function ReplaceTokenForm({
   );
 }
 
+/** The line under the Type emoji box: which of the two ways a message names a type is in force. */
+export function TypeEmojiHint({ saved }: { saved: string }) {
+  return (
+    <span className="hatch-chat-typeemoji__state">
+      {saved
+        ? `Posts read shipped :${saved.replace('{type}', 'task')}:. Reacting with :${saved.replace('{type}', 'bug')}: files a bug.`
+        : 'Standard emoji, with the type'}
+    </span>
+  );
+}
+
 /** How a workspace's messages name an issue's type. Empty is the standard emoji and the word
     ("shipped 🔧 task"); a pattern such as `issue-{type}` is the workspace's own emoji, `:issue-task:`,
-    alone, since hovering it in Slack shows its name. The line under the box says which is in force. */
+    alone, since hovering it in Slack shows its name. The hint under the box says which is in force. */
 export function TypeEmojiCell({
   workspace,
   busy,
@@ -702,11 +733,6 @@ export function TypeEmojiCell({
 
   return (
     <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
-      <Text tone="muted" className="hatch-chat-typeemoji__state">
-        {saved
-          ? `Posts read shipped :${saved.replace('{type}', 'task')}:. Reacting with :${saved.replace('{type}', 'bug')}: files a bug.`
-          : 'Standard emoji, with the type'}
-      </Text>
       <input
         type="text"
         autoComplete="off"
@@ -753,7 +779,7 @@ export function FilingEmojiCell({
   return (
     <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
       <Text tone="muted" className="hatch-chat-filingemoji__state">
-        {saved ? `Adding :${saved}: files a ticket` : 'Off'}
+        {saved ? `:${saved}:` : 'Off'}
       </Text>
       <input
         type="text"
@@ -844,7 +870,6 @@ export function FilingColumnCell({
 
   return (
     <div className="hatch-chat-replace hatch-chat-column">
-      <Text tone="muted">Ticket column</Text>
       <select
         aria-label={`Ticket column for ${workspace.name}`}
         value={workspace.filingStatusId ?? ''}
