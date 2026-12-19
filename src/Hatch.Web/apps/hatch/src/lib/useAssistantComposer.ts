@@ -25,6 +25,9 @@ export interface AssistantComposerInput {
   reload: () => Promise<void>;
   /** A conversation was just created from the box with no `openId`: `target`'s id. */
   onStarted: (id: string) => void;
+  /** The issue key the person has in view. A first message typed with one in view
+      hands it to the runner; the transcript keeps only what was typed. */
+  subject?: string | null;
 }
 
 export interface AssistantComposer {
@@ -57,6 +60,7 @@ export function useAssistantComposer({
   restart,
   reload,
   onStarted,
+  subject,
 }: AssistantComposerInput): AssistantComposer {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | null>>({});
@@ -85,7 +89,12 @@ export function useAssistantComposer({
     let target = openId;
     try {
       if (target === undefined) target = (await startConversation(runner!.name)).id;
-      await sendConversationMessage(target, text);
+      /* Typed, and first: a suggestion's own words and a later message name nothing more. */
+      if (openId === undefined && overrideText === undefined && subject) {
+        await sendConversationMessage(target, text, subject);
+      } else {
+        await sendConversationMessage(target, text);
+      }
       setPending({ key: target, text, after });
       if (openId === undefined) onStarted(target);
       else restart();

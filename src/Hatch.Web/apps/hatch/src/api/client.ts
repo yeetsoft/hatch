@@ -1178,8 +1178,12 @@ export const getConversationRunners = () => fetchJson<ConversationRunner[]>('/ap
 export const startConversation = (runner: string) =>
   fetchJson<{ id: string }>('/api/conversations', { method: 'POST', ...asJson({ runner }) });
 
-export const sendConversationMessage = (id: string, text: string) =>
-  fetchJson<void>(`/api/conversations/${seg(id)}/messages`, { method: 'POST', ...asJson({ text }) });
+/** `subject` is the issue key in view: the runner is told it on a conversation's first message only. */
+export const sendConversationMessage = (id: string, text: string, subject?: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/messages`, {
+    method: 'POST',
+    ...asJson(subject ? { text, subject } : { text }),
+  });
 
 export const stopConversation = (id: string) =>
   fetchJson<void>(`/api/conversations/${seg(id)}/stop`, { method: 'POST' });
