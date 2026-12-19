@@ -12,7 +12,8 @@ works.
 **Assistant** is the last entry in the top bar, and on a phone the first row of
 the menu. While a reply has ended that you have not seen, it carries a mark: a
 white one in the top bar and on the phone's gear, and a coloured dot in the
-phone menu. Opening that conversation clears it.
+phone menu. Opening that conversation clears it. So does reading the reply in
+the docked panel; a closed panel leaves the mark.
 
 On a window 1,060px (66.25rem) or wider, pressing **Assistant** docks a 420px
 panel beside the page instead of going to `/assistant`. Narrower than that,
@@ -21,9 +22,9 @@ down to the phone layout, it goes to the page exactly as it does today; on
 since the page already shows the same conversation full width. The browser
 remembers whether the panel was open, which conversation it showed and what
 was typed and not yet sent, and brings all of that back on a reload or a
-change of page. Escape closes the panel and returns focus to the entry. It
-stays open under a dialog - a peeked card, New issue or the console - and is
-left out of a printed page.
+change of page. A message the board refuses is put back in the box. Escape
+closes the panel and returns focus to the entry. It stays open under a dialog -
+a peeked card, New issue or the console - and is left out of a printed page.
 
 ### What the panel offers first
 

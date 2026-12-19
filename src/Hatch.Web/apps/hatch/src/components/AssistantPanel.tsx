@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { appHref } from '../lib/basename';
-import { readAssistantPanel, writeAssistantPanel } from '../lib/assistantPanel';
+import { readAssistantPanel, seedDraft, writeAssistantPanel } from '../lib/assistantPanel';
 import { conversationTitle, turnsOf } from '../lib/conversationLines';
 import { BOARD, HOME } from '../lib/nav';
 import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
@@ -12,6 +12,7 @@ import type { AssistantPanel as AssistantPanelValue } from '../lib/useAssistantP
 import { useIssueInView } from '../lib/useConsole';
 import { useConversation } from '../lib/useConversation';
 import { useConversationList } from '../lib/useConversationList';
+import { useMarkConversationSeen } from '../lib/useMarkConversationSeen';
 import { useProjects } from '../lib/useProjects';
 import { useWidePanel } from '../lib/viewport';
 import { NoRunner } from '../pages/AssistantPage';
@@ -141,15 +142,17 @@ export function AssistantPanel() {
 
   /* The composer's own draft is in-memory only; the panel's is the one kept
      in storage. On a key switch - including the first render, where the
-     prior key is nothing a real key equals - the composer catches up to
-     what storage remembers rather than the other way round, so a reload
-     brings the typed text back instead of the composer's empty start
-     overwriting it. */
+     prior key is nothing a real key equals - each is brought to what
+     `seedDraft` picks: storage's text on a reload, so the composer's empty
+     start does not overwrite it, and the composer's where it holds some, so a
+     first message refused and put back under its new conversation is kept. */
   const seededKey = useRef<string | null>(null);
   useEffect(() => {
     if (seededKey.current !== key) {
       seededKey.current = key;
-      if (composer.draft !== panel.draft) composer.setDraft(panel.draft);
+      const next = seedDraft(composer.draft, panel.draft);
+      if (next !== composer.draft) composer.setDraft(next);
+      if (next !== panel.draft) panel.setDraft(next);
       return;
     }
     if (composer.draft !== panel.draft) panel.setDraft(composer.draft);
@@ -168,6 +171,10 @@ export function AssistantPanel() {
     return () => document.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown]);
+
+  /* A closed panel still follows its conversation, so it marks only while shown. */
+  const ended = turns.filter((turn) => turn.end !== 'open').length;
+  useMarkConversationSeen(conversation, ended, shown);
 
   if (!shown) return null;
 

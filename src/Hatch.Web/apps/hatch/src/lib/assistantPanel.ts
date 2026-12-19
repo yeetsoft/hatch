@@ -44,6 +44,14 @@ export function readAssistantPanel(): AssistantPanelState {
   return EMPTY;
 }
 
+/** What a box should hold on coming to a conversation: `composer`, what is in
+    memory, unless it is empty, else `panel`, what storage remembers. Memory
+    starts empty, so anything in it is newer than storage (a refused message put
+    back); empty means a reload. */
+export function seedDraft(composer: string, panel: string): string {
+  return composer !== '' ? composer : panel;
+}
+
 /** Persists the state. A store that cannot be written is not worth
     surfacing: the choice holds until the next reload, as the timeline's
     hidden rows do. */
