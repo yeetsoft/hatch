@@ -28,19 +28,20 @@ public static class ChatFiledReply
 
     /// <summary>The reply to a filed ticket.</summary>
     /// <param name="others">The workspace's other bound projects, by key; the first <see cref="MaxProjectButtons"/> get a button.</param>
+    /// <param name="rowId">Above 0, the stored row of a command's private answer, which each button carries: that answer has no message id to find it by.</param>
     public static ChatMessageContent Build(
         ChatLinks links, string? typeEmoji, string key, string title, string type, ChatProject project,
-        bool titleIsGuess, bool threadUnread, IReadOnlyList<ChatProject> others)
+        bool titleIsGuess, bool threadUnread, IReadOnlyList<ChatProject> others, long rowId = 0)
     {
         List<string> lines = [$"Project: {project.Name} ({project.Key}) · Type: {type}"];
         if (titleIsGuess) lines.Add(TitleGuessed);
 
-        List<ChatAction> actions = [.. ChatFixAction.Types.Select(t => new ChatAction(ChatFixAction.WriteType(t), t, Primary: t == type))];
+        List<ChatAction> actions = [.. ChatFixAction.Types.Select(t => new ChatAction(ChatFixAction.WriteType(t, rowId), t, Primary: t == type))];
         actions.AddRange(others
             .Where(p => p.Id != project.Id)
             .OrderBy(p => p.Key, StringComparer.Ordinal)
             .Take(MaxProjectButtons)
-            .Select(p => new ChatAction(ChatFixAction.WriteProject(p.Id), p.Key)));
+            .Select(p => new ChatAction(ChatFixAction.WriteProject(p.Id, rowId), p.Key)));
 
         return ChatTypeEmoji.Apply(
             new ChatMessageContent(
