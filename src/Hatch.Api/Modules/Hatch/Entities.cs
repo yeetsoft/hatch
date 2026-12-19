@@ -3037,6 +3037,15 @@ public class EfHatchConversation
     public required DateTimeOffset CreatedAt { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>What the person calls it. Set from the first message, or by a rename; null until either.</summary>
+    [MaxLength(MaxTitleLength)]
+    public string? Title { get; set; }
+
+    /// <summary>When the person last marked it seen; null if never. A finished turn after it (or after <see cref="CreatedAt"/>) is unseen.</summary>
+    public DateTimeOffset? SeenAt { get; set; }
+
+    public const int MaxTitleLength = 120;
 }
 
 /// <summary>

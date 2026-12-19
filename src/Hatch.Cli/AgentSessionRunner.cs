@@ -143,8 +143,11 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
     public async Task<TurnResult> RunTurnAsync(
         ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct)
     {
+        // An id the caller made up names nothing for an agent that makes its own.
+        var named = adapter.TakesSessionId || request.Resume ? request.AgentSessionId : "";
+
         if (!adapter.CanConverse(out var refusal))
-            return new TurnResult(1, request.AgentSessionId, 0, null, refusal);
+            return new TurnResult(1, named, 0, null, refusal);
 
         var start = adapter.BuildConversationTurn(request);
         start.RedirectStandardError = true;
@@ -165,7 +168,7 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
             }
         }, CancellationToken.None);
 
-        var reader = new ConversationTurnReader(request.Directory);
+        var reader = adapter.CreateTurnReader(request);
         var stderr = new Tail();
         var reading = Task.Run(async () =>
         {
@@ -196,10 +199,14 @@ public sealed class AgentSessionRunner(IAgentAdapter adapter, Action<string>? on
 
         var exit = process.ExitCode;
         var said = reader.Result;
-        var error = exit == 0 ? null : string.Join('\n', stderr.ToList());
+        var wrote = exit == 0 ? null : string.Join('\n', stderr.ToList());
+
+        // What the stream says went wrong beats stderr, where a CLI also writes warnings.
+        var error = said?.Error is { Length: > 0 } why ? why : wrote is { Length: > 0 } ? wrote : null;
+
         return new TurnResult(
-            exit, said?.AgentSessionId is { Length: > 0 } id ? id : request.AgentSessionId,
-            said?.Tokens ?? 0, said?.Cost, error is { Length: > 0 } ? error : said?.Error);
+            exit, reader.SessionId is { Length: > 0 } id ? id : named,
+            said?.Tokens ?? 0, said?.Cost, error);
     }
 
     public async Task<int> AttachAsync(SessionRequest request, CancellationToken ct)

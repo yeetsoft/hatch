@@ -874,8 +874,41 @@ newer build, the same as it waits out an increment.
 at all, and its heartbeat carries `conversations: false` with why
 (`switched off on this machine (--no-conversations)`). The same fields read
 false with the agent's own reason where the agent itself cannot hold a
-conversation yet. Both are read back on the Runners page beside what else a
-runner advertises.
+conversation. The Runners page shows that reason on the session, as
+`no conversations: <why>`.
+
+### Which agents converse
+
+Reading only is held from the spawn, by the agent's own CLI, and never by the
+prompt. An agent that cannot be held to it offers no conversation.
+
+| Agent | Converses | What holds a turn to reading, or why it cannot |
+|---|---|---|
+| `claude` | Yes, where the CLI lists `--tools` | A permission mode that refuses whatever its short allow-list does not name, with no settings file and no connector loaded |
+| `codex` | On macOS and Linux | A Codex permission profile: the disk is readable and nothing is writable, and the network proxy lets the board's own host through and nothing else |
+| `ollama` | On macOS and Linux | The same as `codex`, whose CLI it runs |
+| `grok` | No | It cannot leave out the `allow` rules in this machine's settings files, so a turn cannot be held to reading |
+
+A `codex` or `ollama` runner checks its sandbox before it offers a
+conversation, by running one command inside it. It offers none on Windows, or
+where the command does not run, writes a file, or is not put behind the
+network proxy.
+
+A Codex or Ollama turn is also refused the files that hold secrets: your
+Hatch settings folder, the Codex sign-in (`auth.json`) and each checkout's
+`.env` and `scripts/.env`. It runs `hatch` with the runner's key, so it can
+write to the board (comment, file, move) as that key may. It cannot change a
+tree, commit or push.
+
+Two limits follow from letting the board's host through. A forge on that same
+host could still take a push. Where the board is on this machine or a private
+network, the sandbox also opens this machine's own local ports to the turn.
+
+Codex reports no price, so a Codex or Ollama turn counts its tokens and no
+cost, as its increments do. Codex counts a thread's tokens as a running total,
+so the runner keeps the last total in a temporary folder and takes it off. If
+that folder is cleared, the next turn is counted with the whole thread's
+total.
 
 ## What a runner refuses
 

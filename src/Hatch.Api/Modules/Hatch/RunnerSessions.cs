@@ -240,7 +240,9 @@ public sealed class RunnerSessions(Runners runners)
             Pulling: session.Pulling,
             MergeIntervalSeconds: session.MergeIntervalSeconds,
             Forge: session.Forge,
-            ForgeWhy: session.ForgeWhy);
+            ForgeWhy: session.ForgeWhy,
+            Conversations: session.Conversations,
+            ConversationsWhy: session.ConversationsWhy);
     }
 
     /// <summary>

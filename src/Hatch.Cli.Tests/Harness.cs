@@ -186,6 +186,9 @@ public sealed class FakeAdapter : IAgentAdapter
     /// </summary>
     public (bool Can, string Why)? ConverseAnswer { get; set; }
 
+    /// <summary>False for an agent that makes its own session ids, as Codex does.</summary>
+    public bool TakesSessionId { get; set; } = true;
+
     public bool CanConverse(out string refusal)
     {
         if (ConverseAnswer is { } answer)

@@ -378,6 +378,20 @@ public class ProjectsControllerTests
     }
 
     [Fact]
+    public async Task GetProjects_ReadsInOrderOfKey()
+    {
+        var h = await NewAsync();
+        await NewBoundProjectAsync(h, "ZED");
+        await NewBoundProjectAsync(h, "BEE");
+
+        var keys = Value(await h.Projects.GetProjects(default)).Select(p => p.Key).ToList();
+
+        Assert.Contains("ZED", keys);
+        Assert.Contains("BEE", keys);
+        Assert.Equal(keys.Order(StringComparer.Ordinal), keys);
+    }
+
+    [Fact]
     public async Task GetProjects_CarriesMembersAndTheCallersCanApproveCanAdminister()
     {
         var h = await NewAsync();

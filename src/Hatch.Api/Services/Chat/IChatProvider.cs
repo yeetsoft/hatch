@@ -210,12 +210,15 @@ public interface IChatProvider
 
     /// <summary>
     /// Draws a card under each address in a message somebody else posted, keyed by the address as the
-    /// service sent it. Nothing is returned and nothing throws: a refusal is logged, as nothing waits on
-    /// it. An empty map sends nothing. The card is a snapshot: it is not updated afterwards.
+    /// service sent it. Never throws; a refusal is logged. Returns <see cref="ChatUnfurlOutcome.Drawn"/>
+    /// when they are drawn (an empty map sends nothing and is drawn), <see cref="ChatUnfurlOutcome.NotShared"/>
+    /// when the service never told the app of these links, and <see cref="ChatUnfurlOutcome.Refused"/> for
+    /// any other refusal. The card is a snapshot: it is not updated afterwards. A service that cannot draw
+    /// cards refuses.
     /// </summary>
-    Task UnfurlAsync(
+    Task<ChatUnfurlOutcome> UnfurlAsync(
         string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct) =>
-        Task.CompletedTask;
+        Task.FromResult(ChatUnfurlOutcome.Refused);
 
     /// <summary>
     /// The member with this id, or a null member when there is none. Fail-soft like
