@@ -37,6 +37,10 @@ public class ChatFiledReplySyncJobTests
 
     private static List<SendCall> Edits(Theatre t) => [.. t.Provider.Sends.Where(s => s.Kind == "update")];
 
+    /// <summary>What the service has been asked about reactions so far, to compare after a tick.</summary>
+    private static (int Reactions, int Unreactions) ReactionCalls(Theatre t) =>
+        (t.Provider.Reactions.Count, t.Provider.Unreactions.Count);
+
     private static async Task<string?> ShownAsync(Theatre t) =>
         (await t.Db.ChatFilingReplies.AsNoTracking().SingleAsync()).Shown;
 
@@ -77,6 +81,104 @@ public class ChatFiledReplySyncJobTests
         Assert.EndsWith("task", edit.Content.TitlePrefix);
     }
 
+    // ---- the type's emoji on the filed message ----
+
+    [Fact]
+    public async Task ARetype_SwapsTheEmojiOnTheFiledMessage_Once()
+    {
+        var t = await FiledAsync();
+        var reactions = t.Provider.Reactions.Count;
+        await ChangeAsync(t, i => i.Type = "task");
+
+        await TickAsync(t);
+        await TickAsync(t);
+
+        Assert.Equal([(FakeChatProvider.AcmeToken, Channel, "1.5", "beetle")], t.Provider.Unreactions);
+        Assert.Equal([(FakeChatProvider.AcmeToken, Channel, "1.5", "wrench")], t.Provider.Reactions.Skip(reactions));
+        var row = await t.Db.ChatFilingReplies.AsNoTracking().SingleAsync();
+        Assert.Equal(("task", "wrench"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task ARetitle_MakesNoReactionCall()
+    {
+        var t = await FiledAsync();
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => i.Retitle("The page never loads"));
+
+        await TickAsync(t);
+
+        Assert.Single(Edits(t));
+        Assert.Equal(before, ReactionCalls(t));
+    }
+
+    [Fact]
+    public async Task ARetypeAfterATypePress_MakesNoReactionCall()
+    {
+        var t = await FiledAsync();
+        // A press changed the type and left the row as it does.
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        (row.ReactedType, row.ReactedName) = ("task", "wrench");
+        await t.Db.SaveChangesAsync();
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => i.Type = "task");
+
+        await TickAsync(t);
+
+        Assert.Equal(before, ReactionCalls(t));
+    }
+
+    [Fact]
+    public async Task ARefusedRemoval_IsNotTriedAgain_AndTheReplyIsStillEdited()
+    {
+        var t = await FiledAsync();
+        t.Provider.UnreactScript = _ => ChatReactOutcome.Refused;
+        await ChangeAsync(t, i => i.Type = "task");
+
+        await TickAsync(t);
+        await TickAsync(t);
+
+        Assert.Single(Edits(t));
+        Assert.Single(t.Provider.Unreactions);
+        Assert.Equal("task", (await t.Db.ChatFilingReplies.AsNoTracking().SingleAsync()).ReactedType);
+    }
+
+    [Fact]
+    public async Task ARetypeWithAThrottledEdit_MakesNoReactionCall_AndIsTriedAgain()
+    {
+        var t = await FiledAsync();
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => i.Type = "task");
+
+        t.Provider.Script = _ => ChatSendResult.Failed(ChatSendOutcome.Throttled, "not now");
+        await TickAsync(t);
+        Assert.Equal(before, ReactionCalls(t));
+        Assert.Equal("bug", (await t.Db.ChatFilingReplies.AsNoTracking().SingleAsync()).ReactedType);
+
+        t.Provider.Script = null;
+        await TickAsync(t);
+
+        Assert.Equal(2, Edits(t).Count);
+        Assert.Equal([(FakeChatProvider.AcmeToken, Channel, "1.5", "beetle")], t.Provider.Unreactions);
+        Assert.Equal("wrench", t.Provider.Reactions[^1].Name);
+        Assert.Equal("task", (await t.Db.ChatFilingReplies.AsNoTracking().SingleAsync()).ReactedType);
+    }
+
+    [Fact]
+    public async Task ARowFiledBeforeTheEmojiWasKept_MakesNoReactionCall()
+    {
+        var t = await FiledAsync();
+        (await t.Db.ChatFilingReplies.SingleAsync()).FiledMessageId = null;
+        await t.Db.SaveChangesAsync();
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => i.Type = "task");
+
+        await TickAsync(t);
+
+        Assert.Single(Edits(t));
+        Assert.Equal(before, ReactionCalls(t));
+    }
+
     [Fact]
     public async Task AMoveToAnotherBoundProject_ShowsTheNewKey()
     {
@@ -95,12 +197,14 @@ public class ChatFiledReplySyncJobTests
     {
         var t = await FiledAsync();
         var shown = await ShownAsync(t);
+        var before = ReactionCalls(t);
         var elsewhere = await new ChatOutboxSeed(t.Db, Now).ProjectAsync("ELSE");
-        await ChangeAsync(t, i => (i.ProjectId, i.Number) = (elsewhere, 1));
+        await ChangeAsync(t, i => (i.ProjectId, i.Number, i.Type) = (elsewhere, 1, "task"));
 
         await TickAsync(t);
 
         Assert.Empty(Edits(t));
+        Assert.Equal(before, ReactionCalls(t));
         Assert.Equal(shown, await ShownAsync(t));
 
         t.Db.ChatWorkspaceProjects.Add(new EfHatchChatWorkspaceProject { WorkspaceId = t.Workspace, ProjectId = elsewhere });
@@ -109,6 +213,7 @@ public class ChatFiledReplySyncJobTests
         await TickAsync(t);
 
         Assert.Equal("ELSE-1 The page will not load", Assert.Single(Edits(t)).Content.Title);
+        Assert.Single(t.Provider.Unreactions);
     }
 
     [Fact]
@@ -181,12 +286,14 @@ public class ChatFiledReplySyncJobTests
     public async Task AReplyOverFourteenDaysOld_IsLeft()
     {
         var t = await FiledAsync();
-        await ChangeAsync(t, i => i.Retitle("The page never loads"));
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => { i.Retitle("The page never loads"); i.Type = "task"; });
         t.Time.Advance(ChatFiledReplySyncJob.FollowFor + TimeSpan.FromMinutes(1));
 
         await TickAsync(t);
 
         Assert.Empty(Edits(t));
+        Assert.Equal(before, ReactionCalls(t));
     }
 
     [Fact]
@@ -199,11 +306,13 @@ public class ChatFiledReplySyncJobTests
         await t.Filer.FileFromAskAsync(
             t.Workspace, new ChatPress("U1", Channel, "", ChatFixAction.WriteAsk(t.Ha, ask.Id), null, "https://reply.example/secret"),
             t.Ha, default, ask.Id);
-        await ChangeAsync(t, i => i.Retitle("The page never loads"));
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => { i.Retitle("The page never loads"); i.Type = "task"; });
 
         await TickAsync(t);
 
         Assert.Empty(t.Provider.Sends);
+        Assert.Equal(before, ReactionCalls(t));
     }
 
     [Fact]
@@ -211,11 +320,13 @@ public class ChatFiledReplySyncJobTests
     {
         var t = await FiledAsync();
         await SetWorkspaceAsync(t, w => w.HoldUntil = Now + TimeSpan.FromHours(1));
-        await ChangeAsync(t, i => i.Retitle("The page never loads"));
+        var before = ReactionCalls(t);
+        await ChangeAsync(t, i => { i.Retitle("The page never loads"); i.Type = "task"; });
 
         await TickAsync(t);
 
         Assert.Empty(Edits(t));
+        Assert.Equal(before, ReactionCalls(t));
     }
 
     // ---- what the service answers ----
@@ -262,7 +373,7 @@ public class ChatFiledReplySyncJobTests
         var total = ChatFiledReplySyncJob.MaxCallsPerTick + 1;
         for (var n = 0; n < total; n++)
             await t.Filer.HandleAsync(t.Workspace, Mention($"bug Fault number {n}", $"2.{n + 10}"), default);
-        foreach (var issue in await t.Db.Issues.ToListAsync()) issue.Type = "task";
+        foreach (var issue in await t.Db.Issues.ToListAsync()) issue.Retitle($"{issue.Title} again");
         await t.Db.SaveChangesAsync();
 
         await TickAsync(t);
@@ -270,6 +381,30 @@ public class ChatFiledReplySyncJobTests
 
         await TickAsync(t);
         Assert.Equal(total, Edits(t).Count);
+    }
+
+    [Fact]
+    public async Task AReactionCallsCountTowardsTheTicksShare()
+    {
+        var t = await NewAsync();
+        var total = ChatFiledReplySyncJob.MaxCallsPerTick + 1;
+        for (var n = 0; n < total; n++)
+            await t.Filer.HandleAsync(t.Workspace, Mention($"bug Fault number {n}", $"2.{n + 10}"), default);
+        var before = ReactionCalls(t);
+        foreach (var issue in await t.Db.Issues.ToListAsync()) issue.Type = "task";
+        await t.Db.SaveChangesAsync();
+
+        await TickAsync(t);
+
+        // A reply may run over the share by its own calls: an edit, a take-off and a put-on here.
+        var made = Edits(t).Count + (t.Provider.Reactions.Count - before.Reactions) + t.Provider.Unreactions.Count;
+        Assert.InRange(made, ChatFiledReplySyncJob.MaxCallsPerTick, ChatFiledReplySyncJob.MaxCallsPerTick + 3);
+        Assert.True(Edits(t).Count < total);
+
+        for (var tick = 0; tick < total; tick++) await TickAsync(t);
+
+        Assert.Equal(total, Edits(t).Count);
+        Assert.All(await t.Db.ChatFilingReplies.AsNoTracking().ToListAsync(), r => Assert.Equal("task", r.ReactedType));
     }
 
     // ---- the buttons ----
