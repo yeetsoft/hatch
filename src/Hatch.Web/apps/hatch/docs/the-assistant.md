@@ -12,7 +12,8 @@ works.
 **Assistant** is the last entry in the top bar, and on a phone the first row of
 the menu. While a reply has ended that you have not seen, it carries a mark: a
 white one in the top bar and on the phone's gear, and a coloured dot in the
-phone menu. Opening that conversation clears it.
+phone menu. Opening that conversation clears it. So does reading the reply in
+the docked panel; a closed panel leaves the mark.
 
 On a window 1,060px (66.25rem) or wider, pressing **Assistant** docks a 420px
 panel beside the page instead of going to `/assistant`. Narrower than that,
@@ -21,12 +22,12 @@ down to the phone layout, it goes to the page exactly as it does today; on
 since the page already shows the same conversation full width. The browser
 remembers whether the panel was open, which conversation it showed and what
 was typed and not yet sent, and brings all of that back on a reload or a
-change of page. Pressing **Assistant**, or **Ask the Assistant** below, puts
-the cursor in the box; a reload or a change of page takes no focus. The head
-shows the conversation's title, or "New conversation", and three icon buttons:
-**New conversation**, **Open as a page** and **Close**. Escape and **Close**
-return focus to the entry, even after the top bar has redrawn it. The panel
-stays open under a dialog - a peeked card, New issue or the console - and is
+change of page. A message the board refuses is put back in the box. Pressing
+**Assistant**, or **Ask the Assistant** below, puts the cursor in the box; a
+reload or a change of page takes no focus. The head shows the conversation's
+title, or "New conversation", and three icon buttons: **New conversation**,
+**Open as a page** and **Close**. Escape and **Close** return focus to the
+entry, even after the top bar has redrawn it. The panel stays open under a dialog - a peeked card, New issue or the console - and is
 left out of a printed page.
 
 Narrowing the window below 1,060px closes the panel for good, and so does
