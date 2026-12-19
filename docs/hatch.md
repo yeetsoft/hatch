@@ -4990,10 +4990,27 @@ there for the goals story and nothing writes them yet.
   which a capability does not hold, less one; the highest level written where every
   capability holds; 0 with none written. A capability holds by its newest verdict, so
   one with none does not, and a level outside 1 to 9 is ignored. It is **evidence only**:
-  nobody types a level, no floor sits under one, and nothing is stored, so a verdict that
-  turns a capability away lowers its area on the next read. Each area is read on its own
+  nobody types a level, no floor sits under one, and the read works it out afresh, so a
+  verdict that turns a capability away lowers its area on the next read. What is stored is
+  only the history of when it changed: see the next bullet. Each area is read on its own
   and nothing rolls up. An area with areas under it and no capability of its own is a
   **heading** and reads no level; one with neither reads 0.
+- **Level history.** `EfHatchAreaLevel` (table `AreaLevels`: `Id`, `ProjectId`, `AreaId`, `Level`, `At`,
+  `Cause`, `CapabilityId`) holds one row for each change of an area's level, the level it stood
+  at from `At`. It is a record and not the rule: `AreaLevelLedger.RecordAsync` asks `AreaLevel` what
+  the level is now, from the database, and adds a row only where the area has none yet or its
+  newest row says another level, so a verdict that leaves the level alone writes none. It reads
+  what is saved, so each write saves, records and saves again, in one transaction, and it is
+  called from the `Writes` classes (`AreaWrites`, `CapabilityWrites`) so every route is covered.
+  `Cause` is `added` (a new area, at 0), `verdict`, `placed`, `removed` (a capability deleted or
+  taken out of the area), `regrouped` (an area became, or stopped being, a heading), or `recorded`.
+  `CapabilityId` is a plain id, so a removed capability's trail stays. A heading has no level and no
+  row until it has one. `AreaLevel.OfArea` is the one place the heading test is made; the read and
+  the ledger both call it. The rows go with their area, filtered by project as the area is. An area
+  that was there before the ledger gets its first row, cause `recorded`, from
+  `AreaLevelFirstRowsStep`, a migrate-mode step that runs after the migrations and writes nothing
+  to an area that has a row, so running it twice leaves one. It is a step and not the first read, so a
+  read stays a read.
 - **`GET /api/readiness`** (`ReadinessController`, `ReadinessReads`) answers the scale and,
   for each project in the caller's scope or the one `?projectId=` names (`404` where it
   is not a visible board), its areas in order with each one's level, what stops the next
@@ -5001,8 +5018,11 @@ there for the goals story and nothing writes them yet.
   9 or with nothing written above) and its capabilities by level. A capability that does
   not hold says when it stopped holding: the `CreatedAt` of the first verdict after its
   newest holding one, none for one that never held. `CapabilityState` is untouched. The
-  read is seven statements however many areas there are, and has its row in
-  `ReportReadCostTests`. A capability is read in its **area's** project, never its own
+  read is a fixed number of statements however many areas there are, with `since` or without, and has
+  its rows in `ReportReadCostTests`. `?since=` (an instant; the stored last visit from
+  `PUT /api/me/visits/readiness` when left out, else seven days, with `basis` saying which) adds to
+  each area `levelThen`, the level it stood at then, and `movedAt`, when it last changed where that
+  differs from now - one more statement, the whole history of the areas read, grouped in memory. A capability is read in its **area's** project, never its own
   `ProjectId`, which an older row leaves null. A key may read it, and `hatch readiness`
   prints it.
 

@@ -853,7 +853,7 @@ internal partial class Program
         "  hatch dream \"<words>\"        put a half-thought on the Dream Board",
         "  hatch dream \"<words>\" --source <ref> --project AER  ...say where it came from, and which project it leans toward",
         "  hatch area list              the project's areas, each with its capabilities by level (--project)",
-        "  hatch readiness              each area's TRL and what stops the next level (--project)",
+        "  hatch readiness              each area's TRL and what stops the next level (--project, --since)",
         "  hatch known-failure          the project's known failures: checks already failing before any change",
         "  hatch known-failure add \"<name>\" --summary \"...\" --evidence \"...\"  ...record one (--where, --project)",
         "  hatch known-failure retire <id> [\"note\"]  ...retire one that no longer fails",

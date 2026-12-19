@@ -23,7 +23,8 @@ internal static class ReadinessReads
     /// The read for the projects in scope, or the one named. The caller has already checked that a
     /// named project is one it can see.
     /// </summary>
-    internal static async Task<ReadinessDto> ReadAsync(HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, CancellationToken ct)
+    internal static async Task<ReadinessDto> ReadAsync(
+        HatchContext db, IActorDirectory actors, TimeProvider time, int? projectId, DateTimeOffset since, string basis, CancellationToken ct)
     {
         var readAt = time.GetUtcNow();
 
@@ -100,20 +101,28 @@ internal static class ReadinessReads
             })
             .ToLookup(r => r.AreaId);
 
+        // Every level change of every area read, in the order each area's history runs: one statement however many areas.
+        var history = (await db.AreaLevels.AsNoTracking()
+                .Where(l => projectIds.Contains(l.ProjectId))
+                .OrderBy(l => l.AreaId).ThenBy(l => l.At).ThenBy(l => l.Id)
+                .Select(l => new { l.AreaId, l.Level, l.At })
+                .ToListAsync(ct))
+            .ToLookup(l => l.AreaId);
+
         var hasChildren = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
         ReadinessAreaDto Map(EfHatchArea area)
         {
             var own = read[area.Id].ToList();
             var capabilitiesOf = own.Select(r => r.Capability).ToList();
+            var standing = own.Select(r => (r.Capability.Level, r.Holds)).ToList();
 
             // An area with areas under it and nothing of its own is a heading: it has no level.
-            if (own.Count == 0 && hasChildren.Contains(area.Id))
+            if (AreaLevel.OfArea(standing, hasChildren.Contains(area.Id)) is not { } level)
                 return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf);
 
-            var standing = own.Select(r => (r.Capability.Level, r.Holds)).ToList();
-            var level = AreaLevel.Of(standing);
             var stoppedAt = AreaLevel.StoppedAt(standing);
+            var (then, movedAt) = Moved(history[area.Id].Select(h => (h.Level, h.At)).ToList(), level, since);
 
             var stops = stoppedAt is { } first
                 ? new ReadinessStopDto(
@@ -124,12 +133,33 @@ internal static class ReadinessReads
                 : null;
 
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
-                level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf);
+                level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf,
+                then, movedAt);
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList())).ToList();
 
-        return new ReadinessDto(readAt, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
+        return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
+    }
+
+    /// <summary>
+    /// The level an area stood at on <paramref name="since"/> and when it last moved off it. The level then is
+    /// the last row at or before <paramref name="since"/>, else the first row (the area came after); the area has
+    /// moved where its newest row is after <paramref name="since"/> and the level then is not the level now, so
+    /// a rise and a fall back answer null. No rows - nothing recorded yet - answers null for both.
+    /// </summary>
+    internal static (int? Then, DateTimeOffset? MovedAt) Moved(IReadOnlyList<(int Level, DateTimeOffset At)> rows, int now, DateTimeOffset since)
+    {
+        if (rows.Count == 0) return (null, null);
+
+        var held = -1;
+        for (var i = 0; i < rows.Count; i++)
+            if (rows[i].At <= since) held = i;
+
+        var then = rows[Math.Max(held, 0)];
+        var newest = rows[^1];
+
+        return (then.Level, newest.At > since && then.Level != now ? newest.At : null);
     }
 
     /// <summary>A project's areas as <see cref="AreaWrites.ReadAsync"/> orders them: each top-level area, then those under it.</summary>

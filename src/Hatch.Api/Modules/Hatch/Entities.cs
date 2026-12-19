@@ -1139,6 +1139,8 @@ public static class PersonVisitPage
 {
     public const string Ambitions = "ambitions";
 
+    public const string Readiness = "readiness";
+
     public const int MaxLength = 32;
 }
 
@@ -4158,6 +4160,63 @@ public class EfHatchArea
     public required DateTimeOffset UpdatedAt { get; set; }
 }
 
+/// <summary>Why a row of <see cref="EfHatchAreaLevel"/> was written.</summary>
+public static class AreaLevelCause
+{
+    /// <summary>The area was added, at level 0.</summary>
+    public const string Added = "added";
+
+    /// <summary>A verdict changed the level.</summary>
+    public const string Verdict = "verdict";
+
+    /// <summary>A capability was put in the area, taken out of it, or moved between areas, and the level moved.</summary>
+    public const string Placed = "placed";
+
+    /// <summary>A capability in the area was deleted, or taken out of it, and the level moved.</summary>
+    public const string Removed = "removed";
+
+    /// <summary>The area became, or stopped being, a heading: no other cause is true then.</summary>
+    public const string Regrouped = "regrouped";
+
+    /// <summary>The upgrade's first row for an area that existed before the ledger did.</summary>
+    public const string Recorded = "recorded";
+
+    public const int MaxLength = 16;
+}
+
+/// <summary>
+/// One change of an area's level: the level it stood at from <see cref="At"/>. Written by
+/// <see cref="AreaLevelLedger"/> only where the level read now differs from the newest row, so a
+/// verdict that leaves the level alone writes none. A heading has no level and no row until it has one.
+/// </summary>
+/// <remarks>
+/// <see cref="CapabilityId"/> is a plain id, as on <see cref="EfHatchProjectEvent"/>: a removed
+/// capability's trail stays. The rows go with their area.
+/// </remarks>
+[Table("AreaLevels")]
+public class EfHatchAreaLevel
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public required int ProjectId { get; set; }
+
+    public long AreaId { get; set; }
+    public EfHatchArea? Area { get; set; }
+
+    /// <summary>The level from <see cref="At"/>, 0 to 9.</summary>
+    public required int Level { get; set; }
+
+    public required DateTimeOffset At { get; set; }
+
+    /// <summary>One of <see cref="AreaLevelCause"/>.</summary>
+    [MaxLength(AreaLevelCause.MaxLength)]
+    public required string Cause { get; set; }
+
+    /// <summary>The capability whose verdict, placement or removal did it, where one did.</summary>
+    public long? CapabilityId { get; set; }
+}
+
 /// <summary>
 /// One capability of an ambition: a statement of what has to be true, and a
 /// line saying how anyone would tell - see docs/hatch.md, "Capability".
@@ -4266,6 +4325,9 @@ public class EfHatchProjectEvent
     public const string AreaRenamed = "area_renamed";
     public const string AreaMoved = "area_moved";
     public const string AreaRemoved = "area_removed";
+
+    /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
+    public const string LevelChanged = "level_changed";
 
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }

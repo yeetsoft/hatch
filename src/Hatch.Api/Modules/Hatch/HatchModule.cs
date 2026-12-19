@@ -27,6 +27,9 @@ public static class HatchModule
         // runs it after every migration; serving mode never does.
         services.AddScoped<IModuleMigrationStep, IssueTextSplitStep>();
 
+        // Gives each area there before the ledger a first row. Idempotent, and ahead of ContractStepsStep.
+        services.AddScoped<IModuleMigrationStep, AreaLevelFirstRowsStep>();
+
         // The module's destructive contract steps, run apart from EF's own
         // migrations - see IModuleContractStep. Registered after every other
         // IModuleMigrationStep above, so one applies only once the steps ahead

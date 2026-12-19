@@ -33,7 +33,7 @@ public sealed class ReadinessCommandTests : RepoFixture
         """;
 
     private static ReadinessDto ARead(params ReadinessProjectDto[] projects) =>
-        new(DateTimeOffset.UnixEpoch, [], [], projects);
+        new(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "week", [], [], projects);
 
     private static void WireProjects(CliHarness h) =>
         h.Wire.Json("GET", "/api/projects", new List<ProjectDto> { AProject(3, "HA"), AProject(4, "PYC") });
@@ -98,6 +98,8 @@ public sealed class ReadinessCommandTests : RepoFixture
     [InlineData("--project takes a key", "--project")]
     [InlineData("--project takes a key", "--project", " ")]
     [InlineData("there is no project NOPE", "--project", "NOPE")]
+    [InlineData("--since takes a date or a time", "--since")]
+    [InlineData("--since takes a date or a time", "--since", "lately")]
     [InlineData("readiness does not take \"list\"", "list")]
     public async Task A_bad_argument_is_refused_before_the_read(string said, params string[] args)
     {
@@ -121,6 +123,55 @@ public sealed class ReadinessCommandTests : RepoFixture
 
         Assert.Contains("hatch readiness --project", h.Said);
         Assert.Empty(h.Wire.Calls);
+    }
+
+    [Fact]
+    public async Task With_since_an_area_that_moved_says_what_it_stood_at()
+    {
+        using var h = new CliHarness();
+        var moved = new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero);
+        h.Wire.Json("GET", Route, ARead(Hatch with
+        {
+            Areas =
+            [
+                AnArea(1, null, "Alerts", 5, "Works in a relevant setting") with { LevelThen = 4, MovedAt = moved },
+                AnArea(2, null, "Email", 5, "Works in a relevant setting") with { LevelThen = 5 },
+                AnArea(3, null, "Operations", null, null),
+            ],
+        }));
+
+        Assert.Equal(0, await Readiness(h, "--since", "2026-12-01"));
+
+        Assert.Equal("?since=2026-12-01T00%3A00%3A00.0000000%2B00%3A00", Assert.Single(h.Wire.To("GET", Route)).Query);
+        Assert.Contains("HA Alerts  TRL 5  Works in a relevant setting  from 4\n", h.Said + "\n");
+        Assert.DoesNotContain("HA Email  TRL 5  Works in a relevant setting  from", h.Said);
+        Assert.DoesNotContain("Operations  from", h.Said);
+    }
+
+    [Fact]
+    public async Task With_both_flags_both_are_sent()
+    {
+        using var h = new CliHarness();
+        WireProjects(h);
+        h.Wire.Json("GET", Route, ARead(Hatch));
+
+        Assert.Equal(0, await Readiness(h, "--since", "2026-12-01T09:30:00Z", "--project", "HA"));
+
+        Assert.Equal("?projectId=3&since=2026-12-01T09%3A30%3A00.0000000%2B00%3A00", Assert.Single(h.Wire.To("GET", Route)).Query);
+    }
+
+    [Fact]
+    public void Without_since_a_moved_area_is_drawn_as_it_always_was()
+    {
+        var lines = ReadinessCommand.Draw(
+        [
+            new ReadinessProjectDto(3, "HA", "Hatch",
+            [
+                AnArea(1, null, "Alerts", 5, "Works in a relevant setting") with { LevelThen = 4, MovedAt = DateTimeOffset.UnixEpoch },
+            ]),
+        ]);
+
+        Assert.Equal("HA Alerts  TRL 5  Works in a relevant setting", lines[0]);
     }
 
     [Fact]
