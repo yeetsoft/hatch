@@ -2409,7 +2409,7 @@ written either. Two yeses at once file one epic.
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
-| GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see |
+| GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
 | GET | `/issues/{key}/changes` | An ambition's changes, newest first, with their outcomes |
 | POST | `/issues/{key}/changes/{eventId}/outcomes` | Records one epic's outcome on one change |
@@ -2493,7 +2493,7 @@ to 9 or an area of another project is `400`. A capability an ambition drives can
 placed and keeps its ambition; a placement writes `capability_placed` on the project
 and no event on the ambition.
 
-`GET /readiness` answers `ReadinessDto(ReadAt, Levels, Stages, Projects)`: the scale, then
+`GET /readiness` answers `ReadinessDto(ReadAt, Since, Basis, Levels, Stages, Projects)`: the scale, then
 each project in the caller's scope by key, with its areas in order, each top-level area
 followed by those under it. A key may read it. Each `ReadinessAreaDto` carries its
 `Level` with `LevelName` and `LevelStage`, `Stops`, and its `Capabilities` by level and
@@ -2510,14 +2510,30 @@ does not hold, an open epic serves it, and every open epic serving it waits on a
 hold-level question, a dangerous flag with an open question, or a hold; an epic in a
 terminal or deferred column is not open), its `NewestVerdict`, its ambition's key and
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
-after its newest holding one, `null` where it holds or never held. The read sends the
-same statements for one area as for twenty.
+after its newest holding one, `null` where it holds or never held.
+
+`since` is an ISO 8601 instant, read as UTC where it names no offset, and an unreadable one
+is `400`. Left out, a person's read takes the instant `PUT /me/visits/readiness` stored, and a
+key's, or a first visit's, takes the seven days before `ReadAt`. `Since` echoes the instant
+used and `Basis` says which it was: `given`, `visit` or `week`. Each non-heading
+`ReadinessAreaDto` then carries `LevelThen`, the level it stood at on `Since`, read from its
+level history (the last change at or before `Since`, else its first), and `MovedAt`, the
+instant of its newest change where that is after `Since` and `LevelThen` differs from the
+level now; an area that rose and came back, or did not move, has `MovedAt` `null`. Both are
+`null` for a heading, and `LevelThen` is `null` for an area with no history yet. The read
+sends the same statements for one area as for twenty, with `since` or without.
 
 A key reads every area and is refused each area write, each placement, and each
 patch or delete of a capability that sits in an area, with `403` and a sentence. Its
 verdict on a capability in an area is accepted. Every area write leaves a project
 event naming it: `area_added`, `area_renamed`, `area_moved` and `area_removed`,
 and `capability_placed` for a placement.
+
+`GET /areas/{id}/events` also carries each change of the area's level as a `level_changed`
+event: actor `board`, payload `{ from, to, cause }` (`from` is `null` on the first), and an
+`id` that is the history row's id made negative, so it cannot clash with a project event's. The
+`cause` is `added`, `verdict`, `placed`, `removed`, `regrouped` or, for the first row an
+existing area was given at upgrade, `recorded`.
 
 `Name` is the capability's short name as written, or null where none was
 written. `ShortName` is never blank: the written name, or, where there is
@@ -3345,6 +3361,7 @@ A session that found a playbook's prompt, model, effort or shape wrong can propo
 | PATCH | `/me/work-sessions/{id}/entries/{entryId}` | **person** | Changes a note and answers `{ "entry": { id, kind, at, text, todo } }`. Body `{ text?, at? }`; a field left out is left alone, and a body naming neither is `400`. `text` is trimmed and may not be blank or longer than 100,000 characters; a `todo_made` or `todo_done` line is `400` with `a todo line has no text of its own - delete it instead`, whatever the body names. `at` must lie from the session's start to its end, or to now while it runs, else `400` with a sentence. An entry that is on another session, or not there, is `404`, as is another person's session. Same `403` as `running` |
 | DELETE | `/me/work-sessions/{id}/entries/{entryId}` | **person** | Deletes one entry of a session, a todo line too, and answers `204`; the todo is untouched. An entry that is on another session, or not there, is `404`, as is another person's session. Same `403` as `running` |
 | PUT | `/me/visits/ambitions` | **person** | Records that the caller opened the Ambitions page just now, no body, and answers `PersonVisitDto(Page, VisitedAt)`; a second write moves the same row |
+| PUT | `/me/visits/readiness` | **person** | The same for the Readiness page, one row per person and page: records that the caller opened it just now and answers `PersonVisitDto(Page, VisitedAt)` with `page: readiness`; a bare `GET /readiness` reads from it |
 | GET | `/me/chat` | **person** | The caller's own Slack links, `{ linksOn, workspaces: [{ id, name, link }] }`. `linksOn` is whether `HATCH_PUBLIC_URL` is set. `link` is `null`, or `{ id, state, memberName, expiresAt, runnerFailures, stuckTickets, lastRefusal, lastRefusalAt }` with `state` `waiting` or `linked`, and `expiresAt` null once linked. `runnerFailures` is whether a failing runner is told to the caller through the link; `stuckTickets` is whether a stuck ticket may be told to them in a direct message through it, on for every link unless turned off, and off sends the ticket to the project's blockers channel instead, with them tagged; `lastRefusal` and `lastRefusalAt` are what Slack last said when it refused a direct message to them, and when, null until one is refused and again after the next is sent. A workspace is listed when the caller sees every project, or a project they can see is bound to it, or they hold a link there |
 | GET | `/me/chat/workspaces/{id}/suggestion` | **person** | `{ member }`: the Slack member whose email is one the caller has signed in with, newest sign-in first, stopping at the first match; `member` is `{ id, name, displayName }` or `null`. The local person has no sign-in email, so is answered `null` without a call to Slack. `404` for a workspace the caller may not see, `409` if the token cannot be read, `502` with Slack's sentence for a refusal |
 | GET | `/me/chat/workspaces/{id}/members` | **person** | The members of the workspace a message could go to, `[{ id, name, displayName }]`, by name. Deactivated members, bots and Slackbot are left out, and no email is given. Same `404`, `409` and `502` as the suggestion |
@@ -3746,7 +3763,7 @@ clock off stops nothing on the server: a `time` change from a person whose
 clock is off is still written.
 
 `PUT /me/visits/ambitions` keeps when the caller last opened the Ambitions page,
-on the server and for the person, so a phone and a desk agree. It takes no
+on the server and for the person, so a phone and a desk agree. `PUT /me/visits/readiness` does the same for the Readiness page, as one more row per person, and a bare `GET /readiness` reads from it. It takes no
 body, writes one row per person, and answers `PersonVisitDto(Page, VisitedAt)`
 with `page: ambitions` and the instant stored. `GET /ambitions/changes` with no
 `since` reads from it. Like `PUT /me/home` it is a person's own: a key, a
@@ -4229,6 +4246,7 @@ PUT    /settings
 PUT    /me/home
 PUT    /me/clock
 PUT    /me/visits/ambitions
+PUT    /me/visits/readiness
 GET    /me/chat
 GET    /me/chat/workspaces/{id}/suggestion
 GET    /me/chat/workspaces/{id}/members

@@ -627,7 +627,9 @@ public class AreasTests
         public async Task OrderAsync(int project, long? parentId, params long[] ids) =>
             Assert.NotNull((await Areas.PutOrder(project, new AreaOrderRequest(parentId, ids), default)).Value);
 
-        public async Task<IReadOnlyList<ProjectEventDto>> AreaEventsAsync(long id) => (await Areas.GetEvents(id, default)).Value!;
+        // What was written to the project's event log; the level history's own level_changed lines are AreaLevelLedgerTests'.
+        public async Task<IReadOnlyList<ProjectEventDto>> AreaEventsAsync(long id) =>
+            (await Areas.GetEvents(id, default)).Value!.Where(e => e.Kind != EfHatchProjectEvent.LevelChanged).ToList();
 
         /// <summary>The sentence a refused call answered, failing where it was not refused with a 400.</summary>
         public async Task<string> RefusedAsync<T>(Task<ActionResult<T>> call)

@@ -5628,6 +5628,10 @@ export interface ReadinessArea {
   levelStage: string | null;
   stops: ReadinessStop | null;
   capabilities: ReadinessCapability[];
+  /** The level the area stood at on `since`; null for a heading. Sent by every read, so optional only for older fixtures. */
+  levelThen?: number | null;
+  /** When the level last changed, where that is after `since` and differs from now; null where it did not move. */
+  movedAt?: string | null;
 }
 
 /** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
@@ -5700,6 +5704,10 @@ export interface AreaOrderRequest {
 /** `GET /api/readiness`. Mirrors ReadinessDto. */
 export interface ReadinessRead {
   readAt: string;
+  /** The instant each area's `levelThen` is read at. */
+  since?: string;
+  /** Where `since` came from: `given`, `visit` or `week`. */
+  basis?: string;
   levels: ReadinessLevel[];
   stages: ReadinessStage[];
   projects: ReadinessProject[];

@@ -191,6 +191,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchPitchVerdict> PitchVerdicts => Set<EfHatchPitchVerdict>();
     public DbSet<EfHatchPitchSeed> PitchSeeds => Set<EfHatchPitchSeed>();
     public DbSet<EfHatchArea> Areas => Set<EfHatchArea>();
+    public DbSet<EfHatchAreaLevel> AreaLevels => Set<EfHatchAreaLevel>();
     public DbSet<EfHatchCapability> Capabilities => Set<EfHatchCapability>();
     public DbSet<EfHatchCapabilityLink> CapabilityLinks => Set<EfHatchCapabilityLink>();
     public DbSet<EfHatchCapabilityVerdict> CapabilityVerdicts => Set<EfHatchCapabilityVerdict>();
@@ -1365,6 +1366,17 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.NoAction);
         });
 
+        // An area's level history goes with the area. The capability it names is a plain id.
+        modelBuilder.Entity<EfHatchAreaLevel>(e =>
+        {
+            e.HasOne(l => l.Area)
+                .WithMany()
+                .HasForeignKey(l => l.AreaId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasIndex(l => new { l.AreaId, l.At, l.Id });
+        });
+
         // History goes with its project, and with nothing narrower: the capability
         // and the area it names are plain ids, so a removed capability's trail stays.
         modelBuilder.Entity<EfHatchProjectEvent>(e =>
@@ -1509,6 +1521,11 @@ public class HatchContext : DbContext, IModuleContext
         modelBuilder.Entity<EfHatchArea>().HasQueryFilter(e =>
             (e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)))
             || (e.Project!.Kind == List && Lists.Contains(e.ProjectId)));
+        // No navigation to its project (the area's is the same one), so the rule is asked of the project's own row.
+        modelBuilder.Entity<EfHatchAreaLevel>().HasQueryFilter(e =>
+            Projects.Any(p => p.Id == e.ProjectId
+                && ((p.Kind == Board && (Unbounded || Visible.Contains(p.Id)))
+                    || (p.Kind == List && Lists.Contains(p.Id)))));
         modelBuilder.Entity<EfHatchPitch>().HasQueryFilter(e =>
             e.Project!.Kind == Board && (Unbounded || Visible.Contains(e.ProjectId)));
         modelBuilder.Entity<EfHatchPitchVerdict>().HasQueryFilter(e =>

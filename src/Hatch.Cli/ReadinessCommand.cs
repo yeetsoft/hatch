@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Hatch.Cli;
 
 /// <summary>
@@ -10,11 +12,14 @@ public sealed class ReadinessCommand(Cli cli)
 {
     public static readonly string[] ReadinessUsage =
     [
-        "usage: hatch readiness [--project <key>]",
+        "usage: hatch readiness [--project <key>] [--since <date>]",
         "",
         "  hatch readiness                every project the key can see: each area's TRL and",
         "                                 what stops the next level, an area under another indented",
         "  hatch readiness --project HA   ...one project, named by its key",
+        "  hatch readiness --since 2026-12-01",
+        "                                 ...and beside an area whose level moved after that day,",
+        "                                 the level it stood at then: from 4",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -22,6 +27,7 @@ public sealed class ReadinessCommand(Cli cli)
         if (Usage.Wanted(args)) return Usage.Print(cli.Say, ReadinessUsage);
 
         string? projectKey = null;
+        DateTimeOffset? since = null;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -31,6 +37,17 @@ public sealed class ReadinessCommand(Cli cli)
                 if (i + 1 >= args.Length || string.IsNullOrWhiteSpace(args[i + 1]))
                     return Usage.Refuse(cli.Say, "--project takes a key", ReadinessUsage);
                 projectKey = args[++i].Trim();
+                continue;
+            }
+
+            if (arg == "--since")
+            {
+                if (i + 1 >= args.Length
+                    || !DateTimeOffset.TryParse(args[i + 1], CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+                    return Usage.Refuse(cli.Say, "--since takes a date or a time, such as 2026-12-01 or 2026-12-01T09:00:00Z", ReadinessUsage);
+                since = parsed;
+                i++;
                 continue;
             }
 
@@ -46,17 +63,18 @@ public sealed class ReadinessCommand(Cli cli)
             projectId = project.Id;
         }
 
-        var read = await cli.Board.ReadinessAsync(projectId, ct);
-        cli.Say.Lines(Draw(read?.Projects ?? []));
+        var read = await cli.Board.ReadinessAsync(projectId, since, ct);
+        cli.Say.Lines(Draw(read?.Projects ?? [], since is not null));
         return 0;
     }
 
     /// <summary>
     /// Each project's areas as the server ordered them: the area's level, then what stops the
     /// next one. An area under another is indented two spaces. A heading has no level, so it
-    /// is its name alone.
+    /// is its name alone. Where <paramref name="since"/> was asked for, an area that moved after it
+    /// says what it stood at: <c>from 4</c>.
     /// </summary>
-    public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects)
+    public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false)
     {
         if (projects.Count == 0) return ["this key can see no project"];
 
@@ -74,7 +92,8 @@ public sealed class ReadinessCommand(Cli cli)
                     continue;
                 }
 
-                lines.Add($"{indent}{project.Key} {Folded(area.Name)}  TRL {level}  {area.LevelName}");
+                var from = since && area.MovedAt is not null && area.LevelThen is { } then ? $"  from {then}" : "";
+                lines.Add($"{indent}{project.Key} {Folded(area.Name)}  TRL {level}  {area.LevelName}{from}");
                 lines.Add($"{indent}  {Next(level, area.Stops)}");
             }
         }

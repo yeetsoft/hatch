@@ -23,6 +23,16 @@ public static class AreaLevel
     }
 
     /// <summary>
+    /// An area's level, or null for a heading: an area with nothing of its own written and areas
+    /// under it has no level. The one place that test is made - the read and the ledger both ask it.
+    /// </summary>
+    public static int? OfArea(IEnumerable<(int Level, bool Holds)> own, bool hasChildren)
+    {
+        var written = own.Where(c => ReadinessScale.IsWritable(c.Level)).ToList();
+        return written.Count == 0 && hasChildren ? null : Of(written);
+    }
+
+    /// <summary>
     /// The lowest level a capability does not hold at - the level the area is stopped at - or
     /// null where every capability holds, or none is written.
     /// </summary>
