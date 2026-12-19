@@ -65,6 +65,10 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
     /// <summary>The Settings page, where a Slack account is linked, or null.</summary>
     public string? Settings() => Origin is { } origin ? $"{origin}/settings" : null;
 
+    /// <summary>The Search page, run on an HQL query, or null where there is no address.</summary>
+    public string? Search(string query) =>
+        Origin is { } origin ? $"{origin}/search?q={Uri.EscapeDataString(query)}&mode=hql" : null;
+
     /// <summary>
     /// Where a person confirms a Slack link: Settings, with the secret in the
     /// query, which the page reads and posts. Null when there is no address.

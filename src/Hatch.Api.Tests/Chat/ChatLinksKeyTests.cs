@@ -62,4 +62,16 @@ public class ChatLinksKeyTests
 
     [Fact]
     public void ANullAddress_GivesNoKey() => Assert.Null(On("https://hatch.example").KeyOf(null));
+
+    [Fact]
+    public void ASearch_IsTheSearchPageOnTheQuery_EscapedAndInTheQueryLanguage() =>
+        Assert.Equal(
+            "https://hatch.example/search?q=assignee%20%3D%20me%20and%20status%20in%20%28%22To%20Do%22%29&mode=hql",
+            On("https://hatch.example").Search("assignee = me and status in (\"To Do\")"));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void WithNoAddressForTheInstall_ThereIsNoSearch(string? baseUrl) =>
+        Assert.Null(On(baseUrl).Search("assignee = me"));
 }
