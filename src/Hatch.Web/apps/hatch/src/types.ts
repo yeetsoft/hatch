@@ -4623,8 +4623,9 @@ export type ConversationState = 'idle' | 'queued' | 'running';
 export type ConversationRunnerState = 'idle' | 'working' | 'off';
 
 /** `user` is the person's text, `text` a fragment of the answer, `activity` one
-    thing the agent did. A turn that finishes normally writes no line to say so. */
-export type ConversationEventKind = 'user' | 'activity' | 'text' | 'error' | 'stopped';
+    thing the agent did, `cut` that the runner stopped answering. A turn that
+    finishes normally writes no line to say so. */
+export type ConversationEventKind = 'user' | 'activity' | 'text' | 'error' | 'stopped' | 'cut';
 
 /** One line of a transcript. Mirrors ConversationEventDto. `id` is the cursor a
     reader passes as `after`. */

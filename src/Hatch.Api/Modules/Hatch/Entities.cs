@@ -3101,6 +3101,12 @@ public class EfHatchConversationTurn
 
     public required DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>
+    /// When a runner took it; null while it is queued. With the newest line, its last sign of
+    /// life: a turn that waited in the queue has an old line.
+    /// </summary>
+    public DateTimeOffset? ClaimedAt { get; set; }
+
     public DateTimeOffset? EndedAt { get; set; }
 }
 
@@ -3126,6 +3132,9 @@ public class EfHatchConversationEvent
 
     /// <summary>A turn was stopped.</summary>
     public const string Stopped = "stopped";
+
+    /// <summary>A turn was cut off: the runner that had it stopped answering. The board's own line, never a runner's piece.</summary>
+    public const string Cut = "cut";
 
     public static readonly string[] PieceKinds = [Activity, Text, Error];
 
@@ -6652,6 +6661,12 @@ public class EfHatchRunnerConfig
     /// its own. Nothing reads it for dispatch yet.
     /// </summary>
     public bool Preferred { get; set; }
+
+    /// <summary>
+    /// The runner's owner switched conversations off for it: it takes no new
+    /// message and is handed no turn. Only the owner writes it, never a key.
+    /// </summary>
+    public bool ConversationsOff { get; set; }
 
     /// <summary>The epic to stay inside, or null for the whole board, as <see cref="EfHatchRunner.Under"/>.</summary>
     [MaxLength(EfHatchRunner.MaxUnderLength)]

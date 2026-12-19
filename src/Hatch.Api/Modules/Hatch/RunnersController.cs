@@ -386,6 +386,12 @@ public class RunnersController(
         // rather than carried as a ghost id nothing on the board can show.
         dto = dto with { StatusIds = dto.StatusIds.Where(statusIds.Contains).ToList() };
 
+        dto = dto with
+        {
+            ConversationsOff = runner.Config?.ConversationsOff == true,
+            CanSwitchConversations = runner.Key is { } switchKey && switchKey.IsLive(now) && Yours(ownerId, wallEnabled, callerPerson),
+        };
+
         // The trains this runner last acted on, read off the stored act each
         // project carries (HA-2948) and never worked out here. Kept beside
         // Drives: the election is not touched. A project the viewer cannot see
@@ -1390,6 +1396,70 @@ public class RunnersController(
             config.RefusedModels = written;
             config.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
+        }
+
+        return await AnswerAsync(runner, ct);
+    }
+
+    /// <summary>
+    /// Switches conversations off, or back on, for one runner. Its owner's alone - not an admin's,
+    /// since a conversation is between a person and their own runner - and never a key's. Turning
+    /// them off ends every turn still queued on the runner's conversations; one a runner already
+    /// has finishes.
+    /// </summary>
+    [HttpPut("{name}/conversations")]
+    [RequireRole(PersonRole.User)]
+    public async Task<ActionResult<RunnerDto>> PutConversations(
+        string name, [FromBody] RunnerConversationsRequest? request, CancellationToken ct)
+    {
+        if (await NotAPerson(ct) is { } refusal) return refusal;
+        if (Named(name) is not { } runner) return BadRequest(NameRefusal);
+
+        var aggregate = (await Runner.JoinAsync(db, keys, ct)).FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
+        if (aggregate?.Key is not { } key) return NotFound();
+
+        var now = time.GetUtcNow();
+        if (!key.IsLive(now)) return Conflict($"{runner}'s key is revoked");
+
+        var wallEnabled = auth.Value.Enabled;
+        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+        if (!Yours(key.OwnerPersonId, wallEnabled, callerPerson))
+        {
+            var forName = key.OwnerPersonId is { } forId
+                ? (await actors.ResolveAsync(ActorKind.Person, forId, ct))?.Name ?? "its owner"
+                : "its owner";
+            return new ObjectResult($"only {forName} may switch conversations for {runner}")
+                { StatusCode = StatusCodes.Status403Forbidden };
+        }
+
+        if (request?.On is not { } on) return BadRequest("on is required");
+
+        var config = await db.RunnerConfigs.FirstOrDefaultAsync(c => c.ApiKeyId == key.Id, ct);
+        if (config is null)
+            db.RunnerConfigs.Add(config = new EfHatchRunnerConfig { ApiKeyId = key.Id, UpdatedAt = now });
+
+        var off = !on;
+        if (config.ConversationsOff != off)
+        {
+            config.ConversationsOff = off;
+            config.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        // After the switch is saved, so no runner is handed one of these in between.
+        if (!on)
+        {
+            var queued = await (
+                    from t in db.ConversationTurns.AsNoTracking()
+                    join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
+                    where t.State == EfHatchConversationTurn.Queued && c.ApiKeyId == key.Id
+                    select t)
+                .ToListAsync(ct);
+            foreach (var turn in queued)
+                await ConversationTurnRules.EndAsync(
+                    db, turn, EfHatchConversationTurn.Failed, EfHatchConversationEvent.Error,
+                    "conversations are switched off for this runner", now, ct);
         }
 
         return await AnswerAsync(runner, ct);
