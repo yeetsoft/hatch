@@ -50,6 +50,9 @@ internal static class ReadinessReads
                 AmbitionProjectKey = c.Issue!.Project!.Key,
                 AmbitionNumber = (int?)c.Issue!.Number,
                 AmbitionTitle = c.Issue!.Title,
+                AmbitionId = c.IssueId,
+                AmbitionProjectId = (int?)c.Issue!.ProjectId,
+                AmbitionStatusId = (int?)c.Issue!.StatusId,
             })
             .ToListAsync(ct);
         capabilities = capabilities.Where(c => ReadinessScale.IsWritable(c.Level)).ToList();
@@ -89,6 +92,10 @@ internal static class ReadinessReads
                 var waits = tree is not null && !holds && open.Count > 0
                     && open.All(e => AmbitionReads.WaitingWhy(tree, e.Id, e.Held) is not null);
 
+                var ambition = c.AmbitionId is { } ambitionId && c.AmbitionNumber is { } number
+                    ? new AmbitionRef(ambitionId, c.AmbitionProjectId!.Value, c.AmbitionStatusId!.Value, number)
+                    : null;
+
                 return (AreaId: c.AreaId, Capability: new ReadinessCapabilityDto(
                     c.Id, CapabilityShortName.Of(c.Name, c.Statement), c.Statement, c.HowToTell, c.Level,
                     newest.GetValueOrDefault(c.Id)?.Verdict ?? EfHatchCapabilityVerdict.NotChecked,
@@ -97,7 +104,7 @@ internal static class ReadinessReads
                     stoppedHolding.TryGetValue(c.Id, out var at) ? at : null,
                     c.AmbitionNumber is { } n ? IssueKey.Format(c.AmbitionProjectKey, n) : null,
                     c.AmbitionNumber is null ? null : c.AmbitionTitle,
-                    epics.Select(e => new ReadinessServedByDto(e.Key, e.Title)).ToList(), c.Name), Holds: holds);
+                    epics.Select(e => new ReadinessServedByDto(e.Key, e.Title)).ToList(), c.Name), Holds: holds, Ambition: ambition);
             })
             .ToLookup(r => r.AreaId);
 
@@ -111,6 +118,20 @@ internal static class ReadinessReads
 
         var hasChildren = areas.Where(a => a.ParentId is not null).Select(a => a.ParentId!.Value).ToHashSet();
 
+        int? LevelOf(EfHatchArea area) =>
+            AreaLevel.OfArea(read[area.Id].Select(r => (r.Capability.Level, r.Holds)).ToList(), hasChildren.Contains(area.Id));
+
+        // The ambitions driving a capability in some goal's gap: the only ones whose stage is asked. A read where
+        // none does sends no statement for them.
+        var driving = areas
+            .Where(a => a.GoalLevel is not null && LevelOf(a) is not null)
+            .SelectMany(a => GapOf(a.GoalLevel!.Value, LevelOf(a)!.Value, read[a.Id].Select(r => (r.Capability, r.Holds, r.Ambition)).ToList()))
+            .Where(r => r.Ambition is not null)
+            .Select(r => r.Ambition!)
+            .DistinctBy(a => a.Id)
+            .ToList();
+        var stages = await AmbitionStagesAsync(db, driving, statuses, projectIds, ct);
+
         ReadinessAreaDto Map(EfHatchArea area)
         {
             var own = read[area.Id].ToList();
@@ -121,7 +142,7 @@ internal static class ReadinessReads
             var noteStale = area.NoteAt is { } noteAt && history[area.Id].Any(h => h.At > noteAt);
 
             // An area with areas under it and nothing of its own is a heading: it has no level.
-            if (AreaLevel.OfArea(standing, hasChildren.Contains(area.Id)) is not { } level)
+            if (LevelOf(area) is not { } level)
                 return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf,
                     Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale);
 
@@ -138,7 +159,7 @@ internal static class ReadinessReads
 
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
                 level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf,
-                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds)).ToList(), readAt),
+                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds, r.Ambition)).ToList(), readAt, stages),
                 area.Note, area.NoteBy, area.NoteAt, noteStale);
         }
 
@@ -147,26 +168,93 @@ internal static class ReadinessReads
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
     }
 
+    /// <summary>One ambition driving a capability: what its stage needs of the row.</summary>
+    private sealed record AmbitionRef(long Id, int ProjectId, int StatusId, int Number);
+
+    /// <summary>
+    /// The area's own capabilities that do not hold, above its level and up to the goal, in the order
+    /// <paramref name="own"/> already has. The one place the gap is decided.
+    /// </summary>
+    private static List<(ReadinessCapabilityDto Capability, bool Holds, AmbitionRef? Ambition)> GapOf(
+        int goal, int level, IReadOnlyList<(ReadinessCapabilityDto Capability, bool Holds, AmbitionRef? Ambition)> own) =>
+        own.Where(r => !r.Holds && r.Capability.Level > level && r.Capability.Level <= goal).ToList();
+
+    /// <summary>
+    /// A gap capability has work behind it where an ambition drives it or an open epic serves it. One rule, here:
+    /// <see cref="AreaSlotController"/> takes on exactly the capabilities this says are not.
+    /// </summary>
+    internal static bool HasWorkBehind(ReadinessCapabilityDto capability) =>
+        capability.AmbitionKey is not null || capability.Stage != CapabilityStage.NotStarted;
+
     /// <summary>
     /// The area's goal and the gap to it, or null where it has none. Past its date is <c>By</c> before the read's UTC day
     /// and the goal unmet: the day itself is not past. The gap is the area's own capabilities that do not hold, above
     /// its level and up to the goal, in the order <paramref name="own"/> already has. Reads no row of its own.
     /// </summary>
+    /// <param name="stages">The stage of each ambition driving a capability in some gap, by id.</param>
     private static ReadinessGoalDto? GoalOf(
-        EfHatchArea area, int level, IReadOnlyList<(ReadinessCapabilityDto Capability, bool Holds)> own, DateTimeOffset readAt)
+        EfHatchArea area, int level, IReadOnlyList<(ReadinessCapabilityDto Capability, bool Holds, AmbitionRef? Ambition)> own,
+        DateTimeOffset readAt, IReadOnlyDictionary<long, string> stages)
     {
         if (area.GoalLevel is not { } goal) return null;
 
         var met = level >= goal;
         var pastDate = !met && area.GoalBy is { } by && by < DateOnly.FromDateTime(readAt.UtcDateTime);
-        var gap = own
-            .Where(r => !r.Holds && r.Capability.Level > level && r.Capability.Level <= goal)
-            .Select(r => new ReadinessGapDto(r.Capability.Id, r.Capability.ShortName, r.Capability.Level, r.Capability.State, r.Capability.Stage))
+        var rows = GapOf(goal, level, own);
+        var gap = rows
+            .Select(r => new ReadinessGapDto(
+                r.Capability.Id, r.Capability.ShortName, r.Capability.Level, r.Capability.State, r.Capability.Stage, HasWorkBehind(r.Capability)))
             .ToList();
+
+        // The ambition driving most of the gap; a tie goes to the lowest number. Derived here on each read, stored nowhere.
+        var board = rows
+            .Where(r => r.Ambition is not null)
+            .GroupBy(r => r.Ambition!.Id)
+            .Select(g => (First: g.First(), Count: g.Count()))
+            .OrderByDescending(g => g.Count).ThenBy(g => g.First.Ambition!.Number).ThenBy(g => g.First.Ambition!.Id)
+            .Select(g => new ReadinessGoalBoardDto(
+                g.First.Capability.AmbitionKey!, g.First.Capability.AmbitionTitle ?? "", stages.GetValueOrDefault(g.First.Ambition!.Id, "")))
+            .FirstOrDefault();
 
         return new ReadinessGoalDto(
             goal, ReadinessScale.Levels[goal].Name, area.GoalBy, met, pastDate,
-            !own.Any(r => r.Capability.Level >= goal), gap);
+            !own.Any(r => r.Capability.Level >= goal), gap, board);
+    }
+
+    /// <summary>
+    /// The stage of each ambition given, as <see cref="AmbitionStage.Of"/> tells it for a board that has spent no
+    /// budget: its capabilities counted, the ones that hold among them, and the column that shapes ambitions in its
+    /// project. Three statements, and none where no ambition is given.
+    /// </summary>
+    private static async Task<Dictionary<long, string>> AmbitionStagesAsync(
+        HatchContext db, List<AmbitionRef> ambitions, List<EfHatchStatus> statuses, List<int> projectIds, CancellationToken ct)
+    {
+        if (ambitions.Count == 0) return [];
+
+        var ids = ambitions.Select(a => a.Id).ToList();
+        var own = await db.Capabilities.AsNoTracking()
+            .Where(c => c.IssueId != null && ids.Contains(c.IssueId.Value))
+            .Select(c => new { c.Id, IssueId = c.IssueId!.Value })
+            .ToListAsync(ct);
+        var newest = await CapabilityWrites.NewestVerdictsAsync(db, own.Select(c => c.Id), ct);
+        var playbooks = await db.Playbooks.AsNoTracking()
+            .Where(p => p.ProjectId == null || projectIds.Contains(p.ProjectId.Value))
+            .ToListAsync(ct);
+        var byId = statuses.ToDictionary(s => s.Id);
+
+        return ambitions.ToDictionary(
+            a => a.Id,
+            a =>
+            {
+                var mine = own.Where(c => c.IssueId == a.Id).ToList();
+                var holds = mine.Count(c => newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds);
+                var shaping = Dispatch.MatchShapingPress(playbooks, a.ProjectId);
+
+                return AmbitionStage.Of(
+                    byId[a.StatusId], statuses, mine.Count, holds,
+                    shaping is null ? null : byId.GetValueOrDefault(shaping.FromStatusId)?.Id,
+                    budgetSpent: false, passFold: null).Stage;
+            });
     }
 
     /// <summary>

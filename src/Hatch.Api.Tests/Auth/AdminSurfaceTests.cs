@@ -956,6 +956,10 @@ public class AdminSurfaceTests
         // on it - a person's to press, not an agent's. See DreamShapeController.
         "DreamShapeController.PostShape",
 
+        // Putting an area's goal on the board files an ambition for its gap - a
+        // person's to press, not an agent's. See AreaSlotController.
+        "AreaSlotController.PostSlot",
+
         // Hatch's own two settings - the Claude subscription token and what to
         // call whoever is sitting at this machine. Cut tighter than the module
         // around it: plain [RequireAdmin], no AcceptKey, so a key is refused
@@ -1248,6 +1252,10 @@ public class AdminSurfaceTests
         // A shaping press files a draft ambition and spends a shaping session
         // on it - a person's to press, not an agent's. See DreamShapeController.
         "DreamShapeController.PostShape",
+
+        // Putting an area's goal on the board files an ambition for its gap - a
+        // person's to press, not an agent's. See AreaSlotController.
+        "AreaSlotController.PostSlot",
         "AttachmentsController.DeleteAttachment",
         "SettingsController.GetHatchSettings",
         "SettingsController.PutHatchSettings",
