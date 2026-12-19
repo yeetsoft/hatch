@@ -1000,6 +1000,11 @@ public class AdminSurfaceTests
         "ConversationsController.Events",
         "ConversationsController.Send",
         "ConversationsController.Stop",
+        "ConversationsController.Rename",
+        "ConversationsController.Delete",
+        "ConversationsController.Seen",
+        "ConversationsController.Unseen",
+        "ConversationsController.Runners",
         "ConversationTurnsController.Next",
         "ConversationTurnsController.Pieces",
         "ConversationTurnsController.End",
@@ -1076,6 +1081,11 @@ public class AdminSurfaceTests
         "ConversationsController.Events",
         "ConversationsController.Send",
         "ConversationsController.Stop",
+        "ConversationsController.Rename",
+        "ConversationsController.Delete",
+        "ConversationsController.Seen",
+        "ConversationsController.Unseen",
+        "ConversationsController.Runners",
 
         // What each person may see of the projects: an admin's, and a person's
         // alone, since a key that could write a scope could widen its own

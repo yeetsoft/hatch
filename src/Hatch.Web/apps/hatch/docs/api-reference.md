@@ -2793,22 +2793,27 @@ unaffected. Deleting the epic or the capability removes the link alone.
 
 A person talks to an agent on a runner they own, and the board stores the talk. A person
 starts a conversation, sends messages and reads the transcript as it grows; the runner's
-key takes each message as a turn and posts the answer back in pieces. The first six routes
+key takes each message as a turn and posts the answer back in pieces. The first eleven routes
 are a **person's**, the three after them a **key's**.
 
 | Method | Path | Who | What it does |
 |---|---|---|---|
 | POST | `/conversations` | **person** | Starts a conversation on a runner the caller owns, `{ "runner": "name" }`, and answers `201` with `{ "id" }`. A runner that is not the caller's - another person's, one with no owner while the wall is on, or one that does not exist - is `404`, an admin included. A runner with no live session that offers conversations is `409` with a sentence: the reason the first live session gave, else `this runner does not offer conversations` |
-| GET | `/conversations` | **person** | The caller's own conversations, newest first: `{ id, runner, state, stopRequested, tokens, cost, createdAt, updatedAt }`. `state` is `idle`, `queued` while a turn waits for a runner, or `running` while a runner has it |
+| GET | `/conversations` | **person** | The caller's own conversations, newest first: `{ id, runner, state, stopRequested, tokens, cost, createdAt, updatedAt, title, runnerState, runnerClaimKey, machine, agent, unseen }`. `state` is `idle`, `queued` while a turn waits for a runner, or `running` while a runner has it. `title` is the first line of the first message, cut at 60 characters on a word, until a rename, and `""` before a first message. `runnerState` is the runner's own: `idle` where a live session that offers conversations holds no ticket, `working` where each holds one (`runnerClaimKey` is the ticket), `off` where none offers them or the key is revoked. `machine` is where the conversation lives, null until a turn is taken; `agent` is the agent a live session runs. `unseen` is true where the newest ended turn finished `done` or `failed` after the conversation was last marked seen, or after it began if never; a stopped turn is not unseen |
 | GET | `/conversations/{id}` | **person** | One conversation with `events`, its whole transcript oldest first: `{ id, turnId, kind, body, at }`, `kind` one of `user`, `activity`, `text`, `error` or `stopped` |
 | GET | `/conversations/{id}/events` | **person** | The lines with an `id` above `?after=` (default `0`), oldest first, at most 500. `?wait=` (seconds, at most 25) holds the request until one arrives and answers within about half a second of it; where none does, it answers `[]` when the wait ends. A plain request with no `wait` answers at once |
 | POST | `/conversations/{id}/messages` | **person** | Sends a message, `{ "text": "..." }`: it joins the transcript and becomes a turn, `204`. One turn is open at a time, so a send while one is queued or running is `409` `a turn is running` - the database holds that, so two sends at once cannot both succeed. A turn whose runner has no live session left is first ended as `failed`, with an `error` line, so a runner that went away does not hold the conversation shut |
+| PATCH | `/conversations/{id}` | **person** | Renames a conversation, `{ "title": "..." }`, trimmed, `204`. A blank title, or one over 120 characters, is `400` |
+| DELETE | `/conversations/{id}` | **person** | Deletes a conversation with its transcript and turns, `204`. `409` `a turn is running` while one is open. A ticket the agent touched is not deleted |
+| POST | `/conversations/{id}/seen` | **person** | Marks a conversation seen, `204`: what has finished in it so far is no longer `unseen` |
+| GET | `/conversations/unseen` | **person** | How many of the caller's conversations are `unseen`, `{ "count" }` |
+| GET | `/conversations/runners` | **person** | The runners the caller can talk to - their own, with a key that is not revoked; with the wall off, every runner - each `{ name, state, where, agent, claimKey, why }`. `state` is `idle` where a live session that offers conversations holds no ticket (a runner is idle if any of its sessions is), `working` where each holds one (`claimKey` is the ticket), else `off`, with `why` the first live session's reason for not offering them. Idle first, then working, then off, then by name |
 | POST | `/conversations/{id}/stop` | **person** | Asks the open turn to stop, `204`. A queued turn ends at once as `stopped`, with a `stopped` line; a claimed one is told on the runner's next post. `409` `no turn is running` where none is open |
 | GET | `/conversation-turns/next` | key | The runner's long poll: `?where=` names the machine (required), `?wait=` is seconds, at most 25. Answers the oldest queued turn on a conversation of the caller's key - `{ turnId, conversationId, prompt, agentSessionId }`, `agentSessionId` the agent's own session from an earlier turn, to resume - or `204` when the wait ends. A turn is handed out once however many polls race for it, and a conversation is pinned to the first machine that takes one of its turns: only that machine takes the rest |
 | POST | `/conversation-turns/{turnId}/pieces` | key | Appends what the agent did, `{ "agentSessionId": "...", "pieces": [{ "kind": "activity", "body": "..." }] }`, `kind` one of `activity`, `text` or `error`, at most 200 pieces. Answers `{ "stop": bool }`, true once a person asked the turn to stop or it has already ended (an ended turn takes nothing). `agentSessionId` is kept where the conversation has none. `404` for a turn whose conversation is not on the caller's key; `409` for a turn nobody has taken |
 | POST | `/conversation-turns/{turnId}/end` | key | Ends the turn, `{ "outcome": "done", "tokens": 0, "cost": 0, "agentSessionId": "...", "error": "..." }`, `outcome` one of `done`, `failed` or `stopped`. The first call counts its tokens and cost into the conversation and writes the `error` line; a second changes nothing and answers `200` as well. `404` as for pieces |
 
-A key is refused (`403`) on the first six, and a person on the last three. A conversation that is not the caller's
+A key is refused (`403`) on the first eleven, and a person on the last three. A conversation that is not the caller's
 reads as `404`, the same as one that does not exist.
 
 ## The loop's own routes
@@ -4266,6 +4271,11 @@ GET    /conversations/{id}
 GET    /conversations/{id}/events
 POST   /conversations/{id}/messages
 POST   /conversations/{id}/stop
+PATCH  /conversations/{id}
+DELETE /conversations/{id}
+POST   /conversations/{id}/seen
+GET    /conversations/unseen
+GET    /conversations/runners
 ```
 
 Thirty-nine belong to a project, a column, the WIP section, a ticket's own
@@ -4273,7 +4283,7 @@ fields, or attachment delete; the other twenty are a runner's own record (now
 three - the heartbeat's `PATCH` and the order's `POST`/`DELETE`),
 Hatch's settings on both verbs, the home screen, the clock, the last visit to Ambitions,
 a person's own Slack links (seven), running a backup, which builds are serving, and the
-three playbook writes. The last six are a person's conversations (Conversations, above).
+three playbook writes. The last eleven are a person's conversations (Conversations, above).
 
 Four writes that look like the same shape are deliberately **not** on this
 list, because the attribute itself does not narrow them - the narrowing is
