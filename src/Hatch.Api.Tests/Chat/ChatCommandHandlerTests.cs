@@ -1,4 +1,5 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Modules.Hatch.Hql;
 using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
 using Microsoft.EntityFrameworkCore;
@@ -388,6 +389,207 @@ public class ChatCommandHandlerTests
 
         Assert.Empty(w.T.Db.ChatFilingReplies);
         Assert.Empty(w.T.Db.Issues);
+    }
+
+    // ---- mine: the typist's own open tickets ----
+
+    private sealed record Columns(int Open, int Closed, int Deferred);
+
+    private static async Task<Columns> ColumnsAsync(World w)
+    {
+        var open = new EfHatchStatus { Name = "In Progress", SortOrder = 20 };
+        var closed = new EfHatchStatus { Name = "Done", SortOrder = 90, IsTerminal = true };
+        var deferred = new EfHatchStatus { Name = "Parked", SortOrder = 95, IsDeferred = true };
+        w.T.Db.Statuses.AddRange(open, closed, deferred);
+        await w.T.Db.SaveChangesAsync();
+        return new Columns(open.Id, closed.Id, deferred.Id);
+    }
+
+    private static Task<Guid> AdaAsync(World w) =>
+        w.T.Db.ChatLinks.Where(l => l.MemberId == "U1").Select(l => l.PersonId).SingleAsync();
+
+    private static EfHatchIssue Mine(int project, int number, string title, int status, Guid? person, string type = "task")
+    {
+        var issue = Issue(project, number, type, title, status);
+        issue.AssigneePersonId = person;
+        return issue;
+    }
+
+    [Fact]
+    public async Task Mine_ListsTheLinkedPersonsOpenTickets_NewestFirst_AndLeavesTheRestOut()
+    {
+        var w = await NewWorldAsync();
+        var c = await ColumnsAsync(w);
+        var ada = await AdaAsync(w);
+        var (elsewhere, _) = await HiddenAsync(w);
+        var other = await w.T.Db.Issues.Where(i => i.Project!.Key == "ELSE").SingleAsync();
+        other.AssigneePersonId = ada;
+        var todo = await w.T.Db.Issues.SingleAsync(i => i.Type == EfHatchIssue.Todo);
+        todo.AssigneePersonId = ada;
+        w.T.Db.Issues.AddRange(
+            Mine(w.T.Ha, 1, "The first", w.T.Backlog, ada, "bug"),
+            Mine(w.T.Ha, 2, "A closed one", c.Closed, ada),
+            Mine(w.T.Ha, 3, "A parked one", c.Deferred, ada),
+            Mine(w.T.Ha, 4, "Somebody else's", c.Open, Guid.NewGuid()),
+            Mine(w.T.Ha, 5, "Nobody's", c.Open, null),
+            Mine(w.T.Ha, 6, "The second", c.Open, ada));
+        await w.T.Db.SaveChangesAsync();
+
+        await w.Type("mine");
+
+        var (url, content) = Assert.Single(w.T.Provider.Replies);
+        Assert.Equal(ReplyUrl, url);
+        Assert.Equal(ChatCommandHandler.MineTitle, content.Title);
+        var task = ChatTypeEmoji.For("task", null);
+        var bug = ChatTypeEmoji.For("bug", null);
+        Assert.Equal(
+            $"*Your open tickets*\n{task} <https://hatch.example/issues/HA-6|HA-6> The second - In Progress\n" +
+            $"{bug} <https://hatch.example/issues/HA-1|HA-1> The first - Backlog",
+            Plain(content));
+        Assert.DoesNotContain(elsewhere, Plain(content));
+        Assert.Equal(6, await w.T.Db.Issues.CountAsync(i => i.Project!.Key == "HA" && i.Type != EfHatchIssue.Todo));
+    }
+
+    [Theory]
+    [InlineData("MINE")]
+    [InlineData("Mine")]
+    [InlineData("  mine  ")]
+    public async Task Mine_InAnyCase_ListsTheTickets_AndFilesNothing(string typed)
+    {
+        var w = await NewWorldAsync();
+        w.T.Db.Issues.Add(Mine(w.T.Ha, 1, "The first", w.T.Backlog, await AdaAsync(w)));
+        await w.T.Db.SaveChangesAsync();
+
+        await w.Type(typed);
+
+        Assert.Equal(ChatCommandHandler.MineTitle, w.Said.Title);
+        Assert.Contains("HA-1", Plain(w.Said));
+        Assert.Equal(1, await w.T.Db.Issues.CountAsync());
+    }
+
+    [Fact]
+    public async Task Mine_WithNoOpenTickets_SaysSo()
+    {
+        var w = await NewWorldAsync();
+
+        await w.Type("mine");
+
+        Assert.Equal("You have no open tickets here.", w.Said.Title);
+        Assert.Empty(w.Said.Lines);
+    }
+
+    [Fact]
+    public async Task Mine_WithMoreThanTwenty_ListsTwenty_AndLinksSearchForTheRest()
+    {
+        var w = await NewWorldAsync();
+        var ada = await AdaAsync(w);
+        w.T.Db.Statuses.Add(new EfHatchStatus { Name = "Ready \"for\" QA \\ more", SortOrder = 30 });
+        await w.T.Db.SaveChangesAsync();
+        for (var n = 1; n <= 23; n++) w.T.Db.Issues.Add(Mine(w.T.Ha, n, $"Ticket {n}", w.T.Backlog, ada));
+        await w.T.Db.SaveChangesAsync();
+
+        await w.Type("mine");
+
+        var rich = w.Said.Rich!;
+        Assert.Equal(21, rich.Count);
+        Assert.Equal("HA-23", rich[0][1].Text);
+        Assert.Equal("HA-4", rich[19][1].Text);
+        var last = rich[20];
+        Assert.Equal("3 more - ", last[0].Text);
+        Assert.Equal("See them all in Hatch", last[1].Text);
+        var address = Uri.UnescapeDataString(last[1].Url!);
+        Assert.StartsWith("https://hatch.example/search?q=", address);
+        Assert.EndsWith("&mode=hql", address);
+        Assert.Contains(
+            "assignee = me and status in (\"Backlog\", \"Ideas\", \"Ready \\\"for\\\" QA \\\\ more\") and type in (", address);
+        Assert.EndsWith("and project in (\"HA\") order by created desc&mode=hql", address);
+
+        // The page must be able to read it, whatever a column is called.
+        var query = address["https://hatch.example/search?q=".Length..^"&mode=hql".Length];
+        var parsed = HqlSyntax.Parse(query);
+        Assert.Null(parsed.Refusal);
+        Assert.NotNull(parsed.Tree);
+        Assert.Single(parsed.Order);
+    }
+
+    [Fact]
+    public async Task Mine_WithTwentyExactly_HasNoMoreLine()
+    {
+        var w = await NewWorldAsync();
+        var ada = await AdaAsync(w);
+        for (var n = 1; n <= 20; n++) w.T.Db.Issues.Add(Mine(w.T.Ha, n, $"Ticket {n}", w.T.Backlog, ada));
+        await w.T.Db.SaveChangesAsync();
+
+        await w.Type("mine");
+
+        Assert.Equal(20, w.Said.Rich!.Count);
+    }
+
+    [Fact]
+    public async Task Mine_ForASlackAccountNotLinked_SaysSo_WithALinkToSettings_AndFilesNothing()
+    {
+        var w = await NewWorldAsync();
+
+        await w.Type("mine", member: "U9");
+
+        Assert.Equal("Your Slack account is not linked to Hatch", w.Said.Title);
+        Assert.Equal(("Settings", "https://hatch.example/settings"), (w.Said.Links.Single().Label, w.Said.Links.Single().Url));
+        Assert.Empty(w.T.Db.Issues);
+    }
+
+    [Fact]
+    public async Task Mine_ForALinkNotYetConfirmed_IsNotLinked()
+    {
+        var w = await NewWorldAsync();
+        var ada = await AdaAsync(w);
+        w.T.Db.Issues.Add(Mine(w.T.Ha, 1, "The first", w.T.Backlog, ada));
+        await w.T.Db.SaveChangesAsync();
+        await new ChatOutboxSeed(w.T.Db, Now).LinkAsync(w.T.Workspace, ada, "U2", confirmed: false);
+
+        await w.Type("mine", member: "U2");
+
+        Assert.Equal("Your Slack account is not linked to Hatch", w.Said.Title);
+        Assert.Equal(1, await w.T.Db.Issues.CountAsync());
+    }
+
+    [Fact]
+    public async Task MineFollowedByWords_FilesATicket()
+    {
+        var w = await NewWorldAsync();
+
+        await w.Type("mine is broken");
+
+        Assert.Equal("Mine is broken", (await w.T.Db.Issues.SingleAsync()).Title);
+    }
+
+    [Fact]
+    public async Task TheHelpCard_NamesMine() =>
+        Assert.Contains("/hatch mine", string.Join("\n", await HelpLinesAsync()));
+
+    private static async Task<IReadOnlyList<string>> HelpLinesAsync()
+    {
+        var w = await NewWorldAsync();
+        await w.Type("help");
+        return w.Said.Lines;
+    }
+
+    [Fact]
+    public async Task Mine_WithTwentyLongTitles_StillFitsTheMessage_AndKeepsItsLastLine()
+    {
+        var w = await NewWorldAsync();
+        var ada = await AdaAsync(w);
+        for (var n = 1; n <= 25; n++)
+            w.T.Db.Issues.Add(Mine(w.T.Ha, n, (n == 3 ? "Q&A <b> " : "") + new string('x', 300), w.T.Backlog, ada));
+        await w.T.Db.SaveChangesAsync();
+
+        await w.Type("mine");
+
+        var text = Plain(w.Said);
+        Assert.True(text.Length <= SlackChatProvider.MaxTextLength, $"{text.Length} characters");
+        Assert.Equal(21, w.Said.Rich!.Count);
+        Assert.Contains("…", text);
+        Assert.EndsWith("|See them all in Hatch>", text.Split('\n')[^1].Replace("&mode=hql", ""), StringComparison.Ordinal);
+        Assert.StartsWith("5 more - <https://hatch.example/search?q=", text.Split('\n')[^1]);
     }
 
     // ---- 8: correcting a ticket from its private answer ----

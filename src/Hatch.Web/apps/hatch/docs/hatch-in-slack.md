@@ -617,6 +617,15 @@ button stays so you can add the app and try again.
 - `/hatch DEMO-12`, in any case, shows that ticket's title, type, column and a
   link. It files nothing. Only a key on its own is a lookup: `/hatch DEMO-12 is
   broken` files a ticket titled that.
+- `/hatch mine`, in any case, lists your open tickets: those assigned to the
+  Hatch person your Slack account is linked to, in a column that is neither
+  closed nor deferred, newest first. Each line shows the type, the key as a link,
+  the title and the column. At most 20 are listed; where there are more, a last
+  line says how many and links to Search, showing exactly those tickets. Only
+  tickets of a project bound to the workspace and of a type the board shows are
+  listed. A Slack account that is not linked to Hatch is told so, with a link
+  to Settings: see [Link your Slack account](#link-your-slack-account). Only the
+  word on its own lists: `/hatch mine is broken` files a ticket titled that.
 - `/hatch` alone, or `/hatch help`, says how to use it.
 
 Only tickets of a project bound to the workspace can be shown, and only those
