@@ -3189,7 +3189,11 @@ public record BallotNodeDto(
 /// The server's own clock when this was written, present only where it differs from <paramref name="At"/>: a todo
 /// change named an earlier time. Absent where the two are the same moment, as they are outside a timed todo change.
 /// </param>
-public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At, DateTimeOffset? ArrivedAt = null);
+/// <param name="For">
+/// The name of the person whose conversation wrote this event, so the trail reads <c>Nimbus, for Ada</c>. Absent for
+/// every other event, and with the wall off. A name only: the conversation's id is never sent.
+/// </param>
+public record IssueEventDto(long Id, string Actor, string Kind, JsonElement? Payload, DateTimeOffset At, DateTimeOffset? ArrivedAt = null, string? For = null);
 
 /// <summary>One row of <see cref="ActivityPageDto"/> - the same shape as <see cref="IssueEventDto"/>, naming the issue it belongs to.</summary>
 /// <param name="ViaKey">

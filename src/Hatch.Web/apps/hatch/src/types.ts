@@ -1731,6 +1731,8 @@ export interface IssueEvent {
   at: string;
   /** The server's own clock when this was written, present only where a timed todo change made it differ from `at`. */
   arrivedAt?: string;
+  /** The person whose conversation wrote this, by name, so the trail reads "Nimbus, for Ada". Absent for every other event. */
+  for?: string;
 }
 
 /** One row of the event trail read across every issue - the same shape as

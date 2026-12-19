@@ -5230,6 +5230,16 @@ public class EfHatchIssueEvent
     /// written outside a timed todo change.
     /// </summary>
     public DateTimeOffset? ArrivedAt { get; set; }
+
+    /// <summary>
+    /// The conversation whose turn wrote this event, kept only where that conversation's runner key is the key that made the
+    /// call (see <see cref="ConversationStamps"/>). Null for every other write. No foreign key, as
+    /// <see cref="EfHatchConversation.ApiKeyId"/> has none. Never sent to a client: <see cref="ForPersonId"/> is what is shown.
+    /// </summary>
+    public Guid? ConversationId { get; set; }
+
+    /// <summary>The person the conversation belongs to, copied when the event was written; null with the wall off, or with no conversation.</summary>
+    public Guid? ForPersonId { get; set; }
 }
 
 /// <summary>

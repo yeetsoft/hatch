@@ -38,10 +38,13 @@ conversation lives on that machine.
 A conversation is yours alone. To anybody else, its address reads like one that
 names nothing.
 
-## It reads only
+## What it may write
 
-A conversation runs beside the loop and reads only: the agent may read the
-board and the checkout, and changes nothing. See
+A conversation runs beside the loop. The agent may read the board and the
+checkout, and writes the board in five ways only: it files a ticket, writes a
+Specification, comments, asks and moves. It changes nothing in the checkout.
+Each event a turn writes is stamped with the conversation, so a ticket's
+history reads *Nimbus, for Ada*: the runner, and the person who asked. See
 [Conversations](the-runner.md#conversations) on the runner's page for how a
 runner takes a turn and how to switch conversations off on a machine.
 

@@ -860,8 +860,9 @@ images](project-runner-images) follows it from here to a running container.
 
 A `go-to-work` loop holds one read open to the board for as long as it is
 alive - running or paused - and answers a message sent to one of its owner's
-conversations with one reading-only turn: the agent may read the board and
-the code and may not write either, the same agent as every increment, pinned
+conversations with one turn: the agent may read the board and the code, may
+write the board only by filing, specifying, commenting, asking and moving, and
+may not write the code, the same agent as every increment, pinned
 to whichever model and effort the loop decides for it. It takes the message
 within about two seconds of it being sent, posts the pieces of its answer as
 they arrive, and ends the turn with its tokens and price. One turn at a

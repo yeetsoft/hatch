@@ -97,13 +97,32 @@ public class HatchContext : DbContext, IModuleContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         ApplyHappenedAt();
+        ApplyConversation();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         ApplyHappenedAt();
+        ApplyConversation();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// Stamps every event this save adds with the conversation the request named, where
+    /// <see cref="ConversationStamps"/> found it to be the calling key's own. A context built by hand, or a request outside a
+    /// conversation, has none and changes nothing. About ninety places build an event; none of them knows.
+    /// </summary>
+    private void ApplyConversation()
+    {
+        if (request?.ConversationId is not { } conversationId) return;
+
+        foreach (var entry in ChangeTracker.Entries<EfHatchIssueEvent>())
+        {
+            if (entry.State != EntityState.Added) continue;
+            entry.Entity.ConversationId = conversationId;
+            entry.Entity.ForPersonId = request.ForPersonId;
+        }
     }
 
     /// <summary>
@@ -480,6 +499,12 @@ public class HatchContext : DbContext, IModuleContext
                 .HasMethod("gin")
                 .HasOperators("jsonb_path_ops")
                 .HasFilter($"\"Kind\" = '{EfHatchIssueEvent.ClaimReleased}'");
+
+            // What a conversation wrote, read by the conversation. Most events have none,
+            // so the index holds only the ones that do. Concurrent: the table has rows.
+            e.HasIndex(x => x.ConversationId)
+                .HasFilter("\"ConversationId\" IS NOT NULL")
+                .IsCreatedConcurrently();
         });
 
         // Restrict for the same reason issues restrict: a column is deleted
