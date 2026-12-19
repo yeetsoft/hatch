@@ -176,6 +176,20 @@ public class RunnerSessionsTests
     }
 
     [Fact]
+    public void Project_AnswersWhetherTheSessionConverses_AndWhyNot()
+    {
+        var session = Session();
+        session.Conversations = false;
+        session.ConversationsWhy = "no sandbox here";
+
+        var dto = With().Project(session, null, null);
+
+        Assert.False(dto.Conversations);
+        Assert.Equal("no sandbox here", dto.ConversationsWhy);
+        Assert.Null(With().Project(Session(), null, null).Conversations);
+    }
+
+    [Fact]
     public void Project_WithNoUsageSource_AnswersNulls()
     {
         var dto = With().Project(Session(), null, null);
