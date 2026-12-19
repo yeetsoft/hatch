@@ -13,9 +13,9 @@ works.
 the menu. While a reply has ended that you have not seen, it carries a mark: a
 white one in the top bar and on the phone's gear, and a coloured dot in the
 phone menu. Opening that conversation clears it. So does reading the reply in
-the docked panel; a closed panel leaves the mark. While one of your runners is
-held by a conversation, the mark is amber instead, and names the runner; it
-wins over the white one whenever both would otherwise show.
+the docked panel; a closed panel leaves the mark. While one of your own
+conversations holds a runner, the mark is amber instead, and names the runner;
+it wins over the white one whenever both would otherwise show.
 
 On a window 1,060px (66.25rem) or wider, pressing **Assistant** docks a 420px
 panel beside the page instead of going to `/assistant`. Narrower than that,
