@@ -59,6 +59,23 @@ public class ChatPageTests(ITestOutputHelper output)
     }
 
     [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Chat_ListsWorkspacesRoomsAndChannelsByName_AtTheDesktopProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        return RunOrderAsync("ChatOrderDesktop", profile: null);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task Chat_ListsWorkspacesRoomsAndChannelsByName_AtThePhoneProfile()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        return RunOrderAsync("ChatOrderPhone", DeviceProfile.IPhone14Pro);
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
     public Task RoomCard_ShowsAndEditsTheReportSchedule_AtTheDeskProfile()
     {
         Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
@@ -132,6 +149,95 @@ public class ChatPageTests(ITestOutputHelper output)
         await harness.WaitForFunctionAsync(
             deadline, "waiting for the pick to be cleared",
             $"async () => (await (await fetch('/api/chat/workspaces')).json()).find(w => w.name === 'Acme').filingStatusId == null");
+    }
+
+    /// <summary>
+    /// Globex is connected before Acme, and Acme's channels come from Slack out of order. The table, the Rooms on cards,
+    /// the channels under Add a room and the rooms themselves all read by name, and a room just added takes its place.
+    /// </summary>
+    private async Task RunOrderAsync(string name, DeviceProfile? profile)
+    {
+        var harness = new E2eHarness(name);
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile);
+
+            Assert.True(
+                File.Exists(E2eHarness.BundleIndex()),
+                $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+
+            var provider = new FakeChatProvider();
+            provider.Channels[FakeChatProvider.AcmeToken] =
+            [
+                new("C1", "general", false, true),
+                new("C2", "announcements", false, true),
+                new("C3", "leaders", true, true),
+            ];
+            provider.Channels[FakeChatProvider.GlobexToken] = [new("C9", "lobby", false, true)];
+
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline, services =>
+            {
+                services.RemoveAll<IChatProvider>();
+                services.AddSingleton<IChatProvider>(provider);
+            },
+            secretKey: Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+
+            await harness.OpenAsync(deadline, baseUrl, "/chat");
+            await harness.WaitForTopBarAsync(deadline);
+
+            // Globex first, so the server's oldest-first order is the reverse of the name order.
+            await ConnectAsync(harness, deadline, FakeChatProvider.GlobexToken);
+            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Globex\")");
+            await ConnectAsync(harness, deadline, FakeChatProvider.AcmeToken);
+            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
+
+            var rows = await harness.EvaluateAsync<string[]>(
+                deadline, "reading the table's names", "() => [...document.querySelectorAll('main tbody tr td strong')].map(e => e.textContent)");
+            Assert.Equal(["Acme", "Globex"], rows.Where(r => r is "Acme" or "Globex"));
+            var cards = await harness.EvaluateAsync<string[]>(
+                deadline, "reading the Rooms on headings",
+                "() => [...document.querySelectorAll('h2.hatch-chat-heading')].map(e => e.textContent).filter(t => t.startsWith('Rooms on'))");
+            Assert.Equal(["Rooms on Acme", "Rooms on Globex"], cards);
+
+            // The channels are listed by name, not the order Slack gave.
+            const string acmeRooms = "[aria-label=\"Rooms on Acme\"]";
+            await harness.ClickAsync(deadline, acmeRooms + " button:text-is(\"Add a room\")");
+            await harness.WaitForVisibleAsync(deadline, acmeRooms + " ul.hatch-chat-picker");
+            Assert.Equal(
+                ["#announcements", "#general", "#leaders"],
+                await harness.EvaluateAsync<string[]>(
+                    deadline, "reading the channels",
+                    $"() => [...document.querySelectorAll('{acmeRooms} li.hatch-chat-channel strong')].map(e => e.textContent)"));
+            output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-order-channels"));
+
+            // Add general, then leaders, then announcements: each lands in its place, not at the end.
+            foreach (var channel in new[] { "general", "leaders", "announcements" })
+            {
+                await harness.ClickAsync(deadline, acmeRooms + $" button[aria-label=\"Add {channel}\"]");
+                await harness.WaitForVisibleAsync(deadline, acmeRooms + $" section[aria-label=\"Room {channel}\"]");
+            }
+
+            Assert.Equal(
+                ["Room announcements", "Room general", "Room leaders"],
+                await harness.EvaluateAsync<string[]>(
+                    deadline, "reading the rooms",
+                    $"() => [...document.querySelectorAll('{acmeRooms} section[aria-label^=\"Room \"]')].map(e => e.getAttribute('aria-label'))"));
+            await AssertFitsAsync(harness, deadline, profile);
+            output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-order-rooms"));
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
     }
 
     private async Task RunAsync(string name, DeviceProfile? profile)

@@ -11,6 +11,7 @@ import {
   testChatRoom,
   updateChatRoom,
 } from '../api/client';
+import { sortChannels, sortRooms } from '../lib/chatOrder';
 import { message } from '../lib/errors';
 import { readerZone, type RowFields } from '../lib/reportSchedule';
 import type { ChatChannel, ChatReportScheduleRow, ChatRoom, ChatRoomPatch, ChatWorkspace, Project } from '../types';
@@ -95,7 +96,7 @@ export function ChatRooms({ workspace, projects }: { workspace: ChatWorkspace; p
     try {
       const read = await getChatRooms(workspace.id);
       if (mine === latest.current) {
-        setRooms(read);
+        setRooms(sortRooms(read));
         setFailure(null);
       }
     } catch (err) {
@@ -446,7 +447,7 @@ export function ChannelPicker({
 
   return (
     <ul className="hatch-chat-picker" aria-label="Channels">
-      {state.channels.map((channel) => {
+      {sortChannels(state.channels).map((channel) => {
         const already = taken.has(channel.id);
         return (
           <li key={channel.id} className="hatch-chat-channel">

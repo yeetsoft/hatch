@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, ManifestMergeView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
 import { mergeSlackManifest } from '../lib/slackManifest';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
+import { sortWorkspaces } from '../lib/chatOrder';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here.
@@ -182,6 +183,12 @@ describe('the workspace table', () => {
     expect(html).toContain('Youth');
     expect(html.match(/Token set/g)).toHaveLength(2);
     expect(html).toContain('<th>Connected</th>');
+  });
+
+  it('draws the workspaces in the order it is given, which the page sorts by name', () => {
+    const html = table(sortWorkspaces([workspace(1, 'Zion'), workspace(2, 'alpha')]));
+    expect(html.indexOf('alpha')).toBeGreaterThan(-1);
+    expect(html.indexOf('alpha')).toBeLessThan(html.indexOf('Zion'));
   });
 
   it('never draws anything token-shaped', () => {
