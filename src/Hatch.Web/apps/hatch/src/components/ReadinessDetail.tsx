@@ -15,7 +15,17 @@ const HISTORY_SHOWN = 3;
 
 /** The last three of an area's events, with a control to show the rest - no page lists an area's events on its
     own, so this is where the link the brief asks for opens. */
-function History({ areaId, caps }: { areaId: number; caps: readonly ReadinessCapability[] }) {
+function History({
+  areaId,
+  caps,
+  now,
+  offsetMinutes,
+}: {
+  areaId: number;
+  caps: readonly ReadinessCapability[];
+  now: Date;
+  offsetMinutes: number;
+}) {
   const load = useCallback(() => getAreaEvents(areaId), [areaId]);
   const { data: events, error, reload } = useLoaded<ProjectEvent[]>(load);
   const [showAll, setShowAll] = useState(false);
@@ -40,7 +50,7 @@ function History({ areaId, caps }: { areaId: number; caps: readonly ReadinessCap
     <>
       <ul className="hatch-readiness-detail__events">
         {shown.map((event) => (
-          <li key={event.id}>{areaEventWords(event, capsById)}</li>
+          <li key={event.id}>{areaEventWords(event, capsById, offsetMinutes, now)}</li>
         ))}
       </ul>
       {!showAll && events.length > HISTORY_SHOWN && (
@@ -91,6 +101,7 @@ export function ReadinessDetail({
   levels,
   scopeKeys,
   now,
+  offsetMinutes,
   id,
   shape,
 }: {
@@ -99,6 +110,8 @@ export function ReadinessDetail({
   scopeKeys: string[];
   /** The reader's clock, for how long ago a capability's newest verdict landed. */
   now: Date;
+  /** The reader's clock, minutes east of UTC, for the day a level changed. */
+  offsetMinutes: number;
   id: string;
   /** Where a person may shape the areas: the area's project, and what reads the page again after a write. Left off,
       the detail draws no This area line. */
@@ -111,7 +124,7 @@ export function ReadinessDetail({
     <div className="hatch-readiness-detail" id={id}>
       <div className="hatch-readiness-detail__history">
         <h3 className="hatch-readiness-detail__heading">History</h3>
-        <History areaId={area.id} caps={area.capabilities} />
+        <History areaId={area.id} caps={area.capabilities} now={now} offsetMinutes={offsetMinutes} />
       </div>
       <div className="hatch-readiness-detail__capabilities">
         <h3 className="hatch-readiness-detail__heading">Capabilities</h3>

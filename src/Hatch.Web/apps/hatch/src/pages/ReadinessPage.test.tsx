@@ -5,6 +5,7 @@ import { ReadinessBody, ReadinessFailed } from './ReadinessPage';
 import { AddAreaButton, AddAreaDialog, MoveUnderDialog, RemoveAreaDialog, RenameAreaDialog } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { ReadinessDetail } from '../components/ReadinessDetail';
+import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
 import type {
   CapabilityVerdict,
   Project,
@@ -68,6 +69,8 @@ const area = (name: string, level: number | null, over: Partial<ReadinessArea> =
   levelStage: level === null ? null : STAGE_NAMES[level],
   stops: null,
   capabilities: [],
+  levelThen: level,
+  movedAt: null,
   ...over,
 });
 
@@ -101,6 +104,8 @@ const projectB: ReadinessProject = {
 
 const read = (...projects: ReadinessProject[]): ReadinessRead => ({
   readAt: '2026-12-18T10:42:00Z',
+  since: '2026-12-07T12:00:00Z',
+  basis: 'visit',
   levels,
   stages,
   projects,
@@ -274,7 +279,7 @@ describe('an open area\'s detail', () => {
 
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <ReadinessDetail area={detailArea} levels={levels} scopeKeys={[]} now={NOW} id="readiness-detail-x" />
+      <ReadinessDetail area={detailArea} levels={levels} scopeKeys={[]} now={NOW} offsetMinutes={0} id="readiness-detail-x" />
     </MemoryRouter>,
   );
 
@@ -315,10 +320,86 @@ describe('a heading\'s detail', () => {
     const heading = area('Stations', null, { summary: 'The hardware in the field' });
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <ReadinessDetail area={heading} levels={levels} scopeKeys={[]} now={NOW} id="readiness-detail-heading" />
+        <ReadinessDetail area={heading} levels={levels} scopeKeys={[]} now={NOW} offsetMinutes={0} id="readiness-detail-heading" />
       </MemoryRouter>,
     );
     expect(html).toContain('Nothing is written on it.');
+  });
+});
+
+describe('what moved since', () => {
+  const rose = area('Partner API', 5, { levelThen: 4, movedAt: '2026-12-11T09:00:00Z' });
+  const fell = area('Forecast model', 6, { levelThen: 7, movedAt: '2026-12-12T09:00:00Z' });
+  const still = area('Billing', 4);
+  const heading = area('Stations', null);
+  const project: ReadinessProject = { id: 1, key: 'AER', name: 'Aerial', areas: [rose, fell, still, heading] };
+
+  const withSince = (basis: 'visit' | 'week', r: ReadinessRead = read(project)) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessBody
+          read={r}
+          marks={marks}
+          now={NOW}
+          offsetMinutes={0}
+          scopeKeys={[]}
+          since={{ choice: { kind: 'visit' }, basis, onChoose: () => {} }}
+        />
+      </MemoryRouter>,
+    );
+
+  const html = withSince('visit');
+  const row = (name: string) => html.split('<li ').find((li) => li.includes(`>${name}<`)) ?? '';
+
+  it('says in a risen row what it rose from and when, to the eye and to a screen reader', () => {
+    expect(row('Partner API')).toContain('hatch-readiness-row__since--up');
+    expect(row('Partner API')).toContain('<span aria-hidden="true">▲ from 4</span><small aria-hidden="true">11 Dec</small>');
+    expect(row('Partner API')).toContain('<span class="hatch-visually-hidden">rose from 4 on 11 Dec</span>');
+  });
+
+  it('says in a fallen row what it fell from, in the fallen class alone', () => {
+    expect(row('Forecast model')).toContain('hatch-readiness-row__since--down');
+    expect(row('Forecast model')).toContain('▼ from 7');
+    expect(row('Forecast model')).toContain('fell from 7 on 12 Dec');
+    expect(html.match(/row__since--down/g)).toHaveLength(1);
+  });
+
+  it('draws a dash and no words in a still row', () => {
+    expect(row('Billing')).toContain('hatch-readiness-row__since--none"><span aria-hidden="true">–</span></div>');
+  });
+
+  it('draws nothing of it on a heading', () => {
+    expect(row('Stations')).not.toContain('hatch-readiness-row__since');
+  });
+
+  it('counts the moves in the lead line, before the time the page was read', () => {
+    expect(html).toContain('1 moved up and 1 fell since 7 Dec');
+    expect(html.indexOf('1 moved up')).toBeLessThan(html.indexOf('read today at'));
+  });
+
+  it('leaves the lead part out where nothing moved', () => {
+    const none = page(read({ ...project, areas: [still, heading] }));
+    expect(none).not.toContain('moved up');
+    expect(none).not.toContain('fell');
+  });
+
+  it('heads the column and names the press with the day read from', () => {
+    expect(html).toContain('hatch-readiness-heads__since">Since 7 Dec</span>');
+    expect(html).toMatch(/<button[^>]*class="hatch-btn hatch-btn--secondary hatch-readiness-since"[^>]*>Since 7 Dec /);
+    expect(html).toContain('Since you last looked');
+    expect(html).toContain('The last 7 days');
+    expect(html).toContain('The last 30 days');
+    expect(html).toContain('type="date"');
+    expect(html).toContain('max="2026-12-18"');
+  });
+
+  it('says beside the press that a first visit covers the last week, and only then', () => {
+    expect(withSince('week')).toContain(FIRST_VISIT_NOTE);
+    expect(html).not.toContain(FIRST_VISIT_NOTE);
+  });
+
+  it('draws no press where no project is in scope', () => {
+    expect(withSince('visit', read())).not.toContain('hatch-readiness-since');
   });
 });
 
@@ -368,7 +449,7 @@ describe('the page for a browser that may not', () => {
   it('draws no This area line in an open area\'s detail', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <ReadinessDetail area={alerts} levels={levels} scopeKeys={[]} now={NOW} id="d" />
+        <ReadinessDetail area={alerts} levels={levels} scopeKeys={[]} now={NOW} offsetMinutes={0} id="d" />
       </MemoryRouter>,
     );
 
@@ -380,7 +461,7 @@ describe('the This area line in an open area', () => {
   const detail = (a: ReadinessArea, p: ReadinessProject) =>
     renderToStaticMarkup(
       <MemoryRouter>
-        <ReadinessDetail area={a} levels={levels} scopeKeys={[]} now={NOW} id="d" shape={{ project: p, onChanged: noop }} />
+        <ReadinessDetail area={a} levels={levels} scopeKeys={[]} now={NOW} offsetMinutes={0} id="d" shape={{ project: p, onChanged: noop }} />
       </MemoryRouter>,
     );
 
@@ -436,7 +517,17 @@ describe('the open chart for a person who may shape', () => {
   it('draws the line on no row until one is opened - the open set starts empty', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <ReadinessChart projects={[projectA]} levels={levels} marks={marks} scopeKeys={[]} now={NOW} canShape onChanged={noop} />
+        <ReadinessChart
+          projects={[projectA]}
+          levels={levels}
+          marks={marks}
+          scopeKeys={[]}
+          now={NOW}
+          since="2026-12-07T12:00:00Z"
+          offsetMinutes={0}
+          canShape
+          onChanged={noop}
+        />
       </MemoryRouter>,
     );
 

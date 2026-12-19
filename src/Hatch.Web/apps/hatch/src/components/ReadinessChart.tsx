@@ -5,6 +5,7 @@ import { TrlBand } from './TrlBand';
 import { ReadinessRow } from './ReadinessRow';
 import { STAGES } from '../lib/trl';
 import { areasOf, bandCounts, counted } from '../lib/readiness';
+import { sinceHead } from '../lib/readinessSince';
 import { reveal, toggle } from '../lib/readinessDetail';
 import { projectLogoUrl } from '../lib/projectLogo';
 import type { Project, ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
@@ -33,9 +34,9 @@ function Bands({ areas }: { areas: ReadinessArea[] }) {
   );
 }
 
-/** The column heads: each level's number and name. The name's meaning is a `title`, which a mouse shows on hover and a
-    touch screen does not show at all. */
-function Heads({ levels }: { levels: ReadinessLevel[] }) {
+/** The column heads: each level's number and name, then the day what moved is read from. The name's meaning is a
+    `title`, which a mouse shows on hover and a touch screen does not show at all. */
+function Heads({ levels, since }: { levels: ReadinessLevel[]; since: string }) {
   return (
     <div className="hatch-readiness-heads" aria-hidden="true">
       <span className="hatch-readiness-heads__label">Area</span>
@@ -50,6 +51,7 @@ function Heads({ levels }: { levels: ReadinessLevel[] }) {
             </span>
           ))}
       </div>
+      <span className="hatch-readiness-heads__label hatch-readiness-heads__since">{since}</span>
     </div>
   );
 }
@@ -65,6 +67,7 @@ function ProjectRows({
   onReveal,
   scopeKeys,
   now,
+  offsetMinutes,
   shaping,
 }: {
   project: ReadinessProject;
@@ -76,6 +79,7 @@ function ProjectRows({
   onReveal: (areaId: number, capabilityId: number) => void;
   scopeKeys: string[];
   now: Date;
+  offsetMinutes: number;
   shaping?: Shaping;
 }) {
   const byId = new Map(project.areas.map((a) => [a.id, a]));
@@ -121,6 +125,7 @@ function ProjectRows({
               onReveal={onReveal}
               scopeKeys={scopeKeys}
               now={now}
+              offsetMinutes={offsetMinutes}
               shape={shaping && { project, onChanged: shaping.onChanged }}
             />
           ))}
@@ -139,6 +144,8 @@ export function ReadinessChart({
   marks,
   scopeKeys,
   now,
+  since,
+  offsetMinutes,
   canShape = false,
   onChanged,
 }: {
@@ -149,6 +156,10 @@ export function ReadinessChart({
   scopeKeys: string[];
   /** The reader's clock, for how long ago a capability's newest verdict landed. */
   now: Date;
+  /** The instant what moved is read from. */
+  since: string;
+  /** The reader's clock, minutes east of UTC. */
+  offsetMinutes: number;
   /** Whether a person may add, rename, move and remove areas from here (`mayShape`). */
   canShape?: boolean;
   /** Reads the page again once a write has gone through. The chart stays mounted across it, so what is open stays
@@ -176,9 +187,9 @@ export function ReadinessChart({
   );
 
   return (
-    <div className="hatch-readiness-chart">
+    <div className="hatch-readiness-chart hatch-readiness-chart--since">
       <Bands areas={areasOf(projects)} />
-      <Heads levels={levels} />
+      <Heads levels={levels} since={sinceHead(since, now, offsetMinutes)} />
       {projects.map((project) => (
         <ProjectRows
           key={project.id}
@@ -191,6 +202,7 @@ export function ReadinessChart({
           onReveal={onReveal}
           scopeKeys={scopeKeys}
           now={now}
+          offsetMinutes={offsetMinutes}
           shaping={shaping}
         />
       ))}

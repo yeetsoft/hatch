@@ -48,6 +48,8 @@ const area = (level: number | null, over: Partial<ReadinessArea> = {}): Readines
   levelStage: STAGE_OF(level),
   stops: null,
   capabilities: [],
+  levelThen: null,
+  movedAt: null,
   ...over,
 });
 

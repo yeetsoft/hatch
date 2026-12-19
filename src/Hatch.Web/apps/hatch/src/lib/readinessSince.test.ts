@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { holdFirstRead } from './ambitionVisit';
+import { leadLine } from './readiness';
+import { movedCounts, movedPart, movementLabel, movementOf, sinceFor, sinceHead } from './readinessSince';
+import type { ReadinessArea } from '../types';
+
+const NOW = new Date('2026-12-18T12:00:00Z');
+const SINCE = '2026-12-07T12:00:00Z';
+
+const area = (level: number | null, levelThen: number | null = level, movedAt: string | null = null): ReadinessArea => ({
+  id: 1,
+  projectId: 1,
+  parentId: null,
+  name: 'Alerts',
+  summary: null,
+  level,
+  levelName: null,
+  levelStage: null,
+  stops: null,
+  capabilities: [],
+  levelThen,
+  movedAt,
+});
+
+const rose = area(5, 4, '2026-12-11T09:00:00Z');
+const fell = area(6, 7, '2026-12-12T09:00:00Z');
+const still = area(3);
+const heading = area(null);
+
+describe('sinceFor', () => {
+  it('sends no since for the last visit before a read is held, and the held one after', () => {
+    expect(sinceFor({ kind: 'visit' }, null, NOW, 0)).toBeUndefined();
+
+    const held = holdFirstRead(null, { since: SINCE, basis: 'visit' });
+    expect(sinceFor({ kind: 'visit' }, held, NOW, 0)).toBe(SINCE);
+    expect(sinceFor({ kind: 'visit' }, holdFirstRead(held, { since: NOW.toISOString(), basis: 'given' }), NOW, 0)).toBe(SINCE);
+  });
+
+  it('counts days back from now, whatever is held', () => {
+    const held = holdFirstRead(null, { since: SINCE, basis: 'visit' });
+
+    expect(sinceFor({ kind: 'days', days: 7 }, held, NOW, 0)).toBe('2026-12-11T12:00:00.000Z');
+    expect(sinceFor({ kind: 'days', days: 30 }, held, NOW, 0)).toBe('2026-11-18T12:00:00.000Z');
+  });
+
+  it("reads a chosen day from the reader's midnight", () => {
+    expect(sinceFor({ kind: 'date', day: '2026-12-07' }, null, NOW, 0)).toBe('2026-12-07T00:00:00.000Z');
+    expect(sinceFor({ kind: 'date', day: '2026-12-07' }, null, NOW, -300)).toBe('2026-12-07T05:00:00.000Z');
+  });
+});
+
+describe('sinceHead', () => {
+  it("names the day on the reader's clock, with the year where it is another", () => {
+    expect(sinceHead(SINCE, NOW, 0)).toBe('Since 7 Dec');
+    expect(sinceHead('2026-12-07T23:00:00Z', NOW, 120)).toBe('Since 8 Dec');
+    expect(sinceHead('2025-12-07T12:00:00Z', NOW, 0)).toBe('Since 7 Dec 2025');
+  });
+});
+
+describe('movementOf', () => {
+  it('says which way an area went, from what and when', () => {
+    expect(movementOf(rose, NOW, 0)).toEqual({ direction: 'up', from: 4, day: '11 Dec' });
+    expect(movementOf(fell, NOW, 0)).toEqual({ direction: 'down', from: 7, day: '12 Dec' });
+  });
+
+  it('is nothing for a still area, a heading, or a level missing either side', () => {
+    expect(movementOf(still, NOW, 0)).toBeNull();
+    expect(movementOf(heading, NOW, 0)).toBeNull();
+    expect(movementOf(area(5, null, SINCE), NOW, 0)).toBeNull();
+    expect(movementOf(area(5, 4, null), NOW, 0)).toBeNull();
+  });
+
+  it('is named for a screen reader in words', () => {
+    expect(movementLabel(movementOf(rose, NOW, 0)!)).toBe('rose from 4 on 11 Dec');
+    expect(movementLabel(movementOf(fell, NOW, 0)!)).toBe('fell from 7 on 12 Dec');
+  });
+});
+
+describe('movedPart', () => {
+  const words = (areas: ReadinessArea[]) => movedPart(areas, SINCE, NOW, 0)?.map((p) => p.text).join('') ?? null;
+
+  it('counts both ways', () => {
+    expect(movedCounts([rose, rose, fell, still, heading])).toEqual({ up: 2, down: 1 });
+    expect(words([rose, rose, fell, still])).toBe('2 moved up and 1 fell since 7 Dec');
+  });
+
+  it('leaves out a count of nothing, and the whole where both count nothing', () => {
+    expect(words([rose, still])).toBe('1 moved up since 7 Dec');
+    expect(words([fell, still])).toBe('1 fell since 7 Dec');
+    expect(words([still, heading])).toBeNull();
+  });
+
+  it('stands in the lead line before the time the page was read', () => {
+    expect(leadLine([rose, fell], '2026-12-18T10:42:00Z', NOW, 0, SINCE)).toBe(
+      '2 areas on the 1 to 9 TRL scale · median TRL 5.5 · 1 moved up and 1 fell since 7 Dec · read today at 10:42',
+    );
+  });
+});

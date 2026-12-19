@@ -15,7 +15,7 @@ import type {
   ReadinessVerdict,
 } from '../../../types';
 import { numbersOf } from '../filters';
-import { get, json, type Route } from '../router';
+import { get, json, write, type Route } from '../router';
 
 const DAY = 86_400_000;
 
@@ -224,6 +224,23 @@ function sampleEvents(areaId: number, projectId: number, now: number): ProjectEv
     at: DAY_AGO(60),
   });
 
+  /* A level change is read from the level history, so it has no event of its own: a negative id, as the server's. */
+  const levelChanged = (id: number): ProjectEvent => {
+    const { from, to, daysAgo } = MOVES[name];
+    return {
+      id: -id,
+      projectId,
+      areaId,
+      capabilityId: null,
+      actor: 'board',
+      kind: 'level_changed',
+      payload: { from, to, cause: 'verdict' },
+      at: DAY_AGO(daysAgo),
+    };
+  };
+
+  if (name === 'Menus') return [levelChanged(2), added(areaId * 10)];
+
   if (name === 'Ordering') {
     const rush = capIdOf('Ordering', 'Orders hold up at a full lunch rush');
     const allergens = capIdOf('Ordering', 'Allergens show on each drink');
@@ -248,6 +265,7 @@ function sampleEvents(areaId: number, projectId: number, now: number): ProjectEv
         payload: { id: rush, position: null, statement: 'Orders hold up at a full lunch rush.', howToTell: 'The check passes against the trunk.', name: 'Orders hold up at a full lunch rush', areaId, level: 6 },
         at: DAY_AGO(5),
       },
+      levelChanged(1),
       {
         id: 2,
         projectId,
@@ -265,14 +283,26 @@ function sampleEvents(areaId: number, projectId: number, now: number): ProjectEv
   return [added(areaId * 10)];
 }
 
+/** The areas whose level has moved: the level each stood at before, and how many days ago it changed. Every other
+    area with a level has stood where it is. */
+const MOVES: Record<string, { from: number; to: number; daysAgo: number }> = {
+  Ordering: { from: 4, to: 5, daysAgo: 5 },
+  Menus: { from: 7, to: 6, daysAgo: 6 },
+};
+
 /** The sample's one project. A read narrowed to a project that is not it has no areas to show. */
 export const routes: Route[] = [
   get('/api/areas/:id/events', ({ params, state }) => json(sampleEvents(Number(params.id), state.project.id, state.now.getTime()))),
+
+  write('PUT', '/api/me/visits/readiness', ({ state }) => json({ page: 'readiness', visitedAt: state.now.toISOString() })),
 
   get('/api/readiness', ({ state, query }) => {
     const { project } = state;
     const ids = numbersOf(query, 'projectId');
     const now = state.now.getTime();
+    /* Nothing stores a visit here, so a bare read is always a first one. */
+    const asked = query.get('since');
+    const since = asked === null ? now - 7 * DAY : Date.parse(asked);
 
     let capId = 1;
 
@@ -317,7 +347,7 @@ export const routes: Route[] = [
       };
 
       if (seed.caps === null) {
-        return { ...base, level: null, levelName: null, levelStage: null, stops: null, capabilities };
+        return { ...base, level: null, levelName: null, levelStage: null, stops: null, capabilities, levelThen: null, movedAt: null };
       }
 
       /* The level is the one below the lowest capability that does not hold, or the highest written where all do. */
@@ -325,6 +355,8 @@ export const routes: Route[] = [
       const written = capabilities.map((c) => c.level);
       const level = failing.length > 0 ? Math.min(...failing) - 1 : written.length > 0 ? Math.max(...written) : 0;
       const stopsAt = failing.length > 0 ? Math.min(...failing) : null;
+      const move = MOVES[seed.name];
+      const movedAt = move !== undefined && now - move.daysAgo * DAY > since ? now - move.daysAgo * DAY : null;
 
       return {
         ...base,
@@ -344,11 +376,15 @@ export const routes: Route[] = [
                 ),
               },
         capabilities,
+        levelThen: movedAt === null ? level : move.from,
+        movedAt: movedAt === null ? null : new Date(movedAt).toISOString(),
       };
     });
 
     const read: ReadinessRead = {
       readAt: state.now.toISOString(),
+      since: new Date(since).toISOString(),
+      basis: asked === null ? 'week' : 'given',
       levels: LEVELS,
       stages: STAGES,
       projects: ids.length === 0 || ids.includes(project.id) ? [{ id: project.id, key: project.key, name: project.name, areas }] : [],

@@ -46,8 +46,16 @@ describe('the chart on a desk', () => {
     }
   });
 
-  it('keeps empty tracks for what moved and for more, 0 wide', () => {
+  it('keeps tracks for what moved and for more, 0 wide until a chart gives them a width', () => {
     expect(bodyOf(outside, '.hatch-readiness-chart')).toMatch(/var\(--readiness-since, 0\) var\(--readiness-more, 0\)/);
+    expect(bodyOf(outside, '.hatch-readiness-chart--since')).toContain('--readiness-since: 6rem');
+  });
+
+  it('puts what moved in the fourth column, in the danger ink where an area fell and nowhere else', () => {
+    expect(bodyOf(outside, '.hatch-readiness-row__since')).toContain('grid-column: 4');
+    expect(bodyOf(outside, '.hatch-readiness-row__since--up')).toContain('color: var(--primary-ink)');
+    expect(bodyOf(outside, '.hatch-readiness-row__since--down')).toContain('color: var(--danger-ink)');
+    expect(bodyOf(outside, '.hatch-readiness-row__since--up')).not.toContain('--danger-ink');
   });
 
   it('draws the bands, the heads and the dots in nine columns with the bar\'s own 3px gap', () => {
@@ -114,6 +122,15 @@ describe('the chart on a phone', () => {
     expect(bodyOf(phone, '.hatch-readiness-row .hatch-trl-bar__cell')).toContain('height: 6px');
   });
 
+  it('gives a moved area a line under the bar at least 44px tall, and an unmoved one none', () => {
+    expect(bodyOf(phone, '.hatch-readiness-row__since')).toContain('grid-column: 1 / -1');
+    expect(bodyOf(phone, '.hatch-readiness-row__since')).toContain('min-height: 44px');
+    expect(bodyOf(phone, '.hatch-readiness-row__since--none')).toContain('display: none');
+    for (const part of ['.hatch-readiness-since', '.hatch-readiness-since-item', '.hatch-readiness-since-date input']) {
+      expect(bodyOf(phone, part)).toContain('min-height: 44px');
+    }
+  });
+
   it('stacks History and Capabilities', () => {
     expect(bodyOf(phone, '.hatch-readiness-detail')).toContain('grid-template-columns: minmax(0, 1fr)');
   });
@@ -156,6 +173,12 @@ describe('on paper', () => {
       expect(body).toContain('overflow: visible');
     }
     expect(bodyOf(print, '.hatch-readiness-page')).toContain('overflow: visible');
+  });
+
+  it('hides the Since press and its note, and keeps what moved', () => {
+    expect(bodyOf(print, '.hatch-readiness-since')).toContain('display: none');
+    expect(bodyOf(print, '.hatch-readiness-since-note')).toContain('display: none');
+    expect(bodyOf(print, '.hatch-readiness-row__since')).not.toContain('display: none');
   });
 
   it('hides the nav, the chicklets, a dot\'s tooltip, the Add an area press, the open detail and the scale', () => {

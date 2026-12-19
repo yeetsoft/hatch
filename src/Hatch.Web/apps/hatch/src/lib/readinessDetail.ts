@@ -1,7 +1,7 @@
 /* The words and arithmetic of an open area's detail, apart from the components that draw it. Nothing here touches
    React or the DOM, and nothing here asks the server: the detail's own fetch of the area's events is the component's. */
 
-import { dayOf } from './ambitionLanes';
+import { dayOf, dayWords as shortDayWords } from './ambitionLanes';
 import { dotsByLevel, levelOf } from './readiness';
 import { TOP_LEVEL } from './trl';
 import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
@@ -66,9 +66,15 @@ function capabilityWords(event: ProjectEvent, capsById: ReadonlyMap<number, Read
 }
 
 /** One line saying what an area event did - area_added, area_renamed, area_moved, area_removed, capability_added,
-    capability_edited, capability_named, capability_removed, capability_judged, capability_placed. An unknown kind
-    prints its own name, as `kindBadge` does for an issue's. */
-export function areaEventWords(event: ProjectEvent, capsById: ReadonlyMap<number, ReadinessCapability>): string {
+    capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed. An
+    unknown kind prints its own name, as `kindBadge` does for an issue's. A level change names its day, on the clock
+    `offsetMinutes` east of UTC, with the year where it is not `now`'s. */
+export function areaEventWords(
+  event: ProjectEvent,
+  capsById: ReadonlyMap<number, ReadinessCapability>,
+  offsetMinutes = 0,
+  now = new Date(),
+): string {
   const payload = (event.payload ?? {}) as Record<string, any>;
   const name = capabilityWords(event, capsById);
 
@@ -89,6 +95,13 @@ export function areaEventWords(event: ProjectEvent, capsById: ReadonlyMap<number
     }
     case 'area_removed':
       return 'Removed.';
+    case 'level_changed': {
+      const from = payload.from as number | null;
+      const to = payload.to as number;
+      const day = shortDayWords(dayOf(Date.parse(event.at), offsetMinutes), dayOf(now.getTime(), offsetMinutes));
+      if (from === null) return `Level started at ${to} · ${day}`;
+      return `Level ${to > from ? 'rose' : 'fell'} from ${from} to ${to} · ${day}`;
+    }
     case 'capability_added':
       return `${name} added.`;
     case 'capability_edited':
