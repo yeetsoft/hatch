@@ -148,11 +148,13 @@ describe('useConsoleHost', () => {
 });
 
 describe('useIssueInView', () => {
-  it("is the console's own read of the issue in view, as held", () => {
-    const issueInView = vi.fn().mockReturnValue('HA-4');
-    rt.context = { setHost: vi.fn(), setMoves: vi.fn(), newIssue: vi.fn(), issueInView };
+  it("is whatever its own context carries - ConsoleProvider's live value", () => {
+    rt.context = 'HA-4';
+    expect(useIssueInView()).toBe('HA-4');
+  });
 
-    expect(useIssueInView()()).toBe('HA-4');
-    expect(issueInView).toHaveBeenCalledTimes(1);
+  it('is null where nothing is in view', () => {
+    rt.context = null;
+    expect(useIssueInView()).toBeNull();
   });
 });

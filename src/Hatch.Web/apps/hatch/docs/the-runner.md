@@ -883,7 +883,9 @@ machine the runner runs on (`PUT /runners/{name}/conversations`, see the
 [API reference](api-reference#conversations)). The board then hands the runner
 no turn and takes no new message for it; a turn already under way finishes.
 The machine's flag wins: switching them on at the board does not restore them
-to a loop started with `--no-conversations`.
+to a loop started with `--no-conversations`. On the Runners page, the runner's
+own page has an *Answer conversations* box under its settings: the owner's alone
+(an admin sees the state and no box), saved when it is ticked or cleared.
 
 A turn whose loop goes away is ended as cut off: when the loop comes back and
 asks for work, or when its person next sends a message or stops it.

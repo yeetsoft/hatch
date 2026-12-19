@@ -2,6 +2,12 @@
     `hatch.timeline.hidden` (lib/timelineHidden.ts). */
 export const ASSISTANT_PANEL_STORAGE_KEY = 'hatch.assistant.panel';
 
+/** The router state flag the console's Ask the Assistant navigates to
+    `/assistant` with in a window too narrow for the panel: its value is the
+    issue's key, which the page offers to ask about (pages/AssistantPage.tsx).
+    A flag in `location.state`, as lib/scope.ts's OPEN_QUEUE is. */
+export const ASK_ABOUT = 'hatchAskAbout';
+
 /** What the panel remembers across a reload or a change of page: whether it
     was open, which conversation it showed - null for a new one not yet
     started - and what was typed into each box and not sent, keyed by

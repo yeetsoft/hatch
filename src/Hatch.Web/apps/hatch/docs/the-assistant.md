@@ -21,22 +21,35 @@ down to the phone layout, it goes to the page exactly as it does today; on
 since the page already shows the same conversation full width. The browser
 remembers whether the panel was open, which conversation it showed and what
 was typed and not yet sent, and brings all of that back on a reload or a
-change of page. Escape closes the panel and returns focus to the entry. It
+change of page. Pressing **Assistant**, or **Ask the Assistant** below, puts
+the cursor in the box; a reload or a change of page takes no focus. The head
+shows the conversation's title, or "New conversation", and three icon buttons:
+**New conversation**, **Open as a page** and **Close**. Escape and **Close**
+return focus to the entry, even after the top bar has redrawn it. The panel
 stays open under a dialog - a peeked card, New issue or the console - and is
 left out of a printed page.
+
+Narrowing the window below 1,060px closes the panel for good, and so does
+loading Hatch in a window that narrow. Widening it again does not bring the
+panel back: press **Assistant** to open it. The conversation and anything you
+typed and had not sent are kept.
 
 ### What the panel offers first
 
 On an issue's page, or on the board with a card peeked or focused with the
-keyboard, the panel's empty box offers **Ask about <KEY>**. Pressing it sends
+keyboard, the panel's empty box offers **Ask about DEMO-12**. Pressing it sends
 that as the first message. On the board it also offers **What is waiting on
-me?** and **Why is nothing moving?**, pressed the same way. Anywhere else, or
-with nothing in view, the box offers nothing and keeps its usual wording. What
-is offered never touches what you have typed.
+me?** and **Why is nothing moving?**, pressed the same way, whether or not a
+card is in view. Off the board, with nothing in view, the box offers nothing
+and keeps its usual wording. What is offered never touches what you have
+typed.
 
 The console's **Ask the Assistant**, offered wherever it offers **Status**,
 does the same from the keyboard: it closes an open peek and opens the panel on
-a new conversation about that issue, without leaving the page.
+a new conversation about that issue, without leaving the page. In a window
+narrower than 1,060px, where there is no panel, it goes to `/assistant`
+instead, and that page offers **Ask about <KEY>** above its box, pressed the
+same way.
 
 ## Conversations
 
@@ -73,7 +86,33 @@ history reads *Nimbus, for Ada*: the runner, and the person who asked. See
 runner takes a turn and how to switch conversations off on a machine.
 
 If you have no runner yet, the page says so and links to
-[Get the runner](/runner).
+[Get the runner](/runner). A conversation runs on a runner you own, on your own
+account, so the tokens it spends are yours.
+
+## When it cannot answer
+
+When the runner a conversation is on cannot answer, a notice at the foot of the
+log says why and what to do. The runner's glyph beside its name says it too.
+
+- **Cut off.** The runner stopped answering in the middle of a turn. The notice
+  says how long ago and offers **Try again**, which sends the same message
+  again.
+- **Out of usage.** The runner's account has none left until the time the
+  notice gives. Send is off until then. **Carry on with** another runner opens a
+  new conversation on it, with your last message in the box and not yet sent.
+- **Signed out, or will not start.** The runner's agent is down. The notice says
+  what to do and links to the runner's page. You can still type.
+- **Paused.** One quiet line. A paused runner still answers.
+- **Key revoked.** The box is off. **New conversation on** another runner starts
+  fresh; this conversation stays as it is.
+- **Off.** The runner offers no conversations, with its own reason. The box is
+  off, and the runner cannot be picked for a new conversation.
+- **None running.** None of your runners has been heard from lately. The notice
+  lists each with when it was last seen, and the command to start one:
+  `hatch go-to-work`.
+
+Where the runner is the owner's to switch off, its page on the Runners page has
+the switch. See [Conversations](the-runner.md#conversations).
 
 ## Receipts
 

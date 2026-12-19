@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { appHref } from '../lib/basename';
+import { assistantNoticeState, pickRunner } from '../lib/assistantState';
 import { readAssistantPanel, writeAssistantPanel } from '../lib/assistantPanel';
 import { conversationTitle, turnsOf } from '../lib/conversationLines';
 import { BOARD, HOME } from '../lib/nav';
@@ -16,6 +17,8 @@ import { useProjects } from '../lib/useProjects';
 import { useWidePanel } from '../lib/viewport';
 import { NoRunner } from '../pages/AssistantPage';
 import { AssistantComposer } from './AssistantComposer';
+import { CloseGlyph, ExpandGlyph, PlusGlyph } from './AssistantGlyphs';
+import { AssistantNotice } from './AssistantNotice';
 import { RunnerChip, RunnerPicker, TurnView, type ThreadContext } from './AssistantThread';
 
 /** Whether a dialog is already open - restated from
@@ -42,6 +45,20 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState(() => readAssistantPanel());
   useEffect(() => writeAssistantPanel(state), [state]);
 
+  /* Narrowing past the docking width closes the panel for good: widening does
+     not bring it back. The conversation and what is typed stay. A window that
+     opens narrow with the panel stored open closes it the same way. Printing
+     reads as a different medium, not a narrowing, so it never closes it. */
+  const wide = useWidePanel();
+  useEffect(() => {
+    if (wide || window.matchMedia('print').matches) return;
+    setState((prev) => (prev.open || prev.subjectKey !== null ? { ...prev, open: false, subjectKey: null } : prev));
+  }, [wide]);
+
+  /* Each opening that asks for the cursor adds one; the panel serves it once
+     it can (see `AssistantPanel`). Never stored: a reload asks for nothing. */
+  const [focusAsk, setFocusAsk] = useState(0);
+
   const entry = useRef<HTMLElement | null>(null);
   const registerEntry = useCallback((el: HTMLElement | null) => {
     entry.current = el;
@@ -52,6 +69,7 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
   }, []);
   const openFor = useCallback((subjectKey: string | null) => {
     setState((prev) => ({ ...prev, open: true, conversationId: null, subjectKey }));
+    setFocusAsk((n) => n + 1);
   }, []);
 
   const draftKey = state.conversationId ?? NEW;
@@ -62,7 +80,10 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
 
   // A subject belongs to the opening it was given for: closing the panel, or
   // opening it by the bar's button, offers whatever is in view then instead.
-  const toggle = useCallback(() => setState((prev) => ({ ...prev, open: !prev.open, subjectKey: null })), []);
+  const toggle = useCallback(() => {
+    setState((prev) => ({ ...prev, open: !prev.open, subjectKey: null }));
+    setFocusAsk((n) => n + 1);
+  }, []);
   // Escape, and the panel's own Close button, give the bar's entry its focus
   // back - the one place that needs the ref `registerEntry` held.
   const close = useCallback(() => {
@@ -79,11 +100,12 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
       openFor,
       draft: state.drafts[draftKey] ?? '',
       setDraft,
+      focusAsk,
       toggle,
       close,
       registerEntry,
     }),
-    [state, draftKey, setConversationId, openFor, setDraft, toggle, close, registerEntry],
+    [state, draftKey, focusAsk, setConversationId, openFor, setDraft, toggle, close, registerEntry],
   );
 
   return <AssistantPanelContext.Provider value={value}>{children}</AssistantPanelContext.Provider>;
@@ -111,7 +133,7 @@ export function AssistantPanel() {
   const navigate = useNavigate();
   const { projects } = useProjects();
   const list = useConversationList();
-  const issueInView = useIssueInView();
+  const inView = useIssueInView();
 
   const openId = panel.conversationId ?? undefined;
   const thread = useConversation(openId);
@@ -125,8 +147,10 @@ export function AssistantPanel() {
 
   const [picked, setPicked] = useState<string | null>(null);
   const runners = list.runners;
-  const runner = runners?.find((r) => r.name === picked) ?? runners?.[0] ?? null;
+  const now = new Date();
+  const runner = pickRunner(runners, picked, now);
   const noRunner = runners !== null && runners.length === 0;
+  const noticed = assistantNoticeState({ conversation, runner, runners, turns }, now);
 
   const key = openId ?? NEW;
   const composer = useAssistantComposer({
@@ -169,6 +193,27 @@ export function AssistantPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown]);
 
+  /* The cursor goes in the box once per opening that asked for it, and only
+     once the box is enabled - a conversation still loading, or the runners
+     not yet listed, leave it disabled. Not `autoFocus`: the box also remounts
+     on a change of page, which must take no focus. A peek closing under Ask
+     the Assistant gives focus back in its own cleanup, which runs before this
+     effect, so the box wins. */
+  const served = useRef(0);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const settled = openId === undefined ? runners !== null : conversation !== null;
+  useEffect(() => {
+    if (!shown) {
+      /* An asking made while the panel is not drawn (closing it, or an open
+         under /assistant) is spent: it must not take focus on a later page. */
+      served.current = panel.focusAsk;
+      return;
+    }
+    if (panel.focusAsk === served.current || !settled) return;
+    served.current = panel.focusAsk;
+    box.current?.focus();
+  }, [shown, panel.focusAsk, settled]);
+
   if (!shown) return null;
 
   const picker =
@@ -176,29 +221,44 @@ export function AssistantPanel() {
   const chip =
     openId === undefined
       ? picker
-      : conversation?.runner && <RunnerChip name={conversation.runner} state={conversation.runnerState} />;
+      : conversation?.runner && (
+          <RunnerChip name={conversation.runner} state={conversation.runnerState} facts={noticed.facts} />
+        );
+
+  /* "Carry on with" starts over on another runner, with what was last asked in the box, unsent. */
+  const carryOn = (name: string) => {
+    const text = noticed.retryTurn?.text ?? turns.at(-1)?.text ?? '';
+    setPicked(name);
+    panel.setConversationId(null);
+    if (text !== '') panel.setDraft(text);
+  };
   /* What a new conversation offers to ask about: the issue the console opened
      the panel for, else the one in view as this renders. Nothing in view, no
-     chip. The two standing questions are the board's. */
-  const subject = openId === undefined ? (panel.subjectKey ?? issueInView()) : null;
+     "Ask about" chip - but the two standing questions are the board's own,
+     and do not need a subject to go with them. */
+  const subject = openId === undefined ? (panel.subjectKey ?? inView) : null;
   const onBoard = pathname === BOARD || pathname === HOME;
-  const suggestions =
-    subject === null
-      ? []
-      : [`Ask about ${subject}`, ...(onBoard ? ['What is waiting on me?', 'Why is nothing moving?'] : [])];
+  const suggestions = [
+    ...(subject !== null ? [`Ask about ${subject}`] : []),
+    ...(onBoard ? ['What is waiting on me?', 'Why is nothing moving?'] : []),
+  ];
   const canAsk = runner !== null && runner.state !== 'off' && !composer.sending;
-  const offWhy = openId === undefined && runner?.state === 'off' ? runner.why : null;
 
   const context: ThreadContext = {
     state: conversation?.state ?? 'queued',
     runner: conversation?.runner ?? runner?.name ?? '',
     runnerState: conversation?.runnerState ?? runner?.state ?? 'off',
-    now: new Date(),
+    cutNoticed: noticed.cutNoticed,
+    now,
     projectKeys: projects.map((p) => p.key),
     issueHref: (issue) => appHref(`/issues/${issue}`),
     onIssue: (issue) => navigate(`/issues/${issue}`),
     onPath: (path) => navigate(path),
   };
+
+  /* The head's title: the conversation's, "New conversation" for one not yet
+     started, and nothing while an existing one loads. */
+  const title = openId === undefined || conversation !== null ? conversationTitle(conversation?.title) : '';
 
   const openAsPage = () => {
     navigate(openId !== undefined ? `/assistant/${openId}` : '/assistant');
@@ -208,19 +268,26 @@ export function AssistantPanel() {
   return (
     <aside className="hatch-assistant-panel" aria-label={`Assistant${conversation ? `: ${conversationTitle(conversation.title)}` : ''}`}>
       <header className="hatch-assistant-head">
+        <h2 className="hatch-assistant-title" title={title}>
+          {title}
+        </h2>
         {chip}
         <Button aria-label="New conversation" title="New conversation" onClick={() => panel.setConversationId(null)}>
-          +
+          <PlusGlyph />
         </Button>
-        <Button onClick={openAsPage}>Open as a page</Button>
-        <Button onClick={panel.close}>Close</Button>
+        <Button aria-label="Open as a page" title="Open as a page" onClick={openAsPage}>
+          <ExpandGlyph />
+        </Button>
+        <Button aria-label="Close" title="Close" onClick={panel.close}>
+          <CloseGlyph />
+        </Button>
       </header>
       <div className="hatch-assistant-log" role="log" aria-live="polite">
         {turns.map((turn) => (
           <TurnView key={turn.turnId} turn={turn} context={context} />
         ))}
         {composer.unsent !== null && <div className="hatch-assistant-me">{composer.unsent}</div>}
-        {turns.length === 0 && composer.unsent === null && (
+        {turns.length === 0 && composer.unsent === null && noticed.notice?.kind !== 'none' && (
           openId !== undefined && conversation === null ? (
             <p className="text-muted">Loading…</p>
           ) : openId === undefined && noRunner ? (
@@ -240,14 +307,27 @@ export function AssistantPanel() {
             </>
           )
         )}
+        <AssistantNotice
+          notice={noticed.notice}
+          runners={runners}
+          facts={noticed.facts}
+          now={now}
+          retry={
+            conversation && noticed.retryTurn
+              ? { conversationId: conversation.id, text: noticed.retryTurn.text, restart: thread.restart }
+              : null
+          }
+          onMove={carryOn}
+        />
       </div>
       {!(openId === undefined && noRunner) && (
         <AssistantComposer
           value={composer.draft}
           placeholder={
-            openId === undefined
+            noticed.lock.placeholder ??
+            (openId === undefined
               ? `Ask ${runner?.name ?? 'your runner'} something new…`
-              : `Message ${conversation?.runner || 'the runner'}…`
+              : `Message ${conversation?.runner || 'the runner'}…`)
           }
           hint={
             openId === undefined
@@ -260,11 +340,13 @@ export function AssistantPanel() {
           stopping={conversation?.stopRequested ?? false}
           sending={composer.sending}
           disabled={openId === undefined ? runner === null || runner.state === 'off' : conversation === null}
+          locked={noticed.lock.locked}
+          noStop={noticed.lock.noStop}
           error={composer.error}
-          notes={offWhy ? [offWhy] : []}
           onChange={composer.setDraft}
           onSend={() => void composer.send()}
           onStop={() => void composer.stop()}
+          inputRef={box}
         />
       )}
     </aside>

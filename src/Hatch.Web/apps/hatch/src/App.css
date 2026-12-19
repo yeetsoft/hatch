@@ -395,6 +395,33 @@
   }
 }
 
+/* The panel's head: the conversation's title on one line, the rest of the
+   head's width given to it, then the chip and three icon buttons. The buttons
+   are drawn borderless and transparent; the hover rule has to outrank
+   .hatch-btn--secondary:hover:not(:disabled) in packages/ui. */
+.hatch-assistant-panel .hatch-assistant-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hatch-assistant-panel .hatch-assistant-head .hatch-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+}
+
+.hatch-assistant-panel .hatch-assistant-head .hatch-btn:hover:not(:disabled) {
+  background: var(--line);
+}
+
 /* Shown above the page when it could not load a file because Hatch was
    redeployed and the person holds text a reload would lose. */
 .hatch-newer-hatch-notice {
@@ -20500,6 +20527,94 @@ button.hatch-assistant-ran:hover {
 .hatch-assistant-usage div {
   height: 100%;
   background: var(--usage-color);
+}
+
+/* What is wrong with the runner, at the foot of a conversation's log. */
+.hatch-assistant-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--r-ctl);
+  background: var(--card);
+  font-size: var(--t-body);
+}
+
+.hatch-assistant-notice p,
+.hatch-assistant-notice h3 {
+  margin: 0;
+}
+
+.hatch-assistant-notice h3 {
+  font-size: var(--t-section);
+}
+
+.hatch-assistant-notice--danger {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.hatch-assistant-notice--danger strong {
+  color: var(--danger-ink);
+}
+
+.hatch-assistant-notice--warn {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.hatch-assistant-notice--warn strong {
+  color: var(--warn-ink);
+}
+
+.hatch-assistant-notice--plain {
+  border-width: 0;
+  background: none;
+  padding: 0;
+  gap: var(--sp-3);
+}
+
+.hatch-assistant-notice--quiet {
+  border-width: 0;
+  background: none;
+  padding: 0;
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-assistant-notice__runners {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.hatch-assistant-notice__runners li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-assistant-notice__runners li span:last-child {
+  margin-left: auto;
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-box--locked {
+  opacity: 0.6;
+}
+
+.hatch-assistant-box--locked textarea {
+  cursor: not-allowed;
 }
 
 /* Too narrow for three columns: what it runs on goes under the list. */
