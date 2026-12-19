@@ -162,7 +162,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `usergroups:read` | **Not used yet:** list user groups |
 | `app_mentions:read` | Hear messages that mention it, to [file a ticket](#file-a-ticket-from-slack) |
 | `reactions:write` | Put ✅ on an answered question, or ✅ and the type's emoji on a filed ticket, and take it off |
-| `reactions:read` | Hear a reaction added to a message, to [file a ticket](#with-an-emoji) when it is the workspace's filing emoji |
+| `reactions:read` | Hear a reaction added to a message, to [file a ticket](#with-an-emoji) when it is the workspace's filing emoji or its own emoji for a type |
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
 | `files:write` | Upload a progress report's [PDF](#the-pdf) |
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
@@ -546,8 +546,17 @@ mention. The ticket is filed in the name of whoever added the reaction, not
 whoever wrote the message.
 
 A message that already carries ✅ is not filed again, whoever adds the emoji
-and however often. With no filing emoji set, or a different one added, nothing
+and however often. With no filing emoji set, or any other one added, nothing
 happens and nothing is logged.
+
+The workspace's own emoji for a type, such as `:issue-bug:` under `issue-{type}`
+(see [Your own emoji for the types](#your-own-emoji-for-the-types)), file a
+message too, as a ticket of that type, whatever its words say. The project, title
+and description still come from the words, and it works with no filing emoji set.
+A standard emoji such as `:beetle:` never files, nor does any reaction while the
+workspace has no emoji of its own for the types, nor does the one for `todo`.
+A type emoji on a message without ✅ is a request Quacker has not filed yet.
+Where Quacker first asks which project, the ticket a button files keeps that type.
 
 Set the filing emoji on the Chat screen, under **Emoji, channels and ticket column** on the
 workspace's row: type a name
@@ -1225,7 +1234,8 @@ messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
 type with one. The same emoji is the reaction on the message that filed it, and a
-name Slack does not know there falls back to the standard emoji.
+name Slack does not know there falls back to the standard emoji. Adding one of them to a
+message files it as a ticket of that type: see [With an emoji](#with-an-emoji).
 
 The name is lower-case letters, numbers, hyphens and underscores, and colons
 around it are taken off. Clear the box and save to go back to the standard emoji.
