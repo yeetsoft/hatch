@@ -165,6 +165,7 @@ public static class HatchModule
 
         // Scoped on the same terms: the rules of a takeover, over the caller's HatchContext.
         services.AddScoped<RunnerTakeovers>();
+        services.AddScoped<TakeoverAsks>();
 
         // Scoped, the same reason as Dispatch and Preemption above it: it
         // holds a scoped HatchContext.
@@ -177,6 +178,8 @@ public static class HatchModule
         services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
         services.AddScoped<IChatPressHandler, ChatSharePressHandler>();
         services.AddScoped<IChatPressHandler, ChatConversationPress>();
+        services.AddScoped<IChatPressHandler, ChatTakeoverPress>();
+        services.AddScoped<ChatTakeoverRelay>();
         services.AddScoped<ChatFilingFixes>();
         services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();

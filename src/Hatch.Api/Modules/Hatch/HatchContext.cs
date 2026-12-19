@@ -298,6 +298,9 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>Each turn's answer in such a thread - see <see cref="EfHatchChatConversationAnswer"/>.</summary>
     public DbSet<EfHatchChatConversationAnswer> ChatConversationAnswers => Set<EfHatchChatConversationAnswer>();
 
+    /// <summary>The message in such a thread that offers a takeover and follows it - see <see cref="EfHatchChatTakeoverMessage"/>.</summary>
+    public DbSet<EfHatchChatTakeoverMessage> ChatTakeoverMessages => Set<EfHatchChatTakeoverMessage>();
+
     /// <summary>The channels somebody removed the app from - see <see cref="EfHatchChatLeftChannel"/>.</summary>
     public DbSet<EfHatchChatLeftChannel> ChatLeftChannels => Set<EfHatchChatLeftChannel>();
 
@@ -1097,6 +1100,22 @@ public class HatchContext : DbContext, IModuleContext
                 .HasFilter("\"SourceMessageId\" IS NOT NULL");
         });
 
+        modelBuilder.Entity<EfHatchChatTakeoverMessage>(e =>
+        {
+            e.HasOne(m => m.ChatConversation)
+                .WithMany()
+                .HasForeignKey(m => m.ChatConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // One message per offer, and one per takeover; a null is a row not yet tied to either.
+            e.HasIndex(m => new { m.ChatConversationId, m.OfferEventId })
+                .IsUnique()
+                .HasFilter("\"OfferEventId\" IS NOT NULL");
+            e.HasIndex(m => m.TakeoverId)
+                .IsUnique()
+                .HasFilter("\"TakeoverId\" IS NOT NULL");
+        });
+
         modelBuilder.Entity<EfHatchChatLeftChannel>()
             .HasOne(l => l.Workspace)
             .WithMany()
@@ -1558,7 +1577,7 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
-        // ChatLinkSends and ChatConversations and ChatConversationAnswers and ServingBuilds and
+        // ChatLinkSends and ChatConversations and ChatConversationAnswers and ChatTakeoverMessages and ServingBuilds and
         // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         const string Board = global::Hatch.Contracts.ProjectKinds.Board;

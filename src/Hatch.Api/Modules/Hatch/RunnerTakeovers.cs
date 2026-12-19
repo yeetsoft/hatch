@@ -79,6 +79,23 @@ public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, Ti
         return claims.Count == 0 ? null : (claims[0].Key, claims[0].Claim.ClaimedAt);
     }
 
+    /// <summary>The ticket a takeover of this conversation's runner would take its loop off, or null.</summary>
+    public (string Key, DateTimeOffset? ClaimedAt)? HostClaimFor(
+        EfHatchConversation conversation, Dictionary<Guid, Runner> keyed,
+        Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held, DateTimeOffset now)
+    {
+        if (!keyed.TryGetValue(conversation.ApiKeyId, out var runner) || !runner.Key!.IsLive(now)) return null;
+
+        var name = runner.Key.Name;
+        var loops = (runner.Sessions ?? [])
+            .Where(s => s.Kind == EfHatchRunner.LoopKind && sessions.IsLive(s, now))
+            .OrderBy(s => s.Id)
+            .ToList();
+        var machine = MachineFor(conversation.Machine, loops, where => held.ContainsKey((name, where)));
+
+        return OldestClaim(machine, loops, name, held);
+    }
+
     /// <summary>The runner's open takeover as it stands, unjudged.</summary>
     public Task<EfHatchRunnerTakeover?> OpenAsync(Guid apiKeyId, CancellationToken ct) =>
         db.RunnerTakeovers.AsNoTracking().FirstOrDefaultAsync(t => t.ApiKeyId == apiKeyId && t.EndedAt == null, ct);

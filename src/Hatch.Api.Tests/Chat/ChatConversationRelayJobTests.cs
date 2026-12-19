@@ -604,6 +604,9 @@ public class ChatConversationRelayJobTests
             var service = new ConversationService(Db, auth, keys, sessions, Time, runners, claims);
             await new ChatConversationRelayJob(
                 Db, theatre.Filer, Provider, links, service, runners, claims, new StubSiteSettings(timeZone: "UTC"), Time,
+                new ChatTakeoverRelay(
+                    Db, Provider, links, service, runners, claims, new RunnerTakeovers(Db, sessions, Time), Time,
+                    NullLogger<ChatTakeoverRelay>.Instance),
                 NullLogger<ChatConversationRelayJob>.Instance).RunAsync(default);
         }
 

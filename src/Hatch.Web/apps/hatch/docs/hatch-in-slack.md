@@ -738,6 +738,50 @@ message: see [After an upgrade](#after-an-upgrade). The buttons that ask which
 runner need the app-level token, as the other buttons do; without it the thread
 says to choose a runner on **Settings** and send the message again.
 
+#### Taking over a runner
+
+Where the assistant offers to take over your runner, the thread gets one message
+with buttons, and that one message is edited as the takeover moves. It says what
+the [page](the-assistant.md#taking-over-a-runner) says, in the same words.
+
+- **The offer.** It says that the runner stops taking tickets while this
+  conversation holds it. Where the runner is on a ticket it names the ticket and
+  how long the runner has been on it, and the buttons are **Take over after**
+  *ticket*, which waits for the loop to finish it, **Take over now**, which sets
+  it aside, and **Not now**. Where the runner is on nothing the buttons are
+  **Take over** and **Not now**.
+- **Waiting.** Once you have asked, the message says what it is waiting for,
+  with **Take over now** to stop waiting and **Cancel** to withdraw the ask.
+  Where it is already setting the ticket aside, or the runner has no ticket,
+  only **Cancel** is there.
+- **Held.** The message reads *runner* **is yours** and carries **Give back**.
+- **Giving back.** The message says it is giving the runner back, with no
+  buttons. When the loop has taken it, the message says what was stashed and
+  where, or that nothing was left uncommitted. A runner the board gave back
+  after 30 quiet minutes says so. A cancelled takeover and a runner that stopped
+  answering say so too.
+- **Not now.** The message says the conversation carries on, reading only. Ask
+  the assistant again for a new offer.
+
+The message is the thread's account of the takeover, whoever moved it. One asked
+for on the page shows in the thread, and one given back on the page is edited
+there. Hatch checks about every five seconds, and an edit that changes nothing
+is not made.
+
+**Who may press.** Only the runner's owner, through a confirmed
+[Slack link](#link-your-slack-account), and that goes for **Give back** too.
+Anybody else who presses a button changes nothing and is told why in a message
+only they see. So is a member whose Slack account is not linked, and anybody who
+presses a message that has moved on. Where the board refuses the takeover, as it
+does for a runner that is offline or has conversations switched off, the
+message you pressed stays as it was and the reply gives the board's own reason.
+Two presses start one takeover.
+
+The buttons need the app-level token, as the other buttons do. Without it the
+offer carries a link to the conversation in Hatch, where the page's buttons do
+the same. An offer that nobody has answered for a day is left as it is, and a
+press on it is refused.
+
 ## Join every public channel
 
 Slack tells an app only about the channels the app is in. To mention Hatch in a

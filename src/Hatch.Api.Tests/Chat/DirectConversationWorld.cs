@@ -49,13 +49,15 @@ internal sealed class DirectConversationWorld
     /// <param name="database">Postgres, where a conversation is started; skips where there is none.</param>
     /// <param name="wall">Whether runners belong to the people who own their keys.</param>
     /// <param name="linked">Whether Ann has a confirmed link as <c>U1</c>.</param>
-    public static async Task<DirectConversationWorld> NewAsync(bool database, bool wall = false, bool linked = true)
+    /// <param name="owner">The test file asking, which names the scratch database: a class of its own is not run beside another on one database.</param>
+    public static async Task<DirectConversationWorld> NewAsync(
+        bool database, bool wall = false, bool linked = true, [System.Runtime.CompilerServices.CallerFilePath] string owner = "")
     {
         var w = new DirectConversationWorld();
         if (database)
         {
             Skip.IfNot(HatchDatabase.Available, "HATCH_TEST_DATABASE_URL is unset - run `make test-api-db`.");
-            w.Db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(await HatchDatabase.PrepareAsync()).Options);
+            w.Db = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(await HatchDatabase.PrepareAsync(owner)).Options);
         }
         else
         {
