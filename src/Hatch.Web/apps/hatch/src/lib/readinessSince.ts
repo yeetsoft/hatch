@@ -28,6 +28,17 @@ export function sinceFor(choice: SinceChoice, held: HeldVisit | null, now: Date,
 const dayOfInstant = (at: string, now: Date, offsetMinutes: number): string =>
   dayWords(dayOf(Date.parse(at), offsetMinutes), dayOf(now.getTime(), offsetMinutes));
 
+/** A note's byline as the row draws it: `ada, 13 Dec:`, the year added where it is not this one's. Null where the area
+    has no note to sign (a note with no writer or no day is read as having none). */
+export function noteByline(
+  area: Pick<ReadinessArea, 'note' | 'noteBy' | 'noteAt'>,
+  now: Date,
+  offsetMinutes: number,
+): string | null {
+  if (area.note === null || area.noteBy === null || area.noteAt === null) return null;
+  return `${area.noteBy}, ${dayOfInstant(area.noteAt, now, offsetMinutes)}:`;
+}
+
 /** The column head, and the control's own words: `Since 7 Dec`. */
 export const sinceHead = (since: string, now: Date, offsetMinutes: number): string =>
   `Since ${dayOfInstant(since, now, offsetMinutes)}`;

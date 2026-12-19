@@ -519,11 +519,13 @@ public class AdminSurfaceTests
         // module around them; the action refuses a key every write - see AreasController.
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
+        "AreasController.DeleteNote",
         "AreasController.GetAreas",
         "AreasController.GetEvents",
         "AreasController.PatchArea",
         "AreasController.PostArea",
         "AreasController.PutGoal",
+        "AreasController.PutNote",
         "AreasController.PutOrder",
 
         // A capability by its id, and a project's capabilities with or without an
@@ -1308,11 +1310,13 @@ public class AdminSurfaceTests
         "ImportController.PreviewText",
         "AreasController.DeleteArea",
         "AreasController.DeleteGoal",
+        "AreasController.DeleteNote",
         "AreasController.GetAreas",
         "AreasController.GetEvents",
         "AreasController.PatchArea",
         "AreasController.PostArea",
         "AreasController.PutGoal",
+        "AreasController.PutNote",
         "AreasController.PutOrder",
         "CapabilitiesController.DeleteCapability",
         "CapabilitiesController.GetEvents",

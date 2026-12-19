@@ -75,7 +75,7 @@ public sealed class ReadinessCommand(Cli cli)
     /// Each project's areas as the server ordered them: the area's level, then what stops the
     /// next one. An area under another is indented two spaces. A heading has no level, so it
     /// is its name alone. Where <paramref name="since"/> was asked for, an area that moved after it
-    /// says what it stood at: <c>from 4</c>.
+    /// says what it stood at: <c>from 4</c>. An area with a note prints it last: who, the day (UTC), the text.
     /// </summary>
     public static IReadOnlyList<string> Draw(IReadOnlyList<ReadinessProjectDto> projects, bool since = false)
     {
@@ -99,6 +99,10 @@ public sealed class ReadinessCommand(Cli cli)
                 lines.Add($"{indent}{project.Key} {Folded(area.Name)}  TRL {level}  {area.LevelName}{from}");
                 lines.Add($"{indent}  {Next(level, area.Stops)}");
                 if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent));
+
+                // A heading keeps any note it had and does not print it.
+                if (area.Note is { } note && area.NoteAt is { } noteAt)
+                    lines.Add($"{indent}  {Folded(area.NoteBy ?? "someone")}, {Day(noteAt)}: {Folded(note)}");
             }
         }
 
@@ -129,6 +133,10 @@ public sealed class ReadinessCommand(Cli cli)
         var blockers = stops.Blockers.Select(b => $"#{b.CapabilityId} {b.State} {Folded(b.ShortName)}");
         return $"next TRL {stops.Level}  {stops.LevelName}: {string.Join("; ", blockers)}";
     }
+
+    /// <summary>The day a note was saved, in UTC so the same read prints the same on every machine: <c>13 Dec 2026</c>.</summary>
+    private static string Day(DateTimeOffset at) =>
+        at.UtcDateTime.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     private static string Folded(string text) => text.ReplaceLineEndings(" ");
 }

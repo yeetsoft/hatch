@@ -117,9 +117,13 @@ internal static class ReadinessReads
             var capabilitiesOf = own.Select(r => r.Capability).ToList();
             var standing = own.Select(r => (r.Capability.Level, r.Holds)).ToList();
 
+            // A note is stale once the level moved after it was saved; the rows are the ones already read.
+            var noteStale = area.NoteAt is { } noteAt && history[area.Id].Any(h => h.At > noteAt);
+
             // An area with areas under it and nothing of its own is a heading: it has no level.
             if (AreaLevel.OfArea(standing, hasChildren.Contains(area.Id)) is not { } level)
-                return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf);
+                return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary, null, null, null, null, capabilitiesOf,
+                    Note: area.Note, NoteBy: area.NoteBy, NoteAt: area.NoteAt, NoteStale: noteStale);
 
             var stoppedAt = AreaLevel.StoppedAt(standing);
             var (then, movedAt) = Moved(history[area.Id].Select(h => (h.Level, h.At)).ToList(), level, since);
@@ -134,7 +138,8 @@ internal static class ReadinessReads
 
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
                 level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf,
-                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds)).ToList(), readAt));
+                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds)).ToList(), readAt),
+                area.Note, area.NoteBy, area.NoteAt, noteStale);
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList())).ToList();

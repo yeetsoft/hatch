@@ -4,7 +4,7 @@
    Every write answers null on success or the server's own refusal sentence, never throwing - the page shows that
    sentence beside the control that caused it and keeps whatever was typed. */
 
-import { addArea, editArea, orderAreas, removeArea } from '../api/client';
+import { addArea, clearAreaNote, editArea, orderAreas, removeArea, setAreaNote } from '../api/client';
 import type { AreaOrderRequest, Me, ReadinessArea, ReadinessProject } from '../types';
 import { reordered } from './capabilityEdit';
 import { message } from './errors';
@@ -14,6 +14,9 @@ export const AREA_NAME_MAX = 60;
 
 /** The most characters an area's summary holds. */
 export const AREA_SUMMARY_MAX = 300;
+
+/** The most characters an area's note holds. */
+export const AREA_NOTE_MAX = 300;
 
 /**
  * Whether a person may shape the areas from this browser: only `person` and `local` have a name to write under - a
@@ -165,6 +168,36 @@ export async function writeMoveArea(id: number, parentId: number | null): Promis
 export async function writeOrderAreas(projectId: number, request: AreaOrderRequest): Promise<string | null> {
   try {
     await orderAreas(projectId, request);
+    return null;
+  } catch (err) {
+    return message(err);
+  }
+}
+
+/** What a note's draft stands at: whether it may be saved, and the sentence to show where it is too long. The server
+    trims, so the count is of the trimmed text. A blank draft is not saveable but says nothing - Save is simply off. */
+export function noteDraft(text: string): { ok: boolean; sentence: string | null } {
+  const length = text.trim().length;
+  if (length > AREA_NOTE_MAX) {
+    return { ok: false, sentence: `A note is at most ${AREA_NOTE_MAX} characters; this one is ${length}.` };
+  }
+  return { ok: length > 0, sentence: null };
+}
+
+/** Saves an area's note. The server trims it and restamps who and when, even where the text is unchanged. Answers null on success or the refusal. */
+export async function writeSetNote(id: number, text: string): Promise<string | null> {
+  try {
+    await setAreaNote(id, text);
+    return null;
+  } catch (err) {
+    return message(err);
+  }
+}
+
+/** Clears an area's note. Answers null on success or the refusal. */
+export async function writeClearNote(id: number): Promise<string | null> {
+  try {
+    await clearAreaNote(id);
     return null;
   } catch (err) {
     return message(err);

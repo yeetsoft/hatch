@@ -17,6 +17,7 @@ import {
 } from '../lib/readinessCapabilities';
 import { stageOf } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
+import { useWrite } from '../lib/useWrite';
 import type { Capability, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
 
 /** What reads the page again once a write has gone through. It may be async. */
@@ -25,32 +26,8 @@ type Changed = () => Promise<void> | void;
 /** The value a select holds before anything is chosen. */
 const NONE = '';
 
-/** A write in flight and what the server said against it. A refusal is shown where the form is and leaves every
-    field as typed; a write that goes through reads the page again before anything is closed. */
-function useWrite(onWritten: () => Promise<void>) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function run(write: () => Promise<string | null>) {
-    setBusy(true);
-    setError(null);
-    try {
-      const refusal = await write();
-      if (refusal !== null) {
-        setError(refusal);
-        return;
-      }
-      await onWritten();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return { busy, error, run };
-}
-
 /** Where a form stands: a group that Escape cancels, as the ambition's own forms are. */
-function FormGroup({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
+export function FormGroup({ label, onCancel, children }: { label: string; onCancel: () => void; children: ReactNode }) {
   return (
     <div
       className="hatch-readiness-cap-form"
@@ -68,7 +45,7 @@ function FormGroup({ label, onCancel, children }: { label: string; onCancel: () 
   );
 }
 
-function Refusal({ error }: { error: string | null }) {
+export function Refusal({ error }: { error: string | null }) {
   if (error === null) return null;
 
   return (

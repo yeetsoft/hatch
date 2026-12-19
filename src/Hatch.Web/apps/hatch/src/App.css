@@ -9214,6 +9214,22 @@ button.hatch-readiness-since-item[aria-current='true'] {
   padding-left: var(--sp-5);
 }
 
+/* A person's note, a block under the sentence: the byline is bold and muted, a fresh note's words are in the ink, and a
+   stale one - saved before the level last changed - keeps the sentence's muted colour. */
+.hatch-readiness-row__note {
+  display: block;
+  margin-top: 2px;
+}
+
+.hatch-readiness-row__note strong {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.hatch-readiness-row__note--fresh {
+  color: var(--ink);
+}
+
 .hatch-readiness-row__capability {
   font-weight: 600;
   color: var(--ink);
@@ -9752,6 +9768,7 @@ button.hatch-readiness-since-item[aria-current='true'] {
   }
 
   .hatch-readiness-cap-form input,
+  .hatch-readiness-cap-form textarea,
   .hatch-readiness-cap-form select {
     min-height: 44px;
   }
