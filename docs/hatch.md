@@ -6213,6 +6213,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/reports/consumption.csv` | GET | The same filter, with no `limit` at all — every matching row as a CSV a spreadsheet opens. Same `from`, `to`, `type`, `sort`, `offsetMinutes`, `statusId`, `projectId`; the same `400`s, in the same order, minus the limit step. Open to a key — see [the consumption report](#the-consumption-report) |
 | `/runners` | GET | Every runner heard from lately, most recent first — see [runners on the board](#runners-on-the-board); each runner and each of its `sessions` answers `mergeIntervalSeconds`, the seconds its loop waits between looks at the merge trains |
 | `/runners/{name}` | POST | The legacy heartbeat - the CLI no longer calls it, and beats `POST /runners/sessions` instead, named by its key alone; this route stays for old CLIs. Says what this process is, answers with what it has been asked to do. The name is a character off the cast list, escaped — a slash in it stays `%2F`. `where` (`host:/path/to/checkout`) rides beside it; a name already the *live* runner at a different `where` is refused with `409`; a loop beat's `mergeIntervalSeconds` is stored when sent and left alone when absent, and a `once` beat never writes it |
+| `/runners/{name}/takeover` | DELETE | **Person: own runner, or admin** — gives back the machine a conversation holds on the runner, and stops the open turn; `404` for a runner the caller cannot see or does not own, `409` `no takeover is open`, `204` otherwise. `GET /runners` and `GET /runners/{name}` carry `takenOver` (`by`, `since`, `state` `held` or `returning`, `canGiveBack`, and the conversation's `conversationId` and `conversationTitle` for its own person alone) while one is held |
 | `/runners/{name}` | PATCH | **Person only** — plain `[RequireRole(User)]`. `{ state?, under?, maxRuns?, maxSpend?, maxTokens?, maxTokensPerHour?, untilAt? }`, all strings, the bulk rule throughout. An agent that could raise its own `--max-spend` could raise its own budget |
 | `/pitches` | GET | Pitches in the caller's scope, filtered by repeatable `projectId`, `state`, `sourceKind` and `source` (an exact match), all ANDed, and paged by `limit` (1-200, default 50) and `offset`. Waiting first, oldest first, then decided, most recently decided first. A state or source kind not in the lists is a `400` naming them. See [Pitch](#pitch) |
 | `/pitches/{id}` | GET | One pitch with its verdicts, newest first, and `canFile`; `404` for a missing id and for a project the caller cannot see. See [Pitch](#pitch) |
@@ -6997,8 +6998,8 @@ or snooze a row: it goes when the runner is well again. The
 runner can take: every live runner's own declaration folds it on the
 [model fold, the refusal fold, the dependency fold, the signing fold and the forge fold](#what-a-pass-skipped), and on nothing
 else. A runner is live when it is being heard from, running, and not out of
-usage - the same test a peer is held to when one runner's let-go ticket is left
-for another. Each entry is `key`, `title`, `type`, `move` (the column the move
+usage, and not stood down for a takeover - the same test a peer is held to when one runner's let-go ticket is left
+for another. A loop stood down for a takeover still beats as running, but a conversation has its machine and it can take nothing, so it is not counted. Each entry is `key`, `title`, `type`, `move` (the column the move
 starts from) and `missing`, ordered by tier, then rank, as the queue is.
 
 The list is empty when no runner is live - the existing "no runner" condition
@@ -7059,7 +7060,8 @@ folded for everyone - a claim, a full WIP slice, a question, a person, or a
 dependency edge - is not a capacity question at all and carries nothing.
 
 **Live, eligible runner.** The same fleet `waitingOnARunner` is judged
-against: a runner being heard from, running, and not out of usage, whose own
+against: a runner being heard from, running, not out of usage and not stood down
+for a takeover, whose own
 declaration carries no refusal - the test a peer is held to when one
 runner's let-go ticket is left for another. A beat and a live session of the
 same key are two peers sharing one name; a name takes a step if any of its

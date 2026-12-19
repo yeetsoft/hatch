@@ -304,6 +304,8 @@ name, that HA-1937 retires.
   runners that belong to nobody. A person at a browser, and a Hatch with its
   wall off, read every runner.
   See [`api-reference`](api-reference).
+- **Who may give back a taken-over runner.** While a conversation holds a runner's machine, the runner's owner and an admin may give it back, with `DELETE /api/runners/{name}/takeover`; `canGiveBack` on the runner says whether the caller may. Nobody else may, and a key never may, with the wall on or off. Only the conversation's own person is told its id and title.
+  See [`api-reference`](api-reference).
 - **Whose name an event carries.** The signed-in person's, if there is one;
   else the key's **Name**; else, with the wall off, the local name. A key's
   request carries no person, so on a walled Hatch an event it causes is

@@ -431,6 +431,7 @@ public class ScopeListMatrixTests
         "RunnersController.GetRunnerFailures",
         "RunnersController.GetRunnerStates",
         "RunnersController.GetRunners",
+        "RunnersController.GiveBack",
         "RunnersController.Heartbeat",
         "RunnersController.PatchRunner",
         "RunnersController.PatchRunnerSession",

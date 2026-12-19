@@ -8877,6 +8877,10 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// </param>
 /// <param name="ConversationsOff">The owner switched conversations off for this runner.</param>
 /// <param name="CanSwitchConversations">The caller may switch them: the runner is theirs and its key is live.</param>
+/// <param name="TakenOver">
+/// Who holds this runner's machine through a conversation, while a takeover is open and held; null
+/// otherwise, and for one only asked for.
+/// </param>
 public record RunnerDto(
     string Name,
     string Kind,
@@ -8959,7 +8963,8 @@ public record RunnerDto(
     IReadOnlyList<RunnerActedOnDto>? ActedOn = null,
     IReadOnlyList<TrainRestartToldDto>? Restarts = null,
     bool ConversationsOff = false,
-    bool CanSwitchConversations = false)
+    bool CanSwitchConversations = false,
+    RunnerTakenOverDto? TakenOver = null)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.
@@ -8973,6 +8978,21 @@ public record RunnerDto(
     public IReadOnlyList<string> Hold { get; init; } = Hold ?? [];
     public IReadOnlyList<RunnerFailureDto> Failures { get; init; } = Failures ?? [];
 }
+
+/// <summary>A conversation holding a runner's machine, as the runners read tells it (HA-3606).</summary>
+/// <param name="By">The name of the person whose conversation holds it; <c>someone</c> where it has none.</param>
+/// <param name="Since">When the machine was taken: the moment every loop on it had stood down.</param>
+/// <param name="State"><c>held</c>, or <c>returning</c> once it has been given back and the loops are putting their trees right.</param>
+/// <param name="CanGiveBack">The caller may give it back: the runner's owner or an admin, never a key.</param>
+/// <param name="ConversationId">The conversation, for its own person only; null for everyone else.</param>
+/// <param name="ConversationTitle">The conversation's title, for its own person only; null for everyone else.</param>
+public record RunnerTakenOverDto(
+    string By,
+    DateTimeOffset Since,
+    string State,
+    bool CanGiveBack,
+    Guid? ConversationId,
+    string? ConversationTitle);
 
 /// <summary>
 /// One stretch of a runner's record: the state it was in, from when to when.
