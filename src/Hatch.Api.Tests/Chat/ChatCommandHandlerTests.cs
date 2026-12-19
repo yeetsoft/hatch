@@ -381,6 +381,46 @@ public class ChatCommandHandlerTests
         Assert.Empty(w.T.Db.Issues);
     }
 
+    // ---- search: tickets by their title ----
+
+    [Theory]
+    [InlineData("search")]
+    [InlineData("SEARCH   ")]
+    [InlineData("search !! ?")]
+    [InlineData("Search ...")]
+    public async Task Search_WithNoWords_SaysHowToUseIt_AndFilesNothing(string typed)
+    {
+        var w = await NewWorldAsync();
+
+        await w.Type(typed);
+
+        Assert.StartsWith("Type /hatch search", w.Said.Title);
+        Assert.Contains("/hatch search export page", w.Said.Title);
+        Assert.Equal(0, await w.T.Db.Issues.CountAsync());
+    }
+
+    [Fact]
+    public async Task Search_NeedsNoLinkedAccount()
+    {
+        var w = await NewWorldAsync();
+
+        await w.Type("search", member: "U9");
+
+        Assert.StartsWith("Type /hatch search", w.Said.Title);
+    }
+
+    [Fact]
+    public async Task Help_ListsSearch_AndHowToFileATitleThatStartsWithIt()
+    {
+        var w = await NewWorldAsync();
+
+        await w.Type("help");
+
+        var all = string.Join("\n", w.Said.Lines);
+        Assert.Contains("/hatch search export page", all);
+        Assert.Contains("/hatch bug Search box is broken", all);
+    }
+
     // ---- mine: the typist's own open tickets ----
 
     private sealed record Columns(int Open, int Closed, int Deferred);

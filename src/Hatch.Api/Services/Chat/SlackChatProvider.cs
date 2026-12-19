@@ -305,7 +305,7 @@ public class SlackChatProvider(
                 {
                     ["command"] = "/hatch",
                     ["description"] = "File a ticket, or show one",
-                    ["usage_hint"] = "a request, or a ticket key",
+                    ["usage_hint"] = "a request, a ticket key, mine, or search <words>",
                     ["should_escape"] = false,
                 },
             },
