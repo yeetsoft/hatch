@@ -5180,6 +5180,42 @@ button.hatch-chip {
   }
 }
 
+/* The Saved / Not saved words beside a setting. They stay on one line and wrap as a whole. */
+.hatch-setting-note {
+  white-space: nowrap;
+  margin: 0;
+}
+
+/* The two emoji forms keep Save beside the box, on a phone too, so these sit after the phone rules
+   that stack the other forms. The note wraps to its own line where it does not fit. */
+.hatch-chat-replace.hatch-chat-replace--row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.hatch-chat-replace--row input {
+  flex: 1 1 10rem;
+  width: auto;
+}
+
+.hatch-chat-replace--row .hatch-btn {
+  width: auto;
+}
+
+/* The ticket column's select with its note beside it where there is room. */
+.hatch-chat-column__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-chat-column__row select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* A select has no .hatch-btn to inherit 44px from; a finger needs the height. WebKit ignores a height
    on a natively drawn select, so the native face goes and the arrow is drawn here. */
 @media (max-width: 40rem), (pointer: coarse) {

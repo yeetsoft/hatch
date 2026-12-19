@@ -460,6 +460,20 @@ public class ChatPageTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// Save sits beside its box, not under it: the button's top is within the input's vertical span.
+    /// </summary>
+    private static async Task AssertSaveBesideBoxAsync(E2eHarness harness, Deadline deadline, string form)
+    {
+        var input = await deadline.BoundAsync("measuring the box", () => harness.Page!.Locator(form + " input").BoundingBoxAsync());
+        var save = await deadline.BoundAsync("measuring Save", () => harness.Page!.Locator(form + " button:text-is(\"Save\")").BoundingBoxAsync());
+        Assert.NotNull(input);
+        Assert.NotNull(save);
+        Assert.True(
+            save!.Y >= input!.Y - 1 && save.Y <= input.Y + input.Height,
+            $"Save (top {save.Y}) should sit beside the box (top {input.Y}, height {input.Height}), not under it");
+    }
+
+    /// <summary>
     /// The filing emoji: off until set, a save persists the name with its colons taken off, and the
     /// state line says what adding it to a message does. Set on Acme alone, so Globex's row still says Off.
     /// </summary>
@@ -474,7 +488,10 @@ public class ChatPageTests(ITestOutputHelper output)
         await deadline.BoundAsync(
             "typing the filing emoji",
             () => harness.Page!.FillAsync("input[aria-label=\"Filing emoji for Acme\"]", " :ticket: "));
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Filing emoji for Acme\"]) .hatch-setting-note:text-is(\"Not saved\")");
+        await AssertSaveBesideBoxAsync(harness, deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Filing emoji for Acme\"])");
         await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Filing emoji for Acme\"]) button:text-is(\"Save\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Filing emoji for Acme\"]) .hatch-setting-note:text-is(\"Saved\")");
         await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\":ticket:\")");
         await harness.WaitForVisibleAsync(deadline, $"{globexState}:text-is(\"Off\")");
         await AssertNoTokenOnPageAsync(harness, deadline);
@@ -496,7 +513,10 @@ public class ChatPageTests(ITestOutputHelper output)
         await deadline.BoundAsync(
             "typing the type emoji",
             () => harness.Page!.FillAsync("input[aria-label=\"Type emoji for Acme\"]", "issue-{type}"));
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Type emoji for Acme\"]) .hatch-setting-note:text-is(\"Not saved\")");
+        await AssertSaveBesideBoxAsync(harness, deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Type emoji for Acme\"])");
         await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Type emoji for Acme\"]) button:text-is(\"Save\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Type emoji for Acme\"]) .hatch-setting-note:text-is(\"Saved\")");
         await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Posts read shipped :issue-task:. Reacting with :issue-bug: files a bug.\")");
         await harness.WaitForVisibleAsync(deadline, $"{globexState}:text-is(\"Standard emoji, with the type\")");
         await AssertFitsAsync(harness, deadline, profile);
