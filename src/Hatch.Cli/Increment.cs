@@ -406,8 +406,11 @@ public sealed class IncrementReport
     /// </summary>
     public bool Preempted { get; set; }
 
-    /// <summary>The emergency issue this runner was put down for.</summary>
+    /// <summary>The emergency issue this runner was put down for. Empty where a conversation took the runner instead.</summary>
     public string? PreemptedKey { get; set; }
+
+    /// <summary>A conversation's takeover asked for the machine now (HA-3605): the put-down names no emergency ticket.</summary>
+    public bool PreemptedByConversation => Preempted && string.IsNullOrEmpty(PreemptedKey);
 
     /// <summary>Its title, so the put-down comment can say why without a second call.</summary>
     public string? PreemptedTitle { get; set; }
@@ -487,6 +490,7 @@ public sealed class IncrementReport
     public string Outcome =>
         CannotSign ? $"this runner cannot sign commits{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
         : Moved ? $"{From} -> {Ended}{(Flag is { Length: > 0 } ? $", {Flag}" : "")}"
+        : PreemptedByConversation ? "a conversation took this runner"
         : Preempted ? $"put down for {PreemptedKey} - {PreemptedTitle}"
         : UsageLimited ? $"out of {AgentDisplayName} usage until {UsageLimit.Clock(UsageLimitResetAt!.Value, UsageLimitResetKnown)}{(UsageLimitPassed ? " (the named reset had just passed)" : UsageLimitResetKnown ? "" : " (unknown, one hour assumed)")}"
         : Unservable ? $"{UnservableModel} is not one this runner can spawn"
@@ -705,7 +709,9 @@ public sealed class Increment(
                 // the top of the next tick, so this is what gets onto the very
                 // next heartbeat - the card and the Runners page say the ticket
                 // is being put down while the session is still being torn down.
-                claim.Chatter.Line = $"putting {report.Key} down for {p.Key} - {p.Title}";
+                claim.Chatter.Line = string.IsNullOrEmpty(p.Key)
+                    ? $"putting {report.Key} down - a conversation is taking this runner"
+                    : $"putting {report.Key} down for {p.Key} - {p.Title}";
                 stopping.Cancel();
             };
 

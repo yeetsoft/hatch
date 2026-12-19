@@ -103,6 +103,93 @@ public sealed partial class Workspace
         return new Leaving(root, notes, found);
     }
 
+    /// <summary>
+    /// Puts a tree right after a conversation held the machine (HA-3605): nothing half-done, nothing
+    /// uncommitted, the branch it was on pushed where it names a ticket, and the tree on the trunk. Nothing
+    /// is lost to get there - a dirty tree is stashed, local trunk commits go to a branch of their own,
+    /// and a refused push leaves the commits where they are. Unlike <see cref="Leave"/> it asks nothing of
+    /// a pull request: no check, no sync. Answers what it did and found, a line each, for the transcript.
+    /// </summary>
+    /// <param name="left">
+    /// What left the tree as it was found, worded into the stash's message: <c>hatch: takeover left
+    /// uncommitted at 2026-12-19 07:21</c>.
+    /// </param>
+    public IReadOnlyList<string> GiveBack(string left)
+    {
+        var notes = new List<string>();
+        void Note(string line, bool bad = false)
+        {
+            (bad ? complain : say)($"hatch:   {line}");
+            notes.Add(line);
+        }
+
+        if (!Git("rev-parse", "--git-dir").Ok || BaseBranch() is not { Length: > 0 } trunk) return notes;
+
+        var trunkRef = $"refs/remotes/origin/{trunk}";
+
+        foreach (var (what, present, abort) in InProgress())
+        {
+            if (!present) continue;
+
+            var cleared = (what == "merge" ? TryAbortMerge() : Git(abort)).Ok;
+            if (cleared) Note($"a {what} was left in progress and has been aborted");
+            else Note($"a {what} was left in progress and would not abort - the tree needs a person", bad: true);
+        }
+
+        if (MarkerPath() is { } marker && File.Exists(marker) && !MergeInProgress()) File.Delete(marker);
+
+        // Read before the checkout below moves HEAD off it.
+        var branch = CurrentBranch();
+
+        var dirty = Git("status", "--porcelain");
+        if (dirty.Ok && dirty.Out.Trim().Length > 0)
+        {
+            var files = dirty.Out.Trim().Split('\n').Length;
+            var stamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+            var message = $"hatch: {left} left uncommitted at {stamp}";
+
+            if (Git("stash", "push", "--include-untracked", "--quiet", "--message", message).Ok)
+                Note($"{files} uncommitted file(s) were stashed as \"{message}\" - git stash pop takes them back");
+            else
+                Note($"{files} uncommitted file(s) would not stash - they are still in the tree", bad: true);
+        }
+
+        // Only a branch named for a ticket is the runner's to push: a person's own branch is theirs.
+        if (branch is not null && branch != trunk && KeyOfBranch(branch) is { } lower)
+            PushUnpublished(lower, trunk, trunkRef, Note);
+
+        // A detached HEAD is named by nothing, and the checkout below would leave its commits to the reflog.
+        if (branch is null && Git("rev-parse", "--verify", "--quiet", "HEAD").Ok && Count($"{trunkRef}..HEAD") is var loose and > 0)
+        {
+            var kept = $"takeover-rescued-{Short("HEAD")}";
+            if (Git("branch", kept, "HEAD").Ok)
+                Note($"{loose} commit(s) were left on a detached HEAD and are now on {kept}");
+            else
+                Note($"{loose} commit(s) are on a detached HEAD that origin does not have, and would not move to a branch of their own", bad: true);
+        }
+
+        if (Exists($"refs/heads/{trunk}") && Count($"{trunkRef}..refs/heads/{trunk}") is var stranded and > 0)
+        {
+            var rescued = $"{(branch is not null && KeyOfBranch(branch) is { } named ? named : "takeover")}-rescued-{Short($"refs/heads/{trunk}")}";
+            if (Git("branch", rescued, $"refs/heads/{trunk}").Ok)
+                Note($"{stranded} commit(s) were left on the local {trunk} and are now on {rescued}");
+            else
+                Note($"{stranded} commit(s) are on the local {trunk} that origin does not have, and would not move to a branch of their own", bad: true);
+        }
+
+        if (!Git("checkout", "--quiet", "-B", trunk, trunkRef).Ok)
+            Note($"the tree would not go back to {trunk}", bad: true);
+
+        return notes;
+    }
+
+    /// <summary>The lowercase <c>&lt;project&gt;-&lt;number&gt;</c> a branch is named for, or null where it names no ticket.</summary>
+    private static string? KeyOfBranch(string branch)
+    {
+        var match = Regex.Match(branch, @"^([a-z][a-z0-9]*-\d+)(?:-|$)", RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+    }
+
     public bool TreeUnchanged(string head)
     {
         var dirty = Git("status", "--porcelain");

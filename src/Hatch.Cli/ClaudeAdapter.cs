@@ -262,7 +262,7 @@ public sealed class ClaudeAdapter(
             "readiness", "area list", "capability list", "trunk", "version",
         }.Select(word => $"Bash(hatch {word}:*)"),
         "Bash(hatch runners)", "Bash(hatch runners --json)",
-        "Bash(hatch comment:*)", "Bash(hatch ask:*)", "Bash(hatch move:*)",
+        "Bash(hatch comment:*)", "Bash(hatch ask:*)", "Bash(hatch move:*)", "Bash(hatch takeover offer)",
         "Bash(hatch api POST /api/issues:*)", "Bash(hatch api PATCH /api/issues/:*)",
         .. new[] { "status", "log", "show", "diff", "blame", "ls-files", "rev-parse" }
             .Select(word => $"Bash(git {word}:*)"),
@@ -306,6 +306,8 @@ public sealed class ClaudeAdapter(
 
     public ProcessStartInfo BuildConversationTurn(ConversationTurnRequest request)
     {
+        if (request.Writes) return BuildWritingTurn(request);
+
         // dontAsk, never bypassPermissions: print mode has nobody to answer a
         // prompt, so anything the allow-list does not name is refused outright.
         var start = Base(new SessionRequest(
@@ -342,6 +344,8 @@ public sealed class ClaudeAdapter(
         start.ArgumentList.Add("--verbose");
         start.ArgumentList.Add("--include-partial-messages");
 
+        AppendInstructions(start, request);
+
         start.Environment[Cli.ConversationVariable] = request.ConversationId;
         start.Environment.Remove(Cli.SessionIssueVariable);
 
@@ -349,6 +353,39 @@ public sealed class ClaudeAdapter(
         start.RedirectStandardOutput = true;
 
         return start;
+    }
+
+    /// <summary>
+    /// A turn in a conversation that holds the machine (HA-3605): an unattended session's own start,
+    /// <see cref="BuildHeadless"/>, which loads the repository's settings so each CLAUDE.md is read,
+    /// with the conversation's flags on top. The <c>.env</c> files and the settings folder stay
+    /// refused to Read. The working directory is still the temporary folder, so a resume finds its session.
+    /// </summary>
+    private ProcessStartInfo BuildWritingTurn(ConversationTurnRequest request)
+    {
+        var start = BuildHeadless(new SessionRequest(
+            request.Directory, request.Model, request.Effort, request.Prompt, Quiet: false,
+            AddDirs: request.AddDirs, DeniedTools: ConversationDenied(Settings.UserFolder()),
+            Settings: request.Settings));
+
+        start.ArgumentList.Add(request.Resume ? "--resume" : "--session-id");
+        start.ArgumentList.Add(request.AgentSessionId);
+        start.ArgumentList.Add("--include-partial-messages");
+
+        AppendInstructions(start, request);
+
+        start.Environment[Cli.ConversationVariable] = request.ConversationId;
+        start.Environment.Remove(Cli.SessionIssueVariable);
+
+        return start;
+    }
+
+    private static void AppendInstructions(ProcessStartInfo start, ConversationTurnRequest request)
+    {
+        if (request.Instructions is not { Length: > 0 } instructions) return;
+
+        start.ArgumentList.Add("--append-system-prompt");
+        start.ArgumentList.Add(instructions);
     }
 
     public ITurnReader CreateTurnReader(ConversationTurnRequest request) => new ConversationTurnReader(request.Directory);

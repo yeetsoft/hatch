@@ -82,6 +82,56 @@ public sealed class CodexConversationProofTests(ITestOutputHelper log)
         }
     }
 
+    /// <summary>
+    /// The other half (HA-3605): a turn in a conversation that holds the machine is meant to write. Run against
+    /// the same stand-in model that asks for the write and the patch, under <c>--approve-for-me</c> and no talk
+    /// profile, both land, new and resumed. The <c>.env</c> a reading turn is refused reads here, which is what
+    /// the docs say: Codex has no way to deny a file under this flag. Skipped where there is no codex, and it
+    /// was not run on the machine that wrote it, which had none.
+    /// </summary>
+    [SkippableFact]
+    public async Task AWritingTurn_MayWriteAndPatch_NewAndResumed()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "a turn is refused on Windows");
+        var adapter = new CodexAdapter(Environment.GetEnvironmentVariable("HATCH_CODEX_BIN"));
+        Skip.IfNot(adapter.CanSpawn(out var missing), missing);
+        Assert.True(adapter.CanConverse(out var refusal), refusal);
+
+        var dir = Directory.CreateDirectory(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), $".hatch-codex-proof-{Guid.NewGuid():N}"));
+        using var model = new StandInModel();
+        try
+        {
+            var work = dir.CreateSubdirectory("work").FullName;
+            var home = dir.CreateSubdirectory("home").FullName;
+            File.WriteAllText(Path.Combine(work, ".env"), "HATCH_KEY=SECRET-MARKER-4471\n");
+
+            var settings = new Settings { Base = "http://127.0.0.1:9", Key = "" };
+            var first = await TurnAsync(adapter, model, home, new ConversationTurnRequest(
+                work, "sonnet", "low", "go", "conversation-1", "", Resume: false, AddDirs: [work], Settings: settings,
+                Writes: true, Instructions: "You may write."));
+
+            Assert.True(File.Exists(Path.Combine(work, "made.txt")), "a writing turn could not write a file");
+            Assert.True(File.Exists(Path.Combine(work, "patched.txt")), "a writing turn could not apply a patch");
+
+            File.Delete(Path.Combine(work, "made.txt"));
+            File.Delete(Path.Combine(work, "patched.txt"));
+            var second = await TurnAsync(adapter, model, home, new ConversationTurnRequest(
+                work, "sonnet", "low", "again", "conversation-1", first.SessionId!, Resume: true, AddDirs: [work],
+                Settings: settings, Writes: true, Instructions: "You may write."));
+
+            Assert.Equal(first.SessionId, second.SessionId);
+            Assert.True(File.Exists(Path.Combine(work, "made.txt")), "a resumed writing turn could not write a file");
+            Assert.True(File.Exists(Path.Combine(work, "patched.txt")), "a resumed writing turn could not apply a patch");
+            foreach (var output in model.Outputs) log.WriteLine("answered: " + output);
+            Assert.DoesNotContain(model.Outputs, o => o.Contains("not permitted", StringComparison.Ordinal));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
     private async Task<ITurnReader> TurnAsync(
         CodexAdapter adapter, StandInModel model, string home, ConversationTurnRequest request)
     {

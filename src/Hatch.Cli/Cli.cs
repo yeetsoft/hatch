@@ -55,6 +55,15 @@ public sealed record Cli(
     /// </summary>
     public string? SessionIssue { get; init; }
 
+    /// <summary>
+    /// The conversation whose turn this process runs inside, or null in anyone's own shell. Read from the
+    /// environment only (<see cref="ConversationVariable"/>), never from a settings file.
+    /// </summary>
+    public Guid? Conversation { get; init; }
+
+    /// <summary>Where a conversation's own folder is made: <see cref="Path.GetTempPath"/>, which the loop spawned this process under.</summary>
+    public string TempDirectory { get; init; } = Path.GetTempPath();
+
     /// <summary>What this runner advertises: detected once at start, merged with what it declares.</summary>
     public IReadOnlyList<string> Has { get; init; } = [];
 

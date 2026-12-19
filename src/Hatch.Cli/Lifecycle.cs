@@ -12,7 +12,11 @@ public sealed record UsageLimitInfo(DateTimeOffset ResetAt, bool ResetKnown, str
 /// heartbeat answered with one - everything <see cref="Lifecycle.LeaveAsync"/>
 /// needs to push what it left and write the one comment about it.
 /// </summary>
-public sealed record PreemptionInfo(string EmergencyKey, string EmergencyTitle, string? SessionId);
+public sealed record PreemptionInfo(string EmergencyKey, string EmergencyTitle, string? SessionId)
+{
+    /// <summary>A conversation took the runner (HA-3605), and no emergency ticket did.</summary>
+    public bool ByConversation => string.IsNullOrEmpty(EmergencyKey);
+}
 
 /// <summary>
 /// What a streamed session said on its way out, when it ended because it
@@ -475,7 +479,9 @@ public sealed class Lifecycle(Runtime runtime)
         PreemptionInfo preempted, Checkouts.Choice chosen, IReadOnlyList<(string Path, LimitPushed Result)> pushed, IReadOnlyList<string> tidyLines)
     {
         var origin = runtime.Board.Client.Origin;
-        var body = $"This runner was preempted by [{preempted.EmergencyKey}]({origin}/issues/{preempted.EmergencyKey}) - {preempted.EmergencyTitle}.";
+        var body = preempted.ByConversation
+            ? "A conversation took the runner."
+            : $"This runner was preempted by [{preempted.EmergencyKey}]({origin}/issues/{preempted.EmergencyKey}) - {preempted.EmergencyTitle}.";
 
         return body + PushedTidyAndResumeBody(chosen, pushed, tidyLines, preempted.SessionId, runtime.Adapter);
     }

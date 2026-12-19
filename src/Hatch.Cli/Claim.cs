@@ -275,6 +275,13 @@ public sealed class Claim : IAsyncDisposable
     public Action<ClaimPreemptedDto>? OnPreempted { set => _preempted.Handler = value; }
 
     /// <summary>
+    /// A conversation's takeover asked for the machine now (HA-3605): raises the same notice an emergency
+    /// ticket's preemption does, with no emergency key, so the increment puts the ticket down the way
+    /// that path does - commits, pushes, comments, releases. False where a notice was already raised.
+    /// </summary>
+    public bool PutDown(string title) => _preempted.Set(new ClaimPreemptedDto("", title));
+
+    /// <summary>
     /// How often to say "still here". A fifth of the lease, so four heartbeats
     /// may go missing before the board gives the ticket to somebody else, and
     /// a third of the time the board waits before it reads the runner's row as

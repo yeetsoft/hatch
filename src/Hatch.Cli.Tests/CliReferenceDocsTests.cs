@@ -59,6 +59,7 @@ public sealed class CliReferenceDocsTests
         ["ask"] = QuestionCommands.AskUsage,
         ["questions"] = QuestionCommands.QuestionsUsage,
         ["answer"] = QuestionCommands.AnswerUsage,
+        ["takeover"] = TakeoverCommand.TakeoverUsage,
         ["api"] = ApiCommand.ApiUsage,
         ["work"] = WorkCommand.WorkUsage,
         ["go-to-work"] = GoToWorkCommand.GoToWorkUsage,

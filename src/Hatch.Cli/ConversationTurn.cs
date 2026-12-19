@@ -10,9 +10,16 @@ namespace Hatch.Cli;
 /// </summary>
 /// <param name="Directory">The checkout the turn stands in.</param>
 /// <param name="ConversationId">Exported as <c>HATCH_CONVERSATION</c> so a call the turn makes can tell which conversation it is in.</param>
+/// <param name="Writes">
+/// The conversation holds this machine (HA-3605): the turn may change the checkouts and the board, as an
+/// unattended session may. Without it the turn reads and no more. The directory stays the temporary folder
+/// either way, which a resume depends on.
+/// </param>
+/// <param name="Instructions">What the agent is told beside the person's message, appended to its own system prompt.</param>
 public sealed record ConversationTurnRequest(
     string Directory, string Model, string Effort, string Prompt, string ConversationId,
-    string AgentSessionId, bool Resume, IReadOnlyList<string> AddDirs, Settings? Settings);
+    string AgentSessionId, bool Resume, IReadOnlyList<string> AddDirs, Settings? Settings,
+    bool Writes = false, string? Instructions = null);
 
 /// <summary>One thing a turn said or did, as the reader of a conversation sees it.</summary>
 /// <param name="Kind"><see cref="TurnPiece.Activity"/> or <see cref="TurnPiece.Text"/>.</param>
@@ -27,7 +34,18 @@ public sealed record TurnPiece(string Kind, string Body)
 
 /// <summary>How a turn ended.</summary>
 /// <param name="Error">The last lines the CLI wrote to stderr, where it exited non-zero. Otherwise null.</param>
-public sealed record TurnResult(int ExitCode, string AgentSessionId, long Tokens, decimal? Cost, string? Error);
+/// <param name="Counts">What <paramref name="Tokens"/> was made of, this turn's alone. Null where the stream did not say.</param>
+public sealed record TurnResult(
+    int ExitCode, string AgentSessionId, long Tokens, decimal? Cost, string? Error, TurnTokens? Counts = null);
+
+/// <summary>One turn's tokens by kind, as the work log keeps them.</summary>
+public sealed record TurnTokens(long Input, long Output, long CacheCreation, long CacheRead)
+{
+    public long Total => Input + Output + CacheCreation + CacheRead;
+
+    public static TurnTokens operator +(TurnTokens a, TurnTokens b) =>
+        new(a.Input + b.Input, a.Output + b.Output, a.CacheCreation + b.CacheCreation, a.CacheRead + b.CacheRead);
+}
 
 /// <summary>One turn's stream, read back a raw line at a time.</summary>
 public interface ITurnReader
@@ -129,15 +147,20 @@ public sealed class ConversationTurnReader(string root = "") : ITurnReader
         var failed = e.TryGetProperty("is_error", out var flag) && flag.ValueKind == JsonValueKind.True;
         var said = Text(e, "result");
         long tokens = 0;
+        TurnTokens? counts = null;
         if (e.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
-            tokens = Long(usage, "input_tokens") + Long(usage, "output_tokens")
-                + Long(usage, "cache_creation_input_tokens") + Long(usage, "cache_read_input_tokens");
+        {
+            counts = new TurnTokens(
+                Long(usage, "input_tokens"), Long(usage, "output_tokens"),
+                Long(usage, "cache_creation_input_tokens"), Long(usage, "cache_read_input_tokens"));
+            tokens = counts.Total;
+        }
 
         decimal? cost = e.TryGetProperty("total_cost_usd", out var spent) && spent.ValueKind == JsonValueKind.Number
             ? spent.GetDecimal()
             : null;
 
-        Result = new TurnResult(failed ? 1 : 0, Text(e, "session_id") ?? "", tokens, cost, failed ? said : null);
+        Result = new TurnResult(failed ? 1 : 0, Text(e, "session_id") ?? "", tokens, cost, failed ? said : null, counts);
 
         // A CLI that streamed no deltas still answers in its result.
         return !_spoke && !failed && said is { Length: > 0 }

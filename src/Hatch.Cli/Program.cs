@@ -562,6 +562,7 @@ try
         Has = queueDetection?.Merge(queueDeclaredHas) ?? [],
         SessionIssue = Environment.GetEnvironmentVariable(Cli.SessionIssueVariable) is { } sessionIssue
             && !string.IsNullOrWhiteSpace(sessionIssue) ? sessionIssue.Trim() : null,
+        Conversation = HatchClient.ConversationFrom(Environment.GetEnvironmentVariable(Cli.ConversationVariable)),
     };
 
     return command switch
@@ -577,6 +578,7 @@ try
         "comments" => await new IssueCommands(cli).CommentsAsync(rest, cancelling.Token),
         "todos" => await new TodosCommand(cli).RunAsync(rest, cancelling.Token),
         "start" => await new IssueCommands(cli).StartAsync(rest, cancelling.Token),
+        "takeover" => await new TakeoverCommand(cli).RunAsync(rest, cancelling.Token),
         "local" => await new IssueCommands(cli).LocalAsync(rest, cancelling.Token),
         "move" => await new IssueCommands(cli).MoveAsync(rest, cancelling.Token),
         "comment" => await new IssueCommands(cli).CommentAsync(rest, cancelling.Token),
@@ -740,7 +742,7 @@ internal partial class Program
     public static readonly string[] Commands =
     [
         "config", "use", "image", "install", "version", "standby", "board", "next", "queue", "changelog", "readme", "render", "activity", "runners", "show", "comments", "todos", "start", "local", "move", "comment", "pr", "landed", "designed",
-        "verdict", "depends", "area", "readiness", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "api", "work", "go-to-work", "do-my-work",
+        "verdict", "depends", "area", "readiness", "capability", "serves", "attachment", "change", "one-pr", "dangerous", "stopgap", "pick", "omit", "recuse", "dream", "known-failure", "trunk", "ask", "questions", "answer", "takeover", "api", "work", "go-to-work", "do-my-work",
         .. Internal,
     ];
 
@@ -866,6 +868,8 @@ internal partial class Program
         "  hatch questions              everything waiting on an answer",
         "  hatch questions AER-12       ...or just this ticket's",
         "  hatch answer                 answer them, one at a time, here",
+        "  hatch takeover offer         (in a conversation) offer the person this runner's machine, for a fix that needs code",
+        "  hatch takeover give-back     (in a conversation) give the machine back, once the person says so",
         "  hatch api GET /api/issues?statusId=2",
         "  hatch api PATCH /api/issues/AER-12 '{\"dueAt\":\"2026-10-01\"}'",
         "  hatch standby install        start this checkout's loop at every sign-in",
