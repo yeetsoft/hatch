@@ -1,11 +1,15 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace Hatch.Cli.Tests;
 
 /// <summary>
-/// The reading-only turn: the arguments <see cref="ClaudeAdapter.BuildConversationTurn"/>
-/// builds, and the pieces <see cref="ConversationTurnReader"/> reads back. The
-/// CLI's own refusal of a write is proved live, in <see cref="ConversationTurnProofTests"/>.
+/// The reading-only turn: the arguments each agent's adapter builds, and the
+/// pieces its turn reader reads back. A CLI's own refusal of a write is proved
+/// live, in <see cref="ConversationTurnProofTests"/> and
+/// <see cref="CodexConversationProofTests"/>.
 /// </summary>
 public sealed class ConversationTurnTests : IDisposable
 {
@@ -207,15 +211,360 @@ public sealed class ConversationTurnTests : IDisposable
         Assert.NotEmpty(refusal);
     }
 
+    // ---- Grok ----
+
+    private const string GrokSentence =
+        "Grok cannot hold a conversation: it cannot leave out the allow rules in this machine's settings files, "
+        + "so a turn cannot be held to reading";
+
     [Fact]
-    public void TheOtherAgents_CannotYet_AndSaySo()
+    public void Grok_CannotConverse_AndSaysWhy()
     {
-        foreach (IAgentAdapter other in new IAgentAdapter[] { new CodexAdapter(), new GrokAdapter(), new OllamaAdapter() })
+        IAgentAdapter grok = new GrokAdapter();
+
+        Assert.False(grok.CanConverse(out var refusal));
+        Assert.Equal(GrokSentence, refusal);
+        Assert.Throws<NotSupportedException>(() => grok.BuildConversationTurn(Request()));
+    }
+
+    // ---- Codex and Ollama ----
+
+    /// <summary>What a sandbox that holds answers the check with.</summary>
+    private const string Held = "ran\nproxy=http://127.0.0.1:5\n";
+
+    private CodexAdapter Codex(
+        Func<ProcessStartInfo, string>? sandbox = null, Func<string, IPAddress[]>? resolve = null, bool windows = false)
+    {
+        var adapter = new CodexAdapter(_bin, sandboxRun: sandbox ?? (_ => Held),
+            resolve: resolve ?? (_ => [IPAddress.Parse("203.0.113.7")]), windows: windows);
+        Assert.True(adapter.CanSpawn(out _));
+        return adapter;
+    }
+
+    private static Settings Board(string origin = "https://hatch.example.com") => new() { Base = origin, Key = "hatch_ak_x" };
+
+    private static ConversationTurnRequest CodexRequest(
+        bool resume = false, string[]? checkouts = null, string origin = "https://hatch.example.com", string directory = "/root") =>
+        Request(resume, checkouts, directory) with { Settings = Board(origin) };
+
+    [Fact]
+    public void CodexTurn_RunsUnderTheTalkProfile_AndNeverASandboxModeOrADangerousFlag()
+    {
+        var start = Codex().BuildConversationTurn(CodexRequest(checkouts: ["/work/repo"]));
+        var args = start.ArgumentList;
+        var config = Values(args, "-c");
+
+        Assert.Equal("exec", args[0]);
+        foreach (var flag in new[] { "--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules" })
+            Assert.Contains(flag, args);
+        Assert.Equal(["network_proxy"], Values(args, "--enable"));
+        Assert.Equal(
+            [
+                "apps", "plugins", "remote_plugin", "hooks", "multi_agent", "browser_use", "browser_use_external",
+                "computer_use", "in_app_browser", "image_generation",
+            ],
+            Values(args, "--disable"));
+
+        Assert.Contains("analytics.enabled=false", config);
+        Assert.Contains("approval_policy=\"never\"", config);
+        Assert.Contains("default_permissions=\"hatch-talk\"", config);
+        Assert.Contains("model_reasoning_effort=low", config);
+        Assert.Contains("permissions.hatch-talk.network.enabled=true", config);
+        Assert.Contains("permissions.hatch-talk.network.domains={\"hatch.example.com\"=\"allow\"}", config);
+        Assert.DoesNotContain(config, c => c.Contains("allow_local_binding", StringComparison.Ordinal));
+
+        // Nothing writable: no added directory, sandbox mode or bypass, and no
+        // "write" anywhere in the profile.
+        Assert.DoesNotContain("--add-dir", args);
+        Assert.DoesNotContain("-s", args);
+        Assert.DoesNotContain("--approve-for-me", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--dangerously", StringComparison.Ordinal));
+        Assert.DoesNotContain(config, c => c.Contains("\"write\"", StringComparison.Ordinal));
+        Assert.DoesNotContain("resume", args);
+
+        Assert.Equal("/root", start.WorkingDirectory);
+        Assert.True(start.RedirectStandardInput);
+        Assert.True(start.RedirectStandardOutput);
+        Assert.Contains("developer_instructions=\"The code is checked out at: /work/repo\"", config);
+    }
+
+    [SkippableFact]
+    public void CodexTurn_DeniesTheSecrets_ByAbsolutePath()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "a turn is refused on Windows, and these paths are POSIX ones");
+        var files = Assert.Single(
+            Values(Codex().BuildConversationTurn(CodexRequest(checkouts: ["/work/repo"])).ArgumentList, "-c"),
+            c => c.StartsWith("permissions.hatch-talk.filesystem=", StringComparison.Ordinal));
+
+        Assert.StartsWith("permissions.hatch-talk.filesystem={\":root\"=\"read\",", files);
+        Assert.Contains($"\"{Settings.UserFolder()}\"=\"deny\"", files);
+        Assert.Contains("auth.json\"=\"deny\"", files);
+        Assert.Contains("\"/work/repo/.env\"=\"deny\"", files);
+        Assert.Contains("\"/work/repo/scripts/.env\"=\"deny\"", files);
+        Assert.DoesNotContain("**", files);
+    }
+
+    [Fact]
+    public void CodexTurn_ResumesLast_WithThePromptOnStdin()
+    {
+        var args = Codex().BuildConversationTurn(CodexRequest(resume: true)).ArgumentList;
+
+        Assert.Equal(["resume", "5698f6cc-43cd-4c76-a03b-94e0d2c8e1f0", "-"], args.TakeLast(3));
+    }
+
+    [Theory]
+    [InlineData("http://localhost:5000", "localhost")]
+    [InlineData("http://127.0.0.1:8080", "127.0.0.1")]
+    [InlineData("http://192.168.4.2", "192.168.4.2")]
+    [InlineData("http://[::1]:5000", "::1")]
+    public void CodexTurn_AllowsALocalBoard_WithLocalBinding(string origin, string host)
+    {
+        var config = Values(
+            Codex(resolve: _ => [IPAddress.Loopback]).BuildConversationTurn(CodexRequest(origin: origin)).ArgumentList, "-c");
+
+        Assert.Contains($"permissions.hatch-talk.network.domains={{\"{host}\"=\"allow\"}}", config);
+        Assert.Contains("permissions.hatch-talk.network.allow_local_binding=true", config);
+    }
+
+    [Fact]
+    public void CodexTurn_OpensNoLocalBinding_ForANameThatDoesNotResolve()
+    {
+        var config = Values(
+            Codex(resolve: _ => throw new SocketException()).BuildConversationTurn(CodexRequest()).ArgumentList, "-c");
+
+        Assert.DoesNotContain(config, c => c.Contains("allow_local_binding", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CodexTurn_NamesItsConversation_AndIsNoTicketsSession()
+    {
+        var start = Codex().BuildConversationTurn(CodexRequest());
+
+        Assert.Equal("conv-7", start.Environment[Cli.ConversationVariable]);
+        Assert.False(start.Environment.ContainsKey(Cli.SessionIssueVariable));
+        Assert.Equal("hatch_ak_x", start.Environment["HATCH_KEY"]);
+    }
+
+    [Fact]
+    public void OllamaTurn_IsCodexsTurn_WithTheProviderFlags()
+    {
+        var adapter = new OllamaAdapter(configured: _bin, handler: new NoModels(), sandboxRun: _ => Held);
+        Assert.True(adapter.CanSpawn(out var why), why);
+
+        var fresh = adapter.BuildConversationTurn(CodexRequest()).ArgumentList;
+        var next = adapter.BuildConversationTurn(CodexRequest(resume: true)).ArgumentList;
+
+        Assert.Equal(["exec", "--oss", "--local-provider", "ollama"], fresh.Take(4));
+        Assert.Contains("default_permissions=\"hatch-talk\"", Values(fresh, "-c"));
+        Assert.DoesNotContain("--add-dir", fresh);
+        Assert.Equal("-", next[^1]);
+        Assert.False(((IAgentAdapter)adapter).TakesSessionId);
+    }
+
+    [SkippableFact]
+    public void Codex_ChecksItsSandboxOnce_UnderTheTurnsOwnFlags()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "the check is a shell command");
+        var runs = new List<ProcessStartInfo>();
+        var adapter = Codex(start => { runs.Add(start); return Held; });
+
+        Assert.True(adapter.CanConverse(out var refusal), refusal);
+        Assert.True(adapter.CanConverse(out _));
+
+        var args = Assert.Single(runs).ArgumentList;
+        Assert.Equal("sandbox", args[0]);
+        Assert.Equal(["network_proxy"], Values(args, "--enable"));
+        Assert.Contains("multi_agent", Values(args, "--disable"));
+        Assert.Equal(["hatch-talk"], Values(args, "-P"));
+        Assert.Contains(Values(args, "-c"), c => c.StartsWith("permissions.hatch-talk.filesystem=", StringComparison.Ordinal));
+        Assert.Equal("/bin/sh", args[^3]);
+    }
+
+    [Theory]
+    [InlineData("", "could not run a command")]
+    [InlineData("ran\nproxy=\n", "behind the network proxy")]
+    public void Codex_Refuses_WhereTheSandboxDoesNotHold(string said, string why)
+    {
+        var adapter = Codex(_ => said);
+
+        Assert.False(adapter.CanConverse(out var refusal));
+        Assert.StartsWith("Codex cannot hold a conversation: ", refusal);
+        Assert.Contains(why, refusal);
+    }
+
+    [Fact]
+    public void Codex_Refuses_WhereTheCheckWroteItsFile()
+    {
+        var adapter = Codex(start =>
         {
-            Assert.False(other.CanConverse(out var refusal));
-            Assert.Equal($"{other.DisplayName} cannot hold a conversation yet", refusal);
-            Assert.Throws<NotSupportedException>(() => other.BuildConversationTurn(Request()));
+            var script = start.ArgumentList[^1];
+            var path = script[(script.LastIndexOf("> '", StringComparison.Ordinal) + 3)..^1];
+            File.WriteAllText(path, "x");
+            return Held;
+        });
+
+        Assert.False(adapter.CanConverse(out var refusal));
+        Assert.Contains("write a file", refusal);
+    }
+
+    [Fact]
+    public void Codex_Refuses_WhereTheSandboxCannotBeRun()
+    {
+        var adapter = Codex(_ => throw new IOException("gone"));
+
+        Assert.False(adapter.CanConverse(out var refusal));
+        Assert.Contains("could not be checked", refusal);
+    }
+
+    [Fact]
+    public void Codex_Refuses_OnWindows_WithoutRunningTheCheck()
+    {
+        var adapter = Codex(_ => throw new InvalidOperationException("not to be run"), windows: true);
+
+        Assert.False(adapter.CanConverse(out var refusal));
+        Assert.Contains("on Windows", refusal);
+    }
+
+    // ---- the Codex reader ----
+
+    private static string Command(string command) => JsonSerializer.Serialize(
+        new { type = "item.started", item = new { id = "item_0", type = "command_execution", command } });
+
+    private const string Thread = """{"type":"thread.started","thread_id":"thread-9"}""";
+
+    private static string Completed(long input, long cached, long output, long reasoning) => JsonSerializer.Serialize(
+        new
+        {
+            type = "turn.completed",
+            usage = new { input_tokens = input, cached_input_tokens = cached, output_tokens = output, reasoning_output_tokens = reasoning },
+        });
+
+    [Theory]
+    [InlineData("/bin/zsh -lc 'hatch show HA-12'", "Reading HA-12")]
+    [InlineData("/bin/bash -lc \"git log --grep 'x y'\"", "Checking git log")]
+    [InlineData("bash -lc ls", "Running ls")]
+    [InlineData("rg -n Foo", "Running rg -n Foo")]
+    public void CodexReader_WordsACommandWithoutItsShell(string command, string said)
+    {
+        var reader = new CodexTurnReader("/nowhere", resume: false);
+
+        Assert.Equal([new TurnPiece(TurnPiece.Activity, said)], reader.Feed(Command(command)));
+    }
+
+    [Fact]
+    public void CodexReader_ReadsTheThread_TheAnswer_AndNoWarning()
+    {
+        var dir = Directory.CreateTempSubdirectory("hatch-codex-reader-");
+        try
+        {
+            var reader = new CodexTurnReader(dir.FullName, resume: false);
+            Assert.Empty(reader.Feed(Thread));
+            Assert.Equal("thread-9", reader.SessionId);
+
+            Assert.Empty(reader.Feed("""{"type":"item.completed","item":{"type":"error","message":"a warning"}}"""));
+            var first = reader.Feed("""{"type":"item.completed","item":{"type":"agent_message","text":"One."}}""");
+            var second = reader.Feed("""{"type":"item.completed","item":{"type":"agent_message","text":"Two."}}""");
+            Assert.Equal("One.\n\nTwo.", string.Concat(first.Concat(second).Select(p => p.Body)));
+            Assert.Null(reader.Result);
+
+            Assert.Empty(reader.Feed(Completed(100, 40, 10, 3)));
+            Assert.Equal(new TurnResult(0, "thread-9", 113, null, null), reader.Result);
         }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CodexReader_CountsEachTurnsOwnTokens_OutOfTheThreadsRunningTotal()
+    {
+        var dir = Directory.CreateTempSubdirectory("hatch-codex-reader-");
+        try
+        {
+            long Turn(bool resume, long input, long output)
+            {
+                var reader = new CodexTurnReader(dir.FullName, resume);
+                _ = reader.Feed(Completed(input, 0, output, 0)).ToList();
+                return reader.Result!.Tokens;
+            }
+
+            Assert.Equal(110, Turn(resume: false, 100, 10));
+            Assert.Equal(220, Turn(resume: true, 300, 30));
+
+            // A new thread in the same conversation starts from nothing.
+            Assert.Equal(55, Turn(resume: false, 50, 5));
+
+            // No file, as after a cleared temp folder: the whole total.
+            File.Delete(Path.Combine(dir.FullName, CodexTurnReader.TotalFile));
+            Assert.Equal(330, Turn(resume: true, 300, 30));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CodexReader_ReadsWhyATurnFailed()
+    {
+        var reader = new CodexTurnReader("/nowhere", resume: false);
+        _ = reader.Feed("""{"type":"error","message":"reconnecting"}""").ToList();
+        _ = reader.Feed("""{"type":"turn.failed","error":{"message":"model not supported"}}""").ToList();
+
+        Assert.Equal(1, reader.Result!.ExitCode);
+        Assert.Equal("model not supported", reader.Result.Error);
+    }
+
+    [SkippableFact]
+    public async Task RunTurn_AnswersNoSessionId_ForAStoppedFirstCodexTurn()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "the stand-in CLI is a shell script");
+        var cli = StandIn("sleep 60");
+        try
+        {
+            var runner = new AgentSessionRunner(new CodexAdapter(cli, sandboxRun: _ => Held, windows: false));
+            using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+
+            var result = await runner.RunTurnAsync(
+                Request(directory: Path.GetTempPath()), _ => { }, cancel.Token);
+
+            Assert.Equal("", result.AgentSessionId);
+        }
+        finally
+        {
+            File.Delete(cli);
+            File.Delete(cli + ".prompt");
+        }
+    }
+
+    [SkippableFact]
+    public async Task RunTurn_AnswersTheThreadsId_AndWhatTheStreamSaidWentWrong()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "the stand-in CLI is a shell script");
+        var cli = StandIn(
+            $"echo '{Thread}'\necho '{{\"type\":\"turn.failed\",\"error\":{{\"message\":\"signed out\"}}}}'\necho 'a warning' >&2\nexit 1");
+        try
+        {
+            var runner = new AgentSessionRunner(new CodexAdapter(cli, sandboxRun: _ => Held, windows: false));
+
+            var result = await runner.RunTurnAsync(Request(directory: Path.GetTempPath()), _ => { }, CancellationToken.None);
+
+            Assert.Equal("thread-9", result.AgentSessionId);
+            Assert.Equal("signed out", result.Error);
+        }
+        finally
+        {
+            File.Delete(cli);
+            File.Delete(cli + ".prompt");
+        }
+    }
+
+    /// <summary>An Ollama server that answers, with nothing pulled.</summary>
+    private sealed class NoModels : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"models":[]}""") });
     }
 
     // ---- the runner ----
@@ -321,12 +670,12 @@ public sealed class ConversationTurnTests : IDisposable
     [Fact]
     public async Task RunTurn_RefusesWithoutSpawning_WhereTheAgentCannotConverse()
     {
-        var runner = new AgentSessionRunner(new CodexAdapter());
+        var runner = new AgentSessionRunner(new GrokAdapter());
 
         var result = await runner.RunTurnAsync(Request(), _ => throw new InvalidOperationException("no piece expected"), CancellationToken.None);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Equal("Codex cannot hold a conversation yet", result.Error);
+        Assert.Equal(GrokSentence, result.Error);
     }
 
     // ---- the reader ----

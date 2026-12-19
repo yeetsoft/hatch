@@ -497,6 +497,14 @@ have not linked. A move gives the ticket the next number in the new project, so
 its key changes, and takes the screenshots stored with it along. Pressing the
 type the ticket already has does nothing.
 
+A type press also swaps the type's emoji on the message the ticket was filed
+from: the app takes off the one it put there and puts on the new type's, by the
+same rule as when it filed. The ✅ and anybody else's reactions are left as they
+are. If Slack refuses either step, the ticket is still retyped and the reply
+still edited, and the next press swaps from the type this one tried. A ticket
+filed before this was added, or from `/hatch`, keeps its message as it is, and a
+move changes no emoji.
+
 A press changes nothing, and tells whoever pressed, in a reply only they see, to
 use Hatch, when:
 
@@ -1235,7 +1243,9 @@ messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
 type with one. The same emoji is the reaction on the message that filed it, and a
-name Slack does not know there falls back to the standard emoji. Adding one of them to a
+name Slack does not know there falls back to the standard emoji. It changes when
+the type does, from a [press on the reply](#correct-a-ticket-from-the-reply).
+Adding one of them to a
 message files it as a ticket of that type: see [With an emoji](#with-an-emoji).
 
 The name is lower-case letters, numbers, hyphens and underscores, and colons

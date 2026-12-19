@@ -42,6 +42,9 @@ export function SessionBlock({
       {session.where != null && <span className="hatch-runner-name">{session.where}</span>}
       <Text tone="muted">{words}</Text>
       {session.usageProbeOff && <Text tone="muted">{`probe off: ${session.usageProbeOff}`}</Text>}
+      {session.conversations === false && session.conversationsWhy && (
+        <Text tone="muted">{`no conversations: ${session.conversationsWhy}`}</Text>
+      )}
       <Text tone="muted">{agoPhrase(session.lastSeenAt, now)}</Text>
 
       {claimKey ? (
