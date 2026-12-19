@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import appSource from '../App.tsx?raw';
-import { BOARD, HOME, HOME_LABEL, NAV, PECK_ROW, PHONE_ONLY, activeGroup, homeAddress, homeLabel, isHomeCurrent, navFor, navRows } from './nav';
+import { ASSISTANT_ROW, BOARD, HOME, HOME_LABEL, NAV, PECK_ROW, PHONE_ONLY, activeGroup, homeAddress, homeLabel, isHomeCurrent, navFor, navRows } from './nav';
 import type { NavEntry } from './nav';
 
 // Excluded on purpose: /issues/:key is reached from a card, and
@@ -175,7 +175,7 @@ describe('the board has its own address', () => {
       expect(tos).toContain('/board');
       expect(tos).toContain('/ambitions');
       expect(tos).not.toContain('/readiness');
-      expect(tos.indexOf('/board')).toBe(2);
+      expect(tos.indexOf('/board')).toBe(3);
       expect(rows[rows.length - 1].to).toBe('/docs');
       expect(rows).toHaveLength(navRows(isAdmin).length);
     }
@@ -187,7 +187,7 @@ describe('the board has its own address', () => {
       const tos = rows.map((row) => row.to);
       expect(tos).toContain('/board');
       expect(tos).not.toContain('/ambitions');
-      expect(tos.indexOf('/board')).toBe(1);
+      expect(tos.indexOf('/board')).toBe(2);
       expect(rows[rows.length - 1].to).toBe('/docs');
       expect(rows).toHaveLength(navRows(isAdmin).length);
     }
@@ -294,9 +294,10 @@ describe('navRows', () => {
     return entries.reduce((sum, entry) => sum + (entry.kind === 'link' ? 1 : entry.rows.length), 0);
   }
 
-  it('puts Search, Ambitions and Readiness first, all with no group label, then Track under its heading', () => {
-    const rows = navRows(false).slice(0, 8);
+  it('puts Assistant, Search, Ambitions and Readiness first, all with no group label, then Track under its heading', () => {
+    const rows = navRows(false).slice(0, 9);
     expect(rows).toEqual([
+      { to: '/assistant', label: 'Assistant', end: undefined, groupLabel: null },
       { to: '/search', label: 'Search', end: undefined, groupLabel: null },
       { to: '/ambitions', label: 'Ambitions', end: undefined, groupLabel: null },
       { to: '/readiness', label: 'Readiness', end: undefined, groupLabel: null },
@@ -324,8 +325,26 @@ describe('navRows', () => {
   });
 
   it('flattens to exactly one row per link and per group row plus the phone-only ones, with none dropped or duplicated', () => {
-    expect(navRows(false)).toHaveLength(flatLength(navFor(false)) + PHONE_ONLY.length);
-    expect(navRows(true)).toHaveLength(flatLength(navFor(true)) + PHONE_ONLY.length);
+    expect(navRows(false)).toHaveLength(1 + flatLength(navFor(false)) + PHONE_ONLY.length);
+    expect(navRows(true)).toHaveLength(1 + flatLength(navFor(true)) + PHONE_ONLY.length);
+  });
+});
+
+describe('the Assistant', () => {
+  it('is the first phone row, whatever the role, home or Peck', () => {
+    for (const isAdmin of [false, true]) {
+      for (const home of [undefined, 'ambitions', 'readiness'] as const) {
+        for (const peck of [false, true]) {
+          expect(navRows(isAdmin, home, peck)[0]).toEqual({ ...ASSISTANT_ROW, end: undefined, groupLabel: null });
+        }
+      }
+    }
+  });
+
+  it('is left out of navFor, since the bar draws it after Peck itself', () => {
+    for (const isAdmin of [false, true]) {
+      expect(navFor(isAdmin, undefined, true).map((entry) => entry.label)).not.toContain(ASSISTANT_ROW.label);
+    }
   });
 });
 

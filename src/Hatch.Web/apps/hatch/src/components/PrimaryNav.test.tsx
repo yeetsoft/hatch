@@ -10,6 +10,9 @@ vi.mock('../lib/useMe', () => ({
 let clockedInAt: number | null = null;
 vi.mock('../lib/useClockedIn', () => ({ useClockedIn: () => clockedInAt }));
 
+let unseen = 0;
+vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen }));
+
 let peckOn = false;
 vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
 
@@ -91,6 +94,48 @@ describe('PrimaryNav', () => {
     } finally {
       peckOn = false;
     }
+  });
+
+  const assistantLink = (html: string) => html.match(/<a[^>]*href="\/assistant"[^>]*>.*?<\/a>/)![0];
+
+  it('puts Assistant last, after Manage, and after Peck and its clocked-in mark', () => {
+    const off = renderAt('/ambitions');
+    expect(off.indexOf('href="/assistant"')).toBeGreaterThan(off.indexOf('>Manage<'));
+    expect(off.slice(off.indexOf('href="/assistant"'))).not.toContain('<button');
+
+    peckOn = true;
+    clockedInAt = Date.now() - 60_000;
+    try {
+      const html = renderAt('/ambitions');
+      expect(html.indexOf('href="/assistant"')).toBeGreaterThan(html.indexOf('href="/peck/note"'));
+    } finally {
+      peckOn = false;
+      clockedInAt = null;
+    }
+  });
+
+  it('lights Assistant on /assistant and every address under it, and not elsewhere', () => {
+    expect(assistantLink(renderAt('/assistant'))).toContain('hatch-menu__trigger--active');
+    expect(assistantLink(renderAt('/assistant/abc'))).toContain('hatch-menu__trigger--active');
+    expect(assistantLink(renderAt('/ambitions'))).not.toContain('hatch-menu__trigger--active');
+  });
+
+  it('marks Assistant and says a reply is waiting while one is', () => {
+    unseen = 2;
+    try {
+      const link = assistantLink(renderAt('/ambitions'));
+      expect(link).toContain('aria-label="Assistant, a reply is waiting"');
+      expect(link).toContain('<i class="hatch-assistant-mark" aria-hidden="true"></i>');
+    } finally {
+      unseen = 0;
+    }
+  });
+
+  it('draws the word alone when nothing is waiting', () => {
+    const link = assistantLink(renderAt('/ambitions'));
+    expect(link).toContain('>Assistant</a>');
+    expect(link).not.toContain('aria-label');
+    expect(link).not.toContain('hatch-assistant-mark');
   });
 
   it('no longer shows Ballot', () => {

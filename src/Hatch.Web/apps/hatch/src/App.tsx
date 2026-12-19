@@ -57,11 +57,12 @@ import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
 import { PeckProvider, usePeck } from './lib/usePeck';
 import { ClockedInProvider } from './lib/useClockedIn';
+import { UnseenRepliesProvider, useUnseenReplies } from './lib/useUnseenReplies';
 import { ClockedInRow } from './components/ClockedInMark';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
-import { HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
+import { ASSISTANT_ROW, ASSISTANT_WAITING, HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
@@ -84,13 +85,15 @@ export function App() {
     <MeProvider>
       <PeckProvider>
         <ClockedInProvider>
-          <AttentionProvider>
-            <ScopeProvider>
-              <PageTitleProvider>
-                <AppShell />
-              </PageTitleProvider>
-            </ScopeProvider>
-          </AttentionProvider>
+          <UnseenRepliesProvider>
+            <AttentionProvider>
+              <ScopeProvider>
+                <PageTitleProvider>
+                  <AppShell />
+                </PageTitleProvider>
+              </ScopeProvider>
+            </AttentionProvider>
+          </UnseenRepliesProvider>
         </ClockedInProvider>
       </PeckProvider>
     </MeProvider>
@@ -100,6 +103,7 @@ export function App() {
 function AppShell() {
   const { me, isAdmin } = useMe();
   const peck = usePeck();
+  const replyWaiting = useUnseenReplies() > 0;
   const isPhone = usePhone();
   const location = useLocation();
   const pull = usePullToRefresh();
@@ -166,6 +170,8 @@ function AppShell() {
                 <NavAttention />
               </>
             }
+            /* The phone has no bar entries, so the gear says a reply waits. */
+            menuMark={isPhone && replyWaiting ? 'unread' : undefined}
             menu={
               <>
                 {isPhone && (
@@ -185,7 +191,21 @@ function AppShell() {
                             <span className="hatch-menu__row-label">{row.groupLabel}</span>
                           </div>
                         ) : null}
-                        {row.to === PECK_ROW.to ? (
+                        {row.to === ASSISTANT_ROW.to ? (
+                          <>
+                            <Menu.Item
+                              as={NavLink}
+                              to={row.to}
+                              className="hatch-assistant-entry"
+                              aria-label={replyWaiting ? ASSISTANT_WAITING : undefined}
+                            >
+                              {replyWaiting && <i className="hatch-assistant-mark" aria-hidden="true" />}
+                              {row.label}
+                            </Menu.Item>
+                            {/* It and Search are both top-level, so no rule would fall between them by itself. */}
+                            <hr className="hatch-menu__divider" />
+                          </>
+                        ) : row.to === PECK_ROW.to ? (
                           /* Another app: an anchor that loads a new page in
                              this window, which the board's router never sees. */
                           <>

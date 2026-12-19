@@ -67,6 +67,10 @@ press away. The projects in scope are in the bar right after the logo: **All**,
 or the first project's key and a **+N** for the rest. Press it for the list. The one exception is the board in the installed app, whose page
 does not scroll: its columns do, under the bar.
 
+The pages are in the menu behind the gear. Its first row is **Assistant**, where
+you [talk to your own runner](the-assistant). While a reply you have not seen is
+waiting, the gear carries a white mark and that row a coloured dot.
+
 On a phone the board opens on what is waiting on you, with the columns stacked
 one under another instead of side by side. A **Full board** toggle, remembered
 per browser, brings the columns back side by side. The plus in the top bar

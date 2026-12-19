@@ -546,7 +546,8 @@ Hatch stops following a reply:
 
 The answer to [the /hatch command](#the-hatch-command) is private, and Hatch
 does not follow the ticket there; a press on its buttons replaces it. Where the workspace has no app-level token, the edited reply has no
-buttons.
+buttons. A card posted in the channel from **Post in channel** is not followed
+either: it is never edited once posted.
 
 ### Cancel
 
@@ -599,6 +600,14 @@ installing again: see [After an upgrade](#after-an-upgrade).
 Type `/hatch` in any channel to file a ticket, look one up,
 or ask how it works. **Only you see the answer.** Nothing is posted in the channel,
 and the channel need not be one the app is in.
+
+A filed or looked-up ticket's answer carries a **Post in channel** button.
+Pressing it posts the ticket's title, type and column there as one ordinary
+message, named `Shared by` your name, so you can check a ticket privately
+before making it public. The private answer then says it was posted and
+drops every button. Where Quacker cannot post there - a private channel it is
+not in, or a direct message between two people - only you are told, and the
+button stays so you can add the app and try again.
 
 - `/hatch bug The export page will not load` files that ticket. The answer names
   the type, the key and the title, and the key is a link. The words are read as a
