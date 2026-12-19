@@ -5133,6 +5133,9 @@ export interface MeChatLink {
   lastRefusal: string | null;
   /** When `lastRefusal` happened, or null alongside it. Mirrors MeChatLinkDto.LastRefusalAt. */
   lastRefusalAt: string | null;
+  /** The name of the runner chosen to answer this person's Slack conversations here, or null where none
+      is chosen, its key is revoked or it is no longer theirs. Mirrors MeChatLinkDto.AssistantRunner. */
+  assistantRunner: string | null;
 }
 
 /** A workspace the caller may see, and their link in it. Mirrors MeChatWorkspaceDto. */

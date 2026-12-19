@@ -1254,6 +1254,20 @@ describe('my Slack links', () => {
       expect.objectContaining({ method: 'PUT', body: '{"stuckTickets":false}' }),
     );
   });
+
+  it('PUTs the Slack conversations runner by name, and an empty name to clear it', async () => {
+    const fetchMock = stub({ id: 9 });
+    await setChatLinkSwitches(9, { assistantRunner: 'Nimbus' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/me/chat/links/9',
+      expect.objectContaining({ method: 'PUT', body: '{"assistantRunner":"Nimbus"}' }),
+    );
+    await setChatLinkSwitches(9, { assistantRunner: '' });
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/me/chat/links/9',
+      expect.objectContaining({ method: 'PUT', body: '{"assistantRunner":""}' }),
+    );
+  });
 });
 
 describe("everybody's Slack links", () => {

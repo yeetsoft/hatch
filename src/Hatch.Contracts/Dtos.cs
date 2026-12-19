@@ -361,16 +361,20 @@ public record MeChatWorkspaceDto(int Id, string Name, MeChatLinkDto? Link);
 /// to this person here; <c>StuckTickets</c> is whether a stuck ticket may be told to them
 /// in a direct message, and off it goes to the project's blockers channel instead; <c>LastRefusal</c> is what the chat service last said
 /// when it refused a direct message to them, and <c>LastRefusalAt</c> when - both
-/// null until one is refused, and again after the next one is sent.
+/// null until one is refused, and again after the next one is sent. <c>AssistantRunner</c> is the
+/// name of the runner chosen to answer this person's conversations here - null where none is chosen,
+/// its key is revoked, or it is no longer theirs.
 /// </summary>
 public record MeChatLinkDto(
     int Id, string State, string MemberName, DateTimeOffset? ExpiresAt,
-    bool RunnerFailures, bool StuckTickets, string? LastRefusal, DateTimeOffset? LastRefusalAt);
+    bool RunnerFailures, bool StuckTickets, string? LastRefusal, DateTimeOffset? LastRefusalAt,
+    string? AssistantRunner = null);
 
 /// <summary>A write to one of the caller's links - <c>null</c> on a field leaves it alone.</summary>
 /// <param name="RunnerFailures">Whether a failing runner is told to the caller through this link.</param>
 /// <param name="StuckTickets">Whether a stuck ticket may be told to the caller in a direct message through this link.</param>
-public record MeChatLinkPatchRequest(bool? RunnerFailures, bool? StuckTickets = null);
+/// <param name="AssistantRunner">The name of one of the caller's runners to answer their conversations through this link; an empty string clears the choice.</param>
+public record MeChatLinkPatchRequest(bool? RunnerFailures, bool? StuckTickets = null, string? AssistantRunner = null);
 
 /// <summary>
 /// One person's Slack link, as an admin sees it. <c>State</c> is <c>waiting</c>

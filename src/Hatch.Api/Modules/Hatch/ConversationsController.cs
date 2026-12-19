@@ -4,7 +4,6 @@ using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -36,6 +35,8 @@ public class ConversationsController(
 
     private const int EventPage = 500;
 
+    private readonly ConversationService service = new(db, auth, keys, sessions, time, runners, claims);
+
     /// <summary>
     /// Starts a conversation on <c>runner</c>, which must be the caller's own and have a live
     /// session that offers conversations. Answers 201 with the new id. Refused 409 for a runner
@@ -47,34 +48,12 @@ public class ConversationsController(
         var name = request?.Runner?.Trim();
         if (string.IsNullOrEmpty(name)) return BadRequest("runner is required");
 
-        var wallEnabled = auth.Value.Enabled;
-        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+        var callerPerson = auth.Value.Enabled ? await caller.PersonAsync(ct) : null;
 
-        var aggregate = (await Runner.JoinAsync(db, keys, ct)).FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.Ordinal));
-        if (aggregate?.Key is not { } key || !RunnersController.Yours(key.OwnerPersonId, wallEnabled, callerPerson))
-            return NotFound();
+        var (id, refusal) = await service.StartAsync(callerPerson, name, ct);
+        if (refusal is not null) return Refuse(refusal);
 
-        var now = time.GetUtcNow();
-        if (!key.IsLive(now)) return Conflict($"{name}'s key is revoked");
-        if (aggregate.Config?.ConversationsOff == true) return Conflict(SwitchedOffFor(name));
-
-        var live = (aggregate.Sessions ?? []).Where(s => sessions.IsLive(s, now)).OrderBy(s => s.Id).ToList();
-        if (!live.Any(s => s.Conversations == true))
-            return Conflict(live.Select(s => s.ConversationsWhy).FirstOrDefault(w => !string.IsNullOrEmpty(w))
-                ?? "this runner does not offer conversations");
-
-        var conversation = new EfHatchConversation
-        {
-            Id = Guid.NewGuid(),
-            PersonId = callerPerson?.Id,
-            ApiKeyId = key.Id,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.Conversations.Add(conversation);
-        await db.SaveChangesAsync(ct);
-
-        return StatusCode(StatusCodes.Status201Created, new ConversationStartedDto(conversation.Id));
+        return StatusCode(StatusCodes.Status201Created, new ConversationStartedDto(id!.Value));
     }
 
     /// <summary>The caller's own conversations, newest first.</summary>
@@ -90,14 +69,14 @@ public class ConversationsController(
             .ToDictionaryAsync(t => t.ConversationId, ct);
         var now = time.GetUtcNow();
         var held = await runners.HeldAsync(db, claims, now, ct);
-        var keyed = await KeyedRunnersAsync(ct);
+        var keyed = await service.KeyedRunnersAsync(ct);
         var unseen = await UnseenAsync(list, ct);
-        var cut = await CutOffAsync(
+        var cut = await service.CutOffAsync(
             list.Where(c => open.ContainsKey(c.Id)).Select(c => (c, open[c.Id])).ToList(),
             keyed.Values.SelectMany(r => r.Sessions ?? []).ToList(), now, ct);
 
         return list.Select(c => ToDto(
-            c, open.GetValueOrDefault(c.Id), ViewFor(c, keyed, held, now), unseen.Contains(c.Id), cut.Contains(c.Id), null)).ToList();
+            c, open.GetValueOrDefault(c.Id), service.ViewFor(c, keyed, held, now), unseen.Contains(c.Id), cut.Contains(c.Id), null)).ToList();
     }
 
     /// <summary>One conversation: its state, its totals and every line of it.</summary>
@@ -114,13 +93,13 @@ public class ConversationsController(
 
         var now = time.GetUtcNow();
         var held = await runners.HeldAsync(db, claims, now, ct);
-        var keyed = await KeyedRunnersAsync(ct);
+        var keyed = await service.KeyedRunnersAsync(ct);
         var unseen = await UnseenAsync([conversation], ct);
-        var cut = await CutOffAsync(
+        var cut = await service.CutOffAsync(
             open is null ? [] : [(conversation, open)], keyed.GetValueOrDefault(conversation.ApiKeyId)?.Sessions ?? [], now, ct);
 
         return ToDto(
-            conversation, open, ViewFor(conversation, keyed, held, now), unseen.Contains(id), cut.Contains(id),
+            conversation, open, service.ViewFor(conversation, keyed, held, now), unseen.Contains(id), cut.Contains(id),
             events.Select(ToEventDto).ToList());
     }
 
@@ -145,20 +124,9 @@ public class ConversationsController(
     [HttpGet("runners")]
     public async Task<ActionResult<IReadOnlyList<ConversationRunnerDto>>> Runners(CancellationToken ct)
     {
-        var wallEnabled = auth.Value.Enabled;
-        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
-        var now = time.GetUtcNow();
+        var callerPerson = auth.Value.Enabled ? await caller.PersonAsync(ct) : null;
 
-        var held = await runners.HeldAsync(db, claims, now, ct);
-        var joined = await Runner.JoinAsync(db, keys, ct);
-
-        return joined
-            .Where(r => r.Key is { } k && RunnersController.Yours(k.OwnerPersonId, wallEnabled, callerPerson) && k.IsLive(now))
-            .Select(r => ViewOf(r, null, held, now))
-            .OrderBy(v => v.State == "idle" ? 0 : v.State == "working" ? 1 : 2)
-            .ThenBy(v => v.Name, StringComparer.Ordinal)
-            .Select(ToRunnerDto)
-            .ToList();
+        return (await service.RunnersOfAsync(callerPerson, ct)).Select(ConversationService.ToRunnerDto).ToList();
     }
 
     /// <summary>Renames a conversation. A blank title, or one over <see cref="EfHatchConversation.MaxTitleLength"/> characters, is refused.</summary>
@@ -310,62 +278,7 @@ public class ConversationsController(
 
         if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
 
-        var now = time.GetUtcNow();
-
-        if (await KeyOfAsync(conversation, ct) is { } key)
-        {
-            if (!key.IsLive(now)) return Conflict($"{key.Name}'s key is revoked");
-            if (await db.RunnerConfigs.AnyAsync(c => c.ApiKeyId == key.Id && c.ConversationsOff, ct))
-                return Conflict(SwitchedOffFor(key.Name));
-        }
-
-        if (await OpenTurnAsync(id, ct) is { } open)
-        {
-            var own = await SessionsOfAsync(conversation, ct);
-            if (!own.Any(s => sessions.IsLive(s, now)) || (await CutOffAsync([(conversation, open)], own, now, ct)).Contains(id))
-            {
-                // A turn a runner had reads as cut off; one that was never taken just went wrong.
-                var kind = open.State == EfHatchConversationTurn.Claimed ? EfHatchConversationEvent.Cut : EfHatchConversationEvent.Error;
-                await ConversationTurnRules.EndAsync(
-                    db, open, EfHatchConversationTurn.Failed, kind, ConversationTurnRules.RunnerGone, now, ct);
-            }
-        }
-
-        var turn = new EfHatchConversationTurn
-        {
-            Id = Guid.NewGuid(),
-            ConversationId = id,
-            Prompt = text,
-            CreatedAt = now,
-        };
-        db.ConversationTurns.Add(turn);
-        db.ConversationEvents.Add(new EfHatchConversationEvent
-        {
-            ConversationId = id,
-            TurnId = turn.Id,
-            Kind = EfHatchConversationEvent.User,
-            Body = text,
-            At = now,
-        });
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            // The filtered unique index: another turn is open. Anything else surfaces as it would.
-            if (await OpenTurnAsync(id, ct) is null) throw;
-            return Conflict("a turn is running");
-        }
-
-        await db.Conversations.Where(c => c.Id == id)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.UpdatedAt, now), ct);
-
-        // The first message names the conversation; a rename, or a second message, never reaches it.
-        var title = TitleFrom(text);
-        await db.Conversations.Where(c => c.Id == id && c.Title == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Title, title), ct);
+        if (await service.SendAsync(conversation, text, ct) is { } refusal) return Refuse(refusal);
 
         return NoContent();
     }
@@ -427,9 +340,14 @@ public class ConversationsController(
             : null;
     }
 
-    private Task<EfHatchConversationTurn?> OpenTurnAsync(Guid id, CancellationToken ct) =>
-        db.ConversationTurns.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.ConversationId == id && t.State != EfHatchConversationTurn.Ended, ct);
+    private Task<EfHatchConversationTurn?> OpenTurnAsync(Guid id, CancellationToken ct) => service.OpenTurnAsync(id, ct);
+
+    private ActionResult Refuse(ConversationRefusal refusal) => refusal.Kind switch
+    {
+        ConversationRefusalKind.NotFound => NotFound(),
+        ConversationRefusalKind.BadRequest => BadRequest(refusal.Words),
+        _ => Conflict(refusal.Words),
+    };
 
     /// <summary>The caller's own conversations, or null where the wall is on and there is no caller.</summary>
     private async Task<IQueryable<EfHatchConversation>?> MineAsync(CancellationToken ct)
@@ -468,133 +386,20 @@ public class ConversationsController(
             .ToHashSet();
     }
 
-    /// <summary>A runner as a conversation sees it; the one rule behind the runners route and each conversation's own state.</summary>
-    private sealed record RunnerView(
-        string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why,
-        DateTimeOffset? LastSeenAt, bool Live, bool Paused, DateTimeOffset? ExhaustedUntil, string? AgentDownKind, bool Revoked);
-
-    /// <summary>Every keyed runner, by key id. Joins once.</summary>
-    private async Task<Dictionary<Guid, Runner>> KeyedRunnersAsync(CancellationToken ct) =>
-        (await Runner.JoinAsync(db, keys, ct)).Where(r => r.Key is not null).ToDictionary(r => r.Key!.Id);
-
-    /// <summary>The conversation's runner as it sees it, or null where no key answers to it.</summary>
-    private RunnerView? ViewFor(
-        EfHatchConversation conversation, Dictionary<Guid, Runner> keyed,
-        Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held, DateTimeOffset now) =>
-        keyed.TryGetValue(conversation.ApiKeyId, out var runner) ? ViewOf(runner, conversation.Machine, held, now) : null;
-
-    /// <summary>
-    /// A runner judged by the sessions at <c>machine</c>, or by all of them where it is null: a
-    /// conversation pinned to a machine can run nowhere else. In order: off where the key is
-    /// revoked; off with the session's own reason where live sessions offer no conversations; off
-    /// where the owner switched them off; else idle where an offering session holds no ticket,
-    /// working where each holds one, and off where none is live.
-    /// </summary>
-    /// <remarks>
-    /// Paused, exhausted and agent-down are said only where every offering session says so, since
-    /// one that does not can still take the turn. A pause the board wrote is not a pause here.
-    /// </remarks>
-    private RunnerView ViewOf(
-        Runner runner, string? machine,
-        Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held, DateTimeOffset now)
-    {
-        var key = runner.Key!;
-        var revoked = !key.IsLive(now);
-        var there = (runner.Sessions ?? []).Where(s => machine is null || s.Where == machine).ToList();
-        var live = revoked ? [] : there.Where(s => sessions.IsLive(s, now)).OrderBy(s => s.Id).ToList();
-        var offering = live.Where(s => s.Conversations == true).ToList();
-        var switchedOff = runner.Config?.ConversationsOff == true;
-
-        var idle = offering.FirstOrDefault(s => !held.ContainsKey((key.Name, s.Where ?? "")));
-        var shown = idle ?? offering.FirstOrDefault() ?? live.FirstOrDefault();
-
-        (string State, string? ClaimKey, string? Why) said =
-            revoked ? ("off", null, null)
-            : live.Count > 0 && offering.Count == 0
-                ? ("off", null, live.Select(s => s.ConversationsWhy).FirstOrDefault(w => !string.IsNullOrEmpty(w)))
-            : switchedOff ? ("off", null, "switched off on the Runners page")
-            : idle is not null ? ("idle", null, null)
-            : offering.Count > 0 ? ("working", held[(key.Name, offering[0].Where ?? "")].Key, null)
-            : ("off", null, null);
-
-        var exhausted = offering.Count > 0 && offering.All(s => s.ExhaustedUntil > now);
-        var agentDown = offering.Count > 0 && offering.All(s =>
-            s.AgentDownKind is RunnerAgentDownKinds.SignedOut or RunnerAgentDownKinds.NotStarting && s.AgentDownUntil > now);
-
-        return new(
-            key.Name, said.State, shown?.Where, shown?.Agent, said.ClaimKey, said.Why,
-            LastSeenAt: machine is null ? runner.LastSeenAt : there.Max(s => (DateTimeOffset?)s.LastSeenAt),
-            Live: live.Count > 0,
-            Paused: offering.Count > 0 && offering.All(s => s.State == RunnerStates.Paused),
-            ExhaustedUntil: exhausted ? offering.Min(s => s.ExhaustedUntil) : null,
-            AgentDownKind: agentDown ? offering[0].AgentDownKind : null,
-            Revoked: revoked);
-    }
-
-    private static ConversationRunnerDto ToRunnerDto(RunnerView v) =>
-        new(v.Name, v.State, v.Where, v.Agent, v.ClaimKey, v.Why,
-            v.LastSeenAt, v.Live, v.Paused, v.ExhaustedUntil, v.AgentDownKind, v.Revoked);
-
-    private async Task<EfApiKey?> KeyOfAsync(EfHatchConversation conversation, CancellationToken ct) =>
-        (await keys.ListApiKeysAsync(ct)).FirstOrDefault(k => k.Id == conversation.ApiKeyId);
-
-    private Task<List<EfHatchRunnerSession>> SessionsOfAsync(EfHatchConversation conversation, CancellationToken ct) =>
-        db.RunnerSessions.AsNoTracking().Where(s => s.ApiKeyId == conversation.ApiKeyId).ToListAsync(ct);
-
-    /// <summary>
-    /// Which of these conversations have an open turn that is cut off: a runner took it, no session
-    /// of its key at its machine is live, and it has been quiet past the runner-gone limit.
-    /// </summary>
-    private async Task<HashSet<Guid>> CutOffAsync(
-        IReadOnlyCollection<(EfHatchConversation Conversation, EfHatchConversationTurn Turn)> open,
-        IReadOnlyCollection<EfHatchRunnerSession> their, DateTimeOffset now, CancellationToken ct)
-    {
-        var silent = open
-            .Where(o => o.Turn.State == EfHatchConversationTurn.Claimed && !their.Any(s =>
-                s.ApiKeyId == o.Conversation.ApiKeyId && s.Where == o.Conversation.Machine && sessions.IsLive(s, now)))
-            .Select(o => o.Turn)
-            .ToList();
-        if (silent.Count == 0) return [];
-
-        var signs = await ConversationTurnRules.LastSignsAsync(db, silent, ct);
-        var cutoff = runners.Cutoff(now);
-
-        return silent.Where(t => signs[t.Id] < cutoff).Select(t => t.ConversationId).ToHashSet();
-    }
-
     /// <summary>Whether no answer can arrive for this open turn: it is cut off, or the runner's key is revoked.</summary>
     private async Task<bool> NothingIsComingAsync(
         EfHatchConversation conversation, EfHatchConversationTurn open, DateTimeOffset now, CancellationToken ct) =>
-        await KeyOfAsync(conversation, ct) is { } key && !key.IsLive(now)
-        || (await CutOffAsync([(conversation, open)], await SessionsOfAsync(conversation, ct), now, ct)).Contains(conversation.Id);
+        await service.KeyOfAsync(conversation, ct) is { } key && !key.IsLive(now)
+        || (await service.CutOffAsync([(conversation, open)], await service.SessionsOfAsync(conversation, ct), now, ct)).Contains(conversation.Id);
 
-    private static string SwitchedOffFor(string name) => $"conversations are switched off for {name}";
+    internal static string SwitchedOffFor(string name) => ConversationService.SwitchedOffFor(name);
 
-    /// <summary>
-    /// The first non-blank line of a first message, its whitespace collapsed, cut at
-    /// <see cref="TitleLength"/> characters on a word with an ellipsis where it was cut.
-    /// </summary>
-    internal static string TitleFrom(string text)
-    {
-        var line = text.Split('\n')
-            .Select(l => Regex.Replace(l, @"\s+", " ").Trim())
-            .FirstOrDefault(l => l.Length > 0) ?? "";
-        if (line.Length <= TitleLength) return line;
+    internal static string TitleFrom(string text) => ConversationService.TitleFrom(text);
 
-        var at = line.LastIndexOf(' ', TitleLength);
-        if (at <= 0)
-        {
-            at = TitleLength;
-            if (char.IsHighSurrogate(line[at - 1])) at--;
-        }
-        return line[..at].TrimEnd() + "…";
-    }
-
-    /// <summary>How much of a first message names its conversation.</summary>
-    internal const int TitleLength = 60;
+    internal const int TitleLength = ConversationService.TitleLength;
 
     private static ConversationDto ToDto(
-        EfHatchConversation c, EfHatchConversationTurn? open, RunnerView? view, bool unseen, bool cutOff,
+        EfHatchConversation c, EfHatchConversationTurn? open, ConversationRunnerView? view, bool unseen, bool cutOff,
         IReadOnlyList<ConversationEventDto>? events) =>
         new(
             c.Id,
@@ -612,7 +417,7 @@ public class ConversationsController(
             c.Machine,
             view?.Agent,
             unseen,
-            view is null ? null : ToRunnerDto(view),
+            view is null ? null : ConversationService.ToRunnerDto(view),
             cutOff);
 
     internal static ConversationEventDto ToEventDto(EfHatchConversationEvent e) => new(e.Id, e.TurnId, e.Kind, e.Body, e.At);
