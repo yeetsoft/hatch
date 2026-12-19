@@ -43,6 +43,19 @@ public class ChatLinkCardsTests
 
     private static string Plain(ChatMessageContent content) => SlackChatProvider.Format(content);
 
+    [Fact]
+    public async Task ALinkInAnotherAppsMessage_MakesTheSameSingleUnfurlCall()
+    {
+        var w = await NewWorldAsync();
+        var url = $"{Home}/issues/DEMO-12";
+
+        await w.Cards.HandleAsync(w.T.Workspace, new ChatLinkShared(Channel, Message, [url], Message, ByApp: true), default);
+
+        var call = Assert.Single(w.T.Provider.Unfurls);
+        Assert.Equal((FakeChatProvider.AcmeToken, Channel, Message), (call.Token, call.ChannelId, call.MessageId));
+        Assert.Equal(url, Assert.Single(call.Cards).Key);
+    }
+
     // ---- 1: a card for a ticket ----
 
     [Fact]
