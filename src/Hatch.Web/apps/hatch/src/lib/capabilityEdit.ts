@@ -54,7 +54,7 @@ export function reordered(ids: number[], id: number, direction: 'up' | 'down'): 
 
 /** What the remove dialog says below its question - the epics that serve the
     capability, since removing it unlinks them, or that none does. */
-export function removeSentence(capability: Capability): string {
+export function removeSentence(capability: Pick<Capability, 'servedBy'>): string {
   if (capability.servedBy.length === 0) return 'No epic serves this capability.';
 
   const names =

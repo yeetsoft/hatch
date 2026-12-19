@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ReadinessBody, ReadinessFailed } from './ReadinessPage';
 import { AddAreaButton, AddAreaDialog, MoveUnderDialog, RemoveAreaDialog, RenameAreaDialog } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
+import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapabilityForms';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import type {
   CapabilityVerdict,
@@ -43,6 +44,7 @@ let nextId = 1;
 const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
   id: nextId++,
   shortName: 'A capability',
+  name: null,
   statement: '',
   howToTell: '',
   level: 3,
@@ -519,5 +521,99 @@ describe('the dialogs, drawn open from props', () => {
     const html = renderToStaticMarkup(<AddAreaButton projects={[projectA]} onChanged={noop} />);
 
     expect(html).toMatch(/<button[^>]*class="[^"]*hatch-readiness-add[^"]*"[^>]*>Add an area<\/button>/);
+  });
+});
+
+describe('writing capabilities into an area', () => {
+  const detail = (a: ReadinessArea, canShape: boolean) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail
+          area={a}
+          levels={levels}
+          scopeKeys={[]}
+          now={NOW}
+          id="d"
+          shape={canShape ? { project: projectA, onChanged: noop } : undefined}
+        />
+      </MemoryRouter>,
+    );
+
+  const written = projectA.areas[0];
+  const empty = projectA.areas[3];
+  const heading = projectA.areas[2];
+
+  it('draws both presses at the foot of every open area, a heading\'s too, each named for it', () => {
+    for (const a of [written, empty, heading]) {
+      const html = detail(a, true);
+      expect(html).toContain(`aria-label="Add a capability: ${a.name}"`);
+      expect(html).toContain(`aria-label="Add an existing capability: ${a.name}"`);
+    }
+  });
+
+  it('draws Edit and Move to level on each capability, named for it', () => {
+    const html = detail(written, true);
+    for (const name of ['Readings endpoint', 'Partner sandbox', 'Rate limits']) {
+      expect(html).toContain(`aria-label="Edit: ${name}"`);
+      expect(html).toContain(`aria-label="Move to level: ${name}"`);
+    }
+  });
+
+  it('draws none of those presses for a browser that may not', () => {
+    const html = detail(written, false);
+    expect(html).not.toContain('Add a capability');
+    expect(html).not.toContain('Add an existing capability');
+    expect(html).not.toContain('>Edit<');
+    expect(html).not.toContain('Move to level');
+  });
+
+  it('tells a person how to start an empty area, and a browser that may not only that it is empty', () => {
+    expect(detail(empty, true)).toContain('Nothing is written yet. Add a capability at the level it proves.');
+    expect(detail(empty, true)).not.toContain('Nothing is written on it.');
+    expect(detail(empty, false)).toContain('Nothing is written on it.');
+    expect(detail(empty, false)).not.toContain('Nothing is written yet');
+  });
+
+  const form = (capability?: ReadinessCapability) =>
+    renderToStaticMarkup(
+      <CapabilityHereForm area={written} levels={levels} capability={capability} onChanged={noop} onClose={noop} />,
+    );
+
+  it('opens a new one on Choose a level, with no meaning line and the press off', () => {
+    const html = form();
+    expect(html).toContain('<option value="" selected="">Choose a level</option>');
+    expect(html).toContain('>6 · Shown in a relevant setting</option>');
+    expect(html).not.toContain('>0 · ');
+    expect(html).not.toContain('What proves it');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Add the capability: Alerts"/);
+    expect(html).not.toContain('Take out of the area');
+  });
+
+  it('opens an edit filled, its level\'s meaning under the select, with a way to take it out or remove it', () => {
+    const html = form({ ...limits, name: 'Rate limits', statement: 'Calls are limited.', howToTell: 'Call it.' });
+    expect(html).toContain('<option value="6" selected="">');
+    expect(html).toContain('hatch-readiness-means--beta');
+    expect(html).toContain('<strong>TRL 6, Beta.</strong> What TRL 6 means. <strong>What proves it:</strong> What proves TRL 6.');
+    expect(html).toContain('value="Rate limits"');
+    expect(html).toContain('value="Calls are limited."');
+    expect(html).toContain('value="Call it."');
+    for (const press of ['Save', 'Cancel', 'Take out of the area', 'Remove']) {
+      expect(html).toContain(`aria-label="${press}: Rate limits"`);
+    }
+    // Only the name is held short as it is typed: a long line is the server's to refuse, in words.
+    expect(html.match(/maxLength="\d+"/g)).toEqual(['maxLength="60"']);
+  });
+
+  it('opens an edit of one with no written name on an empty Name, not the short name standing in', () => {
+    const html = form({ ...limits, name: null });
+    expect(html).toMatch(/value="" aria-label="Name, optional: Rate limits"|aria-label="Name, optional: Rate limits"[^>]*value=""/);
+  });
+
+  it('holds Move off until another level is chosen', () => {
+    const html = renderToStaticMarkup(
+      <MoveToLevelForm area={written} levels={levels} capability={limits} onChanged={noop} onClose={noop} />,
+    );
+    expect(html).toContain('<option value="6" selected="">');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Move: Rate limits"/);
   });
 });

@@ -1023,6 +1023,16 @@ export const moveCapabilities = (key: string, ids: number[]) =>
   fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities/order`, { method: 'PUT', ...asJson({ ids }) });
 export const removeCapability = (key: string, id: number) =>
   fetchJson<void>(`/api/issues/${seg(key)}/capabilities/${id}`, { method: 'DELETE' });
+/** Every capability of a project, an ambition's or not, in an area or not. */
+export const getProjectCapabilities = (projectId: number) =>
+  fetchJson<Capability[]>(`/api/projects/${projectId}/capabilities`);
+/** Adds a capability no ambition drives, placed in an area where the request names one. */
+export const addProjectCapability = (projectId: number, request: CapabilityCreateRequest) =>
+  fetchJson<LooseCapability>(`/api/projects/${projectId}/capabilities`, { method: 'POST', ...asJson(request) });
+/** Edits or places a capability by its id, whether or not an ambition drives it. */
+export const editCapabilityById = (id: number, request: CapabilityPatchRequest) =>
+  fetchJson<Capability>(`/api/capabilities/${id}`, { method: 'PATCH', ...asJson(request) });
+export const removeCapabilityById = (id: number) => fetchJson<void>(`/api/capabilities/${id}`, { method: 'DELETE' });
 /** What an issue serves, with each capability's ambition. Empty for any type
     that serves nothing - see IssueServesController. */
 export const getIssueServes = (key: string) => fetchJson<ServedCapability[]>(`/api/issues/${seg(key)}/serves`);
