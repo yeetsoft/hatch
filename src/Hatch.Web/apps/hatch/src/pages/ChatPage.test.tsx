@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, ManifestMergeView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, WorkspaceTable } from './ChatPage';
+import { mergeSlackManifest } from '../lib/slackManifest';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 import { sortWorkspaces } from '../lib/chatOrder';
 
@@ -512,5 +513,69 @@ describe('what is new in the manifest', () => {
 
   it('says it is asking while the answer has not come', () => {
     expect(view({})).toContain('Asking what the app has');
+  });
+
+  it('shows the box after the lines, in every state', () => {
+    const html = renderToStaticMarkup(
+      <ManifestChangesView name="Fellowship" additions={[]} failure={null}>
+        <div className="hatch-chat-merge">the box</div>
+      </ManifestChangesView>,
+    );
+    expect(html.indexOf('There is nothing to add.')).toBeLessThan(html.indexOf('the box'));
+  });
+});
+
+describe('merging a pasted manifest', () => {
+  const VALID = '{"display_information":{"name":"Quacker"},"settings":{"event_subscriptions":{"bot_events":[]}}}';
+  const HATCHS = '{"display_information":{"name":"Hatch"},"settings":{"event_subscriptions":{"bot_events":["app_mention"]}}}';
+
+  it('shows the merged manifest, its label, and the copy button, with a list of what changed', () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } });
+    try {
+      const outcome = mergeSlackManifest(VALID, HATCHS);
+      const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+      expect(html).toMatch(/<pre[^>]*aria-label="Merged manifest for Fellowship"[^>]*>/);
+      expect(html).toContain('Copy merged manifest');
+      expect(html).toMatch(/<code>settings\.event_subscriptions\.bot_events<\/code>/);
+      expect(html).toContain('added');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('shows a switched change where Hatch\'s own value must win', () => {
+    const outcome = mergeSlackManifest(
+      '{"display_information":{"name":"Quacker"},"settings":{"socket_mode_enabled":false}}',
+      '{"display_information":{"name":"Hatch"},"settings":{"socket_mode_enabled":true}}',
+    );
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('switched');
+  });
+
+  it('says there is nothing to add, and shows no merged manifest, where nothing is missing', () => {
+    const outcome = mergeSlackManifest(HATCHS, HATCHS);
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('This manifest has everything Hatch needs. There is nothing to add.');
+    expect(html).not.toContain('<pre');
+    expect(html).not.toContain('Copy merged manifest');
+  });
+
+  it('shows the function\'s own refusal where the pasted text is not JSON', () => {
+    const outcome = mergeSlackManifest('nope', '{}');
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('That is not JSON');
+    expect(html).not.toContain('<pre');
+  });
+
+  it('shows the refusal where the pasted text is JSON but not a manifest', () => {
+    const outcome = mergeSlackManifest('{}', '{}');
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('That is JSON, but not a Slack app manifest.');
+  });
+
+  it("shows the refusal where Hatch's own manifest has not loaded", () => {
+    const outcome = mergeSlackManifest(VALID, '');
+    const html = renderToStaticMarkup(<ManifestMergeView name="Fellowship" outcome={outcome} />);
+    expect(html).toContain('own manifest has not loaded, so there is nothing to merge with.');
   });
 });

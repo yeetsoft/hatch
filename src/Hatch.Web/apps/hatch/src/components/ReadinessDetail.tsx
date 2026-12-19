@@ -16,7 +16,7 @@ const HISTORY_SHOWN = 3;
 
 /** The last three of an area's events, with a control to show the rest - no page lists an area's events on its
     own, so this is where the link the brief asks for opens. */
-function History({ area }: { area: ReadinessArea }) {
+function History({ area, now, offsetMinutes }: { area: ReadinessArea; now: Date; offsetMinutes: number }) {
   /* Keyed on the area as read, not its id: each re-read of the page makes a new one, so what a write did shows here
      too. */
   const load = useCallback(() => getAreaEvents(area.id), [area]);
@@ -43,7 +43,7 @@ function History({ area }: { area: ReadinessArea }) {
     <>
       <ul className="hatch-readiness-detail__events">
         {shown.map((event) => (
-          <li key={event.id}>{areaEventWords(event, capsById)}</li>
+          <li key={event.id}>{areaEventWords(event, capsById, offsetMinutes, now)}</li>
         ))}
       </ul>
       {!showAll && events.length > HISTORY_SHOWN && (
@@ -153,6 +153,7 @@ export function ReadinessDetail({
   levels,
   scopeKeys,
   now,
+  offsetMinutes,
   id,
   shape,
 }: {
@@ -161,6 +162,8 @@ export function ReadinessDetail({
   scopeKeys: string[];
   /** The reader's clock, for how long ago a capability's newest verdict landed. */
   now: Date;
+  /** The reader's clock, minutes east of UTC, for the day a level changed. */
+  offsetMinutes: number;
   id: string;
   /** Left off, the detail draws no press: neither a capability's, nor the two that add one, nor This area. */
   shape?: Shape;
@@ -172,7 +175,7 @@ export function ReadinessDetail({
     <div className="hatch-readiness-detail" id={id}>
       <div className="hatch-readiness-detail__history">
         <h3 className="hatch-readiness-detail__heading">History</h3>
-        <History area={area} />
+        <History area={area} now={now} offsetMinutes={offsetMinutes} />
       </div>
       <div className="hatch-readiness-detail__capabilities">
         <h3 className="hatch-readiness-detail__heading">Capabilities</h3>

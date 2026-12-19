@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, EmptyState, Field, Modal, PageHeader, Table, Text } from '@hatch/ui';
 import {
   createChatWorkspace,
@@ -24,6 +24,7 @@ import { agoPhrase } from '../lib/claim';
 import { message } from '../lib/errors';
 import { facetClass } from '../lib/facet';
 import { POLL_MS } from '../lib/refresh';
+import { mergeSlackManifest, type ManifestMerge as MergeOutcome } from '../lib/slackManifest';
 import { useLoaded } from '../lib/useLoaded';
 import { useProjects } from '../lib/useProjects';
 import type { ChatDelivery, ChatManifestAddition, ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
@@ -281,7 +282,8 @@ export function ManifestBlock({ manifest, workspaces }: { manifest: string | nul
               </button>
             )}
           </div>
-          {showingNew && connected.map((workspace) => <ManifestChanges key={workspace.id} workspace={workspace} />)}
+          {showingNew &&
+            connected.map((workspace) => <ManifestChanges key={workspace.id} workspace={workspace} manifest={manifest} />)}
         </>
       )}
     </div>
@@ -290,23 +292,30 @@ export function ManifestBlock({ manifest, workspaces }: { manifest: string | nul
 
 /** One workspace's read of what its app lacks, asked for when it is shown and
     again when the tab is focused, as after installing the app in Slack. */
-function ManifestChanges({ workspace }: { workspace: ChatWorkspace }) {
+function ManifestChanges({ workspace, manifest }: { workspace: ChatWorkspace; manifest: string | null }) {
   const load = useCallback(() => getChatManifestChanges(workspace.id), [workspace.id]);
   const { data, error } = useLoaded(load);
 
-  return <ManifestChangesView name={workspace.name} additions={data?.additions ?? null} failure={error} />;
+  return (
+    <ManifestChangesView name={workspace.name} additions={data?.additions ?? null} failure={error}>
+      <ManifestMergeBox name={workspace.name} manifest={manifest} />
+    </ManifestChangesView>
+  );
 }
 
 /** The lines to add to one workspace's app, each block headed by its place in
-    the manifest; or that there is nothing to add; or why that is not known. */
+    the manifest; or that there is nothing to add; or why that is not known.
+    `children` holds the paste-and-merge box, shown in every state. */
 export function ManifestChangesView({
   name,
   additions,
   failure,
+  children,
 }: {
   name: string;
   additions: ChatManifestAddition[] | null;
   failure: string | null;
+  children?: ReactNode;
 }) {
   return (
     <section className="hatch-chat-changes" aria-label={`What's new for ${name}`}>
@@ -322,7 +331,8 @@ export function ManifestChangesView({
           <p>
             Add these lines to your app&apos;s own manifest in Slack, where each heading says. Change nothing else, then
             install the app again. Slack tells Hatch only the app&apos;s permissions, so an event or feature is listed
-            when the permission it came with is missing.
+            when the permission it came with is missing. The lines above come from the permissions alone. To merge the
+            whole manifest, paste it in the box below.
           </p>
           {additions.map((addition) => (
             <div key={addition.path}>
@@ -334,7 +344,68 @@ export function ManifestChangesView({
           ))}
         </>
       )}
+      {children}
     </section>
+  );
+}
+
+/** A box to paste an existing app's manifest into and merge it with Hatch's
+    own, entirely in the browser: no request leaves the page. Clears the last
+    result as soon as the text changes, so a stale merge is never read as
+    current. Never logs or throws with the pasted text - lib/slackManifest.ts
+    says why. */
+function ManifestMergeBox({ name, manifest }: { name: string; manifest: string | null }) {
+  const [text, setText] = useState('');
+  const [outcome, setOutcome] = useState<MergeOutcome | null>(null);
+
+  return (
+    <div className="hatch-chat-merge">
+      <Field label={`Manifest from Slack for ${name}`}>
+        <textarea
+          rows={8}
+          autoComplete="off"
+          spellCheck={false}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setOutcome(null);
+          }}
+        />
+      </Field>
+      <div className="hatch-form-actions">
+        <Button disabled={text.trim() === ''} onClick={() => setOutcome(mergeSlackManifest(text, manifest ?? ''))}>
+          Merge
+        </Button>
+      </div>
+      {outcome && <ManifestMergeView name={name} outcome={outcome} />}
+    </div>
+  );
+}
+
+/** What the merge found: the merged manifest and what changed, that there was
+    nothing to add, or why it was refused. */
+export function ManifestMergeView({ name, outcome }: { name: string; outcome: MergeOutcome }) {
+  if (outcome.status === 'refused') return <p className="text-danger">{outcome.words}</p>;
+  if (outcome.status === 'nothing-missing') {
+    return <p>This manifest has everything Hatch needs. There is nothing to add.</p>;
+  }
+
+  return (
+    <>
+      <pre className="hatch-chat-manifest" aria-label={`Merged manifest for ${name}`}>
+        {outcome.text}
+      </pre>
+      <div className="hatch-form-actions">
+        <CopyMarkdownButton markdown={outcome.text} label="Copy merged manifest" />
+      </div>
+      <ul className="hatch-chat-merge__changes">
+        {outcome.changes.map((change) => (
+          <li key={change.path}>
+            <code>{change.path}</code>: {JSON.stringify(change.value)} ({change.kind})
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

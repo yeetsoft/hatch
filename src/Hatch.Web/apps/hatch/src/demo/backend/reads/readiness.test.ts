@@ -39,6 +39,28 @@ describe('GET /api/readiness', () => {
     expect(sentence('Station operations')).toBeNull();
   });
 
+  it('reads from seven days back with no since, with one area risen, one fallen and a heading that has neither', async () => {
+    const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const byName = new Map(body.projects[0].areas.map((a) => [a.name, a]));
+
+    expect(body.basis).toBe('week');
+    expect(Date.parse(body.readAt) - Date.parse(body.since)).toBe(7 * 86_400_000);
+    expect(byName.get('Ordering')).toMatchObject({ level: 5, levelThen: 4 });
+    expect(byName.get('Menus')).toMatchObject({ level: 6, levelThen: 7 });
+    expect(byName.get('Ordering')!.movedAt).not.toBeNull();
+    expect(byName.get('Accessibility')).toMatchObject({ levelThen: 9, movedAt: null });
+    expect(byName.get('Station operations')).toMatchObject({ levelThen: null, movedAt: null });
+  });
+
+  it('echoes a given since, and counts nothing as moved that moved before it', async () => {
+    const since = new Date(state().now.getTime() - 86_400_000).toISOString();
+    const { body } = await readFrom<ReadinessRead>(state(), `/api/readiness?since=${since}`);
+
+    expect(body.basis).toBe('given');
+    expect(body.since).toBe(since);
+    expect(body.projects[0].areas.every((a) => a.movedAt === null && a.levelThen === a.level)).toBe(true);
+  });
+
   it('answers no areas for a project the sample does not hold', async () => {
     const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness?projectId=99');
     expect(body.projects).toEqual([]);
@@ -51,7 +73,7 @@ describe('GET /api/areas/:id/events', () => {
     const ordering = read.projects[0].areas.find((a) => a.name === 'Ordering')!;
 
     const { body: events } = await readFrom<ProjectEvent[]>(state(), `/api/areas/${ordering.id}/events`);
-    expect(events.map((e) => e.kind)).toEqual(['capability_judged', 'capability_added', 'area_renamed', 'area_added']);
+    expect(events.map((e) => e.kind)).toEqual(['capability_judged', 'capability_added', 'level_changed', 'area_renamed', 'area_added']);
     expect(events.every((e) => e.areaId === ordering.id)).toBe(true);
     expect(new Date(events[0].at).getTime()).toBeGreaterThan(new Date(events[1].at).getTime());
   });

@@ -3,6 +3,7 @@ import { TrlDot } from './TrlDot';
 import { ReadinessDetail } from './ReadinessDetail';
 import { countsOf, dotLabel, dotsByLevel, lookOf, stageOfArea } from '../lib/readiness';
 import { sentenceOf } from '../lib/readinessSentence';
+import { movementLabel, movementOf } from '../lib/readinessSince';
 import type { ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
 
 /** One capability's dot in the bar's cell: a button, so a keyboard reaches what a hover shows and pressing it opens
@@ -27,9 +28,33 @@ function ReadinessDot({ cap, onPress }: { cap: ReadinessArea['capabilities'][num
   );
 }
 
-/** One area as a row of the chart: its name and summary, its level and stage, the bar with its dots, and the sentence
-    under it. An area under another is indented with a tree mark; a heading is its name and summary alone. Pressing
-    the name, or Enter on it, opens the area's detail under the row; several rows may be open at once. */
+/** What an area moved from and on which day, or a dash where it has not moved. The arrow and the dash are for the
+    eye: a screen reader hears the move in words, and nothing where there is none. */
+function SinceCell({ area, now, offsetMinutes }: { area: ReadinessArea; now: Date; offsetMinutes: number }) {
+  const moved = movementOf(area, now, offsetMinutes);
+
+  if (moved === null) {
+    return (
+      <div className="hatch-readiness-row__since hatch-readiness-row__since--none">
+        <span aria-hidden="true">–</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`hatch-readiness-row__since hatch-readiness-row__since--${moved.direction}`}>
+      <span aria-hidden="true">
+        {moved.direction === 'up' ? '▲' : '▼'} from {moved.from}
+      </span>
+      <small aria-hidden="true">{moved.day}</small>
+      <span className="hatch-visually-hidden">{movementLabel(moved)}</span>
+    </div>
+  );
+}
+
+/** One area as a row of the chart: its name and summary, its level and stage, the bar with its dots, what moved, and
+    the sentence under it. An area under another is indented with a tree mark; a heading is its name and summary alone.
+    Pressing the name, or Enter on it, opens the area's detail under the row; several rows may be open at once. */
 export function ReadinessRow({
   area,
   parent,
@@ -39,6 +64,7 @@ export function ReadinessRow({
   onReveal,
   scopeKeys,
   now,
+  offsetMinutes,
   shape,
 }: {
   area: ReadinessArea;
@@ -49,6 +75,8 @@ export function ReadinessRow({
   onReveal: (areaId: number, capabilityId: number) => void;
   scopeKeys: string[];
   now: Date;
+  /** The reader's clock, minutes east of UTC. */
+  offsetMinutes: number;
   /** Passed where a person may shape the areas; see ReadinessDetail. */
   shape?: { project: ReadinessProject; onChanged: () => Promise<void> | void };
 }) {
@@ -77,7 +105,17 @@ export function ReadinessRow({
     </div>
   );
 
-  const detail = open && <ReadinessDetail area={area} levels={levels} scopeKeys={scopeKeys} now={now} id={detailId} shape={shape} />;
+  const detail = open && (
+    <ReadinessDetail
+      area={area}
+      levels={levels}
+      scopeKeys={scopeKeys}
+      now={now}
+      offsetMinutes={offsetMinutes}
+      id={detailId}
+      shape={shape}
+    />
+  );
 
   if (area.level === null) {
     return (
@@ -115,6 +153,7 @@ export function ReadinessRow({
           </div>
           <TrlBar level={area.level} counts={countsOf(area)} />
         </div>
+        <SinceCell area={area} now={now} offsetMinutes={offsetMinutes} />
         {sentence && (
           <p className="hatch-readiness-row__sentence">
             {sentence.map((part, i) =>
