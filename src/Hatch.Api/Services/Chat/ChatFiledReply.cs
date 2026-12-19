@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Hatch.Api.Modules.Hatch;
 
 namespace Hatch.Api.Services.Chat;
@@ -17,6 +18,13 @@ public static class ChatFiledReply
 
     /// <summary>The most projects a reply offers beside the type buttons.</summary>
     public const int MaxProjectButtons = 10;
+
+    /// <summary>
+    /// What a reply shows that can go stale: the ticket's key, type and title, and whether it says the
+    /// title will be tidied. Two equal signatures mean there is nothing to edit.
+    /// </summary>
+    public static string Signature(string key, string type, string title, bool titleIsGuess) =>
+        JsonSerializer.Serialize(new object[] { key, type, title, titleIsGuess });
 
     /// <summary>The reply to a filed ticket.</summary>
     /// <param name="others">The workspace's other bound projects, by key; the first <see cref="MaxProjectButtons"/> get a button.</param>

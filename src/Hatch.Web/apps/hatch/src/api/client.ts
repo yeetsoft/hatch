@@ -7,6 +7,10 @@ import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
   ActivityReport,
+  Area,
+  AreaCreateRequest,
+  AreaOrderRequest,
+  AreaPatchRequest,
   AmbitionChange,
   AmbitionChanges,
   AmbitionReport,
@@ -819,6 +823,19 @@ export const getReadiness = (projectId?: number) =>
 
 /** What has happened to one area or the capabilities in it, newest first, unpaged. */
 export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);
+
+/** Adds an area to a project, last among its siblings. A person's call: the routes refuse a program. */
+export const addArea = (projectId: number, request: AreaCreateRequest) =>
+  fetchJson<Area>(`/api/projects/${projectId}/areas`, { method: 'POST', ...asJson(request) });
+/** Renames an area, changes its summary, or moves it with `parentId`: another area's id, or an explicit null for the
+    top level. */
+export const editArea = (id: number, request: AreaPatchRequest) =>
+  fetchJson<Area>(`/api/areas/${id}`, { method: 'PATCH', ...asJson(request) });
+/** Puts the areas under one parent in the order given - every one, once. */
+export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
+  fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
+/** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
+export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
 
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();

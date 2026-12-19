@@ -7605,6 +7605,12 @@ public class EfHatchChatFilingReply
     /// <summary>Whether the thread the mention was in could not be read: the reply says so.</summary>
     public bool ThreadUnread { get; set; }
 
+    /// <summary>
+    /// What the reply last showed (<see cref="Services.Chat.ChatFiledReply.Signature"/>), which
+    /// <see cref="ChatFiledReplySyncJob"/> compares with the ticket. Null until it is first known.
+    /// </summary>
+    public string? Shown { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }
 

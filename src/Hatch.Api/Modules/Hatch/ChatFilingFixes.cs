@@ -140,16 +140,31 @@ public sealed partial class ChatFilingFixes(
         // Read again: a move rekeys the ticket, and either change is what the reply now says.
         var changed = await db.Issues.AsNoTracking().Include(i => i.Project).FirstAsync(i => i.Id == issue.Id, ct);
         var bound = await filer.BoundProjectsAsync(workspaceId, ct);
-        var project = bound.FirstOrDefault(p => p.Id == changed.ProjectId)
-            ?? new ChatProject(changed.ProjectId, changed.Project!.Key, changed.Project.Name);
+        // A ticket moved since to a project the workspace does not carry is not named in the channel, as
+        // ChatFiledReplySyncJob does not name it: the press still changes it, and the reply stays as it was.
+        if (bound.FirstOrDefault(p => p.Id == changed.ProjectId) is not { } project)
+        {
+            logger.LogInformation("Corrected {Key} from a button press in chat workspace {WorkspaceId}.", key, workspaceId);
+            return new FixOutcome(FixCase.Changed, key);
+        }
 
+        var newKey = IssueKey.Format(changed.Project!.Key, changed.Number);
+        // A guess somebody has since rewritten is not one any more.
+        var guess = row.TitleIsGuess && changed.TitleStandIn;
         var reply = ChatFiledReply.Build(
-            links, workspace.TypeEmoji, IssueKey.Format(changed.Project!.Key, changed.Number), changed.Title, changed.Type,
-            project, row.TitleIsGuess, row.ThreadUnread, bound);
+            links, workspace.TypeEmoji, newKey, changed.Title, changed.Type, project, guess, row.ThreadUnread, bound);
 
         var updated = await provider.UpdateAsync(token, press.ChannelId, press.MessageId, reply, ct);
         if (updated.Outcome != ChatSendOutcome.Sent)
+        {
+            // What it shows stays as it was, so ChatFiledReplySyncJob tries again.
             logger.LogWarning("A corrected reply in chat workspace {WorkspaceId} was not edited: {Sentence}", workspaceId, updated.Sentence);
+        }
+        else if (await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == row.Id, ct) is { } kept)
+        {
+            kept.Shown = ChatFiledReply.Signature(newKey, changed.Type, changed.Title, guess);
+            await db.SaveChangesAsync(ct);
+        }
 
         logger.LogInformation("Corrected {Key} from a button press in chat workspace {WorkspaceId}.", key, workspaceId);
         return new FixOutcome(FixCase.Changed, key);

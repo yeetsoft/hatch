@@ -354,7 +354,9 @@ Project: Demo (DEMO) · Type: bug
 
 The reply names the project, the type, the key and the title, and adds
 `Title will be tidied` where Hatch guessed the title. The buttons under it
-[correct the ticket](#correct-a-ticket-from-the-reply).
+[correct the ticket](#correct-a-ticket-from-the-reply). The reply
+[follows the ticket](#the-reply-follows-the-ticket) when its title, type or key
+changes.
 
 - **The type** is named at the front or in the request: `ambition`, `epic`,
   `brainstorm`, `story`, `task`, `bug` or `reflection`, with or without a colon after it, as
@@ -497,6 +499,26 @@ refused: anybody in the channel may file, so anybody may correct what they filed
 Hatch finds the ticket from the message the button is on, never from the button,
 so a press cannot name another ticket. There is no Undo, and nothing here deletes
 a ticket or retitles it.
+
+### The reply follows the ticket
+
+When a runner or a person changes the ticket's title, type or key, Hatch edits
+the reply to match, within about a minute. This covers a reply in a channel and
+in a direct message. `Title will be tidied` is dropped once a guessed title has
+been changed. The type reaction on the original message stays as it was.
+
+Hatch stops following a reply:
+
+- fourteen days after the reply, or after the question about which project;
+- while the ticket is in a project the workspace does not carry, so a channel
+  never learns that project's title or key. It follows again if the ticket
+  comes back, or the project is added, within the fourteen days. A type button
+  pressed meanwhile changes the ticket and leaves the reply as it is; and
+- where Slack says the message or its channel is gone.
+
+The answer to [the /hatch command](#the-hatch-command) is private and is never
+edited. Where the workspace has no app-level token, the edited reply has no
+buttons.
 
 ### Cancel
 
