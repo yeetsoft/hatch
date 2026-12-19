@@ -8,6 +8,7 @@ import { routes as ambitions } from './reads/ambitions';
 import { routes as attention } from './reads/attention';
 import { routes as board } from './reads/board';
 import { routes as chat } from './reads/chat';
+import { routes as conversations } from './reads/conversations';
 import { routes as issues } from './reads/issues';
 import { routes as people } from './reads/people';
 import { routes as plan } from './reads/plan';
@@ -37,6 +38,7 @@ export const routes: Route[] = [
   ...runners,
   ...projects,
   ...chat,
+  ...conversations,
   ...settings,
   ...plan,
   ...ambitions,

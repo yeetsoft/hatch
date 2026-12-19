@@ -34,6 +34,9 @@ import type {
   Comment,
   CommentCreateRequest,
   ConsumptionReport,
+  Conversation,
+  ConversationEvent,
+  ConversationRunner,
   CumulativeFlow,
   DecisionsOwed,
   Rework,
@@ -1133,6 +1136,41 @@ export const runImport = (request: ImportRequest) =>
  */
 export const getUtilization = () =>
   fetchJson<Utilization | undefined>('/api/utilization').then((reading) => reading ?? null);
+
+// ---- Conversations ----
+
+/** The caller's own conversations, newest first, without their transcripts. */
+export const getConversations = () => fetchJson<Conversation[]>('/api/conversations');
+
+/** One conversation with every line of it. Anybody else's reads as a 404. */
+export const getConversation = (id: string, signal?: AbortSignal) =>
+  fetchJson<Conversation>(`/api/conversations/${seg(id)}`, { signal });
+
+/** The lines after `after`. With `wait`, in seconds, the request is held until
+    one arrives, and answers an empty list where none does. */
+export const getConversationEvents = (id: string, after: number, wait: number, signal?: AbortSignal) =>
+  fetchJson<ConversationEvent[]>(`/api/conversations/${seg(id)}/events?after=${after}&wait=${wait}`, { signal });
+
+/** The runners the caller can talk to, idle ones first. */
+export const getConversationRunners = () => fetchJson<ConversationRunner[]>('/api/conversations/runners');
+
+export const startConversation = (runner: string) =>
+  fetchJson<{ id: string }>('/api/conversations', { method: 'POST', ...asJson({ runner }) });
+
+export const sendConversationMessage = (id: string, text: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/messages`, { method: 'POST', ...asJson({ text }) });
+
+export const stopConversation = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/stop`, { method: 'POST' });
+
+export const renameConversation = (id: string, title: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}`, { method: 'PATCH', ...asJson({ title }) });
+
+export const deleteConversation = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}`, { method: 'DELETE' });
+
+export const markConversationSeen = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/seen`, { method: 'POST' });
 
 // ---- What is waiting on a person ----
 
