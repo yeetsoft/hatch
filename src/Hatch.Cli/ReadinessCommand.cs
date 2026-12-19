@@ -20,6 +20,9 @@ public sealed class ReadinessCommand(Cli cli)
         "  hatch readiness --since 2026-12-01",
         "                                 ...and beside an area whose level moved after that day,",
         "                                 the level it stood at then: from 4",
+        "",
+        "  An area with a goal set shows it under the next level: the goal, its day and whether it",
+        "  is met or past its date, then each capability that does not hold between the area and it.",
     ];
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct)
@@ -95,10 +98,28 @@ public sealed class ReadinessCommand(Cli cli)
                 var from = since && area.MovedAt is not null && area.LevelThen is { } then ? $"  from {then}" : "";
                 lines.Add($"{indent}{project.Key} {Folded(area.Name)}  TRL {level}  {area.LevelName}{from}");
                 lines.Add($"{indent}  {Next(level, area.Stops)}");
+                if (area.Goal is { } goal) lines.AddRange(Goal(goal, indent));
             }
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// The goal line, then each capability still between the area and it, then - where nothing is written at the
+    /// goal's level or above - the line that says so. <c>met</c> or <c>past its date</c> ends the first line.
+    /// </summary>
+    private static IEnumerable<string> Goal(ReadinessGoalDto goal, string indent)
+    {
+        var by = goal.By is { } day ? $"  by {day:yyyy-MM-dd}" : "";
+        var state = goal.Met ? "  met" : goal.PastDate ? "  past its date" : "";
+        yield return $"{indent}  goal TRL {goal.Level}  {goal.LevelName}{by}{state}";
+
+        foreach (var gap in goal.Gap)
+            yield return $"{indent}    TRL {gap.Level}  #{gap.CapabilityId} {gap.State} {gap.Stage}  {Folded(gap.ShortName)}";
+
+        if (goal.NothingWritten)
+            yield return $"{indent}    nothing is written at TRL {goal.Level} or above, so the goal cannot be met";
     }
 
     private static string Next(int level, ReadinessStopDto? stops)

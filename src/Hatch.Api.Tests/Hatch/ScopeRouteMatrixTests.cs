@@ -482,6 +482,8 @@ public class ScopeRouteMatrixTests
         ("AreasController.PutOrder", Lookup(t => Put($"/api/projects/{t.ProjectId}/areas/order", new { parentId = (long?)null, ids = Array.Empty<long>() }))),
         ("AreasController.PatchArea", Lookup(t => Patch($"/api/areas/{t.AreaId}", new { name = "renamed" }))),
         ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
+        ("AreasController.PutGoal", Lookup(t => Put($"/api/areas/{t.AreaId}/goal", new { level = 5 }))),
+        ("AreasController.DeleteGoal", Lookup(t => Delete($"/api/areas/{t.AreaId}/goal")) with { Destructive = true }),
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
