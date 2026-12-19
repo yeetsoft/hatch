@@ -713,6 +713,7 @@ public class AdminSurfaceTests
         "RunnersController.RevokeRunner",
         "RunnersController.RotateRunner",
         "RunnersController.SetRunnerOwner",
+        "RunnersController.PutConversations",
 
         // What each person may see of the projects: an admin's, and a person's
         // alone, since a key that could write a scope could widen its own
@@ -1082,6 +1083,7 @@ public class AdminSurfaceTests
         "RunnersController.RevokeRunner",
         "RunnersController.RotateRunner",
         "RunnersController.SetRunnerOwner",
+        "RunnersController.PutConversations",
 
         // A person's own conversations with a runner they own, never a key's. See ConversationsController.
         "ConversationsController.Start",

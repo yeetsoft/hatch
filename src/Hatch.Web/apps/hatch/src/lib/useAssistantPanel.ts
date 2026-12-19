@@ -16,6 +16,11 @@ export interface AssistantPanel {
   /** Which conversation the panel shows, or null for one not yet started. */
   conversationId: string | null;
   setConversationId: (id: string | null) => void;
+  /** The issue the panel was opened for, which its empty box offers to ask
+      about; null for none. Dropped by any change of conversation. */
+  subjectKey: string | null;
+  /** Opens the panel on a new conversation with this subject. */
+  openFor: (subjectKey: string | null) => void;
   /** What is typed into the current conversation's box and not yet sent. */
   draft: string;
   setDraft: (text: string) => void;

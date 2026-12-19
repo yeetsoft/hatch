@@ -5,9 +5,11 @@ import { Button } from '@hatch/ui';
 import { appHref } from '../lib/basename';
 import { readAssistantPanel, writeAssistantPanel } from '../lib/assistantPanel';
 import { conversationTitle, turnsOf } from '../lib/conversationLines';
+import { BOARD, HOME } from '../lib/nav';
 import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
 import { AssistantPanelContext, useAssistantPanel } from '../lib/useAssistantPanel';
 import type { AssistantPanel as AssistantPanelValue } from '../lib/useAssistantPanel';
+import { useIssueInView } from '../lib/useConsole';
 import { useConversation } from '../lib/useConversation';
 import { useConversationList } from '../lib/useConversationList';
 import { useProjects } from '../lib/useProjects';
@@ -46,7 +48,10 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setConversationId = useCallback((id: string | null) => {
-    setState((prev) => ({ ...prev, conversationId: id }));
+    setState((prev) => ({ ...prev, conversationId: id, subjectKey: null }));
+  }, []);
+  const openFor = useCallback((subjectKey: string | null) => {
+    setState((prev) => ({ ...prev, open: true, conversationId: null, subjectKey }));
   }, []);
 
   const draftKey = state.conversationId ?? NEW;
@@ -55,11 +60,13 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const toggle = useCallback(() => setState((prev) => ({ ...prev, open: !prev.open })), []);
+  // A subject belongs to the opening it was given for: closing the panel, or
+  // opening it by the bar's button, offers whatever is in view then instead.
+  const toggle = useCallback(() => setState((prev) => ({ ...prev, open: !prev.open, subjectKey: null })), []);
   // Escape, and the panel's own Close button, give the bar's entry its focus
   // back - the one place that needs the ref `registerEntry` held.
   const close = useCallback(() => {
-    setState((prev) => (prev.open ? { ...prev, open: false } : prev));
+    setState((prev) => (prev.open ? { ...prev, open: false, subjectKey: null } : prev));
     entry.current?.focus();
   }, []);
 
@@ -68,13 +75,15 @@ export function AssistantPanelProvider({ children }: { children: ReactNode }) {
       open: state.open,
       conversationId: state.conversationId,
       setConversationId,
+      subjectKey: state.subjectKey,
+      openFor,
       draft: state.drafts[draftKey] ?? '',
       setDraft,
       toggle,
       close,
       registerEntry,
     }),
-    [state, draftKey, setConversationId, setDraft, toggle, close, registerEntry],
+    [state, draftKey, setConversationId, openFor, setDraft, toggle, close, registerEntry],
   );
 
   return <AssistantPanelContext.Provider value={value}>{children}</AssistantPanelContext.Provider>;
@@ -102,6 +111,7 @@ export function AssistantPanel() {
   const navigate = useNavigate();
   const { projects } = useProjects();
   const list = useConversationList();
+  const issueInView = useIssueInView();
 
   const openId = panel.conversationId ?? undefined;
   const thread = useConversation(openId);
@@ -167,6 +177,16 @@ export function AssistantPanel() {
     openId === undefined
       ? picker
       : conversation?.runner && <RunnerChip name={conversation.runner} state={conversation.runnerState} />;
+  /* What a new conversation offers to ask about: the issue the console opened
+     the panel for, else the one in view as this renders. Nothing in view, no
+     chip. The two standing questions are the board's. */
+  const subject = openId === undefined ? (panel.subjectKey ?? issueInView()) : null;
+  const onBoard = pathname === BOARD || pathname === HOME;
+  const suggestions =
+    subject === null
+      ? []
+      : [`Ask about ${subject}`, ...(onBoard ? ['What is waiting on me?', 'Why is nothing moving?'] : [])];
+  const canAsk = runner !== null && runner.state !== 'off' && !composer.sending;
   const offWhy = openId === undefined && runner?.state === 'off' ? runner.why : null;
 
   const context: ThreadContext = {
@@ -206,7 +226,18 @@ export function AssistantPanel() {
           ) : openId === undefined && noRunner ? (
             <NoRunner />
           ) : (
-            <p className="text-muted">Ask about the board or the code. The answer is written here.</p>
+            <>
+              {suggestions.length > 0 && (
+                <div className="hatch-assistant-suggestions">
+                  {suggestions.map((text) => (
+                    <Button key={text} disabled={!canAsk} onClick={() => void composer.send(text)}>
+                      {text}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              <p className="text-muted">Ask about the board or the code. The answer is written here.</p>
+            </>
           )
         )}
       </div>

@@ -29,12 +29,21 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
 
     private const string NotAKey = "a conversation turn is the runner's key's, not a person's";
 
+    /// <summary>How long a claimed turn is quiet before a listener asking for work shows it was dropped.</summary>
+    internal static readonly TimeSpan OrphanAfter = TimeSpan.FromSeconds(30);
+
     /// <summary>
     /// The oldest queued turn on a conversation of this key that <c>where</c> may take, claimed. A
     /// conversation is pinned to the first machine that takes one of its turns, and only that machine
     /// takes the rest. With <c>wait</c> (seconds, at most <see cref="ConversationsController.MaxWaitSeconds"/>)
-    /// it holds the request until a turn is queued; where none is, 204.
+    /// it holds the request until a turn is queued; where none is, 204. A key whose conversations
+    /// are switched off is handed none, and its wait is held all the same.
     /// </summary>
+    /// <remarks>
+    /// A listener runs one turn at a time and asks only when it has none, so a turn this machine
+    /// still holds that has been quiet past <see cref="OrphanAfter"/> was dropped: it is ended as
+    /// cut off.
+    /// </remarks>
     [HttpGet("next")]
     public async Task<ActionResult<ConversationTurnDto>> Next(
         [FromQuery] string? where = null, [FromQuery] int wait = 0, CancellationToken ct = default)
@@ -45,6 +54,8 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
         if (string.IsNullOrEmpty(machine)) return BadRequest("where is required");
         if (machine.Length > EfHatchConversationTurn.MaxMachineLength)
             return BadRequest($"where is at most {EfHatchConversationTurn.MaxMachineLength} characters");
+
+        await CutOrphansAsync(key.Id, machine, ct);
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
         var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
@@ -170,6 +181,24 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
         return Ok();
     }
 
+    /// <summary>Ends the turns this key holds on <c>machine</c> that have been quiet past <see cref="OrphanAfter"/>.</summary>
+    private async Task CutOrphansAsync(Guid apiKeyId, string machine, CancellationToken ct)
+    {
+        var claimed = await (
+                from t in db.ConversationTurns.AsNoTracking()
+                join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
+                where t.State == EfHatchConversationTurn.Claimed && c.ApiKeyId == apiKeyId && c.Machine == machine
+                select t)
+            .ToListAsync(ct);
+        if (claimed.Count == 0) return;
+
+        var now = time.GetUtcNow();
+        var signs = await ConversationTurnRules.LastSignsAsync(db, claimed, ct);
+        foreach (var turn in claimed.Where(t => now - signs[t.Id] > OrphanAfter))
+            await ConversationTurnRules.EndAsync(
+                db, turn, EfHatchConversationTurn.Failed, EfHatchConversationEvent.Cut, ConversationTurnRules.RunnerGone, now, ct);
+    }
+
     /// <summary>
     /// One pass of <see cref="Next"/>: the oldest queued turn this machine may take, or null. The claim
     /// is a conditional update, and only a count of one means it is this call's; the pin on the machine
@@ -183,6 +212,7 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
                 where t.State == EfHatchConversationTurn.Queued
                       && c.ApiKeyId == apiKeyId
                       && (c.Machine == null || c.Machine == machine)
+                      && !db.RunnerConfigs.Any(r => r.ApiKeyId == apiKeyId && r.ConversationsOff)
                 orderby t.CreatedAt, t.Id
                 select new { t.Id, t.ConversationId, t.Prompt, c.AgentSessionId })
             .Take(10)
@@ -192,7 +222,9 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
         {
             var claimed = await db.ConversationTurns
                 .Where(t => t.Id == candidate.Id && t.State == EfHatchConversationTurn.Queued)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, EfHatchConversationTurn.Claimed), ct);
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.State, EfHatchConversationTurn.Claimed)
+                    .SetProperty(t => t.ClaimedAt, (DateTimeOffset?)time.GetUtcNow()), ct);
             if (claimed != 1) continue;
 
             var pinned = await db.Conversations
@@ -208,7 +240,9 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
                 {
                     await db.ConversationTurns
                         .Where(t => t.Id == candidate.Id && t.State == EfHatchConversationTurn.Claimed)
-                        .ExecuteUpdateAsync(s => s.SetProperty(t => t.State, EfHatchConversationTurn.Queued), ct);
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(t => t.State, EfHatchConversationTurn.Queued)
+                            .SetProperty(t => t.ClaimedAt, (DateTimeOffset?)null), ct);
                     continue;
                 }
             }

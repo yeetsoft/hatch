@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusedIssueKey, issueInView } from './issueInView';
+import { focusedIssueKey, issueInView, issueInViewNow } from './issueInView';
 
 describe('issueInView', () => {
   it('is the page own issue before anything else', () => {
@@ -40,5 +40,21 @@ describe('focusedIssueKey', () => {
   it('is nothing where nothing has focus', () => {
     expect(focusedIssueKey(null)).toBeNull();
     expect(focusedIssueKey(undefined)).toBeNull();
+  });
+});
+
+describe('issueInViewNow', () => {
+  const focused = { closest: () => card('HA-9') };
+
+  it('is the page, then the peek, then what has focus now', () => {
+    expect(issueInViewNow({ pageKey: 'HA-1', peekedKey: 'HA-2' }, focused)).toBe('HA-1');
+    expect(issueInViewNow({ pageKey: null, peekedKey: 'HA-2' }, focused)).toBe('HA-2');
+    expect(issueInViewNow({ pageKey: null, peekedKey: null }, focused)).toBe('HA-9');
+  });
+
+  it('is nothing with no card focused, or where the page offers no moves', () => {
+    expect(issueInViewNow({ pageKey: null, peekedKey: null }, { closest: () => null })).toBeNull();
+    expect(issueInViewNow({ pageKey: null, peekedKey: null }, null)).toBeNull();
+    expect(issueInViewNow(null, focused)).toBeNull();
   });
 });

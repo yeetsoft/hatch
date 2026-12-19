@@ -25,6 +25,19 @@ change of page. Escape closes the panel and returns focus to the entry. It
 stays open under a dialog - a peeked card, New issue or the console - and is
 left out of a printed page.
 
+### What the panel offers first
+
+On an issue's page, or on the board with a card peeked or focused with the
+keyboard, the panel's empty box offers **Ask about <KEY>**. Pressing it sends
+that as the first message. On the board it also offers **What is waiting on
+me?** and **Why is nothing moving?**, pressed the same way. Anywhere else, or
+with nothing in view, the box offers nothing and keeps its usual wording. What
+is offered never touches what you have typed.
+
+The console's **Ask the Assistant**, offered wherever it offers **Status**,
+does the same from the keyboard: it closes an open peek and opens the panel on
+a new conversation about that issue, without leaving the page.
+
 ## Conversations
 
 A conversation is one chat with one runner. `/assistant` lists yours, newest

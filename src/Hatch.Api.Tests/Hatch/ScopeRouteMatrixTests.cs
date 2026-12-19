@@ -221,6 +221,7 @@ public class ScopeRouteMatrixTests
         ("RunnersController.PauseAll", RunnerAdmin),
         ("RunnersController.PostRunnerOrder", RunnerAdmin),
         ("RunnersController.PostRunnerSessionOrder", RunnerAdmin),
+        ("RunnersController.PutConversations", RunnerAdmin),
         ("RunnersController.PutRefusedModels", RunnerAdmin),
         ("RunnersController.RevokeRunner", RunnerAdmin),
         ("RunnersController.RotateRunner", RunnerAdmin),

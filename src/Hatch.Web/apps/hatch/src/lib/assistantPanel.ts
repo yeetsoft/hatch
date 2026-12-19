@@ -6,14 +6,17 @@ export const ASSISTANT_PANEL_STORAGE_KEY = 'hatch.assistant.panel';
     was open, which conversation it showed - null for a new one not yet
     started - and what was typed into each box and not sent, keyed by
     conversation id or `'new'` (pages/AssistantPage.tsx's own `NEW`) for the
-    unsent box of a conversation that has not started. */
+    unsent box of a conversation that has not started. `subjectKey` is the
+    issue a new conversation was opened for (the console's Ask the Assistant),
+    which its empty box offers to ask about; null for none. */
 export interface AssistantPanelState {
   open: boolean;
   conversationId: string | null;
+  subjectKey: string | null;
   drafts: Record<string, string>;
 }
 
-const EMPTY: AssistantPanelState = { open: false, conversationId: null, drafts: {} };
+const EMPTY: AssistantPanelState = { open: false, conversationId: null, subjectKey: null, drafts: {} };
 
 function isDrafts(value: unknown): value is Record<string, string> {
   return typeof value === 'object' && value !== null
@@ -27,10 +30,11 @@ export function readAssistantPanel(): AssistantPanelState {
   try {
     const stored: unknown = JSON.parse(window.localStorage.getItem(ASSISTANT_PANEL_STORAGE_KEY) ?? 'null');
     if (typeof stored === 'object' && stored !== null) {
-      const { open, conversationId, drafts } = stored as Record<string, unknown>;
+      const { open, conversationId, subjectKey, drafts } = stored as Record<string, unknown>;
       return {
         open: typeof open === 'boolean' ? open : EMPTY.open,
         conversationId: typeof conversationId === 'string' ? conversationId : null,
+        subjectKey: typeof subjectKey === 'string' ? subjectKey : null,
         drafts: isDrafts(drafts) ? drafts : {},
       };
     }

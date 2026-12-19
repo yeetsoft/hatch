@@ -431,6 +431,7 @@ public class ScopeListMatrixTests
         "RunnersController.PauseAll",
         "RunnersController.PostRunnerOrder",
         "RunnersController.PostRunnerSessionOrder",
+        "RunnersController.PutConversations",
         "RunnersController.PutRefusedModels",
         "RunnersController.RevokeRunner",
         "RunnersController.RotateRunner",

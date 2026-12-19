@@ -6,7 +6,7 @@ import { getAssignees, getBoard, setPreApproval, setPriority } from '../api/clie
 import type { CommandContext, CommandEnv, IssueView } from '../lib/consoleCommands';
 import { consoleSource } from '../lib/consoleSource';
 import { filingSource } from '../lib/filingSource';
-import { focusedIssueKey, issueInView } from '../lib/issueInView';
+import { focusedIssueKey, issueInView, issueInViewNow } from '../lib/issueInView';
 import { closeSlot, openAnother, openFirst, slotOrder } from '../lib/newIssueSlots';
 import { BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, OPEN_TRAINS, scopedPath } from '../lib/scope';
@@ -21,6 +21,7 @@ import {
 } from '../lib/shortcuts';
 import { ConsoleContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
+import { useAssistantPanel } from '../lib/useAssistantPanel';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useMe } from '../lib/useMe';
 import { useCanAddDialog } from '../lib/useCanAddDialog';
@@ -93,6 +94,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const { isAdmin } = useMe();
   const { setChoice } = useTheme();
+  const assistantPanel = useAssistantPanel();
   const scope = useScope();
   const [open, setOpen] = useState(false);
   /** How the console was opened: what the prompt starts with (`?` on help, else
@@ -104,6 +106,11 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // The columns from the same read, for the dialog's "Starts in" off the board.
   const [filingStatuses, setFilingStatuses] = useState<Status[]>([]);
   const [moves, setMoves] = useState<HeldMoves | null>(null);
+  /** `moves` as of now, for what is called outside a render. */
+  const held = useRef<HeldMoves | null>(null);
+  useEffect(() => {
+    held.current = moves;
+  }, [moves]);
   /** The card that had keyboard focus as `/` was pressed, before the prompt took it. */
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   /** The New issue dialogs that are open, by slot, in the order they were opened. */
@@ -118,7 +125,14 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
      render again when the host does. */
   const filer = useRef<() => void>(() => {});
   const control = useMemo<ConsoleControl>(
-    () => ({ setHost: setHostState, setMoves, newIssue: () => filer.current() }),
+    () => ({
+      setHost: setHostState,
+      setMoves,
+      newIssue: () => filer.current(),
+      /* Read live: with no console open there is no captured focus to use, so
+         the card with focus is whichever one has it as this is asked. */
+      issueInView: () => issueInViewNow(held.current, document.activeElement),
+    }),
     [],
   );
   const paused = host?.paused ?? false;
@@ -231,10 +245,6 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
 
   /* The question after a move: the same hook the pages use, over the registered
      page's own reload and bookkeeping through wrappers that never change. */
-  const held = useRef<HeldMoves | null>(null);
-  useEffect(() => {
-    held.current = moves;
-  }, [moves]);
   const reload = useCallback(() => held.current?.reload() ?? Promise.resolve(), []);
   const closed = useCallback((offer: CloseOffer, changed: string[]) => held.current?.onClosed(offer, changed), []);
   const closing = useCloseSubtree(reload, closed);
@@ -278,6 +288,14 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
     if (change.kind === 'priority') await setPriority(key, change.level);
     else await setPreApproval(key, change.level);
     await held.current?.reload();
+  };
+
+  // Ask the Assistant: the peek goes, the docked panel opens on a new
+  // conversation about the card in view, and the page stays where it is.
+  const onAskAssistant = () => {
+    setOpen(false);
+    host?.closePeek();
+    assistantPanel.openFor(view?.card.key ?? null);
   };
 
   const onTake = (card: IssueCard) => {
@@ -335,7 +353,10 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   // What a command that closes the console runs against. The prompt has already
   // given focus back, so a theme change leaves the person where they were; a
   // page change then takes them away from it.
-  const env: Pick<CommandEnv, 'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print'> = {
+  const env: Pick<
+    CommandEnv,
+    'go' | 'setTheme' | 'changeFilter' | 'newIssue' | 'openQueue' | 'openTrains' | 'print' | 'askAssistant'
+  > = {
     print: () => setPrinting(true),
     go: (path) => navigate(scopedPath(path, scope.keys)),
     setTheme: setChoice,
@@ -352,6 +373,7 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
         : navigate(scopedPath(BOARD, scope.keys), { replace: pathname === HOME || pathname === BOARD, state: { [OPEN_TRAINS]: true } }),
     changeFilter: (next) => host?.filters.onChange(next),
     newIssue: fileNew,
+    askAssistant: onAskAssistant,
   };
 
   // Each dialog's filing, the same whichever of them filed it: the host's own step first - the board

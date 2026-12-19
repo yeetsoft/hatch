@@ -31,6 +31,8 @@ export interface Turn {
   answer: string;
   /** The first line of what went wrong, or null. */
   error: string | null;
+  /** The runner that had it stopped answering. */
+  cut: boolean;
   end: TurnEnd;
 }
 
@@ -57,6 +59,7 @@ export function turnsOf(
         receipts: [],
         answer: '',
         error: null,
+        cut: false,
         end: 'done',
       };
       turns.set(event.turnId, turn);
@@ -80,6 +83,10 @@ export function turnsOf(
         break;
       case 'error':
         turn.error = firstLine(event.body);
+        break;
+      case 'cut':
+        turn.error = firstLine(event.body);
+        turn.cut = true;
         break;
       case 'stopped':
         stopped.add(event.turnId);

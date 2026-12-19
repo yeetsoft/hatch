@@ -52,6 +52,24 @@ describe('turnsOf', () => {
     expect(turnsOf([line('a', 'user', 'Hi'), line('a', 'text', 'Hello')], 'running')[0].end).toBe('open');
   });
 
+  it('reads a cut-off turn as failed, and marks it apart from one that went wrong', () => {
+    const turns = turnsOf(
+      [
+        line('a', 'user', 'Hi'),
+        line('a', 'text', 'Half'),
+        line('a', 'cut', 'the runner stopped answering'),
+        line('b', 'user', 'Again'),
+        line('b', 'error', 'it broke'),
+      ],
+      'idle',
+    );
+
+    expect(turns.map((t) => [t.end, t.cut, t.error])).toEqual([
+      ['failed', true, 'the runner stopped answering'],
+      ['failed', false, 'it broke'],
+    ]);
+  });
+
   it('reads stopped and failed off their own lines, whatever the state says', () => {
     const stopped = turnsOf([line('a', 'user', 'Hi'), line('a', 'text', 'Half'), line('a', 'stopped', 'stopped')], 'running');
     expect(stopped[0].end).toBe('stopped');

@@ -8871,6 +8871,8 @@ public record RunnerOrderDto(string Kind, string? Key, string? By, DateTimeOffse
 /// is being heard from at, newest began first. Empty for a runner gone quiet,
 /// and for one that never failed.
 /// </param>
+/// <param name="ConversationsOff">The owner switched conversations off for this runner.</param>
+/// <param name="CanSwitchConversations">The caller may switch them: the runner is theirs and its key is live.</param>
 public record RunnerDto(
     string Name,
     string Kind,
@@ -8951,7 +8953,9 @@ public record RunnerDto(
     string? ForgeWhy = null,
     IReadOnlyList<RunnerFailureDto> Failures = null!,
     IReadOnlyList<RunnerActedOnDto>? ActedOn = null,
-    IReadOnlyList<TrainRestartToldDto>? Restarts = null)
+    IReadOnlyList<TrainRestartToldDto>? Restarts = null,
+    bool ConversationsOff = false,
+    bool CanSwitchConversations = false)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter.
@@ -9592,6 +9596,9 @@ public record RunnerPatchRequest(
 /// </summary>
 public record RunnerRefusedModelsWriteRequest(IReadOnlyList<string>? Models);
 
+/// <summary>The body of <c>PUT /runners/{name}/conversations</c>. <paramref name="On"/> is required.</summary>
+public record RunnerConversationsRequest(bool? On);
+
 /// <summary>
 /// Sets one session's state, by its id - <see cref="RunnerPatchRequest"/>'s
 /// own <c>State</c>, narrowed to the one session a session control route
@@ -9962,7 +9969,7 @@ public record ConversationStartedDto(Guid Id);
 public record ConversationMessageRequest(string? Text = null);
 
 /// <summary>One line of a transcript. <paramref name="Id"/> is the cursor a reader passes as <c>after</c>.</summary>
-/// <param name="Kind"><c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c> or <c>stopped</c>.</param>
+/// <param name="Kind"><c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c>, <c>stopped</c> or <c>cut</c>.</param>
 public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Body, DateTimeOffset At);
 
 /// <summary>
@@ -9987,6 +9994,8 @@ public record ConversationReceiptDto(long Id, Guid? TurnId, string Verb, string 
 /// <param name="Machine">The machine the conversation lives on; null until a turn is taken.</param>
 /// <param name="Agent">The agent a live session of the runner runs; null where unknown.</param>
 /// <param name="Unseen">A turn has finished since the person last looked.</param>
+/// <param name="RunnerFacts">The runner as this conversation sees it; null where no key answers to it.</param>
+/// <param name="CutOff">A runner took the open turn and has gone: no answer is coming.</param>
 public record ConversationDto(
     Guid Id,
     string Runner,
@@ -10002,7 +10011,9 @@ public record ConversationDto(
     string? RunnerClaimKey = null,
     string? Machine = null,
     string? Agent = null,
-    bool Unseen = false);
+    bool Unseen = false,
+    ConversationRunnerDto? RunnerFacts = null,
+    bool CutOff = false);
 
 /// <summary>A new name for a conversation.</summary>
 public record ConversationRenameRequest(string? Title = null);
@@ -10016,7 +10027,16 @@ public record ConversationUnseenDto(int Count);
 /// <param name="Agent">The agent that session runs.</param>
 /// <param name="ClaimKey">The ticket a working runner is on.</param>
 /// <param name="Why">Why a runner that is off does not offer conversations.</param>
-public record ConversationRunnerDto(string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why);
+/// <param name="LastSeenAt">When a loop of the runner was last heard from, at the conversation's machine where it has one.</param>
+/// <param name="Live">A session is answering.</param>
+/// <param name="Paused">Every session offering conversations is paused.</param>
+/// <param name="ExhaustedUntil">The earliest time usage is back, where every offering session is out of it; else null.</param>
+/// <param name="AgentDownKind"><c>signed-out</c> or <c>not-starting</c>, where every offering session's agent is down; else null.</param>
+/// <param name="Revoked">The runner's key is revoked.</param>
+public record ConversationRunnerDto(
+    string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why,
+    DateTimeOffset? LastSeenAt = null, bool Live = false, bool Paused = false,
+    DateTimeOffset? ExhaustedUntil = null, string? AgentDownKind = null, bool Revoked = false);
 
 /// <summary>The turn a runner was handed.</summary>
 /// <param name="AgentSessionId">The agent's own session id from an earlier turn, to resume; null on the first.</param>
