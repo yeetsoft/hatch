@@ -38,6 +38,8 @@ const conversation = (over: Partial<Conversation> = {}): Conversation => ({
   machine: null,
   agent: null,
   unseen: false,
+  runnerFacts: null,
+  cutOff: false,
   ...over,
 });
 

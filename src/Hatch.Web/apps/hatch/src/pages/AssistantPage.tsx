@@ -4,9 +4,11 @@ import { Button, EmptyState, Modal } from '@hatch/ui';
 import { deleteConversation, markConversationSeen, renameConversation } from '../api/client';
 import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
+import { AssistantNotice } from '../components/AssistantNotice';
 import { AssistantRunnerCard, WALL_OFF_NOTE, type CardRunner } from '../components/AssistantRunnerCard';
 import { AssistantThread, RunnerChip, RunnerPicker } from '../components/AssistantThread';
 import { announceAssistantSeen } from '../lib/assistantSeen';
+import { assistantNoticeState, pickRunner } from '../lib/assistantState';
 import { appHref } from '../lib/basename';
 import { conversationTitle, touched as touchedBy, turnsOf } from '../lib/conversationLines';
 import { message } from '../lib/errors';
@@ -27,9 +29,14 @@ export function NoRunner() {
     <EmptyState
       message="You have no runner yet"
       action={
-        <Button as={Link} to="/runner" variant="primary">
-          Get the runner
-        </Button>
+        <>
+          <p className="text-muted">
+            A conversation runs on a runner you own, on your own account, so the tokens it spends are yours.
+          </p>
+          <Button as={Link} to="/runner" variant="primary">
+            Get the runner
+          </Button>
+        </>
       }
     />
   );
@@ -110,10 +117,11 @@ export function AssistantPage() {
   const turns = conversation ? turnsOf(events, conversation.state, thread.receipts) : [];
 
   const runners = list.runners;
-  const runner = runners?.find((r) => r.name === picked) ?? runners?.[0] ?? null;
+  const runner = pickRunner(runners, picked, now);
   const noRunner = runners !== null && runners.length === 0;
 
   const { restart } = thread;
+  const shown = assistantNoticeState({ conversation, runner, runners, turns }, now);
   const composer = useAssistantComposer({
     key,
     openId,
@@ -124,6 +132,22 @@ export function AssistantPage() {
     onStarted: (started) => navigate(`/assistant/${started}`),
   });
   const { unsent } = composer;
+
+  /* "Carry on with" opens a new conversation on another runner and seeds the box
+     with what was last asked, unsent. The box is keyed by where it is, so the
+     seed waits for the address that has none. */
+  const [seed, setSeed] = useState<string | null>(null);
+  const carryOn = (name: string) => {
+    setPicked(name);
+    setSeed(shown.retryTurn?.text ?? turns.at(-1)?.text ?? '');
+    if (openId !== undefined) navigate('/assistant');
+  };
+  useEffect(() => {
+    if (seed === null || key !== NEW) return;
+    if (seed !== '' && composer.draft === '') composer.setDraft(seed);
+    setSeed(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed, key]);
 
   const threadShown = openId !== undefined || unsent !== null;
 
@@ -251,17 +275,19 @@ export function AssistantPage() {
   const chip =
     openId === undefined
       ? picker
-      : conversation?.runner && <RunnerChip name={conversation.runner} state={conversation.runnerState} />;
+      : conversation?.runner && (
+          <RunnerChip name={conversation.runner} state={conversation.runnerState} facts={shown.facts} />
+        );
 
-  const offWhy = openId === undefined && runner?.state === 'off' ? runner.why : null;
   const composerBox =
     openId === undefined && noRunner ? null : (
       <AssistantComposer
         value={composer.draft}
         placeholder={
-          openId === undefined
+          shown.lock.placeholder ??
+          (openId === undefined
             ? `Ask ${runner?.name ?? 'your runner'} something new…`
-            : `Message ${conversation?.runner || 'the runner'}…`
+            : `Message ${conversation?.runner || 'the runner'}…`)
         }
         hint={
           openId === undefined
@@ -274,8 +300,10 @@ export function AssistantPage() {
         stopping={conversation?.stopRequested ?? false}
         sending={composer.sending}
         disabled={openId === undefined ? runner === null || runner.state === 'off' : conversation === null}
+        locked={shown.lock.locked}
+        noStop={shown.lock.noStop}
         error={composer.error}
-        notes={[...(offWhy ? [offWhy] : []), ...(isPhone && wallOff ? [WALL_OFF_NOTE] : [])]}
+        notes={isPhone && wallOff ? [WALL_OFF_NOTE] : []}
         onChange={composer.setDraft}
         onSend={onSend}
         onStop={() => void composer.stop()}
@@ -313,6 +341,7 @@ export function AssistantPage() {
         state: conversation?.state ?? 'queued',
         runner: conversation?.runner ?? runner?.name ?? '',
         runnerState: conversation?.runnerState ?? runner?.state ?? 'off',
+        cutNoticed: shown.cutNoticed,
         now,
         projectKeys: projects.map((p) => p.key),
         issueHref: (issue) => appHref(`/issues/${issue}`),
@@ -321,8 +350,22 @@ export function AssistantPage() {
       }}
       loading={openId !== undefined && conversation === null}
       error={openId !== undefined ? thread.error : list.error}
+      notice={
+        <AssistantNotice
+          notice={shown.notice}
+          runners={runners}
+          facts={shown.facts}
+          now={now}
+          retry={
+            conversation && shown.retryTurn
+              ? { conversationId: conversation.id, text: shown.retryTurn.text, restart }
+              : null
+          }
+          onMove={carryOn}
+        />
+      }
       empty={
-        openId !== undefined ? null : noRunner ? (
+        openId !== undefined || shown.notice?.kind === 'none' ? null : noRunner ? (
           <NoRunner />
         ) : (
           <p className="text-muted">Ask about the board or the code. The answer is written here.</p>

@@ -28,11 +28,12 @@ left out of a printed page.
 ### What the panel offers first
 
 On an issue's page, or on the board with a card peeked or focused with the
-keyboard, the panel's empty box offers **Ask about <KEY>**. Pressing it sends
+keyboard, the panel's empty box offers **Ask about DEMO-12**. Pressing it sends
 that as the first message. On the board it also offers **What is waiting on
-me?** and **Why is nothing moving?**, pressed the same way. Anywhere else, or
-with nothing in view, the box offers nothing and keeps its usual wording. What
-is offered never touches what you have typed.
+me?** and **Why is nothing moving?**, pressed the same way, whether or not a
+card is in view. Off the board, with nothing in view, the box offers nothing
+and keeps its usual wording. What is offered never touches what you have
+typed.
 
 The console's **Ask the Assistant**, offered wherever it offers **Status**,
 does the same from the keyboard: it closes an open peek and opens the panel on
@@ -73,7 +74,33 @@ history reads *Nimbus, for Ada*: the runner, and the person who asked. See
 runner takes a turn and how to switch conversations off on a machine.
 
 If you have no runner yet, the page says so and links to
-[Get the runner](/runner).
+[Get the runner](/runner). A conversation runs on a runner you own, on your own
+account, so the tokens it spends are yours.
+
+## When it cannot answer
+
+When the runner a conversation is on cannot answer, a notice at the foot of the
+log says why and what to do. The runner's glyph beside its name says it too.
+
+- **Cut off.** The runner stopped answering in the middle of a turn. The notice
+  says how long ago and offers **Try again**, which sends the same message
+  again.
+- **Out of usage.** The runner's account has none left until the time the
+  notice gives. Send is off until then. **Carry on with** another runner opens a
+  new conversation on it, with your last message in the box and not yet sent.
+- **Signed out, or will not start.** The runner's agent is down. The notice says
+  what to do and links to the runner's page. You can still type.
+- **Paused.** One quiet line. A paused runner still answers.
+- **Key revoked.** The box is off. **New conversation on** another runner starts
+  fresh; this conversation stays as it is.
+- **Off.** The runner offers no conversations, with its own reason. The box is
+  off, and the runner cannot be picked for a new conversation.
+- **None running.** None of your runners has been heard from lately. The notice
+  lists each with when it was last seen, and the command to start one:
+  `hatch go-to-work`.
+
+Where the runner is the owner's to switch off, its page on the Runners page has
+the switch. See [Conversations](the-runner.md#conversations).
 
 ## Receipts
 
