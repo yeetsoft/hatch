@@ -531,6 +531,49 @@ public class ChatListenServiceTests
     }
 
     [Fact]
+    public async Task AReactionNamedATypeEmoji_ReachesTheReactionHandlers_AndTheStandardOnesAreNot()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, typeEmoji: "issue-{type}");
+        var matching = new ChatReactionAdded("U1", "C1", "1.1", "issue-bug");
+        h.Provider.Listens[FakeChatProvider.AcmeAppToken] = new ListenScript
+        {
+            Reactions =
+            [
+                matching,
+                new ChatReactionAdded("U1", "C1", "1.2", "issue-todo"),
+                new ChatReactionAdded("U1", "C1", "1.3", "beetle"),
+                new ChatReactionAdded("U1", "C1", "1.4", "thumbsup"),
+            ],
+            Presses = [Press],
+        };
+
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Handled.Count == 2);
+
+        Assert.Equal((acme, matching), Assert.Single(h.Reacted));
+    }
+
+    [Fact]
+    public async Task AChangedTypeEmoji_IsPickedUpWithNoReconnect()
+    {
+        await using var h = new Harness();
+        var acme = await h.AddAsync("TACME", FakeChatProvider.AcmeAppToken, typeEmoji: "issue-{type}");
+        await h.OpenAsync(acme);
+
+        await h.UpdateAsync(acme, row => row.TypeEmoji = "kind-{type}");
+        await h.Service.TickAsync(default);
+        await h.UntilAsync(() => h.Provider.ReactedCallbacks.ContainsKey(FakeChatProvider.AcmeAppToken));
+
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.1", "issue-bug"));
+        h.Provider.ReactedCallbacks[FakeChatProvider.AcmeAppToken](new ChatReactionAdded("U1", "C1", "1.2", "kind-bug"));
+        await h.UntilAsync(() => h.Reacted.Count == 1);
+
+        Assert.Equal([FakeChatProvider.AcmeAppToken], h.Provider.ListenCalls);
+        Assert.Equal("kind-bug", Assert.Single(h.Reacted).Reaction.Name);
+    }
+
+    [Fact]
     public async Task AHandlerThatThrows_DoesNotStopTheNextHandler_OrTheNextPress()
     {
         await using var h = new Harness { ThrowOn = "first" };
@@ -966,12 +1009,12 @@ public class ChatListenServiceTests
 
         public HatchContext NewContext() => new(options);
 
-        public async Task<int> AddAsync(string externalId, string? appToken, string? filingEmoji = null)
+        public async Task<int> AddAsync(string externalId, string? appToken, string? filingEmoji = null, string? typeEmoji = null)
         {
             await using var db = NewContext();
             var row = new EfHatchChatWorkspace
             {
-                Provider = "fake", ExternalId = externalId, Name = externalId, Token = "sealed", FilingEmoji = filingEmoji,
+                Provider = "fake", ExternalId = externalId, Name = externalId, Token = "sealed", FilingEmoji = filingEmoji, TypeEmoji = typeEmoji,
                 CreatedAt = Now, UpdatedAt = Now,
             };
             db.ChatWorkspaces.Add(row);

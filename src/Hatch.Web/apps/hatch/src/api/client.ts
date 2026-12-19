@@ -817,9 +817,15 @@ export const getBallot = (projectId?: number | number[]) => {
     ways and the epics open under it. `projectId`, given, narrows to those
     projects - repeated per id, and left off when none, as `getBallot`'s is. */
 /** Where each area stands on the readiness scale. The server takes one project or none: with none it reads every
-    project in the caller's scope, so a page narrowed to several reads unscoped and keeps the ones it wants. */
-export const getReadiness = (projectId?: number) =>
-  fetchJson<ReadinessRead>(`/api/readiness${projectId === undefined ? '' : `?projectId=${projectId}`}`);
+    project in the caller's scope, so a page narrowed to several reads unscoped and keeps the ones it wants. `since`
+    left out, the server reads what stood at the person's last visit, or seven days back where there is none. */
+export const getReadiness = (projectId?: number, since?: string) => {
+  const params = new URLSearchParams();
+  if (projectId !== undefined) params.set('projectId', String(projectId));
+  if (since !== undefined) params.set('since', since);
+  const qs = params.toString();
+  return fetchJson<ReadinessRead>(`/api/readiness${qs ? `?${qs}` : ''}`);
+};
 
 /** What has happened to one area or the capabilities in it, newest first, unpaged. */
 export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);
@@ -1594,6 +1600,9 @@ export const putMyHome = (home: 'board' | 'ambitions' | 'readiness') =>
 
 /** Records that the person opened the Ambitions page just now; a key is refused. */
 export const putAmbitionsVisit = () => fetchJson<PersonVisit>('/api/me/visits/ambitions', { method: 'PUT' });
+
+/** The same for the Readiness page. */
+export const putReadinessVisit = () => fetchJson<PersonVisit>('/api/me/visits/readiness', { method: 'PUT' });
 
 /**
  * The caller's own Slack links; person-only, a key is refused. The secret of a

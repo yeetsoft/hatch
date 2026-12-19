@@ -159,7 +159,7 @@ learns something new. A row that starts **Not used yet** changes nothing today.
 | `usergroups:read` | **Not used yet:** list user groups |
 | `app_mentions:read` | Hear messages that mention it, to [file a ticket](#file-a-ticket-from-slack) |
 | `reactions:write` | Put ✅ on an answered question, or ✅ and the type's emoji on a filed ticket, and take it off |
-| `reactions:read` | Hear a reaction added to a message, to [file a ticket](#with-an-emoji) when it is the workspace's filing emoji |
+| `reactions:read` | Hear a reaction added to a message, to [file a ticket](#with-an-emoji) when it is the workspace's filing emoji or its own emoji for a type |
 | `emoji:read` | **Not used yet:** list the workspace's emoji |
 | `files:write` | Upload a progress report's [PDF](#the-pdf) |
 | `files:read` | Download a thread's screenshots, to [file a ticket](#file-a-ticket-from-slack) |
@@ -209,26 +209,32 @@ renames an app you called something else. If you did paste it, add those back.
 
 1. On the Chat screen, press **What's new in the manifest**. It is beside the
    copy button while a workspace is connected.
-2. Under each workspace's name are the lines its app lacks, each block headed by
-   its place in the manifest. An app that lacks nothing says **This app has
-   everything. There is nothing to add.**
-3. In Slack, open the app's manifest page and add those lines where each heading
-   says. Put a comma between them and what is already there. Change nothing
-   else, and save.
-4. Install the app to the workspace again, and approve the permissions.
-5. If Slack shows a new bot token, use **Replace token** on the workspace's row,
+2. On the app's manifest page in Slack, choose **JSON** and copy all of it.
+3. Paste it into the box under the workspace, labelled **Manifest from Slack
+   for** the workspace's name, and press **Merge**.
+4. Read the list of what changed, then press **Copy merged manifest**.
+5. Paste it over the app's manifest in Slack's screen, replacing what was
+   there, and save.
+6. Install the app to the workspace again, and approve the permissions.
+7. If Slack shows a new bot token, use **Replace token** on the workspace's row,
    as in [Change a token](#change-a-token).
 
-Slack tells Hatch only which permissions an app has. An event or a feature is
-listed when the permission it came with is missing. So a line can be listed
-that the app already holds, and adding it twice does no harm: leave the one that
-is there. An app given a permission by hand, without its event, does not have
-that event listed.
+The pasted manifest stays in the browser: it is merged on the page and never
+sent to Hatch.
 
-After changing `HATCH_PUBLIC_URL`, change the domain under
-`features.unfurl_domains` in the app's manifest yourself, and check that
-`link_shared` is among its `bot_events`. Where the new address has no domain,
-take both out. **What's new in the manifest** does not see either change.
+Under each workspace's name are also the lines its app lacks, each block headed
+by its place in the manifest. These come from Slack's own read of the app's
+permissions alone, and the merge above does not depend on them: an app that
+lacks nothing this way still says **This app has everything. There is nothing
+to add.**, and merging its manifest can still find more to add. A line can be
+listed that the app already holds, and adding it twice does no harm: leave the
+one that is there. An app given a permission by hand, without its event, does
+not have that event listed.
+
+After changing `HATCH_PUBLIC_URL`, merging the manifest adds the new domain
+under `features.unfurl_domains` and `link_shared` under `bot_events`. Take the
+old domain out by hand; where the new address has no domain, take both out by
+hand.
 
 Where Slack cannot be asked, the workspace's block says why.
 
@@ -243,10 +249,10 @@ without them.
 
 1. **Make sure the app asks for Socket Mode and Interactivity.** A new app made
    from the manifest on the Chat screen already does. An app made from an
-   earlier manifest does not. Either add the lines
-   [**What's new in the manifest**](#after-an-upgrade) lists, or turn on
-   **Socket Mode** and **Interactivity** by hand in the app's settings. If Slack
-   asks you to reinstall the app, do.
+   earlier manifest does not. Either merge the app's manifest as
+   [After an upgrade](#after-an-upgrade) says, or turn on **Socket Mode** and
+   **Interactivity** by hand in the app's settings. If Slack asks you to
+   reinstall the app, do.
 2. **Make an app-level token.** On the app's **Basic Information** page in
    Slack, under **App-Level Tokens**, make one with the `connections:write`
    scope. Copy it. It starts `xapp-`.
@@ -543,8 +549,17 @@ mention. The ticket is filed in the name of whoever added the reaction, not
 whoever wrote the message.
 
 A message that already carries ✅ is not filed again, whoever adds the emoji
-and however often. With no filing emoji set, or a different one added, nothing
+and however often. With no filing emoji set, or any other one added, nothing
 happens and nothing is logged.
+
+The workspace's own emoji for a type, such as `:issue-bug:` under `issue-{type}`
+(see [Your own emoji for the types](#your-own-emoji-for-the-types)), file a
+message too, as a ticket of that type, whatever its words say. The project, title
+and description still come from the words, and it works with no filing emoji set.
+A standard emoji such as `:beetle:` never files, nor does any reaction while the
+workspace has no emoji of its own for the types, nor does the one for `todo`.
+A type emoji on a message without ✅ is a request Quacker has not filed yet.
+Where Quacker first asks which project, the ticket a button files keeps that type.
 
 Set the filing emoji on the Chat screen, under **Emoji, channels and ticket column** on the
 workspace's row: type a name
@@ -641,22 +656,9 @@ on its own.
 
 **Add four events to an existing app first.** An app made from an earlier
 manifest does not tell Hatch that a channel was created, or that the app was
-removed from one, so a channel you remove it from is joined again. In Slack,
-open the app's manifest page and add these under
-`settings.event_subscriptions.bot_events`, with a comma between them and what is
-already there:
-
-```
-"channel_created",
-"channel_unarchive",
-"channel_left",
-"member_left_channel"
-```
-
-Change nothing else, and save. They need no new permission; install the app
-again if Slack asks you to. **What's new in the manifest** does not list them,
-since Slack says only which permissions an app has (see
-[After an upgrade](#after-an-upgrade)).
+removed from one, so a channel you remove it from is joined again. Merging the
+app's manifest adds them, as [After an upgrade](#after-an-upgrade) says. They
+need no new permission; install the app again if Slack asks you to.
 
 While it is ticked:
 
@@ -1222,7 +1224,8 @@ messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
 type with one. The same emoji is the reaction on the message that filed it, and a
-name Slack does not know there falls back to the standard emoji.
+name Slack does not know there falls back to the standard emoji. Adding one of them to a
+message files it as a ticket of that type: see [With an emoji](#with-an-emoji).
 
 The name is lower-case letters, numbers, hyphens and underscores, and colons
 around it are taken off. Clear the box and save to go back to the standard emoji.
