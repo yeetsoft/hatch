@@ -1,10 +1,11 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
-import { PECK_ROW, activeGroup, navFor } from '../lib/nav';
+import { ASSISTANT_ROW, ASSISTANT_WAITING, PECK_ROW, activeGroup, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
 import { useMe } from '../lib/useMe';
 import { usePeck } from '../lib/usePeck';
+import { useUnseenReplies } from '../lib/useUnseenReplies';
 import { ClockedInMark } from './ClockedInMark';
 import { SearchGlyph } from './SearchGlyph';
 
@@ -39,13 +40,29 @@ function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> })
   );
 }
 
+/** The Assistant, lit on its own address and every one under it, with a white
+    mark while a reply waits. */
+function AssistantNavLink() {
+  const waiting = useUnseenReplies() > 0;
+  return (
+    <NavLink
+      to={ASSISTANT_ROW.to}
+      className={(state) => `${navLinkClass(state)} hatch-assistant-entry`}
+      aria-label={waiting ? ASSISTANT_WAITING : undefined}
+    >
+      {ASSISTANT_ROW.label}
+      {waiting && <i className="hatch-assistant-mark" aria-hidden="true" />}
+    </NavLink>
+  );
+}
+
 /**
  * The app's nav: Search as the magnifying glass, Ambitions as a word,
- * Track, Agents and Manage as menus. The board is the logo's, and
- * Docs the settings menu's. For a person who chose Ambitions as their home
- * screen the logo is Ambitions', so a Board word stands in its place. `lib/nav.ts` is the one place to change what it
- * shows or where a page lives; this component only draws whatever that file
- * returns.
+ * Track, Agents and Manage as menus, and the Assistant last of all. The
+ * board is the logo's, and Docs the settings menu's. For a person who chose
+ * Ambitions as their home screen the logo is Ambitions', so a Board word
+ * stands in its place. `lib/nav.ts` is the one place to change what it shows
+ * or where a page lives; this component only draws whatever that file returns.
  *
  * Rides in the gradient bar's `leading` slot with `tone="accent"` - the
  * component itself does not change, only the tone it is passed and the box it
@@ -75,6 +92,8 @@ export function PrimaryNav({ tone }: { tone: MenuTone }) {
         )}
         {/* Peck is the last entry, so this sits right after its link. */}
         <ClockedInMark />
+        {/* Always last, so its marks are at the far end of the bar. */}
+        <AssistantNavLink />
       </Menu.Bar>
     </nav>
   );

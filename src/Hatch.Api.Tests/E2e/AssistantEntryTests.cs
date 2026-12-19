@@ -1,0 +1,249 @@
+using Hatch.Api.Tests.Hatch;
+using Microsoft.Playwright;
+using System.Text.Json;
+using Xunit.Abstractions;
+
+namespace Hatch.Api.Tests.E2e;
+
+/// <summary>
+/// HA-3684, drawn: the Assistant is the last entry in the bar, lit on its own pages, with a white mark while a
+/// reply waits, and on a phone the first row of the menu with the mark on the gear. Each state is saved as a
+/// screenshot in both themes.
+///
+/// <para>A scratch database has no conversation, so the count is the one read this case answers itself, with
+/// <c>page.RouteAsync</c>. Everything else, and the bundle, is real.</para>
+/// </summary>
+public class AssistantEntryTests(ITestOutputHelper output)
+{
+    private const int CaseBudgetSeconds = 90;
+
+    /// <summary>A little past <see cref="CaseBudgetSeconds"/>, so it only fires if <see cref="Deadline"/> itself fails to bound something.</summary>
+    private const int CaseTimeoutMs = (CaseBudgetSeconds + 10) * 1000;
+
+    private const string Waiting = "Assistant, a reply is waiting";
+
+    private const string UnseenPattern = "**/api/conversations/unseen";
+
+    /// <summary>The count the stubbed read answers; a case sets it to change what the bar is told.</summary>
+    private int unseen;
+
+    private Task AnswerUnseen(IBrowserContext context) =>
+        context.RouteAsync(UnseenPattern, route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = JsonSerializer.Serialize(new { count = Volatile.Read(ref unseen) }),
+        }));
+
+    /// <summary>What the bar's Assistant entry looks like: whether it is last, lit, named and marked, and the mark's place and colour.</summary>
+    private const string ReadBarScript = """
+        () => {
+          const nav = document.querySelector('nav.hatch-primary-nav');
+          const entries = [...nav.querySelectorAll('a, button')].filter((e) => e.getBoundingClientRect().width > 0);
+          const last = entries[entries.length - 1];
+          const mark = last.querySelector('.hatch-assistant-mark');
+          const box = last.getBoundingClientRect();
+          const markBox = mark?.getBoundingClientRect() ?? null;
+          return {
+            lastText: last.textContent.trim(),
+            lastHref: last.getAttribute('href'),
+            lit: last.getAttribute('aria-current') === 'page',
+            name: last.getAttribute('aria-label'),
+            marked: mark !== null,
+            markInside: markBox !== null && markBox.left >= box.left && markBox.right <= box.right + 0.5
+              && markBox.top >= box.top && markBox.bottom <= box.bottom,
+            markFill: mark ? getComputedStyle(mark).backgroundColor : null,
+            markSize: markBox ? [markBox.width, markBox.height] : null,
+            scroll: document.documentElement.scrollWidth,
+            client: document.documentElement.clientWidth,
+            overNew: (() => {
+              const add = document.querySelector('.hatch-topbar-new');
+              if (!add) return false;
+              const a = add.getBoundingClientRect();
+              return box.right > a.left + 0.5 && box.left < a.right - 0.5;
+            })(),
+          };
+        }
+        """;
+
+    /// <summary>What the phone's gear and the first row of its menu look like.</summary>
+    private const string ReadPhoneScript = """
+        () => {
+          const gear = document.querySelector('header.hatch-topbar button[aria-label^="Settings and theme"]');
+          const row = document.querySelector('.hatch-phone-menu a');
+          const rows = [...document.querySelectorAll('.hatch-phone-menu a')].map((a) => a.textContent.trim());
+          const headings = [...document.querySelectorAll('.hatch-phone-menu .hatch-menu__row-label')].map((h) => h.textContent.trim());
+          const mark = gear.querySelector('.hatch-assistant-mark');
+          const markBox = mark?.getBoundingClientRect() ?? null;
+          const gearBox = gear.getBoundingClientRect();
+          return {
+            gearName: gear.getAttribute('aria-label'),
+            gearMarked: mark !== null,
+            gearMarkInside: markBox !== null && markBox.left >= gearBox.left && markBox.right <= gearBox.right + 0.5
+              && markBox.top >= gearBox.top && markBox.bottom <= gearBox.bottom,
+            gearMarkFill: mark ? getComputedStyle(mark).backgroundColor : null,
+            firstRow: row?.textContent.trim() ?? null,
+            firstHref: row?.getAttribute('href') ?? null,
+            firstName: row?.getAttribute('aria-label') ?? null,
+            firstMarked: row?.querySelector('.hatch-assistant-mark') !== null,
+            secondRow: rows[1] ?? null,
+            firstHeading: headings[0] ?? null,
+            firstRowTop: row?.getBoundingClientRect().top ?? null,
+            scroll: document.documentElement.scrollWidth,
+            client: document.documentElement.clientWidth,
+          };
+        }
+        """;
+
+    private static bool IsLight(string? colour)
+    {
+        // "rgb(r, g, b)" or "rgba(r, g, b, a)".
+        if (colour is null) return false;
+        var parts = colour[(colour.IndexOf('(') + 1)..colour.IndexOf(')')].Split(',').Select(p => double.Parse(p.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return parts[0] > 200 && parts[1] > 200 && parts[2] > 200;
+    }
+
+    private async Task<JsonElement> ReadAsync(E2eHarness harness, Deadline deadline, string script) =>
+        await harness.EvaluateAsync<JsonElement>(deadline, "reading the screen", script);
+
+    private async Task Shot(E2eHarness harness, Deadline deadline, string state)
+    {
+        foreach (var scheme in new[] { ColorScheme.Light, ColorScheme.Dark })
+        {
+            await deadline.BoundAsync("emulating the scheme", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = scheme }));
+            await deadline.BoundAsync("letting it draw", () => harness.Page!.WaitForTimeoutAsync(150));
+            output.WriteLine($"shot: {await harness.ScreenshotAsync(deadline, $"assistant-entry-{state}-{scheme.ToString().ToLowerInvariant()}")}");
+        }
+
+        await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task OnAComputer_TheAssistantIsLast_LitOnItsPages_MarkedWhileAReplyWaits_AndClearsWithoutAReload()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+
+        var harness = new E2eHarness("AssistantEntryComputer");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, profile: null);
+            Assert.True(File.Exists(E2eHarness.BundleIndex()), $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            Volatile.Write(ref unseen, 1);
+            await harness.OpenAsync(deadline, baseUrl, "/", AnswerUnseen);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry .hatch-assistant-mark");
+
+            var waiting = await ReadAsync(harness, deadline, ReadBarScript);
+            output.WriteLine($"waiting: {waiting}");
+            Assert.Equal("Assistant", waiting.GetProperty("lastText").GetString());
+            Assert.Equal("/assistant", waiting.GetProperty("lastHref").GetString());
+            Assert.Equal(Waiting, waiting.GetProperty("name").GetString());
+            Assert.True(waiting.GetProperty("markInside").GetBoolean(), "the mark is not inside the entry: " + waiting);
+            Assert.True(IsLight(waiting.GetProperty("markFill").GetString()), "the mark is not white: " + waiting);
+            Assert.False(waiting.GetProperty("overNew").GetBoolean(), "the entry runs over the New button: " + waiting);
+            Assert.True(waiting.GetProperty("scroll").GetInt32() <= waiting.GetProperty("client").GetInt32(), "the page scrolls sideways: " + waiting);
+            await Shot(harness, deadline, "computer-waiting");
+
+            // Pressed, it goes to the page and is lit there, and under it.
+            await harness.ClickAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry[aria-current=\"page\"]");
+            Assert.EndsWith("/assistant", harness.Page!.Url);
+            await harness.GoToAsync(deadline, "assistant/not-a-conversation");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry[aria-current=\"page\"]");
+
+            // The Assistant page says a reply has been seen; the bar reads the count again, with no reload.
+            Volatile.Write(ref unseen, 0);
+            await deadline.BoundAsync("announcing a seen reply", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
+            await harness.WaitForHiddenAsync(deadline, "nav.hatch-primary-nav .hatch-assistant-mark");
+            var clear = await ReadAsync(harness, deadline, ReadBarScript);
+            output.WriteLine($"clear: {clear}");
+            Assert.False(clear.GetProperty("marked").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, clear.GetProperty("name").ValueKind);
+            Assert.Equal("Assistant", clear.GetProperty("lastText").GetString());
+            Assert.True(clear.GetProperty("lit").GetBoolean(), "not lit under /assistant: " + clear);
+            await Shot(harness, deadline, "computer-clear");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public async Task OnAPhone_TheAssistantIsTheMenusFirstRow_AndTheGearCarriesTheMark()
+    {
+        Skip.IfNot(HatchDatabase.Available, $"{HatchDatabase.Variable} is unset");
+        Skip.If(FrozenMacOs14WebKit.Here, FrozenMacOs14WebKit.SkipReason);
+
+        var harness = new E2eHarness("AssistantEntryPhone");
+        var deadline = new Deadline(TimeSpan.FromSeconds(CaseBudgetSeconds), harness.LogsSoFar);
+        try
+        {
+            await harness.LaunchBrowserAsync(deadline, DeviceProfile.IPhone14Pro);
+            Assert.True(File.Exists(E2eHarness.BundleIndex()), $"{E2eHarness.BundleIndex()} is missing: build the SPA first (`make test-e2e`, or `npm run build -w apps/hatch` in src/Hatch.Web).");
+            await harness.CreateDatabasesAsync(deadline);
+            var baseUrl = await harness.StartHostAsync(deadline);
+
+            Volatile.Write(ref unseen, 1);
+            await harness.OpenAsync(deadline, baseUrl, "/", AnswerUnseen);
+            await harness.WaitForTopBarAsync(deadline);
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a reply is waiting\"]");
+            await Shot(harness, deadline, "phone-bar-waiting");
+
+            await harness.ClickAsync(deadline, E2eHarness.TopBar + " button[aria-label^=\"Settings and theme\"]");
+            await harness.WaitForVisibleAsync(deadline, ".hatch-phone-menu a");
+            var waiting = await ReadAsync(harness, deadline, ReadPhoneScript);
+            output.WriteLine($"waiting: {waiting}");
+            Assert.Equal("Settings and theme, a reply is waiting", waiting.GetProperty("gearName").GetString());
+            Assert.True(waiting.GetProperty("gearMarked").GetBoolean(), "no mark on the gear: " + waiting);
+            Assert.True(waiting.GetProperty("gearMarkInside").GetBoolean(), "the gear's mark is outside the gear: " + waiting);
+            Assert.True(IsLight(waiting.GetProperty("gearMarkFill").GetString()), "the gear's mark is not white: " + waiting);
+            Assert.Equal("Assistant", waiting.GetProperty("firstRow").GetString());
+            Assert.Equal("/assistant", waiting.GetProperty("firstHref").GetString());
+            Assert.Equal(Waiting, waiting.GetProperty("firstName").GetString());
+            Assert.True(waiting.GetProperty("firstMarked").GetBoolean(), "no mark on the Assistant row: " + waiting);
+            Assert.Equal("Search", waiting.GetProperty("secondRow").GetString());
+            Assert.True(waiting.GetProperty("scroll").GetInt32() <= waiting.GetProperty("client").GetInt32(), "the page scrolls sideways: " + waiting);
+            await Shot(harness, deadline, "phone-menu-waiting");
+
+            // Pressed, it goes to the page.
+            await harness.ClickAsync(deadline, ".hatch-phone-menu a");
+            await deadline.BoundAsync("reaching the page", () => harness.Page!.WaitForURLAsync("**/assistant"));
+
+            // Seen: the gear and the row go plain, with no reload.
+            Volatile.Write(ref unseen, 0);
+            await deadline.BoundAsync("announcing a seen reply", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme\"]");
+            await harness.ClickAsync(deadline, E2eHarness.GearSelector);
+            await harness.WaitForVisibleAsync(deadline, ".hatch-phone-menu a");
+            var clear = await ReadAsync(harness, deadline, ReadPhoneScript);
+            output.WriteLine($"clear: {clear}");
+            Assert.False(clear.GetProperty("gearMarked").GetBoolean());
+            Assert.False(clear.GetProperty("firstMarked").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, clear.GetProperty("firstName").ValueKind);
+            Assert.Equal("Assistant", clear.GetProperty("firstRow").GetString());
+            await Shot(harness, deadline, "phone-menu-clear");
+
+            harness.AssertNoPageErrors();
+        }
+        catch (Exception e) when (e is not Xunit.SkipException)
+        {
+            harness.Fail();
+            throw;
+        }
+        finally
+        {
+            await harness.DisposeAsync();
+        }
+    }
+}

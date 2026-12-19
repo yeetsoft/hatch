@@ -9,6 +9,11 @@ The Assistant page, at `/assistant`, is where you talk to your own runner. You
 ask about the board or the code, and the answer is written back as the agent
 works.
 
+**Assistant** is the last entry in the top bar, and on a phone the first row of
+the menu. While a reply has ended that you have not seen, it carries a mark: a
+white one in the top bar and on the phone's gear, and a coloured dot in the
+phone menu. Opening that conversation clears it.
+
 ## Conversations
 
 A conversation is one chat with one runner. `/assistant` lists yours, newest
