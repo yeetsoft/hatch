@@ -5208,13 +5208,22 @@ public record ReadinessAreaDto(
 /// <param name="PastDate">True where the goal is not met and <c>By</c> is before the read's UTC day. The day itself is not past.</param>
 /// <param name="NothingWritten">True where the area has no capability at the goal's level or above, so the goal cannot be met as things are written.</param>
 /// <param name="Gap">The area's own capabilities that do not hold, above its level and up to the goal, by level then id.</param>
+/// <param name="Board">The ambition the goal is on the board as: of those driving capabilities in the gap, the one driving most, ties to the lowest number. Null where none drives any.</param>
 public record ReadinessGoalDto(
-    int Level, string LevelName, DateOnly? By, bool Met, bool PastDate, bool NothingWritten, IReadOnlyList<ReadinessGapDto> Gap);
+    int Level, string LevelName, DateOnly? By, bool Met, bool PastDate, bool NothingWritten, IReadOnlyList<ReadinessGapDto> Gap,
+    ReadinessGoalBoardDto? Board = null);
+
+/// <summary>The ambition a goal is on the board as: its key, its title and its stage (the word <c>AmbitionStage</c> gives).</summary>
+public record ReadinessGoalBoardDto(string Key, string Title, string Stage);
+
+/// <summary>What putting a goal's gap on the board filed: the ambition's key and title, and the capabilities it took on, in the order it took them.</summary>
+public record AreaSlotDto(string Key, string Title, IReadOnlyList<long> CarriedIds);
 
 /// <summary>A capability between an area's level and its goal that does not hold.</summary>
 /// <param name="State">The newest verdict's word, or <c>not_checked</c>.</param>
 /// <param name="Stage">The word <c>CapabilityStage</c> gives: delivered, not_started, planned, building or in_review.</param>
-public record ReadinessGapDto(long CapabilityId, string ShortName, int Level, string State, string Stage);
+/// <param name="Covered">True where an ambition drives it or an open epic serves it: there is work behind it. False is what putting the gap on the board takes on.</param>
+public record ReadinessGapDto(long CapabilityId, string ShortName, int Level, string State, string Stage, bool Covered = false);
 
 /// <summary>What stops an area reaching the next level: the level it is stopped at (its own plus one), and the capabilities at or below it that do not hold.</summary>
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);

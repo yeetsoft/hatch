@@ -4350,6 +4350,7 @@ public class EfHatchProjectEvent
     public const string AreaRemoved = "area_removed";
     public const string GoalSet = "goal_set";
     public const string GoalCleared = "goal_cleared";
+    public const string GoalSlotted = "goal_slotted";
     public const string NoteSet = "note_set";
     public const string NoteCleared = "note_cleared";
 

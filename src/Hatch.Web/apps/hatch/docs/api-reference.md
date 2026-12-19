@@ -2410,6 +2410,7 @@ written either. Two yeses at once file one epic.
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
 | PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for |
 | DELETE | `/areas/{id}/goal` | **person** - clears an area's goal; `204` whether or not it had one |
+| POST | `/areas/{id}/goal/slot` | **person** - puts the goal's gap on the board: files one ambition and joins the capabilities in the gap that have nothing behind them; `201` with the ambition |
 | PUT | `/areas/{id}/note` | **person** - sets the area's note (`{ text }`, 1 to 300 characters once trimmed) and stamps who and when, on every save |
 | DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
@@ -2511,6 +2512,23 @@ answers `204`, and writes nothing where the area had no goal; it works on a head
 given a goal before it became one. An area id the scope does not hold is `404`, and a key
 is `403` on both.
 
+`POST /areas/{id}/goal/slot` takes no body and puts the area's goal on the board. It files one
+ambition, in the leftmost column, titled `Alerts to TRL 6` and due on the goal's day (none
+where the goal has none), whose Specification names the area, the goal and its day, lists the gap
+one line to a capability by level, and says which capabilities the ambition takes on and which
+stay, with the ambition or epics behind each. It then joins to the ambition, in gap order and
+from position 1, each capability in the gap with nothing behind it: no ambition drives it and no
+open epic serves it, the same rule that makes a gap row `Covered` in `GET /readiness`. A
+capability keeps its area and level, so the chart does not change. It answers `201` with
+`AreaSlotDto(Key, Title, CarriedIds)` and writes one `goal_slotted` project event. The refusals
+are a `400` with a sentence, checked in this order: the area has no goal (a heading has none), the
+goal is already met, and no capability in the gap is without work behind it, which is also what a
+second press answers. An unknown area is `404` and a key is `403`, and in each case nothing is
+filed. On `GET /readiness`, each `ReadinessGapDto` carries `Covered`, and the `ReadinessGoalDto`
+carries `Board`, `ReadinessGoalBoardDto(Key, Title, Stage)`: the ambition the goal is on the board
+as, being the one driving most of the gap and the lowest number on a tie, or `null` where none
+drives any. It is worked out on each read and stored nowhere.
+
 `PATCH /capabilities/{id}` and `POST` on either capabilities route take `AreaId` and
 `Level` together to place a capability, or both `null` on a `PATCH` to take it out. Left
 out of a `PATCH`, the placement is left alone. Only one of the two, a level outside 1
@@ -2566,8 +2584,10 @@ A key reads every area and is refused each area write, each placement, and each
 patch or delete of a capability that sits in an area, with `403` and a sentence. Its
 verdict on a capability in an area is accepted. Every area write leaves a project
 event naming it: `area_added`, `area_renamed`, `area_moved`, `area_removed`,
-`goal_set` and `goal_cleared`, `note_set` and `note_cleared`, and
-`capability_placed` for a placement. The goal events carry
+`goal_set` and `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared`, and
+`capability_placed` for a placement. `goal_slotted` carries
+`{ id, ambition, carried, staying }`: the area, the ambition's key, and the capability ids joined
+and left. The goal events carry
 `{ id, from, to }`, `from` and `to` being `{ level, by }` or `null`; the note events carry
 `{ id, from, to }`, the old and new text, either `null`.
 

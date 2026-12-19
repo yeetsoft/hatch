@@ -4992,7 +4992,7 @@ A key is `403` on both, and a heading takes no goal and reads none.
   `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
   area is accepted, and a reorder of an ambition's list stays gated by the column alone.
 - **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set`,
-  `goal_cleared`, `note_set` and `note_cleared` go to
+  `goal_cleared`, `goal_slotted`, `note_set` and `note_cleared` go to
   [ProjectEvents](#projectevents) with the area on them (a note's payload is `{ id, from, to }`,
   the old and new text, either `null`), and a placement writes
   `capability_placed` there and nowhere else: no issue event, so it opens no change on
@@ -5215,7 +5215,8 @@ on `ProjectId`.
   with the row as it was. `AreaId` on each is the area.
 - **The goal kinds** - `goal_set` `{ id, from: { level, by } | null, to: { level, by } }`
   and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again and a
-  clear with none set write nothing.
+  clear with none set write nothing. `goal_slotted` `{ id, ambition, carried, staying }` is the
+  area, the key of the ambition filed for its gap, and the capability ids joined and left.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.
@@ -6128,6 +6129,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/areas/order` | PUT | **person** - the areas under one parent in the order given |
 | `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
 | `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
+| `/areas/{id}/goal/slot` | POST | **person** - put the goal's gap on the board: file one ambition and join the gap's capabilities that have nothing behind them. `201`; `400` for no goal, a goal met or nothing left to take on |
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
