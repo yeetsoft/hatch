@@ -15,6 +15,8 @@ const REFUSED = [
   '/api/me/chat/workspaces/x/members',
   '/api/chat/rooms/x/report-schedule/next',
   '/api/pitches/x',
+  '/api/conversations/x',
+  '/api/conversations/x/events',
 ];
 
 /** A path with `x` for each id, given something real to ask about where the backend checks. */

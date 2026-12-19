@@ -13,6 +13,9 @@ const DAY_MS = 86_400_000;
 /** What the reader chose to read from: the last visit, a number of days back, or a day of their own. */
 export type SinceChoice = { kind: 'visit' } | { kind: 'days'; days: 7 | 30 } | { kind: 'date'; day: string };
 
+/** What the press reads with no choice made. */
+export const SINCE_VISIT_LABEL = 'Since you last looked';
+
 /** The `since` to send for a choice. The last visit sends none until a read has been held, which leaves the server to
     find it. A day is read from the reader's midnight. */
 export function sinceFor(choice: SinceChoice, held: HeldVisit | null, now: Date, offsetMinutes: number): string | undefined {
@@ -28,6 +31,10 @@ const dayOfInstant = (at: string, now: Date, offsetMinutes: number): string =>
 /** The column head, and the control's own words: `Since 7 Dec`. */
 export const sinceHead = (since: string, now: Date, offsetMinutes: number): string =>
   `Since ${dayOfInstant(since, now, offsetMinutes)}`;
+
+/** The press's own words: the head's date once a choice is made, or the visit label with none. */
+export const sincePressLabel = (choice: SinceChoice, headLabel: string): string =>
+  choice.kind === 'visit' ? SINCE_VISIT_LABEL : headLabel;
 
 /** An area that rose or fell: which way, from what level, and the day. */
 export interface Movement {

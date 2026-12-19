@@ -95,10 +95,10 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-lead:has-text(\"1 moved up and 1 fell since\")");
             await harness.WaitForFunctionAsync(deadline, "waiting for the visit", $"() => ({RequestsScript})().visits === 1");
             var weekHead = await TextOfAsync(harness, deadline, Press);
-            Assert.StartsWith("Since ", weekHead);
+            Assert.Equal("Since you last looked", weekHead);
             if (!phone)
             {
-                Assert.Equal(weekHead, await TextOfAsync(harness, deadline, ".hatch-readiness-heads__since"));
+                Assert.StartsWith("Since ", await TextOfAsync(harness, deadline, ".hatch-readiness-heads__since"));
                 var inks = await harness.EvaluateAsync<JsonElement>(deadline, "reading the inks", """
                     () => ({
                       up: getComputedStyle(document.querySelector('.hatch-readiness-row__since--up')).color,
@@ -108,6 +108,7 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
                 Assert.NotEqual(inks.GetProperty("up").GetString(), inks.GetProperty("down").GetString());
             }
             await AssertNoSidewaysScrollAsync(harness, deadline);
+            if (phone) await AssertSameTopAsync(harness, deadline, Press, ".hatch-readiness-add");
             await Look(harness, deadline, $"readiness-since-first-{profileName}");
 
             // A second read in the mount sends the instant the first one ran from, and records nothing.
@@ -136,6 +137,12 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, ".hatch-readiness-lead:has-text(\"2 moved up and 1 fell since\")");
             await harness.WaitForHiddenAsync(deadline, Note);
             Assert.NotEqual(weekHead, await TextOfAsync(harness, deadline, Press));
+            if (!phone)
+            {
+                Assert.Equal(
+                    await TextOfAsync(harness, deadline, ".hatch-readiness-heads__since"),
+                    await TextOfAsync(harness, deadline, Press));
+            }
 
             // Today, chosen as a date: nothing has moved since its midnight but what the seed moved before it.
             await harness.ClickAsync(deadline, Press);
@@ -232,6 +239,15 @@ public class ReadinessSincePageTests(ITestOutputHelper output)
         Assert.True(
             box.GetProperty("left").GetDouble() >= -0.5 && box.GetProperty("right").GetDouble() <= box.GetProperty("inner").GetDouble() + 0.5,
             $"{selector} runs off the window: {box}");
+    }
+
+    /// <summary>Two elements sit on one row: their tops are the same, give or take a pixel.</summary>
+    private static async Task AssertSameTopAsync(E2eHarness harness, Deadline deadline, string a, string b)
+    {
+        var tops = await harness.EvaluateAsync<double[]>(
+            deadline, $"measuring the tops of {a} and {b}",
+            "([a, b]) => [a, b].map((s) => document.querySelector(s).getBoundingClientRect().top)", new[] { a, b });
+        Assert.True(Math.Abs(tops[0] - tops[1]) <= 1, $"{a} and {b} do not share a top: {string.Join(", ", tops)}");
     }
 
     private static async Task AssertTallAsync(E2eHarness harness, Deadline deadline, string selector, int atLeast)
