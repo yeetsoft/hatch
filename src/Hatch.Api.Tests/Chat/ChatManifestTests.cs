@@ -142,6 +142,17 @@ public class ChatManifestTests
         Assert.False(command.TryGetProperty("url", out _));
     }
 
+    [Fact]
+    public void TheCommandsHint_NamesMineAndSearch()
+    {
+        using var document = JsonDocument.Parse(Manifest());
+        var command = Assert.Single(document.RootElement.GetProperty("features").GetProperty("slash_commands").EnumerateArray());
+        var hint = command.GetProperty("usage_hint").GetString();
+
+        Assert.Contains("mine", hint);
+        Assert.Contains("search", hint);
+    }
+
     [Theory]
     [InlineData("https://hatch.example", "hatch.example")]
     [InlineData("https://hatch.example:8443/x", "hatch.example")]

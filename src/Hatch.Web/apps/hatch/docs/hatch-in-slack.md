@@ -626,6 +626,20 @@ button stays so you can add the app and try again.
   listed. A Slack account that is not linked to Hatch is told so, with a link
   to Settings: see [Link your Slack account](#link-your-slack-account). Only the
   word on its own lists: `/hatch mine is broken` files a ticket titled that.
+- `/hatch search export page`, with `search` in any case, lists the tickets,
+  open or closed, whose title holds every one of the words, newest first. The
+  words are read as Go to reads them: a word also finds a longer one it starts,
+  and `lights` finds `light`. Each line is drawn as `/hatch mine` draws it. Only
+  tickets of a project bound to the workspace and of a type the board shows are
+  listed. At most 20 are listed; where there are more, a last line says how many
+  more (`more than 100 more` for a very common word) and links to Search,
+  showing exactly those tickets. No ticket found is said in one sentence naming
+  the words. `/hatch search` with no words, or with only punctuation, says how
+  to use it. No linked account is needed. `/hatch search ...` is always a
+  search, so to file a ticket whose title starts with "search", put the type
+  first: `/hatch bug Search box is broken`. Slack shows the hint under `/hatch`
+  from the app's manifest, so an app made earlier keeps its old hint until its
+  manifest is merged: see [After an upgrade](#after-an-upgrade).
 - `/hatch` alone, or `/hatch help`, says how to use it.
 
 Only tickets of a project bound to the workspace can be shown, and only those
