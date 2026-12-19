@@ -100,7 +100,7 @@ public sealed class ChatMentionFiler(
     /// <summary>
     /// Where a filing is answered. In a thread it is the mention's own thread, and the message carries
     /// reactions. For a command it is the person alone, at an address the service gave: there is no
-    /// thread, no message to react to and no message id to tie a ticket to.
+    /// thread, no message to react to and no message id to tie a ticket to, so its answer carries a stored row's id.
     /// </summary>
     /// <param name="Mention">What was said. A command's has no message and no thread: their ids are empty.</param>
     /// <param name="ReplyUrl">Where a command is answered, or null in a thread. Never logged.</param>
@@ -367,17 +367,14 @@ public sealed class ChatMentionFiler(
         logger.LogInformation("Filed {Key} from a message in chat workspace {WorkspaceId}.", filed.Key, workspaceId);
 
         var reply = ChatFiledReply.Build(
-            links, workspace.TypeEmoji, filed.Key, filing.Title, filing.Type, project, filing.TitleIsGuess, unread, bound);
+            links, workspace.TypeEmoji, filed.Key, filing.Title, filing.Type, project, filing.TitleIsGuess, unread, bound,
+            filed.ReplyRowId);
 
-        // A private reply has no message id to tie the ticket to, so its buttons could find nothing:
-        // it says what was filed and where to change it, and that is all.
+        // A private reply has no message id to tie the ticket to, so its buttons carry the row that was
+        // kept with the ticket. There is no thread, no message to react to and no reply to follow.
         if (!answer.InThread)
         {
-            await ReplyAsync(secret, answer, reply with
-            {
-                Actions = null,
-                Lines = [.. reply.Lines, "To change its type or project, use Hatch."],
-            }, ct);
+            await ReplyAsync(secret, answer, reply, ct);
             return;
         }
 
@@ -926,7 +923,7 @@ public sealed class ChatMentionFiler(
 
             // Read on each attempt: a retry clears what was tracked. A second ticket from the same
             // thread takes the row over, so replies follow the latest one.
-            // A command has no thread, so it leaves no row to follow.
+            // A command has no thread to follow; its answer's row is made below.
             if (answer.InThread)
             {
                 var filed = await FiledThreadAsync(workspaceId, mention.ChannelId, mention.ThreadId, mention.MemberId, ct);
@@ -950,6 +947,7 @@ public sealed class ChatMentionFiler(
             }
 
             // The ask this ticket answers becomes its reply, in the same save, so a press files it once.
+            EfHatchChatFilingReply? kept = null;
             if (asked is not null)
             {
                 var row = await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == asked.RowId && r.IssueId == null, ct);
@@ -960,12 +958,39 @@ public sealed class ChatMentionFiler(
                 row.StatusId = status.Id;
                 row.TitleIsGuess = filing.TitleIsGuess;
                 row.ThreadUnread = unread;
+                if (!answer.InThread)
+                {
+                    // The answer is private, so its buttons are tied to this row and to who ran the command;
+                    // their time runs from now, when the answer is sent, not from the question.
+                    row.MemberId = mention.MemberId;
+                    row.CreatedAt = now;
+                }
+
+                kept = row;
+            }
+            else if (!answer.InThread)
+            {
+                // A command's private answer has no message id, so its row is made here, with the ticket, for
+                // its buttons to carry. Built on each attempt: a failed save clears what was tracked.
+                kept = new EfHatchChatFilingReply
+                {
+                    WorkspaceId = workspaceId,
+                    ChannelId = mention.ChannelId,
+                    MessageId = $"{CommandAskPrefix}{Guid.NewGuid():N}",
+                    Issue = issue,
+                    StatusId = status.Id,
+                    TitleIsGuess = filing.TitleIsGuess,
+                    ThreadUnread = unread,
+                    MemberId = mention.MemberId,
+                    CreatedAt = now,
+                };
+                db.ChatFilingReplies.Add(kept);
             }
 
             try
             {
                 await db.SaveChangesAsync(ct);
-                return new Filed(IssueKey.Format(project.Key, issue.Number), issue.Id, status.Id);
+                return new Filed(IssueKey.Format(project.Key, issue.Number), issue.Id, status.Id, !answer.InThread && kept is not null ? kept.Id : 0);
             }
             catch (DbUpdateException)
             {
@@ -1017,6 +1042,6 @@ public sealed class ChatMentionFiler(
         return result;
     }
 
-    /// <summary>A ticket this filer minted: its key, its id, and the column it stands in.</summary>
-    private sealed record Filed(string Key, long IssueId, int StatusId);
+    /// <summary>A ticket this filer minted: its key, its id, the column it stands in, and for a command the stored row of its private answer (0 elsewhere).</summary>
+    private sealed record Filed(string Key, long IssueId, int StatusId, long ReplyRowId = 0);
 }

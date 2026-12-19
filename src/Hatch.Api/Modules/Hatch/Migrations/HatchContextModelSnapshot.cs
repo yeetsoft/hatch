@@ -587,6 +587,10 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<long?>("IssueId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("MemberId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Mention")
                         .HasColumnType("text");
 

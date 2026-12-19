@@ -516,7 +516,10 @@ A member who has linked a Hatch account that cannot see the ticket's project, or
 the project the button names, is refused. A member who has not linked is not
 refused: anybody in the channel may file, so anybody may correct what they filed.
 Hatch finds the ticket from the message the button is on, never from the button,
-so a press cannot name another ticket. There is no Undo, and nothing here deletes
+so a press cannot name another ticket. On [the /hatch command](#the-hatch-command)'s
+private answer, which is on no message of Hatch's, it finds it from the stored
+answer the button names, and only the person who ran the command can use it.
+There is no Undo, and nothing here deletes
 a ticket or retitles it.
 
 ### The reply follows the ticket
@@ -541,8 +544,8 @@ Hatch stops following a reply:
   pressed meanwhile changes the ticket and leaves the reply as it is; and
 - where Slack says the message or its channel is gone.
 
-The answer to [the /hatch command](#the-hatch-command) is private and is never
-edited. Where the workspace has no app-level token, the edited reply has no
+The answer to [the /hatch command](#the-hatch-command) is private, and Hatch
+does not follow the ticket there; a press on its buttons replaces it. Where the workspace has no app-level token, the edited reply has no
 buttons.
 
 ### Cancel
@@ -616,10 +619,16 @@ candidate, and only you can press them. Pressing one files the ticket, and the
 answer takes the place of the question. Nobody else can answer your question for
 you. Like a question in a thread, it is kept for 24 hours.
 
-A ticket filed by command comes with no buttons to correct its type or project,
-since a private answer has no message to tie the ticket to. Its answer says to
-use Hatch. A command never reads a thread, never reacts to a message, and
-starts no follow-up: a reply you post later is not added to the ticket.
+A ticket filed by command comes with the same type and project buttons as a
+mention's reply, under its private answer. Only you can press them, and they
+work for 24 hours after the answer was sent: a ticket filed by pressing a
+project on the question counts from the answer, not from the question. A press
+changes the ticket on the same terms as a reply's button, and the answer is
+replaced to show the new type or key. A press by anybody else changes nothing
+and says the answer is not theirs. A press after the 24 hours changes nothing
+and says, privately, that the buttons have expired, with a link to the ticket.
+A command never reads a thread, never reacts to a message, and starts no
+follow-up: a reply you post later is not added to the ticket.
 
 ### Every message in a channel
 
