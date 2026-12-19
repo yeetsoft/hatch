@@ -606,6 +606,43 @@ public sealed class ConversationTurnTests : IDisposable
         return path;
     }
 
+    [Fact]
+    public void ThePersonOnlyPreface_NamesEachPress_AndItsLink_AndEndsWhereThePersonsTextBegins()
+    {
+        var prompt = PersonOnly.Wrap("set HA-12 to high");
+
+        Assert.StartsWith(PersonOnly.Preface, prompt);
+        Assert.EndsWith("set HA-12 to high", prompt);
+        Assert.Equal(PersonOnly.Preface.Length + "set HA-12 to high".Length, prompt.Length);
+
+        foreach (var link in new[] { "/issues/KEY#priority", "/issues/KEY#preapproval", "/issues/KEY#assignee", "(/)", "/playbooks", "/runners" })
+            Assert.Contains(link, PersonOnly.Preface);
+        Assert.DoesNotContain("http", PersonOnly.Preface);
+    }
+
+    [SkippableFact]
+    public async Task ATurnsPromptOnStdin_StartsWithThePreface_AndEndsWithThePersonsText()
+    {
+        Skip.If(OperatingSystem.IsWindows(), "the stand-in CLI is a shell script");
+        var cli = StandIn($"cat '{FixturePath()}'");
+        try
+        {
+            var runner = new AgentSessionRunner(new ClaudeAdapter(cli, null, null, _ => CurrentHelp));
+            var request = Request(directory: Path.GetTempPath()) with { Prompt = PersonOnly.Wrap("make HA-12 urgent") };
+
+            await runner.RunTurnAsync(request, _ => { }, CancellationToken.None);
+
+            var sent = File.ReadAllText(cli + ".prompt");
+            Assert.StartsWith(PersonOnly.Preface, sent);
+            Assert.EndsWith("make HA-12 urgent", sent);
+        }
+        finally
+        {
+            File.Delete(cli);
+            File.Delete(cli + ".prompt");
+        }
+    }
+
     [SkippableFact]
     public async Task RunTurn_StreamsPieces_AndAnswersTheResult()
     {

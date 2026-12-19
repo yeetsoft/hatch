@@ -202,6 +202,18 @@ describe('the runner column', () => {
       />,
     );
 
+  it('lists the tickets touched in the same column, and draws no block where there are none', () => {
+    const touched = [{ issueKey: 'DEMO-9', type: 'task', title: 'Nine', verb: 'Moved' }];
+    const html = draw(
+      <AssistantRunnerCard now={NOW} wallOff={false} usage={null} runner={null} totals={null} touched={touched} />,
+    );
+
+    expect(html).toContain('Tickets it touched');
+    expect(html).toContain('href="/issues/DEMO-9"');
+    expect(html.indexOf('<aside')).toBeLessThan(html.indexOf('Tickets it touched'));
+    expect(card(false)).not.toContain('Tickets it touched');
+  });
+
   it('shows the runner, its machine and state, usage and cost', () => {
     const html = card(false);
     for (const words of ['Nimbus', 'href="/issues/DEMO-18"', 'galley', 'claude', '42%', (38400).toLocaleString(), '$0.41']) {

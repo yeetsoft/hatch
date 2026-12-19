@@ -146,6 +146,7 @@ describe('assistantNoticeState', () => {
     startedAt: '2026-03-01T11:58:00Z',
     lastAt: '2026-03-01T11:58:10Z',
     activities: [],
+    receipts: [],
     answer: '',
     error: null,
     cut: false,

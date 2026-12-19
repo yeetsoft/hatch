@@ -4639,6 +4639,18 @@ export interface ConversationEvent {
   at: string;
 }
 
+/** One change a turn made to the board, read from the board's own record of it.
+    Mirrors ConversationReceiptDto. `turnId` is null where no turn was open. */
+export interface ConversationReceipt {
+  id: number;
+  turnId: string | null;
+  verb: string;
+  issueKey: string;
+  type: string;
+  title: string;
+  at: string;
+}
+
 /** Mirrors ConversationDto. */
 export interface Conversation {
   id: string;

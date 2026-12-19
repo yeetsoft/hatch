@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, Field, Modal, PageHeader, ProjectMark } from '@hatch/ui';
 import {
   addComment,
@@ -209,6 +209,7 @@ import type {
 export function IssuePage() {
   const { key = '' } = useParams();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const { me } = useMe();
   const scope = useScope();
   const { setTitle: setPageTitle } = usePageTitle();
@@ -310,7 +311,9 @@ export function IssuePage() {
   /* Whether the primary-info card shows its form or its read mode - deliberately
      not persisted (HA-334 §6.7: a speed bump that only works on the first page
      load is not a speed bump), so every fresh load opens read-only. */
-  const [editingPrimary, setEditingPrimary] = useState(false);
+  /* The assignee control is drawn only while the Details card is being edited, so a
+     link to it (/issues/KEY#assignee) opens the card in that mode. */
+  const [editingPrimary, setEditingPrimary] = useState(hash === '#assignee');
 
   const load = useCallback(async () => {
     /* The fifth read, sent with the other four and awaited apart from them.
@@ -1078,6 +1081,22 @@ export function IssuePage() {
     return () => setPageTitle(null);
   }, [key, loadedTitle, setPageTitle]);
 
+  /* A link that names a control (/issues/KEY#priority) lands on it, once the
+     page has drawn: the assistant sends a person here for what only they may press. */
+  const drawn = issue !== null && board !== null;
+  const landedAt = useRef('');
+  useEffect(() => {
+    if (!drawn || hash.length < 2) return;
+    if (hash === '#assignee' && !editingPrimary) {
+      setEditingPrimary(true);
+      return;
+    }
+    /* Once for each address: pressing Edit later must not pull the page back. */
+    if (landedAt.current === key + hash) return;
+    landedAt.current = key + hash;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' });
+  }, [drawn, hash, key, editingPrimary]);
+
   const consoleCard = useMemo(() => (issue ? cardFromIssue(issue, 0) : null), [issue]);
 
   useConsoleMoves({
@@ -1301,7 +1320,7 @@ export function IssuePage() {
           {/* `as="div"` for the reason the Parent field is - see there: a
               <label> wrapping a control with text in it swallows the
               accessible name, and the field carries its own aria-label. */}
-          <Field label="Assignee" as="div" hint={assigneeHint(issue.assignee)}>
+          <Field label={<span id="assignee">Assignee</span>} as="div" hint={assigneeHint(issue.assignee)}>
             <AssigneeField
               assignee={issue.assignee}
               directory={directory}

@@ -10,7 +10,7 @@ import { AssistantThread, RunnerChip, RunnerPicker } from '../components/Assista
 import { announceAssistantSeen } from '../lib/assistantSeen';
 import { assistantNoticeState, pickRunner } from '../lib/assistantState';
 import { appHref } from '../lib/basename';
-import { conversationTitle, turnsOf } from '../lib/conversationLines';
+import { conversationTitle, touched as touchedBy, turnsOf } from '../lib/conversationLines';
 import { message } from '../lib/errors';
 import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
 import { useConversation } from '../lib/useConversation';
@@ -114,7 +114,7 @@ export function AssistantPage() {
 
   const events = conversation?.events ?? [];
   const lastEvent = events.at(-1)?.id ?? 0;
-  const turns = conversation ? turnsOf(events, conversation.state) : [];
+  const turns = conversation ? turnsOf(events, conversation.state, thread.receipts) : [];
 
   const runners = list.runners;
   const runner = pickRunner(runners, picked, now);
@@ -346,6 +346,7 @@ export function AssistantPage() {
         projectKeys: projects.map((p) => p.key),
         issueHref: (issue) => appHref(`/issues/${issue}`),
         onIssue: (issue) => navigate(`/issues/${issue}`),
+        onPath: (path) => navigate(path),
       }}
       loading={openId !== undefined && conversation === null}
       error={openId !== undefined ? thread.error : list.error}
@@ -413,6 +414,7 @@ export function AssistantPage() {
             }
             wallOff={wallOff}
             now={now}
+            touched={touchedBy(thread.receipts)}
           />
         </>
       )}

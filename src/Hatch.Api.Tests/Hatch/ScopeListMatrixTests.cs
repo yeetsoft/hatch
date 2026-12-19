@@ -219,6 +219,7 @@ public class ScopeListMatrixTests
         "ConversationsController.List",
         "ConversationsController.Get",
         "ConversationsController.Events",
+        "ConversationsController.Receipts",
         "ConversationsController.Send",
         "ConversationsController.Stop",
         "ConversationsController.Rename",

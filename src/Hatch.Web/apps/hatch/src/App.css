@@ -20050,6 +20050,12 @@ button.hatch-option.chosen {
   border-right: 1px solid var(--line);
 }
 
+.hatch-assistant-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
 .hatch-assistant-head {
   flex: none;
   display: flex;
@@ -20376,6 +20382,73 @@ button.hatch-assistant-ran:hover {
 .hatch-assistant-card p {
   margin: 0;
   font-size: var(--t-body);
+}
+
+/* What a turn did to the board: one row per change, after the turn's text. */
+.hatch-assistant-receipts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-assistant-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1-5) var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-1-5) var(--sp-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-receipt__verb {
+  color: var(--muted);
+}
+
+.hatch-assistant-receipt__key {
+  font-family: var(--mono);
+  font-weight: 600;
+  color: var(--primary-ink);
+}
+
+.hatch-assistant-receipt__title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-touched {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-assistant-touched__row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--sp-2);
+  align-items: baseline;
+  font-size: var(--t-body);
+}
+
+.hatch-assistant-touched__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-touched__verb {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--t-label);
 }
 
 .hatch-assistant-card__name {

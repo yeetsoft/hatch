@@ -9972,6 +9972,16 @@ public record ConversationMessageRequest(string? Text = null);
 /// <param name="Kind"><c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c>, <c>stopped</c> or <c>cut</c>.</param>
 public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Body, DateTimeOffset At);
 
+/// <summary>
+/// One change a turn made to the board, read from the board's own record of it, never from what the agent said.
+/// </summary>
+/// <param name="TurnId">The turn that was open when it happened; null where none was.</param>
+/// <param name="Verb"><c>Filed</c>, <c>Commented on</c>, <c>Asked a question on</c>, <c>Wrote the Specification of</c> or <c>Moved</c>.</param>
+/// <param name="IssueKey">The ticket's key, as the board spells it.</param>
+/// <param name="Type">The ticket's type, as it is today.</param>
+/// <param name="Title">The ticket's title, as it is today.</param>
+public record ConversationReceiptDto(long Id, Guid? TurnId, string Verb, string IssueKey, string Type, string Title, DateTimeOffset At);
+
 /// <summary>A conversation, and its transcript where the read asks for it.</summary>
 /// <param name="State"><c>idle</c> with no turn open, <c>queued</c> while a turn waits for a runner, <c>running</c> while a runner has it.</param>
 /// <param name="StopRequested">A person asked the open turn to stop and the runner has not yet ended it.</param>

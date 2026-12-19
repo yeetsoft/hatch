@@ -123,6 +123,17 @@ describe('useAssistantComposer', () => {
     expect(after.unsent).toBe('Why?');
   });
 
+  it('sends a suggestion\'s own words and leaves what was typed alone', async () => {
+    const onStarted = vi.fn();
+    Render(input({ onStarted })).setDraft('half a thought');
+    await Render(input({ onStarted })).send('Ask about HA-1');
+
+    expect(startConversation).toHaveBeenCalledWith('Nimbus');
+    expect(sendConversationMessage).toHaveBeenCalledWith('c1', 'Ask about HA-1');
+    expect(onStarted).toHaveBeenCalledWith('c1');
+    expect(Render(input({ onStarted })).draft).toBe('half a thought');
+  });
+
   it('restarts the thread rather than starting another, for an open conversation', async () => {
     const restart = vi.fn();
     const base = { key: 'c1', openId: 'c1', restart };

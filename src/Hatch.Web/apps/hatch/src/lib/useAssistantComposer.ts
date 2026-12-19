@@ -35,7 +35,9 @@ export interface AssistantComposer {
   sending: boolean;
   /** The board's words for what the last send or stop refused. */
   error: string | null;
-  send: () => Promise<void>;
+  /** Sends the draft, or `overrideText` in its place: a suggestion's own words,
+      which are never what was typed and so leave the draft alone. */
+  send: (overrideText?: string) => Promise<void>;
   stop: () => Promise<void>;
 }
 
@@ -70,13 +72,13 @@ export function useAssistantComposer({
     if (arrived) setPending(null);
   }, [arrived]);
 
-  const send = async () => {
-    const text = drafts[key] ?? '';
+  const send = async (overrideText?: string) => {
+    const text = overrideText ?? drafts[key] ?? '';
     if (text.trim() === '' || sending || (openId === undefined && runner === null)) return;
 
     setSending(true);
     setErrorAt(key, null);
-    setDraftAt(key, '');
+    if (overrideText === undefined) setDraftAt(key, '');
     const after = openId === undefined ? 0 : lastEvent;
     setPending({ key, text, after });
 
