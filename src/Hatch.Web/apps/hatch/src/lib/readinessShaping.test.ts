@@ -35,6 +35,8 @@ const area = (id: number, name: string, over: Partial<ReadinessArea> = {}): Read
   levelStage: null,
   stops: null,
   capabilities: [],
+  levelThen: null,
+  movedAt: null,
   ...over,
 });
 

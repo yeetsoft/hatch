@@ -31,6 +31,8 @@ const area = (capabilities: ReadinessCapability[] = []): ReadinessArea => ({
   levelStage: null,
   stops: null,
   capabilities,
+  levelThen: null,
+  movedAt: null,
 });
 
 const levels: ReadinessLevel[] = Array.from({ length: 10 }, (_, level) => ({
@@ -126,6 +128,26 @@ describe('areaEventWords', () => {
     payload: null,
     at: '2026-12-18T10:00:00Z',
     ...over,
+  });
+
+  it('says which way a level went, from what to what, and on which day', () => {
+    const changed = (from: number | null, to: number) =>
+      areaEventWords(
+        event({ kind: 'level_changed', payload: { from, to, cause: 'verdict' }, at: '2026-12-11T10:00:00Z' }),
+        capsById,
+        0,
+        new Date('2026-12-18T12:00:00Z'),
+      );
+
+    expect(changed(4, 5)).toBe('Level rose from 4 to 5 · 11 Dec');
+    expect(changed(7, 6)).toBe('Level fell from 7 to 6 · 11 Dec');
+    expect(changed(null, 0)).toBe('Level started at 0 · 11 Dec');
+  });
+
+  it("names a level change's day on the reader's clock", () => {
+    const e = event({ kind: 'level_changed', payload: { from: 4, to: 5 }, at: '2026-12-11T23:00:00Z' });
+
+    expect(areaEventWords(e, capsById, 120, new Date('2026-12-18T12:00:00Z'))).toBe('Level rose from 4 to 5 · 12 Dec');
   });
 
   it('says an area was added', () => {

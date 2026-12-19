@@ -5,6 +5,7 @@
 import { LOOK_WORDS, STAGES, TOP_LEVEL } from './trl';
 import type { DotLook, LookCounts, Stage } from './trl';
 import { dayOf } from './ambitionLanes';
+import { movedPart } from './readinessSince';
 import type { ReadinessArea, ReadinessCapability, ReadinessLevel, ReadinessProject } from '../types';
 
 /** How a capability's dot is drawn. The first that is true decides: it holds; it held and no longer does; it waits on
@@ -88,15 +89,23 @@ export function readWords(readAt: string, now: Date, offsetMinutes: number): str
   return `read ${day} at ${when}`;
 }
 
-/** The lead line as parts between its dots: *11 areas* on the 1 to 9 TRL scale · median *TRL 5* · read today at 10:42.
-    A part that would count nothing is left out. */
-export function leadParts(areas: readonly ReadinessArea[], readAt: string, now: Date, offsetMinutes: number): LeadPart[][] {
+/** The lead line as parts between its dots: *11 areas* on the 1 to 9 TRL scale · median *TRL 5* · 1 moved up since
+    7 Dec · read today at 10:42. A part that would count nothing is left out, and what moved is left out with no `since`. */
+export function leadParts(
+  areas: readonly ReadinessArea[],
+  readAt: string,
+  now: Date,
+  offsetMinutes: number,
+  since?: string,
+): LeadPart[][] {
   const n = counted(areas).length;
   const median = medianOf(areas);
   const parts: LeadPart[][] = [];
 
   if (n > 0) parts.push([{ text: `${n} ${n === 1 ? 'area' : 'areas'}`, strong: true }, { text: ` on the 1 to ${TOP_LEVEL} TRL scale` }]);
   if (median !== null) parts.push([{ text: 'median ' }, { text: `TRL ${medianWords(median)}`, strong: true }]);
+  const moved = since === undefined ? null : movedPart(areas, since, now, offsetMinutes);
+  if (moved !== null) parts.push(moved);
   parts.push([{ text: readWords(readAt, now, offsetMinutes) }]);
 
   return parts;

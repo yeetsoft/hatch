@@ -8752,15 +8752,19 @@ input.hatch-inline-title-input {
 }
 
 /* One card, and one set of columns for the bands, the heads and every row, so each
-   column lines up from top to bottom: name, level, nine cells, and two tracks 0 wide
-   for the columns that follow (what moved, and more). The cells are padded rather than
-   gapped, so the empty tracks leave no gap behind. */
+   column lines up from top to bottom: name, level, nine cells, what moved, and a track
+   0 wide for more. The cells are padded rather than gapped, so an empty track leaves
+   no gap behind. */
 .hatch-readiness-chart {
   --readiness-columns: minmax(0, 1.3fr) 5.25rem minmax(0, 2.7fr) var(--readiness-since, 0) var(--readiness-more, 0);
   min-width: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r);
+}
+
+.hatch-readiness-chart--since {
+  --readiness-since: 6rem;
 }
 
 .hatch-readiness-top,
@@ -8835,8 +8839,13 @@ input.hatch-inline-title-input {
   padding-bottom: var(--sp-2);
 }
 
-.hatch-readiness-heads__trl {
+.hatch-readiness-heads__trl,
+.hatch-readiness-heads__since {
   text-align: center;
+}
+
+.hatch-readiness-heads__since {
+  grid-column: 4;
 }
 
 .hatch-readiness-heads__level {
@@ -9010,6 +9019,95 @@ input.hatch-inline-title-input {
 
 .hatch-readiness-row__stage--live {
   color: var(--trl-live-ink);
+}
+
+/* What moved: the level it moved from with its day under it, or a dash. */
+.hatch-readiness-row__since {
+  grid-column: 4;
+  grid-row: 1;
+  min-width: 0;
+  font-size: var(--t-label);
+  text-align: center;
+  color: var(--muted);
+}
+
+.hatch-readiness-row__since--up,
+.hatch-readiness-row__since--down {
+  font-weight: 700;
+}
+
+.hatch-readiness-row__since--up {
+  color: var(--primary-ink);
+}
+
+.hatch-readiness-row__since--down {
+  color: var(--danger-ink);
+}
+
+.hatch-readiness-row__since small {
+  display: block;
+  font-size: var(--t-micro);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* The header's "Since" press, the first-visit note beside it and the press's menu. */
+.hatch-readiness-since {
+  white-space: nowrap;
+}
+
+.hatch-readiness-since-note {
+  order: -1;
+  max-width: 24ch;
+  font-size: var(--t-label);
+  color: var(--muted);
+  text-align: right;
+}
+
+button.hatch-readiness-since-item {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.hatch-readiness-since-item:hover,
+button.hatch-readiness-since-item:focus-visible {
+  background-color: var(--primary-bg);
+}
+
+button.hatch-readiness-since-item[aria-current='true'] {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.hatch-readiness-since-date {
+  gap: var(--sp-3);
+  white-space: nowrap;
+}
+
+/* Where the header's actions drop under the title (PageHeader.css), the press stands at the left, so its menu opens
+   rightward, and the note takes a line of its own under the presses. */
+@media (max-width: 40rem) {
+  /* The width of the header, so the row wraps inside it rather than growing to hold the note on one line. */
+  .hatch-readiness-page .hatch-page-header__actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .hatch-readiness-page .hatch-page-header__actions .hatch-menu__panel {
+    inset-inline: 0 auto;
+  }
+
+  .hatch-readiness-since-note {
+    order: 1;
+    flex: 1 0 100%;
+    max-width: none;
+    text-align: left;
+  }
 }
 
 /* The bar, with its dots over it in the same nine columns and the same gap. */
@@ -9558,6 +9656,26 @@ input.hatch-inline-title-input {
     padding-top: 0;
   }
 
+  /* A line under the bar, only where the area moved. */
+  .hatch-readiness-row__since {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 44px;
+  }
+
+  .hatch-readiness-row__since--none {
+    display: none;
+  }
+
+  .hatch-readiness-since,
+  .hatch-readiness-since-item,
+  .hatch-readiness-since-date input {
+    min-height: 44px;
+  }
+
   .hatch-readiness-row .hatch-trl-bar__cell {
     height: 6px;
   }
@@ -9685,6 +9803,8 @@ input.hatch-inline-title-input {
   .hatch-readiness-scale__toggle,
   .hatch-readiness-dot::after,
   .hatch-readiness-add,
+  .hatch-readiness-since,
+  .hatch-readiness-since-note,
   .hatch-readiness-detail,
   .hatch-readiness-scale {
     display: none;
