@@ -4871,6 +4871,9 @@ export interface RunnerSession {
   usageReadAt?: string | null;
   usageSource?: string | null;
   usageProbeOff?: string | null;
+  /** Whether this session can hold a conversation, and why not where false. Mirrors RunnerSessionDto.Conversations. */
+  conversations?: boolean | null;
+  conversationsWhy?: string | null;
   projects?: string[];
   refusesDangerous?: boolean | null;
   orderKind?: string | null;

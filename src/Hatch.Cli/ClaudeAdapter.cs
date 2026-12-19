@@ -347,6 +347,8 @@ public sealed class ClaudeAdapter(
         return start;
     }
 
+    public ITurnReader CreateTurnReader(ConversationTurnRequest request) => new ConversationTurnReader(request.Directory);
+
     private static bool ExportsCacheLifetime(IDictionary<string, string?> environment) =>
         OtherPromptCacheVariables.Prepend(PromptCacheTtlVariable).Any(name =>
             !string.IsNullOrEmpty(environment.TryGetValue(name, out var value) ? value : null));

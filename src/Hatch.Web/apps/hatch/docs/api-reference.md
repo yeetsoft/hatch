@@ -3584,6 +3584,10 @@ seven - `os`, `arch`, `agentVersion`, `container`, `username`,
 `RunnerSessionDto` is what `GET /runners` answers under each runner's
 `sessions`, and what `hatch runners --json` prints unchanged.
 
+It carries `conversations` and `conversationsWhy`, what the session's last
+beat said about holding a conversation: `false` with one line of why not,
+`true` with a null reason, or both null where it never said.
+
 A heartbeat's `usageSource` and `usageProbeOff` say where its usage reading came
 from and why its probe is off. They travel together, the way `agentDown` and its
 fields do: a beat that names a `usageSource` is authoritative for both on that

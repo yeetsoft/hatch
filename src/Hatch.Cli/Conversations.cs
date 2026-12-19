@@ -166,6 +166,10 @@ public sealed class ConversationListener(
             var agentSessionId = turn.AgentSessionId ?? Guid.NewGuid().ToString();
             var resume = turn.AgentSessionId is not null;
 
+            // The board keeps the first id a turn posts, so an agent that makes
+            // its own is posted only the one already stored.
+            var posted = runtime.Adapter.TakesSessionId ? agentSessionId : turn.AgentSessionId;
+
             var request = new ConversationTurnRequest(
                 directory, Model, Effort, turn.Prompt, turn.ConversationId.ToString(), agentSessionId, resume,
                 AddDirs: [.. runtime.Checkouts.Select(c => c.Path)], Settings: runtime.Settings);
@@ -193,7 +197,7 @@ public sealed class ConversationListener(
                         var pieces = batch.Skip(i).Take(MaxPiecesPerPost)
                             .Select(p => new ConversationPieceDto(p.Kind, p.Body)).ToList();
                         var response = await conversations.PiecesAsync(
-                            turn.TurnId, new ConversationPiecesRequest(agentSessionId, pieces), CancellationToken.None);
+                            turn.TurnId, new ConversationPiecesRequest(posted, pieces), CancellationToken.None);
                         if (response is { Stop: true } && !stopped)
                         {
                             stopped = true;

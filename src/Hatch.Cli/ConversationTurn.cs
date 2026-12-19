@@ -29,6 +29,19 @@ public sealed record TurnPiece(string Kind, string Body)
 /// <param name="Error">The last lines the CLI wrote to stderr, where it exited non-zero. Otherwise null.</param>
 public sealed record TurnResult(int ExitCode, string AgentSessionId, long Tokens, decimal? Cost, string? Error);
 
+/// <summary>One turn's stream, read back a raw line at a time.</summary>
+public interface ITurnReader
+{
+    /// <summary>The pieces one line turns into, in order. The line is read even where nobody enumerates them.</summary>
+    IEnumerable<TurnPiece> Feed(string line);
+
+    /// <summary>How the turn ended, or null where the stream has not said.</summary>
+    TurnResult? Result { get; }
+
+    /// <summary>The agent session's id, as soon as the stream names it. Null until then.</summary>
+    string? SessionId { get; }
+}
+
 /// <summary>
 /// Turns the lines a Claude turn streams - <c>stream-json</c> with partial
 /// messages - into <see cref="TurnPiece"/>s, one raw line at a time, and keeps
@@ -36,13 +49,16 @@ public sealed record TurnResult(int ExitCode, string AgentSessionId, long Tokens
 /// so a recorded stream tests it.
 /// </summary>
 /// <param name="root">The checkout the turn stands in; paths under it are worded relative to it.</param>
-public sealed class ConversationTurnReader(string root = "")
+public sealed class ConversationTurnReader(string root = "") : ITurnReader
 {
     private readonly HashSet<string> _announced = [];
     private bool _spoke;
 
     /// <summary>Set by the closing <c>result</c> event; null until the turn has ended.</summary>
     public TurnResult? Result { get; private set; }
+
+    /// <summary>Only the closing event is read for it: the caller named this id before the turn.</summary>
+    public string? SessionId => Result?.AgentSessionId;
 
     public IEnumerable<TurnPiece> Feed(string line)
     {
@@ -153,7 +169,7 @@ public sealed class ConversationTurnReader(string root = "")
         }
     }
 
-    private static string DescribeCommand(string command)
+    internal static string DescribeCommand(string command)
     {
         var words = command.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         string Rest(int from) => string.Join(' ', words.Skip(from));

@@ -8947,6 +8947,8 @@ public record RunnerStateStretchDto(
 /// <see cref="RunnerForge.Words"/>, as its last beat said. Null where it never said.
 /// </param>
 /// <param name="ForgeWhy">What the forge said, where <paramref name="Forge"/> is <c>fails</c> - one line of at most 200 characters, keys masked. Null otherwise.</param>
+/// <param name="Conversations">Whether this session can hold a conversation, as its last beat said. Null where it never said.</param>
+/// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false. Null otherwise.</param>
 public record RunnerSessionDto(
     int Id,
     string? Where,
@@ -9010,7 +9012,9 @@ public record RunnerSessionDto(
     int? LauncherVersion = null,
     int? MergeIntervalSeconds = null,
     string? Forge = null,
-    string? ForgeWhy = null)
+    string? ForgeWhy = null,
+    bool? Conversations = null,
+    string? ConversationsWhy = null)
 {
     public IReadOnlyList<string> Remotes { get; init; } = Remotes ?? [];
     public IReadOnlyList<string> Projects { get; init; } = Projects ?? [];
