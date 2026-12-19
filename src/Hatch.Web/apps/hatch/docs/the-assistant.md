@@ -14,6 +14,17 @@ the menu. While a reply has ended that you have not seen, it carries a mark: a
 white one in the top bar and on the phone's gear, and a coloured dot in the
 phone menu. Opening that conversation clears it.
 
+On a window 1,060px (66.25rem) or wider, pressing **Assistant** docks a 420px
+panel beside the page instead of going to `/assistant`. Narrower than that,
+down to the phone layout, it goes to the page exactly as it does today; on
+`/assistant` and every address under it the entry opens no panel at all,
+since the page already shows the same conversation full width. The browser
+remembers whether the panel was open, which conversation it showed and what
+was typed and not yet sent, and brings all of that back on a reload or a
+change of page. Escape closes the panel and returns focus to the entry. It
+stays open under a dialog - a peeked card, New issue or the console - and is
+left out of a printed page.
+
 ## Conversations
 
 A conversation is one chat with one runner. `/assistant` lists yours, newest

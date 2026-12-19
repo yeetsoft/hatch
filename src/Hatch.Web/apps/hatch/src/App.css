@@ -356,14 +356,43 @@
   gap: var(--sp-3);
 }
 
+/* The row the content and the docked Assistant panel (HA-3707) sit in,
+   side by side; the page beside the panel rather than under it. */
+.hatch-content-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 /* min-height: 0 so a board that overflows scrolls inside this box rather than
-   stretching the flex column and taking the nav off the top of the screen. */
+   stretching the flex column and taking the nav off the top of the screen.
+   min-width: 0 the same, so the docked Assistant panel beside it keeps its
+   own width rather than being pushed wider by this box's content. */
 .hatch-content {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg);
+}
+
+/* The Assistant docked beside the page on a window wide enough
+   (lib/viewport.ts's PANEL_QUERY) and off /assistant itself - the mockup's
+   `.dock` rule on HA-3603 (420px = 26.25rem). */
+.hatch-assistant-panel {
+  flex: none;
+  width: 26.25rem;
+  border-left: 1px solid var(--line-strong);
+  box-shadow: -4px 0 12px color-mix(in srgb, black 6%, transparent);
+  display: flex;
+  flex-direction: column;
+}
+
+@media print {
+  .hatch-assistant-panel {
+    display: none;
+  }
 }
 
 /* Shown above the page when it could not load a file because Hatch was
