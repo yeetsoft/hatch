@@ -82,6 +82,12 @@ conversation lives on that machine.
 A conversation is yours alone. To anybody else, its address reads like one that
 names nothing.
 
+A conversation can also start in Slack: a direct message to the app from a
+person who has a runner opens one, answered in the message's thread, and a reply
+in that thread carries on. It is listed here like any other. See
+[In a direct message](hatch-in-slack.md#in-a-direct-message) for how the runner
+is chosen and what the thread says where none can answer.
+
 ## What it may write
 
 A conversation runs beside the loop. The agent may read the board and the

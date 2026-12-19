@@ -1,4 +1,5 @@
 using System.Globalization;
+using Hatch.Api.Services.Chat;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -37,6 +38,41 @@ public static class AssistantNoticeWords
         if (view.State == "off") return Off(view);
 
         return view.Paused ? $"{name} is paused, and still answers here." : null;
+    }
+
+    /// <summary>
+    /// What a thread says where the person has runners and none can answer: the page's "None of your
+    /// runners is running" (<c>AssistantNotice.tsx</c>), each runner by name with when it was last seen,
+    /// then how to start one and how to file without one. A runner that is up but offers no conversations
+    /// says so and why, as <see cref="For"/> does. <paramref name="runnerLink"/> is where a runner's own
+    /// page is, or null where Hatch has no address.
+    /// </summary>
+    public static ChatMessageContent NoneRunning(
+        IReadOnlyList<ConversationRunnerView> runners, DateTimeOffset now, Func<string, string?> runnerLink)
+    {
+        var title = runners.Any(r => r.Live) ? "None of your runners can answer" : "None of your runners is running";
+
+        IReadOnlyList<IReadOnlyList<ChatSpan>> lines =
+        [
+            .. runners.Select(r => (IReadOnlyList<ChatSpan>)
+            [
+                new ChatSpan(r.Name, Bold: true, Url: runnerLink(r.Name)),
+                new ChatSpan($" {Standing(r, now)}"),
+            ]),
+            [new ChatSpan("Start one on its own machine with ", Italic: true), new ChatSpan("hatch go-to-work", Italic: true, Bold: true),
+                new ChatSpan(". A paused runner answers too.", Italic: true)],
+            [new ChatSpan("To file a ticket without a runner, mention me in a channel or use /hatch.", Italic: true)],
+        ];
+
+        return new ChatMessageContent(title, null, [], [], Rich: lines);
+    }
+
+    private static string Standing(ConversationRunnerView runner, DateTimeOffset now)
+    {
+        if (runner.Live)
+            return string.IsNullOrEmpty(runner.Why) ? "offers no conversations" : $"offers no conversations. {char.ToUpperInvariant(runner.Why[0])}{runner.Why[1..]}";
+
+        return runner.LastSeenAt is { } seen ? $"last seen {AgoPhrase(seen, now)}" : "never seen";
     }
 
     private static string Off(ConversationRunnerView view) =>

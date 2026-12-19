@@ -135,7 +135,8 @@ public class ChatConversationRelayJob(
     {
         var turns = await (
                 from c in db.ChatConversations.AsNoTracking()
-                join t in db.ConversationTurns.AsNoTracking() on c.ConversationId equals t.ConversationId
+                where c.ConversationId != null
+                join t in db.ConversationTurns.AsNoTracking() on c.ConversationId!.Value equals t.ConversationId
                 where t.CreatedAt >= c.CreatedAt && !db.ChatConversationAnswers.Any(a => a.TurnId == t.Id)
                 orderby t.CreatedAt, t.Id
                 select new { ThreadId = c.Id, TurnId = t.Id, t.CreatedAt })

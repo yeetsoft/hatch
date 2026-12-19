@@ -166,15 +166,16 @@ public class ConversationService(
             Prompt = prompt,
             CreatedAt = now,
         };
-        db.ConversationTurns.Add(turn);
-        db.ConversationEvents.Add(new EfHatchConversationEvent
+        var said = new EfHatchConversationEvent
         {
             ConversationId = id,
             TurnId = turn.Id,
             Kind = EfHatchConversationEvent.User,
             Body = text,
             At = now,
-        });
+        };
+        db.ConversationTurns.Add(turn);
+        db.ConversationEvents.Add(said);
 
         try
         {
@@ -184,6 +185,10 @@ public class ConversationService(
         {
             // The filtered unique index: another turn is open. Anything else surfaces as it would.
             if (await OpenTurnAsync(id, ct) is null) throw;
+
+            // Let go of what was refused, or the next save on this context would make the turn after all.
+            db.Entry(turn).State = EntityState.Detached;
+            db.Entry(said).State = EntityState.Detached;
             return new(ConversationRefusalKind.Conflict, "a turn is running");
         }
 

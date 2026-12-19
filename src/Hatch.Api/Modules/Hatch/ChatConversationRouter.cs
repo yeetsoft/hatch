@@ -1,0 +1,191 @@
+using Hatch.Api.Ef;
+using Hatch.Api.Services.Chat;
+using Microsoft.EntityFrameworkCore;
+
+namespace Hatch.Api.Modules.Hatch;
+
+/// <summary>What a direct message is for.</summary>
+public enum ChatConversationRoute
+{
+    /// <summary>Not a conversation's: whatever else handles a message handles this one.</summary>
+    NotForAConversation,
+
+    /// <summary>For a conversation, and nothing is to be done: Slack sent it twice, or its thread is being set up.</summary>
+    Handled,
+
+    /// <summary>A reply in a thread that already carries a conversation.</summary>
+    Join,
+
+    /// <summary>A reply in a thread whose question asking which runner is still waiting for a press.</summary>
+    WaitingOnAPress,
+
+    /// <summary>Starts a conversation on <see cref="ChatConversationDecision.Chosen"/>, or on a candidate where that cannot answer.</summary>
+    Start,
+
+    /// <summary>Starts one, but the person must say which runner: more than one can answer and none is chosen.</summary>
+    Ask,
+
+    /// <summary>The person has runners and none can answer.</summary>
+    NoneUsable,
+}
+
+/// <summary>What <see cref="ChatConversationRouter"/> decided, with what the one that acts on it needs.</summary>
+public sealed record ChatConversationDecision(ChatConversationRoute Route)
+{
+    public static ChatConversationDecision Not { get; } = new(ChatConversationRoute.NotForAConversation);
+
+    /// <summary>Whether a conversation takes the message, so nothing else is to file it.</summary>
+    public bool Takes => Route != ChatConversationRoute.NotForAConversation;
+
+    public EfHatchChatLink? Link { get; init; }
+
+    /// <summary>The linked person, or null where the wall is off and they have no row of their own.</summary>
+    public EfPerson? Person { get; init; }
+
+    /// <summary>The thread's row, for a join or a question waiting.</summary>
+    public EfHatchChatConversation? Row { get; init; }
+
+    /// <summary>A row of this thread that has run out, to be deleted before a new one is made. 0 for none.</summary>
+    public long StaleRowId { get; init; }
+
+    /// <summary>What to send: the message, with the words of the Hatch message it replies to in front where it replies to one.</summary>
+    public string Text { get; init; } = "";
+
+    /// <summary>Every runner of the person's, for the words where none can answer.</summary>
+    public IReadOnlyList<ConversationRunnerView> Runners { get; init; } = [];
+
+    /// <summary>The runners that can answer, the chosen one first where there is one.</summary>
+    public IReadOnlyList<ConversationRunnerView> Candidates { get; init; } = [];
+
+    /// <summary>The runner the person chose, or the only one that can answer.</summary>
+    public ConversationRunnerView? Chosen { get; init; }
+}
+
+/// <summary>
+/// Decides, from one message in a direct message, whether a conversation takes it, and if so which.
+/// The one place that decides, read by <see cref="ChatConversationFiler"/>, which acts, and by
+/// <see cref="ChatDirectMessageFiler"/>, which files nothing where this says yes. Reads only: it makes
+/// no row and posts nothing, so asking twice changes nothing.
+/// </summary>
+/// <remarks>
+/// A conversation takes a message in a one-to-one direct message only, from a member whose confirmed
+/// link is to a person who has a runner. A group direct message, a channel, a member nobody linked and
+/// a person with no runner never reach it, and a reply in a thread that is neither a conversation's nor
+/// a reply to one of Hatch's own messages about a failing runner or a stuck ticket is left to the filing work.
+/// </remarks>
+public sealed class ChatConversationRouter(HatchContext db, AppDbContext appDb, ConversationService conversations, TimeProvider time)
+{
+    /// <summary>
+    /// How long a row with no conversation and no question holds its thread - a start in flight, or the
+    /// words said where no runner could answer - before another message in it is taken as new.
+    /// </summary>
+    internal static readonly TimeSpan InFlight = TimeSpan.FromSeconds(15);
+
+    /// <summary>The most of a Hatch message's words put in front of a reply to it.</summary>
+    private const int MaxQuoted = 2000;
+
+    /// <summary>The subjects of the Hatch messages a reply to starts a conversation: a failing runner and a stuck ticket.</summary>
+    private static readonly string[] AskedAbout = ["runner-failure:", "stuck:"];
+
+    public async Task<ChatConversationDecision> DecideAsync(int workspaceId, ChatMessagePosted message, CancellationToken ct)
+    {
+        if (message.ChannelType != "im" || string.IsNullOrWhiteSpace(message.Text)) return ChatConversationDecision.Not;
+
+        var link = await db.ChatLinks.AsNoTracking().Confirmed()
+            .Where(l => l.WorkspaceId == workspaceId && l.MemberId == message.MemberId)
+            .OrderBy(l => l.Id)
+            .FirstOrDefaultAsync(ct);
+        if (link is null) return ChatConversationDecision.Not;
+
+        var person = await appDb.People.AsNoTracking().FirstOrDefaultAsync(p => p.Id == link.PersonId, ct);
+
+        var reply = message.ThreadId != message.MessageId;
+        var text = message.Text;
+        long stale = 0;
+
+        var row = await db.ChatConversations.AsNoTracking().FirstOrDefaultAsync(
+            r => r.WorkspaceId == workspaceId && r.ChannelId == message.ChannelId && r.ThreadId == message.ThreadId, ct);
+
+        if (row is not null)
+        {
+            // The first message again: the service sent it twice.
+            if (row.ThreadId == message.MessageId) return Taken(ChatConversationRoute.Handled, link, person, row);
+
+            if (row.ConversationId is not null) return Taken(ChatConversationRoute.Join, link, person, row);
+
+            var since = row.PendingSince ?? row.CreatedAt;
+            var life = row.PendingSince is null ? InFlight : ChatMentionFiler.AskLifetime;
+            if (time.GetUtcNow() - since < life)
+                return Taken(row.PendingSince is null ? ChatConversationRoute.Handled : ChatConversationRoute.WaitingOnAPress, link, person, row);
+
+            // Run out: the thread starts again with this message.
+            stale = row.Id;
+        }
+        else
+        {
+            var filed = await db.ChatFiledThreads.AsNoTracking().AnyAsync(
+                t => t.WorkspaceId == workspaceId && t.ChannelId == message.ChannelId && t.ThreadId == message.ThreadId, ct);
+            if (filed) return ChatConversationDecision.Not;
+
+            if (reply)
+            {
+                if (await HatchWordsAsync(link, message.ThreadId, ct) is not { } said) return ChatConversationDecision.Not;
+                text = $"{said}\n\n{message.Text}";
+            }
+        }
+
+        // A thread that carries a conversation is answered whatever has become of the runner; any other starts only for a person who has one.
+        var runners = await conversations.RunnersOfAsync(person, ct);
+        if (runners.Count == 0) return ChatConversationDecision.Not;
+
+        var usable = runners.Where(r => r.Live && r.State != "off").ToList();
+        var common = new ChatConversationDecision(ChatConversationRoute.NoneUsable)
+        {
+            Link = link, Person = person, Text = text, StaleRowId = stale, Runners = runners,
+        };
+        if (usable.Count == 0) return common;
+
+        var chosen = usable.FirstOrDefault(r => r.KeyId == link.AssistantRunnerKeyId) ?? (usable.Count == 1 ? usable[0] : null);
+        if (chosen is null) return common with { Route = ChatConversationRoute.Ask, Candidates = usable };
+
+        return common with { Route = ChatConversationRoute.Start, Candidates = [chosen, .. usable.Where(r => r != chosen)], Chosen = chosen };
+    }
+
+    private static ChatConversationDecision Taken(
+        ChatConversationRoute route, EfHatchChatLink link, EfPerson? person, EfHatchChatConversation row) =>
+        new(route) { Link = link, Person = person, Row = row };
+
+    /// <summary>
+    /// What a reply to a Hatch message about a failing runner or a stuck ticket is about, in words to put
+    /// in front of it, or null where the thread is not one of those messages.
+    /// </summary>
+    private async Task<string?> HatchWordsAsync(EfHatchChatLink link, string threadId, CancellationToken ct)
+    {
+        var kind = ChatOutbox.KindName(ChatMessageKind.Direct);
+        var sent = await db.ChatMessages.AsNoTracking()
+            .Where(m => m.Kind == kind && m.LinkId == link.Id && m.ExternalId == threadId
+                && (m.Subject.StartsWith(AskedAbout[0]) || m.Subject.StartsWith(AskedAbout[1])))
+            .OrderByDescending(m => m.Id)
+            .Select(m => m.Content)
+            .FirstOrDefaultAsync(ct);
+        if (sent is null || ChatMessageContent.Read(sent) is not { } content) return null;
+
+        return $"This is about a message Hatch sent me: {Told(content)}";
+    }
+
+    /// <summary>The words of a message in one run: its title, then its body and lines.</summary>
+    internal static string Told(ChatMessageContent content)
+    {
+        var parts = new List<string>();
+        var title = $"{content.TitlePrefix} {content.Title}".Trim();
+        if (title.Length > 0) parts.Add(title.TrimEnd('.', ' ') + ".");
+        if (!string.IsNullOrWhiteSpace(content.Body)) parts.Add(content.Body.Trim());
+        parts.AddRange(content.Lines.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()));
+        parts.AddRange((content.Rich ?? [])
+            .Select(line => string.Concat(line.Select(s => s.Text)).Trim())
+            .Where(l => l.Length > 0));
+
+        var told = string.Join(' ', parts);
+        return told.Length <= MaxQuoted ? told : told[..MaxQuoted].TrimEnd() + "…";
+    }
+}

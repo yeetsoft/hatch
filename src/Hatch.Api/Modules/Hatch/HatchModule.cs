@@ -176,11 +176,17 @@ public static class HatchModule
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
         services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
         services.AddScoped<IChatPressHandler, ChatSharePressHandler>();
+        services.AddScoped<IChatPressHandler, ChatConversationPress>();
         services.AddScoped<ChatFilingFixes>();
         services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatMentionFiler>();
         services.AddScoped<IChatMessageHandler, ChatChannelMessageFiler>();
+        // Before the direct message filer: every handler runs for every message, in this order, and the
+        // filer stands aside for what a conversation takes.
+        services.AddScoped<ChatConversationRouter>();
+        services.AddScoped<ChatConversationStarter>();
+        services.AddScoped<IChatMessageHandler, ChatConversationFiler>();
         services.AddScoped<IChatMessageHandler, ChatDirectMessageFiler>();
         services.AddScoped<IChatReactionHandler, ChatReactionFiler>();
         services.AddScoped<IChatCommandHandler, ChatCommandHandler>();

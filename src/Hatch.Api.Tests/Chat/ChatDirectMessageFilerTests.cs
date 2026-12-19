@@ -1,6 +1,13 @@
+using Hatch.Api.Common;
+using Hatch.Api.Ef;
 using Hatch.Api.Modules.Hatch;
+using Hatch.Api.Services.Auth;
 using Hatch.Api.Services.Chat;
+using Hatch.Api.Tests.Hatch;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Hatch.Api.Tests.Chat;
 
@@ -117,6 +124,32 @@ public class ChatDirectMessageFilerTests
         Assert.Single(t.Provider.ThreadPosts);
     }
 
+    /// <summary>A router for a person with no runner: whatever a message says, no conversation takes it.</summary>
+    private static ChatConversationRouter Router(HatchContext db)
+    {
+        var auth = Options.Create(new AuthOptions { Enabled = false });
+        var time = new FakeTimeProvider(ChatOutboxTests.Now);
+        var runners = new Runners(Options.Create(new HatchOptions()), auth, new StubHatchRevision());
+        var appDb = RosterSeed.NewAppDb();
+        var keys = new AuthService(appDb, auth, time, NullLogger<AuthService>.Instance);
+
+        return new ChatConversationRouter(
+            db, appDb, new ConversationService(db, auth, keys, new RunnerSessions(runners), time, runners, TestClaims.With()), time);
+    }
+
+    [Fact]
+    public async Task APersonWithARunner_HasTheirDirectMessageLeftToAConversation_AndNothingIsFiled()
+    {
+        var world = await DirectConversationWorld.NewAsync(database: false);
+        await world.RunnerAsync("Nimbus");
+
+        await world.Direct.HandleAsync(world.Workspace, world.Said("bug The page will not load"), default);
+
+        Assert.Equal(0, await world.TicketsAsync());
+        Assert.Empty(world.Provider.ThreadPosts);
+        Assert.Empty(world.Provider.Reactions);
+    }
+
     private static ChatMessagePosted Posted(string text) => new("U1", Direct, "1.5", "1.5", text, [], "im");
 
     private static async Task AssertSilentAsync(Theatre t)
@@ -130,7 +163,7 @@ public class ChatDirectMessageFilerTests
     {
         var t = await ChatMentionFilerTests.NewAsync(secondProject);
 
-        return new Theatre(t.Db, t.Provider, t.Filer, new ChatDirectMessageFiler(t.Db, t.Filer), t.Workspace, t.Ha);
+        return new Theatre(t.Db, t.Provider, t.Filer, new ChatDirectMessageFiler(t.Db, t.Filer, Router(t.Db)), t.Workspace, t.Ha);
     }
 
     private sealed record Theatre(
