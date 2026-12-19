@@ -379,14 +379,14 @@ public class ConversationsController(
             .ToHashSet();
     }
 
-    /// <summary>The names of the runners held on these conversations' keys, if any.</summary>
+    /// <summary>The names of the runners held by these conversations, if any.</summary>
     private async Task<IReadOnlyList<string>> HoldingAsync(IReadOnlyCollection<EfHatchConversation> rows, CancellationToken ct)
     {
         if (rows.Count == 0) return [];
 
-        var keyIds = rows.Select(c => c.ApiKeyId).Distinct().ToList();
+        var ids = rows.Select(c => c.Id).ToList();
         var heldKeyIds = await db.RunnerTakeovers.AsNoTracking()
-            .Where(t => keyIds.Contains(t.ApiKeyId) && t.HeldAt != null && t.EndedAt == null)
+            .Where(t => ids.Contains(t.ConversationId) && t.HeldAt != null && t.EndedAt == null)
             .Select(t => t.ApiKeyId)
             .Distinct()
             .ToListAsync(ct);
