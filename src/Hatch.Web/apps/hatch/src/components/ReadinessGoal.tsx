@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Field } from '@hatch/ui';
+import { Button, Field, Modal } from '@hatch/ui';
+import { StagePill } from './AmbitionHeader';
 import { CapabilityDot } from './CapabilityDot';
 import { FormGroup, LevelField, Refusal } from './ReadinessCapabilityForms';
 import { useWrite } from '../lib/useWrite';
@@ -8,6 +9,9 @@ import type { Changed } from './ReadinessCapabilityForms';
 import { lookOf } from '../lib/readiness';
 import { verdictWords } from '../lib/readinessDetail';
 import {
+  BOARD_AS,
+  NOTHING_TO_SLOT,
+  SLOT_WAITS,
   gapSentence,
   goalDay,
   goalLevels,
@@ -15,13 +19,16 @@ import {
   nextGoalLevel,
   noGoalSentence,
   nothingWrittenSentence,
+  slotFilesSentence,
+  slotPlan,
   writeClearGoal,
   writeSetGoal,
+  writeSlotGoal,
 } from '../lib/readinessGoal';
 import { IN_FLIGHT } from '../lib/readinessSentence';
 import { scopedPath } from '../lib/scope';
 import { LOOK_WORDS } from '../lib/trl';
-import type { ReadinessArea, ReadinessCapability, ReadinessGap, ReadinessGoal as Goal, ReadinessLevel } from '../types';
+import type { AmbitionStage, ReadinessArea, ReadinessCapability, ReadinessGap, ReadinessGoal as Goal, ReadinessLevel } from '../types';
 
 /** The level and day a person sets, in place of the Goal part's own lines. It opens on the goal's own level when it is
     changed and on the level above the area's when it is set, and the day is optional. A refusal shows under it and
@@ -100,7 +107,11 @@ function GapItem({ gap, cap, scopeKeys, now }: { gap: ReadinessGap; cap: Readine
       );
     }
     if (cap.ambitionKey !== null) {
-      return <Link to={scopedPath(`/issues/${cap.ambitionKey}`, scopeKeys)}>{cap.ambitionTitle ?? cap.ambitionKey}</Link>;
+      return (
+        <>
+          driven by <Link to={scopedPath(`/issues/${cap.ambitionKey}`, scopeKeys)}>{cap.ambitionTitle ?? cap.ambitionKey}</Link>
+        </>
+      );
     }
     return verdictWords(cap.newestVerdict, now);
   })();
@@ -119,6 +130,91 @@ function GapItem({ gap, cap, scopeKeys, now }: { gap: ReadinessGap; cap: Readine
   );
 }
 
+/** What the dialog says: what filing the gap does, the capabilities it carries, those that stay where they are, and what
+    happens next. Drawn apart from the dialog so it renders on its own. */
+export function SlotBody({
+  area,
+  projectKey,
+  scopeKeys,
+  now,
+  error,
+}: {
+  area: ReadinessArea;
+  projectKey?: string;
+  scopeKeys: string[];
+  now: Date;
+  error: string | null;
+}) {
+  const plan = slotPlan(area);
+  const capsById = new Map(area.capabilities.map((cap) => [cap.id, cap]));
+  const rows = (gaps: ReadinessGap[]) => (
+    <ul className="hatch-readiness-goal__gap-list">
+      {gaps.map((gap) => (
+        <GapItem key={gap.capabilityId} gap={gap} cap={capsById.get(gap.capabilityId)} scopeKeys={scopeKeys} now={now} />
+      ))}
+    </ul>
+  );
+
+  return (
+    <div className="hatch-readiness-slot">
+      <p>{slotFilesSentence(plan, projectKey)}</p>
+      <h4 className="hatch-readiness-slot__heading">It carries</h4>
+      {rows(plan.carries)}
+      {plan.staying.length > 0 && (
+        <>
+          <h4 className="hatch-readiness-slot__heading">Staying where it is</h4>
+          {rows(plan.staying)}
+        </>
+      )}
+      <p className="hatch-readiness-slot__waits">{SLOT_WAITS}</p>
+      <Refusal error={error} />
+    </div>
+  );
+}
+
+/** Puts an area's gap on the board: the dialog that says what it will file, with Cancel and File the ambition. File
+    files once, reads the page again and closes; a refusal shows in the body and leaves the dialog open. */
+export function SlotDialog({
+  area,
+  projectKey,
+  scopeKeys,
+  now,
+  onChanged,
+  onClose,
+}: {
+  area: ReadinessArea;
+  projectKey?: string;
+  scopeKeys: string[];
+  now: Date;
+  onChanged: Changed;
+  onClose: () => void;
+}) {
+  const { busy, error, run } = useWrite(async () => {
+    await onChanged();
+    onClose();
+  });
+
+  return (
+    <Modal
+      open
+      onClose={busy ? () => undefined : onClose}
+      title="Put this gap on the board?"
+      footer={
+        <div className="hatch-readiness-slot__foot">
+          <Button disabled={busy} aria-label={`Cancel putting on the board: ${area.name}`} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" loading={busy} aria-label={`File the ambition: ${area.name}`} onClick={() => void run(() => writeSlotGoal(area.id))}>
+            File the ambition
+          </Button>
+        </div>
+      }
+    >
+      <SlotBody area={area} projectKey={projectKey} scopeKeys={scopeKeys} now={now} error={error} />
+    </Modal>
+  );
+}
+
 /**
  * An open area's Goal part: whether it has a goal and how far it stands from it, drawn for everyone. A person who may
  * shape the areas (`shape`) also gets the presses: Set a goal, Change, Set the next and Clear, each named for its area.
@@ -130,6 +226,7 @@ export function ReadinessGoal({
   scopeKeys,
   now,
   onChanged,
+  projectKey,
 }: {
   area: ReadinessArea;
   levels: readonly ReadinessLevel[];
@@ -137,7 +234,10 @@ export function ReadinessGoal({
   now: Date;
   /** Left off, the part draws no press. Reads the page again once a write has gone through. */
   onChanged?: Changed;
+  /** The area's project key, for the dialog's words about the board. */
+  projectKey?: string;
 }) {
+  const [slotting, setSlotting] = useState(false);
   const [form, setForm] = useState<'set' | 'change' | 'next' | null>(null);
   /* The press that opened the last form, which takes focus back as it is drawn again. */
   const [last, setLast] = useState<'set' | 'change' | 'next' | null>(null);
@@ -155,8 +255,9 @@ export function ReadinessGoal({
 
   const capsById = new Map(area.capabilities.map((cap) => [cap.id, cap]));
   const press = 'hatch-readiness-cap-press';
+  const carries = slotPlan(area).carries.length;
 
-  const presses = (which: ('set' | 'change' | 'next' | 'clear')[]) => {
+  const presses = (which: ('set' | 'slot' | 'change' | 'next' | 'clear')[]) => {
     if (onChanged === undefined) return null;
 
     return (
@@ -164,6 +265,11 @@ export function ReadinessGoal({
         {which.includes('set') && next !== null && (
           <Button className={press} autoFocus={last === 'set'} aria-label={`Set a goal: ${area.name}`} onClick={() => start('set')}>
             Set a goal
+          </Button>
+        )}
+        {which.includes('slot') && carries > 0 && (
+          <Button className={press} aria-label={`Put on the board: ${area.name}`} onClick={() => setSlotting(true)}>
+            Put on the board
           </Button>
         )}
         {which.includes('change') && (
@@ -217,6 +323,14 @@ export function ReadinessGoal({
           {state === 'past' && <span className="hatch-readiness-goal__past">past its date</span>}
           {state === 'met' && <span className="hatch-readiness-goal__met">Met</span>}
         </p>
+        {state !== 'met' && goal.board && (
+          <p className="hatch-readiness-goal__board">
+            {BOARD_AS}{' '}
+            <Link to={scopedPath(`/issues/${goal.board.key}`, scopeKeys)}>{goal.board.key}</Link>
+            {goal.board.title !== '' && <span className="hatch-readiness-goal__board-title"> {goal.board.title}</span>}{' '}
+            <StagePill stage={goal.board.stage as AmbitionStage} />
+          </p>
+        )}
         {state !== 'met' && (
           <>
             <p className="hatch-readiness-goal__gap">{gapSentence(area.level ?? 0, goal)}</p>
@@ -227,10 +341,11 @@ export function ReadinessGoal({
                 ))}
               </ul>
             )}
+            {goal.gap.length > 0 && goal.gap.every((gap) => gap.covered === true) && <p className="hatch-readiness-goal__covered">{NOTHING_TO_SLOT}</p>}
             {goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal)}</p>}
           </>
         )}
-        {presses(state === 'met' ? ['next', 'clear'] : ['change', 'clear'])}
+        {presses(state === 'met' ? ['next', 'clear'] : ['slot', 'change', 'clear'])}
       </>
     );
   }
@@ -242,6 +357,9 @@ export function ReadinessGoal({
         {body}
         <Refusal error={clear.error} />
       </div>
+      {slotting && onChanged !== undefined && (
+        <SlotDialog area={area} projectKey={projectKey} scopeKeys={scopeKeys} now={now} onChanged={onChanged} onClose={() => setSlotting(false)} />
+      )}
     </div>
   );
 }

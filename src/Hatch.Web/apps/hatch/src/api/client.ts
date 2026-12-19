@@ -11,6 +11,7 @@ import type {
   AreaCreateRequest,
   AreaOrderRequest,
   AreaGoalRequest,
+  AreaSlot,
   AreaPatchRequest,
   AmbitionChange,
   AmbitionChanges,
@@ -851,6 +852,8 @@ export const setAreaGoal = (id: number, request: AreaGoalRequest) =>
   fetchJson<Area>(`/api/areas/${id}/goal`, { method: 'PUT', ...asJson(request) });
 /** Clears an area's goal. History keeps it. */
 export const clearAreaGoal = (id: number) => fetchJson<void>(`/api/areas/${id}/goal`, { method: 'DELETE' });
+/** Files an ambition for the uncovered part of an area's goal gap. The server refuses a key and an empty gap, in words. */
+export const slotAreaGoal = (id: number) => fetchJson<AreaSlot>(`/api/areas/${id}/goal/slot`, { method: 'POST' });
 /** Sets an area's note (1 to 300 characters, trimmed by the server) and stamps who and when. Every save restamps. */
 export const setAreaNote = (id: number, text: string) =>
   fetchJson<Area>(`/api/areas/${id}/note`, { method: 'PUT', ...asJson({ text }) });

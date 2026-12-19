@@ -176,7 +176,7 @@ export function ReadinessDetail({
     <div className="hatch-readiness-detail" id={id}>
       <div className="hatch-readiness-detail__left">
         {area.level !== null && (
-          <ReadinessGoal area={area} levels={levels} scopeKeys={scopeKeys} now={now} onChanged={shape?.onChanged} />
+          <ReadinessGoal area={area} levels={levels} scopeKeys={scopeKeys} now={now} onChanged={shape?.onChanged} projectKey={shape?.project.key} />
         )}
         <div className="hatch-readiness-detail__history">
           <h3 className="hatch-readiness-detail__heading">History</h3>

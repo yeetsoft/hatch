@@ -9470,6 +9470,62 @@ button.hatch-readiness-since-item[aria-current='true'] {
   color: var(--muted);
 }
 
+/* The Goal part's board line, the covered line, and the dialog that puts a gap on the board. */
+.hatch-readiness-goal__board {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  color: var(--muted);
+}
+
+.hatch-readiness-goal__board-title {
+  color: var(--ink);
+}
+
+.hatch-readiness-goal__covered {
+  color: var(--muted);
+}
+
+.hatch-readiness-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-slot > p,
+.hatch-readiness-slot > ul,
+.hatch-readiness-slot__heading {
+  margin: 0;
+}
+
+.hatch-readiness-slot__heading {
+  font-size: var(--t-label);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.hatch-readiness-slot__waits {
+  color: var(--muted);
+}
+
+.hatch-readiness-slot__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 40rem) {
+  .hatch-readiness-slot__foot .hatch-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+}
+
 /* The one quiet line at the foot of an open area, across both columns of the detail: the presses on a row, and under it
    a sentence for each limit that keeps one away. A press wears no fill until pointed at. */
 .hatch-readiness-areafoot {
