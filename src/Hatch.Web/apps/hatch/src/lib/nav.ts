@@ -93,6 +93,14 @@ const BOARD_ROW: NavRow = { to: BOARD, label: HOME_LABEL };
     router never sees it. */
 export const PECK_ROW: NavRow = { to: '/peck/', label: 'Peck' };
 
+/** The Assistant: last in the bar, after Peck, and first in the phone menu. It
+    is not in `NAV` or `navFor`, whose last entry is Peck's: the bar draws it
+    itself, after that and the clocked-in mark. */
+export const ASSISTANT_ROW: NavRow = { to: '/assistant', label: 'Assistant' };
+
+/** The Assistant entry's accessible name while a reply waits to be seen. */
+export const ASSISTANT_WAITING = 'Assistant, a reply is waiting';
+
 /** The pages other than the board a person can choose as home: where the logo
     goes, and what it is called. One table, so a new home page is one line. */
 const HOMES: Record<'ambitions' | 'readiness', { to: string; label: string }> = {
@@ -155,7 +163,7 @@ export interface NavRowFlat {
 /** `navFor(isAdmin, home)`, flattened to one row per entry: a top-level link keeps
     its place with no heading, and a group's rows each carry that group's
     label, so the phone menu can draw a heading exactly where the label
-    changes. */
+    changes. The Assistant leads them all, under no heading. */
 export function navRows(isAdmin: boolean, home?: Me['home'], peck = false): NavRowFlat[] {
   const bar = navFor(isAdmin, home).flatMap((entry): NavRowFlat[] =>
     entry.kind === 'link'
@@ -165,7 +173,8 @@ export function navRows(isAdmin: boolean, home?: Me['home'], peck = false): NavR
   // Peck leads the phone-only run, just before Docs, under the rule that
   // already sets that run apart from the groups above it.
   const phoneOnly = [...(peck ? [PECK_ROW] : []), ...PHONE_ONLY];
-  return [...bar, ...phoneOnly.map((row) => ({ to: row.to, label: row.label, end: row.end, groupLabel: null }))];
+  const topLevel = (row: NavRow): NavRowFlat => ({ to: row.to, label: row.label, end: row.end, groupLabel: null });
+  return [topLevel(ASSISTANT_ROW), ...bar, ...phoneOnly.map(topLevel)];
 }
 
 function matches(pathname: string, to: string): boolean {

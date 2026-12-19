@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NAV, PECK_ROW, PHONE_ONLY } from './nav';
+import { ASSISTANT_ROW, NAV, PECK_ROW, PHONE_ONLY } from './nav';
 import { DOC_PAGES, docPage } from './docs';
 import { APP_BASENAME } from './basename';
 
@@ -26,6 +26,7 @@ const SCREENS: Record<string, string> = {
   '/users': 'people-roles-and-keys',
   '/docs': 'welcome',
   '/peck/': 'peck',
+  '/assistant': 'the-assistant',
 };
 
 // NAV itself, flattened to {to,label}: navFor(isAdmin) drops the admin-only
@@ -39,6 +40,8 @@ const rows: { to: string; label: string }[] = [
   ...PHONE_ONLY.map((r) => ({ to: r.to, label: r.label })),
   // Drawn only while Peck is on, so in neither NAV nor PHONE_ONLY, but a link all the same.
   { to: PECK_ROW.to, label: PECK_ROW.label },
+  // In neither NAV nor PHONE_ONLY: the bar draws it itself, last.
+  { to: ASSISTANT_ROW.to, label: ASSISTANT_ROW.label },
 ];
 
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

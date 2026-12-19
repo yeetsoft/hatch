@@ -40,6 +40,20 @@ describe('TopBar', () => {
     expect(html).toContain('<a href="/peck/">Peck</a>');
   });
 
+  it('marks the gear and says a reply is waiting only when asked to', () => {
+    const render = (menuMark?: 'unread') =>
+      renderToStaticMarkup(
+        <ThemeProvider>
+          <TopBar appName="Test" menuMark={menuMark} />
+        </ThemeProvider>,
+      );
+
+    const marked = render('unread');
+    expect(marked).toMatch(/<button[^>]*aria-label="Settings and theme, a reply is waiting"/);
+    expect(marked).toContain('<i class="hatch-assistant-mark" aria-hidden="true"></i>');
+    expect(render()).not.toContain('hatch-assistant-mark');
+  });
+
   it('carries the full-width modifier only when asked for it', () => {
     const full = renderToStaticMarkup(
       <ThemeProvider>

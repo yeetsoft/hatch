@@ -132,6 +132,50 @@
   white-space: nowrap;
 }
 
+/* The white mark at the corner of the Assistant entry, and of the gear on a phone,
+   while a reply waits. The ring is the bar's own fill, so the mark stands clear of
+   the word under it. The border is written in longhands: assistantCss.test.ts
+   reads a 1.5px shorthand as a colour written by hand. */
+.hatch-assistant-entry {
+  position: relative;
+}
+
+.hatch-assistant-mark {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border-style: solid;
+  border-width: 1.5px;
+  border-color: var(--chrome);
+  background: var(--on-chrome);
+}
+
+/* In the phone menu the row sits on a card, where a white mark would not show, so
+   it is a filled dot in the accent colour, before the word. */
+.hatch-phone-menu .hatch-assistant-mark {
+  position: static;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: var(--sp-2);
+  border-style: none;
+  background: var(--primary);
+}
+
+/* Below 75rem the bar's entries close up. With Peck on and a session clocked in,
+   the Assistant entry otherwise runs over the New button from 1100px down. */
+@media (max-width: 75rem) {
+  .hatch-primary-nav {
+    gap: 0;
+  }
+
+  .hatch-primary-nav .hatch-menu__trigger {
+    padding-inline: var(--sp-1-5);
+  }
+}
+
 /* The brand link, the gear trigger and the attention control: every control
    still standing in the bar itself, 44px on a coarse pointer whatever the
    viewport width - layout follows width, touch follows pointer, the same
