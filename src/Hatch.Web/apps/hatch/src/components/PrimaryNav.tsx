@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
@@ -58,17 +58,14 @@ function AssistantNavLink() {
   const panel = useAssistantPanel();
   const underAssistant = pathname === ASSISTANT_ROW.to || pathname.startsWith(`${ASSISTANT_ROW.to}/`);
 
-  /* A plain local ref, handed to the provider in an effect rather than
-     `panel.registerEntry` straight on the JSX `ref` - the latter is a
-     perfectly good ref callback, but oxlint's react-compiler pass cannot
-     tell a context-sourced one from a `.current` read and flags every
-     property access on `panel` in the same return as one. */
-  const entry = useRef<HTMLButtonElement | null>(null);
+  /* A callback ref rather than an effect: this button is replaced each time
+     `wide && !underAssistant` flips, and a ref callback follows the live one -
+     Escape and Close focus whichever button is on the bar now. A local
+     `useCallback` stands between the context's function and the JSX, because
+     oxlint's react-compiler pass cannot tell a context-sourced ref callback
+     from a `.current` read. */
   const { registerEntry } = panel;
-  useEffect(() => {
-    registerEntry(entry.current);
-    return () => registerEntry(null);
-  }, [registerEntry]);
+  const entryRef = useCallback((el: HTMLButtonElement | null) => registerEntry(el), [registerEntry]);
 
   if (wide && !underAssistant) {
     const label = panel.open
@@ -81,7 +78,7 @@ function AssistantNavLink() {
     return (
       <button
         type="button"
-        ref={entry}
+        ref={entryRef}
         className={`hatch-menu__trigger hatch-menu__trigger--accent hatch-assistant-entry${panel.open ? ' hatch-menu__trigger--active' : ''}`}
         aria-pressed={panel.open}
         aria-label={label}

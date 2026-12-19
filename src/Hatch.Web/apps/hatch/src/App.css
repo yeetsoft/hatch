@@ -395,6 +395,33 @@
   }
 }
 
+/* The panel's head: the conversation's title on one line, the rest of the
+   head's width given to it, then the chip and three icon buttons. The buttons
+   are drawn borderless and transparent; the hover rule has to outrank
+   .hatch-btn--secondary:hover:not(:disabled) in packages/ui. */
+.hatch-assistant-panel .hatch-assistant-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hatch-assistant-panel .hatch-assistant-head .hatch-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+}
+
+.hatch-assistant-panel .hatch-assistant-head .hatch-btn:hover:not(:disabled) {
+  background: var(--line);
+}
+
 /* Shown above the page when it could not load a file because Hatch was
    redeployed and the person holds text a reload would lose. */
 .hatch-newer-hatch-notice {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, EmptyState, Modal } from '@hatch/ui';
 import { deleteConversation, markConversationSeen, renameConversation } from '../api/client';
 import { AssistantComposer } from '../components/AssistantComposer';
@@ -7,6 +7,7 @@ import { AssistantList } from '../components/AssistantList';
 import { AssistantNotice } from '../components/AssistantNotice';
 import { AssistantRunnerCard, WALL_OFF_NOTE, type CardRunner } from '../components/AssistantRunnerCard';
 import { AssistantThread, RunnerChip, RunnerPicker } from '../components/AssistantThread';
+import { ASK_ABOUT } from '../lib/assistantPanel';
 import { announceAssistantSeen } from '../lib/assistantSeen';
 import { assistantNoticeState, pickRunner } from '../lib/assistantState';
 import { appHref } from '../lib/basename';
@@ -90,6 +91,7 @@ export function DeleteConversationDialog({
 export function AssistantPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const askAbout = (useLocation().state as Record<string, unknown> | null)?.[ASK_ABOUT];
   const isPhone = usePhone();
   const { me } = useMe();
   const { projects } = useProjects();
@@ -279,9 +281,27 @@ export function AssistantPage() {
           <RunnerChip name={conversation.runner} state={conversation.runnerState} facts={shown.facts} />
         );
 
+  /* The console's Ask the Assistant, in a window too narrow for the panel,
+     lands here with the issue's key: a new conversation with nothing sent yet
+     offers to ask about it, as the panel's empty box does. It sits in the foot
+     because the thread's empty slot is not drawn on the phone's list. */
+  const asking =
+    openId === undefined && unsent === null && typeof askAbout === 'string' && askAbout !== '' ? askAbout : null;
   const composerBox =
     openId === undefined && noRunner ? null : (
       <AssistantComposer
+        above={
+          asking !== null && (
+            <div className="hatch-assistant-suggestions">
+              <Button
+                disabled={runner === null || runner.state === 'off' || composer.sending}
+                onClick={() => void composer.send(`Ask about ${asking}`)}
+              >
+                {`Ask about ${asking}`}
+              </Button>
+            </div>
+          )
+        }
         value={composer.draft}
         placeholder={
           shown.lock.placeholder ??
