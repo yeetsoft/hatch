@@ -21,9 +21,18 @@ down to the phone layout, it goes to the page exactly as it does today; on
 since the page already shows the same conversation full width. The browser
 remembers whether the panel was open, which conversation it showed and what
 was typed and not yet sent, and brings all of that back on a reload or a
-change of page. Escape closes the panel and returns focus to the entry. It
+change of page. Pressing **Assistant**, or **Ask the Assistant** below, puts
+the cursor in the box; a reload or a change of page takes no focus. The head
+shows the conversation's title, or "New conversation", and three icon buttons:
+**New conversation**, **Open as a page** and **Close**. Escape and **Close**
+return focus to the entry, even after the top bar has redrawn it. The panel
 stays open under a dialog - a peeked card, New issue or the console - and is
 left out of a printed page.
+
+Narrowing the window below 1,060px closes the panel for good, and so does
+loading Hatch in a window that narrow. Widening it again does not bring the
+panel back: press **Assistant** to open it. The conversation and anything you
+typed and had not sent are kept.
 
 ### What the panel offers first
 
@@ -41,7 +50,10 @@ typed.
 
 The console's **Ask the Assistant**, offered wherever it offers **Status**,
 does the same from the keyboard: it closes an open peek and opens the panel on
-a new conversation about that issue, without leaving the page.
+a new conversation about that issue, without leaving the page. In a window
+narrower than 1,060px, where there is no panel, it goes to `/assistant`
+instead, and that page offers **Ask about <KEY>** above its box, pressed the
+same way.
 
 ## Conversations
 
