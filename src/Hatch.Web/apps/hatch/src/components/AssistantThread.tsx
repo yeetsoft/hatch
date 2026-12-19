@@ -1,14 +1,8 @@
 import { useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Menu } from '@hatch/ui';
-import {
-  ranPhrase,
-  runnerGlyphLabel,
-  runnerGlyphOf,
-  runnerStateWord,
-  workingLine,
-  type Turn,
-} from '../lib/conversationLines';
+import { assistantChipGlyph, assistantChipLabel } from '../lib/assistantState';
+import { ranPhrase, runnerGlyphLabel, runnerGlyphOf, runnerStateWord, workingLine, type Turn } from '../lib/conversationLines';
 import { linkIssueKeys } from '../lib/linkIssueKeys';
 import { renderMarkdown } from '../lib/markdown';
 import type { ConversationRunner, ConversationRunnerState, ConversationState } from '../types';
@@ -16,10 +10,20 @@ import { AssistantReceipt } from './AssistantReceipt';
 import { RunnerGlyph } from './RunnerGlyph';
 
 /** The runner a conversation is on. It is fixed, so there is no menu. */
-export function RunnerChip({ name, state }: { name: string; state: ConversationRunnerState }) {
+export function RunnerChip({
+  name,
+  state,
+  facts = null,
+}: {
+  name: string;
+  state: ConversationRunnerState;
+  /** What the runner is doing beyond idle or working: paused, out of usage, its agent down. */
+  facts?: ConversationRunner | null;
+}) {
+  const glyph = assistantChipGlyph(facts, state);
   return (
     <span className="hatch-assistant-chip">
-      <RunnerGlyph state={runnerGlyphOf(state)} label={runnerGlyphLabel(name, state)} />
+      <RunnerGlyph state={glyph} label={facts ? assistantChipLabel(name, glyph) : runnerGlyphLabel(name, state)} />
       <strong>{name}</strong>
     </span>
   );
@@ -35,7 +39,9 @@ export function RunnerPicker({
   picked: ConversationRunner;
   onPick: (name: string) => void;
 }) {
-  if (runners.length < 2) return <RunnerChip name={picked.name} state={picked.state} />;
+  if (runners.length < 2) return <RunnerChip name={picked.name} state={picked.state} facts={picked} />;
+
+  const glyphOf = (r: ConversationRunner) => assistantChipGlyph(r, r.state);
 
   return (
     <Menu
@@ -44,7 +50,7 @@ export function RunnerPicker({
       hover={false}
       trigger={(props) => (
         <button {...props} className="hatch-assistant-chip hatch-assistant-chip--menu">
-          <RunnerGlyph state={runnerGlyphOf(picked.state)} label={runnerGlyphLabel(picked.name, picked.state)} />
+          <RunnerGlyph state={glyphOf(picked)} label={assistantChipLabel(picked.name, glyphOf(picked))} />
           <strong>{picked.name}</strong>
           <span aria-hidden="true">▾</span>
         </button>
@@ -57,9 +63,10 @@ export function RunnerPicker({
           type="button"
           className="hatch-assistant-choice"
           aria-pressed={runner.name === picked.name}
+          disabled={runner.state === 'off' && runner.live}
           onClick={() => onPick(runner.name)}
         >
-          <RunnerGlyph state={runnerGlyphOf(runner.state)} label={runnerGlyphLabel(runner.name, runner.state)} />
+          <RunnerGlyph state={glyphOf(runner)} label={assistantChipLabel(runner.name, glyphOf(runner))} />
           <strong>{runner.name}</strong>
           <span className="text-muted">
             {runnerStateWord(runner.state)}
@@ -76,6 +83,8 @@ export interface ThreadContext {
   state: ConversationState;
   runner: string;
   runnerState: ConversationRunnerState;
+  /** The turn whose cut-off the notice below the log already tells, so the turn does not say it twice. */
+  cutNoticed?: string | null;
   now: Date;
   /** The keys of the projects this board has, for linking issue keys. */
   projectKeys: readonly string[];
@@ -160,7 +169,10 @@ export function TurnView({ turn, context }: { turn: Turn; context: ThreadContext
           </ul>
         )}
         {turn.end === 'stopped' && <p className="hatch-assistant-end">Stopped.</p>}
-        {turn.end === 'failed' && <p className="hatch-assistant-end">{turn.error}</p>}
+        {turn.end === 'failed' && turn.cut && context.cutNoticed !== turn.turnId && (
+          <p className="hatch-assistant-end">The answer was cut off.</p>
+        )}
+        {turn.end === 'failed' && !turn.cut && <p className="hatch-assistant-end">{turn.error}</p>}
       </div>
     </>
   );
@@ -247,6 +259,7 @@ export function AssistantThread({
   loading = false,
   error = null,
   empty,
+  notice,
   logRef,
   onScroll,
   children,
@@ -266,6 +279,8 @@ export function AssistantThread({
   error?: string | null;
   /** What an empty log says. */
   empty?: ReactNode;
+  /** What is wrong with the runner, drawn at the foot of the log. */
+  notice?: ReactNode;
   logRef?: RefObject<HTMLDivElement | null>;
   onScroll?: () => void;
   children?: ReactNode;
@@ -304,6 +319,7 @@ export function AssistantThread({
         {pending !== null && <div className="hatch-assistant-me">{pending}</div>}
         {turns.length === 0 && pending === null && (loading ? <p className="text-muted">Loading…</p> : empty)}
         {error && <p className="text-muted">{error}</p>}
+        {notice}
       </div>
       {children}
     </section>

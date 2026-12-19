@@ -494,6 +494,13 @@ export function sessionOrder(session: RunnerSession): NonNullable<Runner['order'
 export const liveLoopSessions = (live: readonly RunnerSession[]): RunnerSession[] =>
   live.filter((session) => session.kind === 'loop');
 
+/** The one line a session's own report gives for refusing conversations, or null where one does not. */
+export function sessionsRefuse(live: readonly RunnerSession[]): string | null {
+  const loops = liveLoopSessions(live);
+  if (loops.length === 0 || !loops.every((s) => s.conversations === false)) return null;
+  return loops.find((s) => s.conversationsWhy)?.conversationsWhy ?? 'its sessions offer none';
+}
+
 /** Which of the detail's three variants a caller sees - "Who sees what" in docs/runners-page-design.md. */
 export type DetailVariant = 'admin' | 'owner' | 'viewer';
 
