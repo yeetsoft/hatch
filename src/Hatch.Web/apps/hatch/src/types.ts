@@ -5724,6 +5724,8 @@ export interface ReadinessGap {
   state: ReadinessVerdict;
   /** delivered, not_started, planned, building or in_review. */
   stage: string;
+  /** True where an ambition drives it or an open epic serves it. False is what putting the gap on the board takes on. */
+  covered?: boolean;
 }
 
 /** An area's goal. `by` is a `YYYY-MM-DD` day or null; `met` once the area stands at or above the goal's level;
@@ -5737,6 +5739,15 @@ export interface ReadinessGoal {
   pastDate: boolean;
   nothingWritten: boolean;
   gap: ReadinessGap[];
+  /** The ambition the goal is on the board as: the one driving most of the gap, ties to the lowest number. Null where none. */
+  board?: { key: string; title: string; stage: string } | null;
+}
+
+/** What `POST /api/areas/{id}/goal/slot` answers: the ambition filed and the capability ids it took on. Mirrors AreaSlotDto. */
+export interface AreaSlot {
+  key: string;
+  title: string;
+  carriedIds: number[];
 }
 
 /** What sets an area's goal: a level above the area's own, and the day it is wanted by or null. */

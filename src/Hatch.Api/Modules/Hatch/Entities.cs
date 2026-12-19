@@ -4350,6 +4350,7 @@ public class EfHatchProjectEvent
     public const string AreaRemoved = "area_removed";
     public const string GoalSet = "goal_set";
     public const string GoalCleared = "goal_cleared";
+    public const string GoalSlotted = "goal_slotted";
     public const string NoteSet = "note_set";
     public const string NoteCleared = "note_cleared";
 
@@ -7650,6 +7651,17 @@ public class EfHatchChatFilingReply
     [MaxLength(128)]
     public string? ReactedName { get; set; }
 
+    /// <summary>
+    /// Who ran the command whose private answer this is, by the service's own id: only they may press its
+    /// buttons. Null for a reply in a thread.
+    /// </summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? MemberId { get; set; }
+
+    /// <summary>
+    /// When the reply was made. For a command's private answer, when it was sent: an ask that is answered
+    /// takes the time of the answer, and its buttons stop working <see cref="ChatMentionFiler.AskLifetime"/> after it.
+    /// </summary>
     public DateTimeOffset CreatedAt { get; set; }
 }
 
