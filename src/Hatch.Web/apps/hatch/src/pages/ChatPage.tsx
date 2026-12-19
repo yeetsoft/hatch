@@ -627,7 +627,9 @@ export function TypeEmojiCell({
   return (
     <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
       <Text tone="muted" className="hatch-chat-typeemoji__state">
-        {saved ? `Posts read shipped :${saved.replace('{type}', 'task')}:` : 'Standard emoji, with the type'}
+        {saved
+          ? `Posts read shipped :${saved.replace('{type}', 'task')}:. Reacting with :${saved.replace('{type}', 'bug')}: files a bug.`
+          : 'Standard emoji, with the type'}
       </Text>
       <input
         type="text"

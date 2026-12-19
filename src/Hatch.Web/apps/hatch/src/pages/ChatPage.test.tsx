@@ -70,6 +70,7 @@ describe('the type emoji cell', () => {
   it('says the standard emoji and the type are used where no pattern is set, with an issue-{type} hint', () => {
     const html = typeEmoji(FELLOWSHIP);
     expect(html).toContain('Standard emoji, with the type');
+    expect(html).not.toContain('files a');
     expect(html).toContain('placeholder="issue-{type}"');
     expect(html).toContain('aria-label="Type emoji for Fellowship"');
   });
@@ -78,6 +79,7 @@ describe('the type emoji cell', () => {
     const html = typeEmoji({ ...FELLOWSHIP, typeEmoji: 'issue-{type}' });
     expect(html).toContain('value="issue-{type}"');
     expect(html).toContain('Posts read shipped :issue-task:');
+    expect(html).toContain('Reacting with :issue-bug: files a bug');
   });
 
   it('keeps Save off until the box differs from what is saved', () => {
