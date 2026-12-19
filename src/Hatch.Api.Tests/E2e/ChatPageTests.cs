@@ -314,6 +314,32 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.Contains("Change nothing else", await TextAsync(harness, deadline, acme));
         await harness.WaitForVisibleAsync(deadline, globex + " p:text-is(\"This app has everything. There is nothing to add.\")");
         Assert.Equal(0, await CountAsync(harness, deadline, globex + " pre"));
+
+        // Pasting an app's own manifest and pressing Merge adds what it lacks, entirely on the page: no request.
+        var requests = 0;
+        harness.Page!.Request += (_, request) =>
+        {
+            if (request.Url.Contains("/api/")) Interlocked.Increment(ref requests);
+        };
+        await harness.Page!.FillAsync(
+            acme + " textarea",
+            """
+            {"display_information":{"name":"Quacker","description":"A test app"},"oauth_config":{"scopes":{"bot":["app_mentions:read"]}},"settings":{"event_subscriptions":{"bot_events":[]}}}
+            """);
+        await harness.ClickAsync(deadline, acme + " button:text-is(\"Merge\")");
+        await harness.WaitForVisibleAsync(deadline, acme + " pre[aria-label=\"Merged manifest for Acme\"]");
+        var merged = await TextAsync(harness, deadline, acme + " pre[aria-label=\"Merged manifest for Acme\"]");
+        Assert.Contains("A test app", merged);
+        Assert.Contains("app_mention", merged);
+        Assert.Contains("settings.event_subscriptions.bot_events", await TextAsync(harness, deadline, acme + " .hatch-chat-merge__changes"));
+        Assert.Equal(0, Volatile.Read(ref requests));
+
+        // Text that is not JSON is refused, with no merged manifest.
+        await harness.Page!.FillAsync(globex + " textarea", "not json");
+        await harness.ClickAsync(deadline, globex + " button:text-is(\"Merge\")");
+        await harness.WaitForVisibleAsync(deadline, globex + " .text-danger");
+        Assert.Equal(0, await CountAsync(harness, deadline, globex + " pre"));
+
         await AssertNoTokenOnPageAsync(harness, deadline);
         await AssertFitsAsync(harness, deadline, profile);
         output.WriteLine("screenshot: " + await harness.FullPageScreenshotAsync(deadline, "chat-manifest-changes"));
