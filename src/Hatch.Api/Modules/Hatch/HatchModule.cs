@@ -160,6 +160,9 @@ public static class HatchModule
         // Dispatch it decides alongside.
         services.AddScoped<Preemption>();
 
+        // Scoped on the same terms: the rules of a takeover, over the caller's HatchContext.
+        services.AddScoped<RunnerTakeovers>();
+
         // Scoped, the same reason as Dispatch and Preemption above it: it
         // holds a scoped HatchContext.
         services.AddScoped<IProjectAccess, ProjectAccess>();

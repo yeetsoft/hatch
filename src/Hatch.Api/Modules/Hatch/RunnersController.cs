@@ -2295,6 +2295,7 @@ public class RunnersController(
             SigningWhy = SigningWhy(request.Signing, request.SigningWhy),
             Conversations = request.Conversations,
             ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy),
+            Takeovers = request.Takeovers,
             Forge = NormaliseForge(request.Forge),
             ForgeWhy = ForgeWhy(request.Forge, request.ForgeWhy),
             Os = Fits(request.Os, EfHatchRunnerSession.MaxOsLength),
@@ -2369,6 +2370,8 @@ public class RunnersController(
             session.Conversations = request.Conversations;
             session.ConversationsWhy = ConversationsWhy(request.Conversations, request.ConversationsWhy);
         }
+
+        if (request.Takeovers is not null) session.Takeovers = request.Takeovers;
 
         // The forge sign-in is written on the same terms.
         if (request.Forge is not null)

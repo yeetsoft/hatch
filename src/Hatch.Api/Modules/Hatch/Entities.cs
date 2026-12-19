@@ -3127,6 +3127,15 @@ public class EfHatchConversationEvent
     /// <summary>A turn was stopped.</summary>
     public const string Stopped = "stopped";
 
+    /// <summary>The agent offered to take over from the runner's loop; on the open turn.</summary>
+    public const string Offer = "offer";
+
+    /// <summary>The runner's loop stood down for this conversation. Belongs to no turn.</summary>
+    public const string Takeover = "takeover";
+
+    /// <summary>A takeover ended and the runner went back to its loop. Belongs to no turn.</summary>
+    public const string Returned = "returned";
+
     public static readonly string[] PieceKinds = [Activity, Text, Error];
 
     public long Id { get; set; }
@@ -3142,6 +3151,75 @@ public class EfHatchConversationEvent
     public required string Body { get; set; }
 
     public required DateTimeOffset At { get; set; }
+}
+
+/// <summary>
+/// A conversation taking a runner's machine from its loop (HA-3605): asked for, held once every loop
+/// there has stood down, and ended. The row is kept after it ends.
+/// </summary>
+/// <remarks>
+/// <see cref="EndingAt"/> is set where a held takeover is being given back and <see cref="EndedAt"/>
+/// once no loop holds it. The rules that move it on are <see cref="RunnerTakeovers"/>'.
+/// </remarks>
+[Table("RunnerTakeovers")]
+[Index(nameof(ConversationId))]
+public class EfHatchRunnerTakeover
+{
+    /// <summary>Asked to wait for the ticket the loop holds.</summary>
+    public const string After = "after";
+
+    /// <summary>Asked to set that ticket aside.</summary>
+    public const string Now = "now";
+
+    /// <summary>A person or the agent called it off before every loop stood down.</summary>
+    public const string Cancelled = "cancelled";
+
+    /// <summary>A person or the agent gave it back.</summary>
+    public const string Given = "given";
+
+    /// <summary>Nothing was said for <see cref="RunnerTakeovers.Quiet"/>.</summary>
+    public const string Quiet = "quiet";
+
+    /// <summary>The conversation's machine stopped answering.</summary>
+    public const string Gone = "gone";
+
+    public const int MaxWordLength = 16;
+    public const int MaxClaimKeyLength = 32;
+
+    public required Guid Id { get; set; }
+
+    /// <summary>The runner's key. A bare <see cref="Guid"/>, as <see cref="EfHatchRunnerSession.ApiKeyId"/> is.</summary>
+    public required Guid ApiKeyId { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public EfHatchConversation? Conversation { get; set; }
+
+    /// <summary>The machine taken, as <see cref="EfHatchRunner.Host"/>; empty where its session named none.</summary>
+    [MaxLength(EfHatchRunner.MaxHostLength)]
+    public required string Host { get; set; }
+
+    /// <summary><see cref="After"/> or <see cref="Now"/>.</summary>
+    [MaxLength(MaxWordLength)]
+    public required string When { get; set; }
+
+    /// <summary>The oldest ticket the machine's loops held when it was asked; null where they held none.</summary>
+    [MaxLength(MaxClaimKeyLength)]
+    public string? AskedKey { get; set; }
+
+    public required DateTimeOffset AskedAt { get; set; }
+
+    /// <summary>When every live loop on the machine had stood down.</summary>
+    public DateTimeOffset? HeldAt { get; set; }
+
+    /// <summary>When giving it back began.</summary>
+    public DateTimeOffset? EndingAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary><see cref="Cancelled"/>, <see cref="Given"/>, <see cref="Quiet"/> or <see cref="Gone"/>; null while it has not begun to end.</summary>
+    [MaxLength(MaxWordLength)]
+    public string? EndWhy { get; set; }
 }
 
 /// <summary>
@@ -6883,6 +6961,16 @@ public class EfHatchRunnerSession
     /// <summary>Why it cannot, where <see cref="Conversations"/> is false; null otherwise.</summary>
     [MaxLength(EfHatchRunner.MaxSigningWhyLength)]
     public string? ConversationsWhy { get; set; }
+
+    /// <summary>
+    /// The takeover this session's loop has stood down for (<see cref="EfHatchRunnerTakeover"/>); null
+    /// where it has not. No foreign key: deleting a conversation leaves it naming nothing, which the
+    /// loop learns on its next poll.
+    /// </summary>
+    public Guid? HoldingTakeoverId { get; set; }
+
+    /// <summary>Whether this session's loop can stand down for a takeover. Null where it never said.</summary>
+    public bool? Takeovers { get; set; }
 
     /// <summary>
     /// Whether this session's loop can sign in to its forge, one of <see cref="RunnerForge.Words"/>,

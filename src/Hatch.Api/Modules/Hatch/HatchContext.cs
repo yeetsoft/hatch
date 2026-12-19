@@ -175,6 +175,7 @@ public class HatchContext : DbContext, IModuleContext
     public DbSet<EfHatchConversation> Conversations => Set<EfHatchConversation>();
     public DbSet<EfHatchConversationTurn> ConversationTurns => Set<EfHatchConversationTurn>();
     public DbSet<EfHatchConversationEvent> ConversationEvents => Set<EfHatchConversationEvent>();
+    public DbSet<EfHatchRunnerTakeover> RunnerTakeovers => Set<EfHatchRunnerTakeover>();
     public DbSet<EfHatchDream> Dreams => Set<EfHatchDream>();
     public DbSet<EfHatchIssueEvent> IssueEvents => Set<EfHatchIssueEvent>();
     public DbSet<EfHatchPlaybook> Playbooks => Set<EfHatchPlaybook>();
@@ -448,6 +449,19 @@ public class HatchContext : DbContext, IModuleContext
             e.HasIndex(t => t.ConversationId)
                 .IsUnique()
                 .HasFilter($"\"State\" <> '{EfHatchConversationTurn.Ended}'");
+        });
+
+        modelBuilder.Entity<EfHatchRunnerTakeover>(e =>
+        {
+            e.HasOne(t => t.Conversation)
+                .WithMany()
+                .HasForeignKey(t => t.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // One open takeover per runner, however two presses race.
+            e.HasIndex(t => t.ApiKeyId)
+                .IsUnique()
+                .HasFilter("\"EndedAt\" IS NULL");
         });
 
         modelBuilder.Entity<EfHatchConversation>().Property(c => c.Cost).HasPrecision(18, 8);

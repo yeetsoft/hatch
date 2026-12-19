@@ -26,7 +26,8 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User)]
 public class ConversationsController(
     HatchContext db, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys,
-    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims) : ControllerBase
+    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims,
+    RunnerTakeovers takeovers) : ControllerBase
 {
     /// <summary>The longest a read may wait for a new line.</summary>
     public const int MaxWaitSeconds = 25;
@@ -83,13 +84,16 @@ public class ConversationsController(
 
         var list = await rows.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
         var ids = list.Select(c => c.Id).ToList();
+        var taken = await TakeoversAsync(list, ct);
         var open = await db.ConversationTurns.AsNoTracking()
             .Where(t => ids.Contains(t.ConversationId) && t.State != EfHatchConversationTurn.Ended)
             .ToDictionaryAsync(t => t.ConversationId, ct);
         var views = await RunnerViewsAsync(ct);
         var unseen = await UnseenAsync(list, ct);
 
-        return list.Select(c => ToDto(c, open.GetValueOrDefault(c.Id), views, unseen.Contains(c.Id), null)).ToList();
+        return list
+            .Select(c => ToDto(c, open.GetValueOrDefault(c.Id), views, unseen.Contains(c.Id), null, taken.GetValueOrDefault(c.Id)))
+            .ToList();
     }
 
     /// <summary>One conversation: its state, its totals and every line of it.</summary>
@@ -98,6 +102,8 @@ public class ConversationsController(
     {
         if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
 
+        // Before the lines, so that what settling writes is among them.
+        var taken = await TakeoversAsync([conversation], ct);
         var open = await OpenTurnAsync(id, ct);
         var events = await db.ConversationEvents.AsNoTracking()
             .Where(e => e.ConversationId == id)
@@ -106,7 +112,9 @@ public class ConversationsController(
 
         var unseen = await UnseenAsync([conversation], ct);
 
-        return ToDto(conversation, open, await RunnerViewsAsync(ct), unseen.Contains(id), events.Select(ToEventDto).ToList());
+        return ToDto(
+            conversation, open, await RunnerViewsAsync(ct), unseen.Contains(id), events.Select(ToEventDto).ToList(),
+            taken.GetValueOrDefault(id));
     }
 
     /// <summary>
@@ -204,13 +212,15 @@ public class ConversationsController(
     public async Task<ActionResult<IReadOnlyList<ConversationEventDto>>> Events(
         Guid id, [FromQuery] long after = 0, [FromQuery] int wait = 0, CancellationToken ct = default)
     {
-        if (await OwnAsync(id, ct) is null) return NotFound();
+        if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
         var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, MaxWaitSeconds));
 
         while (true)
         {
+            await takeovers.SettleAsync(conversation.ApiKeyId, ct);
+
             var rows = await db.ConversationEvents.AsNoTracking()
                 .Where(e => e.ConversationId == id && e.Id > after)
                 .OrderBy(e => e.Id)
@@ -320,14 +330,21 @@ public class ConversationsController(
         if (await OwnAsync(id, ct) is null) return NotFound();
         if (await OpenTurnAsync(id, ct) is not { } open) return Conflict("no turn is running");
 
-        var now = time.GetUtcNow();
+        await StopTurnAsync(db, id, open.Id, time.GetUtcNow(), ct);
 
+        return NoContent();
+    }
+
+    /// <summary>Asks an open turn to stop, ending it at once where no runner has taken it.</summary>
+    internal static async Task StopTurnAsync(
+        HatchContext db, Guid conversationId, Guid turnId, DateTimeOffset now, CancellationToken ct)
+    {
         await db.ConversationTurns
-            .Where(t => t.Id == open.Id && t.State != EfHatchConversationTurn.Ended)
+            .Where(t => t.Id == turnId && t.State != EfHatchConversationTurn.Ended)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.StopRequested, true), ct);
 
         var ended = await db.ConversationTurns
-            .Where(t => t.Id == open.Id && t.State == EfHatchConversationTurn.Queued)
+            .Where(t => t.Id == turnId && t.State == EfHatchConversationTurn.Queued)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.State, EfHatchConversationTurn.Ended)
                 .SetProperty(t => t.Outcome, EfHatchConversationTurn.Stopped)
@@ -337,16 +354,14 @@ public class ConversationsController(
         {
             db.ConversationEvents.Add(new EfHatchConversationEvent
             {
-                ConversationId = id,
-                TurnId = open.Id,
+                ConversationId = conversationId,
+                TurnId = turnId,
                 Kind = EfHatchConversationEvent.Stopped,
                 Body = "stopped",
                 At = now,
             });
             await db.SaveChangesAsync(ct);
         }
-
-        return NoContent();
     }
 
     /// <summary>The conversation, if it is the caller's: the wall off, or the caller's own. An admin has no more access than anyone.</summary>
@@ -402,8 +417,31 @@ public class ConversationsController(
             .ToHashSet();
     }
 
+    /// <summary>Settles the takeovers on these conversations' runners, and answers each conversation's open one.</summary>
+    private async Task<Dictionary<Guid, EfHatchRunnerTakeover>> TakeoversAsync(
+        IReadOnlyCollection<EfHatchConversation> rows, CancellationToken ct)
+    {
+        var keyIds = rows.Select(c => c.ApiKeyId).Distinct().ToList();
+        var openOn = await db.RunnerTakeovers.AsNoTracking()
+            .Where(t => keyIds.Contains(t.ApiKeyId) && t.EndedAt == null)
+            .Select(t => t.ApiKeyId)
+            .ToListAsync(ct);
+
+        var taken = new Dictionary<Guid, EfHatchRunnerTakeover>();
+        foreach (var keyId in openOn)
+            if (await takeovers.SettleAsync(keyId, ct) is { } open)
+                taken[open.ConversationId] = open;
+
+        return taken;
+    }
+
     /// <summary>A runner as a conversation sees it; the one rule behind the runners route and each conversation's own state.</summary>
-    private sealed record RunnerView(Guid KeyId, string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why);
+    /// <param name="Loops">Its live loop sessions.</param>
+    /// <param name="Held">Every live claim on the board, by runner and <c>where</c>.</param>
+    private sealed record RunnerView(
+        Guid KeyId, string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why,
+        IReadOnlyList<EfHatchRunnerSession> Loops,
+        Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> Held);
 
     /// <summary>Every keyed runner's view, by key id. Joins and reads the claims once.</summary>
     private async Task<Dictionary<Guid, RunnerView>> RunnerViewsAsync(CancellationToken ct)
@@ -427,19 +465,21 @@ public class ConversationsController(
             ? (runner.Sessions ?? []).Where(s => sessions.IsLive(s, now)).OrderBy(s => s.Id).ToList()
             : [];
         var offering = live.Where(s => s.Conversations == true).ToList();
+        var loops = live.Where(s => s.Kind == EfHatchRunner.LoopKind).ToList();
 
         var idle = offering.FirstOrDefault(s => !held.ContainsKey((key.Name, s.Where ?? "")));
-        if (idle is not null) return new(key.Id, key.Name, "idle", idle.Where, idle.Agent, null, null);
+        if (idle is not null) return new(key.Id, key.Name, "idle", idle.Where, idle.Agent, null, null, loops, held);
 
         if (offering.Count > 0)
         {
             var busy = offering[0];
-            return new(key.Id, key.Name, "working", busy.Where, busy.Agent, held[(key.Name, busy.Where ?? "")].Key, null);
+            return new(
+                key.Id, key.Name, "working", busy.Where, busy.Agent, held[(key.Name, busy.Where ?? "")].Key, null, loops, held);
         }
 
         var first = live.FirstOrDefault();
         return new(key.Id, key.Name, "off", first?.Where, first?.Agent, null,
-            live.Select(s => s.ConversationsWhy).FirstOrDefault(w => !string.IsNullOrEmpty(w)));
+            live.Select(s => s.ConversationsWhy).FirstOrDefault(w => !string.IsNullOrEmpty(w)), loops, held);
     }
 
     /// <summary>
@@ -467,9 +507,14 @@ public class ConversationsController(
 
     private static ConversationDto ToDto(
         EfHatchConversation c, EfHatchConversationTurn? open, Dictionary<Guid, RunnerView> views, bool unseen,
-        IReadOnlyList<ConversationEventDto>? events)
+        IReadOnlyList<ConversationEventDto>? events, EfHatchRunnerTakeover? takeover)
     {
         views.TryGetValue(c.ApiKeyId, out var view);
+        var claim = view is null
+            ? null
+            : RunnerTakeovers.OldestClaim(
+                RunnerTakeovers.MachineFor(c.Machine, view.Loops, where => view.Held.ContainsKey((view.Name, where))),
+                view.Loops, view.Name, view.Held);
         return new(
             c.Id,
             view?.Name ?? "",
@@ -485,7 +530,13 @@ public class ConversationsController(
             view?.ClaimKey,
             c.Machine,
             view?.Agent,
-            unseen);
+            unseen,
+            takeover is null
+                ? null
+                : new ConversationTakeoverDto(
+                    RunnerTakeovers.StateOf(takeover), takeover.When, takeover.AskedAt, takeover.HeldAt),
+            claim?.Key,
+            claim?.ClaimedAt);
     }
 
     internal static ConversationEventDto ToEventDto(EfHatchConversationEvent e) => new(e.Id, e.TurnId, e.Kind, e.Body, e.At);

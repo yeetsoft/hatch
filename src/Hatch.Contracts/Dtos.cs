@@ -9334,6 +9334,10 @@ public enum RunnerBoardDrift
 /// Whether this session can hold a conversation (HA-3601). Absent leaves a stored answer alone.
 /// </param>
 /// <param name="ConversationsWhy">Why it cannot, where <paramref name="Conversations"/> is false: one line of at most 200 characters.</param>
+/// <param name="Takeovers">
+/// Whether this session's loop can stand down for a takeover (HA-3605), whether or not it holds
+/// conversations. Absent leaves a stored answer alone.
+/// </param>
 public record RunnerHeartbeatRequest(
     string? Kind = null,
     string? Line = null,
@@ -9399,7 +9403,8 @@ public record RunnerHeartbeatRequest(
     int? MergeIntervalSeconds = null,
     string? ExhaustedWindow = null,
     bool? Conversations = null,
-    string? ConversationsWhy = null);
+    string? ConversationsWhy = null,
+    bool? Takeovers = null);
 
 /// <summary>
 /// One usage window off a runner's own session stream, or off its own CLI's
@@ -9958,7 +9963,11 @@ public record ConversationStartedDto(Guid Id);
 public record ConversationMessageRequest(string? Text = null);
 
 /// <summary>One line of a transcript. <paramref name="Id"/> is the cursor a reader passes as <c>after</c>.</summary>
-/// <param name="Kind"><c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c> or <c>stopped</c>.</param>
+/// <param name="Kind">
+/// <c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c>, <c>stopped</c>, <c>offer</c>, <c>takeover</c>
+/// or <c>returned</c>.
+/// </param>
+/// <param name="TurnId">The turn the line belongs to; empty on a <c>takeover</c> or <c>returned</c> line.</param>
 public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Body, DateTimeOffset At);
 
 /// <summary>A conversation, and its transcript where the read asks for it.</summary>
@@ -9973,6 +9982,11 @@ public record ConversationEventDto(long Id, Guid TurnId, string Kind, string Bod
 /// <param name="Machine">The machine the conversation lives on; null until a turn is taken.</param>
 /// <param name="Agent">The agent a live session of the runner runs; null where unknown.</param>
 /// <param name="Unseen">A turn has finished since the person last looked.</param>
+/// <param name="Takeover">This conversation's open takeover of the runner's machine; null where it has none.</param>
+/// <param name="HostClaimKey">
+/// The ticket longest held on the machine a takeover would take from its loop; null where it holds none.
+/// </param>
+/// <param name="HostClaimedAt">When that ticket was claimed.</param>
 public record ConversationDto(
     Guid Id,
     string Runner,
@@ -9988,7 +10002,37 @@ public record ConversationDto(
     string? RunnerClaimKey = null,
     string? Machine = null,
     string? Agent = null,
-    bool Unseen = false);
+    bool Unseen = false,
+    ConversationTakeoverDto? Takeover = null,
+    string? HostClaimKey = null,
+    DateTimeOffset? HostClaimedAt = null);
+
+/// <summary>A conversation's open takeover of its runner's machine.</summary>
+/// <param name="State">
+/// <c>asked</c> while a loop there has yet to stand down, <c>held</c> once every one has,
+/// <c>returning</c> while it is being given back.
+/// </param>
+/// <param name="When"><c>after</c> the ticket the loop holds, or <c>now</c>.</param>
+/// <param name="HeldAt">When every loop had stood down; null before that.</param>
+public record ConversationTakeoverDto(string State, string When, DateTimeOffset AskedAt, DateTimeOffset? HeldAt);
+
+/// <summary>Asks to take over the machine a conversation runs on.</summary>
+/// <param name="When"><c>after</c> the ticket the loop holds, or <c>now</c>.</param>
+public record ConversationTakeoverRequest(string? When = null);
+
+/// <summary>A takeover as the loop it stands down reads it.</summary>
+/// <param name="State"><c>asked</c>, <c>held</c> or <c>returning</c>.</param>
+/// <param name="When"><c>after</c> or <c>now</c>.</param>
+public record RunnerTakeoverDto(Guid Id, Guid ConversationId, string State, string When);
+
+/// <summary>A loop saying it has stood down.</summary>
+/// <param name="Where">The machine and checkout it runs from.</param>
+public record ConversationTakeoverStandingRequest(string? Where = null);
+
+/// <summary>A loop saying it has gone back to its own work.</summary>
+/// <param name="Where">The machine and checkout it runs from.</param>
+/// <param name="Report">What it left and where, for the transcript.</param>
+public record ConversationTakeoverReturnedRequest(string? Where = null, string? Report = null);
 
 /// <summary>A new name for a conversation.</summary>
 public record ConversationRenameRequest(string? Title = null);
@@ -10006,7 +10050,8 @@ public record ConversationRunnerDto(string Name, string State, string? Where, st
 
 /// <summary>The turn a runner was handed.</summary>
 /// <param name="AgentSessionId">The agent's own session id from an earlier turn, to resume; null on the first.</param>
-public record ConversationTurnDto(Guid TurnId, Guid ConversationId, string Prompt, string? AgentSessionId);
+/// <param name="Writes">This conversation holds the runner's machine, so the turn may change the checkout.</param>
+public record ConversationTurnDto(Guid TurnId, Guid ConversationId, string Prompt, string? AgentSessionId, bool Writes = false);
 
 /// <summary>One piece of an answer.</summary>
 /// <param name="Kind"><c>activity</c>, <c>text</c> or <c>error</c>.</param>
