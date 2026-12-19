@@ -1,3 +1,4 @@
+using Hatch.Api.Modules.Hatch;
 using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Services.Chat;
@@ -80,6 +81,19 @@ public static partial class ChatTypeEmoji
         !string.IsNullOrEmpty(pattern) ? pattern.Replace(Placeholder, type, StringComparison.Ordinal)
         : StandardNames.TryGetValue(type, out var name) ? name
         : null;
+
+    /// <summary>
+    /// The board type a reaction's name stands for under the workspace's own pattern: the reverse of
+    /// <see cref="ReactionName"/>. Null for a name that is no type's, for <c>todo</c>, and always where the
+    /// workspace has no pattern, so a standard emoji such as <c>beetle</c> never files.
+    /// </summary>
+    public static string? TypeOfReaction(string name, string? pattern)
+    {
+        if (string.IsNullOrEmpty(pattern)) return null;
+        foreach (var type in EfHatchIssue.BoardTypes)
+            if (ReactionName(type, pattern) == name) return type;
+        return null;
+    }
 
     /// <summary>
     /// The content with its title type made an emoji at the end of its title prefix. Content with no
