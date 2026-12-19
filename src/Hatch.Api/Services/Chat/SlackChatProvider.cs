@@ -772,9 +772,10 @@ public class SlackChatProvider(
     /// <summary>
     /// The links to tickets on this install in a message another app posted: one with a <c>bot_id</c> or
     /// an <c>app_id</c>, or the <c>bot_message</c> subtype. Slack sends no <c>link_shared</c> for these,
-    /// so they are read from the message's text, blocks and attachments. Null for any other event, for
-    /// any other subtype, for the app's own message, and where no address names a ticket or a part is
-    /// missing. No word of the message is kept.
+    /// so they are read from the message's text, blocks and attachments. A file, a thread reply also
+    /// sent to the channel and a <c>/me</c> message are new messages and are read like any other. Null
+    /// for any other event, for any other subtype (an edit, a deletion), for the app's own message, and
+    /// where no address names a ticket or a part is missing. No word of the message is kept.
     /// </summary>
     private ChatLinkShared? AppLinksOf(JsonElement envelope)
     {
@@ -786,7 +787,7 @@ public class SlackChatProvider(
         var subtype = Str(e, "subtype");
         var appId = Str(e, "app_id");
         if (Str(e, "bot_id") is null && appId is null && subtype != BotMessageSubtype) return null;
-        if (subtype is not null && subtype != BotMessageSubtype) return null;
+        if (subtype is not null && subtype != BotMessageSubtype && !PeopleSubtypes.Contains(subtype)) return null;
 
         if (SelfOf(payload) is { } self && Str(e, "user") == self) return null;
         if (appId is not null && appId == Str(payload, "api_app_id")) return null;
