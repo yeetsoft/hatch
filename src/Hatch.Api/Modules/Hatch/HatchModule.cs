@@ -27,6 +27,9 @@ public static class HatchModule
         // runs it after every migration; serving mode never does.
         services.AddScoped<IModuleMigrationStep, IssueTextSplitStep>();
 
+        // Gives each area there before the ledger a first row. Idempotent, and ahead of ContractStepsStep.
+        services.AddScoped<IModuleMigrationStep, AreaLevelFirstRowsStep>();
+
         // The module's destructive contract steps, run apart from EF's own
         // migrations - see IModuleContractStep. Registered after every other
         // IModuleMigrationStep above, so one applies only once the steps ahead
@@ -244,6 +247,9 @@ public static class HatchModule
         // budget to keep. The poster is shared with the route that posts a report now.
         services.AddScoped<ReportPoster>();
         services.AddScoped<IAppJob, ChatReportJob>();
+
+        // Edits the reply to a ticket filed from chat when the ticket's title, type or key changes.
+        services.AddScoped<IAppJob, ChatFiledReplySyncJob>();
 
         // The chat listener, which runs for the life of the server: one hosted
         // service, and a lock that holds one connection of its own while it listens.

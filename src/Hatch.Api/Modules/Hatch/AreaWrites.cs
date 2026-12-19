@@ -132,6 +132,11 @@ internal static class AreaWrites
 
         Record(db, added, actor, EfHatchProjectEvent.AreaAdded,
             new { id = added.Id, name, summary, parentId = added.ParentId, position }, now);
+
+        // A new area stands at 0. Its parent, where it has one, may have just become a heading.
+        await AreaLevelLedger.RecordAsync(db, [added.Id], AreaLevelCause.Added, null, now, ct);
+        if (added.ParentId is { } parent)
+            await AreaLevelLedger.RecordAsync(db, [parent], AreaLevelCause.Regrouped, null, now, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
@@ -156,6 +161,7 @@ internal static class AreaWrites
         if (name != area.Name && await NameFreeAsync(db, area.ProjectId, name, area.Id, ct) is { } taken) return (taken, false);
 
         var moved = request.ParentSent && request.ParentId != area.ParentId;
+        var oldParent = area.ParentId;
         if (moved && request.ParentId is { } parentId && (await ParentAsync(db, area.ProjectId, parentId, area, ct)).Refusal is { } badParent)
             return (badParent, false);
 
@@ -163,6 +169,9 @@ internal static class AreaWrites
 
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
+
+        // A move saves, then records the levels of the parents it changed, then saves again: one transaction.
+        await using var transaction = moved && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
         if (renamed)
         {
@@ -202,6 +211,14 @@ internal static class AreaWrites
 
         area.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
+
+        if (moved)
+        {
+            // Either parent may have just become a heading, or stopped being one.
+            await AreaLevelLedger.RecordAsync(db, new[] { oldParent, request.ParentId }.OfType<long>(), AreaLevelCause.Regrouped, null, now, ct);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
 
         return (null, true);
     }
@@ -272,6 +289,8 @@ internal static class AreaWrites
         var now = time.GetUtcNow();
         var actor = await caller.ActorNameAsync(ct);
 
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
         foreach (var later in (await SiblingsAsync(db, area.ProjectId, area.ParentId, ct)).Where(s => s.Position > area.Position))
         {
             later.Position--;
@@ -282,6 +301,15 @@ internal static class AreaWrites
             new { id = area.Id, name = area.Name, summary = area.Summary, parentId = area.ParentId, position = area.Position }, now);
         db.Areas.Remove(area);
         await db.SaveChangesAsync(ct);
+
+        // The parent may have lost its last area, and stands as an area again. Its own rows went with the area.
+        if (area.ParentId is { } parent)
+        {
+            await AreaLevelLedger.RecordAsync(db, [parent], AreaLevelCause.Regrouped, null, now, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
+        if (transaction is not null) await transaction.CommitAsync(ct);
 
         return null;
     }

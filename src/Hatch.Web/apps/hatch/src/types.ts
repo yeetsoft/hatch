@@ -2411,6 +2411,9 @@ export interface CapabilityCreateRequest {
   howToTell: string;
   /** Optional short name; left out or blank, the capability has none. */
   name?: string;
+  /** Places it in an area; set with `level`. A person's call: a key that sends either is refused. */
+  areaId?: number | null;
+  level?: number | null;
 }
 
 /** What PATCH .../capabilities/{id} takes to edit one - either line, or both.
@@ -2420,6 +2423,9 @@ export interface CapabilityPatchRequest {
   howToTell?: string;
   /** Left out, the name is left alone; `""` clears it. */
   name?: string;
+  /** Sent, the two go together: both set places or moves it, both null takes it out of its area. */
+  areaId?: number | null;
+  level?: number | null;
 }
 
 /** The order PUT .../capabilities/order writes: every capability id, once,
@@ -5601,6 +5607,8 @@ export interface ReadinessServedBy {
 export interface ReadinessCapability {
   id: number;
   shortName: string;
+  /** The short name as written; null where `shortName` is the start of the statement. */
+  name: string | null;
   statement: string;
   howToTell: string;
   level: number;
@@ -5628,6 +5636,10 @@ export interface ReadinessArea {
   levelStage: string | null;
   stops: ReadinessStop | null;
   capabilities: ReadinessCapability[];
+  /** The level the area stood at on `since`; null for a heading. Sent by every read, so optional only for older fixtures. */
+  levelThen?: number | null;
+  /** When the level last changed, where that is after `since` and differs from now; null where it did not move. */
+  movedAt?: string | null;
 }
 
 /** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
@@ -5651,9 +5663,59 @@ export interface ProjectEvent {
   at: string;
 }
 
+/** One area as the area routes answer it. Mirrors AreaDto. */
+export interface Area {
+  id: number;
+  projectId: number;
+  /** The area it sits under, or null at the top level. An area goes one level deep. */
+  parentId: number | null;
+  /** 1 to n among the areas that share a parent. */
+  position: number;
+  name: string;
+  /** The name with the area above it first: `Alerts › Email alerts`. */
+  fullName: string;
+  summary: string | null;
+  goalLevel: number | null;
+  goalBy: string | null;
+  /** Nine counts, index 0 being level 1. */
+  capabilitiesByLevel: number[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** What POST /api/projects/{id}/areas takes. Left out, `parentId` is the top level and the area goes last. Mirrors
+    AreaCreateRequest. */
+export interface AreaCreateRequest {
+  /** One line, at most 60 characters. */
+  name: string;
+  /** At most 300 characters. */
+  summary?: string;
+  parentId?: number;
+}
+
+/** What PATCH /api/areas/{id} takes: a field left out is left alone, a blank `summary` clears it. `parentId` must be
+    sent as an explicit `null` for the top level - the server tells sent from left out. Mirrors AreaPatchRequest. */
+export interface AreaPatchRequest {
+  name?: string;
+  summary?: string;
+  parentId?: number | null;
+}
+
+/** What PUT /api/projects/{id}/areas/order takes: every area under one parent, once, in the order wanted. Mirrors
+    AreaOrderRequest. */
+export interface AreaOrderRequest {
+  parentId: number | null;
+  ids: number[];
+}
+
 /** `GET /api/readiness`. Mirrors ReadinessDto. */
 export interface ReadinessRead {
   readAt: string;
+  /** The instant each area's `levelThen` is read at. */
+  since?: string;
+  /** Where `since` came from: `given`, `visit` or `week`. */
+  basis?: string;
   levels: ReadinessLevel[];
   stages: ReadinessStage[];
   projects: ReadinessProject[];

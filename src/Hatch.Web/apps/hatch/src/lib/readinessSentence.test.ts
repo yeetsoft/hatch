@@ -5,6 +5,7 @@ import type { ReadinessArea, ReadinessBlocker, ReadinessCapability } from '../ty
 const cap = (id: number, over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
   id,
   shortName: `Capability ${id}`,
+  name: null,
   statement: '',
   howToTell: '',
   level: 6,

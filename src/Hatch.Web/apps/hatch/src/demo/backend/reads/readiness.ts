@@ -283,6 +283,7 @@ export const routes: Route[] = [
         return {
           id: capId++,
           shortName: c.name,
+          name: c.name,
           statement: `${c.name}.`,
           howToTell: 'The check passes against the trunk.',
           level: c.level,

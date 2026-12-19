@@ -2797,6 +2797,11 @@ function CapabilityRow({
           <>
             {capability.name && <p className="hatch-capability-name">{capability.name}</p>}
             <p>{capability.statement}</p>
+            {capability.areaId != null && (
+              <p className="hatch-capability-area">
+                {capability.areaName}, TRL {capability.level}
+              </p>
+            )}
             <p className="text-muted">{capability.howToTell}</p>
           </>
         )}

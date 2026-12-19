@@ -5150,11 +5150,13 @@ public record ReadinessStageDto(string Name, int From, int To, string Summary);
 /// answers it. Evidence only: a level is read from the capabilities' newest verdicts and stored nowhere.
 /// </summary>
 /// <param name="ReadAt">The instant the read was taken, before any row was read.</param>
+/// <param name="Since">The instant each area's <c>levelThen</c> is read at: the <c>since</c> sent, else the person's stored last visit to the page, else seven days before <paramref name="ReadAt"/>.</param>
+/// <param name="Basis"><c>given</c> when a <c>since</c> was sent, <c>visit</c> when it is the stored last visit, <c>week</c> when there was nothing to go on.</param>
 /// <param name="Levels">The scale: levels 0 to 9.</param>
 /// <param name="Stages">The four stages and the levels each covers.</param>
 /// <param name="Projects">Each project in the caller's scope, by key.</param>
 public record ReadinessDto(
-    DateTimeOffset ReadAt, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
+    DateTimeOffset ReadAt, DateTimeOffset Since, string Basis, IReadOnlyList<ReadinessLevelDto> Levels, IReadOnlyList<ReadinessStageDto> Stages,
     IReadOnlyList<ReadinessProjectDto> Projects);
 
 /// <summary>One project's areas, each top-level area followed by those under it.</summary>
@@ -5169,10 +5171,13 @@ public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList
 /// <param name="LevelStage">The level's stage, or null with <paramref name="Level"/>.</param>
 /// <param name="Stops">What stops the next level, or null where nothing does: a heading, an area at 9, or one with nothing written above its level.</param>
 /// <param name="Capabilities">The area's own capabilities, by level then id.</param>
+/// <param name="LevelThen">The level the area stood at on <c>Since</c>, from its level history; null for a heading.</param>
+/// <param name="MovedAt">When the level last changed, where that is after <c>Since</c> and the level then differs from the level now; null where it did not move, or went up and back, or for a heading.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
-    ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities);
+    ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
+    int? LevelThen = null, DateTimeOffset? MovedAt = null);
 
 /// <summary>What stops an area reaching the next level: the level it is stopped at (its own plus one), and the capabilities at or below it that do not hold.</summary>
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);
@@ -5191,10 +5196,11 @@ public record ReadinessServedByDto(string Key, string Title);
 /// <param name="WaitsOnPerson">True where the capability does not hold, an open epic serves it, and every open epic serving it waits on a person: a hold-level question, a dangerous flag with an open question, or a hold.</param>
 /// <param name="StoppedHoldingAt">The instant of the first verdict after its newest holding one; null where it holds, or never held.</param>
 /// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
+/// <param name="Name">The short name as written, or null where none was written and <c>ShortName</c> is the start of the statement.</param>
 public record ReadinessCapabilityDto(
     long Id, string ShortName, string Statement, string HowToTell, int Level, string State, string Stage, bool WaitsOnPerson,
     CapabilityVerdictDto? NewestVerdict, DateTimeOffset? StoppedHoldingAt,
-    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy);
+    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);

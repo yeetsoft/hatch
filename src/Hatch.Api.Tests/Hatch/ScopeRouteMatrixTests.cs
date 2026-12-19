@@ -182,6 +182,7 @@ public class ScopeRouteMatrixTests
         ("MeClockController.PutClock", "turns the caller's own Peck clock on or off; it names no project and returns none"),
         ("MeHomeController.PutHome", "sets the caller's own home screen; it names no project and returns none"),
         ("MeVisitController.PutAmbitions", "records the caller's own last visit to the Ambitions page; it names no project and returns none"),
+        ("MeVisitController.PutReadiness", "records the caller's own last visit to the Readiness page; it names no project and returns none"),
         ("MeWorkSessionsController.Add", "adds a whole work session after the fact for the caller; it names no project and returns none"),
         ("MeWorkSessionsController.AddEntry", "adds a note to the caller's own running work session; it names no project and returns none"),
         ("MeWorkSessionsController.ClockIn", "starts the caller's own work session; it names no project and returns none"),

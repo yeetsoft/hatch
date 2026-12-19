@@ -1,13 +1,17 @@
 import { useCallback } from 'react';
+import type { ReactNode } from 'react';
 import { Button, EmptyState, PageHeader } from '@hatch/ui';
 import { getReadiness } from '../api/client';
+import { AddAreaButton } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { ReadinessScale } from '../components/ReadinessScale';
 import { ScopeGate } from '../components/ScopeGate';
 import { TrlDot } from '../components/TrlDot';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
+import { mayShape } from '../lib/readinessShaping';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
+import { useMe } from '../lib/useMe';
 import { usePrintLight } from '../lib/usePrintLight';
 import { useScope } from '../lib/useScope';
 import type { Project, ReadinessRead } from '../types';
@@ -35,6 +39,7 @@ export function ReadinessPage() {
 function ReadinessContent() {
   usePrintLight();
   const scope = useScope();
+  const { me } = useMe();
   const scopeKey = scope.isScoped ? scope.keys.join(',') : '';
 
   const load = useCallback(async (): Promise<ReadinessView> => {
@@ -54,6 +59,8 @@ function ReadinessContent() {
       now={new Date()}
       offsetMinutes={-new Date().getTimezoneOffset()}
       scopeKeys={scope.isScoped ? scope.keys : []}
+      canShape={mayShape(me)}
+      onChanged={reload}
     />
   );
 }
@@ -72,7 +79,7 @@ export function ReadinessFailed({ error, onRetry }: { error: string; onRetry: ()
 }
 
 /** The page's heading: the title and a line ending in the link that opens the scale. */
-export function ReadinessHeader() {
+export function ReadinessHeader({ actions }: { actions?: ReactNode } = {}) {
   return (
     <PageHeader
       title="Readiness"
@@ -85,6 +92,7 @@ export function ReadinessHeader() {
           </a>
         </>
       }
+      actions={actions}
     />
   );
 }
@@ -116,6 +124,8 @@ export function ReadinessBody({
   now,
   offsetMinutes,
   scopeKeys,
+  canShape = false,
+  onChanged,
 }: {
   read: ReadinessRead;
   /** The projects' own marks, for the line above each project's rows. */
@@ -125,12 +135,21 @@ export function ReadinessBody({
   offsetMinutes: number;
   /** The tab's scope, for the links an open area's capabilities draw to their ambition and epics. */
   scopeKeys: string[];
+  /** Whether a person may add, rename, move and remove areas (`mayShape`): a key's browser and a signed-out one may not. */
+  canShape?: boolean;
+  /** Reads the page again once a write has gone through. */
+  onChanged?: () => Promise<void> | void;
 }) {
   const areas = areasOf(read.projects);
+  const shape = canShape && onChanged !== undefined;
 
   return (
     <div className="hatch-page hatch-readiness-page">
-      <ReadinessHeader />
+      <ReadinessHeader
+        actions={
+          shape && read.projects.length > 0 ? <AddAreaButton projects={read.projects} onChanged={onChanged} /> : undefined
+        }
+      />
 
       <p className="hatch-readiness-lead">
         {leadParts(areas, read.readAt, now, offsetMinutes).map((segment, i) => (
@@ -144,7 +163,15 @@ export function ReadinessBody({
       {read.projects.length === 0 ? (
         <EmptyState message="No project in scope has an area yet." />
       ) : (
-        <ReadinessChart projects={read.projects} levels={read.levels} marks={marks} scopeKeys={scopeKeys} now={now} />
+        <ReadinessChart
+          projects={read.projects}
+          levels={read.levels}
+          marks={marks}
+          scopeKeys={scopeKeys}
+          now={now}
+          canShape={shape}
+          onChanged={onChanged}
+        />
       )}
 
       <ReadinessLegend />

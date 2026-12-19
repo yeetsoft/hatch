@@ -1348,12 +1348,15 @@ Area writes are a person's, in the browser. A key is refused them, and `add`,
 ### readiness
 
 ```
-hatch readiness [--project HA]
+hatch readiness [--project HA] [--since <date>]
 ```
 
 Each area's [TRL](readiness), and what stops the next level, read only. It
 prints every project the key can see, or the one `--project` names by key, in
-any case. Areas come in the order the board keeps them:
+any case. `--since` takes a date or a time (`2026-12-01`, `2026-12-01T09:00:00Z`,
+read as UTC where it names no offset) and beside an area whose level moved after
+it adds the level it stood at then, as `from 4`; a time that does not parse is
+refused before anything is read. Areas come in the order the board keeps them:
 
 ```
 HA Alerts  TRL 4  Works in the lab
@@ -1372,6 +1375,10 @@ names the next level and each capability that stops it, as
 indented two spaces beneath the one above it. A heading prints its name alone.
 A project with no area says `<key> has no areas`, and a key that can see none
 says `this key can see no project`.
+
+With `--since`, an area that moved after that instant ends its line with the level it
+stood at then, as `HA Alerts  TRL 5  Works in a relevant setting  from 4`. An area
+that did not move, or went up and came back, and a heading, add nothing.
 
 ### attachment
 

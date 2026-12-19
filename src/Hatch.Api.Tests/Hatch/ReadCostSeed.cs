@@ -502,6 +502,16 @@ internal static class ReadCostSeed
         db.Areas.AddRange(areas);
         await db.SaveChangesAsync();
 
+        // Each area's level history: level 0 long ago, and a rise inside the week (HA-3617).
+        foreach (var area in areas)
+        {
+            db.AreaLevels.AddRange(
+                new EfHatchAreaLevel { ProjectId = board.ProjectA, AreaId = area.Id, Level = 0, At = now.AddDays(-110), Cause = AreaLevelCause.Added },
+                new EfHatchAreaLevel { ProjectId = board.ProjectA, AreaId = area.Id, Level = 2, At = now.AddDays(-2), Cause = AreaLevelCause.Verdict });
+        }
+
+        await db.SaveChangesAsync();
+
         var capabilities = Enumerable.Range(1, AmbitionCapabilities)
             .Select(p => new EfHatchCapability
             {

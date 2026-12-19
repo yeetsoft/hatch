@@ -186,6 +186,9 @@ internal static class CapabilityWrites
             ambition.UpdatedAt = now;
         }
 
+        // The ledger reads what is saved: the capability is, and the events ride the save after it.
+        if (added.AreaId is { } placedIn)
+            await AreaLevelLedger.RecordAsync(db, [placedIn], AreaLevelCause.Placed, added.Id, now, ct);
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
 
@@ -232,6 +235,10 @@ internal static class CapabilityWrites
         var actor = await caller.ActorNameAsync(ct);
         var position = PositionOf(row);
 
+        // A placement saves, then records the levels it moved, then saves again: one transaction.
+        var wasIn = row.AreaId;
+        await using var transaction = placementChanged && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+
         if (wordsChanged || nameChanged)
         {
             // A name alone is no change to what the ambition promises: its own kind, which
@@ -275,6 +282,17 @@ internal static class CapabilityWrites
         row.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
+        if (placementChanged)
+        {
+            // An area the capability left is Removed, one it came to is Placed; one it stayed in at another level is Placed.
+            if (wasIn is { } left && left != areaId)
+                await AreaLevelLedger.RecordAsync(db, [left], AreaLevelCause.Removed, row.Id, now, ct);
+            if (areaId is { } entered)
+                await AreaLevelLedger.RecordAsync(db, [entered], AreaLevelCause.Placed, row.Id, now, ct);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
+
         return (null, true);
     }
 
@@ -287,6 +305,8 @@ internal static class CapabilityWrites
         var actor = await caller.ActorNameAsync(ct);
         var position = PositionOf(row);
         var projectId = ProjectOf(row, ambition);
+
+        await using var transaction = row.AreaId is not null && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
 
         if (ambition is not null)
         {
@@ -308,6 +328,13 @@ internal static class CapabilityWrites
         }
 
         await db.SaveChangesAsync(ct);
+
+        if (row.AreaId is { } leftArea)
+        {
+            await AreaLevelLedger.RecordAsync(db, [leftArea], AreaLevelCause.Removed, row.Id, now, ct);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
     }
 
     /// <summary>Records a verdict on a capability. Never gated: a key may record one in any column.</summary>
@@ -341,6 +368,7 @@ internal static class CapabilityWrites
             Author = actor,
             CreatedAt = now,
         };
+        await using var transaction = capability.AreaId is not null && db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         db.CapabilityVerdicts.Add(added);
 
         var payload = new { id = capability.Id, position = PositionOf(capability), verdict, sha, author = actor };
@@ -352,6 +380,14 @@ internal static class CapabilityWrites
         }
 
         await db.SaveChangesAsync(ct);
+
+        // The ledger reads the saved verdict: a row is written only where it moved the area's level.
+        if (capability.AreaId is { } judgedIn)
+        {
+            await AreaLevelLedger.RecordAsync(db, [judgedIn], AreaLevelCause.Verdict, capability.Id, now, ct);
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
 
         return (null, added);
     }

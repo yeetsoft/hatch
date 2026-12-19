@@ -1,25 +1,29 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@hatch/ui';
+import { AreaFoot } from './AreaFoot';
 import { CapabilityDot } from './CapabilityDot';
+import { CapabilityFoot, CapabilityHereForm, MoveToLevelForm } from './ReadinessCapabilityForms';
 import { getAreaEvents } from '../api/client';
 import { areaEventWords, byLevelDescending, missingAbove, verdictWords } from '../lib/readinessDetail';
 import { lookOf } from '../lib/readiness';
 import { LOOK_WORDS } from '../lib/trl';
 import { scopedPath } from '../lib/scope';
 import { useLoaded } from '../lib/useLoaded';
-import type { ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
+import type { ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel, ReadinessProject } from '../types';
 
 const HISTORY_SHOWN = 3;
 
 /** The last three of an area's events, with a control to show the rest - no page lists an area's events on its
     own, so this is where the link the brief asks for opens. */
-function History({ areaId, caps }: { areaId: number; caps: readonly ReadinessCapability[] }) {
-  const load = useCallback(() => getAreaEvents(areaId), [areaId]);
+function History({ area }: { area: ReadinessArea }) {
+  /* Keyed on the area as read, not its id: each re-read of the page makes a new one, so what a write did shows here
+     too. */
+  const load = useCallback(() => getAreaEvents(area.id), [area]);
   const { data: events, error, reload } = useLoaded<ProjectEvent[]>(load);
   const [showAll, setShowAll] = useState(false);
 
-  const capsById = new Map(caps.map((cap) => [cap.id, cap]));
+  const capsById = new Map(area.capabilities.map((cap) => [cap.id, cap]));
 
   if (error !== null) {
     return (
@@ -52,9 +56,33 @@ function History({ areaId, caps }: { areaId: number; caps: readonly ReadinessCap
 }
 
 /** One capability in the detail: its 24px numbered dot, short name, state pill, statement, how-to-tell line,
-    newest verdict and links to its ambition and the epics serving it. */
-function DetailCapability({ cap, scopeKeys, now }: { cap: ReadinessArea['capabilities'][number]; scopeKeys: string[]; now: Date }) {
+    newest verdict and links to its ambition and the epics serving it. A person who may shape the areas also gets
+    Edit, which swaps those lines for the form, and Move to level. */
+function DetailCapability({
+  cap,
+  area,
+  levels,
+  scopeKeys,
+  now,
+  shape,
+}: {
+  cap: ReadinessCapability;
+  area: ReadinessArea;
+  levels: ReadinessLevel[];
+  scopeKeys: string[];
+  now: Date;
+  shape?: Shape;
+}) {
   const look = lookOf(cap);
+  const [open, setOpen] = useState<'edit' | 'move' | null>(null);
+  /* The press that opened the last form, which takes focus back as it is drawn again. */
+  const [last, setLast] = useState<'edit' | 'move' | null>(null);
+
+  const start = (which: 'edit' | 'move') => {
+    setOpen(which);
+    setLast(which);
+  };
+  const close = () => setOpen(null);
 
   return (
     <li className="hatch-readiness-detail__cap" id={`capability-${cap.id}`}>
@@ -63,23 +91,58 @@ function DetailCapability({ cap, scopeKeys, now }: { cap: ReadinessArea['capabil
         <span className="hatch-readiness-detail__cap-name">{cap.shortName}</span>
         <span className="hatch-readiness-detail__cap-pill">{LOOK_WORDS[look]}</span>
       </div>
-      <p className="hatch-readiness-detail__cap-statement">{cap.statement}</p>
-      <p className="hatch-readiness-detail__cap-how">{cap.howToTell}</p>
-      <p className="hatch-readiness-detail__cap-verdict">{verdictWords(cap.newestVerdict, now)}</p>
-      {(cap.ambitionKey !== null || cap.servedBy.length > 0) && (
-        <p className="hatch-readiness-detail__cap-links">
-          {cap.ambitionKey !== null && (
-            <Link to={scopedPath(`/issues/${cap.ambitionKey}`, scopeKeys)}>{cap.ambitionTitle ?? cap.ambitionKey}</Link>
+      {shape && open === 'edit' ? (
+        <CapabilityHereForm area={area} levels={levels} capability={cap} onChanged={shape.onChanged} onClose={close} />
+      ) : (
+        <>
+          <p className="hatch-readiness-detail__cap-statement">{cap.statement}</p>
+          <p className="hatch-readiness-detail__cap-how">{cap.howToTell}</p>
+          <p className="hatch-readiness-detail__cap-verdict">{verdictWords(cap.newestVerdict, now)}</p>
+          {(cap.ambitionKey !== null || cap.servedBy.length > 0) && (
+            <p className="hatch-readiness-detail__cap-links">
+              {cap.ambitionKey !== null && (
+                <Link to={scopedPath(`/issues/${cap.ambitionKey}`, scopeKeys)}>{cap.ambitionTitle ?? cap.ambitionKey}</Link>
+              )}
+              {cap.servedBy.map((epic) => (
+                <Link key={epic.key} to={scopedPath(`/issues/${epic.key}`, scopeKeys)}>
+                  {epic.title}
+                </Link>
+              ))}
+            </p>
           )}
-          {cap.servedBy.map((epic) => (
-            <Link key={epic.key} to={scopedPath(`/issues/${epic.key}`, scopeKeys)}>
-              {epic.title}
-            </Link>
-          ))}
-        </p>
+          {shape &&
+            (open === 'move' ? (
+              <MoveToLevelForm area={area} levels={levels} capability={cap} onChanged={shape.onChanged} onClose={close} />
+            ) : (
+              <div className="hatch-readiness-cap-presses">
+                <Button
+                  className="hatch-readiness-cap-press"
+                  autoFocus={last === 'edit'}
+                  aria-label={`Edit: ${cap.shortName}`}
+                  onClick={() => start('edit')}
+                >
+                  Edit
+                </Button>
+                <Button
+                  className="hatch-readiness-cap-press"
+                  autoFocus={last === 'move'}
+                  aria-label={`Move to level: ${cap.shortName}`}
+                  onClick={() => start('move')}
+                >
+                  Move to level
+                </Button>
+              </div>
+            ))}
+        </>
       )}
     </li>
   );
+}
+
+/** Where a person may shape the areas: the area's project, and what reads the page again after a write. */
+interface Shape {
+  project: ReadinessProject;
+  onChanged: () => Promise<void> | void;
 }
 
 /** What an open area shows under its row: what last happened to it, and every capability behind its level, grouped
@@ -91,6 +154,7 @@ export function ReadinessDetail({
   scopeKeys,
   now,
   id,
+  shape,
 }: {
   area: ReadinessArea;
   levels: ReadinessLevel[];
@@ -98,6 +162,8 @@ export function ReadinessDetail({
   /** The reader's clock, for how long ago a capability's newest verdict landed. */
   now: Date;
   id: string;
+  /** Left off, the detail draws no press: neither a capability's, nor the two that add one, nor This area. */
+  shape?: Shape;
 }) {
   const groups = byLevelDescending(area, levels);
   const missing = missingAbove(area);
@@ -106,12 +172,14 @@ export function ReadinessDetail({
     <div className="hatch-readiness-detail" id={id}>
       <div className="hatch-readiness-detail__history">
         <h3 className="hatch-readiness-detail__heading">History</h3>
-        <History areaId={area.id} caps={area.capabilities} />
+        <History area={area} />
       </div>
       <div className="hatch-readiness-detail__capabilities">
         <h3 className="hatch-readiness-detail__heading">Capabilities</h3>
         {area.capabilities.length === 0 ? (
-          <p className="text-muted">Nothing is written on it.</p>
+          <p className="text-muted">
+            {shape ? 'Nothing is written yet. Add a capability at the level it proves.' : 'Nothing is written on it.'}
+          </p>
         ) : (
           <>
             {missing !== null && <p className="hatch-readiness-detail__missing">{missing}</p>}
@@ -122,14 +190,24 @@ export function ReadinessDetail({
                 </h4>
                 <ul className="hatch-readiness-detail__caps">
                   {group.caps.map((cap) => (
-                    <DetailCapability key={cap.id} cap={cap} scopeKeys={scopeKeys} now={now} />
+                    <DetailCapability
+                      key={cap.id}
+                      cap={cap}
+                      area={area}
+                      levels={levels}
+                      scopeKeys={scopeKeys}
+                      now={now}
+                      shape={shape}
+                    />
                   ))}
                 </ul>
               </div>
             ))}
           </>
         )}
+        {shape && <CapabilityFoot area={area} levels={levels} onChanged={shape.onChanged} />}
       </div>
+      {shape && <AreaFoot area={area} project={shape.project} onChanged={shape.onChanged} />}
     </div>
   );
 }

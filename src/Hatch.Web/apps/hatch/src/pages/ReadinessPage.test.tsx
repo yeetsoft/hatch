@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ReadinessBody, ReadinessFailed } from './ReadinessPage';
+import { AddAreaButton, AddAreaDialog, MoveUnderDialog, RemoveAreaDialog, RenameAreaDialog } from '../components/AreaDialogs';
+import { ReadinessChart } from '../components/ReadinessChart';
+import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapabilityForms';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import type {
   CapabilityVerdict,
@@ -41,6 +44,7 @@ let nextId = 1;
 const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
   id: nextId++,
   shortName: 'A capability',
+  name: null,
   statement: '',
   howToTell: '',
   level: 3,
@@ -226,10 +230,10 @@ describe('the parts around the chart', () => {
 });
 
 describe('a project with no area', () => {
-  it('says so in a sentence naming the route that adds one', () => {
+  it('says so in a sentence, with no route to call: the press that adds one is a person\'s alone', () => {
     const html = page(read({ id: 3, key: 'NEW', name: 'Newcomer', areas: [] }));
     expect(html).toContain('Newcomer has no areas yet.');
-    expect(html).toContain('POST /api/projects/3/areas');
+    expect(html).not.toContain('POST /api/projects');
   });
 });
 
@@ -317,5 +321,299 @@ describe('a heading\'s detail', () => {
       </MemoryRouter>,
     );
     expect(html).toContain('Nothing is written on it.');
+  });
+});
+
+/* Shaping the areas. Static rendering runs no effect and no press, so what is drawn is checked here and what a press
+   does is the driver's: ReadinessShapingPageTests. */
+const noop = () => {};
+const shaped = (r: ReadinessRead) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <ReadinessBody read={r} marks={marks} now={NOW} offsetMinutes={0} scopeKeys={[]} canShape onChanged={noop} />
+    </MemoryRouter>,
+  );
+
+describe('the page for a person who may shape the areas', () => {
+  it('draws Add an area in the header', () => {
+    const html = shaped(read(projectA));
+
+    expect(html).toMatch(/<header[^>]*>[\s\S]*Add an area[\s\S]*<\/header>/);
+    expect(html).toContain('hatch-readiness-add');
+  });
+
+  it('draws no Add an area where no project is in scope, since there is none to add to', () => {
+    expect(shaped(read())).not.toContain('Add an area');
+  });
+
+  it('draws it in the empty sentence of a project with no area, in place of the route', () => {
+    const empty: ReadinessProject = { id: 3, key: 'EMP', name: 'Empty', areas: [] };
+    const html = shaped(read(empty));
+
+    expect(html).toContain('Empty has no areas yet.');
+    expect(html).not.toContain('POST /api/projects');
+    expect(html.match(/Add an area/g)).toHaveLength(2);
+  });
+});
+
+describe('the page for a browser that may not', () => {
+  it('draws no press and no route, whether it passes canShape false or nothing at all', () => {
+    const empty: ReadinessProject = { id: 3, key: 'EMP', name: 'Empty', areas: [] };
+
+    for (const html of [page(read(projectA)), page(read(empty))]) {
+      expect(html).not.toContain('Add an area');
+      expect(html).not.toContain('hatch-readiness-add');
+      expect(html).not.toContain('POST /api/projects');
+    }
+  });
+
+  it('draws no This area line in an open area\'s detail', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail area={alerts} levels={levels} scopeKeys={[]} now={NOW} id="d" />
+      </MemoryRouter>,
+    );
+
+    expect(html).not.toContain('This area');
+  });
+});
+
+describe('the This area line in an open area', () => {
+  const detail = (a: ReadinessArea, p: ReadinessProject) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail area={a} levels={levels} scopeKeys={[]} now={NOW} id="d" shape={{ project: p, onChanged: noop }} />
+      </MemoryRouter>,
+    );
+
+  const top = projectA.areas[0];
+  const under = projectA.areas[1];
+  const heading = projectA.areas[2];
+  const billing = projectA.areas[3];
+
+  it('names each press for its area, so a screen reader hears which', () => {
+    const html = detail(heading, projectA);
+
+    expect(html).toContain('hatch-readiness-areafoot__cap">This area<');
+    for (const press of ['Rename', 'Move up', 'Move down', 'Move under', 'Remove']) {
+      expect(html).toContain(`aria-label="${press}: Stations"`);
+    }
+  });
+
+  it('says an area with areas under it stays at the top level, and offers neither Move under nor Remove', () => {
+    const html = detail(top, projectA);
+
+    expect(html).toContain('Alerts has 1 area under it, so it stays at the top level and cannot be removed while it is there.');
+    expect(html).not.toContain('aria-label="Move under: Alerts"');
+    expect(html).not.toContain('aria-label="Remove: Alerts"');
+    expect(html).toContain('aria-label="Rename: Alerts"');
+  });
+
+  it('says how many capabilities an area holds and offers no Remove', () => {
+    const html = detail({ ...billing, capabilities: [cap(), cap()] }, projectA);
+
+    expect(html).toContain('Billing holds 2 capabilities, so it cannot be removed while they are written on it.');
+    expect(html).not.toContain('aria-label="Remove: Billing"');
+    expect(html).toContain('aria-label="Move under: Billing"');
+  });
+
+  it('draws no Move up on the first sibling and no Move down on the last', () => {
+    const first = detail(top, projectA);
+    const last = detail(billing, projectA);
+
+    expect(first).not.toContain('aria-label="Move up: Alerts"');
+    expect(first).toContain('aria-label="Move down: Alerts"');
+    expect(last).toContain('aria-label="Move up: Billing"');
+    expect(last).not.toContain('aria-label="Move down: Billing"');
+  });
+
+  it('puts the line after both columns, last in the detail', () => {
+    const html = detail(under, projectA);
+
+    expect(html.indexOf('hatch-readiness-areafoot"')).toBeGreaterThan(html.indexOf('hatch-readiness-detail__capabilities'));
+  });
+});
+
+describe('the open chart for a person who may shape', () => {
+  it('draws the line on no row until one is opened - the open set starts empty', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessChart projects={[projectA]} levels={levels} marks={marks} scopeKeys={[]} now={NOW} canShape onChanged={noop} />
+      </MemoryRouter>,
+    );
+
+    expect(html).not.toContain('This area');
+  });
+});
+
+describe('the dialogs, drawn open from props', () => {
+  it('Add an area: name, summary and Under with No area first and the counts; no Project select for one project', () => {
+    const html = renderToStaticMarkup(<AddAreaDialog open projects={[projectA]} onClose={noop} onChanged={noop} />);
+
+    expect(html).toContain('Add an area');
+    expect(html).toContain('maxLength="60"');
+    expect(html).toContain('maxLength="300"');
+    expect(html.indexOf('No area (the top level)')).toBeLessThan(html.indexOf('>Alerts · 1 under it<'));
+    expect(html).not.toContain('Project to add the area to');
+    expect(html).toContain('Add the area');
+  });
+
+  it('Add an area: a Project select comes first where there are several', () => {
+    const html = renderToStaticMarkup(<AddAreaDialog open projects={[projectA, projectB]} onClose={noop} onChanged={noop} />);
+
+    expect(html.indexOf('Project to add the area to')).toBeGreaterThan(-1);
+    expect(html.indexOf('Project to add the area to')).toBeLessThan(html.indexOf('New area&#x27;s name'));
+    expect(html).toContain('AER · Aerial');
+    expect(html).toContain('BAY · Bayside');
+  });
+
+  it('Add an area: starts on the project the press belongs to', () => {
+    const html = renderToStaticMarkup(
+      <AddAreaDialog open projects={[projectA, projectB]} projectId={2} onClose={noop} onChanged={noop} />,
+    );
+
+    expect(html).toContain('>Mobile app<');
+    expect(html).not.toContain('>Alerts');
+  });
+
+  it('draws nothing of a dialog that is shut', () => {
+    expect(renderToStaticMarkup(<AddAreaDialog open={false} projects={[projectA]} onClose={noop} onChanged={noop} />)).not.toContain('Add the area');
+    expect(renderToStaticMarkup(<RenameAreaDialog area={null} onClose={noop} onChanged={noop} />)).not.toContain('Save');
+    expect(renderToStaticMarkup(<RemoveAreaDialog area={null} onClose={noop} onChanged={noop} />)).not.toContain('Remove it');
+  });
+
+  it('Rename: starts on the area\'s own name and summary', () => {
+    const html = renderToStaticMarkup(<RenameAreaDialog area={alerts} onClose={noop} onChanged={noop} />);
+
+    expect(html).toContain('Rename Alerts');
+    expect(html).toContain('value="Alerts"');
+    expect(html).toContain('value="Warnings to the people who asked"');
+  });
+
+  it('Move under: lists the top-level areas but itself, says what stays whatever its place, and that it goes last', () => {
+    const billingArea = projectA.areas[3];
+    const html = renderToStaticMarkup(<MoveUnderDialog area={billingArea} project={projectA} onClose={noop} onChanged={noop} />);
+
+    expect(html).toContain('Billing keeps its capabilities, its level and its goal wherever it sits.');
+    expect(html).toContain('goes last among the areas under the one you choose');
+    expect(html).toContain('>Alerts · 1 under it<');
+    expect(html).not.toContain('>Billing<');
+    // Already at the top level, so the top level is not a place to move to.
+    expect(html).not.toContain('No area (the top level)');
+  });
+
+  it('Move under: an area under another may go to the top level, but not back where it is', () => {
+    const html = renderToStaticMarkup(<MoveUnderDialog area={projectA.areas[1]} project={projectA} onClose={noop} onChanged={noop} />);
+
+    expect(html).toContain('No area (the top level)');
+    expect(html).not.toContain('>Alerts');
+  });
+
+  it('Remove: asks first, with a way out', () => {
+    const html = renderToStaticMarkup(<RemoveAreaDialog area={projectA.areas[3]} onClose={noop} onChanged={noop} />);
+
+    expect(html).toContain('Remove Billing?');
+    expect(html).toContain('Leave it');
+    expect(html).toContain('Remove it');
+  });
+
+  it('the header press is a button saying what it does', () => {
+    const html = renderToStaticMarkup(<AddAreaButton projects={[projectA]} onChanged={noop} />);
+
+    expect(html).toMatch(/<button[^>]*class="[^"]*hatch-readiness-add[^"]*"[^>]*>Add an area<\/button>/);
+  });
+});
+
+describe('writing capabilities into an area', () => {
+  const detail = (a: ReadinessArea, canShape: boolean) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail
+          area={a}
+          levels={levels}
+          scopeKeys={[]}
+          now={NOW}
+          id="d"
+          shape={canShape ? { project: projectA, onChanged: noop } : undefined}
+        />
+      </MemoryRouter>,
+    );
+
+  const written = projectA.areas[0];
+  const empty = projectA.areas[3];
+  const heading = projectA.areas[2];
+
+  it('draws both presses at the foot of every open area, a heading\'s too, each named for it', () => {
+    for (const a of [written, empty, heading]) {
+      const html = detail(a, true);
+      expect(html).toContain(`aria-label="Add a capability: ${a.name}"`);
+      expect(html).toContain(`aria-label="Add an existing capability: ${a.name}"`);
+    }
+  });
+
+  it('draws Edit and Move to level on each capability, named for it', () => {
+    const html = detail(written, true);
+    for (const name of ['Readings endpoint', 'Partner sandbox', 'Rate limits']) {
+      expect(html).toContain(`aria-label="Edit: ${name}"`);
+      expect(html).toContain(`aria-label="Move to level: ${name}"`);
+    }
+  });
+
+  it('draws none of those presses for a browser that may not', () => {
+    const html = detail(written, false);
+    expect(html).not.toContain('Add a capability');
+    expect(html).not.toContain('Add an existing capability');
+    expect(html).not.toContain('>Edit<');
+    expect(html).not.toContain('Move to level');
+  });
+
+  it('tells a person how to start an empty area, and a browser that may not only that it is empty', () => {
+    expect(detail(empty, true)).toContain('Nothing is written yet. Add a capability at the level it proves.');
+    expect(detail(empty, true)).not.toContain('Nothing is written on it.');
+    expect(detail(empty, false)).toContain('Nothing is written on it.');
+    expect(detail(empty, false)).not.toContain('Nothing is written yet');
+  });
+
+  const form = (capability?: ReadinessCapability) =>
+    renderToStaticMarkup(
+      <CapabilityHereForm area={written} levels={levels} capability={capability} onChanged={noop} onClose={noop} />,
+    );
+
+  it('opens a new one on Choose a level, with no meaning line and the press off', () => {
+    const html = form();
+    expect(html).toContain('<option value="" selected="">Choose a level</option>');
+    expect(html).toContain('>6 · Shown in a relevant setting</option>');
+    expect(html).not.toContain('>0 · ');
+    expect(html).not.toContain('What proves it');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Add the capability: Alerts"/);
+    expect(html).not.toContain('Take out of the area');
+  });
+
+  it('opens an edit filled, its level\'s meaning under the select, with a way to take it out or remove it', () => {
+    const html = form({ ...limits, name: 'Rate limits', statement: 'Calls are limited.', howToTell: 'Call it.' });
+    expect(html).toContain('<option value="6" selected="">');
+    expect(html).toContain('hatch-readiness-means--beta');
+    expect(html).toContain('<strong>TRL 6, Beta.</strong> What TRL 6 means. <strong>What proves it:</strong> What proves TRL 6.');
+    expect(html).toContain('value="Rate limits"');
+    expect(html).toContain('value="Calls are limited."');
+    expect(html).toContain('value="Call it."');
+    for (const press of ['Save', 'Cancel', 'Take out of the area', 'Remove']) {
+      expect(html).toContain(`aria-label="${press}: Rate limits"`);
+    }
+    // Only the name is held short as it is typed: a long line is the server's to refuse, in words.
+    expect(html.match(/maxLength="\d+"/g)).toEqual(['maxLength="60"']);
+  });
+
+  it('opens an edit of one with no written name on an empty Name, not the short name standing in', () => {
+    const html = form({ ...limits, name: null });
+    expect(html).toMatch(/value="" aria-label="Name, optional: Rate limits"|aria-label="Name, optional: Rate limits"[^>]*value=""/);
+  });
+
+  it('holds Move off until another level is chosen', () => {
+    const html = renderToStaticMarkup(
+      <MoveToLevelForm area={written} levels={levels} capability={limits} onChanged={noop} onClose={noop} />,
+    );
+    expect(html).toContain('<option value="6" selected="">');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Move: Rate limits"/);
   });
 });

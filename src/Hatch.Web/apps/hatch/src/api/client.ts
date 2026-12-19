@@ -7,6 +7,10 @@ import { handledRefusal } from '@hatch/ui/signIn';
 import type {
   ActivityPage,
   ActivityReport,
+  Area,
+  AreaCreateRequest,
+  AreaOrderRequest,
+  AreaPatchRequest,
   AmbitionChange,
   AmbitionChanges,
   AmbitionReport,
@@ -820,6 +824,19 @@ export const getReadiness = (projectId?: number) =>
 /** What has happened to one area or the capabilities in it, newest first, unpaged. */
 export const getAreaEvents = (areaId: number) => fetchJson<ProjectEvent[]>(`/api/areas/${areaId}/events`);
 
+/** Adds an area to a project, last among its siblings. A person's call: the routes refuse a program. */
+export const addArea = (projectId: number, request: AreaCreateRequest) =>
+  fetchJson<Area>(`/api/projects/${projectId}/areas`, { method: 'POST', ...asJson(request) });
+/** Renames an area, changes its summary, or moves it with `parentId`: another area's id, or an explicit null for the
+    top level. */
+export const editArea = (id: number, request: AreaPatchRequest) =>
+  fetchJson<Area>(`/api/areas/${id}`, { method: 'PATCH', ...asJson(request) });
+/** Puts the areas under one parent in the order given - every one, once. */
+export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
+  fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
+/** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
+export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
+
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();
   for (const id of ([] as number[]).concat(projectId ?? [])) params.append('projectId', String(id));
@@ -1006,6 +1023,16 @@ export const moveCapabilities = (key: string, ids: number[]) =>
   fetchJson<Capability[]>(`/api/issues/${seg(key)}/capabilities/order`, { method: 'PUT', ...asJson({ ids }) });
 export const removeCapability = (key: string, id: number) =>
   fetchJson<void>(`/api/issues/${seg(key)}/capabilities/${id}`, { method: 'DELETE' });
+/** Every capability of a project, an ambition's or not, in an area or not. */
+export const getProjectCapabilities = (projectId: number) =>
+  fetchJson<Capability[]>(`/api/projects/${projectId}/capabilities`);
+/** Adds a capability no ambition drives, placed in an area where the request names one. */
+export const addProjectCapability = (projectId: number, request: CapabilityCreateRequest) =>
+  fetchJson<LooseCapability>(`/api/projects/${projectId}/capabilities`, { method: 'POST', ...asJson(request) });
+/** Edits or places a capability by its id, whether or not an ambition drives it. */
+export const editCapabilityById = (id: number, request: CapabilityPatchRequest) =>
+  fetchJson<Capability>(`/api/capabilities/${id}`, { method: 'PATCH', ...asJson(request) });
+export const removeCapabilityById = (id: number) => fetchJson<void>(`/api/capabilities/${id}`, { method: 'DELETE' });
 /** What an issue serves, with each capability's ambition. Empty for any type
     that serves nothing - see IssueServesController. */
 export const getIssueServes = (key: string) => fetchJson<ServedCapability[]>(`/api/issues/${seg(key)}/serves`);

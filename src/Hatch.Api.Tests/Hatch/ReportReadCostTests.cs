@@ -261,18 +261,24 @@ public class ReportReadCostTests
         ["GET /api/ambitions/changes"] = (
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=36;Comments=2359;IssueEvents=3;Issues=2576;Projects=53;Statuses=22"),
             new(21, 7, 27, 20, "Capabilities=14;CapabilityLinks=3;CapabilityVerdicts=144;Comments=1103;IssueEvents=3;Issues=2576;Projects=52;Statuses=17")),
-        // Where each area stands on the readiness scale (HA-3642, HA-3650): fourteen statements at one area and at
-        // twenty. Seven are the read's own - the projects, the areas, the capabilities, the newest verdicts, when
-        // each that does not hold stopped holding, the epics serving them and the columns. The other seven are the
+        // Where each area stands on the readiness scale (HA-3642, HA-3650): fifteen statements at one area and at
+        // twenty. Eight are the read's own - the projects, the areas, the capabilities, the newest verdicts, when
+        // each that does not hold stopped holding, the epics serving them, the columns and every area's level history
+        // (HA-3617). The other seven are the
         // priority tree, read once because the seed has an open epic serving a capability that does not hold, and
-        // asked of it whether each such epic waits on a person; a read with no such epic sends the first seven only.
+        // asked of it whether each such epic waits on a person; a read with no such epic sends the first eight only.
         // The test below holds the statements equal. Postgres reads more of Areas, Capabilities and
         // CapabilityVerdicts at the large size, which holds fifteen verdicts per capability to the small size's
         // three, and more of Projects and Comments for the filters. None of it is a statement per area. The measured
         // table, from a run against Postgres 18.
         ["GET /api/readiness"] = (
-            new(14, 1, 229, 26, "Areas=2;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=50;Statuses=24"),
-            new(14, 1, 248, 45, "Areas=24;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1453;Projects=123;Statuses=24")),
+            new(15, 1, 231, 28, "AreaLevels=2;Areas=2;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=51;Statuses=24"),
+            new(15, 1, 288, 85, "AreaLevels=40;Areas=24;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1453;Projects=125;Statuses=24")),
+        // The same read asked from a given day (HA-3617): the level history is read once either way, so the same
+        // fifteen statements. The measured table, from a run against Postgres 18.
+        ["GET /api/readiness (since)"] = (
+            new(15, 1, 231, 28, "AreaLevels=2;Areas=2;Capabilities=36;CapabilityLinks=3;CapabilityVerdicts=128;Comments=223;Issues=1429;Projects=51;Statuses=24"),
+            new(15, 1, 288, 85, "AreaLevels=40;Areas=24;Capabilities=108;CapabilityLinks=3;CapabilityVerdicts=1664;Comments=723;Issues=1453;Projects=125;Statuses=24")),
         // The whole status history of every issue that moved in the two windows, and every session of the
         // tickets done or merged in them: both grow with history, and the seed's large size has more of each
         // inside the window. The measured table, from a run against Postgres (HA-3475).
@@ -315,7 +321,8 @@ public class ReportReadCostTests
         // What changed under the ambitions since the window opened (HA-2850): the same four lines at both sizes.
         new("GET /api/ambitions/changes", h => Ok(h.Ambitions.GetChanges(From, null, default))),
         // Where each area stands on the readiness scale (HA-3642): the same statements for one area as for twenty.
-        new("GET /api/readiness", h => Ok(h.Readiness.Get(null, default))),
+        new("GET /api/readiness", h => Ok(h.Readiness.Get(null, null, default))),
+        new("GET /api/readiness (since)", h => Ok(h.Readiness.Get(null, WindowStart.ToString("o"), default))),
         new("ColumnNormals.ForAsync", async h => await new ColumnNormals().ForAsync(h.Db, h.Statuses, Now, default)),
         // The poll's own trail reads, apart from the rest of the poll (HA-2783).
         new("BoardHealthTrail.MovesAsync", async h => await BoardHealthTrail.MovesAsync(h.Db, WindowStart, null, default)),
@@ -479,6 +486,15 @@ public class ReportReadCostTests
         // areas and is no cost of history, so it is held here by the statements and not by the rows.
         {
             const string name = "GET /api/readiness";
+            var (before, after) = (small[name], large[name]);
+
+            if (before.Row.Statements != after.Row.Statements)
+                failures.Add($"{name} sends {before.Row.Statements} statements at one area and {after.Row.Statements} at twenty - it should be the same");
+        }
+
+        // And the same again with a since: the level history is one statement however many areas (HA-3617).
+        {
+            const string name = "GET /api/readiness (since)";
             var (before, after) = (small[name], large[name]);
 
             if (before.Row.Statements != after.Row.Statements)
@@ -777,7 +793,7 @@ public class ReportReadCostTests
                 Reports = new ReportsController(db, actors, TestClaims.With(), time),
                 WorkLog = new WorkLogController(db, time),
                 Ambitions = new AmbitionsController(db, actors, new StubCallerIdentity(), time),
-                Readiness = new ReadinessController(db, actors, time),
+                Readiness = new ReadinessController(db, actors, new StubCallerIdentity(), time),
                 Health = new BoardHealthController(
                     db, actors, runners, new Dispatch(db, actors, TestClaims.With(), time, keys, sessions), time,
                     new ColumnNormals(), new WaitHistory(), new StubCallerIdentity(), authOptions, keys,
