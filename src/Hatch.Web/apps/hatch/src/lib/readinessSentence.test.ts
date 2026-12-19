@@ -27,7 +27,7 @@ const blocker = (c: ReadinessCapability): ReadinessBlocker => ({
 });
 
 /** An area at level 5 stopped by `caps`, each at level 6. */
-const stoppedBy = (...caps: ReadinessCapability[]): Pick<ReadinessArea, 'level' | 'stops' | 'capabilities'> => ({
+const stoppedBy = (...caps: ReadinessCapability[]): Pick<ReadinessArea, 'level' | 'stops' | 'capabilities' | 'goal'> => ({
   level: 5,
   stops: { level: 6, levelName: 'Shown in a relevant setting', blockers: caps.map(blocker) },
   capabilities: caps,
@@ -112,5 +112,27 @@ describe('the sentences where no capability is named', () => {
 
   it('draws no sentence for a heading', () => {
     expect(sentenceOf({ level: null, stops: null, capabilities: [] })).toBeNull();
+  });
+});
+
+describe('the sentence where the goal is on the board', () => {
+  const goal = (board: { key: string; title: string; stage: string } | null) => ({
+    level: 6,
+    levelName: 'Shown in a relevant setting',
+    by: null,
+    met: false,
+    pastDate: false,
+    nothingWritten: false,
+    gap: [],
+    board,
+  });
+
+  it('ends with the ambition it is on the board as', () => {
+    const area = { ...stoppedBy(cap(1)), goal: goal({ key: 'AER-160', title: 'Billing to TRL 6', stage: 'planned' }) };
+    expect(sentenceText(area)).toBe('To TRL 6: Capability 1 has not been checked. On the board as AER-160.');
+  });
+
+  it('says nothing more where it is not on the board', () => {
+    expect(sentenceText({ ...stoppedBy(cap(1)), goal: goal(null) })).toBe('To TRL 6: Capability 1 has not been checked.');
   });
 });

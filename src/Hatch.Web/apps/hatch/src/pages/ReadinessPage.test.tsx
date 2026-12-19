@@ -6,7 +6,7 @@ import { AddAreaButton, AddAreaDialog, MoveUnderDialog, RemoveAreaDialog, Rename
 import { AreaNoteForm } from '../components/AreaNoteForm';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapabilityForms';
-import { GoalForm } from '../components/ReadinessGoal';
+import { GoalForm, SlotBody } from '../components/ReadinessGoal';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
 import type { SinceChoice } from '../lib/readinessSince';
@@ -15,6 +15,7 @@ import type {
   Project,
   ReadinessArea,
   ReadinessCapability,
+  ReadinessGap,
   ReadinessGoal,
   ReadinessLevel,
   ReadinessProject,
@@ -923,7 +924,7 @@ describe('an area\'s goal', () => {
       expect(html).toContain('The gap: 3 capabilities between TRL 5 and 7 that do not hold yet.');
       expect(html.indexOf('Partner sandbox')).toBeLessThan(html.indexOf('Rate limits'));
       expect(html).toMatch(/In flight · <span><a href="\/issues\/AER-152"[^>]*>AER-152<\/a><\/span> is being built/);
-      expect(html).toMatch(/Not started · <a href="\/issues\/AER-3"[^>]*>Partners<\/a>/);
+      expect(html).toMatch(/Not started · driven by <a href="\/issues\/AER-3"[^>]*>Partners<\/a>/);
       expect(html).toContain('Not started · Not checked yet');
     });
 
@@ -952,6 +953,94 @@ describe('an area\'s goal', () => {
       const plain = detail(unmet);
       expect(plain).not.toContain('Change the goal');
       expect(plain).not.toContain('Clear the goal');
+    });
+  });
+
+  describe('putting the gap on the board', () => {
+    const covered = (c: ReadinessCapability, is: boolean) => ({ ...gapOf(c), covered: is });
+    const withGap = (gap: ReadinessGap[], over: Partial<ReadinessGoal> = {}) =>
+      area('Partner API', 5, { capabilities, goal: goal({ gap, ...over }) });
+    const open = withGap([covered(sandbox, true), covered(limits, false), covered(live, false)]);
+    const settled = withGap([covered(sandbox, true), covered(limits, true), covered(live, true)]);
+
+    it('offers the press, named for its area, to one who may shape and a gap with something behind nothing', () => {
+      expect(detail(open, true)).toContain('aria-label="Put on the board: Partner API"');
+      expect(detail(open, true)).toMatch(/hatch-readiness-cap-press[^>]*>Put on the board</);
+      expect(detail(open)).not.toContain('Put on the board');
+    });
+
+    it('offers no press where everything is covered, and says so', () => {
+      const html = detail(settled, true);
+
+      expect(html).not.toContain('Put on the board:');
+      expect(html).toContain('Everything in the gap has work behind it, so there is nothing more to put on the board.');
+      expect(detail(open, true)).not.toContain('Everything in the gap has work behind it');
+    });
+
+    it('offers no press and no covered line from a read that does not say what is covered', () => {
+      const html = detail(unmet, true);
+
+      expect(html).not.toContain('Put on the board');
+      expect(html).not.toContain('Everything in the gap');
+    });
+
+    it('says where the goal is on the board, with a link, the title and the stage', () => {
+      const board = { key: 'AER-160', title: 'Partner API to TRL 7', stage: 'planned' };
+      const html = detail(withGap(open.goal!.gap, { board }), true);
+
+      expect(html).toMatch(/On the board as <a href="\/issues\/AER-160"[^>]*>AER-160<\/a>/);
+      expect(html).toContain('Partner API to TRL 7');
+      expect(html).toContain('hatch-stage-pill hatch-stage-planned');
+      expect(detail(open, true)).not.toContain('On the board as');
+    });
+
+    it("ends the row's sentence with the ambition it is on the board as", () => {
+      const stopped = area('Partner API', 5, {
+        capabilities,
+        stops: { level: 6, levelName: 'Shown in a relevant setting', blockers: [{ capabilityId: limits.id, shortName: limits.shortName, state: 'does_not_hold' }] },
+        goal: goal({ board: { key: 'AER-160', title: 'T', stage: 'planned' }, gap: [] }),
+      });
+
+      expect(row(stopped)).toContain('On the board as AER-160.');
+    });
+
+    describe('the dialog body', () => {
+      const body = (a: ReadinessArea, projectKey?: string, error: string | null = null) =>
+        renderToStaticMarkup(
+          <MemoryRouter>
+            <SlotBody area={a} projectKey={projectKey} scopeKeys={[]} now={NOW} error={error} />
+          </MemoryRouter>,
+        );
+
+      it('says what it files, with the board and the day', () => {
+        expect(body(open, 'AER')).toContain("One ambition, Partner API to TRL 7, in the AER board&#x27;s first column, due 30 Jun 2027.");
+        expect(body(withGap(open.goal!.gap, { by: null }))).toContain("One ambition, Partner API to TRL 7, in the project&#x27;s first column.");
+      });
+
+      it('lists what it carries, then what stays with a link on each, each in gap order', () => {
+        const html = body(open, 'AER');
+        const carries = html.indexOf('It carries');
+        const staying = html.indexOf('Staying where it is');
+
+        expect(carries).toBeGreaterThan(-1);
+        expect(staying).toBeGreaterThan(carries);
+        expect(html.indexOf('Rate limits')).toBeGreaterThan(carries);
+        expect(html.indexOf('Rate limits')).toBeLessThan(html.indexOf('Two partners live'));
+        expect(html.indexOf('Two partners live')).toBeLessThan(staying);
+        expect(html.indexOf('Partner sandbox')).toBeGreaterThan(staying);
+        expect(html).toMatch(/href="\/issues\/AER-152"/);
+        expect(html).toContain('The ambition waits for you to start it. Its passes carve the epics and judge each capability until it holds.');
+      });
+
+      it('leaves the staying part out when nothing stays, and shows a refusal', () => {
+        const all = withGap([covered(limits, false), covered(live, false)]);
+        const html = body(all, 'AER', 'Not for a key.');
+
+        expect(html).not.toContain('Staying where it is');
+        expect(html).toContain('role="alert"');
+        expect(html).toContain('Not for a key.');
+        expect(body(open)).not.toContain('role="alert"');
+      });
     });
   });
 

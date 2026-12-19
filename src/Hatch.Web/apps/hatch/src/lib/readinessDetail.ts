@@ -144,6 +144,8 @@ export function areaEventWords(
       const from = payload.from as { level: number } | undefined;
       return from === undefined ? 'Goal cleared.' : `Goal TRL ${from.level} cleared.`;
     }
+    case 'goal_slotted':
+      return `Goal put on the board as ${payload.ambition}.`;
     default:
       return event.kind;
   }
