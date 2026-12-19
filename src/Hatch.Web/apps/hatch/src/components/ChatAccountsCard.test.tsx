@@ -174,6 +174,12 @@ describe('the runner menu on a linked row', () => {
     agent: null,
     claimKey: null,
     why: null,
+    lastSeenAt: null,
+    live: false,
+    paused: false,
+    exhaustedUntil: null,
+    agentDownKind: null,
+    revoked: false,
   });
   const row = (link: MeChatLink | null, runners: ConversationRunner[] | null, assistantRunner = '') =>
     renderToStaticMarkup(
