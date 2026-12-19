@@ -74,7 +74,7 @@ public sealed class ConversationTurnTests : IDisposable
     }
 
     [Fact]
-    public void TheAllowList_NamesNoBareHatch_AndNoHatchThatWritesTheBoardOrTheMachine()
+    public void TheAllowList_NamesNoBareHatch_AndNoHatchThatWritesTheMachineOrMoreThanFiveBoardVerbs()
     {
         var allowed = Values(Adapter().BuildConversationTurn(Request()).ArgumentList, "--allowedTools");
 
@@ -82,9 +82,8 @@ public sealed class ConversationTurnTests : IDisposable
         Assert.DoesNotContain("Bash", allowed);
         foreach (var word in new[]
                  {
-                     "comment", "move", "ask", "answer", "depends", "serves", "start", "pr", "landed", "work",
-                     "go-to-work", "do-my-work", "install", "use", "config", "api POST", "api PATCH", "api PUT",
-                     "api DELETE", "recuse", "dangerous", "known-failure", "attachment", "capability add",
+                     "answer", "depends", "serves", "start", "pr", "landed", "work",
+                     "go-to-work", "do-my-work", "install", "use", "config", "api PUT", "api DELETE", "recuse", "dangerous", "known-failure", "attachment", "capability add",
                  })
             Assert.DoesNotContain(allowed, rule => new[] { ":", " ", ")" }.Any(
                 end => rule.StartsWith($"Bash(hatch {word}{end}", StringComparison.Ordinal)));
@@ -96,6 +95,22 @@ public sealed class ConversationTurnTests : IDisposable
         Assert.Contains("Bash(hatch runners --json)", allowed);
         Assert.Contains("Bash(git status:*)", allowed);
         Assert.DoesNotContain("Bash(git grep:*)", allowed);
+
+        // The five board writes, each stamped with the conversation - and no more.
+        Assert.Contains("Bash(hatch comment:*)", allowed);
+        Assert.Contains("Bash(hatch ask:*)", allowed);
+        Assert.Contains("Bash(hatch move:*)", allowed);
+        Assert.Contains("Bash(hatch api POST /api/issues:*)", allowed);
+        Assert.Contains("Bash(hatch api PATCH /api/issues/:*)", allowed);
+        Assert.DoesNotContain(allowed, rule => rule.StartsWith("Bash(hatch api POST", StringComparison.Ordinal)
+            && rule != "Bash(hatch api POST /api/issues:*)");
+        Assert.DoesNotContain(allowed, rule => rule.StartsWith("Bash(hatch api PATCH", StringComparison.Ordinal)
+            && rule != "Bash(hatch api PATCH /api/issues/:*)");
+
+        // Nothing for the tree: git is the reads and no write.
+        foreach (var rule in allowed.Where(r => r.StartsWith("Bash(git ", StringComparison.Ordinal)))
+            Assert.Matches(@"^Bash\(git (status|log|show|diff|blame|ls-files|rev-parse):\*\)$", rule);
+        Assert.DoesNotContain(allowed, rule => rule is "Write" or "Edit" or "NotebookEdit");
     }
 
     [Fact]

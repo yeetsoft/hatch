@@ -3467,6 +3467,11 @@ export function ReleaseFailure({ event }: { event: IssueEvent }) {
   );
 }
 
+/** Who wrote an event: the actor, and where a conversation wrote it, the person it was for - "Nimbus, for Ada". */
+export function EventActor({ event }: { event: IssueEvent }) {
+  return <span>{event.for ? `${event.actor}, for ${event.for}` : event.actor}</span>;
+}
+
 function EventTrail({ events }: { events: IssueEvent[] }) {
   return (
     <IssueSection id="history" title={<NewestFirstTitle>History</NewestFirstTitle>} count={events.length} defaultOpen={false}>
@@ -3475,7 +3480,7 @@ function EventTrail({ events }: { events: IssueEvent[] }) {
           <li key={event.id} className="hatch-event">
             <span className="text-muted">{new Date(event.at).toLocaleString()}</span>
             <Badge>{kindBadge(event.kind)}</Badge>
-            <span>{event.actor}</span>
+            <EventActor event={event} />
             {event.kind === 'claim_released' && typeof event.payload?.failure === 'string' ? (
               <ReleaseFailure event={event} />
             ) : (

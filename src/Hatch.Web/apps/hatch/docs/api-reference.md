@@ -28,6 +28,15 @@ hatch api GET /api/issues?statusId=2
 
 [`cli-reference`](cli-reference) has `hatch api` in full.
 
+**A turn of a conversation** sends one more header, `Hatch-Conversation: <id>`, which
+`hatch` adds from `HATCH_CONVERSATION`. The board keeps it only where that
+conversation's runner key is the calling key; any other value (another key's
+conversation, an unknown id, no key at all) is dropped and the call goes through
+unstamped, never refused. Each event the call writes then carries the conversation
+and its person, and the history reads `For`, the person's name, beside `Actor`:
+*Nimbus, for Ada*. With the wall off there is no person and no `For`. The
+conversation's id is never in a read.
+
 **The old prefix.** Before this page's routes lived at `/api/<name>` they lived
 at `/api/hatch/<name>`. That prefix is still served in place - the same answer
 `/api/<name>` gives, with no redirect, so the key and a write's body arrive
@@ -1550,7 +1559,7 @@ second flag), `Obviated` (the issue stands in a terminal or deferred column), `L
 terminal column, derived when read - and an optional `AmbitionKey`, the key of the
 ambition above the question's issue at any depth, null where none stands above it,
 derived when read. `IssueEventDto` is `Id`, `Actor`, `Kind`, an
-optional `Payload`, `At`. `MessageDeliverRequest` is an optional `Ids` - exact
+optional `Payload`, `At`, an optional `ArrivedAt` and an optional `For`, the name of the person whose conversation wrote it. `MessageDeliverRequest` is an optional `Ids` - exact
 ids, or null for every unread one; ids that are not unread messages on the
 issue are ignored rather than refused.
 

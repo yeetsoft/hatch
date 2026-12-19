@@ -242,12 +242,14 @@ public sealed class ClaudeAdapter(
     }
 
     /// <summary>
-    /// What a conversation turn may do: read files, and run the commands that
-    /// only read - the board's reads and git's. An allow-list, because a deny
-    /// list cannot hold a shell to reading (see DeniedToolsProofTests). Each
-    /// <c>hatch</c> entry names one read subcommand: most of the others write
-    /// the board (<c>comment</c>, <c>move</c>, <c>ask</c>, <c>api POST</c>) or
-    /// the machine (<c>work</c>, <c>install</c>, <c>config</c>). Not <c>git grep</c>:
+    /// What a conversation turn may do: read files, run the commands that only
+    /// read - the board's reads and git's - and write the board in five ways:
+    /// file or write a Specification (<c>api POST /api/issues</c>, <c>api PATCH
+    /// /api/issues/</c>), <c>comment</c>, <c>ask</c> and <c>move</c>. Each of
+    /// those is stamped with the conversation (see <c>Hatch-Conversation</c>).
+    /// An allow-list, because a deny list cannot hold a shell to its verbs (see
+    /// DeniedToolsProofTests). Nothing for the tree, and nothing for the
+    /// machine (<c>work</c>, <c>install</c>, <c>config</c>). Not <c>git grep</c>:
     /// its <c>-O</c> runs a program, and Grep covers it.
     /// </summary>
     internal static readonly string[] ConversationAllowed =
@@ -260,6 +262,8 @@ public sealed class ClaudeAdapter(
             "readiness", "area list", "capability list", "trunk", "version",
         }.Select(word => $"Bash(hatch {word}:*)"),
         "Bash(hatch runners)", "Bash(hatch runners --json)",
+        "Bash(hatch comment:*)", "Bash(hatch ask:*)", "Bash(hatch move:*)",
+        "Bash(hatch api POST /api/issues:*)", "Bash(hatch api PATCH /api/issues/:*)",
         .. new[] { "status", "log", "show", "diff", "blame", "ls-files", "rev-parse" }
             .Select(word => $"Bash(git {word}:*)"),
     ];

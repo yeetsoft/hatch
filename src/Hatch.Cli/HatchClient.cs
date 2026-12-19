@@ -193,11 +193,27 @@ public sealed partial class HatchClient : IDisposable
     private readonly Action<string>? _onWaiting;
     private HatchClient? _quiet;
 
+    /// <summary>The header that names the conversation a call is made inside.</summary>
+    public const string ConversationHeader = "Hatch-Conversation";
+
+    /// <summary>
+    /// The conversation a value names, or null when it is unset or not a GUID.
+    /// Read from the process environment only, never from a settings file.
+    /// </summary>
+    public static Guid? ConversationFrom(string? value) =>
+        Guid.TryParse(value?.Trim(), out var id) ? id : null;
+
     /// <param name="clock">
     /// What <see cref="Send"/> measures its retry window against, and waits
     /// on between attempts - <see cref="TimeProvider.System"/> for every real
     /// run, and a fake one for a test that would rather not spend ninety
     /// seconds proving a timeout works.
+    /// </param>
+    /// <param name="conversation">
+    /// The conversation whose turn this process runs inside, or null. Sent as a
+    /// <c>Hatch-Conversation</c> header on every call, so the board can stamp
+    /// each event the call writes. The board keeps the stamp only where that
+    /// conversation belongs to the calling key.
     /// </param>
     /// <param name="onWaiting">
     /// Told once per call, the moment the first retry begins - the origin and
@@ -207,7 +223,7 @@ public sealed partial class HatchClient : IDisposable
     /// </param>
     public HatchClient(
         Settings settings, HttpMessageHandler? handler = null,
-        TimeProvider? clock = null, Action<string>? onWaiting = null)
+        TimeProvider? clock = null, Action<string>? onWaiting = null, Guid? conversation = null)
     {
         _owned = handler is null;
         // Asks for brotli and gzip and reads both, so a runner downloads about a
@@ -231,6 +247,10 @@ public sealed partial class HatchClient : IDisposable
         if (Keyed)
             _http.DefaultRequestHeaders.Authorization =
                 new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", settings.Key);
+
+        // No X- prefix, like the board's own revision header. Shared by Quiet().
+        if (conversation is { } turn)
+            _http.DefaultRequestHeaders.Add(ConversationHeader, turn.ToString());
 
         Origin = settings.Base;
         _clock = clock ?? TimeProvider.System;

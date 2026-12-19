@@ -426,9 +426,8 @@ public class IssueThreadController(
             .ThenByDescending(e => e.Id)
             .ToListAsync(ct);
 
-        return events.Select(e => new IssueEventDto(
-            e.Id, e.Actor, e.Kind, IssueEventPayload.Parse(e.Payload), e.At,
-            e.ArrivedAt != e.At ? e.ArrivedAt : null)).ToList();
+        var names = await ConversationStamps.NamesAsync(actors, events, ct);
+        return events.Select(e => ConversationStamps.Dto(e, names)).ToList();
     }
 
     private async Task<(long Id, string Type)?> IssueAsync(string key, CancellationToken ct)
