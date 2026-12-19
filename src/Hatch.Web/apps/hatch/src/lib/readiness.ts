@@ -65,10 +65,37 @@ export function levelCounts(areas: readonly ReadinessArea[]): number[] {
   return counts;
 }
 
+/** A `YYYY-MM-DD` day as `31 Mar`, or `30 Jun 2027` with `withYear`. Read in UTC, so no zone moves it a day. */
+export function goalDay(by: string, withYear = false): string {
+  const date = new Date(`${by}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return by;
+
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+}
+
+/** How many goals a set of areas has set, and how many of those are past their day. Every set goal counts, met too. */
+export function goalCounts(areas: readonly Pick<ReadinessArea, 'goal'>[]): { set: number; past: number } {
+  let set = 0;
+  let past = 0;
+  for (const { goal } of areas) {
+    if (!goal) continue;
+    set += 1;
+    if (goal.pastDate) past += 1;
+  }
+  return { set, past };
+}
+
 /** A piece of the lead line, with whether it is drawn heavier. */
 export interface LeadPart {
   text: string;
   strong?: boolean;
+  /** Drawn in the warning ink: what has gone past its day. */
+  warn?: boolean;
 }
 
 /** `10:42`, the reader's clock. */
@@ -89,7 +116,7 @@ export function readWords(readAt: string, now: Date, offsetMinutes: number): str
   return `read ${day} at ${when}`;
 }
 
-/** The lead line as parts between its dots: *11 areas* on the 1 to 9 TRL scale · median *TRL 5* · 1 moved up since
+/** The lead line as parts between its dots: *11 areas* on the 1 to 9 TRL scale · median *TRL 5* · *3 goals*, *1 past its date* · 1 moved up since
     7 Dec · read today at 10:42. A part that would count nothing is left out, and what moved is left out with no `since`. */
 export function leadParts(
   areas: readonly ReadinessArea[],
@@ -104,6 +131,12 @@ export function leadParts(
 
   if (n > 0) parts.push([{ text: `${n} ${n === 1 ? 'area' : 'areas'}`, strong: true }, { text: ` on the 1 to ${TOP_LEVEL} TRL scale` }]);
   if (median !== null) parts.push([{ text: 'median ' }, { text: `TRL ${medianWords(median)}`, strong: true }]);
+  const { set, past } = goalCounts(areas);
+  if (set > 0) {
+    const goals: LeadPart[] = [{ text: `${set} ${set === 1 ? 'goal' : 'goals'}`, strong: true }];
+    if (past > 0) goals.push({ text: ', ' }, { text: `${past} past its date`, warn: true });
+    parts.push(goals);
+  }
   const moved = since === undefined ? null : movedPart(areas, since, now, offsetMinutes);
   if (moved !== null) parts.push(moved);
   parts.push([{ text: readWords(readAt, now, offsetMinutes) }]);

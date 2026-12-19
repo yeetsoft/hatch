@@ -51,17 +51,36 @@ export type LookCounts = Partial<Record<DotLook, number>>;
 const lookWords = (look: DotLook, n: number): string =>
   look === 'delivered' ? holdsVerb(n, 'team') : LOOK_WORDS[look].toLowerCase();
 
-/** A bar as a screen reader hears it: "TRL 5 of 9, Prototype; 7 capabilities: 4 hold, 1 in flight, 2 not started." */
-export function barLabel({ level, counts }: { level: number; counts: LookCounts }): string {
+/** The part of an area's goal a bar draws and says. */
+export interface BarGoal {
+  level: number;
+  /** `YYYY-MM-DD`, or null for a goal with no day. */
+  by: string | null;
+  met: boolean;
+  pastDate: boolean;
+}
+
+/** `30 June`, from `YYYY-MM-DD`, read in UTC; the string itself where it is not a day. */
+function longDay(by: string): string {
+  const date = new Date(`${by}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return by;
+
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+}
+
+/** A bar as a screen reader hears it: "TRL 5 of 9, Prototype; goal 7 by 30 June; 7 capabilities: 4 hold, 1 in flight,
+    2 not started." A goal met or past its day says so after its own words. */
+export function barLabel({ level, counts, goal }: { level: number; counts: LookCounts; goal?: BarGoal | null }): string {
   const stage = stageOf(level);
   const stands = stage === null ? 'No level yet' : `TRL ${level} of ${TOP_LEVEL}, ${stage.word}`;
+  const aims = goal ? `; goal ${goal.level}${goal.by === null ? '' : ` by ${longDay(goal.by)}`}${goal.met ? ', met' : goal.pastDate ? ', past its date' : ''}` : '';
 
   const counted = LOOKS.map((look) => ({ look, n: counts[look] ?? 0 })).filter(({ n }) => n > 0);
   const total = counted.reduce((sum, { n }) => sum + n, 0);
 
-  if (total === 0) return `${stands}; no capabilities.`;
+  if (total === 0) return `${stands}${aims}; no capabilities.`;
 
   const parts = counted.map(({ look, n }) => `${n} ${lookWords(look, n)}`).join(', ');
 
-  return `${stands}; ${total} ${total === 1 ? 'capability' : 'capabilities'}: ${parts}.`;
+  return `${stands}${aims}; ${total} ${total === 1 ? 'capability' : 'capabilities'}: ${parts}.`;
 }

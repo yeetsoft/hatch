@@ -153,6 +153,10 @@ export function ReadinessLegend() {
           {LOOK_WORDS[look]}
         </li>
       ))}
+      <li className="hatch-readiness-legend__item">
+        <span className="hatch-readiness-legend__gap" aria-hidden="true" />
+        The gap to a goal
+      </li>
     </ul>
   );
 }
@@ -216,7 +220,17 @@ export function ReadinessBody({
         {leadParts(areas, read.readAt, now, offsetMinutes, read.since).map((segment, i) => (
           <span key={i} className="hatch-readiness-lead__part">
             {i > 0 && ' · '}
-            {segment.map((p, j) => (p.strong ? <strong key={j}>{p.text}</strong> : p.text))}
+            {segment.map((p, j) =>
+              p.warn ? (
+                <span key={j} className="hatch-readiness-lead__warn">
+                  {p.text}
+                </span>
+              ) : p.strong ? (
+                <strong key={j}>{p.text}</strong>
+              ) : (
+                p.text
+              ),
+            )}
           </span>
         ))}
       </p>

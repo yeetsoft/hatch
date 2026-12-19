@@ -237,6 +237,48 @@ describe('on paper', () => {
   });
 });
 
+describe('a goal', () => {
+  it('hatches the gap in the warning tint, as a background so it prints', () => {
+    for (const source of [bodyOf(outside, '.hatch-trl-bar__cell--gap'), bodyOf(outside, '.hatch-readiness-legend__gap')]) {
+      expect(source).toContain('repeating-linear-gradient( 135deg, var(--warn-bg) 0 3px, color-mix(in srgb, var(--warn) 45%, transparent) 3px 5px )');
+    }
+  });
+
+  it('marks the goal cell at its right edge, 2px by 22px, in ink, warning once past and success once met', () => {
+    const mark = bodyOf(outside, '.hatch-trl-bar__cell--goal::after');
+    expect(mark).toContain('right: 0');
+    expect(mark).toContain('width: 2px');
+    expect(mark).toContain('height: 22px');
+    expect(mark).toContain('var(--primary-ink)');
+    expect(bodyOf(outside, '.hatch-trl-bar__cell--goal-past::after')).toContain('var(--warn)');
+    expect(bodyOf(outside, '.hatch-trl-bar__cell--goal-met::after')).toContain('var(--success)');
+  });
+
+  it('inks the label as the mark is, and the lead\'s past part in the warning ink', () => {
+    expect(bodyOf(outside, '.hatch-readiness-goalline__label')).toContain('color: var(--primary-ink)');
+    expect(bodyOf(outside, '.hatch-readiness-goalline__label--past')).toContain('var(--warn-ink)');
+    expect(bodyOf(outside, '.hatch-readiness-goalline__label--met')).toContain('var(--success-ink)');
+    expect(bodyOf(outside, '.hatch-readiness-lead__warn')).toContain('var(--warn-ink)');
+  });
+
+  it('draws the label over nine columns and grows only a row with a goal', () => {
+    expect(bodyOf(outside, '.hatch-readiness-goalline')).toContain('repeat(9, minmax(0, 1fr))');
+    expect(bodyOf(outside, '.hatch-readiness-row__bar--goal')).toContain('padding-top: calc(');
+    expect(bodyOf(outside, '.hatch-readiness-row__bar')).not.toContain('calc(');
+  });
+
+  it('on a phone hides the label and makes the mark the strip\'s own 6px', () => {
+    expect(bodyOf(phone, '.hatch-readiness-goalline')).toContain('display: none');
+    expect(bodyOf(phone, '.hatch-trl-bar__cell--goal::after')).toContain('height: 6px');
+    expect(bodyOf(phone, '.hatch-readiness-row__bar--goal')).toContain('padding-top: 0');
+  });
+
+  it('keeps the left column a flex column in the two-column detail, and prints the hatch', () => {
+    expect(bodyOf(outside, '.hatch-readiness-detail__left')).toContain('flex-direction: column');
+    expect(bodyOf(print, '.hatch-readiness-page *')).toContain('print-color-adjust: exact');
+  });
+});
+
 describe('a note on a row', () => {
   it('is a block 2px under the sentence, its byline bold and muted, a fresh one in the ink and a stale one left muted', () => {
     expect(bodyOf(outside, '.hatch-readiness-row__note').trim()).toBe('display: block; margin-top: 2px;');
