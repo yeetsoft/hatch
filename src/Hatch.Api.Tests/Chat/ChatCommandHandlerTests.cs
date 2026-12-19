@@ -18,13 +18,16 @@ public class ChatCommandHandlerTests
     private const string ReplyUrl = "https://reply.example/secret-command-address";
     private const string PressUrl = "https://reply.example/secret-press-address";
 
-    private sealed record World(Theatre T, ChatCommandHandler Handler, ChatFixPressHandler Press)
+    private sealed record World(Theatre T, ChatCommandHandler Handler, ChatFixPressHandler Press, ChatSharePressHandler Share)
     {
         public Task Type(string text, string member = "U1", string channel = Channel) =>
             Handler.HandleAsync(T.Workspace, new ChatCommand(member, channel, text, ReplyUrl), default);
 
         public Task PressAsk(string action, string member = "U1") =>
             Press.HandleAsync(T.Workspace, new ChatPress(member, Channel, "ephemeral-ts", action, null, PressUrl), default);
+
+        public Task PressShare(string action, string member = "U1", string messageId = "ephemeral-ts") =>
+            Share.HandleAsync(T.Workspace, new ChatPress(member, Channel, messageId, action, null, PressUrl), default);
 
         /// <summary>What was said to the typist, the only place a command may answer.</summary>
         public ChatMessageContent Said => T.Provider.Replies.Last().Content;
@@ -38,7 +41,10 @@ public class ChatCommandHandlerTests
         var fixes = new ChatFilingFixes(
             t.Db, t.Filer, t.Provider, links, Options.Create(new AuthOptions { Enabled = false }), t.Time,
             NullLogger<ChatFilingFixes>.Instance);
-        return new World(t, handler, new ChatFixPressHandler(fixes, t.Provider, links, NullLogger<ChatFixPressHandler>.Instance));
+        var cardsReplied = new ChatLinkCardsReplied(t.Time);
+        return new World(
+            t, handler, new ChatFixPressHandler(fixes, t.Provider, links, NullLogger<ChatFixPressHandler>.Instance),
+            new ChatSharePressHandler(t.Db, t.Filer, t.Provider, links, cardsReplied, NullLogger<ChatSharePressHandler>.Instance));
     }
 
     /// <summary>A ticket in a project no workspace is bound to, and one of a type the board does not show, in the bound one.</summary>
@@ -85,6 +91,8 @@ public class ChatCommandHandlerTests
         Assert.Equal(
             [$"hatch.fix:type:epic:{row.Id}", $"hatch.fix:type:story:{row.Id}", $"hatch.fix:type:task:{row.Id}", $"hatch.fix:type:bug:{row.Id}"],
             content.Actions!.Take(4).Select(a => a.Id));
+        var share = Assert.Single(content.Actions!, a => a.Id.StartsWith(ChatShareAction.Prefix, StringComparison.Ordinal));
+        Assert.Equal(($"hatch.share:{issue.Id}", "Post in channel"), (share.Id, share.Label));
         Assert.DoesNotContain("use Hatch", string.Join("\n", content.Lines));
         Assert.False(w.T.Provider.ReplaceOriginals.Single());
     }
@@ -146,7 +154,7 @@ public class ChatCommandHandlerTests
 
         await w.Type(typed);
 
-        Assert.Equal(1, await w.T.Db.Issues.CountAsync());
+        var issue = await w.T.Db.Issues.SingleAsync();
         var (url, content) = Assert.Single(w.T.Provider.Replies);
         Assert.Equal(ReplyUrl, url);
         Assert.Equal("HA-1 The page will not load", content.Title);
@@ -155,7 +163,8 @@ public class ChatCommandHandlerTests
         Assert.Equal(
             "🪲 bug *<https://hatch.example/issues/HA-1|HA-1> The page will not load*\nColumn: Backlog",
             Plain(content));
-        Assert.Null(content.Actions);
+        var share = Assert.Single(content.Actions!);
+        Assert.Equal(($"hatch.share:{issue.Id}", "Post in channel"), (share.Id, share.Label));
     }
 
     [Fact]
@@ -315,6 +324,7 @@ public class ChatCommandHandlerTests
         Assert.True(w.T.Provider.ReplaceOriginals.Last());
         Assert.Equal("DEMO-1 The export page will not load", content.Title);
         Assert.Equal(4, content.Actions!.Count(a => a.Id.StartsWith("hatch.fix:type:", StringComparison.Ordinal)));
+        Assert.Contains(content.Actions!, a => a.Id == $"hatch.share:{issue.Id}");
 
         var kept = await w.T.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal((issue.Id, null), (kept.IssueId, kept.Mention));
@@ -598,7 +608,8 @@ public class ChatCommandHandlerTests
 
         await w.PressAsk(ChatFixAction.WriteType("story", row.Id));
 
-        Assert.Equal("story", (await w.T.Db.Issues.SingleAsync()).Type);
+        var issue = await w.T.Db.Issues.SingleAsync();
+        Assert.Equal("story", issue.Type);
         var e = await w.T.Db.IssueEvents.SingleAsync(e => e.Kind == EfHatchIssueEvent.Retyped);
         Assert.Equal("Ada", e.Actor);
         var (url, content) = w.T.Provider.Replies.Last();
@@ -606,6 +617,8 @@ public class ChatCommandHandlerTests
         Assert.True(w.T.Provider.ReplaceOriginals.Last());
         Assert.Contains("Type: story", content.Lines[0]);
         Assert.Equal($"hatch.fix:type:story:{row.Id}", content.Actions!.Single(a => a.Primary).Id);
+        // Correcting the ticket keeps the "Post in channel" button: posting takes it off last.
+        Assert.Contains(content.Actions!, a => a.Id == $"hatch.share:{issue.Id}");
         Assert.Empty(w.T.Provider.Sends);
         Assert.Empty(w.T.Provider.Reactions);
         Assert.Null((await w.T.Db.ChatFilingReplies.SingleAsync()).Shown);
@@ -618,7 +631,8 @@ public class ChatCommandHandlerTests
 
         await w.PressAsk(ChatFixAction.WriteProject(w.T.Ha, row.Id));
 
-        Assert.Equal(w.T.Ha, (await w.T.Db.Issues.SingleAsync()).ProjectId);
+        var issue = await w.T.Db.Issues.SingleAsync();
+        Assert.Equal(w.T.Ha, issue.ProjectId);
         Assert.Single(await w.T.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.ProjectChanged).ToListAsync());
         var (url, content) = w.T.Provider.Replies.Last();
         Assert.Equal(PressUrl, url);
@@ -626,6 +640,7 @@ public class ChatCommandHandlerTests
         Assert.Equal("HA-1 The export page will not load", content.Title);
         Assert.Equal("https://hatch.example/issues/HA-1", content.TitleLink!.Url);
         Assert.Contains($"hatch.fix:project:{w.T.Demo}:{row.Id}", content.Actions!.Select(a => a.Id));
+        Assert.Contains(content.Actions!, a => a.Id == $"hatch.share:{issue.Id}");
     }
 
     [Fact]
@@ -704,6 +719,123 @@ public class ChatCommandHandlerTests
 
         await w.PressAsk(ChatFixAction.WriteType("story", commands.Id), member: "U1");
         Assert.Equal(1, await w.T.Db.Issues.CountAsync(i => i.Type == "story"));
+    }
+
+    // ---- 9: posting the private answer's card in the channel ----
+
+    private static async Task<(World W, long IssueId)> LookedUpAsync()
+    {
+        var w = await NewWorldAsync();
+        await w.T.Filer.HandleAsync(w.T.Workspace, new ChatMention("U1", Channel, "1.5", "1.5", "bug The page will not load", []), default);
+        await w.Type("HA-1");
+        return (w, (await w.T.Db.Issues.SingleAsync()).Id);
+    }
+
+    [Fact]
+    public async Task PressingPostInChannel_PostsTheCard_WithWhoSharedIt_AndSaysSoPrivatelyWithNoButtonsLeft()
+    {
+        var (w, issueId) = await LookedUpAsync();
+
+        await w.PressShare(ChatShareAction.Write(issueId));
+
+        var post = Assert.Single(w.T.Provider.Sends, s => s.Kind == "post");
+        Assert.Equal(Channel, post.ChannelId);
+        Assert.Equal("HA-1 The page will not load", post.Content.Title);
+        Assert.Equal(["Column: Backlog", "Shared by Ada"], post.Content.Lines);
+        Assert.Null(post.Content.Actions);
+
+        var (url, content) = w.T.Provider.Replies.Last();
+        Assert.Equal(PressUrl, url);
+        Assert.Equal("Posted in the channel", content.Title);
+        Assert.Null(content.Actions);
+        Assert.True(w.T.Provider.ReplaceOriginals.Last());
+    }
+
+    [Fact]
+    public async Task PressedTwiceQuickly_PostsOnce_AndTheSecondPressJustSaysPosted()
+    {
+        var (w, issueId) = await LookedUpAsync();
+        var action = ChatShareAction.Write(issueId);
+
+        await w.PressShare(action);
+        await w.PressShare(action);
+
+        Assert.Single(w.T.Provider.Sends, s => s.Kind == "post");
+        Assert.Equal(["Posted in the channel", "Posted in the channel"], w.T.Provider.Replies.TakeLast(2).Select(r => r.Content.Title));
+        Assert.True(w.T.Provider.ReplaceOriginals.TakeLast(2).All(r => r));
+    }
+
+    [Fact]
+    public async Task TheTicketChangedColumn_BetweenTheAnswerAndThePress_TheCardShowsTheNewColumn()
+    {
+        var (w, issueId) = await LookedUpAsync();
+        var issue = await w.T.Db.Issues.SingleAsync();
+        issue.StatusId = w.T.Leftmost;
+        await w.T.Db.SaveChangesAsync();
+
+        await w.PressShare(ChatShareAction.Write(issueId));
+
+        var post = Assert.Single(w.T.Provider.Sends, s => s.Kind == "post");
+        Assert.Equal(["Column: Ideas", "Shared by Ada"], post.Content.Lines);
+    }
+
+    [Fact]
+    public async Task TheProjectWasUnboundBetweenThem_NothingIsPosted_AndTheButtonStays()
+    {
+        var (w, issueId) = await LookedUpAsync();
+        w.T.Db.ChatWorkspaceProjects.RemoveRange(
+            w.T.Db.ChatWorkspaceProjects.Where(p => p.WorkspaceId == w.T.Workspace && p.ProjectId == w.T.Ha));
+        await w.T.Db.SaveChangesAsync();
+
+        await w.PressShare(ChatShareAction.Write(issueId));
+
+        Assert.Empty(w.T.Provider.Sends);
+        Assert.Equal("This ticket can no longer be shared", w.Said.Title);
+        Assert.False(w.T.Provider.ReplaceOriginals.Last());
+    }
+
+    [Fact]
+    public async Task ARefusedPost_IsToldPrivately_WithTheButtonLeftToTryAgain_AndASecondPressPostsIt()
+    {
+        var (w, issueId) = await LookedUpAsync();
+        var action = ChatShareAction.Write(issueId);
+        var refuse = true;
+        var posted = 0;
+        w.T.Provider.Script = call =>
+        {
+            if (call.Kind != "post") return ChatSendResult.Sent(null);
+            if (refuse)
+            {
+                refuse = false;
+                return ChatSendResult.Failed(ChatSendOutcome.RoomRefused, "not_in_channel");
+            }
+
+            posted++;
+            return ChatSendResult.Sent("ts-posted");
+        };
+
+        await w.PressShare(action);
+        Assert.Equal("I cannot post there", w.Said.Title);
+        Assert.False(w.T.Provider.ReplaceOriginals.Last());
+
+        await w.PressShare(action);
+        Assert.Equal("Posted in the channel", w.Said.Title);
+        Assert.True(w.T.Provider.ReplaceOriginals.Last());
+        Assert.Equal(1, posted);
+    }
+
+    [Theory]
+    [InlineData("hatch.fix:type:bug")]
+    [InlineData("hatch.answer:5")]
+    public async Task AButtonOfAnotherKind_ReachesTheShareHandler_AndDoesNothing(string action)
+    {
+        var (w, _) = await LookedUpAsync();
+        var repliesBefore = w.T.Provider.Replies.Count;
+
+        await w.PressShare(action);
+
+        Assert.Equal(repliesBefore, w.T.Provider.Replies.Count);
+        Assert.Empty(w.T.Provider.Sends);
     }
 
     // ---- the buttons' form ----

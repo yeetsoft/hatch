@@ -179,6 +179,8 @@ public sealed partial class ChatFilingFixes(
         var reply = ChatFiledReply.Build(
             links, workspace.TypeEmoji, newKey, changed.Title, changed.Type, project, guess, row.ThreadUnread, bound,
             byCommand ? row.Id : 0);
+        if (byCommand)
+            reply = reply with { Actions = [.. reply.Actions!, new ChatAction(ChatShareAction.Write(changed.Id), "Post in channel")] };
 
         ChatSendResult updated;
         if (byCommand)

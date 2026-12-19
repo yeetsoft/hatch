@@ -69,7 +69,7 @@ public sealed class ChatCommandHandler(
         var issue = await db.Issues.AsNoTracking()
             .WithKey(projectKey, number)
             .Where(i => EfHatchIssue.BoardTypes.Contains(i.Type) && bound.Contains(i.ProjectId))
-            .Select(i => new { i.Title, i.Type, Column = i.Status!.Name })
+            .Select(i => new { i.Id, i.Title, i.Type, Column = i.Status!.Name })
             .FirstOrDefaultAsync(ct);
 
         var key = IssueKey.Format(projectKey, number);
@@ -84,7 +84,10 @@ public sealed class ChatCommandHandler(
             .Select(w => w.TypeEmoji)
             .FirstOrDefaultAsync(ct);
 
-        await SayAsync(workspaceId, command, ChatIssueCard.Build(links, typeEmoji, key, issue.Title, issue.Type, issue.Column), ct);
+        var card = ChatIssueCard.Build(links, typeEmoji, key, issue.Title, issue.Type, issue.Column);
+        await SayAsync(
+            workspaceId, command,
+            card with { Actions = [new ChatAction(ChatShareAction.Write(issue.Id), "Post in channel")] }, ct);
     }
 
     /// <summary>The typist's open tickets, or the sentence that there are none or that they are not linked. Files nothing.</summary>
