@@ -139,37 +139,9 @@ public class ConversationTakeoverController(
                 return NotFound();
         }
 
-        var open = await takeovers.SettleAsync(conversation.ApiKeyId, ct);
-        if (open is null || open.ConversationId != id) return Conflict(NoneOpen);
-        if (open.EndingAt is not null) return NoContent();
-
-        var now = time.GetUtcNow();
-
-        if (open.HeldAt is null)
-        {
-            var cancelled = await db.RunnerTakeovers
-                .Where(t => t.Id == open.Id && t.HeldAt == null && t.EndedAt == null)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(t => t.EndedAt, (DateTimeOffset?)now)
-                    .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Cancelled), ct);
-            if (cancelled == 1) return NoContent();
-        }
-
-        await db.RunnerTakeovers
-            .Where(t => t.Id == open.Id && t.EndingAt == null && t.EndedAt == null)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(t => t.EndingAt, (DateTimeOffset?)now)
-                .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Given), ct);
-
-        // The agent giving it back is inside the turn, and finishes it itself.
-        if (apiKey is null)
-        {
-            var turn = await db.ConversationTurns.AsNoTracking()
-                .FirstOrDefaultAsync(t => t.ConversationId == id && t.State != EfHatchConversationTurn.Ended, ct);
-            if (turn is not null) await ConversationsController.StopTurnAsync(db, id, turn.Id, now, ct);
-        }
-
-        return NoContent();
+        return await takeovers.GiveBackAsync(conversation.ApiKeyId, id, apiKey is null, ct)
+            ? NoContent()
+            : Conflict(NoneOpen);
     }
 
     /// <summary>The agent offering, inside an open turn, to take over. The conversation's runner key only.</summary>

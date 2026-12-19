@@ -1177,6 +1177,9 @@ public sealed class Dispatch(
         if (session.ExhaustedUntil is { } exhaustedUntil && exhaustedUntil > now) return false;
         if (session.AgentDownUntil is { } agentDownUntil && agentDownUntil > now) return false;
 
+        // A loop stood down for a takeover still beats as running, but a conversation has its machine: it can take no ticket.
+        if (session.HoldingTakeoverId is not null) return false;
+
         var bounds = RunnerSessions.Effective(config, session);
         if (bounds.UntilAt.Value is { } untilAt && untilAt <= now) return false;
         if (bounds.MaxRuns.Value is { } maxRuns && (session.Runs ?? 0) >= maxRuns) return false;

@@ -1204,7 +1204,7 @@ public class ConversationsTests
             return new RunnersController(
                 db, rule, claims, Caller, actors, Time, auth, new StubSiteSettings(), keys,
                 new RunnerSessions(rule), new Dispatch(db, actors, claims, Time), new StubHatchRevision(), new StubRunnerBuilds(),
-                new RunnerStateLog(rule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, Time), NullLogger<RunnersController>.Instance);
+                new RunnerStateLog(rule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, Time), new RunnerTakeovers(db, new RunnerSessions(rule), Time), NullLogger<RunnersController>.Instance);
         }
 
         /// <summary>A runner: a key (owned by <paramref name="owner"/>) and, unless said otherwise, a live session that offers conversations.</summary>

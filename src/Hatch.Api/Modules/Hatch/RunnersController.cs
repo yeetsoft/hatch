@@ -46,7 +46,7 @@ public class RunnersController(
     HatchContext db, Runners runners, IssueClaims claims, ICallerIdentity caller, IActorDirectory actors,
     TimeProvider time, IOptions<AuthOptions> auth, ISiteSettingsService siteSettings, IAuthService keys,
     RunnerSessions sessions, Dispatch dispatch, IHatchRevision revision, IRunnerBuilds builds,
-    RunnerStateLog stateLog, RunnerFailureMessages failureMessages, ILogger<RunnersController> logger) : ControllerBase
+    RunnerStateLog stateLog, RunnerFailureMessages failureMessages, RunnerTakeovers takeovers, ILogger<RunnersController> logger) : ControllerBase
 {
     /// <summary>
     /// Every runner this Hatch knows of: one entry per visible key - revoked
@@ -100,10 +100,11 @@ public class RunnersController(
         var statusIds = await StatusIdsAsync(ct);
         var localModels = await LocalModelsAsync(ct);
         var openFailures = await OpenFailuresAsync(ct);
+        var heldTakeovers = await HeldTakeoversAsync(ct);
 
         var dtos = new List<RunnerDto>(visible.Count);
         foreach (var r in visible)
-            dtos.Add(await ProjectAsync(r, held, drivers, wallEnabled, callerPerson, site, visibleKeys, statusIds, localModels, openFailures, now, ct, ended));
+            dtos.Add(await ProjectAsync(r, held, drivers, wallEnabled, callerPerson, site, visibleKeys, statusIds, localModels, openFailures, heldTakeovers, now, ct, ended));
 
         return dtos;
     }
@@ -130,8 +131,34 @@ public class RunnersController(
         var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
         var site = await siteSettings.GetAsync(ct);
 
-        return (await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct))
+        return (await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct))
             with { Restarts = await runners.RestartsAsync(db, keys, found.Name, now, ct) };
+    }
+
+    /// <summary>
+    /// Gives back the machine a conversation holds on this runner, at once where no loop had stood down
+    /// for good, else once each has put its trees right. The runner's owner or an admin; a key never,
+    /// since the agent inside a conversation gives back through the conversation's own route.
+    /// <c>404</c> for a runner the caller cannot see or does not own, <c>409</c> where no takeover is open.
+    /// </summary>
+    [HttpDelete("{name}/takeover")]
+    [RequireRole(PersonRole.User)]
+    public async Task<IActionResult> GiveBack(string name, CancellationToken ct)
+    {
+        if (Named(name) is not { } runner) return BadRequest(NameRefusal);
+
+        var (all, personId) = await VisibleAsync(ct);
+        var joined = await Runner.JoinAsync(db, keys, ct);
+        var found = joined.FirstOrDefault(r => string.Equals(r.Name, runner, StringComparison.Ordinal));
+        if (found is null || !(all || found.OwnerPersonId == personId)) return NotFound();
+
+        var wallEnabled = auth.Value.Enabled;
+        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+        if (found.Key is not { } key || !OwnsOrAdministers(found.OwnerPersonId, wallEnabled, callerPerson)) return NotFound();
+
+        return await takeovers.GiveBackAsync(key.Id, null, true, ct)
+            ? NoContent()
+            : Conflict("no takeover is open");
     }
 
     /// <summary>
@@ -309,7 +336,7 @@ public class RunnersController(
         // A new key holds nothing and drives nothing, so nothing is read for it.
         var dto = await ProjectAsync(
             new Runner(created.Key, config, null), [], new Dictionary<string, IReadOnlyList<string>>(),
-            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), OpenFailures.None, time.GetUtcNow(), ct);
+            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), OpenFailures.None, HeldTakeovers.None, time.GetUtcNow(), ct);
 
         return new RunnerMintedDto(dto, created.Secret);
     }
@@ -363,6 +390,31 @@ public class RunnersController(
     }
 
     /// <summary>
+    /// The open takeovers that have been held, with each one's conversation, read once per request and
+    /// threaded through <see cref="ProjectAsync"/>. One only asked for is not here: it holds nothing yet.
+    /// A read never settles a takeover - the loop's own calls do.
+    /// </summary>
+    private async Task<HeldTakeovers> HeldTakeoversAsync(CancellationToken ct)
+    {
+        var rows = await db.RunnerTakeovers.AsNoTracking()
+            .Where(t => t.EndedAt == null && t.HeldAt != null)
+            .Select(t => new HeldTakeover(t.ApiKeyId, t.ConversationId, t.HeldAt!.Value, t.EndingAt != null, t.Conversation!.PersonId, t.Conversation.Title))
+            .ToListAsync(ct);
+
+        // With the wall off the caller has no person, and Yours is true for everyone: a key must not read as that.
+        return new HeldTakeovers(rows.ToDictionary(r => r.ApiKeyId), await caller.ApiKeyAsync(ct) is not null);
+    }
+
+    /// <summary>One held takeover: whose conversation holds the key's machine, and since when.</summary>
+    private sealed record HeldTakeover(Guid ApiKeyId, Guid ConversationId, DateTimeOffset HeldAt, bool Returning, Guid? PersonId, string? Title);
+
+    /// <summary>The held takeovers by runner key, and whether the caller is a key - see <see cref="HeldTakeoversAsync"/>.</summary>
+    private sealed record HeldTakeovers(IReadOnlyDictionary<Guid, HeldTakeover> ByKey, bool CallerIsKey)
+    {
+        public static readonly HeldTakeovers None = new(new Dictionary<Guid, HeldTakeover>(), false);
+    }
+
+    /// <summary>
     /// One joined row as the wire shape, resolving the owner's name and the control bits that take it.
     /// <paramref name="ended"/> false lists only the live sessions; every row fact still reads them all.
     /// </summary>
@@ -370,7 +422,7 @@ public class RunnersController(
         Runner runner, Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held,
         IReadOnlyDictionary<string, IReadOnlyList<string>> drivers, bool wallEnabled, EfPerson? callerPerson,
         SiteSettingsSnapshot site, IReadOnlySet<string> visibleKeys, IReadOnlySet<int> statusIds, IReadOnlyList<EfHatchLocalModel> localModels,
-        OpenFailures openFailures, DateTimeOffset now, CancellationToken ct, bool ended = true)
+        OpenFailures openFailures, HeldTakeovers heldTakeovers, DateTimeOffset now, CancellationToken ct, bool ended = true)
     {
         var ownerId = runner.OwnerPersonId;
         var forName = ownerId is { } id ? (await actors.ResolveAsync(ActorKind.Person, id, ct))?.Name : null;
@@ -391,6 +443,21 @@ public class RunnersController(
             ConversationsOff = runner.Config?.ConversationsOff == true,
             CanSwitchConversations = runner.Key is { } switchKey && switchKey.IsLive(now) && Yours(ownerId, wallEnabled, callerPerson),
         };
+
+        if (runner.Key is { } heldKey && heldTakeovers.ByKey.TryGetValue(heldKey.Id, out var takenOver))
+        {
+            // The conversation's person is named to anyone who can see the runner; its id and title are theirs alone.
+            var by = takenOver.PersonId is { } personId ? (await actors.ResolveAsync(ActorKind.Person, personId, ct))?.Name : null;
+            var theirs = !heldTakeovers.CallerIsKey && Yours(takenOver.PersonId, wallEnabled, callerPerson);
+            dto = dto with
+            {
+                TakenOver = new RunnerTakenOverDto(
+                    string.IsNullOrWhiteSpace(by) ? "someone" : by, takenOver.HeldAt,
+                    takenOver.Returning ? RunnerTakeovers.Returning : RunnerTakeovers.Held,
+                    CanGiveBack: !heldTakeovers.CallerIsKey && OwnsOrAdministers(ownerId, wallEnabled, callerPerson),
+                    theirs ? takenOver.ConversationId : null, theirs ? takenOver.Title : null),
+            };
+        }
 
         // The trains this runner last acted on, read off the stored act each
         // project carries (HA-2948) and never worked out here. Kept beside
@@ -1319,7 +1386,7 @@ public class RunnersController(
         return await ProjectAsync(
             new Runner(aggregate.Key, config ?? aggregate.Config, beatRow, aggregate.Sessions),
             await runners.HeldAsync(db, claims, now, ct), await runners.DriversAsync(db, keys, now, ct),
-            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+            wallEnabled, callerPerson, await siteSettings.GetAsync(ct), await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct);
     }
 
     /// <summary>
@@ -1521,7 +1588,7 @@ public class RunnersController(
         var drivers = await runners.DriversAsync(db, keys, now, ct);
         var site = await siteSettings.GetAsync(ct);
 
-        var dto = await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+        var dto = await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct);
         return new RunnerMintedDto(dto, rotated.Secret);
     }
 
@@ -1966,7 +2033,7 @@ public class RunnersController(
         var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
         var site = await siteSettings.GetAsync(ct);
 
-        return await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), now, ct);
+        return await ProjectAsync(found, held, drivers, wallEnabled, callerPerson, site, await VisibleKeysAsync(ct), await StatusIdsAsync(ct), await LocalModelsAsync(ct), await OpenFailuresAsync(ct), await HeldTakeoversAsync(ct), now, ct);
     }
 
     // ---- The one narrowing ----
