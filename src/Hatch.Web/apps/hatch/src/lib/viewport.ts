@@ -43,6 +43,44 @@ export function usePhone(): boolean {
   return isPhone;
 }
 
+export const PANEL_QUERY = '(min-width: 66.25rem)';
+
+/**
+ * Whether the viewport matches {@link PANEL_QUERY} right now - wide enough to
+ * dock the Assistant panel beside the page rather than send it to `/assistant`.
+ *
+ * `window` itself is absent in this workspace's tests (plain Node, no jsdom),
+ * not just `matchMedia` - the existence check has to come first or a call from
+ * viewport.test.ts throws.
+ */
+export function matchesWidePanel(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(PANEL_QUERY).matches;
+}
+
+/** Calls back when the match flips. Returns the unsubscribe. */
+function watchWidePanel(onChange: (isWide: boolean) => void): () => void {
+  const query = window.matchMedia(PANEL_QUERY);
+  const listener = (event: MediaQueryListEvent) => onChange(event.matches);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+
+/** Whether the viewport is wide enough for the Assistant panel, re-answered as it changes. */
+export function useWidePanel(): boolean {
+  const [isWide, setIsWide] = useState<boolean>(matchesWidePanel);
+
+  useEffect(() => {
+    const unwatch = watchWidePanel(setIsWide);
+    /* The viewport may have changed between the initial render and this effect. */
+    setIsWide(matchesWidePanel());
+    return unwatch;
+  }, []);
+
+  return isWide;
+}
+
 export const COARSE_QUERY = '(pointer: coarse)';
 
 /**

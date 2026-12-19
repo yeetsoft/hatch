@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { AssistantPanelProvider } from './AssistantPanel';
 import { PrimaryNav } from './PrimaryNav';
 
 vi.mock('../lib/useMe', () => ({
@@ -19,7 +20,9 @@ vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
 function renderAt(path: string): string {
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
-      <PrimaryNav tone="accent" />
+      <AssistantPanelProvider>
+        <PrimaryNav tone="accent" />
+      </AssistantPanelProvider>
     </MemoryRouter>,
   );
 }

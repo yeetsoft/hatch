@@ -1,0 +1,52 @@
+/** Where the panel's own state is persisted - namespaced next to
+    `hatch.timeline.hidden` (lib/timelineHidden.ts). */
+export const ASSISTANT_PANEL_STORAGE_KEY = 'hatch.assistant.panel';
+
+/** What the panel remembers across a reload or a change of page: whether it
+    was open, which conversation it showed - null for a new one not yet
+    started - and what was typed into each box and not sent, keyed by
+    conversation id or `'new'` (pages/AssistantPage.tsx's own `NEW`) for the
+    unsent box of a conversation that has not started. */
+export interface AssistantPanelState {
+  open: boolean;
+  conversationId: string | null;
+  drafts: Record<string, string>;
+}
+
+const EMPTY: AssistantPanelState = { open: false, conversationId: null, drafts: {} };
+
+function isDrafts(value: unknown): value is Record<string, string> {
+  return typeof value === 'object' && value !== null
+    && Object.values(value).every((v) => typeof v === 'string');
+}
+
+/** The stored state, or the empty one - try/catch for the same reason
+    `readHidden` does one: localStorage throws in a partitioned or
+    locked-down context, and the panel still has to render. */
+export function readAssistantPanel(): AssistantPanelState {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(ASSISTANT_PANEL_STORAGE_KEY) ?? 'null');
+    if (typeof stored === 'object' && stored !== null) {
+      const { open, conversationId, drafts } = stored as Record<string, unknown>;
+      return {
+        open: typeof open === 'boolean' ? open : EMPTY.open,
+        conversationId: typeof conversationId === 'string' ? conversationId : null,
+        drafts: isDrafts(drafts) ? drafts : {},
+      };
+    }
+  } catch {
+    /* See above. */
+  }
+  return EMPTY;
+}
+
+/** Persists the state. A store that cannot be written is not worth
+    surfacing: the choice holds until the next reload, as the timeline's
+    hidden rows do. */
+export function writeAssistantPanel(state: AssistantPanelState): void {
+  try {
+    window.localStorage.setItem(ASSISTANT_PANEL_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    /* See above. */
+  }
+}

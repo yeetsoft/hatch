@@ -1,11 +1,14 @@
+import { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
 import { ASSISTANT_ROW, ASSISTANT_WAITING, PECK_ROW, activeGroup, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
+import { useAssistantPanel } from '../lib/useAssistantPanel';
 import { useMe } from '../lib/useMe';
 import { usePeck } from '../lib/usePeck';
 import { useUnseenReplies } from '../lib/useUnseenReplies';
+import { useWidePanel } from '../lib/viewport';
 import { ClockedInMark } from './ClockedInMark';
 import { SearchGlyph } from './SearchGlyph';
 
@@ -40,10 +43,56 @@ function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> })
   );
 }
 
-/** The Assistant, lit on its own address and every one under it, with a white
-    mark while a reply waits. */
+/** The Assistant: on a window wide enough to dock the panel beside the page
+    (`useWidePanel`, the same breakpoint the panel itself renders behind) and
+    off `/assistant` itself, a toggle for the panel rather than a link to the
+    page - its accessible name says whether the panel is open, the way
+    ASSISTANT_WAITING already says a reply is waiting. The entry is also what
+    Escape gives focus back to, so the panel's provider holds it
+    (`registerEntry`). Lit on its own address and every one under it, with a
+    white mark while a reply waits, on either branch. */
 function AssistantNavLink() {
   const waiting = useUnseenReplies() > 0;
+  const wide = useWidePanel();
+  const { pathname } = useLocation();
+  const panel = useAssistantPanel();
+  const underAssistant = pathname === ASSISTANT_ROW.to || pathname.startsWith(`${ASSISTANT_ROW.to}/`);
+
+  /* A plain local ref, handed to the provider in an effect rather than
+     `panel.registerEntry` straight on the JSX `ref` - the latter is a
+     perfectly good ref callback, but oxlint's react-compiler pass cannot
+     tell a context-sourced one from a `.current` read and flags every
+     property access on `panel` in the same return as one. */
+  const entry = useRef<HTMLButtonElement | null>(null);
+  const { registerEntry } = panel;
+  useEffect(() => {
+    registerEntry(entry.current);
+    return () => registerEntry(null);
+  }, [registerEntry]);
+
+  if (wide && !underAssistant) {
+    const label = panel.open
+      ? waiting
+        ? `${ASSISTANT_ROW.label}, open, a reply is waiting`
+        : `${ASSISTANT_ROW.label}, open`
+      : waiting
+        ? ASSISTANT_WAITING
+        : undefined;
+    return (
+      <button
+        type="button"
+        ref={entry}
+        className={`hatch-menu__trigger hatch-menu__trigger--accent hatch-assistant-entry${panel.open ? ' hatch-menu__trigger--active' : ''}`}
+        aria-pressed={panel.open}
+        aria-label={label}
+        onClick={panel.toggle}
+      >
+        {ASSISTANT_ROW.label}
+        {waiting && <i className="hatch-assistant-mark" aria-hidden="true" />}
+      </button>
+    );
+  }
+
   return (
     <NavLink
       to={ASSISTANT_ROW.to}
