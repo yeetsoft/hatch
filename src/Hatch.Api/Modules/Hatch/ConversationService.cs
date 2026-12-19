@@ -198,6 +198,56 @@ public class ConversationService(
         return null;
     }
 
+    /// <summary>The verb a receipt shows for each kind of change a turn can make to the board.</summary>
+    private static readonly (string Kind, string Verb)[] ReceiptVerbs =
+    [
+        (EfHatchIssueEvent.Created, "Filed"),
+        (EfHatchIssueEvent.Commented, "Commented on"),
+        (EfHatchIssueEvent.Asked, "Asked a question on"),
+        (EfHatchIssueEvent.Respecified, "Wrote the Specification of"),
+        (EfHatchIssueEvent.StatusChanged, "Moved"),
+    ];
+
+    /// <summary>
+    /// What a conversation's turns did to the board, oldest first, from the board's own events. A ticket
+    /// that is gone, or that the context's reader cannot see, has no row. <c>projectIds</c> narrows it
+    /// further to tickets in those projects, for a reader the context knows nothing of, such as a chat
+    /// channel; null narrows nothing.
+    /// </summary>
+    public async Task<List<ConversationReceiptDto>> ReceiptsAsync(
+        Guid id, IReadOnlyCollection<int>? projectIds, CancellationToken ct)
+    {
+        var kinds = ReceiptVerbs.Select(v => v.Kind).ToArray();
+        var events = db.IssueEvents.AsNoTracking().Where(e => e.ConversationId == id && kinds.Contains(e.Kind));
+        if (projectIds is not null) events = events.Where(e => projectIds.Contains(e.Issue!.ProjectId));
+
+        var rows = await events
+            .OrderBy(e => e.Id)
+            .Select(e => new
+            {
+                e.Id, e.Kind, e.At,
+                ProjectKey = e.Issue!.Project!.Key, e.Issue.Number, e.Issue.Type, e.Issue.Title,
+            })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return [];
+
+        var now = time.GetUtcNow();
+        var turns = await db.ConversationTurns.AsNoTracking()
+            .Where(t => t.ConversationId == id)
+            .Select(t => new { t.Id, t.CreatedAt, t.EndedAt })
+            .ToListAsync(ct);
+
+        // A turn's span does not overlap another's, so the first that holds the moment is the one.
+        Guid? TurnAt(DateTimeOffset at) =>
+            turns.Where(t => t.CreatedAt <= at && at <= (t.EndedAt ?? now)).Select(t => (Guid?)t.Id).FirstOrDefault();
+
+        return rows
+            .Select(r => new ConversationReceiptDto(
+                r.Id, TurnAt(r.At), ReceiptVerbs.First(v => v.Kind == r.Kind).Verb,
+                IssueKey.Format(r.ProjectKey, r.Number), r.Type, r.Title, r.At))
+            .ToList();
+    }
+
     /// <summary>Every keyed runner, by key id. Joins once.</summary>
     public async Task<Dictionary<Guid, Runner>> KeyedRunnersAsync(CancellationToken ct) =>
         (await Runner.JoinAsync(db, keys, ct)).Where(r => r.Key is not null).ToDictionary(r => r.Key!.Id);

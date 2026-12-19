@@ -7779,6 +7779,83 @@ public class EfHatchChatFilingReply
 }
 
 /// <summary>
+/// A chat thread that carries on a conversation: what <see cref="ChatConversationRelayJob"/> posts the
+/// conversation's answers into. Ids alone.
+/// </summary>
+[Table("ChatConversations")]
+[Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), IsUnique = true)]
+public class EfHatchChatConversation
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EfHatchChatWorkspace? Workspace { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ChannelId { get; set; }
+
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string ThreadId { get; set; }
+
+    /// <summary>The member who started it, by the service's own id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public required string MemberId { get; set; }
+
+    public required Guid ConversationId { get; set; }
+
+    public EfHatchConversation? Conversation { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// One turn's answer in a chat thread: the messages that carry it and what they last showed. No
+/// message's text is stored here.
+/// </summary>
+/// <remarks>
+/// A turn sent from the chat thread gets its row before the turn exists, with <see cref="SourceMessageId"/>
+/// set and <see cref="TurnId"/> null; <see cref="ChatConversationRelayJob"/> gives it the turn. A turn with
+/// no such row waiting was sent on the Hatch page.
+/// </remarks>
+[Table("ChatConversationAnswers")]
+[Index(nameof(TurnId), IsUnique = true)]
+public class EfHatchChatConversationAnswer
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long ChatConversationId { get; set; }
+
+    public EfHatchChatConversation? ChatConversation { get; set; }
+
+    /// <summary>The turn answered; null until the job has bound a row made for a chat message.</summary>
+    public Guid? TurnId { get; set; }
+
+    /// <summary>The chat message the turn was sent from, or null for one sent on the Hatch page.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? SourceMessageId { get; set; }
+
+    /// <summary>The ids of the thread messages that carry the answer, in order, as a JSON list.</summary>
+    public string MessageIds { get; set; } = "[]";
+
+    /// <summary>The newest of the turn's lines that what is shown takes in.</summary>
+    public long CursorEventId { get; set; }
+
+    /// <summary>A hash of what each of <see cref="MessageIds"/> last showed. Null until something is posted.</summary>
+    public string? Shown { get; set; }
+
+    /// <summary>When a message was last posted or edited.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
+
+    /// <summary>Nothing more will be said: the turn ended and the last edit went, or the thread was refused.</summary>
+    public bool Closed { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
 /// A channel somebody removed the app from, so <see cref="ChatChannelJoiner"/> does not join it
 /// again. The row goes when somebody invites the app back. Ids alone.
 /// </summary>

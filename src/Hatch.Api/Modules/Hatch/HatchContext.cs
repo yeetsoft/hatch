@@ -292,6 +292,12 @@ public class HatchContext : DbContext, IModuleContext
     /// <summary>The replies to tickets filed from chat, found by a button press - see <see cref="EfHatchChatFilingReply"/>.</summary>
     public DbSet<EfHatchChatFilingReply> ChatFilingReplies => Set<EfHatchChatFilingReply>();
 
+    /// <summary>The chat threads that carry on a conversation - see <see cref="EfHatchChatConversation"/>.</summary>
+    public DbSet<EfHatchChatConversation> ChatConversations => Set<EfHatchChatConversation>();
+
+    /// <summary>Each turn's answer in such a thread - see <see cref="EfHatchChatConversationAnswer"/>.</summary>
+    public DbSet<EfHatchChatConversationAnswer> ChatConversationAnswers => Set<EfHatchChatConversationAnswer>();
+
     /// <summary>The channels somebody removed the app from - see <see cref="EfHatchChatLeftChannel"/>.</summary>
     public DbSet<EfHatchChatLeftChannel> ChatLeftChannels => Set<EfHatchChatLeftChannel>();
 
@@ -1061,6 +1067,36 @@ public class HatchContext : DbContext, IModuleContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // A thread's row goes with its workspace or its conversation, and its answers with it.
+        modelBuilder.Entity<EfHatchChatConversation>(e =>
+        {
+            e.HasOne(t => t.Workspace)
+                .WithMany()
+                .HasForeignKey(t => t.WorkspaceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(t => t.Conversation)
+                .WithMany()
+                .HasForeignKey(t => t.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EfHatchChatConversationAnswer>(e =>
+        {
+            e.HasOne(a => a.ChatConversation)
+                .WithMany()
+                .HasForeignKey(a => a.ChatConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Said, or the filtered index below would stand in for it and cover only chat-sent turns.
+            e.HasIndex(a => a.ChatConversationId);
+
+            // One chat message is one turn, so an event the service repeats is taken once.
+            e.HasIndex(a => new { a.ChatConversationId, a.SourceMessageId })
+                .IsUnique()
+                .HasFilter("\"SourceMessageId\" IS NOT NULL");
+        });
+
         modelBuilder.Entity<EfHatchChatLeftChannel>()
             .HasOne(l => l.Workspace)
             .WithMany()
@@ -1522,7 +1558,8 @@ public class HatchContext : DbContext, IModuleContext
         // the runner tables (RunnerFailures among them), ChatWorkspaces and
         // ChatLeftChannels and ChatRooms and ChatRoomReportSchedules and ChatRoomReportPosts and
         // ChatSubjects and ChatMessageFiles and ChatProblems and ChatLinks and
-        // ChatLinkSends and ServingBuilds and ContractSteps (none names a project), PersonScopes and
+        // ChatLinkSends and ChatConversations and ChatConversationAnswers and ServingBuilds and
+        // ContractSteps (none names a project), PersonScopes and
         // PersonScopeProjects (the resolver reads them), and the core schema.
         const string Board = global::Hatch.Contracts.ProjectKinds.Board;
         const string List = global::Hatch.Contracts.ProjectKinds.List;

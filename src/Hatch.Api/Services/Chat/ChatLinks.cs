@@ -100,4 +100,7 @@ public sealed class ChatLinks(IOptions<HatchOptions> options)
 
     /// <summary>A runner's page, or null. The name is typed by a person, so it is escaped into the path.</summary>
     public string? Runner(string name) => Origin is { } origin ? $"{origin}/runners/{Uri.EscapeDataString(name)}" : null;
+
+    /// <summary>A conversation on the Assistant page, or null.</summary>
+    public string? Conversation(Guid id) => Origin is { } origin ? $"{origin}/assistant/{id}" : null;
 }

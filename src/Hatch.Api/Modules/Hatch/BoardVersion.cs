@@ -109,6 +109,7 @@ public sealed class BoardVersion
         typeof(EfHatchChatWorkspace), typeof(EfHatchChatWorkspaceProject), typeof(EfHatchChatRoom), typeof(EfHatchChatRoomProject),
         typeof(EfHatchChatRoomReportSchedule), typeof(EfHatchChatRoomReportPost), typeof(EfHatchChatSubject),
         typeof(EfHatchChatFiledThread), typeof(EfHatchChatFilingReply), typeof(EfHatchChatLeftChannel),
+        typeof(EfHatchChatConversation), typeof(EfHatchChatConversationAnswer),
         typeof(EfHatchChatMessage), typeof(EfHatchChatMessageFile), typeof(EfHatchChatProblem),
         typeof(EfHatchChatLink), typeof(EfHatchChatLinkSend),
         // A person's talk with an agent on a runner: no ticket, and nothing the review answer reads.

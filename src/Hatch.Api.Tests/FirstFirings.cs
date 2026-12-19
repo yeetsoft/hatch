@@ -9,19 +9,19 @@ namespace Hatch.Api.Tests;
 internal static class FirstFirings
 {
     /// <summary>
-    /// Everything ReflectionCadence, Feed, Backup, Goose, ChatSend, ChatReport, ServingBuildsPrune and ChatFiledReplySync are registered under -
-    /// the eight jobs, and so the eight triggers, this group is left holding.
+    /// Everything ReflectionCadence, Feed, Backup, Goose, ChatSend, ChatReport, ServingBuildsPrune, ChatFiledReplySync and
+    /// ChatConversationRelay are registered under - the nine jobs, and so the nine triggers, this group is left holding.
     /// </summary>
     internal const string JobGroup = "Hatch.Api";
 
     /// <summary>
-    /// ReflectionCadence's, Feed's, Backup's, the goose's, ChatSend's, ChatReport's, ServingBuildsPrune's and ChatFiledReplySync's triggers start
-    /// now, so their first firings land inside the few hundred milliseconds
+    /// ReflectionCadence's, Feed's, Backup's, the goose's, ChatSend's, ChatReport's, ServingBuildsPrune's, ChatFiledReplySync's and
+    /// ChatConversationRelay's triggers start now, so their first firings land inside the few hundred milliseconds
     /// between /health/ready answering and this host being disposed. Disposed
     /// mid-firing, Quartz fails to build the job from a service provider that
     /// is already gone and says so at Error - the test's own teardown, not a
-    /// fault in startup. So the host is not stopped until all eight firings
-    /// have run their course; the next is five seconds away for ChatSend, thirty
+    /// fault in startup. So the host is not stopped until all nine firings
+    /// have run their course; the next is five seconds away for ChatSend, two for ChatConversationRelay, thirty
     /// for ChatFiledReplySync, and a minute, fifteen minutes and a day away for the other six. Backup
     /// with no path set is a no-op, but it is still a firing to be caught
     /// mid-construction. Bounded at ten seconds and then let go, so a firing that
@@ -62,6 +62,7 @@ internal static class FirstFirings
             new TriggerKey("ChatReport_Trigger", JobGroup),
             new TriggerKey("ServingBuildsPrune_Trigger", JobGroup),
             new TriggerKey("ChatFiledReplySync_Trigger", JobGroup),
+            new TriggerKey("ChatConversationRelay_Trigger", JobGroup),
         };
         using var capped = new CancellationTokenSource(cap);
         var token = capped.Token;
