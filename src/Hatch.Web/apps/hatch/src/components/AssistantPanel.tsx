@@ -121,7 +121,7 @@ export function AssistantPanel() {
   const running = conversation !== null && conversation.state !== 'idle';
   const events = conversation?.events ?? [];
   const lastEvent = events.at(-1)?.id ?? 0;
-  const turns = conversation ? turnsOf(events, conversation.state) : [];
+  const turns = conversation ? turnsOf(events, conversation.state, thread.receipts) : [];
 
   const [picked, setPicked] = useState<string | null>(null);
   const runners = list.runners;
@@ -197,6 +197,7 @@ export function AssistantPanel() {
     projectKeys: projects.map((p) => p.key),
     issueHref: (issue) => appHref(`/issues/${issue}`),
     onIssue: (issue) => navigate(`/issues/${issue}`),
+    onPath: (path) => navigate(path),
   };
 
   const openAsPage = () => {

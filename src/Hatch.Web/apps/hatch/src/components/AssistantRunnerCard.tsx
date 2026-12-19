@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { agoPhrase } from '../lib/claim';
-import { runnerGlyphLabel, runnerGlyphOf, runnerStateWord } from '../lib/conversationLines';
+import { runnerGlyphLabel, runnerGlyphOf, runnerStateWord, type Touched } from '../lib/conversationLines';
 import { rowPercent, rowResetPhrase, usageVars, worstRow } from '../lib/utilization';
 import { moneyPhrase } from '../lib/workLog';
 import type { ConversationRunnerState, Utilization } from '../types';
+import { TicketsTouched } from './AssistantReceipt';
 import { RunnerGlyph } from './RunnerGlyph';
 
 export const WALL_OFF_NOTE = 'With the wall off, whoever can reach this board’s address can talk to any runner.';
@@ -32,6 +33,7 @@ export function AssistantRunnerCard({
   totals,
   wallOff,
   now,
+  touched = [],
 }: {
   runner: CardRunner | null;
   /** Null where no runner has reported a reading. */
@@ -40,6 +42,8 @@ export function AssistantRunnerCard({
   totals: CardTotals | null;
   wallOff: boolean;
   now: Date;
+  /** The tickets the conversation touched, for the block under the totals; none draws none. */
+  touched?: readonly Touched[];
 }) {
   const worst = worstRow(usage, now);
   const percent = worst ? rowPercent(worst, now) : 0;
@@ -86,6 +90,7 @@ export function AssistantRunnerCard({
           </dl>
         </div>
       )}
+      <TicketsTouched touched={touched} />
       {wallOff && <p className="hatch-assistant-note">{WALL_OFF_NOTE}</p>}
     </aside>
   );

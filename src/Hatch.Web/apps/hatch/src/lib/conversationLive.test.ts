@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Conversation, ConversationEvent } from '../types';
+import type { Conversation, ConversationEvent, ConversationReceipt } from '../types';
 import { followConversation, mergeEvents, RETRY_MS, WAIT_SECONDS, type Followed, type LiveClient } from './conversationLive';
 import { HttpError } from './errors';
 
@@ -9,6 +9,17 @@ const event = (id: number, kind: ConversationEvent['kind'] = 'text'): Conversati
   kind,
   body: `line ${id}`,
   at: '2026-01-01T12:00:00Z',
+});
+
+const receipt = (id: number, over: Partial<ConversationReceipt> = {}): ConversationReceipt => ({
+  id,
+  turnId: 't',
+  verb: 'Filed',
+  issueKey: `DEMO-${id}`,
+  type: 'task',
+  title: `Ticket ${id}`,
+  at: '2026-01-01T12:00:00Z',
+  ...over,
 });
 
 const conversation = (over: Partial<Conversation> = {}): Conversation => ({
@@ -31,7 +42,13 @@ const conversation = (over: Partial<Conversation> = {}): Conversation => ({
 });
 
 /** A client that answers from scripts, in order, and records what it was asked. */
-function fake(script: { whole?: (Conversation | Error)[]; lines?: (ConversationEvent[] | Error)[]; rows?: Conversation[][] }) {
+function fake(script: {
+  whole?: (Conversation | Error)[];
+  lines?: (ConversationEvent[] | Error)[];
+  rows?: Conversation[][];
+  /** One answer per receipts read; an unscripted read answers none. */
+  receipts?: (ConversationReceipt[] | Error)[];
+}) {
   const asked: string[] = [];
   const next = <T,>(queue: (T | Error)[] | undefined, what: string): Promise<T> => {
     const answer = queue?.shift();
@@ -42,6 +59,10 @@ function fake(script: { whole?: (Conversation | Error)[]; lines?: (ConversationE
     getConversation: (id) => (asked.push(`get ${id}`), next(script.whole, 'get')),
     getConversationEvents: (_id, after, wait) => (asked.push(`events ${after} ${wait}`), next(script.lines, 'events')),
     getConversations: () => (asked.push('list'), next<Conversation[]>(script.rows, 'list')),
+    getConversationReceipts: () => {
+      const answer = script.receipts?.shift();
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer ?? []);
+    },
   };
   return { client, asked };
 }
@@ -97,6 +118,39 @@ describe('followConversation', () => {
     expect(last.conversation?.events).toHaveLength(3);
   });
 
+  it('replaces the receipts after the whole read and after each new line, and once more when the turn ends', async () => {
+    const { client } = fake({
+      whole: [
+        conversation({ events: [event(1, 'user')] }),
+        conversation({ state: 'idle', events: [event(1, 'user'), event(2)] }),
+      ],
+      lines: [[event(2)], []],
+      rows: [[conversation({ state: 'idle', events: null })]],
+      receipts: [[receipt(1)], [receipt(1), receipt(2)], [receipt(2), receipt(3)]],
+    });
+    const { published } = await run(client);
+
+    // The transcript goes out first each time, with the receipts it had; then the new read replaces them.
+    expect(published.map((p) => p.receipts.map((r) => r.id))).toEqual([[], [1], [1], [1, 2], [1, 2], [2, 3]]);
+  });
+
+  it('keeps the old receipts, and still publishes the transcript, when the receipts read fails', async () => {
+    const { client } = fake({
+      whole: [conversation({ events: [event(1, 'user')] }), conversation({ state: 'idle', events: [event(1, 'user'), event(2)] })],
+      lines: [[event(2)], []],
+      rows: [[conversation({ state: 'idle', events: null })]],
+      receipts: [[receipt(1)], new Error('receipts are away'), new Error('still away')],
+    });
+    const { published, slept, last } = await run(client);
+
+    expect(last.receipts.map((r) => r.id)).toEqual([1]);
+    expect(last.error).toBeNull();
+    expect(last.conversation?.events).toHaveLength(2);
+    // A failed receipts read is no failed read of the transcript: it did not sleep.
+    expect(slept).toEqual([]);
+    expect(published.some((p) => p.conversation?.events?.length === 2)).toBe(true);
+  });
+
   it('sleeps and retries after a failed read, keeping what it has', async () => {
     const { client } = fake({
       whole: [conversation({ events: [event(1, 'user')] }), conversation({ state: 'idle' })],
@@ -115,7 +169,7 @@ describe('followConversation', () => {
     const { client, asked } = fake({ whole: [new HttpError('gone', 404)] });
     const { last } = await run(client, conversation());
 
-    expect(last).toEqual({ id: 'c1', conversation: null, missing: true, error: null });
+    expect(last).toEqual({ id: 'c1', conversation: null, receipts: [], missing: true, error: null });
     expect(asked).toEqual(['get c1']);
   });
 
@@ -128,6 +182,7 @@ describe('followConversation', () => {
       },
       getConversationEvents: () => Promise.reject(new Error('not asked')),
       getConversations: () => Promise.reject(new Error('not asked')),
+      getConversationReceipts: () => Promise.reject(new Error('not asked')),
     };
     const { published } = await run(client, null, abort.signal);
     expect(published).toEqual([]);

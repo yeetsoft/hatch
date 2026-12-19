@@ -38,6 +38,7 @@ import type {
   ConsumptionReport,
   Conversation,
   ConversationEvent,
+  ConversationReceipt,
   ConversationRunner,
   CumulativeFlow,
   DecisionsOwed,
@@ -1164,6 +1165,10 @@ export const getConversation = (id: string, signal?: AbortSignal) =>
     one arrives, and answers an empty list where none does. */
 export const getConversationEvents = (id: string, after: number, wait: number, signal?: AbortSignal) =>
   fetchJson<ConversationEvent[]>(`/api/conversations/${seg(id)}/events?after=${after}&wait=${wait}`, { signal });
+
+/** What the conversation's turns did to the board, oldest first. */
+export const getConversationReceipts = (id: string, signal?: AbortSignal) =>
+  fetchJson<ConversationReceipt[]>(`/api/conversations/${seg(id)}/receipts`, { signal });
 
 /** The runners the caller can talk to, idle ones first. */
 export const getConversationRunners = () => fetchJson<ConversationRunner[]>('/api/conversations/runners');
