@@ -282,9 +282,13 @@ public interface IChatProvider
 /// <param name="Text">What it says, the app's mention taken out.</param>
 /// <param name="Members">The members the text mentions, by id.</param>
 /// <param name="AppMemberId">The app's own member id, or null where the service did not say.</param>
+/// <param name="Type">
+/// The board type the filing takes whatever the words say, or null to read it from them. A reaction with
+/// the workspace's emoji for a type sets it. It is stored with an ask, so a press files the same type.
+/// </param>
 public record ChatMention(
     string MemberId, string ChannelId, string MessageId, string ThreadId, string Text, IReadOnlyList<string> Members,
-    string? AppMemberId = null)
+    string? AppMemberId = null, string? Type = null)
 {
     /// <summary>The ids alone, never the text: a message is somebody's words, not a log's.</summary>
     public override string ToString() =>

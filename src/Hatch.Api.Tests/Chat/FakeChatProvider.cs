@@ -24,7 +24,8 @@ internal sealed class FakeChatProvider : IChatProvider
 
     public const string AppRefusalSentence = "the fake refused that app-level token";
     public const string RefusalSentence = "the fake refused that token";
-    public const string ManifestText = "{\"fake\":true}";
+    public const string ManifestText =
+        "{\"display_information\":{\"name\":\"Quacker\"},\"oauth_config\":{\"scopes\":{\"bot\":[\"app_mentions:read\"]}},\"settings\":{\"event_subscriptions\":{\"bot_events\":[\"app_mention\"]}}}";
 
     public Dictionary<string, (string Id, string Name)> Workspaces { get; } = new()
     {

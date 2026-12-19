@@ -231,6 +231,7 @@ public sealed class ChatMentionFiler(
         try
         {
             filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji);
+            if (mention.Type is { } reactionType) filing = filing with { Type = reactionType };
         }
         catch (RegexMatchTimeoutException)
         {
@@ -270,6 +271,7 @@ public sealed class ChatMentionFiler(
                 try
                 {
                     filing = ChatFilingText.Read(text, keys, workspace.TypeEmoji, context);
+                    if (mention.Type is { } reactionType) filing = filing with { Type = reactionType };
                     thread = context;
                     posts = [parent, .. Recent(read.Replies)];
                 }
