@@ -124,30 +124,45 @@ public partial class CodexAdapter
 
     public ProcessStartInfo BuildConversationTurn(ConversationTurnRequest request)
     {
-        // No AddDirs: --add-dir grants writes, and the whole disk is readable already.
+        // A reading turn gets no AddDirs: --add-dir grants writes, and the whole disk is readable already.
+        // One in a conversation that holds the machine (HA-3605) is meant to write, so each checkout is
+        // named to the CLI, which makes it writable.
         var start = Base(new SessionRequest(
             request.Directory, request.Model, request.Effort, request.Prompt, Quiet: false,
-            AddDirs: [], DeniedTools: [], Settings: request.Settings), exec: true);
+            AddDirs: request.Writes ? request.AddDirs : [], DeniedTools: [], Settings: request.Settings), exec: true);
 
         var args = start.ArgumentList;
         args.Add("--json");
         args.Add("--skip-git-repo-check");
         args.Add("--ignore-user-config");
         args.Add("--ignore-rules");
-        foreach (var arg in TalkFeatures()) args.Add(arg);
+        foreach (var arg in TalkFeatures(proxy: !request.Writes)) args.Add(arg);
 
         Config(args, "analytics.enabled=false");
         Config(args, "approval_policy=\"never\"");
-        Config(args, $"default_permissions=\"{TalkProfile}\"");
+        if (!request.Writes) Config(args, $"default_permissions=\"{TalkProfile}\"");
         Config(args, $"model_reasoning_effort={MapEffort(request.Effort)}");
 
         // Codex is told where the code is in words, since naming it to the CLI
-        // as a directory would make it writable.
-        if (request.AddDirs.Count > 0)
-            Config(args, $"developer_instructions={Toml("The code is checked out at: " + string.Join(", ", request.AddDirs))}");
+        // as a directory would make it writable. Where it is to write it is
+        // named as a directory instead, and the instructions follow.
+        var told = new List<string>();
+        if (!request.Writes && request.AddDirs.Count > 0)
+            told.Add("The code is checked out at: " + string.Join(", ", request.AddDirs));
+        if (request.Instructions is { Length: > 0 } instructions) told.Add(instructions);
+        if (told.Count > 0) Config(args, $"developer_instructions={Toml(string.Join("\n\n", told))}");
 
-        var host = BoardHost(request.Settings);
-        foreach (var arg in TalkPermissions(host, host is not null && IsLocal(host), Denied(request.AddDirs))) args.Add(arg);
+        if (request.Writes)
+        {
+            // One flag, as the unattended session has it. It carries no way to deny a file: the .env files
+            // a reading turn is refused are readable to this one, which is why the docs say so.
+            args.Add("--approve-for-me");
+        }
+        else
+        {
+            var host = BoardHost(request.Settings);
+            foreach (var arg in TalkPermissions(host, host is not null && IsLocal(host), Denied(request.AddDirs))) args.Add(arg);
+        }
 
         // Last, and only on a resume: what follows is read as the subcommand's own.
         if (request.Resume)
@@ -172,10 +187,13 @@ public partial class CodexAdapter
         args.Add(pair);
     }
 
-    private static IEnumerable<string> TalkFeatures()
+    private static IEnumerable<string> TalkFeatures(bool proxy = true)
     {
-        yield return "--enable";
-        yield return "network_proxy";
+        if (proxy)
+        {
+            yield return "--enable";
+            yield return "network_proxy";
+        }
 
         foreach (var feature in TalkDisabled)
         {

@@ -53,8 +53,11 @@ internal sealed class CodexTurnReader(string directory, bool resume) : ITurnRead
             case "item.completed":
                 return Completed(e);
             case "turn.completed":
-                Result = new TurnResult(0, SessionId ?? "", Tokens(e), null, null);
+            {
+                var counts = Tokens(e);
+                Result = new TurnResult(0, SessionId ?? "", counts?.Total ?? 0, null, null, counts);
                 return [];
+            }
             case "turn.failed":
                 Fail(e.TryGetProperty("error", out var error) ? Text(error, "message") : null);
                 return [];
@@ -107,22 +110,27 @@ internal sealed class CodexTurnReader(string directory, bool resume) : ITurnRead
         return script;
     }
 
-    /// <summary>This turn's tokens: the four kinds <see cref="CodexStreamReader"/> counts, less what earlier turns were counted for.</summary>
-    private long Tokens(JsonElement e)
+    /// <summary>
+    /// This turn's tokens by kind: the four kinds <see cref="CodexStreamReader"/> counts, less what earlier
+    /// turns were counted for. The file keeps the thread's running total of each, comma between.
+    /// </summary>
+    private TurnTokens? Tokens(JsonElement e)
     {
-        if (!e.TryGetProperty("usage", out var usage)) return 0;
+        if (!e.TryGetProperty("usage", out var usage)) return null;
 
         // input_tokens already holds the cached ones, which that reader takes off and adds back.
-        var total = Long(usage, "input_tokens") + Long(usage, "cache_write_input_tokens")
-            + Long(usage, "output_tokens") + Long(usage, "reasoning_output_tokens");
+        var cached = Long(usage, "cached_input_tokens");
+        var thread = new TurnTokens(
+            Long(usage, "input_tokens") - cached, Long(usage, "output_tokens") + Long(usage, "reasoning_output_tokens"),
+            Long(usage, "cache_write_input_tokens"), cached);
 
         var file = Path.Combine(directory, TotalFile);
-        long before = 0;
+        var before = new TurnTokens(0, 0, 0, 0);
         try
         {
-            if (resume && File.Exists(file))
-                _ = long.TryParse(File.ReadAllText(file), NumberStyles.None, CultureInfo.InvariantCulture, out before);
-            File.WriteAllText(file, total.ToString(CultureInfo.InvariantCulture));
+            if (resume && File.Exists(file)) before = Read(File.ReadAllText(file));
+            File.WriteAllText(file, string.Join(',', new[] { thread.Input, thread.Output, thread.CacheCreation, thread.CacheRead }
+                .Select(n => n.ToString(CultureInfo.InvariantCulture))));
         }
         catch (Exception x) when (x is IOException or UnauthorizedAccessException)
         {
@@ -130,7 +138,28 @@ internal sealed class CodexTurnReader(string directory, bool resume) : ITurnRead
         }
 
         // A total below what was counted is a thread that started over.
-        return total >= before ? total - before : total;
+        return thread.Total >= before.Total
+            ? new TurnTokens(
+                Math.Max(0, thread.Input - before.Input), Math.Max(0, thread.Output - before.Output),
+                Math.Max(0, thread.CacheCreation - before.CacheCreation), Math.Max(0, thread.CacheRead - before.CacheRead))
+            : thread;
+    }
+
+    /// <summary>What the file said, or nothing for a file that is not of this shape. A lone number is an older CLI's total.</summary>
+    private static TurnTokens Read(string text)
+    {
+        var parts = text.Trim().Split(',');
+        var numbers = new long[parts.Length];
+        for (var i = 0; i < parts.Length; i++)
+            if (!long.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[i]))
+                return new TurnTokens(0, 0, 0, 0);
+
+        return numbers.Length switch
+        {
+            1 => new TurnTokens(numbers[0], 0, 0, 0),
+            4 => new TurnTokens(numbers[0], numbers[1], numbers[2], numbers[3]),
+            _ => new TurnTokens(0, 0, 0, 0),
+        };
     }
 
     private static string? Text(JsonElement e, string name) =>

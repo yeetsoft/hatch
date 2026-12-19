@@ -1292,6 +1292,113 @@ public sealed class IssueCommandsTests
         Assert.Equal("AER-12 -> In Progress", h.Said);
     }
 
+    private static Cli InConversation(CliHarness h, Guid conversation, string temp) =>
+        h.Cli with { Conversation = conversation, TempDirectory = temp };
+
+    [Fact]
+    public async Task Start_inside_a_conversation_only_moves_and_tells_the_loop_the_key()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        var conversation = Guid.NewGuid();
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue());
+            h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+            Assert.Equal(0, await new IssueCommands(InConversation(h, conversation, temp)).StartAsync(["AER-12"], default));
+
+            // Moved and nothing marked: a runner holds the ticket, and a mark would be refused.
+            Assert.Empty(h.Wire.To("PUT", "/api/issues/AER-12/human-work"));
+            Assert.Equal(3, Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move")).Read<IssueMoveRequest>().StatusId);
+            Assert.Equal("AER-12 -> In Progress", h.Said);
+
+            // And said to the loop, in the conversation's own folder.
+            Assert.Equal(["AER-12"], ConversationTickets.Read(ConversationTickets.Folder(temp, conversation)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Start_inside_a_conversation_says_each_key_once_and_in_order()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        var conversation = Guid.NewGuid();
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue());
+            h.Wire.Json("GET", "/api/issues/AER-13", AnIssue("AER-13"));
+            h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+            h.Wire.Json("POST", "/api/issues/AER-13/move", AnIssue("AER-13"));
+            var cli = InConversation(h, conversation, temp);
+
+            await new IssueCommands(cli).StartAsync(["AER-12"], default);
+            await new IssueCommands(cli).StartAsync(["AER-13"], default);
+            await new IssueCommands(cli).StartAsync(["AER-12"], default);
+
+            Assert.Equal(["AER-12", "AER-13"], ConversationTickets.Read(ConversationTickets.Folder(temp, conversation)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Start_inside_a_conversation_refuses_a_ticket_another_runner_holds()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        var conversation = Guid.NewGuid();
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+            {
+                Claim = new IssueClaimDto("Another-runner", "other:/checkout", Now - TimeSpan.FromMinutes(2), Now - TimeSpan.FromSeconds(10), null, null, 90, 600),
+            });
+
+            Assert.Equal(1, await new IssueCommands(InConversation(h, conversation, temp)).StartAsync(["AER-12"], default));
+
+            Assert.Empty(h.Wire.To("POST", "/api/issues/AER-12/move"));
+            Assert.Contains("AER-12 is held by Another-runner", h.Complained);
+            Assert.Empty(ConversationTickets.Read(ConversationTickets.Folder(temp, conversation)));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Start_inside_a_conversation_moves_a_ticket_this_runners_own_loop_already_holds()
+    {
+        using var h = new CliHarness();
+        var temp = Directory.CreateTempSubdirectory("hatch-start-").FullName;
+        try
+        {
+            h.Wire.Json("GET", "/api/board", ABoard());
+            h.Wire.Json("GET", "/api/issues/AER-12", AnIssue() with
+            {
+                Claim = new IssueClaimDto(h.Cli.RunnerName, "test:/checkout", Now - TimeSpan.FromMinutes(2), Now - TimeSpan.FromSeconds(10), null, null, 90, 600),
+            });
+            h.Wire.Json("POST", "/api/issues/AER-12/move", AnIssue());
+
+            Assert.Equal(0, await new IssueCommands(InConversation(h, Guid.NewGuid(), temp)).StartAsync(["AER-12"], default));
+            Assert.Single(h.Wire.To("POST", "/api/issues/AER-12/move"));
+        }
+        finally
+        {
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Start_on_a_board_with_no_implementation_column_says_so()
     {

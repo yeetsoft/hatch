@@ -586,7 +586,9 @@ public sealed class IssueCommands(Cli cli)
     /// <summary>
     /// <c>start</c>: work a ticket yourself. Outside a loop session it marks the
     /// ticket local first, so no runner takes it, then moves it into the
-    /// implementation column. Inside a session it only moves.
+    /// implementation column. Inside a session it only moves. Inside a conversation that holds the
+    /// machine (HA-3605) it only moves too, and says the key to the loop, which takes the claim
+    /// that keeps every other runner off it; a ticket someone else's live claim holds is refused.
     /// </summary>
     public async Task<int> StartAsync(string[] args, CancellationToken ct)
     {
@@ -605,6 +607,21 @@ public sealed class IssueCommands(Cli cli)
         }
 
         if (RefuseColumn(board, key, column, column.Name, contribution: false) is { } refused) return refused;
+
+        if (cli.Conversation is { } conversation)
+        {
+            var held = (await cli.Board.IssueAsync(key, ct))?.Claim;
+            if (held is not null && held.ClaimedBy != cli.RunnerName)
+            {
+                cli.Say.Complain($"hatch: {key} is held by {held.ClaimedBy} - it was not moved");
+                return 1;
+            }
+
+            var moving = await cli.Board.MoveAsync(key, column.Id, ct);
+            cli.Say.Line($"{moving?.Key ?? key} -> {column.Name}");
+            ConversationTickets.Add(cli.TempDirectory, conversation, moving?.Key ?? key);
+            return 0;
+        }
 
         if (cli.SessionIssue is null)
         {
