@@ -70,6 +70,7 @@ export const APP_ROUTE_ROOTS = [
   'settings',
   'users',
   'chat',
+  'assistant',
   'docs',
 ] as const;
 

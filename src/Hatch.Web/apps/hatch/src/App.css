@@ -73,6 +73,9 @@
      already (.hatch-attention-panel). */
   .hatch-app > .hatch-topbar .hatch-menu__surface {
     max-height: calc(100dvh - 48px - var(--sp-4));
+    /* A closed panel still lays out. Without this its absolute children escape
+       the clip and give a short page a strip of extra scroll. */
+    position: relative;
   }
 }
 
@@ -5061,13 +5064,6 @@ button.hatch-chip {
   overflow-wrap: anywhere;
 }
 
-.hatch-chat-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--sp-2);
-}
-
 .hatch-chat-replace {
   display: flex;
   flex-wrap: wrap;
@@ -5092,14 +5088,11 @@ button.hatch-chip {
   margin: 0;
 }
 
-/* The public channels tick, under the type emoji, and the line that says what it does not reach. The
-   width is held so the line wraps and does not widen the column. */
+/* The public channels tick, in the Filing group, and the line that says what it does not reach. */
 .hatch-chat-joinchannels {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  max-width: 13rem;
-  margin-top: var(--sp-3);
 }
 
 .hatch-chat-joinchannels__label {
@@ -5112,64 +5105,65 @@ button.hatch-chip {
   margin: 0;
 }
 
-/* The ticket column choice, under the public channels tick: in the same cell, not a column of its own,
-   and only as wide as its first choice needs. */
+/* The ticket column choice, in the Filing group. */
 .hatch-chat-replace.hatch-chat-column {
   flex-direction: column;
   align-items: stretch;
   gap: var(--sp-1);
-  max-width: 15rem;
-  margin-top: var(--sp-3);
 }
 
-/* On a phone a row is a small card, not a table row: the name, then the token
-   and when it was connected side by side, then the controls full width. A table
-   with an input in every row is wider than the screen, and scrolled sideways it
-   hides the very name the row is about. */
+/* One card per workspace. Its settings sit in groups with room between them, and Remove sits at the
+   foot, apart from them. A value is a line of its own above the controls that change it. */
+.hatch-chat-workspace .hatch-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.hatch-chat-workspace__name {
+  margin: 0;
+  font-size: var(--t-section);
+  overflow-wrap: anywhere;
+}
+
+.hatch-chat-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-chat-group__title {
+  font-size: var(--t-body);
+  font-weight: 700;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--sp-1);
+}
+
+.hatch-chat-group .hatch-field__control {
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-chat-value,
+.hatch-chat-value p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-chat-workspace__foot {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-4);
+}
+
+/* On a phone the card's controls stack and fill its width, so nothing runs off the screen. */
 @media (max-width: 40rem) {
-  .hatch-chat-table,
-  .hatch-chat-table tbody {
-    display: block;
-  }
-
-  .hatch-chat-table thead {
-    display: none;
-  }
-
-  .hatch-chat-table tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--sp-1) var(--sp-3);
-    padding: var(--sp-3) 0;
-  }
-
-  .hatch-chat-table td {
-    display: block;
-    padding: 0;
-    border: 0;
-  }
-
-  .hatch-chat-name,
-  .hatch-chat-apptoken-cell,
-  .hatch-chat-typeemoji-cell,
-  .hatch-chat-actions-cell {
-    grid-column: 1 / -1;
-  }
-
-  .hatch-chat-joinchannels,
-  .hatch-chat-replace.hatch-chat-column {
-    max-width: none;
-  }
-
   .hatch-chat-joinchannels__label {
     min-height: 2.75rem;
   }
 
-  .hatch-chat-actions-cell {
-    margin-top: var(--sp-2);
-  }
-
-  .hatch-chat-actions,
   .hatch-chat-replace {
     flex-direction: column;
     align-items: stretch;
@@ -5179,6 +5173,47 @@ button.hatch-chip {
   .hatch-chat-replace select {
     width: 100%;
   }
+
+  .hatch-chat-replace .hatch-btn,
+  .hatch-chat-workspace__foot .hatch-btn {
+    width: 100%;
+  }
+}
+
+/* The Saved / Not saved words beside a setting. They stay on one line and wrap as a whole. */
+.hatch-setting-note {
+  white-space: nowrap;
+  margin: 0;
+}
+
+/* The two emoji forms keep Save beside the box, on a phone too, so these sit after the phone rules
+   that stack the other forms. The note wraps to its own line where it does not fit. */
+.hatch-chat-replace.hatch-chat-replace--row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.hatch-chat-replace--row input {
+  flex: 1 1 10rem;
+  width: auto;
+}
+
+.hatch-chat-replace--row .hatch-btn {
+  width: auto;
+}
+
+/* The ticket column's select with its note beside it where there is room. */
+.hatch-chat-column__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.hatch-chat-column__row select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* A select has no .hatch-btn to inherit 44px from; a finger needs the height. WebKit ignores a height
@@ -5310,7 +5345,6 @@ button.hatch-chip {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  margin-top: var(--sp-2);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5318,16 +5352,6 @@ button.hatch-chip {
 .hatch-chat-links-note {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 40rem) {
-  .hatch-chat-delivery-cell:empty {
-    display: none;
-  }
-
-  .hatch-chat-delivery-cell {
-    grid-column: 1 / -1;
-  }
 }
 
 /* The projects a workspace is bound to, and the rooms it posts to. Every flex
@@ -5472,10 +5496,6 @@ button.hatch-chip {
 }
 
 @media (max-width: 40rem) {
-  .hatch-chat-projects-cell {
-    grid-column: 1 / -1;
-  }
-
   .hatch-chat-room__actions {
     flex-direction: column;
     align-items: stretch;
@@ -19790,6 +19810,562 @@ button.hatch-option.chosen {
   .hatch-newissue-form .hatch-preapproval-step,
   .hatch-newissue-form .hatch-type-pill-step,
   .hatch-newissue-form .hatch-titlelevel-step {
+    min-height: 44px;
+  }
+}
+
+/* ---- The Assistant page ----
+
+   Three columns on the desk: the conversations, the one that is open, and what
+   it runs on. Each scrolls inside itself. A conversation reads as a document:
+   the person's message on the primary wash, the answer plain and full width. */
+.hatch-assistant {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.hatch-assistant-list {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-3);
+  border-right: 1px solid var(--line);
+}
+
+.hatch-assistant-list__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 0 var(--sp-1) var(--sp-3);
+}
+
+.hatch-assistant-list__head h2 {
+  margin: 0;
+  font-size: var(--t-section);
+}
+
+.hatch-assistant-list__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-assistant-list__none {
+  margin: 0 var(--sp-1);
+}
+
+.hatch-assistant-row {
+  display: block;
+  margin-bottom: var(--sp-1);
+  padding: var(--sp-2) var(--sp-2-5);
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.hatch-assistant-row:hover {
+  background: var(--primary-bg);
+  text-decoration: none;
+}
+
+.hatch-assistant-row--current,
+.hatch-assistant-row--current:hover {
+  background: var(--card);
+  border-color: var(--line);
+}
+
+.hatch-assistant-row__title {
+  display: block;
+  overflow: hidden;
+  font-size: var(--t-body);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hatch-assistant-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-thread {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--card);
+  border-right: 1px solid var(--line);
+}
+
+.hatch-assistant-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 52px;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.hatch-assistant-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Links in the page are the theme's ink, not the browser's own blue. */
+.hatch-assistant-back,
+.hatch-assistant-answer a,
+.hatch-assistant-card a {
+  color: var(--primary-ink);
+}
+
+.hatch-assistant-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-assistant-title button,
+.hatch-assistant-title button:hover {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding: var(--sp-1) 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+
+.hatch-assistant-rename {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+}
+
+.hatch-assistant-rename input {
+  flex: 1;
+  min-width: 0;
+}
+
+.hatch-assistant-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  min-height: 28px;
+  padding: 0 var(--sp-2-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: var(--t-label);
+  white-space: nowrap;
+}
+
+button.hatch-assistant-chip,
+button.hatch-assistant-chip:hover {
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+button.hatch-assistant-more,
+button.hatch-assistant-more:hover {
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+button.hatch-assistant-more:hover {
+  background: var(--primary-bg);
+}
+
+/* A menu row that is a button wears the menu's ground, not the button's. */
+button.hatch-assistant-choice,
+button.hatch-assistant-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  width: 100%;
+  min-width: 240px;
+  min-height: 44px;
+  border: none;
+  border-radius: var(--r-in);
+  background: none;
+  color: var(--ink);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.hatch-assistant-action {
+  min-width: 160px;
+}
+
+button.hatch-assistant-choice:hover,
+button.hatch-assistant-action:hover,
+button.hatch-assistant-choice[aria-pressed='true'] {
+  background: var(--primary-bg);
+}
+
+.hatch-assistant-choice__why {
+  flex-basis: 100%;
+  max-width: 240px;
+  color: var(--muted);
+  font-size: var(--t-label);
+  white-space: normal;
+}
+
+.hatch-assistant-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4) max(var(--sp-5), calc((100% - 720px) / 2));
+}
+
+/* A short conversation sits at the foot, over the box. An auto margin rather
+   than justify-content, which would put a long one out of the scroll's reach. */
+.hatch-assistant-log > :first-child {
+  margin-top: auto;
+}
+
+.hatch-assistant-log > * {
+  flex: none;
+}
+
+.hatch-assistant-me {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r);
+  background: var(--primary-bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-reply {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.hatch-assistant-who {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-who strong {
+  color: var(--ink);
+  font-family: var(--mono);
+}
+
+/* What it is doing, or did: one quiet line, led by the console's own chevron. */
+.hatch-assistant-line,
+button.hatch-assistant-ran,
+button.hatch-assistant-ran:hover,
+.hatch-assistant-activities {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-line {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-line::before,
+.hatch-assistant-activities li::before {
+  content: '❯ ';
+}
+
+button.hatch-assistant-ran,
+button.hatch-assistant-ran:hover {
+  padding: var(--sp-1) 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+button.hatch-assistant-ran:hover {
+  color: var(--ink);
+}
+
+.hatch-assistant-activities {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-answer {
+  align-self: stretch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-answer table {
+  display: block;
+  overflow-x: auto;
+}
+
+.hatch-assistant-end {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  padding: var(--sp-3) max(var(--sp-4), calc((100% - 720px) / 2)) var(--sp-2-5);
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+.hatch-assistant-foot__error {
+  margin: 0;
+}
+
+.hatch-assistant-box {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+
+.hatch-assistant-box__input {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+}
+
+.hatch-assistant-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--t-micro);
+}
+
+/* The no-runner state at the foot of the phone's list. */
+.hatch-assistant-none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.hatch-assistant-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-rail {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.hatch-assistant-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+}
+
+.hatch-assistant-card h3 {
+  margin: 0 0 var(--sp-1);
+  color: var(--muted);
+  font-size: var(--t-micro);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.hatch-assistant-card p {
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-assistant-card__name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--mono);
+  font-size: var(--t-meta);
+  font-weight: 600;
+}
+
+.hatch-assistant-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  margin: 0;
+  font-size: var(--t-body);
+}
+
+.hatch-assistant-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.hatch-assistant-fact dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.hatch-assistant-fact dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-fact--mono {
+  font-family: var(--mono);
+}
+
+.hatch-assistant-usage {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--line);
+}
+
+.hatch-assistant-usage div {
+  height: 100%;
+  background: var(--usage-color);
+}
+
+/* Too narrow for three columns: what it runs on goes under the list. */
+@media (min-width: 40.01rem) and (max-width: 70rem) {
+  .hatch-assistant {
+    grid-template-columns: 260px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .hatch-assistant-list {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .hatch-assistant-rail {
+    grid-column: 1;
+    grid-row: 2;
+    max-height: 50vh;
+    border-top: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+  }
+
+  .hatch-assistant-thread {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    border-right: none;
+  }
+}
+
+/* On a phone the list and the conversation are two screens, the document
+   scrolls, and the box stays at the foot of each. 48px is the bar's own
+   --topbar-h, restated as the board's height rule does. */
+@media (max-width: 40rem) {
+  .hatch-assistant {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 48px);
+  }
+
+  .hatch-assistant-list {
+    flex: 1;
+    overflow-y: visible;
+    border-right: none;
+    background: var(--card);
+  }
+
+  .hatch-assistant-thread {
+    flex: 1;
+    border-right: none;
+  }
+
+  .hatch-assistant-head {
+    position: sticky;
+    top: 48px;
+    z-index: 2;
+    background: var(--card);
+  }
+
+  .hatch-assistant-log {
+    overflow-y: visible;
+    padding: var(--sp-4);
+  }
+
+  .hatch-assistant-row {
+    min-height: 44px;
+  }
+
+  /* Pinned as the box is, so a banner over the bar does not push it off the screen. */
+  .hatch-assistant-none {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
+
+  .hatch-assistant-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: var(--sp-3) var(--sp-4) var(--sp-2-5);
+  }
+
+  button.hatch-assistant-more {
+    min-width: 44px;
     min-height: 44px;
   }
 }

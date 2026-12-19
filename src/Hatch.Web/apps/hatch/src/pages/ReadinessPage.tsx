@@ -14,7 +14,7 @@ import { holdFirstRead, shouldRecord, shownBasis } from '../lib/ambitionVisit';
 import type { HeldVisit } from '../lib/ambitionVisit';
 import { areasOf, inScope, leadParts, levelCounts } from '../lib/readiness';
 import { mayShape } from '../lib/readinessShaping';
-import { sinceFor, sinceHead } from '../lib/readinessSince';
+import { sinceFor, sinceHead, sincePressLabel } from '../lib/readinessSince';
 import type { SinceChoice } from '../lib/readinessSince';
 import { LOOKS, LOOK_WORDS } from '../lib/trl';
 import { useLoaded } from '../lib/useLoaded';
@@ -191,6 +191,7 @@ export function ReadinessBody({
   const shape = canShape && onChanged !== undefined;
   const chooser = since !== undefined && read.projects.length > 0;
   const adder = shape && read.projects.length > 0;
+  const headLabel = sinceHead(read.since, now, offsetMinutes);
 
   return (
     <div className="hatch-page hatch-readiness-page">
@@ -201,7 +202,7 @@ export function ReadinessBody({
               {chooser && (
                 <>
                   <ReadinessSince
-                    label={sinceHead(read.since, now, offsetMinutes)}
+                    label={sincePressLabel(since.choice, headLabel)}
                     choice={since.choice}
                     today={dayOf(now.getTime(), offsetMinutes)}
                     onChoose={since.onChoose}

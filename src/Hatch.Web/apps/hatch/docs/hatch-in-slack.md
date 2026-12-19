@@ -48,17 +48,18 @@ You need:
 5. **Paste it into Hatch.** Paste the token into **Bot token** on the Chat screen
    and press **Connect**. Hatch asks Slack whose token it is and names the
    workspace from the answer, so you type no name. It worked when the workspace
-   appears in the table with **Token set** and when it was connected. The box is
+   appears as a card of its own, with **Token set** under **Bot token** in the
+   **Connection** group, and when it was **Connected**. The box is
    a password field and is emptied after every attempt, whether or not the token
-   was accepted. Hatch never shows a token again: the table says only that one
+   was accepted. Hatch never shows a token again: the card says only that one
    is held. If Connect refuses, see [Connect refuses](#connect-refuses).
-6. **Bind a project.** The workspace's row has a **Projects** cell with a
+6. **Bind a project.** The workspace's card has a **Projects** group with a
    checkbox for every project you can see. Tick a project to bind it to the
    workspace. Each tick saves at once, and the list is disabled while it saves.
    Untick to unbind. Binding touches nothing in Slack. A room can only carry
    projects bound to its own workspace, and unbinding a project takes it out of
    every room's chosen list on that workspace.
-7. **Set up a room.** Under the table, each workspace has a **Rooms on** card,
+7. **Set up a room.** Under each workspace's card is a **Rooms on** card,
    named for it. Press **Add a room** to see the channels the app's token can
    see. Hatch asks Slack every time you press it, so a channel made a minute
    ago is there. While it asks, the card says it is reading. In the list:
@@ -219,7 +220,7 @@ renames an app you called something else. If you did paste it, add those back.
 5. Paste it over the app's manifest in Slack's screen, replacing what was
    there, and save.
 6. Install the app to the workspace again, and approve the permissions.
-7. If Slack shows a new bot token, use **Replace token** on the workspace's row,
+7. If Slack shows a new bot token, use **Replace token** under **Bot token** on the workspace's card,
    as in [Change a token](#change-a-token).
 
 The pasted manifest stays in the browser: it is merged on the page and never
@@ -259,13 +260,13 @@ without them.
 2. **Make an app-level token.** On the app's **Basic Information** page in
    Slack, under **App-Level Tokens**, make one with the `connections:write`
    scope. Copy it. It starts `xapp-`.
-3. **Paste it into Hatch.** On the workspace's row on the Chat screen, paste it
-   into the box in the **App token** cell and press **Set app token**. Hatch
-   asks Slack to check the token. If Slack accepts it, the cell says **App token
-   set**. If not, the token is not stored and the sentence under the row says
-   why: see [Set app token refuses](#set-app-token-refuses).
+3. **Paste it into Hatch.** On the workspace's card on the Chat screen, paste it
+   into the box under **App token** in the **Connection** group and press **Set
+   app token**. Hatch asks Slack to check the token. If Slack accepts it, the
+   setting says **App token set**. If not, the token is not stored and the
+   sentence under the box says why: see [Set app token refuses](#set-app-token-refuses).
 
-The cell says one of three things:
+**App token** says one of three things:
 
 - **No app token.** None is held. The button says **Set app token**.
 - **App token set.** One is held. The button says **Replace app token**, and
@@ -280,8 +281,9 @@ whether or not the token is accepted, and the token is never shown again.
 removes only the app token: the bot token and the workspace stay.
 
 Accepting a token does not show that Socket Mode is switched on in the app.
-Under the token, the same cell shows whether Hatch is listening. It says one
-of these, and says nothing while no app token is held:
+Under the token, the **Connection** group has a **Listening** setting that shows
+whether Hatch is listening. It says one of these, and is not drawn while no app
+token is held:
 
 - **Listening.** Hatch has a connection open to Slack, and says when it
   **opened**.
@@ -293,7 +295,7 @@ of these, and says nothing while no app token is held:
   seconds.
 
 Slack closes a connection every few hours and Hatch opens another, so a brief
-gap, or a new **opened** time, is not a fault. The cell is read again every half
+gap, or a new **opened** time, is not a fault. The card is read again every half
 minute while the page is open. Buttons are drawn while a token is held, whether
 or not Hatch is listening at that moment.
 
@@ -437,7 +439,7 @@ changes.
   [linked](#link-your-slack-account), or the member's own Slack name where they
   have not linked. Anybody in the channel may file: Slack decides who is in it.
 - **Where it lands** is the column the workspace chose, set under **Ticket
-  column** on the workspace's row on the Chat screen. With none chosen it is
+  column** in the **Filing** group of the workspace's card on the Chat screen. With none chosen it is
   the column marked for filing, as a program's ticket does, and with none
   marked the leftmost column. A chosen column that has since become a done or
   a deferred one is passed over, the same way. The ticket is never held back by
@@ -572,10 +574,12 @@ workspace has no emoji of its own for the types, nor does the one for `todo`.
 A type emoji on a message without ✅ is a request Quacker has not filed yet.
 Where Quacker first asks which project, the ticket a button files keeps that type.
 
-Set the filing emoji on the Chat screen, under **Emoji, channels and ticket column** on the
-workspace's row: type a name
+Set the filing emoji on the Chat screen, under **Filing emoji** in the **Filing**
+group of the workspace's card: type a name
 such as `ticket`, with or without colons around it. It cannot be set to
 `white_check_mark`, the one Hatch puts on a message once it has filed it.
+Beside the box, **Not saved** shows while its text differs from what is saved,
+and **Saved** shows after **Save** until you change it again.
 Reacting needs the `reactions:read` scope, and reading the message needs the
 same `channels:history`, `groups:history` or `mpim:history` scope reading a
 mention's thread does. An app made before these scopes were asked for needs
@@ -659,8 +663,8 @@ message: see [After an upgrade](#after-an-upgrade).
 Slack tells an app only about the channels the app is in. To mention Hatch in a
 channel, somebody first has to add it there. An admin can have it add itself to
 every public channel instead: on the Chat screen, tick **Join every public
-channel** on the workspace's row. It is off until ticked, and it saves as soon
-as you press it.
+channel** in the **Filing** group of the workspace's card. It is off until ticked, and it saves as soon
+as you press it: **Saved** appears beside it, as it does beside **Ticket column** and each project tick.
 
 **Private channels still need `/invite`.** No app can join a private channel
 on its own.
@@ -684,7 +688,7 @@ While it is ticked:
 - Hatch posts nothing when it joins. Slack shows its own "joined" line.
 
 Joining happens only while Hatch is listening to the workspace, so it needs the
-[app-level token](#turn-answering-on), and the row reads **Listening**. Mentions
+[app-level token](#turn-answering-on), and the workspace's **Listening** setting reads **Listening**. Mentions
 are answered as usual meanwhile.
 
 - **A removal made while Hatch was not listening is missed**, and the channel is
@@ -867,12 +871,12 @@ The sentence under the box is the reason, in Slack's or Hatch's own words.
 - **Slack refuses the token.** It is wrong, was revoked, or was copied with part
   missing. Copy it again from the app's install page.
 - **The workspace is already connected.** The sentence says to replace the token
-  instead. Use **Replace token** on its row, as in
+  instead. Use **Replace token** on its card, as in
   [Change a token](#change-a-token).
 
 ### Set app token refuses
 
-The sentence under the row is the reason, and the token is not stored.
+The sentence under the box is the reason, and the token is not stored.
 
 - **That is not an app-level token; a Slack app-level token starts with xapp-.**
   The bot token was pasted by mistake, or part of the token was lost. Copy the
@@ -915,10 +919,10 @@ not guess the address from the runner's, as it does for a pull request.
 
 ### Messages waiting or dropped
 
-A workspace row's **Sending** cell shows how many messages are **waiting** to be
-sent, how many were **dropped**, and the last sentence Slack refused one with,
-as **Slack said:**, and how long ago. A workspace with none of the three shows
-nothing there. The numbers refresh every half minute while the page is open. An
+**Sending**, in the **Messages** group of a workspace's card, shows how many
+messages are **waiting** to be sent, how many were **dropped**, and the last
+sentence Slack refused one with, as **Slack said:**, and how long ago. A
+workspace with none of the three says **Nothing waiting**. The numbers refresh every half minute while the page is open. An
 admin who may see only some projects counts only the messages about those
 projects.
 
@@ -937,13 +941,13 @@ made:** and why, and it is not tried again.
 
 ### Not listening
 
-The **App token** cell says **Not listening** in red, with when it **first
-failed**. Hatch tries again by itself, so mend the cause and the cell turns to
-**Listening** without anything pressed. Three causes are usual:
+**Listening**, in the **Connection** group of the workspace's card, says **Not
+listening** in red, with when it **first failed**. Hatch tries again by itself,
+so mend the cause and it turns to **Listening** without anything pressed. Three causes are usual:
 
 - **The app-level token was revoked.** Slack said so: the sentence names the
   token. Make a new app-level token with the `connections:write` scope, and
-  paste it into the cell.
+  paste it into the box under **App token**.
 - **Socket Mode was turned off in the app.** The sentence says so. Turn **Socket
   Mode** on in the app's settings in Slack. Hatch tries again within ten
   minutes.
@@ -952,7 +956,7 @@ failed**. Hatch tries again by itself, so mend the cause and the cell turns to
   cause. The connection goes out from Hatch to Slack and nothing comes in, so
   the server needs to reach Slack's address and nothing more.
 
-If the cell says **The app token cannot be read. Paste it again.**, it does not
+If **App token** says **The app token cannot be read. Paste it again.**, it does not
 draw a sentence from Slack: the token is stored but cannot be opened, and
 pasting it again mends it.
 
@@ -1012,8 +1016,8 @@ should have. Look in this order:
 
 ## Change a token
 
-Use **Replace token** on the workspace's row: type the new token into the box in
-that row and press the button. The token has to be for the same workspace. A
+Use **Replace token** under **Bot token** on the workspace's card: type the new
+token into the box there and press the button. The token has to be for the same workspace. A
 token for another one is refused, and the old token stays. Replacing the bot
 token keeps the app token.
 
@@ -1235,8 +1239,9 @@ A changelog message names the issue's type with a standard emoji and the word,
 `shipped 🔧 task`. A workspace can use emoji of its own instead: upload one per
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
-on the workspace's row on the Chat screen, under **Emoji, channels and ticket column**,
-type the name with `{type}` where the type goes, here `issue-{type}`, and save. From then on its
+on the workspace's card on the Chat screen, under **Type emoji** in the **Messages** group,
+type the name with `{type}` where the type goes, here `issue-{type}`, and save. The box says
+**Not saved** beside it while it differs from what is saved, and **Saved** after **Save**. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its
