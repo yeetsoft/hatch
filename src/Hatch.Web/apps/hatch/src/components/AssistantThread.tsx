@@ -1,12 +1,21 @@
-import { useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Menu } from '@hatch/ui';
 import { assistantChipGlyph, assistantChipLabel } from '../lib/assistantState';
-import { ranPhrase, runnerGlyphLabel, runnerGlyphOf, runnerStateWord, workingLine, type Turn } from '../lib/conversationLines';
+import {
+  ranPhrase,
+  runnerGlyphLabel,
+  runnerGlyphOf,
+  runnerStateWord,
+  workingLine,
+  type TakeoverMark as Mark,
+  type Turn,
+} from '../lib/conversationLines';
 import { linkIssueKeys } from '../lib/linkIssueKeys';
 import { renderMarkdown } from '../lib/markdown';
 import type { ConversationRunner, ConversationRunnerState, ConversationState } from '../types';
 import { AssistantReceipt } from './AssistantReceipt';
+import { TakeoverMark } from './AssistantTakeover';
 import { RunnerGlyph } from './RunnerGlyph';
 
 /** The runner a conversation is on. It is fixed, so there is no menu. */
@@ -254,6 +263,9 @@ export function AssistantThread({
   onRename,
   onDelete,
   turns,
+  marks = [],
+  band,
+  takeover,
   pending,
   context,
   loading = false,
@@ -271,6 +283,12 @@ export function AssistantThread({
   onRename?: (title: string) => Promise<void>;
   onDelete?: () => void;
   turns: Turn[];
+  /** The machine taken and given back, each drawn where it happened. */
+  marks?: readonly Mark[];
+  /** Under the head, over the log: the runner is held or going back. */
+  band?: ReactNode;
+  /** At the foot of the log: the offer, or the wait for it. */
+  takeover?: ReactNode;
   /** A message sent and not yet in the transcript. */
   pending: string | null;
   context: ThreadContext;
@@ -285,6 +303,10 @@ export function AssistantThread({
   onScroll?: () => void;
   children?: ReactNode;
 }) {
+  /* A mark stands before the first turn that began after it, and the rest at the end. */
+  const marksBetween = (after: number, before: number) =>
+    marks.filter((mark) => mark.id > after && mark.id < before).map((mark) => <TakeoverMark key={mark.id} mark={mark} />);
+
   return (
     <section className="hatch-assistant-thread" aria-label="Conversation">
       <header className="hatch-assistant-head">
@@ -312,12 +334,18 @@ export function AssistantThread({
           </Menu>
         )}
       </header>
+      {band}
       <div className="hatch-assistant-log" role="log" aria-live="polite" ref={logRef} onScroll={onScroll}>
-        {turns.map((turn) => (
-          <TurnView key={turn.turnId} turn={turn} context={context} />
+        {turns.map((turn, index) => (
+          <Fragment key={turn.turnId}>
+            {marksBetween(turns[index - 1]?.firstId ?? 0, turn.firstId)}
+            <TurnView turn={turn} context={context} />
+          </Fragment>
         ))}
+        {marksBetween(turns.at(-1)?.firstId ?? 0, Infinity)}
         {pending !== null && <div className="hatch-assistant-me">{pending}</div>}
-        {turns.length === 0 && pending === null && (loading ? <p className="text-muted">Loading…</p> : empty)}
+        {turns.length === 0 && marks.length === 0 && pending === null && (loading ? <p className="text-muted">Loading…</p> : empty)}
+        {takeover}
         {error && <p className="text-muted">{error}</p>}
         {notice}
       </div>

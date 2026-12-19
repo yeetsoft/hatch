@@ -1188,6 +1188,14 @@ export const sendConversationMessage = (id: string, text: string, subject?: stri
 export const stopConversation = (id: string) =>
   fetchJson<void>(`/api/conversations/${seg(id)}/stop`, { method: 'POST' });
 
+/** Asks for the machine the conversation runs on: after the ticket its loop holds, or now. */
+export const takeOverConversation = (id: string, when: 'after' | 'now') =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/takeover`, { method: 'POST', ...asJson({ when }) });
+
+/** Gives the machine back, or withdraws an ask that is still waiting. */
+export const giveBackConversation = (id: string) =>
+  fetchJson<void>(`/api/conversations/${seg(id)}/takeover`, { method: 'DELETE' });
+
 export const renameConversation = (id: string, title: string) =>
   fetchJson<void>(`/api/conversations/${seg(id)}`, { method: 'PATCH', ...asJson({ title }) });
 

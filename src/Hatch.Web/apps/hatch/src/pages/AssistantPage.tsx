@@ -6,12 +6,14 @@ import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
 import { AssistantNotice } from '../components/AssistantNotice';
 import { AssistantRunnerCard, WALL_OFF_NOTE, type CardRunner } from '../components/AssistantRunnerCard';
+import { OfferCard, TakeoverBand, WaitingLine } from '../components/AssistantTakeover';
 import { AssistantThread, RunnerChip, RunnerPicker } from '../components/AssistantThread';
 import { ASK_ABOUT } from '../lib/assistantPanel';
 import { announceAssistantSeen } from '../lib/assistantSeen';
 import { assistantNoticeState, pickRunner } from '../lib/assistantState';
+import { takeoverView } from '../lib/assistantTakeover';
 import { appHref } from '../lib/basename';
-import { conversationTitle, touched as touchedBy, turnsOf } from '../lib/conversationLines';
+import { conversationTitle, latestOffer, marksOf, touched as touchedBy, turnsOf } from '../lib/conversationLines';
 import { message } from '../lib/errors';
 import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
 import { useConversation } from '../lib/useConversation';
@@ -19,6 +21,7 @@ import { useConversationList } from '../lib/useConversationList';
 import { useMe } from '../lib/useMe';
 import { usePageTitle } from '../lib/usePageTitle';
 import { useProjects } from '../lib/useProjects';
+import { useTakeover } from '../lib/useTakeover';
 import { useUtilization } from '../lib/useUtilization';
 import { usePhone } from '../lib/viewport';
 
@@ -135,6 +138,10 @@ export function AssistantPage() {
   });
   const { unsent } = composer;
 
+  const takeover = useTakeover({ openId, offerId: latestOffer(events)?.id ?? null, restart });
+  const view = takeoverView(conversation, turns, takeover, now);
+  const host = conversation?.runner || 'The runner';
+
   /* "Carry on with" opens a new conversation on another runner and seeds the box
      with what was last asked, unsent. The box is keyed by where it is, so the
      seed waits for the address that has none. */
@@ -206,7 +213,7 @@ export function AssistantPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [isPhone]);
   /* Whatever changes what is on screen, the wall-off note and the linked keys included, which arrive late. */
-  const known = `${lastEvent} ${conversation?.id} ${conversation?.state} ${me?.kind} ${projects.length} ${composer.error}`;
+  const known = `${lastEvent} ${conversation?.id} ${conversation?.state} ${me?.kind} ${projects.length} ${composer.error} ${view.kind} ${takeover.error}`;
   useLayoutEffect(() => {
     if (!threadShown || !atFoot.current) return;
     if (isPhone) window.scrollTo(0, document.documentElement.scrollHeight);
@@ -221,6 +228,12 @@ export function AssistantPage() {
   const onLogScroll = () => {
     const el = logRef.current;
     if (el && !isPhone) atFoot.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOOT_SLACK;
+  };
+
+  /* The card opens at the foot of the log, so the press follows it there. */
+  const openOffer = () => {
+    atFoot.current = true;
+    takeover.open();
   };
 
   const onSend = () => {
@@ -287,6 +300,22 @@ export function AssistantPage() {
      because the thread's empty slot is not drawn on the phone's list. */
   const asking =
     openId === undefined && unsent === null && typeof askAbout === 'string' && askAbout !== '' ? askAbout : null;
+  /* The one way in on a phone, which has no runner column. */
+  const takeOverHint =
+    view.kind === 'held' ? (
+      `${host} is yours: this conversation can change code.`
+    ) : conversation && !conversation.takeover && conversation.runnerState !== 'off' ? (
+      <>
+        Reads only, beside the loop.{' '}
+        <button type="button" className="hatch-assistant-hint__link" onClick={openOffer}>
+          Take over
+        </button>{' '}
+        to change code.
+      </>
+    ) : (
+      'Reads only, beside the loop.'
+    );
+
   const composerBox =
     openId === undefined && noRunner ? null : (
       <AssistantComposer
@@ -314,7 +343,7 @@ export function AssistantPage() {
             ? runner
               ? `Starts a new conversation on ${runner.name}.`
               : ''
-            : 'Reads only, beside the loop.'
+            : takeOverHint
         }
         running={running}
         stopping={conversation?.stopRequested ?? false}
@@ -356,6 +385,41 @@ export function AssistantPage() {
       onRename={conversation ? rename : undefined}
       onDelete={conversation ? () => setDeleting({ id: conversation.id, busy: false, error: null }) : undefined}
       turns={turns}
+      marks={marksOf(events)}
+      band={
+        (view.kind === 'held' || view.kind === 'returning') && (
+          <TakeoverBand
+            runner={host}
+            returning={view.kind === 'returning'}
+            busy={takeover.busy}
+            error={takeover.error}
+            onGive={() => void takeover.give()}
+          />
+        )
+      }
+      takeover={
+        view.kind === 'offer' ? (
+          <OfferCard
+            runner={host}
+            view={view}
+            busy={takeover.busy}
+            error={takeover.error}
+            onTake={(when) => void takeover.take(when)}
+            onDismiss={takeover.dismiss}
+          />
+        ) : (
+          view.kind === 'waiting' && (
+            <WaitingLine
+              runner={host}
+              view={view}
+              busy={takeover.busy}
+              error={takeover.error}
+              onNow={() => void takeover.take('now')}
+              onCancel={() => void takeover.give()}
+            />
+          )
+        )
+      }
       pending={unsent}
       context={{
         state: conversation?.state ?? 'queued',
@@ -435,6 +499,9 @@ export function AssistantPage() {
             wallOff={wallOff}
             now={now}
             touched={touchedBy(thread.receipts)}
+            takeover={conversation && (conversation.takeover || conversation.runnerState !== 'off') ? view : null}
+            onTake={openOffer}
+            onGive={() => void takeover.give()}
           />
         </>
       )}

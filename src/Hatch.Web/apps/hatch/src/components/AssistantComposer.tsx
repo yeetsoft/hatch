@@ -23,7 +23,7 @@ export function AssistantComposer({
 }: {
   value: string;
   placeholder: string;
-  hint: string;
+  hint: ReactNode;
   /** A turn is open: Stop stands in for Send. */
   running?: boolean;
   /** A stop has been asked for and the turn has not yet ended. */

@@ -14,6 +14,9 @@ export const WAIT_SECONDS = 2;
 /** How long to sit after a failed read before trying again. */
 export const RETRY_MS = 3000;
 
+/** The lines that say a takeover changed, which only a whole read shows. */
+const TAKEOVER_LINES: ReadonlySet<ConversationEvent['kind']> = new Set(['offer', 'takeover', 'returned']);
+
 export interface LiveClient {
   getConversation(id: string, signal?: AbortSignal): Promise<Conversation>;
   getConversationEvents(id: string, after: number, wait: number, signal?: AbortSignal): Promise<ConversationEvent[]>;
@@ -94,7 +97,8 @@ export async function followConversation({
         say();
         await refreshReceipts();
         if (signal.aborted) return;
-        if (conversation.state === 'idle') return;
+        /* A takeover still moves with no turn open: asked becomes held. */
+        if (conversation.state === 'idle' && !conversation.takeover) return;
         continue;
       }
 
@@ -104,15 +108,18 @@ export async function followConversation({
 
       if (more.length > 0) {
         conversation = { ...conversation, events: mergeEvents(conversation.events ?? [], more) };
+        whole = more.some((line) => TAKEOVER_LINES.has(line.kind));
         say();
         await refreshReceipts();
         continue;
       }
 
-      /* Nothing new. A finished turn writes no line, so the state is asked. */
+      /* Nothing new. A finished turn writes no line, and nor does an ask that is
+         withdrawn before it is held, so the state is asked. */
       const row = (await client.getConversations()).find((c) => c.id === id);
       if (signal.aborted) return;
-      if (row === undefined || row.state === 'idle') {
+      /* Idle already and still taken over: the row says where the takeover is. */
+      if (row === undefined || (row.state === 'idle' && (conversation.state !== 'idle' || !row.takeover))) {
         whole = true;
         continue;
       }

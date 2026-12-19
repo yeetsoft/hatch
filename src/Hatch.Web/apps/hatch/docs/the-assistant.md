@@ -83,7 +83,8 @@ names nothing.
 
 A conversation runs beside the loop. The agent may read the board and the
 checkout, and writes the board in five ways only: it files a ticket, writes a
-Specification, comments, asks and moves. It changes nothing in the checkout.
+Specification, comments, asks and moves. It changes nothing in the checkout,
+unless the conversation has [taken the runner over](#taking-over-a-runner).
 Each event a turn writes is stamped with the conversation, so a ticket's
 history reads *Nimbus, for Ada*: the runner, and the person who asked. See
 [Conversations](the-runner.md#conversations) on the runner's page for how a
@@ -92,6 +93,39 @@ runner takes a turn and how to switch conversations off on a machine.
 If you have no runner yet, the page says so and links to
 [Get the runner](/runner). A conversation runs on a runner you own, on your own
 account, so the tokens it spends are yours.
+
+## Taking over a runner
+
+Where a fix needs code, you can hand your runner to the conversation. Its loop
+stops taking tickets, and the conversation can change code in every repository
+the runner serves. Only the runner's owner may do it.
+
+There are three ways to ask: **Take over** under the box, **Take over** *runner*
+in the right column, or the card the assistant draws when it offers to do the
+fix. On a phone there is no right column, so the link under the box is the way
+in.
+
+Where the runner is on a ticket, the card names it and says how long it has been
+on it:
+
+- **After** the ticket waits for the loop to finish it.
+- **Now** sets it aside: its work is pushed to its branch and the ticket goes
+  back to the queue.
+
+Until the loop has stood down the conversation says what it is waiting for.
+**Take over now** stops waiting for the ticket, and **Cancel** withdraws the
+ask.
+
+Once the runner is yours, a band across the top of the conversation says so, and
+the conversation's row in the list reads **holds** *runner*. **Give back**
+returns the machine to its loop. The board also gives it back by itself after 30
+minutes with no turn running and nothing said, and ends the takeover if the
+runner stops answering. The conversation records when the machine was taken and
+given back, with anything that was set aside and where it is.
+
+Where the board refuses, for a runner that is offline or too old to stand down,
+say, its reason is shown under the button you pressed. The routes are in
+[Taking over a runner](api-reference.md#taking-over-a-runner).
 
 ## When it cannot answer
 
@@ -161,4 +195,5 @@ kept in the transcript as you typed it.
 ## With the wall off
 
 With the wall off, whoever can reach this board's address can talk to any
-runner. See [the wall](the-wall-off-on-and-required.md).
+runner, and take over any runner, which lets them change code on its machine.
+See [the wall](the-wall-off-on-and-required.md).

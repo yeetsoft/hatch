@@ -4626,8 +4626,21 @@ export type ConversationRunnerState = 'idle' | 'working' | 'off';
 
 /** `user` is the person's text, `text` a fragment of the answer, `activity` one
     thing the agent did, `cut` that the runner stopped answering. A turn that
-    finishes normally writes no line to say so. */
-export type ConversationEventKind = 'user' | 'activity' | 'text' | 'error' | 'stopped' | 'cut';
+    finishes normally writes no line to say so.
+
+    The last three are no part of any turn: `offer` says the open turn would
+    like the runner's machine, `takeover` that the machine was taken, and
+    `returned` that it was given back. */
+export type ConversationEventKind =
+  | 'user'
+  | 'activity'
+  | 'text'
+  | 'error'
+  | 'stopped'
+  | 'cut'
+  | 'offer'
+  | 'takeover'
+  | 'returned';
 
 /** One line of a transcript. Mirrors ConversationEventDto. `id` is the cursor a
     reader passes as `after`. */
@@ -4649,6 +4662,18 @@ export interface ConversationReceipt {
   type: string;
   title: string;
   at: string;
+}
+
+/** A conversation's open takeover of its runner's machine. Mirrors ConversationTakeoverDto. */
+export interface ConversationTakeover {
+  /** `asked` while a loop there has yet to stand down, `held` once every one
+      has, `returning` while it is being given back. */
+  state: 'asked' | 'held' | 'returning';
+  /** After the ticket the loop holds, or at once. */
+  when: 'after' | 'now';
+  askedAt: string;
+  /** When every loop had stood down; null before that. */
+  heldAt: string | null;
 }
 
 /** Mirrors ConversationDto. */
@@ -4679,6 +4704,12 @@ export interface Conversation {
   runnerFacts: ConversationRunner | null;
   /** The open turn's runner has gone quiet, before any `cut` line is written. */
   cutOff: boolean;
+  /** This conversation's open takeover; null where it has none. */
+  takeover: ConversationTakeover | null;
+  /** The ticket longest held on the machine a takeover would take from its loop; null where it holds none. */
+  hostClaimKey: string | null;
+  /** When that ticket was claimed. */
+  hostClaimedAt: string | null;
 }
 
 /** A runner the caller can start a conversation on. Mirrors ConversationRunnerDto. */
