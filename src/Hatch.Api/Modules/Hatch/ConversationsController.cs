@@ -25,7 +25,8 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User)]
 public class ConversationsController(
     HatchContext db, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys,
-    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims) : ControllerBase
+    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims,
+    RunnerTakeovers takeovers) : ControllerBase
 {
     /// <summary>The longest a read may wait for a new line.</summary>
     public const int MaxWaitSeconds = 25;
@@ -64,6 +65,7 @@ public class ConversationsController(
 
         var list = await rows.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
         var ids = list.Select(c => c.Id).ToList();
+        var taken = await TakeoversAsync(list, ct);
         var open = await db.ConversationTurns.AsNoTracking()
             .Where(t => ids.Contains(t.ConversationId) && t.State != EfHatchConversationTurn.Ended)
             .ToDictionaryAsync(t => t.ConversationId, ct);
@@ -76,7 +78,8 @@ public class ConversationsController(
             keyed.Values.SelectMany(r => r.Sessions ?? []).ToList(), now, ct);
 
         return list.Select(c => ToDto(
-            c, open.GetValueOrDefault(c.Id), service.ViewFor(c, keyed, held, now), unseen.Contains(c.Id), cut.Contains(c.Id), null)).ToList();
+            c, open.GetValueOrDefault(c.Id), service.ViewFor(c, keyed, held, now), unseen.Contains(c.Id), cut.Contains(c.Id), null,
+            taken.GetValueOrDefault(c.Id), HostClaimFor(c, keyed, held, now))).ToList();
     }
 
     /// <summary>One conversation: its state, its totals and every line of it.</summary>
@@ -85,6 +88,8 @@ public class ConversationsController(
     {
         if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
 
+        // Before the lines, so that what settling writes is among them.
+        var taken = await TakeoversAsync([conversation], ct);
         var open = await OpenTurnAsync(id, ct);
         var events = await db.ConversationEvents.AsNoTracking()
             .Where(e => e.ConversationId == id)
@@ -100,7 +105,7 @@ public class ConversationsController(
 
         return ToDto(
             conversation, open, service.ViewFor(conversation, keyed, held, now), unseen.Contains(id), cut.Contains(id),
-            events.Select(ToEventDto).ToList());
+            events.Select(ToEventDto).ToList(), taken.GetValueOrDefault(id), HostClaimFor(conversation, keyed, held, now));
     }
 
     /// <summary>
@@ -190,13 +195,15 @@ public class ConversationsController(
     public async Task<ActionResult<IReadOnlyList<ConversationEventDto>>> Events(
         Guid id, [FromQuery] long after = 0, [FromQuery] int wait = 0, CancellationToken ct = default)
     {
-        if (await OwnAsync(id, ct) is null) return NotFound();
+        if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
 
         var waited = System.Diagnostics.Stopwatch.StartNew();
         var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, MaxWaitSeconds));
 
         while (true)
         {
+            await takeovers.SettleAsync(conversation.ApiKeyId, ct);
+
             var rows = await db.ConversationEvents.AsNoTracking()
                 .Where(e => e.ConversationId == id && e.Id > after)
                 .OrderBy(e => e.Id)
@@ -306,13 +313,27 @@ public class ConversationsController(
         if (await OpenTurnAsync(id, ct) is not { } open) return Conflict("no turn is running");
 
         var now = time.GetUtcNow();
+        await StopTurnAsync(db, id, open.Id, now, ct);
 
+        if (open.State == EfHatchConversationTurn.Claimed && await NothingIsComingAsync(conversation, open, now, ct))
+        {
+            await ConversationTurnRules.EndAsync(
+                db, open, EfHatchConversationTurn.Stopped, EfHatchConversationEvent.Stopped, "stopped", now, ct);
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>Asks an open turn to stop, ending it at once where no runner has taken it.</summary>
+    internal static async Task StopTurnAsync(
+        HatchContext db, Guid conversationId, Guid turnId, DateTimeOffset now, CancellationToken ct)
+    {
         await db.ConversationTurns
-            .Where(t => t.Id == open.Id && t.State != EfHatchConversationTurn.Ended)
+            .Where(t => t.Id == turnId && t.State != EfHatchConversationTurn.Ended)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.StopRequested, true), ct);
 
         var ended = await db.ConversationTurns
-            .Where(t => t.Id == open.Id && t.State == EfHatchConversationTurn.Queued)
+            .Where(t => t.Id == turnId && t.State == EfHatchConversationTurn.Queued)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(t => t.State, EfHatchConversationTurn.Ended)
                 .SetProperty(t => t.Outcome, EfHatchConversationTurn.Stopped)
@@ -322,21 +343,14 @@ public class ConversationsController(
         {
             db.ConversationEvents.Add(new EfHatchConversationEvent
             {
-                ConversationId = id,
-                TurnId = open.Id,
+                ConversationId = conversationId,
+                TurnId = turnId,
                 Kind = EfHatchConversationEvent.Stopped,
                 Body = "stopped",
                 At = now,
             });
             await db.SaveChangesAsync(ct);
         }
-        else if (open.State == EfHatchConversationTurn.Claimed && await NothingIsComingAsync(conversation, open, now, ct))
-        {
-            await ConversationTurnRules.EndAsync(
-                db, open, EfHatchConversationTurn.Stopped, EfHatchConversationEvent.Stopped, "stopped", now, ct);
-        }
-
-        return NoContent();
     }
 
     /// <summary>The conversation, if it is the caller's: the wall off, or the caller's own. An admin has no more access than anyone.</summary>
@@ -397,6 +411,41 @@ public class ConversationsController(
             .ToHashSet();
     }
 
+    /// <summary>Settles the takeovers on these conversations' runners, and answers each conversation's open one.</summary>
+    private async Task<Dictionary<Guid, EfHatchRunnerTakeover>> TakeoversAsync(
+        IReadOnlyCollection<EfHatchConversation> rows, CancellationToken ct)
+    {
+        var keyIds = rows.Select(c => c.ApiKeyId).Distinct().ToList();
+        var openOn = await db.RunnerTakeovers.AsNoTracking()
+            .Where(t => keyIds.Contains(t.ApiKeyId) && t.EndedAt == null)
+            .Select(t => t.ApiKeyId)
+            .ToListAsync(ct);
+
+        var taken = new Dictionary<Guid, EfHatchRunnerTakeover>();
+        foreach (var keyId in openOn)
+            if (await takeovers.SettleAsync(keyId, ct) is { } open)
+                taken[open.ConversationId] = open;
+
+        return taken;
+    }
+
+    /// <summary>The ticket a takeover of this conversation's runner would take its loop off, or null.</summary>
+    private (string Key, DateTimeOffset? ClaimedAt)? HostClaimFor(
+        EfHatchConversation conversation, Dictionary<Guid, Runner> keyed,
+        Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held, DateTimeOffset now)
+    {
+        if (!keyed.TryGetValue(conversation.ApiKeyId, out var runner) || !runner.Key!.IsLive(now)) return null;
+
+        var name = runner.Key.Name;
+        var loops = (runner.Sessions ?? [])
+            .Where(s => s.Kind == EfHatchRunner.LoopKind && sessions.IsLive(s, now))
+            .OrderBy(s => s.Id)
+            .ToList();
+        var machine = RunnerTakeovers.MachineFor(conversation.Machine, loops, where => held.ContainsKey((name, where)));
+
+        return RunnerTakeovers.OldestClaim(machine, loops, name, held);
+    }
+
     /// <summary>Whether no answer can arrive for this open turn: it is cut off, or the runner's key is revoked.</summary>
     private async Task<bool> NothingIsComingAsync(
         EfHatchConversation conversation, EfHatchConversationTurn open, DateTimeOffset now, CancellationToken ct) =>
@@ -411,7 +460,8 @@ public class ConversationsController(
 
     private static ConversationDto ToDto(
         EfHatchConversation c, EfHatchConversationTurn? open, ConversationRunnerView? view, bool unseen, bool cutOff,
-        IReadOnlyList<ConversationEventDto>? events) =>
+        IReadOnlyList<ConversationEventDto>? events, EfHatchRunnerTakeover? takeover,
+        (string Key, DateTimeOffset? ClaimedAt)? claim) =>
         new(
             c.Id,
             view?.Name ?? "",
@@ -429,7 +479,13 @@ public class ConversationsController(
             view?.Agent,
             unseen,
             view is null ? null : ConversationService.ToRunnerDto(view),
-            cutOff);
+            cutOff,
+            takeover is null
+                ? null
+                : new ConversationTakeoverDto(
+                    RunnerTakeovers.StateOf(takeover), takeover.When, takeover.AskedAt, takeover.HeldAt),
+            claim?.Key,
+            claim?.ClaimedAt);
 
     internal static ConversationEventDto ToEventDto(EfHatchConversationEvent e) => new(e.Id, e.TurnId, e.Kind, e.Body, e.At);
 }

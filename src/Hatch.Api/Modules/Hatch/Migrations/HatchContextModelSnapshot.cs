@@ -4191,6 +4191,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.Property<string>("Has")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("HoldingTakeoverId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Host")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -4320,6 +4323,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<bool?>("Takeovers")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("ThrottledUntil")
                         .HasColumnType("timestamp with time zone");
 
@@ -4405,6 +4411,59 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                     b.HasIndex("Runner", "At", "Id");
 
                     b.ToTable("RunnerStates", "hatch");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchRunnerTakeover", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApiKeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AskedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AskedKey")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("ConversationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EndWhy")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EndingAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("HeldAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("When")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApiKeyId")
+                        .IsUnique()
+                        .HasFilter("\"EndedAt\" IS NULL");
+
+                    b.HasIndex("ConversationId");
+
+                    b.ToTable("RunnerTakeovers", "hatch");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchServingBuild", b =>
@@ -5836,6 +5895,17 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .IsRequired();
 
                     b.Navigation("Issue");
+                });
+
+            modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchRunnerTakeover", b =>
+                {
+                    b.HasOne("Hatch.Api.Modules.Hatch.EfHatchConversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
                 });
 
             modelBuilder.Entity("Hatch.Api.Modules.Hatch.EfHatchTodoTime", b =>
