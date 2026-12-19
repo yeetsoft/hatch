@@ -52,9 +52,10 @@ public class SlackChatProviderUnfurlTests
     {
         var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(HttpStatusCode.OK, """{"ok":true}"""));
 
-        await NewProvider(handler, out _).UnfurlAsync(Token, "C1", "1.5", new Dictionary<string, ChatMessageContent>(), default);
+        var outcome = await NewProvider(handler, out _).UnfurlAsync(Token, "C1", "1.5", new Dictionary<string, ChatMessageContent>(), default);
 
         Assert.Empty(handler.Requests);
+        Assert.Equal(ChatUnfurlOutcome.Drawn, outcome);
     }
 
     [Fact]
@@ -68,6 +69,22 @@ public class SlackChatProviderUnfurlTests
         Assert.Contains("missing_scope", logged);
         Assert.DoesNotContain(Token, logged);
         Assert.DoesNotContain("The export page", logged);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, """{"ok":true}""", ChatUnfurlOutcome.Drawn)]
+    [InlineData(HttpStatusCode.OK, """{"ok":false,"error":"cannot_unfurl_url"}""", ChatUnfurlOutcome.NotShared)]
+    [InlineData(HttpStatusCode.OK, """{"ok":false,"error":"missing_scope"}""", ChatUnfurlOutcome.Refused)]
+    [InlineData(HttpStatusCode.OK, """{"ok":false,"error":"ratelimited"}""", ChatUnfurlOutcome.Refused)]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}", ChatUnfurlOutcome.Refused)]
+    public async Task WhatSlackAnswered_IsTheOutcome(HttpStatusCode status, string body, ChatUnfurlOutcome expected)
+    {
+        var handler = new StubHttpMessageHandler(StubHttpMessageHandler.Json(status, body));
+
+        var outcome = await NewProvider(handler, out _).UnfurlAsync(
+            Token, "C1", "1.5", new Dictionary<string, ChatMessageContent> { [One] = Card() }, default);
+
+        Assert.Equal(expected, outcome);
     }
 
     private static SlackChatProvider NewProvider(HttpMessageHandler handler, out CapturingLogger log)

@@ -510,6 +510,214 @@ public class ConversationsTests
         }
     }
 
+    // ---- titles, seen, runner state (HA-3682) ----
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task TheFirstMessage_NamesTheConversation_AndNoLaterOneChangesIt()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        Assert.Equal("", (await h.People().Get(id, default)).Value!.Title);
+
+        await h.People().Send(id, new ConversationMessageRequest("  \n   Why is   the build\tred?  \nsecond line"), default);
+        Assert.Equal("Why is the build red?", (await h.People().Get(id, default)).Value!.Title);
+
+        var turn = (await h.Runner(key).Next(Machine, 0, default)).Value!;
+        await h.Runner(key).End(turn.TurnId, new ConversationEndRequest("done"), default);
+        await h.People().Send(id, new ConversationMessageRequest("something else entirely"), default);
+        Assert.Equal("Why is the build red?", (await h.People().List(default)).Value!.Single().Title);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ALongFirstMessage_IsCutOnAWord_WithAnEllipsis()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (_, id) = await h.StartedAsync(h.Ann);
+
+        await h.People().Send(id, new ConversationMessageRequest(string.Join(' ', Enumerable.Repeat("elephant", 20))), default);
+
+        var title = (await h.People().Get(id, default)).Value!.Title;
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("elephant", 6)) + "…", title);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ARename_IsTrimmed_AndBlankOrTooLongIsRefused()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (_, id) = await h.StartedAsync(h.Ann);
+        await h.People().Send(id, new ConversationMessageRequest("first"), default);
+
+        Assert.Equal(204, Code(await h.People().Rename(id, new ConversationRenameRequest("  A better name  "), default)));
+        Assert.Equal("A better name", (await h.People().Get(id, default)).Value!.Title);
+
+        Assert.Equal(400, Code(await h.People().Rename(id, new ConversationRenameRequest("   "), default)));
+        Assert.Equal(400, Code(await h.People().Rename(id, new ConversationRenameRequest(null), default)));
+        Assert.Equal(400, Code(await h.People().Rename(id, null, default)));
+        Assert.Equal(400, Code(await h.People().Rename(id, new ConversationRenameRequest(new string('x', 121)), default)));
+        Assert.Equal(204, Code(await h.People().Rename(id, new ConversationRenameRequest(new string('x', 120)), default)));
+        Assert.Equal(120, (await h.People().Get(id, default)).Value!.Title.Length);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ADelete_TakesTheTranscriptAndTurns_AndLeavesTheTicketsAlone()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        await h.AnswerAsync(key, id, "done");
+        await h.HoldAsync("mine", "elsewhere");
+
+        Assert.Equal(204, Code(await h.People().Delete(id, default)));
+
+        await using var db = h.Connect();
+        Assert.Empty(await db.Conversations.ToListAsync());
+        Assert.Empty(await db.ConversationTurns.ToListAsync());
+        Assert.Empty(await db.ConversationEvents.ToListAsync());
+        Assert.Single(await db.Issues.ToListAsync());
+        Assert.Equal(404, Code(await h.People().Get(id, default)));
+        Assert.Equal(404, Code(await h.People().Delete(id, default)));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ADelete_WhileATurnIsOpen_IsRefused409_AndKeepsEverything()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        await h.People().Send(id, new ConversationMessageRequest("one"), default);
+
+        Assert.Equal(409, Code(await h.People().Delete(id, default)));
+        await h.Runner(key).Next(Machine, 0, default);
+        Assert.Equal(409, Code(await h.People().Delete(id, default)));
+
+        Assert.Equal("running", (await h.People().Get(id, default)).Value!.State);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AStrangersConversation_CannotBeRenamedDeletedOrMarkedSeen_AndReadsAsMissing()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        await h.AnswerAsync(key, id, "done");
+
+        foreach (var stranger in new[] { h.Bob, h.Admin })
+        {
+            h.As(stranger);
+            Assert.Equal(404, Code(await h.People().Rename(id, new ConversationRenameRequest("mine now"), default)));
+            Assert.Equal(404, Code(await h.People().Delete(id, default)));
+            Assert.Equal(404, Code(await h.People().Seen(id, default)));
+            Assert.Equal(0, (await h.People().Unseen(default)).Value!.Count);
+        }
+
+        h.As(h.Ann);
+        var read = (await h.People().Get(id, default)).Value!;
+        Assert.Equal(("go", true), (read.Title, read.Unseen));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AFinishedTurn_IsUnseenUntilSeen_AFailedOneToo_AStoppedOneNever()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+
+        // Nothing has finished yet.
+        Assert.False((await h.People().Get(id, default)).Value!.Unseen);
+        Assert.Equal(0, (await h.People().Unseen(default)).Value!.Count);
+
+        await h.AnswerAsync(key, id, "done");
+        Assert.True((await h.People().Get(id, default)).Value!.Unseen);
+        Assert.True((await h.People().List(default)).Value!.Single().Unseen);
+        Assert.Equal(1, (await h.People().Unseen(default)).Value!.Count);
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(204, Code(await h.People().Seen(id, default)));
+        Assert.False((await h.People().Get(id, default)).Value!.Unseen);
+        Assert.False((await h.People().List(default)).Value!.Single().Unseen);
+        Assert.Equal(0, (await h.People().Unseen(default)).Value!.Count);
+
+        // A failure is news again; seeing it clears it again.
+        await h.AnswerAsync(key, id, "failed");
+        Assert.True((await h.People().Get(id, default)).Value!.Unseen);
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.People().Seen(id, default);
+        Assert.Equal(0, (await h.People().Unseen(default)).Value!.Count);
+
+        // A stop is the person's own doing: nothing to look at.
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.People().Send(id, new ConversationMessageRequest("never mind"), default);
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(204, Code(await h.People().Stop(id, default)));
+        Assert.False((await h.People().Get(id, default)).Value!.Unseen);
+        Assert.Equal(0, (await h.People().Unseen(default)).Value!.Count);
+
+        // Someone else's finished conversation is not counted for the caller.
+        h.As(h.Bob);
+        Assert.Equal(0, (await h.People().Unseen(default)).Value!.Count);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task TheRunnersRoute_ListsIdleThenWorkingThenOff_AndOnlyTheCallersOwn()
+    {
+        await using var h = await NewAsync(wall: true);
+
+        var working = await h.RunnerAsync("a-working", h.Ann, session: false);
+        await h.SessionAsync(working.Id, conversations: true, where: "box-1:/w", agent: "claude");
+        var held = await h.HoldAsync("a-working", "box-1:/w");
+
+        var mixed = await h.RunnerAsync("mixed", h.Ann, session: false);
+        await h.SessionAsync(mixed.Id, conversations: true, where: "box-2:/a", agent: "claude");
+        await h.SessionAsync(mixed.Id, conversations: true, where: "box-2:/b", agent: "claude");
+        await h.HoldAsync("mixed", "box-2:/a");
+
+        var idle = await h.RunnerAsync("z-idle", h.Ann, session: false);
+        await h.SessionAsync(idle.Id, conversations: true, where: "box-3:/i", agent: "claude");
+
+        var off = await h.RunnerAsync("m-off", h.Ann, session: false);
+        await h.SessionAsync(off.Id, conversations: false, why: "the agent is not installed", where: "box-4:/o");
+        await h.RunnerAsync("n-none", h.Ann, session: false);
+
+        await h.RunnerAsync("bobs", h.Bob);
+        await h.RunnerAsync("nobodys", null);
+
+        h.As(h.Ann);
+        var list = (await h.People().Runners(default)).Value!;
+        Assert.Equal(["mixed", "z-idle", "a-working", "m-off", "n-none"], list.Select(r => r.Name).ToArray());
+        Assert.Equal(["idle", "idle", "working", "off", "off"], list.Select(r => r.State).ToArray());
+
+        var w = list.Single(r => r.Name == "a-working");
+        Assert.Equal(("box-1:/w", "claude", held, null), (w.Where, w.Agent, w.ClaimKey, w.Why));
+        var m = list.Single(r => r.Name == "mixed");
+        Assert.Equal(("box-2:/b", null), (m.Where, m.ClaimKey));
+        var o = list.Single(r => r.Name == "m-off");
+        Assert.Equal("the agent is not installed", o.Why);
+        Assert.Null(list.Single(r => r.Name == "n-none").Why);
+
+        // A conversation carries its runner's state, and the machine only once a turn has been taken.
+        var started = await h.People().Start(new ConversationStartRequest("a-working"), default);
+        var read = (await h.People().Get(Started(started), default)).Value!;
+        Assert.Equal(("working", held, "claude", null), (read.RunnerState, read.RunnerClaimKey, read.Agent, read.Machine));
+        Assert.Equal("working", (await h.People().List(default)).Value!.Single().RunnerState);
+
+        h.As(h.Bob);
+        Assert.Equal(["bobs"], (await h.People().Runners(default)).Value!.Select(r => r.Name).ToArray());
+
+        // Another person's runner is not even listed to an admin; an ownerless one is nobody's.
+        h.As(h.Admin);
+        Assert.Empty((await h.People().Runners(default)).Value!);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task TheRunnersRoute_WithTheWallOff_ListsEveryRunner_AndARevokedKeyIsLeftOut()
+    {
+        await using var h = await NewAsync(wall: false);
+        await h.RunnerAsync("one", null);
+        await h.RunnerAsync("two", null);
+        var gone = await h.RunnerAsync("gone", null);
+        Assert.True(await h.RevokeAsync(gone.Id));
+
+        var list = (await h.People().Runners(default)).Value!;
+        Assert.Equal(["one", "two"], list.Select(r => r.Name).ToArray());
+        Assert.All(list, r => Assert.Equal("idle", r.State));
+    }
+
     // ---- the harness ----
 
     private static async Task<Guid> TurnAsync(Harness h)
@@ -583,7 +791,7 @@ public class ConversationsTests
 
         /// <summary>A controller on a connection of its own, as the caller is now.</summary>
         public ConversationsController People() =>
-            new(Connect(), Caller, auth, keys, new RunnerSessions(rule), Time);
+            new(Connect(), Caller, auth, keys, new RunnerSessions(rule), Time, rule, TestClaims.With());
 
         /// <summary>A controller as the runner's key, on a connection of its own.</summary>
         public ConversationTurnsController Runner(EfApiKey key) =>
@@ -608,7 +816,8 @@ public class ConversationsTests
             return key;
         }
 
-        public async Task SessionAsync(Guid keyId, bool? conversations, string? why = null, DateTimeOffset? seen = null)
+        public async Task SessionAsync(
+            Guid keyId, bool? conversations, string? why = null, DateTimeOffset? seen = null, string? where = null, string? agent = null)
         {
             await using var db = Connect();
             db.RunnerSessions.Add(new EfHatchRunnerSession
@@ -620,8 +829,51 @@ public class ConversationsTests
                 LastSeenAt = seen ?? Now,
                 Conversations = conversations,
                 ConversationsWhy = why,
+                Where = where,
+                Agent = agent,
             });
             await db.SaveChangesAsync();
+        }
+
+        public Task<bool> RevokeAsync(Guid keyId) => keys.RevokeApiKeyAsync(keyId, default);
+
+        /// <summary>A live claim on a new ticket, held by <paramref name="runner"/> at <paramref name="where"/>; the ticket's key.</summary>
+        public async Task<string> HoldAsync(string runner, string where)
+        {
+            await using var db = Connect();
+            var project = await db.Projects.FirstOrDefaultAsync();
+            if (project is null)
+            {
+                project = new EfHatchProject { Key = "HLD", Name = "Held", CreatedAt = Now };
+                db.Projects.Add(project);
+            }
+            var status = await db.Statuses.FirstOrDefaultAsync();
+            if (status is null)
+            {
+                status = new EfHatchStatus { Name = "in progress", SortOrder = 30 };
+                db.Statuses.Add(status);
+            }
+            await db.SaveChangesAsync();
+
+            var number = await db.Issues.CountAsync() + 1;
+            db.Issues.Add(new EfHatchIssue
+            {
+                ProjectId = project.Id, Number = number, Type = "task", Title = "held", StatusId = status.Id, Rank = number,
+                CreatedBy = "operator", CreatedAt = Now, UpdatedAt = Now,
+                ClaimToken = Guid.NewGuid(), ClaimedBy = runner, ClaimRunner = where, ClaimedAt = Now, ClaimHeartbeatAt = Now,
+            });
+            await db.SaveChangesAsync();
+            return $"{project.Key}-{number}";
+        }
+
+        /// <summary>One turn, taken and ended as <paramref name="outcome"/>, a minute after the last thing that happened.</summary>
+        public async Task AnswerAsync(EfApiKey key, Guid id, string outcome)
+        {
+            Time.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(204, Code(await People().Send(id, new ConversationMessageRequest("go"), default)));
+            var turn = (await Runner(key).Next(Machine, 0, default)).Value!;
+            Time.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(200, Code(await Runner(key).End(turn.TurnId, new ConversationEndRequest(outcome), default)));
         }
 
         /// <summary>A runner called <c>mine</c> owned by <paramref name="owner"/>, and a conversation of theirs on it; the caller becomes them.</summary>

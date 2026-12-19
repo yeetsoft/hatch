@@ -4,6 +4,7 @@ using Hatch.Api.Services.Auth;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using System.Text.RegularExpressions;
 
 namespace Hatch.Api.Modules.Hatch;
 
@@ -25,7 +26,7 @@ namespace Hatch.Api.Modules.Hatch;
 [RequireRole(PersonRole.User)]
 public class ConversationsController(
     HatchContext db, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys,
-    RunnerSessions sessions, TimeProvider time) : ControllerBase
+    RunnerSessions sessions, TimeProvider time, Runners runners, IssueClaims claims) : ControllerBase
 {
     /// <summary>The longest a read may wait for a new line.</summary>
     public const int MaxWaitSeconds = 25;
@@ -78,25 +79,17 @@ public class ConversationsController(
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ConversationDto>>> List(CancellationToken ct)
     {
-        var wallEnabled = auth.Value.Enabled;
-        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
-
-        var rows = db.Conversations.AsNoTracking().AsQueryable();
-        if (wallEnabled)
-        {
-            if (callerPerson is null) return new List<ConversationDto>();
-            var me = callerPerson.Id;
-            rows = rows.Where(c => c.PersonId == me);
-        }
+        if (await MineAsync(ct) is not { } rows) return new List<ConversationDto>();
 
         var list = await rows.OrderByDescending(c => c.CreatedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
         var ids = list.Select(c => c.Id).ToList();
         var open = await db.ConversationTurns.AsNoTracking()
             .Where(t => ids.Contains(t.ConversationId) && t.State != EfHatchConversationTurn.Ended)
             .ToDictionaryAsync(t => t.ConversationId, ct);
-        var names = await RunnerNamesAsync(ct);
+        var views = await RunnerViewsAsync(ct);
+        var unseen = await UnseenAsync(list, ct);
 
-        return list.Select(c => ToDto(c, open.GetValueOrDefault(c.Id), names, null)).ToList();
+        return list.Select(c => ToDto(c, open.GetValueOrDefault(c.Id), views, unseen.Contains(c.Id), null)).ToList();
     }
 
     /// <summary>One conversation: its state, its totals and every line of it.</summary>
@@ -111,7 +104,95 @@ public class ConversationsController(
             .OrderBy(e => e.Id)
             .ToListAsync(ct);
 
-        return ToDto(conversation, open, await RunnerNamesAsync(ct), events.Select(ToEventDto).ToList());
+        var unseen = await UnseenAsync([conversation], ct);
+
+        return ToDto(conversation, open, await RunnerViewsAsync(ct), unseen.Contains(id), events.Select(ToEventDto).ToList());
+    }
+
+    /// <summary>
+    /// How many of the caller's conversations have a turn that finished, done or failed, since they
+    /// last marked it seen. A stopped turn is the person's own doing and does not count.
+    /// </summary>
+    [HttpGet("unseen")]
+    public async Task<ActionResult<ConversationUnseenDto>> Unseen(CancellationToken ct)
+    {
+        if (await MineAsync(ct) is not { } rows) return new ConversationUnseenDto(0);
+
+        return new ConversationUnseenDto((await UnseenAsync(await rows.ToListAsync(ct), ct)).Count);
+    }
+
+    /// <summary>
+    /// The runners the caller can talk to: their own, with a live key, each one <c>idle</c> where a
+    /// live session that offers conversations is free, <c>working</c> where every such session is
+    /// on a ticket, and <c>off</c> where none offers them. Idle first, then working, then off, by name.
+    /// </summary>
+    [HttpGet("runners")]
+    public async Task<ActionResult<IReadOnlyList<ConversationRunnerDto>>> Runners(CancellationToken ct)
+    {
+        var wallEnabled = auth.Value.Enabled;
+        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+        var now = time.GetUtcNow();
+
+        var held = await runners.HeldAsync(db, claims, now, ct);
+        var joined = await Runner.JoinAsync(db, keys, ct);
+
+        return joined
+            .Where(r => r.Key is { } k && RunnersController.Yours(k.OwnerPersonId, wallEnabled, callerPerson) && k.IsLive(now))
+            .Select(r => ViewOf(r, held, now))
+            .OrderBy(v => v.State == "idle" ? 0 : v.State == "working" ? 1 : 2)
+            .ThenBy(v => v.Name, StringComparer.Ordinal)
+            .Select(v => new ConversationRunnerDto(v.Name, v.State, v.Where, v.Agent, v.ClaimKey, v.Why))
+            .ToList();
+    }
+
+    /// <summary>Renames a conversation. A blank title, or one over <see cref="EfHatchConversation.MaxTitleLength"/> characters, is refused.</summary>
+    [HttpPatch("{id:guid}")]
+    public async Task<IActionResult> Rename(Guid id, [FromBody] ConversationRenameRequest? request, CancellationToken ct)
+    {
+        var title = request?.Title?.Trim();
+        if (string.IsNullOrEmpty(title)) return BadRequest("title is required");
+        if (title.Length > EfHatchConversation.MaxTitleLength)
+            return BadRequest($"title is at most {EfHatchConversation.MaxTitleLength} characters");
+
+        if (await OwnAsync(id, ct) is null) return NotFound();
+
+        await db.Conversations.Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Title, title), ct);
+
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Deletes a conversation with its transcript and turns. Refused 409 while a turn is open: a
+    /// runner holds it, and would post into nothing.
+    /// </summary>
+    /// <remarks>
+    /// Events and turns go by the database's cascade. Nothing else references a conversation, so a
+    /// ticket the agent touched stays. A later table that stamps a conversation's events onto
+    /// something else (HA-3604) must not cascade from here: deleting a talk must not delete what it did.
+    /// </remarks>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        if (await OwnAsync(id, ct) is null) return NotFound();
+        if (await OpenTurnAsync(id, ct) is not null) return Conflict("a turn is running");
+
+        await db.Conversations.Where(c => c.Id == id).ExecuteDeleteAsync(ct);
+
+        return NoContent();
+    }
+
+    /// <summary>Marks a conversation seen: what has finished in it so far is no longer unseen.</summary>
+    [HttpPost("{id:guid}/seen")]
+    public async Task<IActionResult> Seen(Guid id, CancellationToken ct)
+    {
+        if (await OwnAsync(id, ct) is null) return NotFound();
+
+        var now = time.GetUtcNow();
+        await db.Conversations.Where(c => c.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.SeenAt, (DateTimeOffset?)now), ct);
+
+        return NoContent();
     }
 
     /// <summary>
@@ -221,6 +302,11 @@ public class ConversationsController(
         await db.Conversations.Where(c => c.Id == id)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.UpdatedAt, now), ct);
 
+        // The first message names the conversation; a rename, or a second message, never reaches it.
+        var title = TitleFrom(text);
+        await db.Conversations.Where(c => c.Id == id && c.Title == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Title, title), ct);
+
         return NoContent();
     }
 
@@ -279,22 +365,128 @@ public class ConversationsController(
         db.ConversationTurns.AsNoTracking()
             .FirstOrDefaultAsync(t => t.ConversationId == id && t.State != EfHatchConversationTurn.Ended, ct);
 
-    private async Task<Dictionary<Guid, string>> RunnerNamesAsync(CancellationToken ct) =>
-        (await keys.ListApiKeysAsync(ct)).ToDictionary(k => k.Id, k => k.Name);
+    /// <summary>The caller's own conversations, or null where the wall is on and there is no caller.</summary>
+    private async Task<IQueryable<EfHatchConversation>?> MineAsync(CancellationToken ct)
+    {
+        var wallEnabled = auth.Value.Enabled;
+        var callerPerson = wallEnabled ? await caller.PersonAsync(ct) : null;
+
+        var rows = db.Conversations.AsNoTracking().AsQueryable();
+        if (!wallEnabled) return rows;
+        if (callerPerson is null) return null;
+
+        var me = callerPerson.Id;
+        return rows.Where(c => c.PersonId == me);
+    }
+
+    /// <summary>
+    /// Which of these conversations are unseen: the newest ended turn finished, done or failed,
+    /// after the person last marked it seen (or, never having, after it began). One grouped read.
+    /// </summary>
+    private async Task<HashSet<Guid>> UnseenAsync(IReadOnlyCollection<EfHatchConversation> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0) return [];
+
+        var ids = rows.Select(c => c.Id).ToList();
+        var newest = await db.ConversationTurns.AsNoTracking()
+            .Where(t => ids.Contains(t.ConversationId) && t.State == EfHatchConversationTurn.Ended && t.EndedAt != null)
+            .GroupBy(t => t.ConversationId)
+            .Select(g => g.OrderByDescending(t => t.EndedAt).Select(t => new { t.ConversationId, t.Outcome, t.EndedAt }).First())
+            .ToListAsync(ct);
+        var byId = rows.ToDictionary(c => c.Id);
+
+        return newest
+            .Where(t => t.Outcome is EfHatchConversationTurn.Done or EfHatchConversationTurn.Failed
+                && t.EndedAt > (byId[t.ConversationId].SeenAt ?? byId[t.ConversationId].CreatedAt))
+            .Select(t => t.ConversationId)
+            .ToHashSet();
+    }
+
+    /// <summary>A runner as a conversation sees it; the one rule behind the runners route and each conversation's own state.</summary>
+    private sealed record RunnerView(Guid KeyId, string Name, string State, string? Where, string? Agent, string? ClaimKey, string? Why);
+
+    /// <summary>Every keyed runner's view, by key id. Joins and reads the claims once.</summary>
+    private async Task<Dictionary<Guid, RunnerView>> RunnerViewsAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var held = await runners.HeldAsync(db, claims, now, ct);
+        var joined = await Runner.JoinAsync(db, keys, ct);
+
+        return joined.Where(r => r.Key is not null).Select(r => ViewOf(r, held, now)).ToDictionary(v => v.KeyId);
+    }
+
+    /// <summary>
+    /// Idle where a live session offering conversations holds no ticket, else working where each
+    /// holds one, else off, with the first live session's own reason. A revoked key is off.
+    /// </summary>
+    private RunnerView ViewOf(
+        Runner runner, Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held, DateTimeOffset now)
+    {
+        var key = runner.Key!;
+        var live = key.IsLive(now)
+            ? (runner.Sessions ?? []).Where(s => sessions.IsLive(s, now)).OrderBy(s => s.Id).ToList()
+            : [];
+        var offering = live.Where(s => s.Conversations == true).ToList();
+
+        var idle = offering.FirstOrDefault(s => !held.ContainsKey((key.Name, s.Where ?? "")));
+        if (idle is not null) return new(key.Id, key.Name, "idle", idle.Where, idle.Agent, null, null);
+
+        if (offering.Count > 0)
+        {
+            var busy = offering[0];
+            return new(key.Id, key.Name, "working", busy.Where, busy.Agent, held[(key.Name, busy.Where ?? "")].Key, null);
+        }
+
+        var first = live.FirstOrDefault();
+        return new(key.Id, key.Name, "off", first?.Where, first?.Agent, null,
+            live.Select(s => s.ConversationsWhy).FirstOrDefault(w => !string.IsNullOrEmpty(w)));
+    }
+
+    /// <summary>
+    /// The first non-blank line of a first message, its whitespace collapsed, cut at
+    /// <see cref="TitleLength"/> characters on a word with an ellipsis where it was cut.
+    /// </summary>
+    internal static string TitleFrom(string text)
+    {
+        var line = text.Split('\n')
+            .Select(l => Regex.Replace(l, @"\s+", " ").Trim())
+            .FirstOrDefault(l => l.Length > 0) ?? "";
+        if (line.Length <= TitleLength) return line;
+
+        var at = line.LastIndexOf(' ', TitleLength);
+        if (at <= 0)
+        {
+            at = TitleLength;
+            if (char.IsHighSurrogate(line[at - 1])) at--;
+        }
+        return line[..at].TrimEnd() + "…";
+    }
+
+    /// <summary>How much of a first message names its conversation.</summary>
+    internal const int TitleLength = 60;
 
     private static ConversationDto ToDto(
-        EfHatchConversation c, EfHatchConversationTurn? open, Dictionary<Guid, string> names,
-        IReadOnlyList<ConversationEventDto>? events) =>
-        new(
+        EfHatchConversation c, EfHatchConversationTurn? open, Dictionary<Guid, RunnerView> views, bool unseen,
+        IReadOnlyList<ConversationEventDto>? events)
+    {
+        views.TryGetValue(c.ApiKeyId, out var view);
+        return new(
             c.Id,
-            names.GetValueOrDefault(c.ApiKeyId) ?? "",
+            view?.Name ?? "",
             open is null ? "idle" : open.State == EfHatchConversationTurn.Queued ? "queued" : "running",
             open?.StopRequested == true,
             c.Tokens,
             c.Cost,
             c.CreatedAt,
             c.UpdatedAt,
-            events);
+            events,
+            c.Title ?? "",
+            view?.State ?? "off",
+            view?.ClaimKey,
+            c.Machine,
+            view?.Agent,
+            unseen);
+    }
 
     internal static ConversationEventDto ToEventDto(EfHatchConversationEvent e) => new(e.Id, e.TurnId, e.Kind, e.Body, e.At);
 }
