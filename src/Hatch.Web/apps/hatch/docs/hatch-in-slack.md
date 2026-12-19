@@ -578,6 +578,8 @@ Set the filing emoji on the Chat screen, under **Filing emoji** in the **Filing*
 group of the workspace's card: type a name
 such as `ticket`, with or without colons around it. It cannot be set to
 `white_check_mark`, the one Hatch puts on a message once it has filed it.
+Beside the box, **Not saved** shows while its text differs from what is saved,
+and **Saved** shows after **Save** until you change it again.
 Reacting needs the `reactions:read` scope, and reading the message needs the
 same `channels:history`, `groups:history` or `mpim:history` scope reading a
 mention's thread does. An app made before these scopes were asked for needs
@@ -662,7 +664,7 @@ Slack tells an app only about the channels the app is in. To mention Hatch in a
 channel, somebody first has to add it there. An admin can have it add itself to
 every public channel instead: on the Chat screen, tick **Join every public
 channel** in the **Filing** group of the workspace's card. It is off until ticked, and it saves as soon
-as you press it.
+as you press it: **Saved** appears beside it, as it does beside **Ticket column** and each project tick.
 
 **Private channels still need `/invite`.** No app can join a private channel
 on its own.
@@ -1238,7 +1240,8 @@ A changelog message names the issue's type with a standard emoji and the word,
 type in Slack, named alike, such as `:issue-ambition:`, `:issue-epic:`,
 `:issue-story:`, `:issue-task:`, `:issue-bug:` and `:issue-reflection:`. Then,
 on the workspace's card on the Chat screen, under **Type emoji** in the **Messages** group,
-type the name with `{type}` where the type goes, here `issue-{type}`, and save. From then on its
+type the name with `{type}` where the type goes, here `issue-{type}`, and save. The box says
+**Not saved** beside it while it differs from what is saved, and **Saved** after **Save**. From then on its
 messages read `shipped :issue-task:`, with no word, since hovering the emoji in
 Slack shows its name. The reply to [a ticket filed from Slack](#file-a-ticket-from-slack)
 uses them too, `created :issue-task:`, and a message that files one may name its

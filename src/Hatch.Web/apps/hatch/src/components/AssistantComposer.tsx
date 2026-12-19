@@ -1,0 +1,82 @@
+import { Button } from '@hatch/ui';
+import { sendsMessage } from '../lib/composerKey';
+
+/** The box a message is typed into, at the foot of the thread and of the phone's list. */
+export function AssistantComposer({
+  value,
+  placeholder,
+  hint,
+  running = false,
+  stopping = false,
+  sending = false,
+  disabled = false,
+  error = null,
+  notes = [],
+  onChange,
+  onSend,
+  onStop,
+}: {
+  value: string;
+  placeholder: string;
+  hint: string;
+  /** A turn is open: Stop stands in for Send. */
+  running?: boolean;
+  /** A stop has been asked for and the turn has not yet ended. */
+  stopping?: boolean;
+  sending?: boolean;
+  /** There is nothing to send to. */
+  disabled?: boolean;
+  /** The board's words for what it refused. */
+  error?: string | null;
+  /** Muted lines under the box. */
+  notes?: string[];
+  onChange: (value: string) => void;
+  onSend: () => void;
+  onStop?: () => void;
+}) {
+  const canSend = !running && !sending && !disabled && value.trim() !== '';
+
+  return (
+    <div className="hatch-assistant-foot">
+      {error && (
+        <p className="text-danger hatch-assistant-foot__error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="hatch-assistant-box">
+        <textarea
+          className="hatch-assistant-box__input"
+          rows={2}
+          aria-label="Message"
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            const press = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
+            if (!sendsMessage(press)) return;
+            e.preventDefault();
+            if (canSend) onSend();
+          }}
+        />
+        {running ? (
+          <Button onClick={onStop} disabled={stopping}>
+            {stopping ? 'Stopping…' : 'Stop'}
+          </Button>
+        ) : (
+          <Button variant="primary" disabled={!canSend} onClick={onSend}>
+            Send
+          </Button>
+        )}
+      </div>
+      <div className="hatch-assistant-hint">
+        <span>{hint}</span>
+        <span>Enter sends</span>
+      </div>
+      {notes.map((note) => (
+        <p key={note} className="hatch-assistant-note">
+          {note}
+        </p>
+      ))}
+    </div>
+  );
+}

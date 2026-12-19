@@ -4612,6 +4612,67 @@ export type RunnerKind = 'loop' | 'once';
 /** What the board has asked a runner to do. Mirrors RunnerStates. */
 export type RunnerState = 'running' | 'paused' | 'stopping';
 
+// ---- Conversations ----
+
+/** `idle` with no turn open, `queued` while a turn waits for a runner, `running`
+    while a runner has it. */
+export type ConversationState = 'idle' | 'queued' | 'running';
+
+/** A runner as a conversation sees it: `idle` can take a turn now, `working` is
+    on a ticket, `off` offers no conversations. */
+export type ConversationRunnerState = 'idle' | 'working' | 'off';
+
+/** `user` is the person's text, `text` a fragment of the answer, `activity` one
+    thing the agent did. A turn that finishes normally writes no line to say so. */
+export type ConversationEventKind = 'user' | 'activity' | 'text' | 'error' | 'stopped';
+
+/** One line of a transcript. Mirrors ConversationEventDto. `id` is the cursor a
+    reader passes as `after`. */
+export interface ConversationEvent {
+  id: number;
+  turnId: string;
+  kind: ConversationEventKind;
+  body: string;
+  at: string;
+}
+
+/** Mirrors ConversationDto. */
+export interface Conversation {
+  id: string;
+  /** The runner's name; empty where it is gone. */
+  runner: string;
+  state: ConversationState;
+  stopRequested: boolean;
+  /** Spent over every ended turn. */
+  tokens: number;
+  cost: number;
+  createdAt: string;
+  updatedAt: string;
+  /** Oldest first. Null on the list. */
+  events: ConversationEvent[] | null;
+  /** Empty before a first message. */
+  title: string;
+  runnerState: ConversationRunnerState;
+  /** The ticket a working runner is on. */
+  runnerClaimKey: string | null;
+  /** The machine the conversation lives on; null until a turn is taken. */
+  machine: string | null;
+  agent: string | null;
+  /** A turn has finished since the person last looked. */
+  unseen: boolean;
+}
+
+/** A runner the caller can start a conversation on. Mirrors ConversationRunnerDto. */
+export interface ConversationRunner {
+  name: string;
+  state: ConversationRunnerState;
+  where: string | null;
+  agent: string | null;
+  claimKey: string | null;
+  /** Why an `off` runner offers no conversations. */
+  why: string | null;
+}
+
 /** One runner: a `go-to-work` or `work` process that has spoken to this Hatch
     lately. Mirrors RunnerDto.
 

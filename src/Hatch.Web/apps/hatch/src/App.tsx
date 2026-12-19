@@ -18,6 +18,7 @@ import { ScopeControl } from './components/ScopeControl';
 import { DesignIndexPage, DesignPage } from './design/DesignPage';
 import { HomeRoute } from './pages/HomeRoute';
 import { AmbitionsPage } from './pages/AmbitionsPage';
+import { AssistantPage } from './pages/AssistantPage';
 import { AmbitionsPrintPage } from './pages/AmbitionsPrintPage';
 import { ReadinessPage } from './pages/ReadinessPage';
 import { BallotPage } from './pages/BallotPage';
@@ -264,6 +265,8 @@ function AppShell() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/users" element={<UsersPage />} />
               <Route path="/chat" element={<ChatPage />} />
+              <Route path="/assistant" element={<AssistantPage />} />
+              <Route path="/assistant/:id" element={<AssistantPage />} />
               <Route path="/docs" element={<DocsPage />} />
               <Route path="/docs/*" element={<DocsPage />} />
               {/* An unknown deep link lands on the root's own page rather than on
