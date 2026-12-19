@@ -20050,6 +20050,12 @@ button.hatch-option.chosen {
   border-right: 1px solid var(--line);
 }
 
+.hatch-assistant-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
 .hatch-assistant-head {
   flex: none;
   display: flex;

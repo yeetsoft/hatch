@@ -42,6 +42,7 @@ function env() {
   const queue = { opened: 0 };
   const trains = { opened: 0 };
   const printed = { count: 0 };
+  const asked = { count: 0 };
   const fake: CommandEnv = {
     go: (p) => went.push(p),
     setTheme: (c) => themes.push(c),
@@ -54,8 +55,9 @@ function env() {
     openQueue: () => queue.opened++,
     openTrains: () => trains.opened++,
     print: () => printed.count++,
+    askAssistant: () => asked.count++,
   };
-  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, trains, printed };
+  return { fake, went, themes, filters, moved, priorities, approvals, steps, filed, queue, trains, printed, asked };
 }
 
 const made = (name: string, over: Partial<Command> = {}): Command => ({
@@ -429,6 +431,25 @@ const viewOf = (over: Partial<IssueView> = {}): IssueView => ({
   ...over,
 });
 const here = (view: IssueView | null): CommandContext => ({ ...person, view });
+
+describe('Ask the Assistant', () => {
+  it('is offered only with an issue in view', () => {
+    expect(names(commandList(here(null)))).not.toContain('Ask the Assistant');
+    expect(names(commandList(here(viewOf())))).toContain('Ask the Assistant');
+  });
+
+  it('closes the console and opens the panel, with no step and no page change', () => {
+    const row = find(commandList(here(viewOf())), 'Ask the Assistant');
+    expect(row.stays).toBeUndefined();
+    expect(row.step).toBeUndefined();
+
+    const { fake, asked, went, steps } = env();
+    row.run(fake);
+    expect(asked.count).toBe(1);
+    expect(went).toEqual([]);
+    expect(steps).toEqual([]);
+  });
+});
 
 describe('the Status commands', () => {
   it('are not offered with no issue in view', () => {

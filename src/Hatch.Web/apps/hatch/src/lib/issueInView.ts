@@ -32,3 +32,14 @@ export interface Closest {
 export function focusedIssueKey(el: Closest | null | undefined): string | null {
   return el?.closest('[data-issue-key]')?.getAttribute('data-issue-key') ?? null;
 }
+
+/** The issue in view as of this moment, with no console open to have captured
+    which card had focus: the page's facts (`moves`, null where the page offers
+    none) and whatever element has focus now. */
+export function issueInViewNow(
+  moves: Pick<InView, 'pageKey' | 'peekedKey'> | null,
+  active: Closest | null | undefined,
+): string | null {
+  if (!moves) return null;
+  return issueInView({ pageKey: moves.pageKey, peekedKey: moves.peekedKey, focusedKey: focusedIssueKey(active) });
+}
