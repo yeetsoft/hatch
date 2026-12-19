@@ -39,9 +39,11 @@ public class TitleWriteAuditTests
             + "caller that is a key is refused at locked before it gets here."),
         [("IssueWorkLogController", "entry.Title = title;")] = (1,
             "A work-log row's own title, a record about a session. The issue's title is not touched."),
-        [("ConversationsController", ".ExecuteUpdateAsync(s => s.SetProperty(c => c.Title, title), ct);")] = (2,
-            "A conversation's own title, set by the person's rename and by the first message they send. "
-            + "No issue is touched; ConversationsTests pins both."),
+        [("ConversationsController", ".ExecuteUpdateAsync(s => s.SetProperty(c => c.Title, title), ct);")] = (1,
+            "A conversation's own title, set by the person's rename. No issue is touched; ConversationsTests pins it."),
+        [("ConversationService", ".ExecuteUpdateAsync(s => s.SetProperty(x => x.Title, title), ct);")] = (1,
+            "A conversation's own title, set by the first message sent into it, whoever sends it. "
+            + "No issue is touched; ConversationsTests and ConversationServiceTests pin it."),
     };
 
     private static readonly Regex Write = new(

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ASK_EACH_TIME,
+  ASSISTANT_RUNNER_LABEL,
   chatSectionApplies,
   confirmedWords,
   confirmFailedWords,
@@ -11,6 +13,9 @@ import {
   refusalLine,
   refusalWords,
   RUNNER_FAILURES_HINT,
+  runnerMenuApplies,
+  runnerOption,
+  saveAssistantRunner,
   saveRunnerFailures,
   saveStuckTickets,
   STUCK_TICKETS_HINT,
@@ -31,6 +36,7 @@ const waiting = (expiresAt: string | null): MeChatLink => ({
   stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
+  assistantRunner: null,
 });
 const linked: MeChatLink = {
   id: 9,
@@ -41,6 +47,7 @@ const linked: MeChatLink = {
   stuckTickets: true,
   lastRefusal: null,
   lastRefusalAt: null,
+  assistantRunner: null,
 };
 const member = (id: string, name: string, displayName: string | null = null): MeChatMember => ({
   id,
@@ -206,6 +213,46 @@ describe('saveStuckTickets', () => {
     const send = vi.fn().mockRejectedValue(new HttpError('That link is still waiting.', 409));
     const result = await saveStuckTickets(linked, false, send);
     expect(result).toEqual({ ok: false, words: 'That link is still waiting.' });
+  });
+});
+
+describe('saveAssistantRunner', () => {
+  it('calls the client once with only the runner and returns the updated link', async () => {
+    const updated: MeChatLink = { ...linked, assistantRunner: 'Nimbus' };
+    const send = vi.fn().mockResolvedValue(updated);
+    const result = await saveAssistantRunner(linked, 'Nimbus', send);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(linked.id, { assistantRunner: 'Nimbus' });
+    expect(result).toEqual({ ok: true, link: updated });
+  });
+
+  it('sends an empty name to clear the choice', async () => {
+    const send = vi.fn().mockResolvedValue(linked);
+    await saveAssistantRunner({ ...linked, assistantRunner: 'Nimbus' }, '', send);
+    expect(send).toHaveBeenCalledWith(linked.id, { assistantRunner: '' });
+  });
+
+  it("says why on a refusal, in the server's own words", async () => {
+    const send = vi.fn().mockRejectedValue(new HttpError('that is not one of your runners', 400));
+    const result = await saveAssistantRunner(linked, 'Gone', send);
+    expect(result).toEqual({ ok: false, words: 'that is not one of your runners' });
+  });
+});
+
+describe('the runner menu', () => {
+  const runner = (name: string) => ({ name, state: 'idle' as const, where: null, agent: null, claimKey: null, why: null });
+
+  it('applies from two runners, and not before the list is read', () => {
+    expect(runnerMenuApplies(null)).toBe(false);
+    expect(runnerMenuApplies([])).toBe(false);
+    expect(runnerMenuApplies([runner('Nimbus')])).toBe(false);
+    expect(runnerMenuApplies([runner('Nimbus'), runner('Cirrus')])).toBe(true);
+  });
+
+  it('names each option with its state, and the first as asking each time', () => {
+    expect(runnerOption({ name: 'Nimbus', state: 'working' })).toBe('Nimbus (working)');
+    expect(ASK_EACH_TIME).toBe('Ask me each time');
+    expect(ASSISTANT_RUNNER_LABEL).toBe('Runner for Slack conversations');
   });
 });
 

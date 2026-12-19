@@ -5379,6 +5379,26 @@ button.hatch-chip {
   overflow-wrap: anywhere;
 }
 
+.hatch-slack-account__runner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin-top: var(--sp-2);
+}
+
+.hatch-slack-account__runner label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.hatch-slack-account__runner select {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .hatch-slack-flow {
   display: flex;
   flex-direction: column;

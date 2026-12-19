@@ -8024,6 +8024,9 @@ public class EfHatchChatLink
     /// <summary>The person the link is for. A bare id, not a foreign key.</summary>
     public Guid PersonId { get; set; }
 
+    /// <summary>The key of the runner that answers this person's conversations here, or null to ask each time. A bare id, as <see cref="PersonId"/> is.</summary>
+    public Guid? AssistantRunnerKeyId { get; set; }
+
     /// <summary>The service's own id for the member - a Slack user id.</summary>
     [MaxLength(MaxMemberIdLength)]
     public required string MemberId { get; set; }

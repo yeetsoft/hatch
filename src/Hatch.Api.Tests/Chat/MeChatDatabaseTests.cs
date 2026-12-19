@@ -252,6 +252,7 @@ public class MeChatDatabaseTests
             new SecretProtector(new SecretCipher(RandomNumberGenerator.GetBytes(32), null)),
             new ChatLinks(Options.Create(new HatchOptions { PublicBaseUrl = "https://hatch.example" })),
             RosterSeed.For(db, app),
+            new ConversationService(db, Options.Create(new AuthOptions()), null!, null!, new FakeTimeProvider(Now), null!, null!),
             new FakeTimeProvider(Now), NullLogger<MeChatController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },

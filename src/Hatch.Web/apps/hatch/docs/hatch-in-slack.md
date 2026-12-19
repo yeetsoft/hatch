@@ -1413,6 +1413,16 @@ Hatch reads it when a ticket is about to be told: turning it off takes back
 nothing already sent, and turning it on sends nothing about a ticket already
 told. See [A stuck ticket](#a-stuck-ticket).
 
+A linked row of a person with two or more runners also has a menu, **Runner for
+Slack conversations**: **Ask me each time**, or one of your runners by name with
+its state (`idle`, `working` or `off`). It is the runner you choose to answer
+your conversations with Hatch in this workspace, kept on this link, so two
+workspaces are chosen separately. With one runner there is nothing to choose and
+no menu is drawn. The choice is stored under the runner's key, so renaming a
+runner keeps it; a runner whose key is revoked, or that is no longer yours,
+reads as **Ask me each time**. For now the menu only stores the choice: no
+Slack conversation follows it yet.
+
 An admin can remove anybody's link on **Manage → Users**, in the **Slack**
 column of that person's row. Removing a person removes their links too.
 [People, roles and keys](people-roles-and-keys) has the page.

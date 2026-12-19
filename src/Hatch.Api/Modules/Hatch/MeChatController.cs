@@ -39,6 +39,7 @@ public class MeChatController(
     SecretProtector protector,
     ChatLinks links,
     ChatLinkRoster roster,
+    ConversationService conversations,
     TimeProvider time,
     ILogger<MeChatController> logger) : ControllerBase
 {
@@ -51,6 +52,7 @@ public class MeChatController(
     internal const string SecretGone = "that link was already used, was replaced, or ran out";
     internal const string SomebodyElses = "that link belongs to somebody else's request";
     internal const string StillWaiting = "that link has not been confirmed yet; open the link in the message first";
+    internal const string NotYourRunner = "that is not one of your runners";
     internal const string NoSuchMember = "that is not a Slack member a message can be sent to";
 
     /// <summary>The caller's workspaces and where their link stands in each.</summary>
@@ -63,12 +65,13 @@ public class MeChatController(
 
         var mine = await db.ChatLinks.AsNoTracking().Where(l => l.PersonId == principal.Id).ToListAsync(ct);
         var visible = await VisibleWorkspacesAsync(mine, ct);
+        var names = await RunnerNamesAsync(mine, principal.Id, ct);
 
         var rows = visible.Select(w =>
         {
             var link = mine.FirstOrDefault(l => l.WorkspaceId == w.Id);
 
-            return new MeChatWorkspaceDto(w.Id, w.Name, link is null ? null : Dto(link));
+            return new MeChatWorkspaceDto(w.Id, w.Name, link is null ? null : Dto(link, names));
         }).ToList();
 
         return new MeChatDto(links.On, rows);
@@ -290,7 +293,7 @@ public class MeChatController(
         logger.LogInformation("Chat link {LinkId} in workspace {WorkspaceId} confirmed by {Actor}",
             row.Id, row.WorkspaceId, await caller.ActorNameAsync(ct));
 
-        return Dto(row);
+        return Dto(row, await RunnerNamesAsync([row], principal.Id, ct));
     }
 
     /// <summary>
@@ -312,10 +315,37 @@ public class MeChatController(
         var runnerFailures = body?.RunnerFailures is { } rf && rf != row.RunnerFailures ? rf : (bool?)null;
         var stuckTickets = body?.StuckTickets is { } st && st != row.StuckTickets ? st : (bool?)null;
 
-        if (runnerFailures is not null || stuckTickets is not null)
+        // A runner is chosen by name and kept by its key id, so a rename leaves it chosen. An empty name clears it.
+        var names = body?.AssistantRunner is null
+            ? await RunnerNamesAsync([row], principal.Id, ct)
+            : await conversations.LiveRunnerNamesAsync(principal.Id, ct);
+        string? runnerName = null;
+        var runnerKeyId = (Guid?)row.AssistantRunnerKeyId;
+        var runnerChanged = false;
+        if (body?.AssistantRunner is { } asked)
+        {
+            var wanted = asked.Trim();
+            if (wanted.Length == 0)
+            {
+                runnerChanged = row.AssistantRunnerKeyId is not null;
+                runnerKeyId = null;
+            }
+            else
+            {
+                var found = names.Where(n => string.Equals(n.Value, wanted, StringComparison.Ordinal)).Select(n => (Guid?)n.Key).FirstOrDefault();
+                if (found is null) return BadRequest(NotYourRunner);
+
+                runnerChanged = found != row.AssistantRunnerKeyId;
+                runnerKeyId = found;
+                runnerName = wanted;
+            }
+        }
+
+        if (runnerFailures is not null || stuckTickets is not null || runnerChanged)
         {
             if (runnerFailures is { } r) row.RunnerFailures = r;
             if (stuckTickets is { } s) row.StuckTickets = s;
+            if (runnerChanged) row.AssistantRunnerKeyId = runnerKeyId;
             await db.SaveChangesAsync(ct);
 
             var actor = await caller.ActorNameAsync(ct);
@@ -325,9 +355,12 @@ public class MeChatController(
             if (stuckTickets is { } stSet)
                 logger.LogInformation("Chat link {LinkId} in workspace {WorkspaceId} set to {Setting} stuck tickets by {Actor}",
                     id, row.WorkspaceId, stSet ? "tell" : "not tell", actor);
+            if (runnerChanged)
+                logger.LogInformation("Chat link {LinkId} in workspace {WorkspaceId} set to runner {Runner} by {Actor}",
+                    id, row.WorkspaceId, runnerName ?? "ask each time", actor);
         }
 
-        return Dto(row);
+        return Dto(row, names);
     }
 
     /// <summary>
@@ -405,10 +438,21 @@ public class MeChatController(
             .AnyAsync(l => l.WorkspaceId == workspaceId && l.MemberId == memberId && l.PersonId != personId, ct);
     }
 
-    private static MeChatLinkDto Dto(EfHatchChatLink l) =>
+    /// <summary>
+    /// The link as the person sees it. <c>names</c> are the runners they may choose, by key id; a chosen
+    /// runner whose key is gone from it - revoked, or no longer theirs - reads as not chosen.
+    /// </summary>
+    private static MeChatLinkDto Dto(EfHatchChatLink l, IReadOnlyDictionary<Guid, string>? names = null) =>
         l.ConfirmedAt is null
             ? new MeChatLinkDto(l.Id, "waiting", l.MemberName, l.SecretExpiresAt, l.RunnerFailures, l.StuckTickets, l.LastRefusal, l.LastRefusalAt)
-            : new MeChatLinkDto(l.Id, "linked", l.MemberName, null, l.RunnerFailures, l.StuckTickets, l.LastRefusal, l.LastRefusalAt);
+            : new MeChatLinkDto(l.Id, "linked", l.MemberName, null, l.RunnerFailures, l.StuckTickets, l.LastRefusal, l.LastRefusalAt,
+                l.AssistantRunnerKeyId is { } key && names is not null && names.TryGetValue(key, out var name) ? name : null);
+
+    /// <summary>The person's choosable runners, read only where a confirmed link has chosen one.</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> RunnerNamesAsync(IEnumerable<EfHatchChatLink> rows, Guid personId, CancellationToken ct) =>
+        rows.Any(l => l.ConfirmedAt is not null && l.AssistantRunnerKeyId is not null)
+            ? await conversations.LiveRunnerNamesAsync(personId, ct)
+            : new Dictionary<Guid, string>();
 
     private static MeChatMemberDto Dto(ChatMember m) => new(m.Id, m.Name, m.DisplayName);
 
