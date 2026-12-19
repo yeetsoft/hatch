@@ -78,7 +78,8 @@ describe('commandList', () => {
     const list = names(commandList(admin));
     expect(list[0]).toBe('Go to Board');
     expect(list[1]).toBe('Go to Ballot');
-    expect(list[2]).toBe('Go to Search');
+    expect(list[2]).toBe('Go to Assistant');
+    expect(list[3]).toBe('Go to Search');
     expect(list.slice(-8)).toEqual([
       'Go to Settings',
       'New issue',
@@ -250,12 +251,12 @@ describe('commandRows', () => {
     expect(names(rows)).toEqual([
       'Go to Board',
       'Go to Ballot',
+      'Go to Assistant',
       'Go to Search',
       'Go to Ambitions',
       'Go to Readiness',
       'Go to Dreams',
       'Go to Pitches',
-      'Go to Plan',
     ]);
   });
 

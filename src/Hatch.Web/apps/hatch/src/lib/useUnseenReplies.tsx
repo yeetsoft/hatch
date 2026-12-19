@@ -1,0 +1,49 @@
+import { createContext, useContext, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
+import { getUnseenCount } from '../api/client';
+import { ASSISTANT_SEEN } from './assistantSeen';
+import { pollWhileVisible } from './refresh';
+
+/** How often the count is re-read while the tab is on screen. */
+export const UNSEEN_POLL_MS = 30 * 1000;
+
+/** Zero without a provider and until a read answers, so nothing draws the mark. */
+const UnseenRepliesContext = createContext(0);
+
+/**
+ * Holds how many conversations have a reply their person has not seen, so the bar, the phone menu and the gear read
+ * one answer. It reads while the tab is on screen: every thirty seconds, on each change of page, and as soon as the
+ * Assistant page says a reply has been seen. A read that fails leaves the last count, silently.
+ */
+export function UnseenRepliesProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    // An answer that arrives after a newer ask, or after this effect ended, is dropped.
+    let latest = 0;
+    const load = () => {
+      const mine = ++latest;
+      getUnseenCount().then(
+        (answer) => {
+          if (mine === latest) setCount(answer.count);
+        },
+        () => {},
+      );
+    };
+
+    const stop = pollWhileVisible({ load, everyMs: UNSEEN_POLL_MS });
+    window.addEventListener(ASSISTANT_SEEN, load);
+    return () => {
+      latest++;
+      stop();
+      window.removeEventListener(ASSISTANT_SEEN, load);
+    };
+  }, [pathname]);
+
+  return <UnseenRepliesContext.Provider value={count}>{children}</UnseenRepliesContext.Provider>;
+}
+
+/** How many replies are waiting to be seen. */
+export const useUnseenReplies = (): number => useContext(UnseenRepliesContext);
