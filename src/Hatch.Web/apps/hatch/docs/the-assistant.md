@@ -62,6 +62,46 @@ runner takes a turn and how to switch conversations off on a machine.
 If you have no runner yet, the page says so and links to
 [Get the runner](/runner).
 
+## Receipts
+
+Each change a turn makes to the board is drawn in the conversation as a
+receipt, after that turn's text: *Filed*, *Commented on*, *Asked a question on*,
+*Wrote the Specification of* or *Moved*, then the ticket's type, its key as a
+link and its title. A question draws one receipt, whatever else the agent
+says about it.
+
+A receipt is drawn from the board's own record of the change, never from what
+the agent wrote. If the agent says it filed a ticket and the board has no such
+record, no receipt appears. The type and title are the ticket's today, so a
+ticket retitled since shows its new title. A ticket you cannot see, or one that
+has been deleted, draws no receipt.
+
+On the full page, the right column lists **Tickets it touched**: one row for
+each ticket, newest first, with the last thing done to it. It is not drawn on a
+phone, where the runner card is not either, nor while nothing has been touched.
+
+## When the press is yours
+
+Some controls are a person's to press, and a runner's key is refused them.
+Asked for one, the assistant calls nothing. It says which control it is and
+links it, so the press is yours:
+
+| Asked for | The control | Link |
+| --- | --- | --- |
+| A ticket's priority | Priority, in the ticket's status bar | `/issues/KEY#priority` |
+| A ticket's pre-approval | Pre-approval, in the ticket's status bar | `/issues/KEY#preapproval` |
+| A ticket's assignee | Assignee, in the ticket's fields | `/issues/KEY#assignee` |
+| A move into a protected column | The board | `/` |
+| A playbook | The Playbooks page | `/playbooks` |
+| A runner's controls | The Runners page | `/runners` |
+
+A link with a `#` opens the ticket and scrolls the page to that control. The
+assignee control is drawn only while the Details card is being edited, so
+`#assignee` opens the card in edit mode first.
+
+The runner tells the agent this at the start of every turn. What you typed is
+kept in the transcript as you typed it.
+
 ## With the wall off
 
 With the wall off, whoever can reach this board's address can talk to any

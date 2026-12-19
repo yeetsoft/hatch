@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getConversation, getConversationEvents, getConversations } from '../api/client';
-import type { Conversation } from '../types';
+import { getConversation, getConversationEvents, getConversationReceipts, getConversations } from '../api/client';
+import type { Conversation, ConversationReceipt } from '../types';
 import { followConversation, type Followed, type LiveClient } from './conversationLive';
 
-const client: LiveClient = { getConversation, getConversationEvents, getConversations };
+const client: LiveClient = { getConversation, getConversationEvents, getConversationReceipts, getConversations };
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -19,6 +19,8 @@ const sleep = (ms: number, signal: AbortSignal) =>
 export interface ConversationRead {
   /** Null until the first answer for this id, and where there is no such conversation. */
   conversation: Conversation | null;
+  /** What the turns did to the board, from the board's own record. */
+  receipts: ConversationReceipt[];
   missing: boolean;
   error: string | null;
   /** Start the read again, after a send or a rename. */
@@ -53,6 +55,7 @@ export function useConversation(id: string | undefined): ConversationRead {
         sleep,
         signal: abort.signal,
         initial: held.current?.id === id ? held.current.conversation : null,
+        initialReceipts: held.current?.id === id ? held.current.receipts : [],
         publish: (next) => {
           held.current = next;
           setRead(next);
@@ -74,6 +77,7 @@ export function useConversation(id: string | undefined): ConversationRead {
 
   return {
     conversation: current?.conversation ?? null,
+    receipts: current?.receipts ?? [],
     missing: current?.missing ?? false,
     error: current?.error ?? null,
     restart,

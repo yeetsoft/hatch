@@ -171,7 +171,7 @@ public sealed class ConversationListener(
             var posted = runtime.Adapter.TakesSessionId ? agentSessionId : turn.AgentSessionId;
 
             var request = new ConversationTurnRequest(
-                directory, Model, Effort, turn.Prompt, turn.ConversationId.ToString(), agentSessionId, resume,
+                directory, Model, Effort, PersonOnly.Wrap(turn.Prompt), turn.ConversationId.ToString(), agentSessionId, resume,
                 AddDirs: [.. runtime.Checkouts.Select(c => c.Path)], Settings: runtime.Settings);
 
             using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -275,4 +275,31 @@ public sealed class ConversationListener(
             Busy = false;
         }
     }
+}
+
+/// <summary>
+/// What the agent is told before each turn about the board's controls that are a person's presses (HA-3706). A key is
+/// refused them, so a call would only fail; the answer that helps names the control and links it. Said on every turn,
+/// since it is short and a resumed session may have dropped it. Only what the agent is sent: the board's own
+/// transcript keeps the person's words as they typed them.
+/// </summary>
+internal static class PersonOnly
+{
+    public const string Preface =
+        """
+        Some controls on the board are a person's to press, and a key is refused them. When you are asked to set a ticket's priority, its pre-approval, its assignee, to move a ticket into a protected column, to change a playbook, or to change a runner's controls, call nothing. Say which control it is, and give the person its link, written as a relative markdown link:
+        - priority: [Priority](/issues/KEY#priority), KEY being the ticket's key
+        - pre-approval: [Pre-approval](/issues/KEY#preapproval)
+        - assignee: [Assignee](/issues/KEY#assignee)
+        - a protected column: the board, [Board](/)
+        - a playbook: [Playbooks](/playbooks)
+        - a runner's controls: [Runners](/runners)
+        Everything else you may do as asked.
+
+        The person's message follows.
+
+        """;
+
+    /// <summary>The prompt a turn sends: the preface, then the person's own text.</summary>
+    public static string Wrap(string prompt) => Preface + prompt;
 }

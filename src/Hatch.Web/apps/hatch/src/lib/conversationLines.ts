@@ -6,7 +6,7 @@
  * state.
  */
 
-import type { ConversationEvent, ConversationRunnerState, ConversationState } from '../types';
+import type { ConversationEvent, ConversationReceipt, ConversationRunnerState, ConversationState } from '../types';
 
 export type TurnEnd = 'open' | 'done' | 'failed' | 'stopped';
 
@@ -25,6 +25,8 @@ export interface Turn {
   /** When the newest line of the turn was written. */
   lastAt: string;
   activities: TurnActivity[];
+  /** What the turn did to the board, oldest first, as the board recorded it. */
+  receipts: ConversationReceipt[];
   /** The answer as markdown, empty until a first fragment. */
   answer: string;
   /** The first line of what went wrong, or null. */
@@ -34,7 +36,11 @@ export interface Turn {
 
 const firstLine = (body: string): string => body.trim().split('\n')[0]?.trim() ?? '';
 
-export function turnsOf(events: readonly ConversationEvent[], state: ConversationState): Turn[] {
+export function turnsOf(
+  events: readonly ConversationEvent[],
+  state: ConversationState,
+  receipts: readonly ConversationReceipt[] = [],
+): Turn[] {
   const turns = new Map<string, Turn>();
   const interrupted = new Set<string>();
   const stopped = new Set<string>();
@@ -48,6 +54,7 @@ export function turnsOf(events: readonly ConversationEvent[], state: Conversatio
         startedAt: event.at,
         lastAt: event.at,
         activities: [],
+        receipts: [],
         answer: '',
         error: null,
         end: 'done',
@@ -81,11 +88,38 @@ export function turnsOf(events: readonly ConversationEvent[], state: Conversatio
   }
 
   const list = [...turns.values()];
+
+  /* A receipt goes in the turn that was open when the board wrote it. One with
+     no turn, or a turn this read has no lines of yet, goes on the last. */
+  for (const receipt of receipts) {
+    const turn = (receipt.turnId !== null ? turns.get(receipt.turnId) : undefined) ?? list.at(-1);
+    turn?.receipts.push(receipt);
+  }
   list.forEach((turn, index) => {
     if (stopped.has(turn.turnId)) turn.end = 'stopped';
     else if (turn.error !== null) turn.end = 'failed';
     else if (index === list.length - 1 && state !== 'idle') turn.end = 'open';
   });
+  return list;
+}
+
+/** A ticket the conversation touched, and the last thing it did to it. */
+export interface Touched {
+  issueKey: string;
+  type: string;
+  title: string;
+  verb: string;
+}
+
+/** One entry per ticket, with the verb of the latest receipt for it, newest first. */
+export function touched(receipts: readonly ConversationReceipt[]): Touched[] {
+  const seen = new Set<string>();
+  const list: Touched[] = [];
+  for (const receipt of [...receipts].sort((a, b) => b.id - a.id)) {
+    if (seen.has(receipt.issueKey)) continue;
+    seen.add(receipt.issueKey);
+    list.push({ issueKey: receipt.issueKey, type: receipt.type, title: receipt.title, verb: receipt.verb });
+  }
   return list;
 }
 
