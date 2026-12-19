@@ -310,6 +310,7 @@ public class ChatPageTests(ITestOutputHelper output)
             await AssertManifestChangesShownAsync(harness, deadline, profile, provider);
 
             await AssertFilingEmojiAsync(harness, deadline, profile);
+            await AssertTypeEmojiAsync(harness, deadline, profile);
 
             // A token the provider refuses says the provider's sentence, adds nothing, and leaves the box empty.
             await ConnectAsync(harness, deadline, FakeChatProvider.RefusedToken);
@@ -475,6 +476,27 @@ public class ChatPageTests(ITestOutputHelper output)
         await AssertNoTokenOnPageAsync(harness, deadline);
         await AssertFitsAsync(harness, deadline, profile);
         output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-filing-emoji"));
+    }
+
+    /// <summary>
+    /// The type emoji: with none saved the line names no filing, and a saved pattern adds that reacting with one of
+    /// them files the message as that type. Set on Acme alone.
+    /// </summary>
+    private async Task AssertTypeEmojiAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile)
+    {
+        const string acmeState = "tr:has-text(\"Acme\") .hatch-chat-typeemoji__state";
+        const string globexState = "tr:has-text(\"Globex\") .hatch-chat-typeemoji__state";
+
+        await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Standard emoji, with the type\")");
+
+        await deadline.BoundAsync(
+            "typing the type emoji",
+            () => harness.Page!.FillAsync("input[aria-label=\"Type emoji for Acme\"]", "issue-{type}"));
+        await harness.ClickAsync(deadline, "tr:has-text(\"Acme\") form:has(input[aria-label=\"Type emoji for Acme\"]) button:text-is(\"Save\")");
+        await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Posts read shipped :issue-task:. Reacting with :issue-bug: files a bug.\")");
+        await harness.WaitForVisibleAsync(deadline, $"{globexState}:text-is(\"Standard emoji, with the type\")");
+        await AssertFitsAsync(harness, deadline, profile);
+        output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-type-emoji"));
     }
 
     /// <summary>
