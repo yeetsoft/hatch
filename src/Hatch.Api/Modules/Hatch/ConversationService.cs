@@ -124,11 +124,20 @@ public class ConversationService(
     /// the transcript and becomes a turn a runner takes. Refused as a conflict where the runner's key
     /// is revoked or its conversations are switched off, and while a turn is open - but first, an open
     /// turn that is cut off, or whose runner has no live session left, is ended as failed, so a runner
-    /// that went away does not hold the conversation shut. Null where it was sent.
+    /// that went away does not hold the conversation shut. <c>subject</c> - the key of the issue the
+    /// person has in view - is added to the first turn's prompt only: the transcript and the title
+    /// keep what was typed, and a later message carries nothing. Null where it was sent.
     /// </summary>
-    public async Task<ConversationRefusal?> SendAsync(EfHatchConversation c, string text, CancellationToken ct)
+    public async Task<ConversationRefusal?> SendAsync(EfHatchConversation c, string text, string? subject, CancellationToken ct)
     {
         var id = c.Id;
+
+        // Only the first message of a conversation says what the person is looking at.
+        var first = subject is not null && !await db.ConversationTurns.AnyAsync(t => t.ConversationId == id, ct);
+        var prompt = first ? $"{text}\n\nThe person is looking at {subject} on the board." : text;
+        if (prompt.Length > EfHatchConversationTurn.MaxPromptLength)
+            return new(ConversationRefusalKind.BadRequest, $"text is at most {EfHatchConversationTurn.MaxPromptLength} characters");
+
         var now = time.GetUtcNow();
 
         if (await KeyOfAsync(c, ct) is { } key)
@@ -154,7 +163,7 @@ public class ConversationService(
         {
             Id = Guid.NewGuid(),
             ConversationId = id,
-            Prompt = text,
+            Prompt = prompt,
             CreatedAt = now,
         };
         db.ConversationTurns.Add(turn);

@@ -142,6 +142,52 @@ public class ConversationsTests
         Assert.Equal("agent-1", second.AgentSessionId);
     }
 
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AFirstMessage_CarriesTheSubjectToTheRunner_AndOnlyTheTypedWordsToThePerson()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+
+        Assert.Equal(204, Code(await h.People().Send(id, new ConversationMessageRequest("why is this stuck?", "ha-12"), default)));
+
+        var read = (await h.People().Get(id, default)).Value!;
+        var line = Assert.Single(read.Events!);
+        Assert.Equal(("user", "why is this stuck?"), (line.Kind, line.Body));
+        Assert.Equal("why is this stuck?", read.Title);
+
+        var turn = (await h.Runner(key).Next(Machine, 0, default)).Value!;
+        Assert.StartsWith("why is this stuck?", turn.Prompt);
+        Assert.Contains("HA-12", turn.Prompt);
+        Assert.NotEqual("why is this stuck?", turn.Prompt);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ALaterMessage_AndAFirstOneWithNoSubject_CarryNothingExtra()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+
+        Assert.Equal(204, Code(await h.People().Send(id, new ConversationMessageRequest("first"), default)));
+        var first = (await h.Runner(key).Next(Machine, 0, default)).Value!;
+        Assert.Equal("first", first.Prompt);
+        Assert.Equal(200, Code(await h.Runner(key).End(first.TurnId, new ConversationEndRequest("done", 10, 0.5m), default)));
+
+        Assert.Equal(204, Code(await h.People().Send(id, new ConversationMessageRequest("second", "HA-12"), default)));
+        var second = (await h.Runner(key).Next(Machine, 0, default)).Value!;
+        Assert.Equal("second", second.Prompt);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ASubjectThatIsNoKey_IsRefused_AndWritesNoTurn()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+
+        Assert.Equal(400, Code(await h.People().Send(id, new ConversationMessageRequest("hello", "not a key"), default)));
+        Assert.Empty((await h.People().Get(id, default)).Value!.Events!);
+        Assert.Null((await h.Runner(key).Next(Machine, 0, default)).Value);
+    }
+
     // ---- 4: one turn at a time ----
 
     [SkippableFact(Timeout = 120_000)]

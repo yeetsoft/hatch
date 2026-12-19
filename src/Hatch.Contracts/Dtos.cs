@@ -9970,7 +9970,9 @@ public record ConversationStartRequest(string? Runner = null);
 public record ConversationStartedDto(Guid Id);
 
 /// <summary>What a person sends: one message, which becomes a turn.</summary>
-public record ConversationMessageRequest(string? Text = null);
+/// <param name="Text">What the person typed.</param>
+/// <param name="Subject">The key of the issue the person has in view. Used only on a conversation's first message: it is added to what the runner is handed, never to the transcript.</param>
+public record ConversationMessageRequest(string? Text = null, string? Subject = null);
 
 /// <summary>One line of a transcript. <paramref name="Id"/> is the cursor a reader passes as <c>after</c>.</summary>
 /// <param name="Kind"><c>user</c>, <c>activity</c>, <c>text</c>, <c>error</c>, <c>stopped</c> or <c>cut</c>.</param>

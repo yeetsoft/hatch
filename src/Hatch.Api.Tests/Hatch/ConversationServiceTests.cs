@@ -78,7 +78,7 @@ public class ConversationServiceTests
         var key = await h.RunnerAsync("mine", h.Ann);
         var id = (await h.Service().StartAsync(h.Ann, "mine", default)).Id!.Value;
 
-        Assert.Null(await h.Service().SendAsync(await h.ConversationAsync(id), "  first thing\nmore", default));
+        Assert.Null(await h.Service().SendAsync(await h.ConversationAsync(id), "  first thing\nmore", null, default));
         await using (var db = h.Connect())
         {
             var turn = await db.ConversationTurns.SingleAsync();
@@ -88,11 +88,11 @@ public class ConversationServiceTests
         }
 
         // The runner's session is live, so the open turn stands and a second send is refused.
-        var second = await h.Service().SendAsync(await h.ConversationAsync(id), "again", default);
+        var second = await h.Service().SendAsync(await h.ConversationAsync(id), "again", null, default);
         Assert.Equal((ConversationRefusalKind.Conflict, "a turn is running"), (second!.Kind, second.Words));
 
         await h.RevokeAsync(key.Id);
-        var revoked = await h.Service().SendAsync(await h.ConversationAsync(id), "again", default);
+        var revoked = await h.Service().SendAsync(await h.ConversationAsync(id), "again", null, default);
         Assert.Equal((ConversationRefusalKind.Conflict, "mine's key is revoked"), (revoked!.Kind, revoked.Words));
     }
 
@@ -104,7 +104,7 @@ public class ConversationServiceTests
         var id = (await h.Service().StartAsync(h.Ann, "mine", default)).Id!.Value;
         await h.SwitchOffAsync(key.Id);
 
-        var refused = await h.Service().SendAsync(await h.ConversationAsync(id), "hello", default);
+        var refused = await h.Service().SendAsync(await h.ConversationAsync(id), "hello", null, default);
 
         Assert.Equal((ConversationRefusalKind.Conflict, "conversations are switched off for mine"), (refused!.Kind, refused.Words));
     }

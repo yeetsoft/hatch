@@ -123,6 +123,28 @@ describe('useAssistantComposer', () => {
     expect(after.unsent).toBe('Why?');
   });
 
+  it('hands the runner the issue in view with a typed first message', async () => {
+    const onStarted = vi.fn();
+    Render(input({ onStarted, subject: 'HA-1' })).setDraft('Why?');
+    await Render(input({ onStarted, subject: 'HA-1' })).send();
+
+    expect(sendConversationMessage).toHaveBeenCalledWith('c1', 'Why?', 'HA-1');
+  });
+
+  it('adds nothing for a suggestion, an open conversation, or no issue in view', async () => {
+    await Render(input({ subject: 'HA-1' })).send('Ask about HA-1');
+    expect(sendConversationMessage).toHaveBeenLastCalledWith('c1', 'Ask about HA-1');
+
+    const base = { key: 'c1', openId: 'c1', subject: 'HA-1' };
+    Render(input(base)).setDraft('Again?');
+    await Render(input(base)).send();
+    expect(sendConversationMessage).toHaveBeenLastCalledWith('c1', 'Again?');
+
+    Render(input({ subject: null })).setDraft('Hello');
+    await Render(input({ subject: null })).send();
+    expect(sendConversationMessage).toHaveBeenLastCalledWith('c1', 'Hello');
+  });
+
   it('sends a suggestion\'s own words and leaves what was typed alone', async () => {
     const onStarted = vi.fn();
     Render(input({ onStarted })).setDraft('half a thought');
