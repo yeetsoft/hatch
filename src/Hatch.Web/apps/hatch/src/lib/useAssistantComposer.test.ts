@@ -45,7 +45,20 @@ vi.mock('../api/client', () => ({
 import { startConversation, sendConversationMessage, stopConversation } from '../api/client';
 import { NEW, useAssistantComposer, type AssistantComposerInput } from './useAssistantComposer';
 
-const runner = { name: 'Nimbus', state: 'idle' as const, where: null, agent: null, claimKey: null, why: null };
+const runner = {
+  name: 'Nimbus',
+  state: 'idle' as const,
+  where: null,
+  agent: null,
+  claimKey: null,
+  why: null,
+  lastSeenAt: null,
+  live: true,
+  paused: false,
+  exhaustedUntil: null,
+  agentDownKind: null,
+  revoked: false,
+};
 
 /** One render: the hook runs, then the effects it queued, as
     lib/useConsole.test.tsx's own `Page` does for `useConsoleHost`. */

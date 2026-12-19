@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@hatch/ui';
 import { appHref } from '../lib/basename';
+import { assistantNoticeState, pickRunner } from '../lib/assistantState';
 import { readAssistantPanel, writeAssistantPanel } from '../lib/assistantPanel';
 import { conversationTitle, turnsOf } from '../lib/conversationLines';
 import { NEW, useAssistantComposer } from '../lib/useAssistantComposer';
@@ -14,6 +15,7 @@ import { useProjects } from '../lib/useProjects';
 import { useWidePanel } from '../lib/viewport';
 import { NoRunner } from '../pages/AssistantPage';
 import { AssistantComposer } from './AssistantComposer';
+import { AssistantNotice } from './AssistantNotice';
 import { RunnerChip, RunnerPicker, TurnView, type ThreadContext } from './AssistantThread';
 
 /** Whether a dialog is already open - restated from
@@ -115,8 +117,10 @@ export function AssistantPanel() {
 
   const [picked, setPicked] = useState<string | null>(null);
   const runners = list.runners;
-  const runner = runners?.find((r) => r.name === picked) ?? runners?.[0] ?? null;
+  const now = new Date();
+  const runner = pickRunner(runners, picked, now);
   const noRunner = runners !== null && runners.length === 0;
+  const noticed = assistantNoticeState({ conversation, runner, runners, turns }, now);
 
   const key = openId ?? NEW;
   const composer = useAssistantComposer({
@@ -166,14 +170,24 @@ export function AssistantPanel() {
   const chip =
     openId === undefined
       ? picker
-      : conversation?.runner && <RunnerChip name={conversation.runner} state={conversation.runnerState} />;
-  const offWhy = openId === undefined && runner?.state === 'off' ? runner.why : null;
+      : conversation?.runner && (
+          <RunnerChip name={conversation.runner} state={conversation.runnerState} facts={noticed.facts} />
+        );
+
+  /* "Carry on with" starts over on another runner, with what was last asked in the box, unsent. */
+  const carryOn = (name: string) => {
+    const text = noticed.retryTurn?.text ?? turns.at(-1)?.text ?? '';
+    setPicked(name);
+    panel.setConversationId(null);
+    if (text !== '') panel.setDraft(text);
+  };
 
   const context: ThreadContext = {
     state: conversation?.state ?? 'queued',
     runner: conversation?.runner ?? runner?.name ?? '',
     runnerState: conversation?.runnerState ?? runner?.state ?? 'off',
-    now: new Date(),
+    cutNoticed: noticed.cutNoticed,
+    now,
     projectKeys: projects.map((p) => p.key),
     issueHref: (issue) => appHref(`/issues/${issue}`),
     onIssue: (issue) => navigate(`/issues/${issue}`),
@@ -199,7 +213,7 @@ export function AssistantPanel() {
           <TurnView key={turn.turnId} turn={turn} context={context} />
         ))}
         {composer.unsent !== null && <div className="hatch-assistant-me">{composer.unsent}</div>}
-        {turns.length === 0 && composer.unsent === null && (
+        {turns.length === 0 && composer.unsent === null && noticed.notice?.kind !== 'none' && (
           openId !== undefined && conversation === null ? (
             <p className="text-muted">Loading…</p>
           ) : openId === undefined && noRunner ? (
@@ -208,14 +222,27 @@ export function AssistantPanel() {
             <p className="text-muted">Ask about the board or the code. The answer is written here.</p>
           )
         )}
+        <AssistantNotice
+          notice={noticed.notice}
+          runners={runners}
+          facts={noticed.facts}
+          now={now}
+          retry={
+            conversation && noticed.retryTurn
+              ? { conversationId: conversation.id, text: noticed.retryTurn.text, restart: thread.restart }
+              : null
+          }
+          onMove={carryOn}
+        />
       </div>
       {!(openId === undefined && noRunner) && (
         <AssistantComposer
           value={composer.draft}
           placeholder={
-            openId === undefined
+            noticed.lock.placeholder ??
+            (openId === undefined
               ? `Ask ${runner?.name ?? 'your runner'} something new…`
-              : `Message ${conversation?.runner || 'the runner'}…`
+              : `Message ${conversation?.runner || 'the runner'}…`)
           }
           hint={
             openId === undefined
@@ -228,8 +255,9 @@ export function AssistantPanel() {
           stopping={conversation?.stopRequested ?? false}
           sending={composer.sending}
           disabled={openId === undefined ? runner === null || runner.state === 'off' : conversation === null}
+          locked={noticed.lock.locked}
+          noStop={noticed.lock.noStop}
           error={composer.error}
-          notes={offWhy ? [offWhy] : []}
           onChange={composer.setDraft}
           onSend={() => void composer.send()}
           onStop={() => void composer.stop()}

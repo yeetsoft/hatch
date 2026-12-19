@@ -4663,6 +4663,10 @@ export interface Conversation {
   agent: string | null;
   /** A turn has finished since the person last looked. */
   unseen: boolean;
+  /** The runner as this conversation sees it; null on the list, and where no key answers to it. */
+  runnerFacts: ConversationRunner | null;
+  /** The open turn's runner has gone quiet, before any `cut` line is written. */
+  cutOff: boolean;
 }
 
 /** A runner the caller can start a conversation on. Mirrors ConversationRunnerDto. */
@@ -4674,6 +4678,18 @@ export interface ConversationRunner {
   claimKey: string | null;
   /** Why an `off` runner offers no conversations. */
   why: string | null;
+  /** When a loop of the runner was last heard from. */
+  lastSeenAt: string | null;
+  /** A session is answering. */
+  live: boolean;
+  /** Every session offering conversations is paused. */
+  paused: boolean;
+  /** The earliest time usage is back, where every offering session is out of it. */
+  exhaustedUntil: string | null;
+  /** `signed-out` or `not-starting`, where every offering session's agent is down. */
+  agentDownKind: string | null;
+  /** The runner's key is revoked. */
+  revoked: boolean;
 }
 
 /** One runner: a `go-to-work` or `work` process that has spoken to this Hatch
@@ -4780,6 +4796,10 @@ export interface Runner {
   for: string | null;
   /** Whether this caller's PATCH would succeed - judged the same way the server's own gate judges it. */
   canControl: boolean;
+  /** The owner has turned conversations off on this runner. Mirrors RunnerDto.ConversationsOff. */
+  conversationsOff?: boolean;
+  /** Whether the caller may flip that switch: the owner alone, an admin included. */
+  canSwitchConversations?: boolean;
   /** Whether this row is the caller's own - the wall off, or the caller being its owner. Mirrors RunnerDto.Yours; not canControl, which an admin also has on others' rows. */
   yours: boolean;
   /** The increments this loop has run, as it last reported them - a fact about the process, never operator-set. Mirrors RunnerDto.Runs; null until a beat carries it. */
