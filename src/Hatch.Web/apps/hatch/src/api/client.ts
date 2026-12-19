@@ -10,6 +10,7 @@ import type {
   Area,
   AreaCreateRequest,
   AreaOrderRequest,
+  AreaGoalRequest,
   AreaPatchRequest,
   AmbitionChange,
   AmbitionChanges,
@@ -842,6 +843,11 @@ export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
   fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
 /** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
 export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
+/** Sets or changes an area's goal: a level above its own, and a day or null. Answers the area. */
+export const setAreaGoal = (id: number, request: AreaGoalRequest) =>
+  fetchJson<Area>(`/api/areas/${id}/goal`, { method: 'PUT', ...asJson(request) });
+/** Clears an area's goal. History keeps it. */
+export const clearAreaGoal = (id: number) => fetchJson<void>(`/api/areas/${id}/goal`, { method: 'DELETE' });
 
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();

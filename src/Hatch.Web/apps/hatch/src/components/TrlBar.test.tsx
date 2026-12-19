@@ -12,6 +12,10 @@ const cells = (html: string) => [...html.matchAll(/<span class="(hatch-trl-bar__
 const EMPTY = 'hatch-trl-bar__cell';
 const filled = (stage: string) => `hatch-trl-bar__cell hatch-trl-bar__cell--${stage}`;
 
+const counts = { delivered: 4, 'in-progress': 1, 'not-started': 2 };
+const withGoal = (level: number, goal: { level: number; by: string | null; met: boolean; pastDate: boolean }) =>
+  renderToStaticMarkup(<TrlBar level={level} counts={counts} goal={goal} />);
+
 describe('TrlBar', () => {
   it('fills the cells up to the level in the colour of the stage reached', () => {
     expect(cells(draw(5))).toEqual([...Array(5).fill(filled('prototype')), ...Array(4).fill(EMPTY)]);
@@ -29,5 +33,38 @@ describe('TrlBar', () => {
     expect(html).toContain('role="img"');
     expect(html).toContain('aria-label="TRL 5 of 9, Prototype; 7 capabilities: 4 hold, 1 in flight, 2 not started."');
     expect(html.match(/aria-label/g)).toHaveLength(1);
+  });
+
+  it('hatches the cells above the level up to the goal and marks the goal cell', () => {
+    const html = withGoal(5, { level: 7, by: '2027-06-30', met: false, pastDate: false });
+
+    expect(cells(html)).toEqual([
+      ...Array(5).fill(filled('prototype')),
+      'hatch-trl-bar__cell hatch-trl-bar__cell--gap',
+      'hatch-trl-bar__cell hatch-trl-bar__cell--gap hatch-trl-bar__cell--goal',
+      EMPTY,
+      EMPTY,
+    ]);
+    expect(html).toContain('goal 7 by 30 June;');
+  });
+
+  it('marks a goal past its day and says so', () => {
+    const html = withGoal(4, { level: 6, by: '2026-12-15', met: false, pastDate: true });
+
+    expect(cells(html)[5]).toBe('hatch-trl-bar__cell hatch-trl-bar__cell--gap hatch-trl-bar__cell--goal hatch-trl-bar__cell--goal-past');
+    expect(html).toContain('goal 6 by 15 December, past its date;');
+  });
+
+  it('marks a goal met on its own filled cell, with no hatch', () => {
+    const html = withGoal(7, { level: 7, by: null, met: true, pastDate: false });
+
+    expect(cells(html)[6]).toBe(`${filled('live')} hatch-trl-bar__cell--goal hatch-trl-bar__cell--goal-met`);
+    expect(html).not.toContain('--gap');
+    expect(html).toContain('goal 7, met;');
+  });
+
+  it('draws no goal where there is none', () => {
+    expect(draw(5)).not.toContain('--goal');
+    expect(draw(5)).not.toContain('goal ');
   });
 });

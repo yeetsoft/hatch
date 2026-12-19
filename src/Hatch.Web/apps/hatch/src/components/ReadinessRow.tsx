@@ -2,7 +2,9 @@ import { TrlBar } from './TrlBar';
 import { TrlDot } from './TrlDot';
 import { ReadinessDetail } from './ReadinessDetail';
 import { countsOf, dotLabel, dotsByLevel, lookOf, stageOfArea } from '../lib/readiness';
+import { goalCaption, goalState } from '../lib/readinessGoal';
 import { sentenceOf } from '../lib/readinessSentence';
+import { TOP_LEVEL } from '../lib/trl';
 import { movementLabel, movementOf } from '../lib/readinessSince';
 import type { ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
 
@@ -141,7 +143,19 @@ export function ReadinessRow({
             <span className={`hatch-readiness-row__stage hatch-readiness-row__stage--${stage.id}`}>{stage.word}</span>
           )}
         </div>
-        <div className="hatch-readiness-row__bar">
+        <div className={area.goal ? 'hatch-readiness-row__bar hatch-readiness-row__bar--goal' : 'hatch-readiness-row__bar'}>
+          {area.goal && (
+            <div className="hatch-readiness-goalline" aria-hidden="true">
+              <span
+                className={`hatch-readiness-goalline__label hatch-readiness-goalline__label--${goalState(area.goal)}${
+                  area.goal.level === TOP_LEVEL ? ' hatch-readiness-goalline__label--end' : ''
+                }`}
+                style={{ gridColumn: area.goal.level }}
+              >
+                {goalCaption(area.goal)}
+              </span>
+            </div>
+          )}
           <div className="hatch-readiness-dots">
             {dotsByLevel(area).map(({ level, caps }) => (
               <span key={level} className="hatch-readiness-dots__cell" style={{ gridColumn: level }}>
@@ -151,7 +165,7 @@ export function ReadinessRow({
               </span>
             ))}
           </div>
-          <TrlBar level={area.level} counts={countsOf(area)} />
+          <TrlBar level={area.level} counts={countsOf(area)} goal={area.goal} />
         </div>
         <SinceCell area={area} now={now} offsetMinutes={offsetMinutes} />
         {sentence && (

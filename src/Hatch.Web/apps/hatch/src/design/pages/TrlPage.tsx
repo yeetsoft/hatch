@@ -3,7 +3,7 @@ import { TrlBand } from '../../components/TrlBand';
 import { TrlBar } from '../../components/TrlBar';
 import { TrlDot } from '../../components/TrlDot';
 import { LOOKS, LOOK_WORDS, STAGES, barLabel } from '../../lib/trl';
-import type { LookCounts } from '../../lib/trl';
+import type { BarGoal, LookCounts } from '../../lib/trl';
 import { GalleryPage, GallerySection } from '../components/Gallery';
 import { Swatch } from '../components/Swatch';
 import { useTokenValues } from '../lib/useTokenValues';
@@ -14,12 +14,16 @@ const TOKENS = [...STAGES.flatMap((stage) => [`--trl-${stage.id}`, `--trl-${stag
 const BAND_COUNTS = { concept: 3, prototype: 4, beta: 2, live: 2 };
 
 /** A bar at each stage, and one with nothing holding. */
-const BARS: { level: number; counts: LookCounts }[] = [
+const BARS: { level: number; counts: LookCounts; goal?: BarGoal }[] = [
   { level: 2, counts: { delivered: 2, 'not-started': 1 } },
   { level: 5, counts: { delivered: 4, 'in-progress': 1, 'not-started': 2 } },
   { level: 6, counts: { delivered: 5, stopped: 1 } },
   { level: 8, counts: { delivered: 7, waiting: 1 } },
   { level: 0, counts: { 'not-started': 3 } },
+  /* A goal still ahead, one whose day has gone by, and one reached. */
+  { level: 5, counts: { delivered: 4, 'in-progress': 1, 'not-started': 2 }, goal: { level: 7, by: '2027-06-30', met: false, pastDate: false } },
+  { level: 4, counts: { delivered: 3, 'not-started': 2 }, goal: { level: 6, by: '2026-12-15', met: false, pastDate: true } },
+  { level: 7, counts: { delivered: 6, 'not-started': 1 }, goal: { level: 7, by: '2027-03-31', met: true, pastDate: false } },
 ];
 
 export function TrlPage() {
@@ -63,7 +67,7 @@ export function TrlPage() {
 
       <GallerySection
         title="Bar"
-        note="Filled up to the level, all in the colour of the stage reached. It is one image to a screen reader; the words under each bar are its label."
+        note="Filled up to the level, all in the colour of the stage reached. A goal hatches the cells between the level and itself and marks its own cell's right edge: in ink while ahead, in warning once its day has gone by, in success once met. It is one image to a screen reader; the words under each bar are its label."
       >
         <div className="design-trl-sheet design-trl-bars">
           {BARS.map((bar) => (

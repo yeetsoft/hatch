@@ -8666,6 +8666,40 @@ input.hatch-inline-title-input {
   background: var(--trl-live);
 }
 
+/* The gap to a goal: the cells above the area's level up to the goal, hatched in the warning tint. A goal's own cell
+   carries a mark at its right edge, taller than the bar - ink while the goal is ahead, warning once its day has gone
+   by, success once it is met. The hatch is a background, so it prints; the mark does not rely on colour alone, being a
+   line at the cell's end. */
+.hatch-trl-bar__cell--gap {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--warn-bg) 0 3px,
+    color-mix(in srgb, var(--warn) 45%, transparent) 3px 5px
+  );
+}
+
+.hatch-trl-bar__cell--goal {
+  position: relative;
+}
+
+.hatch-trl-bar__cell--goal::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 0;
+  width: 2px;
+  height: 22px;
+  background: var(--primary-ink);
+}
+
+.hatch-trl-bar__cell--goal-past::after {
+  background: var(--warn);
+}
+
+.hatch-trl-bar__cell--goal-met::after {
+  background: var(--success);
+}
+
 .hatch-trl-band {
   display: flex;
   flex-wrap: wrap;
@@ -8763,6 +8797,11 @@ input.hatch-inline-title-input {
 .hatch-readiness-lead strong {
   font-weight: 700;
   color: var(--ink);
+}
+
+.hatch-readiness-lead__warn {
+  font-weight: 700;
+  color: var(--warn-ink);
 }
 
 /* One card, and one set of columns for the bands, the heads and every row, so each
@@ -9136,6 +9175,48 @@ button.hatch-readiness-since-item[aria-current='true'] {
   inset: 0 0 auto;
 }
 
+/* A row with a goal grows by one line over its dots: the goal's name and day in the goal's own column, drawn with the
+   bar's nine columns so it stands over the cell. The dots drop below it. */
+.hatch-readiness-row__bar--goal {
+  padding-top: calc(var(--sp-4) + 16px);
+}
+
+.hatch-readiness-row__bar--goal .hatch-readiness-dots {
+  top: 16px;
+}
+
+.hatch-readiness-goalline {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  column-gap: 3px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.hatch-readiness-goalline__label {
+  justify-self: center;
+  align-self: start;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  color: var(--primary-ink);
+}
+
+.hatch-readiness-goalline__label--end {
+  justify-self: end;
+}
+
+.hatch-readiness-goalline__label--past {
+  color: var(--warn-ink);
+}
+
+.hatch-readiness-goalline__label--met {
+  color: var(--success-ink);
+}
+
 .hatch-readiness-dots__cell {
   display: flex;
   justify-content: center;
@@ -9209,6 +9290,104 @@ button.hatch-readiness-since-item[aria-current='true'] {
   border-top: 1px solid var(--line);
   background: var(--bg);
   animation: hatch-readiness-detail-open var(--transition) both;
+}
+
+/* The detail's left column: the Goal part over History. */
+.hatch-readiness-detail__left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.hatch-readiness-goal__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  font-size: var(--t-label);
+}
+
+.hatch-readiness-goal__card > p,
+.hatch-readiness-goal__card > ul {
+  margin: 0;
+}
+
+.hatch-readiness-goal__card .hatch-readiness-cap-presses,
+.hatch-readiness-goal__card .hatch-readiness-cap-form {
+  align-self: stretch;
+  margin-top: 0;
+}
+
+.hatch-readiness-goal__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.hatch-readiness-goal__level {
+  font-size: var(--t-body);
+  color: var(--ink);
+}
+
+.hatch-readiness-goal__by {
+  color: var(--muted);
+}
+
+.hatch-readiness-goal__past {
+  font-weight: 700;
+  color: var(--warn-ink);
+}
+
+.hatch-readiness-goal__met {
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--success-bg);
+  font-size: var(--t-micro);
+  font-weight: 700;
+  color: var(--success-ink);
+}
+
+.hatch-readiness-goal__gap,
+.hatch-readiness-goal__none {
+  color: var(--muted);
+}
+
+.hatch-readiness-goal__nothing {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-in);
+  color: var(--muted);
+}
+
+.hatch-readiness-goal__gap-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: 0;
+  list-style: none;
+}
+
+.hatch-readiness-goal__gap-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.hatch-readiness-goal__gap-name {
+  display: block;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.hatch-readiness-goal__gap-look {
+  display: block;
+  color: var(--muted);
 }
 
 /* The one quiet line at the foot of an open area, across both columns of the detail: the presses on a row, and under it
@@ -9495,6 +9674,17 @@ button.hatch-readiness-since-item[aria-current='true'] {
   gap: var(--sp-2);
 }
 
+.hatch-readiness-legend__gap {
+  width: 22px;
+  height: 8px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--warn-bg) 0 3px,
+    color-mix(in srgb, var(--warn) 45%, transparent) 3px 5px
+  );
+}
+
 /* About TRL: a line on the scale, and the scale itself behind a disclosure. */
 .hatch-readiness-about {
   min-width: 0;
@@ -9691,6 +9881,20 @@ button.hatch-readiness-since-item[aria-current='true'] {
   }
 
   .hatch-readiness-row .hatch-trl-bar__cell {
+    height: 6px;
+  }
+
+  /* The goal's mark is the strip's own 6px, and its name is left to the Goal part under the row. */
+  .hatch-readiness-goalline {
+    display: none;
+  }
+
+  .hatch-readiness-row__bar--goal {
+    padding-top: 0;
+  }
+
+  .hatch-trl-bar__cell--goal::after {
+    top: 0;
     height: 6px;
   }
 

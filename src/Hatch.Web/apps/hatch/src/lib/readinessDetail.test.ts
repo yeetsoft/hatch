@@ -195,6 +195,23 @@ describe('areaEventWords', () => {
     expect(areaEventWords(takenOut, capsById)).toBe('Rate limits taken out of this area.');
   });
 
+  it('says a goal set with its day, with the year', () => {
+    const set = event({ kind: 'goal_set', payload: { from: null, to: { level: 7, by: '2027-06-30' } } });
+    expect(areaEventWords(set, capsById)).toBe('Goal set to TRL 7 by 30 Jun 2027.');
+    expect(areaEventWords(event({ kind: 'goal_set', payload: { from: null, to: { level: 7, by: null } } }), capsById)).toBe('Goal set to TRL 7.');
+  });
+
+  it('says a goal changed by level, or by day where the level stood', () => {
+    const level = event({ kind: 'goal_set', payload: { from: { level: 6, by: null }, to: { level: 7, by: null } } });
+    expect(areaEventWords(level, capsById)).toBe('Goal changed from TRL 6 to TRL 7.');
+    const day = event({ kind: 'goal_set', payload: { from: { level: 7, by: null }, to: { level: 7, by: '2027-03-31' } } });
+    expect(areaEventWords(day, capsById)).toBe('Goal TRL 7 moved to 31 Mar 2027.');
+  });
+
+  it('says a goal cleared, with the level it was', () => {
+    expect(areaEventWords(event({ kind: 'goal_cleared', payload: { from: { level: 7, by: null }, to: null } }), capsById)).toBe('Goal TRL 7 cleared.');
+  });
+
   it('prints an unknown kind as its own name', () => {
     expect(areaEventWords(event({ kind: 'something_new' }), capsById)).toBe('something_new');
   });

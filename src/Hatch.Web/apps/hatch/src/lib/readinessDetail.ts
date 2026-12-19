@@ -2,7 +2,7 @@
    React or the DOM, and nothing here asks the server: the detail's own fetch of the area's events is the component's. */
 
 import { dayOf, dayWords as shortDayWords } from './ambitionLanes';
-import { dotsByLevel, levelOf } from './readiness';
+import { dotsByLevel, goalDay, levelOf } from './readiness';
 import { TOP_LEVEL } from './trl';
 import type { CapabilityVerdict, ProjectEvent, ReadinessArea, ReadinessCapability, ReadinessLevel } from '../types';
 
@@ -66,7 +66,7 @@ function capabilityWords(event: ProjectEvent, capsById: ReadonlyMap<number, Read
 }
 
 /** One line saying what an area event did - area_added, area_renamed, area_moved, area_removed, capability_added,
-    capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed. An
+    capability_edited, capability_named, capability_removed, capability_judged, capability_placed, level_changed, goal_set, goal_cleared. An
     unknown kind prints its own name, as `kindBadge` does for an issue's. A level change names its day, on the clock
     `offsetMinutes` east of UTC, with the year where it is not `now`'s. */
 export function areaEventWords(
@@ -126,6 +126,18 @@ export function areaEventWords(
       if (from?.areaId === null) return `${name} placed here at level ${to.level}.`;
       if (from && from.areaId !== to.areaId) return `${name} moved here at level ${to.level}.`;
       return `${name} moved to level ${to.level}.`;
+    }
+    case 'goal_set': {
+      const from = payload.from as { level: number; by: string | null } | null | undefined;
+      const to = payload.to as { level: number; by: string | null } | undefined;
+      if (to === undefined) return 'Goal set.';
+      if (from && from.level !== to.level) return `Goal changed from TRL ${from.level} to TRL ${to.level}.`;
+      if (from) return to.by === null ? `Goal TRL ${to.level} no longer has a day.` : `Goal TRL ${to.level} moved to ${goalDay(to.by, true)}.`;
+      return `Goal set to TRL ${to.level}${to.by === null ? '' : ` by ${goalDay(to.by, true)}`}.`;
+    }
+    case 'goal_cleared': {
+      const from = payload.from as { level: number } | undefined;
+      return from === undefined ? 'Goal cleared.' : `Goal TRL ${from.level} cleared.`;
     }
     default:
       return event.kind;

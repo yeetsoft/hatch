@@ -5645,6 +5645,37 @@ export interface ReadinessArea {
   levelThen: number | null;
   /** When the level last changed, where that is after `since` and differs from now; null where it did not move. */
   movedAt: string | null;
+  /** The level a person set as this area's aim, and the gap to it; null with none, and always for a heading. */
+  goal?: ReadinessGoal | null;
+}
+
+/** One capability between an area's level and its goal that does not hold yet. Mirrors ReadinessGapDto. */
+export interface ReadinessGap {
+  capabilityId: number;
+  shortName: string;
+  level: number;
+  state: ReadinessVerdict;
+  /** delivered, not_started, planned, building or in_review. */
+  stage: string;
+}
+
+/** An area's goal. `by` is a `YYYY-MM-DD` day or null; `met` once the area stands at or above the goal's level;
+    `pastDate` where the day has gone by with the goal unmet; `nothingWritten` where no capability is written at the
+    goal's level or above, so no verdict could ever meet it. Mirrors ReadinessGoalDto. */
+export interface ReadinessGoal {
+  level: number;
+  levelName: string;
+  by: string | null;
+  met: boolean;
+  pastDate: boolean;
+  nothingWritten: boolean;
+  gap: ReadinessGap[];
+}
+
+/** What sets an area's goal: a level above the area's own, and the day it is wanted by or null. */
+export interface AreaGoalRequest {
+  level: number;
+  by: string | null;
 }
 
 /** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */

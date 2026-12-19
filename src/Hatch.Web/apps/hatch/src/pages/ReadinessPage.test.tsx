@@ -5,6 +5,7 @@ import { ReadinessBody, ReadinessFailed } from './ReadinessPage';
 import { AddAreaButton, AddAreaDialog, MoveUnderDialog, RemoveAreaDialog, RenameAreaDialog } from '../components/AreaDialogs';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapabilityForms';
+import { GoalForm } from '../components/ReadinessGoal';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
 import type {
@@ -12,6 +13,7 @@ import type {
   Project,
   ReadinessArea,
   ReadinessCapability,
+  ReadinessGoal,
   ReadinessLevel,
   ReadinessProject,
   ReadinessRead,
@@ -707,5 +709,192 @@ describe('writing capabilities into an area', () => {
     );
     expect(html).toContain('<option value="6" selected="">');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Move: Rate limits"/);
+  });
+});
+
+describe('an area\'s goal', () => {
+  const goal = (over: Partial<ReadinessGoal> = {}): ReadinessGoal => ({
+    level: 7,
+    levelName: 'Shown in operation',
+    by: '2027-06-30',
+    met: false,
+    pastDate: false,
+    nothingWritten: false,
+    gap: [],
+    ...over,
+  });
+
+  const sandbox = cap({ id: 301, shortName: 'Partner sandbox', level: 6, stage: 'building', servedBy: [{ key: 'AER-152', title: 'Sandbox' }] });
+  const limits = cap({ id: 302, shortName: 'Rate limits', level: 6, state: 'does_not_hold', ambitionKey: 'AER-3', ambitionTitle: 'Partners' });
+  const live = cap({ id: 303, shortName: 'Two partners live', level: 7 });
+  const held = cap({ id: 304, shortName: 'Readings endpoint', level: 5, state: 'holds' });
+  const gapOf = (c: ReadinessCapability) => ({ capabilityId: c.id, shortName: c.shortName, level: c.level, state: c.state, stage: c.stage });
+  const capabilities = [held, sandbox, limits, live];
+
+  const unmet = area('Partner API', 5, { capabilities, goal: goal({ gap: [sandbox, limits, live].map(gapOf) }) });
+
+  const detail = (a: ReadinessArea, canShape = false) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessDetail
+          area={a}
+          levels={levels}
+          scopeKeys={[]}
+          now={NOW}
+          offsetMinutes={0}
+          id="d"
+          shape={canShape ? { project: projectA, onChanged: noop } : undefined}
+        />
+      </MemoryRouter>,
+    );
+
+  const row = (a: ReadinessArea) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadinessChart
+          projects={[{ ...projectA, areas: [a] }]}
+          levels={levels}
+          marks={marks}
+          scopeKeys={[]}
+          now={NOW}
+          since="2026-12-07T12:00:00Z"
+          offsetMinutes={0}
+        />
+      </MemoryRouter>,
+    );
+
+  describe('on its row', () => {
+    const html = row(unmet);
+
+    it('hatches the gap, marks the goal cell and names the goal over the dots, hidden from a screen reader', () => {
+      expect(html.match(/hatch-trl-bar__cell--gap/g)).toHaveLength(2);
+      expect(html).toContain('hatch-trl-bar__cell--goal"');
+      expect(html).toContain('class="hatch-readiness-goalline" aria-hidden="true"');
+      expect(html).toContain('hatch-readiness-goalline__label--unmet" style="grid-column:7">Goal · 30 Jun<');
+      expect(html).toContain('hatch-readiness-row__bar hatch-readiness-row__bar--goal');
+      expect(html).toContain('goal 7 by 30 June;');
+    });
+
+    it('writes the caption without a day, end-aligned at 9, in the warning ink once past and the met one apart', () => {
+      expect(row(area('A', 5, { goal: goal({ level: 9, by: null }) }))).toContain('--unmet hatch-readiness-goalline__label--end" style="grid-column:9">Goal<');
+      expect(row(area('A', 5, { goal: goal({ pastDate: true }) }))).toContain('goalline__label--past');
+      expect(row(area('A', 7, { goal: goal({ met: true }) }))).toContain('goalline__label--met');
+    });
+
+    it('draws nothing of a goal on a row with none, which stays as tall as it was', () => {
+      const none = row(area('A', 5));
+      expect(none).not.toContain('goalline');
+      expect(none).not.toContain('--goal');
+      expect(none).not.toContain('goal ');
+    });
+  });
+
+  describe('on the page', () => {
+    it('counts the goals in the lead, the past ones in the warning ink, and puts the hatch in the legend', () => {
+      const withGoals = { ...projectA, areas: [area('A', 5, { goal: goal() }), area('B', 5, { goal: goal({ pastDate: true }) }), area('C', 5)] };
+      const html = page(read(withGoals));
+
+      expect(html).toContain('<strong>2 goals</strong>, <span class="hatch-readiness-lead__warn">1 past its date</span>');
+      expect(html).toContain('hatch-readiness-legend__gap');
+      expect(html).toContain('The gap to a goal');
+    });
+
+    it('leaves the goal part out of the lead with none set', () => {
+      expect(page(read(projectB))).not.toMatch(/\d+ goals?</);
+      expect(page(read(projectB))).not.toContain('lead__warn');
+    });
+  });
+
+  describe('the Goal part', () => {
+    it('stands first in the left column, over History, for a person who may not shape too', () => {
+      const html = detail(unmet);
+
+      expect(html.indexOf('hatch-readiness-detail__left')).toBeLessThan(html.indexOf('>Goal<'));
+      expect(html.indexOf('>Goal<')).toBeLessThan(html.indexOf('>History<'));
+    });
+
+    it('says where an area with no goal stands, with Set a goal for one who may shape and nothing for one who may not', () => {
+      const none = area('Billing', 4);
+
+      expect(detail(none)).toContain('No goal is set. Billing stands at TRL 4.');
+      expect(detail(none)).not.toContain('Set a goal');
+      expect(detail(none, true)).toContain('aria-label="Set a goal: Billing"');
+    });
+
+    it('has nothing left to aim at at 9, and no press', () => {
+      const top = area('Billing', 9);
+
+      expect(detail(top, true)).toContain('nothing left to aim at');
+      expect(detail(top, true)).not.toContain('Set a goal');
+    });
+
+    it('draws a heading with no Goal part', () => {
+      expect(detail(area('Stations', null), true)).not.toContain('>Goal<');
+    });
+
+    it('draws the goal, its level\'s name, its day with the year, and the gap in level order with what is behind each', () => {
+      const html = detail(unmet);
+
+      expect(html).toContain('TRL 7</strong>');
+      expect(html).toContain('<span>Shown in operation</span>');
+      expect(html).toContain('by 30 Jun 2027');
+      expect(html).toContain('The gap: 3 capabilities between TRL 5 and 7 that do not hold yet.');
+      expect(html.indexOf('Partner sandbox')).toBeLessThan(html.indexOf('Rate limits'));
+      expect(html).toMatch(/In flight · <span><a href="\/issues\/AER-152"[^>]*>AER-152<\/a><\/span> is being built/);
+      expect(html).toMatch(/Not started · <a href="\/issues\/AER-3"[^>]*>Partners<\/a>/);
+      expect(html).toContain('Not started · Not checked yet');
+    });
+
+    it('warns of a goal past its date, and says nothing is written where nothing is', () => {
+      const html = detail(area('A', 5, { capabilities, goal: goal({ pastDate: true, nothingWritten: true }) }));
+
+      expect(html).toContain('hatch-readiness-goal__past">past its date<');
+      expect(html).toContain('Nothing is written at TRL 7 or above. A goal cannot be met until something is.');
+      expect(detail(unmet)).not.toContain('Nothing is written at TRL 7');
+    });
+
+    it('draws Met with Set the next and Clear, and no gap', () => {
+      const html = detail(area('A', 7, { capabilities, goal: goal({ met: true }) }), true);
+
+      expect(html).toContain('hatch-readiness-goal__met">Met<');
+      expect(html).toContain('aria-label="Set the next goal: A"');
+      expect(html).toContain('aria-label="Clear the goal: A"');
+      expect(html).not.toContain('The gap:');
+    });
+
+    it('presses Change and Clear on an unmet goal, each naming its area, only for one who may shape', () => {
+      const shaped = detail(unmet, true);
+
+      expect(shaped).toContain('aria-label="Change the goal: Partner API"');
+      expect(shaped).toContain('aria-label="Clear the goal: Partner API"');
+      const plain = detail(unmet);
+      expect(plain).not.toContain('Change the goal');
+      expect(plain).not.toContain('Clear the goal');
+    });
+  });
+
+  describe('the form', () => {
+    const form = (a: ReadinessArea, g: ReadinessGoal | null, startLevel: number) =>
+      renderToStaticMarkup(<GoalForm area={a} levels={levels} goal={g} startLevel={startLevel} onChanged={noop} onClose={noop} />);
+
+    it('offers the levels above the area\'s, opens a change filled and takes a day', () => {
+      const html = form(unmet, unmet.goal!, 7);
+
+      expect(html).toContain('aria-label="Change the goal: Partner API"');
+      expect(html).toContain('<option value="7" selected="">');
+      expect(html).toContain('<option value="6">');
+      expect(html).not.toContain('<option value="5">');
+      expect(html).toMatch(/type="date"[^>]*value="2027-06-30"|value="2027-06-30"[^>]*type="date"/);
+      for (const press of ['Save the goal', 'Cancel the goal']) expect(html).toContain(`aria-label="${press}: Partner API"`);
+    });
+
+    it('opens a new one on the level above, with no day', () => {
+      const html = form(area('Billing', 4), null, 5);
+
+      expect(html).toContain('aria-label="Set a goal: Billing"');
+      expect(html).toContain('<option value="5" selected="">');
+      expect(html).not.toContain('<option value="4">');
+      expect(html).not.toContain('2027');
+    });
   });
 });

@@ -1,0 +1,246 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Button, Field } from '@hatch/ui';
+import { CapabilityDot } from './CapabilityDot';
+import { FormGroup, LevelField, Refusal, useWrite } from './ReadinessCapabilityForms';
+import type { Changed } from './ReadinessCapabilityForms';
+import { lookOf } from '../lib/readiness';
+import { verdictWords } from '../lib/readinessDetail';
+import {
+  gapSentence,
+  goalDay,
+  goalLevels,
+  goalState,
+  nextGoalLevel,
+  noGoalSentence,
+  nothingWrittenSentence,
+  writeClearGoal,
+  writeSetGoal,
+} from '../lib/readinessGoal';
+import { IN_FLIGHT } from '../lib/readinessSentence';
+import { scopedPath } from '../lib/scope';
+import { LOOK_WORDS } from '../lib/trl';
+import type { ReadinessArea, ReadinessCapability, ReadinessGap, ReadinessGoal as Goal, ReadinessLevel } from '../types';
+
+/** The level and day a person sets, in place of the Goal part's own lines. It opens on the goal's own level when it is
+    changed and on the level above the area's when it is set, and the day is optional. A refusal shows under it and
+    leaves what was typed. */
+export function GoalForm({
+  area,
+  levels,
+  goal,
+  startLevel,
+  onChanged,
+  onClose,
+}: {
+  area: ReadinessArea;
+  levels: readonly ReadinessLevel[];
+  goal: Goal | null;
+  startLevel: number;
+  onChanged: Changed;
+  onClose: () => void;
+}) {
+  const [level, setLevel] = useState(String(startLevel));
+  const [by, setBy] = useState(goal?.by ?? '');
+  const { busy, error, run } = useWrite(async () => {
+    await onChanged();
+    onClose();
+  });
+
+  return (
+    <FormGroup label={`${goal ? 'Change the goal' : 'Set a goal'}: ${area.name}`} onCancel={onClose}>
+      <LevelField levels={goalLevels(levels, area)} value={level} of={`goal of ${area.name}`} disabled={busy} autoFocus onChange={setLevel} />
+      <Field label="By (optional)">
+        <input
+          type="date"
+          value={by}
+          disabled={busy}
+          onChange={(e) => setBy(e.target.value)}
+          aria-label={`Goal date, optional: ${area.name}`}
+        />
+      </Field>
+      <div className="hatch-readiness-cap-form__presses">
+        <Button
+          variant="primary"
+          loading={busy}
+          aria-label={`Save the goal: ${area.name}`}
+          onClick={() => void run(() => writeSetGoal(area.id, Number(level), by))}
+        >
+          Save
+        </Button>
+        <Button disabled={busy} aria-label={`Cancel the goal: ${area.name}`} onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+      <Refusal error={error} />
+    </FormGroup>
+  );
+}
+
+/** One capability in the gap: its numbered dot, name, look, and what is behind it - the epics serving it with how far
+    along they are, else the ambition it belongs to, else the last verdict. */
+function GapItem({ gap, cap, scopeKeys, now }: { gap: ReadinessGap; cap: ReadinessCapability | undefined; scopeKeys: string[]; now: Date }) {
+  const look = cap ? lookOf(cap) : 'not-started';
+
+  const behind = (() => {
+    if (!cap) return null;
+    if (cap.servedBy.length > 0) {
+      const phrase = IN_FLIGHT[cap.stage];
+      return (
+        <>
+          {cap.servedBy.map((epic, i) => (
+            <span key={epic.key}>
+              {i > 0 && ', '}
+              <Link to={scopedPath(`/issues/${epic.key}`, scopeKeys)}>{epic.key}</Link>
+            </span>
+          ))}
+          {phrase ? ` ${phrase}` : ''}
+        </>
+      );
+    }
+    if (cap.ambitionKey !== null) {
+      return <Link to={scopedPath(`/issues/${cap.ambitionKey}`, scopeKeys)}>{cap.ambitionTitle ?? cap.ambitionKey}</Link>;
+    }
+    return verdictWords(cap.newestVerdict, now);
+  })();
+
+  return (
+    <li className="hatch-readiness-goal__gap-item">
+      <CapabilityDot state={look} number={gap.level} aria-hidden="true" />
+      <div>
+        <span className="hatch-readiness-goal__gap-name">{gap.shortName}</span>
+        <span className="hatch-readiness-goal__gap-look">
+          {LOOK_WORDS[look]}
+          {behind !== null && <> · {behind}</>}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * An open area's Goal part: whether it has a goal and how far it stands from it, drawn for everyone. A person who may
+ * shape the areas (`shape`) also gets the presses: Set a goal, Change, Set the next and Clear, each named for its area.
+ * Clear does not ask - the area's history keeps the goal it cleared.
+ */
+export function ReadinessGoal({
+  area,
+  levels,
+  scopeKeys,
+  now,
+  onChanged,
+}: {
+  area: ReadinessArea;
+  levels: readonly ReadinessLevel[];
+  scopeKeys: string[];
+  now: Date;
+  /** Left off, the part draws no press. Reads the page again once a write has gone through. */
+  onChanged?: Changed;
+}) {
+  const [form, setForm] = useState<'set' | 'change' | 'next' | null>(null);
+  /* The press that opened the last form, which takes focus back as it is drawn again. */
+  const [last, setLast] = useState<'set' | 'change' | 'next' | null>(null);
+  const clear = useWrite(async () => {
+    await onChanged?.();
+  });
+
+  const goal = area.goal ?? null;
+  const next = nextGoalLevel(area);
+  const close = () => setForm(null);
+  const start = (which: 'set' | 'change' | 'next') => {
+    setForm(which);
+    setLast(which);
+  };
+
+  const capsById = new Map(area.capabilities.map((cap) => [cap.id, cap]));
+  const press = 'hatch-readiness-cap-press';
+
+  const presses = (which: ('set' | 'change' | 'next' | 'clear')[]) => {
+    if (onChanged === undefined) return null;
+
+    return (
+      <div className="hatch-readiness-cap-presses">
+        {which.includes('set') && next !== null && (
+          <Button className={press} autoFocus={last === 'set'} aria-label={`Set a goal: ${area.name}`} onClick={() => start('set')}>
+            Set a goal
+          </Button>
+        )}
+        {which.includes('change') && (
+          <Button className={press} autoFocus={last === 'change'} aria-label={`Change the goal: ${area.name}`} onClick={() => start('change')}>
+            Change
+          </Button>
+        )}
+        {which.includes('next') && next !== null && (
+          <Button className={press} autoFocus={last === 'next'} aria-label={`Set the next goal: ${area.name}`} onClick={() => start('next')}>
+            Set the next
+          </Button>
+        )}
+        {which.includes('clear') && (
+          <Button
+            className={press}
+            loading={clear.busy}
+            aria-label={`Clear the goal: ${area.name}`}
+            onClick={() => void clear.run(() => writeClearGoal(area.id))}
+          >
+            Clear
+          </Button>
+        )}
+      </div>
+    );
+  };
+
+  let body;
+
+  if (onChanged !== undefined && form !== null) {
+    const startLevel = form === 'change' && goal ? goal.level : (next ?? goal?.level ?? 1);
+    body = <GoalForm area={area} levels={levels} goal={form === 'change' ? goal : null} startLevel={startLevel} onChanged={onChanged} onClose={close} />;
+  } else if (goal === null) {
+    body = (
+      <>
+        <p className="hatch-readiness-goal__none">
+          {noGoalSentence(area)}
+          {next === null && ' There is nothing left to aim at.'}
+        </p>
+        {presses(['set'])}
+      </>
+    );
+  } else {
+    const state = goalState(goal);
+
+    body = (
+      <>
+        <p className="hatch-readiness-goal__head">
+          <strong className="hatch-readiness-goal__level">TRL {goal.level}</strong>
+          <span>{goal.levelName}</span>
+          {goal.by !== null && <span className="hatch-readiness-goal__by">by {goalDay(goal.by, true)}</span>}
+          {state === 'past' && <span className="hatch-readiness-goal__past">past its date</span>}
+          {state === 'met' && <span className="hatch-readiness-goal__met">Met</span>}
+        </p>
+        {state !== 'met' && (
+          <>
+            <p className="hatch-readiness-goal__gap">{gapSentence(area.level ?? 0, goal)}</p>
+            {goal.gap.length > 0 && (
+              <ul className="hatch-readiness-goal__gap-list">
+                {goal.gap.map((gap) => (
+                  <GapItem key={gap.capabilityId} gap={gap} cap={capsById.get(gap.capabilityId)} scopeKeys={scopeKeys} now={now} />
+                ))}
+              </ul>
+            )}
+            {goal.nothingWritten && <p className="hatch-readiness-goal__nothing">{nothingWrittenSentence(goal)}</p>}
+          </>
+        )}
+        {presses(state === 'met' ? ['next', 'clear'] : ['change', 'clear'])}
+      </>
+    );
+  }
+
+  return (
+    <div className="hatch-readiness-goal">
+      <h3 className="hatch-readiness-detail__heading">Goal</h3>
+      <div className="hatch-readiness-goal__card">
+        {body}
+        <Refusal error={clear.error} />
+      </div>
+    </div>
+  );
+}

@@ -95,4 +95,34 @@ describe('GET /api/areas/:id/events', () => {
       expect(events.length).toBeGreaterThan(0);
     }
   });
+
+  it('gives one area a goal unmet, one past its date and one met, dated from the sample\'s today', async () => {
+    const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const goals = body.projects[0].areas.filter((a) => a.goal);
+    const byName = new Map(goals.map((a) => [a.name, a.goal!]));
+    const today = body.readAt.slice(0, 10);
+
+    expect([...byName.keys()].sort()).toEqual(['Barista screen', 'Menus', 'Ordering']);
+    expect(byName.get('Ordering')).toMatchObject({ level: 6, met: false, pastDate: false, nothingWritten: false });
+    expect(byName.get('Ordering')!.by! > today).toBe(true);
+    expect(byName.get('Menus')).toMatchObject({ level: 8, met: false, pastDate: true, nothingWritten: true });
+    expect(byName.get('Menus')!.by! < today).toBe(true);
+    expect(byName.get('Barista screen')).toMatchObject({ met: true, pastDate: false, gap: [] });
+    expect(body.projects[0].areas.filter((a) => !a.goal && a.level !== null).length).toBeGreaterThan(0);
+  });
+
+  it('works the gap out as the server does: what does not hold, above the level and up to the goal, by level', async () => {
+    const { body } = await readFrom<ReadinessRead>(state(), '/api/readiness');
+    const area = (name: string) => body.projects[0].areas.find((a) => a.name === name)!;
+
+    expect(area('Ordering').goal!.gap.map((g) => [g.shortName, g.level, g.state])).toEqual([
+      ['Orders hold up at a full lunch rush', 6, 'not_checked'],
+      ['Allergens show on each drink', 6, 'does_not_hold'],
+    ]);
+    expect(area('Menus').goal!.gap.map((g) => g.shortName)).toEqual(['The seasonal swap runs on its own']);
+    for (const a of body.projects[0].areas) {
+      expect(a.goal === null || a.goal !== undefined).toBe(true);
+      if (a.level === null) expect(a.goal).toBeNull();
+    }
+  });
 });

@@ -9,6 +9,7 @@ import type {
   ProjectEvent,
   ReadinessArea,
   ReadinessCapability,
+  ReadinessGoal,
   ReadinessLevel,
   ReadinessRead,
   ReadinessStage,
@@ -119,6 +120,8 @@ interface AreaSeed {
   under: string | null;
   /** Null for a heading: an area with areas under it and nothing of its own. */
   caps: Seed[] | null;
+  /** The area's goal: its level, and the days from today it is wanted by - negative once that day has gone by. */
+  goal?: { level: number; inDays: number };
 }
 
 const hold = (name: string, level: number): Seed => ({ name, level, state: 'holds' });
@@ -129,6 +132,7 @@ const AREAS: AreaSeed[] = [
     name: 'Ordering',
     summary: 'A drink ordered from the table',
     under: null,
+    goal: { level: 6, inDays: 40 },
     caps: [
       hold('The order flow is written down', 2),
       hold('A table code starts an order', 3),
@@ -153,12 +157,14 @@ const AREAS: AreaSeed[] = [
     name: 'Barista screen',
     summary: 'Every placed order, in the order it came',
     under: 'Ordering',
+    goal: { level: 7, inDays: 20 },
     caps: [hold('A placed order appears at once', 4), hold('An order is marked made', 5), hold('The screen runs unattended all day', 7)],
   },
   {
     name: 'Menus',
     summary: 'What is on offer this season',
     under: null,
+    goal: { level: 8, inDays: -12 },
     caps: [
       hold('A menu is a list of drinks', 2),
       hold('A drink has a price and a photo', 4),
@@ -283,6 +289,27 @@ function sampleEvents(areaId: number, projectId: number, now: number): ProjectEv
   return [added(areaId * 10)];
 }
 
+/** An area's goal as the server reads it: met at or above its level; past its day when unmet and the day is before
+    today in UTC; the gap the area's own capabilities that do not hold, above its level and up to the goal, by level;
+    nothing written where no capability sits at the goal's level or above. */
+function goalOf(goal: { level: number; inDays: number }, level: number, capabilities: ReadinessCapability[], now: number): ReadinessGoal {
+  const by = new Date(now + goal.inDays * DAY).toISOString().slice(0, 10);
+  const met = level >= goal.level;
+
+  return {
+    level: goal.level,
+    levelName: LEVELS[goal.level].name,
+    by,
+    met,
+    pastDate: !met && by < new Date(now).toISOString().slice(0, 10),
+    nothingWritten: !capabilities.some((c) => c.level >= goal.level),
+    gap: capabilities
+      .filter((c) => c.state !== 'holds' && c.level > level && c.level <= goal.level)
+      .sort((a, b) => a.level - b.level || a.id - b.id)
+      .map((c) => ({ capabilityId: c.id, shortName: c.shortName, level: c.level, state: c.state, stage: c.stage })),
+  };
+}
+
 /** The areas whose level has moved: the level each stood at before, and how many days ago it changed. Every other
     area with a level has stood where it is. */
 const MOVES: Record<string, { from: number; to: number; daysAgo: number }> = {
@@ -348,7 +375,7 @@ export const routes: Route[] = [
       };
 
       if (seed.caps === null) {
-        return { ...base, level: null, levelName: null, levelStage: null, stops: null, capabilities, levelThen: null, movedAt: null };
+        return { ...base, level: null, levelName: null, levelStage: null, stops: null, capabilities, levelThen: null, movedAt: null, goal: null };
       }
 
       /* The level is the one below the lowest capability that does not hold, or the highest written where all do. */
@@ -379,6 +406,7 @@ export const routes: Route[] = [
         capabilities,
         levelThen: movedAt === null ? level : move.from,
         movedAt: movedAt === null ? null : new Date(movedAt).toISOString(),
+        goal: seed.goal === undefined ? null : goalOf(seed.goal, level, capabilities, now),
       };
     });
 
