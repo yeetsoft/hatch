@@ -153,6 +153,11 @@
   background: var(--on-chrome);
 }
 
+/* While a runner is held, the mark is amber instead of white, in place of it. */
+.hatch-assistant-mark--held {
+  background: var(--warn);
+}
+
 /* In the phone menu the row sits on a card, where a white mark would not show, so
    it is a filled dot in the accent colour, before the word. */
 .hatch-phone-menu .hatch-assistant-mark {
@@ -162,6 +167,10 @@
   margin-right: var(--sp-2);
   border-style: none;
   background: var(--primary);
+}
+
+.hatch-phone-menu .hatch-assistant-mark--held {
+  background: var(--warn);
 }
 
 /* Below 75rem the bar's entries close up. With Peck on and a session clocked in,

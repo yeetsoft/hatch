@@ -1205,8 +1205,8 @@ export const deleteConversation = (id: string) =>
 export const markConversationSeen = (id: string) =>
   fetchJson<void>(`/api/conversations/${seg(id)}/seen`, { method: 'POST' });
 
-/** How many of the caller's conversations have a reply they have not seen. */
-export const getUnseenCount = () => fetchJson<{ count: number }>('/api/conversations/unseen');
+/** How many of the caller's conversations have a reply they have not seen, and which runners are held. */
+export const getUnseenCount = () => fetchJson<{ count: number; holding?: string[] }>('/api/conversations/unseen');
 
 // ---- What is waiting on a person ----
 

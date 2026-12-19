@@ -701,6 +701,46 @@ public class ConversationsTests
     }
 
     [SkippableFact(Timeout = 120_000)]
+    public async Task UnseenNamesAHeldRunner_EmptiesOnceGivenBack_AndIsEmptyForAStranger()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+
+        Assert.Empty((await h.People().Unseen(default)).Value!.Holding!);
+
+        await using (var db = h.Connect())
+        {
+            db.RunnerTakeovers.Add(new EfHatchRunnerTakeover
+            {
+                Id = Guid.NewGuid(),
+                ApiKeyId = key.Id,
+                ConversationId = id,
+                Host = Machine,
+                When = EfHatchRunnerTakeover.Now,
+                AskedAt = h.Time.GetUtcNow(),
+                HeldAt = h.Time.GetUtcNow(),
+                EndedAt = null,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(["mine"], (await h.People().Unseen(default)).Value!.Holding);
+
+        h.As(h.Bob);
+        Assert.Empty((await h.People().Unseen(default)).Value!.Holding!);
+        h.As(h.Ann);
+
+        await using (var db = h.Connect())
+        {
+            var takeover = await db.RunnerTakeovers.SingleAsync(t => t.ApiKeyId == key.Id);
+            takeover.EndedAt = h.Time.GetUtcNow();
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Empty((await h.People().Unseen(default)).Value!.Holding!);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
     public async Task TheRunnersRoute_ListsIdleThenWorkingThenOff_AndOnlyTheCallersOwn()
     {
         await using var h = await NewAsync(wall: true);
@@ -1204,7 +1244,7 @@ public class ConversationsTests
             return new RunnersController(
                 db, rule, claims, Caller, actors, Time, auth, new StubSiteSettings(), keys,
                 new RunnerSessions(rule), new Dispatch(db, actors, claims, Time), new StubHatchRevision(), new StubRunnerBuilds(),
-                new RunnerStateLog(rule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, Time), NullLogger<RunnersController>.Instance);
+                new RunnerStateLog(rule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, Time), new RunnerTakeovers(db, new RunnerSessions(rule), Time), NullLogger<RunnersController>.Instance);
         }
 
         /// <summary>A runner: a key (owned by <paramref name="owner"/>) and, unless said otherwise, a live session that offers conversations.</summary>

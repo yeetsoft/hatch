@@ -137,7 +137,7 @@ public abstract class IssueClaimTestBase
                 return new RunnersController(
                     db, RunnersRule, Rule, Caller, Actors, Time, Options.Create(new global::Hatch.Api.Services.Auth.AuthOptions()),
                     new StubSiteSettings(), Keys, new RunnerSessions(RunnersRule), dispatch, new StubHatchRevision(), new StubRunnerBuilds(),
-                    new RunnerStateLog(RunnersRule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, Time), NullLogger<RunnersController>.Instance);
+                    new RunnerStateLog(RunnersRule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, Time), new RunnerTakeovers(db, new RunnerSessions(RunnersRule), Time), NullLogger<RunnersController>.Instance);
             }
         }
 

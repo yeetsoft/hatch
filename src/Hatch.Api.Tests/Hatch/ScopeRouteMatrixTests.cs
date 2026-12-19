@@ -221,6 +221,7 @@ public class ScopeRouteMatrixTests
         ("RunnersController.GetRunnerFailures", RunnerAdmin),
         ("RunnersController.GetRunnerStates", RunnerAdmin),
         ("RunnersController.GetRunners", RunnerAdmin),
+        ("RunnersController.GiveBack", RunnerAdmin),
         ("RunnersController.Heartbeat", RunnerAdmin),
         ("RunnersController.PatchRunner", RunnerAdmin),
         ("RunnersController.PatchRunnerSession", RunnerAdmin),

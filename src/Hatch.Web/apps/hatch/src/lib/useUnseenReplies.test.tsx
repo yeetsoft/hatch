@@ -5,10 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 const getUnseenCount = vi.fn();
 vi.mock('../api/client', () => ({ getUnseenCount: () => getUnseenCount() }));
 
-import { UnseenRepliesProvider, useUnseenReplies } from './useUnseenReplies';
+import { UnseenRepliesProvider, useHeldRunners, useUnseenReplies } from './useUnseenReplies';
 
 function Probe() {
   return <>{useUnseenReplies()}</>;
+}
+
+function HeldProbe() {
+  return <>{useHeldRunners().join(',')}</>;
 }
 
 /* No DOM test environment exists, so renderToStaticMarkup runs no effects. What it does hold is what is drawn
@@ -27,6 +31,24 @@ describe('useUnseenReplies', () => {
       </MemoryRouter>,
     );
     expect(html).toBe('0');
+    expect(getUnseenCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('useHeldRunners', () => {
+  it('answers [] with no provider', () => {
+    expect(renderToStaticMarkup(<HeldProbe />)).toBe('');
+  });
+
+  it('answers [] until a read has answered', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <UnseenRepliesProvider>
+          <HeldProbe />
+        </UnseenRepliesProvider>
+      </MemoryRouter>,
+    );
+    expect(html).toBe('');
     expect(getUnseenCount).not.toHaveBeenCalled();
   });
 });

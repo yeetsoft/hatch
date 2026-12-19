@@ -539,7 +539,7 @@ public partial class RunnerFailuresTests
         var runners = new RunnersController(
             db, rule, claims, caller, actors, time, Options.Create(new AuthOptions { Enabled = false }), new StubSiteSettings(), keys,
             sessions, new Dispatch(db, actors, claims, time), new StubHatchRevision(), new StubRunnerBuilds(),
-            new RunnerStateLog(rule), messages, NullLogger<RunnersController>.Instance);
+            new RunnerStateLog(rule), messages, new RunnerTakeovers(db, new RunnerSessions(rule), time), NullLogger<RunnersController>.Instance);
 
         var harness = new Harness
         {

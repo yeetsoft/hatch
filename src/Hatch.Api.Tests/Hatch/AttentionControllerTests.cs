@@ -2156,6 +2156,21 @@ public class AttentionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitingOnARunner_ALoopStoodDownForATakeover_IsNotALiveRunner()
+    {
+        var h = await NewAsync();
+        await WaitingBoardAsync(h, "sonnet");
+        await SignedOnlyAsync(h);
+        await h.FileAsync("task", "signed only", h.Todo);
+        await h.RunnerAsync("host:/one", null, models: ["sonnet"], agent: "claude");
+        var signs = await h.AddKeyAsync("signs");
+        await h.AddSessionAsync(signs, "host:/signs", signing: "works", holding: Guid.NewGuid());
+
+        var row = Assert.Single(Value(await h.Attention.GetAttention(default)).WaitingOnARunner!);
+        Assert.Equal("no live runner signs its commits", row.Missing);
+    }
+
+    [Fact]
     public async Task WaitingOnARunner_AProjectThatAllowsUnsignedCommits_NeverNamesSigning()
     {
         var h = await NewAsync();
@@ -2515,6 +2530,28 @@ public class AttentionControllerTests : IDisposable
         Assert.Equal(
             [new RunnerReasonDto("host:/a", NeedsSentence(third, "dotnet 10 or newer", repo.Canonical, "dotnet 8"))],
             row.Reasons);
+    }
+
+    [Fact]
+    public async Task RunnerCapacity_DoesNotCountARunnerWhoseLoopHasStoodDownForATakeover()
+    {
+        var h = await NewAsync();
+        await NeedingDotnetTenAsync(h);
+        await h.FileAsync("task", "one", h.InProgress);
+        var first = await h.AddKeyAsync("host:/a");
+        var second = await h.AddKeyAsync("host:/b");
+        await h.AddSessionAsync(first, "host:/a", has: ["dotnet@10"], clones: true);
+        await h.AddSessionAsync(second, "host:/b", has: ["dotnet@10"], clones: true);
+
+        Assert.Empty(Value(await h.Attention.GetAttention(default)).RunnerCapacity!);
+
+        // The second loop still beats as running, but a conversation holds its machine.
+        var session = await h.Db.RunnerSessions.SingleAsync(x => x.ApiKeyId == second.Id);
+        session.HoldingTakeoverId = Guid.NewGuid();
+        await h.Db.SaveChangesAsync();
+
+        var row = Assert.Single(Value(await h.Attention.GetAttention(default)).RunnerCapacity!);
+        Assert.Equal(["host:/a"], row.Takers);
     }
 
     [Fact]
@@ -4008,10 +4045,13 @@ public class AttentionControllerTests : IDisposable
         /// <summary>A live loop session for a key, placed directly - the session-carrying counterpart to <see cref="RunnerAsync"/>.</summary>
         public async Task AddSessionAsync(
             EfApiKey key, string? where = null, string? agent = null, bool standing = true, string? signing = null,
-            string? forge = null, string? forgeWhy = null, string? models = null)
+            string? forge = null, string? forgeWhy = null, string? models = null, string[]? has = null, Guid? holding = null, bool? clones = null)
         {
             Db.RunnerSessions.Add(new EfHatchRunnerSession
             {
+                Has = has is null ? null : string.Join('\n', has),
+                HoldingTakeoverId = holding,
+                Clones = clones,
                 ApiKeyId = key.Id,
                 Kind = EfHatchRunner.LoopKind,
                 State = EfHatchRunner.Running,

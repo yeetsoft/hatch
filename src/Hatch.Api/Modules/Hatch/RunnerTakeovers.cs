@@ -140,6 +140,47 @@ public sealed class RunnerTakeovers(HatchContext db, RunnerSessions sessions, Ti
         return await OpenAsync(apiKeyId, ct);
     }
 
+    /// <summary>
+    /// Gives the runner's open takeover back: at once where no loop had yet stood down for good, else
+    /// once each has put its trees right. False where none is open, or where it is not
+    /// <paramref name="conversationId"/>'s (null names no conversation, so any open one is given back).
+    /// Giving back again while it is returning changes nothing and is true.
+    /// </summary>
+    /// <param name="stopsTurn">Whether the open turn is stopped too: a person giving it back does; the agent inside the turn finishes it itself.</param>
+    public async Task<bool> GiveBackAsync(Guid apiKeyId, Guid? conversationId, bool stopsTurn, CancellationToken ct)
+    {
+        var open = await SettleAsync(apiKeyId, ct);
+        if (open is null || (conversationId is { } id && open.ConversationId != id)) return false;
+        if (open.EndingAt is not null) return true;
+
+        var now = time.GetUtcNow();
+
+        if (open.HeldAt is null)
+        {
+            var cancelled = await db.RunnerTakeovers
+                .Where(t => t.Id == open.Id && t.HeldAt == null && t.EndedAt == null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.EndedAt, (DateTimeOffset?)now)
+                    .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Cancelled), ct);
+            if (cancelled == 1) return true;
+        }
+
+        await db.RunnerTakeovers
+            .Where(t => t.Id == open.Id && t.EndingAt == null && t.EndedAt == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.EndingAt, (DateTimeOffset?)now)
+                .SetProperty(t => t.EndWhy, EfHatchRunnerTakeover.Given), ct);
+
+        if (stopsTurn)
+        {
+            var turn = await db.ConversationTurns.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.ConversationId == open.ConversationId && t.State != EfHatchConversationTurn.Ended, ct);
+            if (turn is not null) await ConversationsController.StopTurnAsync(db, open.ConversationId, turn.Id, now, ct);
+        }
+
+        return true;
+    }
+
     /// <summary>Adds a line that belongs to the takeover rather than to a turn, unless it is an offer.</summary>
     public async Task AppendAsync(Guid conversationId, string kind, string body, CancellationToken ct, Guid turnId = default)
     {

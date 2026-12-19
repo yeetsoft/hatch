@@ -25,8 +25,8 @@ public class ConversationTakeoverTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
 
-    private const string Host = "bender";
-    private const string One = "bender:/checkouts/one";
+    internal const string Host = "bender";
+    internal const string One = "bender:/checkouts/one";
     private const string Two = "bender:/checkouts/two";
 
     // ---- asking: the refusals ----
@@ -448,7 +448,7 @@ public class ConversationTakeoverTests
 
     // ---- the harness ----
 
-    private static int Code(IActionResult? result) => result switch
+    internal static int Code(IActionResult? result) => result switch
     {
         IStatusCodeActionResult { StatusCode: { } code } => code,
         null => 0,
@@ -457,14 +457,15 @@ public class ConversationTakeoverTests
 
     private static string Text(IActionResult result) => (result as ObjectResult)?.Value?.ToString() ?? "";
 
-    private static async Task<Harness> NewAsync()
+    /// <param name="owner">The file the scratch database is named for: a class borrowing this harness passes its own, so two classes never share one.</param>
+    internal static async Task<Harness> NewAsync([System.Runtime.CompilerServices.CallerFilePath] string owner = "")
     {
         Skip.IfNot(
             HatchDatabase.Available,
             "HATCH_TEST_DATABASE_URL is unset - the rules here are the database's. " +
             "Run `make test-api-db`, or point the variable at a scratch database that may be dropped.");
 
-        var connectionString = await HatchDatabase.PrepareAsync();
+        var connectionString = await HatchDatabase.PrepareAsync(owner);
         var time = new FakeTimeProvider(Now);
         var coreDb = new AppDbContext(
             new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -477,12 +478,18 @@ public class ConversationTakeoverTests
         return h;
     }
 
-    private sealed class Harness(
+    internal sealed class Harness(
         string connectionString, FakeTimeProvider time, IOptions<AuthOptions> auth, AuthService keys, Runners rule) : IAsyncDisposable
     {
         private readonly List<HatchContext> open = [];
 
         public StubCallerIdentity Caller { get; } = new();
+
+        /// <summary>The directory the runners read resolves a person's name through; empty until a test adds somebody.</summary>
+        public StubActorDirectory Actors { get; } = new();
+
+        /// <summary>The wall's switch, shared with every controller the harness builds.</summary>
+        public IOptions<AuthOptions> Auth => auth;
 
         public EfPerson Ann { get; } = Person("Ann", PersonRole.User);
 
@@ -529,12 +536,19 @@ public class ConversationTakeoverTests
         public RunnersController RunnersController()
         {
             var db = Connect();
-            var actors = new StubActorDirectory();
+            var actors = Actors;
             var claims = TestClaims.With();
             return new RunnersController(
                 db, rule, claims, Caller, actors, time, auth, new StubSiteSettings(), keys,
                 new RunnerSessions(rule), new Dispatch(db, actors, claims, time), new StubHatchRevision(), new StubRunnerBuilds(),
-                new RunnerStateLog(rule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, time), NullLogger<RunnersController>.Instance);
+                new RunnerStateLog(rule), global::Hatch.Api.Tests.Chat.RunnerFailureMessagesTests.For(db, time), new RunnerTakeovers(db, new RunnerSessions(rule), time), NullLogger<RunnersController>.Instance);
+        }
+
+        /// <summary>The board's own read of who is live, as the loop's passes make it.</summary>
+        public Dispatch Dispatch()
+        {
+            var db = Connect();
+            return new Dispatch(db, Actors, TestClaims.With(), time, keys, new RunnerSessions(rule), rule);
         }
 
         public Task<IActionResult> TakeAsync(Guid id, string when = "after") =>
