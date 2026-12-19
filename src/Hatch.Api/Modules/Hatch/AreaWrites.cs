@@ -362,6 +362,85 @@ internal static class AreaWrites
         return null;
     }
 
+    /// <summary>
+    /// Sets the area's goal: a level above the one it stands at, and the day it is for, if any. Refuses with a 400 a
+    /// level outside 1 to 9, a heading, an area already at 9, or a level at or below the area's own. The level rule
+    /// applies to every call, so a met goal can be neither re-sent nor given a new date alone. The same goal again
+    /// writes nothing.
+    /// </summary>
+    internal static async Task<ObjectResult?> SetGoalAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaGoalRequest request, CancellationToken ct)
+    {
+        if (!ReadinessScale.IsWritable(request.Level))
+            return new BadRequestObjectResult($"a goal is a level from {ReadinessScale.MinLevel} to {ReadinessScale.MaxLevel}");
+
+        var level = await StandingAsync(db, area.Id, ct);
+        if (level is not { } standing)
+            return new BadRequestObjectResult($"{area.Name} is a heading - it has no level, so it takes no goal");
+        if (standing >= ReadinessScale.MaxLevel)
+            return new BadRequestObjectResult($"{area.Name} stands at TRL {ReadinessScale.MaxLevel}, so there is nothing left to aim at");
+        if (request.Level <= standing)
+            return new BadRequestObjectResult($"{area.Name} stands at TRL {standing}, so a goal is a level above {standing}");
+
+        if (area.GoalLevel == request.Level && area.GoalBy == request.By) return null;
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        Record(db, area, actor, EfHatchProjectEvent.GoalSet, new
+        {
+            id = area.Id,
+            from = area.GoalLevel is { } was ? new { level = was, by = area.GoalBy } : null,
+            to = new { level = (int?)request.Level, by = request.By },
+        }, now);
+        area.GoalLevel = request.Level;
+        area.GoalBy = request.By;
+        area.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        return null;
+    }
+
+    /// <summary>Clears the area's goal. An area with none writes nothing.</summary>
+    internal static async Task<ObjectResult?> ClearGoalAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, CancellationToken ct)
+    {
+        if (area.GoalLevel is not { } was) return null;
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        Record(db, area, actor, EfHatchProjectEvent.GoalCleared, new
+        {
+            id = area.Id,
+            from = new { level = (int?)was, by = area.GoalBy },
+            to = (object?)null,
+        }, now);
+        area.GoalLevel = null;
+        area.GoalBy = null;
+        area.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        return null;
+    }
+
+    /// <summary>
+    /// The area's level now, worked out as <see cref="AreaLevelLedger"/> does: its own capabilities with a level, the
+    /// newest verdict of each, and whether it has areas under it. Null for a heading.
+    /// </summary>
+    private static async Task<int?> StandingAsync(HatchContext db, long areaId, CancellationToken ct)
+    {
+        var hasChildren = await db.Areas.AsNoTracking().AnyAsync(a => a.ParentId == areaId, ct);
+        var own = await db.Capabilities.AsNoTracking()
+            .Where(c => c.AreaId == areaId && c.Level != null)
+            .Select(c => new { c.Id, Level = c.Level!.Value })
+            .ToListAsync(ct);
+        var newest = await CapabilityWrites.NewestVerdictsAsync(db, own.Select(c => c.Id), ct);
+
+        return AreaLevel.OfArea(
+            own.Select(c => (c.Level, Holds: newest.GetValueOrDefault(c.Id)?.Verdict == EfHatchCapabilityVerdict.Holds)).ToList(), hasChildren);
+    }
+
     private static void Record(HatchContext db, EfHatchArea area, string actor, string kind, object payload, DateTimeOffset at) =>
         db.ProjectEvents.Add(new EfHatchProjectEvent
         {

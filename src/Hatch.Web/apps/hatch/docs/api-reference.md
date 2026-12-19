@@ -2408,6 +2408,8 @@ written either. Two yeses at once file one epic.
 | PUT | `/projects/{id}/areas/order` | **person** - puts the areas under one parent (`null` for the top level) in the order the body names |
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
+| PUT | `/areas/{id}/goal` | **person** - sets the level an area is aimed at, above the one it stands at, and optionally the day it is for |
+| DELETE | `/areas/{id}/goal` | **person** - clears an area's goal; `204` whether or not it had one |
 | PUT | `/areas/{id}/note` | **person** - sets the area's note (`{ text }`, 1 to 300 characters once trimmed) and stamps who and when, on every save |
 | DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
@@ -2470,7 +2472,7 @@ under it, each in `Position` order. An `AreaDto` is `(Id, ProjectId, ParentId,
 Position, Name, FullName, Summary, GoalLevel, GoalBy, CapabilitiesByLevel, CreatedBy,
 CreatedAt, UpdatedAt, Note, NoteBy, NoteAt)`. `CapabilitiesByLevel` is nine counts, index 0 being level 1,
 and counts only the area's own capabilities - nothing rolls up. `GoalLevel` and
-`GoalBy` are `null` until goals are written. A project that is not a board the caller
+`GoalBy` are the area's goal and its day, `null` where none is set. A project that is not a board the caller
 can see answers `404`, and so does an area id its scope does not hold.
 
 `POST /projects/{id}/areas` takes `AreaCreateRequest(Name, Summary, ParentId,
@@ -2495,6 +2497,20 @@ unknown area is `404`; a key is `403` with a sentence on both.
 `DELETE /areas/{id}` answers `204`, or `409` with a count where the area still holds
 something: `Alerts still has 2 capabilities in it`, `Alerts still has 2 areas under it`.
 
+`PUT /areas/{id}/goal` takes `AreaGoalRequest(Level, By)` and answers the `AreaDto`.
+`Level` is the level aimed at and `By` the day it is for, left out for none; the body is
+the whole goal, so a `By` left out clears the date. A day already past is accepted. The
+level is a `400` with a sentence, checked in this order, when it is outside 1 to 9 (`a goal
+is a level from 1 to 9`), when the area is a heading (`Platform is a heading - it has no
+level, so it takes no goal`), when it stands at 9 (`Live stands at TRL 9, so there is
+nothing left to aim at`), and when it is at or below the level the area stands at now
+(`Alerts stands at TRL 4, so a goal is a level above 4`). Every `PUT` is checked, so a goal
+the area has since met can be neither sent again nor given a new date alone. The same level
+and day as the area already has answers `200` and writes nothing. `DELETE /areas/{id}/goal`
+answers `204`, and writes nothing where the area had no goal; it works on a heading that was
+given a goal before it became one. An area id the scope does not hold is `404`, and a key
+is `403` on both.
+
 `PATCH /capabilities/{id}` and `POST` on either capabilities route take `AreaId` and
 `Level` together to place a capability, or both `null` on a `PATCH` to take it out. Left
 out of a `PATCH`, the placement is left alone. Only one of the two, a level outside 1
@@ -2509,8 +2525,8 @@ followed by those under it. A key may read it. Each `ReadinessAreaDto` carries i
 then id. The level is read from the capabilities' newest verdicts and stored nowhere:
 the lowest level a capability does not hold at, less one, or the highest level written
 where all hold, or `0` with none written. An area is read on its own, and one with areas
-under it and no capability of its own is a heading, whose three level fields and `Stops`
-are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
+under it and no capability of its own is a heading, whose three level fields, `Stops` and
+`Goal` are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
 the area's own, each blocker a capability at that level that does not hold with its
 `State`, and is `null` where nothing is written above the area's level, at 9, or for a
 heading. Each `ReadinessCapabilityDto` has its `ShortName`, its `Name` (the short name as
@@ -2521,6 +2537,15 @@ hold-level question, a dangerous flag with an open question, or a hold; an epic 
 terminal or deferred column is not open), its `NewestVerdict`, its ambition's key and
 title, the epics serving it, and `StoppedHoldingAt`: the instant of the first verdict
 after its newest holding one, `null` where it holds or never held.
+
+An area with a goal carries `Goal`, a `ReadinessGoalDto(Level, LevelName, By, Met, PastDate,
+NothingWritten, Gap)`, and `null` otherwise. `Met` is true where the area's level is at or
+above the goal. `PastDate` is true where it is not met and `By` is before the read's UTC day:
+the day itself is not past. `NothingWritten` is true where the area has no capability at the
+goal's level or above, so the goal cannot be met as things are written. `Gap` is the area's
+own capabilities above its level and up to the goal that do not hold, by level then id, each a
+`ReadinessGapDto(CapabilityId, ShortName, Level, State, Stage)`. It adds no statement to the
+read.
 
 `since` is an ISO 8601 instant, read as UTC where it names no offset, and an unreadable one
 is `400`. Left out, a person's read takes the instant `PUT /me/visits/readiness` stored, and a
@@ -2540,9 +2565,11 @@ A heading may carry a note, since a note outlives the area becoming one, but not
 A key reads every area and is refused each area write, each placement, and each
 patch or delete of a capability that sits in an area, with `403` and a sentence. Its
 verdict on a capability in an area is accepted. Every area write leaves a project
-event naming it: `area_added`, `area_renamed`, `area_moved` and `area_removed`,
-`note_set` and `note_cleared` (payload `{ id, from, to }`, the old and new text), and
-`capability_placed` for a placement.
+event naming it: `area_added`, `area_renamed`, `area_moved`, `area_removed`,
+`goal_set` and `goal_cleared`, `note_set` and `note_cleared`, and
+`capability_placed` for a placement. The goal events carry
+`{ id, from, to }`, `from` and `to` being `{ level, by }` or `null`; the note events carry
+`{ id, from, to }`, the old and new text, either `null`.
 
 `GET /areas/{id}/events` also carries each change of the area's level as a `level_changed`
 event: actor `board`, payload `{ from, to, cause }` (`from` is `null` on the first), and an

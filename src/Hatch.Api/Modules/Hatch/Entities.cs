@@ -4169,10 +4169,10 @@ public class EfHatchArea
     /// <summary>When <see cref="Note"/> was last saved, even with the same text.</summary>
     public DateTimeOffset? NoteAt { get; set; }
 
-    /// <summary>The level the area is aimed at, 1 to 9. Nothing writes it yet.</summary>
+    /// <summary>The level the area is aimed at, 1 to 9. A person writes it; see <c>AreaWrites.SetGoalAsync</c>.</summary>
     public int? GoalLevel { get; set; }
 
-    /// <summary>The day the goal is for. Nothing writes it yet.</summary>
+    /// <summary>The day the goal is for, or null.</summary>
     public DateOnly? GoalBy { get; set; }
 
     [MaxLength(Common.PersonName.MaxChars)]
@@ -4348,6 +4348,8 @@ public class EfHatchProjectEvent
     public const string AreaRenamed = "area_renamed";
     public const string AreaMoved = "area_moved";
     public const string AreaRemoved = "area_removed";
+    public const string GoalSet = "goal_set";
+    public const string GoalCleared = "goal_cleared";
     public const string NoteSet = "note_set";
     public const string NoteCleared = "note_cleared";
 

@@ -5105,8 +5105,8 @@ public record CapabilityPatchRequest(string? Statement = null, string? HowToTell
 /// <param name="ParentId">The area this one sits under, or null at the top level. An area goes one level deep.</param>
 /// <param name="Position">1 to n among the areas that share a parent.</param>
 /// <param name="FullName">The name, with the area above it first where there is one: <c>Alerts › Email alerts</c>.</param>
-/// <param name="GoalLevel">The level aimed at, or null. Nothing writes it yet.</param>
-/// <param name="GoalBy">The day the goal is for, or null. Nothing writes it yet.</param>
+/// <param name="GoalLevel">The level aimed at, or null. A person writes it with <c>PUT /api/areas/{id}/goal</c>.</param>
+/// <param name="GoalBy">The day the goal is for, or null.</param>
 /// <param name="CapabilitiesByLevel">Nine counts, index 0 being level 1. Each area counts only its own capabilities.</param>
 /// <param name="Note">A person's line on where the area stands, at most 300 characters, or null.</param>
 /// <param name="NoteBy">Who last saved the note, or null with <paramref name="Note"/>.</param>
@@ -5144,6 +5144,14 @@ public record AreaPatchRequest(string? Name = null, string? Summary = null)
 
 /// <summary>Puts the areas that share a parent in a new order: every one of them, once. <c>ParentId</c> null is the top level.</summary>
 public record AreaOrderRequest(long? ParentId, IReadOnlyList<long> Ids);
+
+/// <summary>
+/// Sets an area's goal: a level above the one it stands at, and optionally the day it is for. The body is the whole
+/// goal, so a <c>By</c> left out clears the date.
+/// </summary>
+/// <param name="Level">1 to 9, and above the area's level now.</param>
+/// <param name="By">The day the goal is for, or null for none. A day already past is accepted.</param>
+public record AreaGoalRequest(int Level, DateOnly? By = null);
 
 /// <summary>One level of the readiness scale: its number, name, stage, what it means for software and what proves it.</summary>
 /// <param name="Level">0 to 9. Level 0, <c>Not yet at level 1</c>, is where an area stands with nothing holding; no capability is written at it.</param>
@@ -5184,12 +5192,29 @@ public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList
 /// <param name="NoteBy">Who last saved the note.</param>
 /// <param name="NoteAt">When the note was last saved.</param>
 /// <param name="NoteStale">True where the note was saved before the area's level last changed.</param>
+/// <param name="Goal">The person's goal for the area and the gap to it, or null where there is none and for a heading.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
     ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
-    int? LevelThen = null, DateTimeOffset? MovedAt = null,
+    int? LevelThen = null, DateTimeOffset? MovedAt = null, ReadinessGoalDto? Goal = null,
     string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false);
+
+/// <summary>An area's goal, and how far the area is from it on the day of the read.</summary>
+/// <param name="Level">The level aimed at, 1 to 9.</param>
+/// <param name="LevelName">The goal level's name.</param>
+/// <param name="By">The day the goal is for, or null.</param>
+/// <param name="Met">True where the area's level is at or above the goal.</param>
+/// <param name="PastDate">True where the goal is not met and <c>By</c> is before the read's UTC day. The day itself is not past.</param>
+/// <param name="NothingWritten">True where the area has no capability at the goal's level or above, so the goal cannot be met as things are written.</param>
+/// <param name="Gap">The area's own capabilities that do not hold, above its level and up to the goal, by level then id.</param>
+public record ReadinessGoalDto(
+    int Level, string LevelName, DateOnly? By, bool Met, bool PastDate, bool NothingWritten, IReadOnlyList<ReadinessGapDto> Gap);
+
+/// <summary>A capability between an area's level and its goal that does not hold.</summary>
+/// <param name="State">The newest verdict's word, or <c>not_checked</c>.</param>
+/// <param name="Stage">The word <c>CapabilityStage</c> gives: delivered, not_started, planned, building or in_review.</param>
+public record ReadinessGapDto(long CapabilityId, string ShortName, int Level, string State, string Stage);
 
 /// <summary>What stops an area reaching the next level: the level it is stopped at (its own plus one), and the capabilities at or below it that do not hold.</summary>
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);

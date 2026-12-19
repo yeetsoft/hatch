@@ -76,6 +76,64 @@ public sealed class ReadinessCommandTests : RepoFixture
         Assert.Empty(h.Wire.To("GET", "/api/projects"));
     }
 
+    private static ReadinessGoalDto AGoal(
+        int level, string name, DateOnly? by = null, bool met = false, bool past = false, bool nothing = false, params ReadinessGapDto[] gap) =>
+        new(level, name, by, met, past, nothing, gap);
+
+    private static string Drawn(ReadinessGoalDto goal, int level = 4, string levelName = "Works in the lab") =>
+        string.Join("\n", ReadinessCommand.Draw([Hatch with { Areas = [AnArea(1, null, "Alerts", level, levelName) with { Goal = goal }] }]));
+
+    [Fact]
+    public void An_unmet_goal_prints_its_day_and_each_capability_in_the_gap()
+    {
+        var goal = AGoal(7, "Shown in operation", new DateOnly(2027, 6, 30),
+            gap: [new ReadinessGapDto(12, "Rate limits", 6, "does_not_hold", "building"), new ReadinessGapDto(14, "Quiet\nhours", 7, "not_checked", "not_started")]);
+
+        Assert.Equal(
+            """
+            HA Alerts  TRL 4  Works in the lab
+              nothing is written above TRL 4
+              goal TRL 7  Shown in operation  by 2027-06-30
+                TRL 6  #12 does_not_hold building  Rate limits
+                TRL 7  #14 not_checked not_started  Quiet hours
+            """.ReplaceLineEndings("\n"),
+            Drawn(goal));
+    }
+
+    [Fact]
+    public void A_goal_past_its_date_says_so_and_nothing_written_gets_its_own_line()
+    {
+        var goal = AGoal(7, "Shown in operation", new DateOnly(2027, 6, 30), past: true, nothing: true,
+            gap: [new ReadinessGapDto(12, "Rate limits", 6, "does_not_hold", "building")]);
+
+        Assert.Equal(
+            """
+            HA Alerts  TRL 4  Works in the lab
+              nothing is written above TRL 4
+              goal TRL 7  Shown in operation  by 2027-06-30  past its date
+                TRL 6  #12 does_not_hold building  Rate limits
+                nothing is written at TRL 7 or above, so the goal cannot be met
+            """.ReplaceLineEndings("\n"),
+            Drawn(goal));
+    }
+
+    [Fact]
+    public void A_met_goal_says_met_and_a_goal_with_no_day_leaves_out_by()
+    {
+        Assert.EndsWith("\n  goal TRL 4  Works in the lab  by 2027-06-30  met", Drawn(AGoal(4, "Works in the lab", new DateOnly(2027, 6, 30), met: true)));
+        Assert.EndsWith("\n  goal TRL 6  Shown", Drawn(AGoal(6, "Shown")));
+    }
+
+    [Fact]
+    public void A_goal_under_an_area_is_indented_with_it()
+    {
+        var child = AnArea(2, 1, "Email", 2, "Concept") with { Goal = AGoal(3, "Three", gap: [new ReadinessGapDto(9, "Quiet", 3, "not_checked", "planned")]) };
+
+        Assert.Equal(
+            "  HA Email  TRL 2  Concept\n    nothing is written above TRL 2\n    goal TRL 3  Three\n      TRL 3  #9 not_checked planned  Quiet",
+            string.Join("\n", ReadinessCommand.Draw([Hatch with { Areas = [child] }])));
+    }
+
     [Fact]
     public async Task With_no_flag_every_project_is_printed_in_the_order_read()
     {

@@ -414,6 +414,111 @@ public class ReadinessTests
         Assert.Equal(CapabilityStage.NotStarted, read.Stage);
     }
 
+    // ---- Goals ----
+
+    [Fact]
+    public async Task AGoal_ListsTheCapabilitiesNotHoldingBetweenTheLevelAndTheGoal_ByLevelThenId()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds);
+        var six = await h.CapabilityAsync(area, 6, EfHatchCapabilityVerdict.DoesNotHold, name: "Rate limits");
+        var fiveB = await h.CapabilityAsync(area, 5);
+        var fiveA = await h.CapabilityAsync(area, 5, EfHatchCapabilityVerdict.CannotTell);
+        await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(area, 8, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.GoalAsync(area, 6, new DateOnly(2027, 6, 30));
+
+        var read = await h.ReadAsync();
+        var goal = read.Area(area).Goal!;
+
+        Assert.Equal(4, read.Area(area).Level);
+        Assert.Equal(6, goal.Level);
+        Assert.Equal(ReadinessScale.Levels[6].Name, goal.LevelName);
+        Assert.Equal(new DateOnly(2027, 6, 30), goal.By);
+        Assert.False(goal.Met);
+        Assert.False(goal.PastDate);
+        Assert.False(goal.NothingWritten);
+        Assert.Equal([(fiveB, 5, "not_checked"), (fiveA, 5, "cannot_tell"), (six, 6, "does_not_hold")], goal.Gap.Select(g => (g.CapabilityId, g.Level, g.State)));
+        Assert.Equal("Rate limits", goal.Gap.Last().ShortName);
+        Assert.Equal(read.Capability(six).Stage, goal.Gap.Last().Stage);
+    }
+
+    [Fact]
+    public async Task AGoalWithNothingWrittenAtOrAboveIt_SaysSo()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds);
+        await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.DoesNotHold);
+        await h.GoalAsync(area, 7, null);
+
+        var goal = (await h.ReadAsync()).Area(area).Goal!;
+
+        Assert.True(goal.NothingWritten);
+        Assert.Null(goal.By);
+        Assert.Equal([4], goal.Gap.Select(g => g.Level));
+    }
+
+    [Fact]
+    public async Task AGoalIsMetAtTheLevel_AndUnmetAgainAfterANewVerdict()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var five = await h.CapabilityAsync(area, 5, EfHatchCapabilityVerdict.Holds);
+        await h.GoalAsync(area, 5, new DateOnly(2020, 1, 1));
+
+        var met = (await h.ReadAsync()).Area(area).Goal!;
+        Assert.True(met.Met);
+        Assert.False(met.PastDate);
+        Assert.Empty(met.Gap);
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        await h.JudgeAsync(five, EfHatchCapabilityVerdict.DoesNotHold);
+
+        var unmet = (await h.ReadAsync()).Area(area).Goal!;
+        Assert.False(unmet.Met);
+        Assert.True(unmet.PastDate);
+        Assert.Equal([five], unmet.Gap.Select(g => g.CapabilityId));
+    }
+
+    [Fact]
+    public async Task AGoalIsPastItsDateTheDayAfter_NotOnTheDay()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(area, 5);
+        await h.GoalAsync(area, 5, DateOnly.FromDateTime(Start.UtcDateTime));
+        var tomorrow = await h.AreaAsync("Billing");
+        await h.CapabilityAsync(tomorrow, 5);
+        await h.GoalAsync(tomorrow, 5, DateOnly.FromDateTime(Start.UtcDateTime).AddDays(1));
+
+        var read = await h.ReadAsync();
+        Assert.False(read.Area(area).Goal!.PastDate);
+        Assert.False(read.Area(tomorrow).Goal!.PastDate);
+
+        h.Time.Advance(TimeSpan.FromHours(13));
+
+        read = await h.ReadAsync();
+        Assert.True(read.Area(area).Goal!.PastDate);
+        Assert.False(read.Area(tomorrow).Goal!.PastDate);
+    }
+
+    [Fact]
+    public async Task AnAreaWithNoGoal_ReadsNull_AndSoDoesAHeading_EvenWithOneStoredBefore()
+    {
+        var h = await NewAsync();
+        var plain = await h.AreaAsync("Alerts");
+        var heading = await h.AreaAsync("Platform");
+        await h.GoalAsync(heading, 5, null);
+        await h.AreaAsync("Child", heading);
+
+        var read = await h.ReadAsync();
+
+        Assert.Null(read.Area(plain).Goal);
+        Assert.Null(read.Area(heading).Goal);
+    }
+
     // ---- The harness ----
 
     [Fact]
@@ -477,6 +582,14 @@ public class ReadinessTests
             Db.Add(area);
             await Db.SaveChangesAsync();
             return area.Id;
+        }
+
+        public async Task GoalAsync(long area, int level, DateOnly? by)
+        {
+            var row = await Db.Areas.SingleAsync(a => a.Id == area);
+            row.GoalLevel = level;
+            row.GoalBy = by;
+            await Db.SaveChangesAsync();
         }
 
         /// <summary>A capability in an area at a level, with one verdict where one is named.</summary>

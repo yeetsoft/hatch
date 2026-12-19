@@ -403,6 +403,8 @@ public class AreasTests
         Assert.Equal(403, Status(await h.Areas.PatchArea(alerts.Id, h.Parent(billing.Id), default)));
         Assert.Equal(403, Status(await h.Areas.PutOrder(h.A, new AreaOrderRequest(null, [billing.Id, alerts.Id]), default)));
         Assert.Equal(403, Status(await h.Areas.DeleteArea(billing.Id, default)));
+        Assert.Equal(403, Status(await h.Areas.PutGoal(alerts.Id, new AreaGoalRequest(5), default)));
+        Assert.Equal(403, Status(await h.Areas.DeleteGoal(alerts.Id, default)));
 
         // And a placement, on a patch or on a post, null or not.
         Assert.Equal(403, Status(await h.ById.PatchCapability(capability.Id, new CapabilityPatchRequest { AreaId = alerts.Id, Level = 5 }, default)));
@@ -579,6 +581,84 @@ public class AreasTests
         Assert.Equal([("Two", 1), ("Three", 2)], (await h.ListAreasAsync(h.A)).Select(a => (a.Name, a.Position)));
     }
 
+    // ---- Goals ----
+
+    [Fact]
+    public async Task APersonSetsAGoal_ChangesIt_SendsItAgain_ClearsIt_AndClearsItAgain_AndEachRealChangeLeavesAnEvent()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        await h.PlaceAsync((await h.AddLooseAsync(h.A, "it works", "run it")).Id, alerts.Id, 3);
+
+        var set = (await h.Areas.PutGoal(alerts.Id, new AreaGoalRequest(7, new DateOnly(2027, 6, 30)), default)).Value!;
+        Assert.Equal(7, set.GoalLevel);
+        Assert.Equal(new DateOnly(2027, 6, 30), set.GoalBy);
+
+        var changed = (await h.Areas.PutGoal(alerts.Id, new AreaGoalRequest(8), default)).Value!;
+        Assert.Equal(8, changed.GoalLevel);
+        Assert.Null(changed.GoalBy);
+
+        // The same again is an answer, and writes nothing.
+        var before = await h.Db.ProjectEvents.CountAsync();
+        Assert.Equal(8, (await h.Areas.PutGoal(alerts.Id, new AreaGoalRequest(8), default)).Value!.GoalLevel);
+        Assert.Equal(before, await h.Db.ProjectEvents.CountAsync());
+
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteGoal(alerts.Id, default));
+        var cleared = (await h.ListAreasAsync(h.A)).Single();
+        Assert.Null(cleared.GoalLevel);
+        Assert.Null(cleared.GoalBy);
+
+        before = await h.Db.ProjectEvents.CountAsync();
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteGoal(alerts.Id, default));
+        Assert.Equal(before, await h.Db.ProjectEvents.CountAsync());
+
+        var events = (await h.AreaEventsAsync(alerts.Id)).Where(e => e.Kind.StartsWith("goal_")).ToList();
+        Assert.Equal([EfHatchProjectEvent.GoalCleared, EfHatchProjectEvent.GoalSet, EfHatchProjectEvent.GoalSet], events.Select(e => e.Kind));
+
+        var clear = events[0].Payload!.Value;
+        Assert.Equal(8, clear.GetProperty("from").GetProperty("level").GetInt32());
+        Assert.Equal(JsonValueKind.Null, clear.GetProperty("to").ValueKind);
+
+        var change = events[1].Payload!.Value;
+        Assert.Equal(7, change.GetProperty("from").GetProperty("level").GetInt32());
+        Assert.Equal("2027-06-30", change.GetProperty("from").GetProperty("by").GetString());
+        Assert.Equal(8, change.GetProperty("to").GetProperty("level").GetInt32());
+        Assert.Equal(JsonValueKind.Null, change.GetProperty("to").GetProperty("by").ValueKind);
+
+        var first = events[2].Payload!.Value;
+        Assert.Equal(JsonValueKind.Null, first.GetProperty("from").ValueKind);
+        Assert.Equal(alerts.Id, first.GetProperty("id").GetInt64());
+    }
+
+    [Fact]
+    public async Task AGoalIsRefused_AtZeroOrTen_AtOrBelowTheAreasLevel_ForAHeading_AndAtNine()
+    {
+        var h = await NewAsync();
+        var area = await h.AddAreaAsync(h.A, "Alerts");
+        var heading = await h.AddAreaAsync(h.A, "Platform");
+        await h.AddAreaAsync(h.A, "Child", heading.Id);
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(capability.Id, area.Id, 4);
+        await h.JudgeAsync(capability.Id, EfHatchCapabilityVerdict.Holds);
+        var top = await h.AddAreaAsync(h.A, "Live");
+        var nine = await h.AddLooseAsync(h.A, "all of it", "run it");
+        await h.PlaceAsync(nine.Id, top.Id, 9);
+        await h.JudgeAsync(nine.Id, EfHatchCapabilityVerdict.Holds);
+        var events = await h.Db.ProjectEvents.CountAsync();
+
+        Assert.Equal("a goal is a level from 1 to 9", await h.RefusedAsync(h.Areas.PutGoal(area.Id, new AreaGoalRequest(0), default)));
+        Assert.Equal("a goal is a level from 1 to 9", await h.RefusedAsync(h.Areas.PutGoal(area.Id, new AreaGoalRequest(10), default)));
+        Assert.Equal("Alerts stands at TRL 4, so a goal is a level above 4", await h.RefusedAsync(h.Areas.PutGoal(area.Id, new AreaGoalRequest(4), default)));
+        Assert.Equal("Alerts stands at TRL 4, so a goal is a level above 4", await h.RefusedAsync(h.Areas.PutGoal(area.Id, new AreaGoalRequest(2), default)));
+        Assert.Equal(
+            "Platform is a heading - it has no level, so it takes no goal", await h.RefusedAsync(h.Areas.PutGoal(heading.Id, new AreaGoalRequest(5), default)));
+
+        Assert.Equal("Live stands at TRL 9, so there is nothing left to aim at", await h.RefusedAsync(h.Areas.PutGoal(top.Id, new AreaGoalRequest(9), default)));
+
+        Assert.All(await h.ListAreasAsync(h.A), a => Assert.Null(a.GoalLevel));
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+    }
+
     // ---- A note on an area ----
 
     [Fact]
@@ -674,6 +754,63 @@ public class AreasTests
 
         Assert.Equal(levels, await h.Db.AreaLevels.CountAsync());
         Assert.Equal("kept", (await h.ListAreasAsync(h.A)).Single().Note);
+    }
+
+    [Fact]
+    public async Task AMetGoal_CannotBeSentAgain_OrGetANewDateAlone_ButCanBeCleared()
+    {
+        var h = await NewAsync();
+        var area = await h.AddAreaAsync(h.A, "Alerts");
+        var capability = await h.AddLooseAsync(h.A, "it works", "run it");
+        await h.PlaceAsync(capability.Id, area.Id, 7);
+        Assert.Equal(7, (await h.Areas.PutGoal(area.Id, new AreaGoalRequest(7, new DateOnly(2027, 1, 1)), default)).Value!.GoalLevel);
+
+        await h.JudgeAsync(capability.Id, EfHatchCapabilityVerdict.Holds);
+        var events = await h.Db.ProjectEvents.CountAsync();
+
+        // The goal is met, so the same level and a new date alone are both refused, before the same-again check.
+        Assert.Equal("Alerts stands at TRL 7, so a goal is a level above 7", await h.RefusedAsync(h.Areas.PutGoal(area.Id, new AreaGoalRequest(7, new DateOnly(2027, 1, 1)), default)));
+        Assert.Equal("Alerts stands at TRL 7, so a goal is a level above 7", await h.RefusedAsync(h.Areas.PutGoal(area.Id, new AreaGoalRequest(7, new DateOnly(2028, 1, 1)), default)));
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+        Assert.Equal(7, (await h.ListAreasAsync(h.A)).Single().GoalLevel);
+
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteGoal(area.Id, default));
+        Assert.Null((await h.ListAreasAsync(h.A)).Single().GoalLevel);
+    }
+
+    [Fact]
+    public async Task AGoalDateInThePast_IsAccepted()
+    {
+        var h = await NewAsync();
+        var area = await h.AddAreaAsync(h.A, "Alerts");
+        await h.PlaceAsync((await h.AddLooseAsync(h.A, "it works", "run it")).Id, area.Id, 3);
+
+        Assert.Equal(new DateOnly(2020, 1, 1), (await h.Areas.PutGoal(area.Id, new AreaGoalRequest(5, new DateOnly(2020, 1, 1)), default)).Value!.GoalBy);
+    }
+
+    [Fact]
+    public async Task ASetGoal_MovesNoIssueAndWritesNoIssueEvent()
+    {
+        var h = await NewAsync();
+        var area = await h.AddAreaAsync(h.A, "Alerts");
+        await h.PlaceAsync((await h.AddLooseAsync(h.A, "it works", "run it")).Id, area.Id, 3);
+        var issues = await h.Db.Issues.CountAsync();
+        var issueEvents = await h.Db.IssueEvents.CountAsync();
+
+        await h.Areas.PutGoal(area.Id, new AreaGoalRequest(6), default);
+        await h.Areas.DeleteGoal(area.Id, default);
+
+        Assert.Equal(issues, await h.Db.Issues.CountAsync());
+        Assert.Equal(issueEvents, await h.Db.IssueEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task AGoalOnAMissingArea_Is404()
+    {
+        var h = await NewAsync();
+
+        Assert.IsType<NotFoundResult>((await h.Areas.PutGoal(999, new AreaGoalRequest(5), default)).Result);
+        Assert.IsType<NotFoundResult>(await h.Areas.DeleteGoal(999, default));
     }
 
     // ---- The harness ----

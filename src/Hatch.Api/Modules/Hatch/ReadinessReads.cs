@@ -138,12 +138,35 @@ internal static class ReadinessReads
 
             return new(area.Id, area.ProjectId, area.ParentId, area.Name, area.Summary,
                 level, ReadinessScale.Levels[level].Name, ReadinessScale.Levels[level].Stage, stops, capabilitiesOf,
-                then, movedAt, area.Note, area.NoteBy, area.NoteAt, noteStale);
+                then, movedAt, GoalOf(area, level, own.Select(r => (r.Capability, r.Holds)).ToList(), readAt),
+                area.Note, area.NoteBy, area.NoteAt, noteStale);
         }
 
         var dtos = projects.Select(p => new ReadinessProjectDto(p.Id, p.Key, p.Name, Ordered(areas.Where(a => a.ProjectId == p.Id)).Select(Map).ToList())).ToList();
 
         return new ReadinessDto(readAt, since, basis, ReadinessScale.Levels, ReadinessScale.Stages, dtos);
+    }
+
+    /// <summary>
+    /// The area's goal and the gap to it, or null where it has none. Past its date is <c>By</c> before the read's UTC day
+    /// and the goal unmet: the day itself is not past. The gap is the area's own capabilities that do not hold, above
+    /// its level and up to the goal, in the order <paramref name="own"/> already has. Reads no row of its own.
+    /// </summary>
+    private static ReadinessGoalDto? GoalOf(
+        EfHatchArea area, int level, IReadOnlyList<(ReadinessCapabilityDto Capability, bool Holds)> own, DateTimeOffset readAt)
+    {
+        if (area.GoalLevel is not { } goal) return null;
+
+        var met = level >= goal;
+        var pastDate = !met && area.GoalBy is { } by && by < DateOnly.FromDateTime(readAt.UtcDateTime);
+        var gap = own
+            .Where(r => !r.Holds && r.Capability.Level > level && r.Capability.Level <= goal)
+            .Select(r => new ReadinessGapDto(r.Capability.Id, r.Capability.ShortName, r.Capability.Level, r.Capability.State, r.Capability.Stage))
+            .ToList();
+
+        return new ReadinessGoalDto(
+            goal, ReadinessScale.Levels[goal].Name, area.GoalBy, met, pastDate,
+            !own.Any(r => r.Capability.Level >= goal), gap);
     }
 
     /// <summary>
