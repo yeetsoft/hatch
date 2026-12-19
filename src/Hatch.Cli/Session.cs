@@ -92,6 +92,12 @@ public interface ISessionRunner
     Task<int> AttachAsync(SessionRequest request, CancellationToken ct);
 
     /// <summary>
+    /// One reading-only conversation turn - see <see
+    /// cref="AgentSessionRunner.RunTurnAsync"/>. Cancelling kills the process.
+    /// </summary>
+    Task<TurnResult> RunTurnAsync(ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct);
+
+    /// <summary>
     /// Whether there is anything to spawn, and the sentence saying why not.
     /// Asked before a claim is taken: an increment that cannot start should not
     /// take a ticket off the board to find that out.

@@ -421,9 +421,11 @@ public record ChatCommand(string MemberId, string ChannelId, string Text, string
 /// <param name="ChannelId">The channel the message is in.</param>
 /// <param name="MessageId">The message the links are in.</param>
 /// <param name="Urls">The addresses, as sent.</param>
-public record ChatLinkShared(string ChannelId, string MessageId, IReadOnlyList<string> Urls)
+/// <param name="ThreadId">The thread a reply to the message would go in: its <c>thread_ts</c>, or its own id outside a thread. Null where the service did not say.</param>
+/// <param name="ByApp">True where another app posted the message, and the links were read from it.</param>
+public record ChatLinkShared(string ChannelId, string MessageId, IReadOnlyList<string> Urls, string? ThreadId = null, bool ByApp = false)
 {
-    public override string ToString() => $"ChatLinkShared {{ ChannelId = {ChannelId}, MessageId = {MessageId}, Urls = {Urls.Count} }}";
+    public override string ToString() => $"ChatLinkShared {{ ChannelId = {ChannelId}, MessageId = {MessageId}, Urls = {Urls.Count}, ByApp = {ByApp} }}";
 }
 
 /// <summary>How a listen ended, in the terms the caller acts on.</summary>
