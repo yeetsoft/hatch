@@ -374,7 +374,10 @@ public sealed class ChatMentionFiler(
         // kept with the ticket. There is no thread, no message to react to and no reply to follow.
         if (!answer.InThread)
         {
-            await ReplyAsync(secret, answer, reply, ct);
+            await ReplyAsync(
+                secret, answer,
+                reply with { Actions = [.. reply.Actions!, new ChatAction(ChatShareAction.Write(filed.IssueId), "Post in channel")] },
+                ct);
             return;
         }
 

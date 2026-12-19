@@ -169,6 +169,7 @@ public static class HatchModule
         services.AddScoped<QuestionPresses>();
         services.AddScoped<IChatPressHandler, QuestionPressHandler>();
         services.AddScoped<IChatPressHandler, ChatFixPressHandler>();
+        services.AddScoped<IChatPressHandler, ChatSharePressHandler>();
         services.AddScoped<ChatFilingFixes>();
         services.AddScoped<ChatMentionFiler>();
         services.AddScoped<IChatMentionHandler, ChatMentionFiler>();
