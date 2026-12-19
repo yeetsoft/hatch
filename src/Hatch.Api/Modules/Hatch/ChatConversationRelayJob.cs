@@ -26,6 +26,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <see cref="ChatDelivery.Interval"/>. Splitting looks only at the words before the split, so a message
 /// that is full is never edited again.</para>
 ///
+/// <para>The message that offers a takeover of the conversation's runner, and then says where the takeover
+/// stands, is kept by <see cref="ChatTakeoverRelay"/>, at the end of each tick.</para>
+///
 /// <para>Receipts and notices come from what the board recorded, never from what the agent said, and a
 /// ticket is named only where its project is bound to the workspace.</para>
 ///
@@ -36,7 +39,7 @@ namespace Hatch.Api.Modules.Hatch;
 public class ChatConversationRelayJob(
     HatchContext db, ChatMentionFiler filer, IChatProvider provider, ChatLinks links, ConversationService conversations,
     Runners runners, IssueClaims claims, ISiteSettingsService settings, TimeProvider time,
-    ILogger<ChatConversationRelayJob> logger) : IAppJob
+    ChatTakeoverRelay takeoverRelay, ILogger<ChatConversationRelayJob> logger) : IAppJob
 {
     /// <summary>The most calls to the chat service in one tick, across every workspace.</summary>
     public const int MaxCallsPerTick = 20;
@@ -128,6 +131,17 @@ public class ChatConversationRelayJob(
             calls += made;
             if (stopped) targets[answer.WorkspaceId] = null;
         }
+
+        // Then the takeover messages, with the workspaces looked at so far and the calls left.
+        async Task<string?> TokenOf(int workspaceId)
+        {
+            if (!targets.TryGetValue(workspaceId, out var target))
+                targets[workspaceId] = target = await TargetAsync(workspaceId, ct);
+            return target?.Token;
+        }
+
+        if (calls < MaxCallsPerTick)
+            await takeoverRelay.RunAsync(TokenOf, workspaceId => targets[workspaceId] = null, MaxCallsPerTick - calls, ct);
     }
 
     /// <summary>Gives every turn of a conversation with a thread its row.</summary>

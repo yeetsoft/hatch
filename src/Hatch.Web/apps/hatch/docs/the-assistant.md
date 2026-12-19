@@ -136,6 +136,12 @@ Where the board refuses, for a runner that is offline or too old to stand down,
 say, its reason is shown under the button you pressed. The routes are in
 [Taking over a runner](api-reference.md#taking-over-a-runner).
 
+In a conversation that has a Slack thread, the same offer and the same takeover
+are a message with buttons there, edited as the takeover moves, and a takeover
+started on either side shows on the other. See
+[Taking over a runner](hatch-in-slack.md#taking-over-a-runner) in the Slack page
+for the buttons and who may press them.
+
 ## When it cannot answer
 
 When the runner a conversation is on cannot answer, a notice at the foot of the

@@ -79,7 +79,7 @@ public class ConversationsController(
 
         return list.Select(c => ToDto(
             c, open.GetValueOrDefault(c.Id), service.ViewFor(c, keyed, held, now), unseen.Contains(c.Id), cut.Contains(c.Id), null,
-            taken.GetValueOrDefault(c.Id), HostClaimFor(c, keyed, held, now))).ToList();
+            taken.GetValueOrDefault(c.Id), takeovers.HostClaimFor(c, keyed, held, now))).ToList();
     }
 
     /// <summary>One conversation: its state, its totals and every line of it.</summary>
@@ -105,7 +105,7 @@ public class ConversationsController(
 
         return ToDto(
             conversation, open, service.ViewFor(conversation, keyed, held, now), unseen.Contains(id), cut.Contains(id),
-            events.Select(ToEventDto).ToList(), taken.GetValueOrDefault(id), HostClaimFor(conversation, keyed, held, now));
+            events.Select(ToEventDto).ToList(), taken.GetValueOrDefault(id), takeovers.HostClaimFor(conversation, keyed, held, now));
     }
 
     /// <summary>
@@ -416,23 +416,6 @@ public class ConversationsController(
                 taken[open.ConversationId] = open;
 
         return taken;
-    }
-
-    /// <summary>The ticket a takeover of this conversation's runner would take its loop off, or null.</summary>
-    private (string Key, DateTimeOffset? ClaimedAt)? HostClaimFor(
-        EfHatchConversation conversation, Dictionary<Guid, Runner> keyed,
-        Dictionary<(string Runner, string Where), (string Key, ClaimSnapshot Claim, string? Status)> held, DateTimeOffset now)
-    {
-        if (!keyed.TryGetValue(conversation.ApiKeyId, out var runner) || !runner.Key!.IsLive(now)) return null;
-
-        var name = runner.Key.Name;
-        var loops = (runner.Sessions ?? [])
-            .Where(s => s.Kind == EfHatchRunner.LoopKind && sessions.IsLive(s, now))
-            .OrderBy(s => s.Id)
-            .ToList();
-        var machine = RunnerTakeovers.MachineFor(conversation.Machine, loops, where => held.ContainsKey((name, where)));
-
-        return RunnerTakeovers.OldestClaim(machine, loops, name, held);
     }
 
     /// <summary>Whether no answer can arrive for this open turn: it is cut off, or the runner's key is revoked.</summary>

@@ -23,6 +23,9 @@ public class ConversationTakeoverController(
     HatchContext db, ICallerIdentity caller, IOptions<AuthOptions> auth, IAuthService keys,
     TimeProvider time, Runners runners, IssueClaims claims, RunnerTakeovers takeovers) : ControllerBase
 {
+    // The page's buttons and the chat's both ask through this one, so the board answers each the same way.
+    private readonly TakeoverAsks asks = new(db, time, runners, claims, takeovers);
+
     private const string NoneOpen = "no takeover is open";
 
     /// <summary>
@@ -50,69 +53,8 @@ public class ConversationTakeoverController(
         if (!RunnersController.Yours(key?.OwnerPersonId, wallEnabled, person))
             return StatusCode(403, "only the runner's owner may take it over");
 
-        var now = time.GetUtcNow();
-        if (key is null || !key.IsLive(now)) return Conflict("the runner's key is revoked");
-
-        if (await takeovers.SettleAsync(key.Id, ct) is { } open)
-        {
-            if (open.ConversationId != id) return Conflict("another conversation has taken over this runner");
-            if (open.EndingAt is not null) return Conflict("the runner is still going back to its loop");
-
-            if (when == EfHatchRunnerTakeover.Now)
-                await db.RunnerTakeovers.Where(t => t.Id == open.Id && t.EndedAt == null)
-                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.When, EfHatchRunnerTakeover.Now), ct);
-
-            return NoContent();
-        }
-
-        if (await db.RunnerConfigs.AnyAsync(c => c.ApiKeyId == key.Id && c.ConversationsOff, ct))
-            return Conflict($"conversations are switched off for {key.Name}");
-
-        var loops = await takeovers.LiveLoopsAsync(key.Id, ct);
-        var held = await runners.HeldAsync(db, claims, now, ct);
-
-        // With no session offering conversations, any live one says why.
-        var machine = RunnerTakeovers.MachineFor(conversation.Machine, loops, where => held.ContainsKey((key.Name, where)))
-            ?? loops.FirstOrDefault(s => !string.IsNullOrEmpty(s.Where))?.Where;
-        if (Refusal(machine, loops) is { } refusal) return Conflict(refusal);
-
-        if (conversation.Machine is null)
-        {
-            await db.Conversations.Where(c => c.Id == id && c.Machine == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Machine, machine), ct);
-
-            // A turn taken in the meantime may have pinned it elsewhere.
-            var pinned = (await FindAsync(id, ct))?.Machine;
-            if (pinned != machine)
-            {
-                machine = pinned;
-                if (Refusal(machine, loops) is { } elsewhere) return Conflict(elsewhere);
-            }
-        }
-
-        db.RunnerTakeovers.Add(new EfHatchRunnerTakeover
-        {
-            Id = Guid.NewGuid(),
-            ApiKeyId = key.Id,
-            ConversationId = id,
-            Host = RunnerTakeovers.HostOf(loops.Last(s => s.Where == machine)),
-            When = when,
-            AskedKey = RunnerTakeovers.OldestClaim(machine, loops, key.Name, held)?.Key,
-            AskedAt = now,
-        });
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException)
-        {
-            // The filtered unique index: another takeover is open. Anything else surfaces as it would.
-            if (await takeovers.OpenAsync(key.Id, ct) is null) throw;
-            return Conflict("another conversation has taken over this runner");
-        }
-
-        return NoContent();
+        var asked = await asks.AskAsync(conversation, key, when, ct);
+        return asked.Result == TakeoverAsked.Refused ? Conflict(asked.Words) : NoContent();
     }
 
     /// <summary>
@@ -161,19 +103,6 @@ public class ConversationTakeoverController(
         await takeovers.AppendAsync(id, EfHatchConversationEvent.Offer, "Offered to take over", ct, turn.Id);
 
         return NoContent();
-    }
-
-    /// <summary>Why a press on <paramref name="machine"/> cannot be taken, in a sentence; null where it can.</summary>
-    private static string? Refusal(string? machine, IReadOnlyList<EfHatchRunnerSession> loops)
-    {
-        if (machine is null || loops.LastOrDefault(s => s.Where == machine) is not { } at)
-            return "the runner has stopped answering";
-        if (at.Conversations != true)
-            return string.IsNullOrEmpty(at.ConversationsWhy) ? "this runner does not offer conversations" : at.ConversationsWhy;
-
-        return loops.Any(s => RunnerTakeovers.HostOf(s) == RunnerTakeovers.HostOf(at) && s.Takeovers != true)
-            ? "a loop on that machine is too old to stand down; update it and try again"
-            : null;
     }
 
     private Task<EfHatchConversation?> FindAsync(Guid id, CancellationToken ct) =>

@@ -7870,6 +7870,53 @@ public class EfHatchChatConversationAnswer
 }
 
 /// <summary>
+/// The one message in a chat thread that offers a takeover of the conversation's runner, then says
+/// where the takeover stands (HA-3608). Made when the agent's offer line first shows, or when a takeover
+/// opens with no message to follow it; the relay edits it as the takeover moves, whoever moved it.
+/// </summary>
+/// <remarks>No words are stored: what it says is built from the takeover each time, and
+/// <see cref="Shown"/> is only a hash of what was last sent.</remarks>
+[Table("ChatTakeoverMessages")]
+public class EfHatchChatTakeoverMessage
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
+    public long Id { get; set; }
+
+    public long ChatConversationId { get; set; }
+
+    public EfHatchChatConversation? ChatConversation { get; set; }
+
+    /// <summary>The offer line this answers; null where the takeover was started on the page with no offer standing.</summary>
+    public long? OfferEventId { get; set; }
+
+    /// <summary>The takeover this message follows, bound once one exists. No foreign key: a takeover is a runner's, and this row only reads it.</summary>
+    public Guid? TakeoverId { get; set; }
+
+    /// <summary>The thread message, once it is posted.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? MessageId { get; set; }
+
+    /// <summary>A hash of what the message last showed.</summary>
+    [MaxLength(64)]
+    public string? Shown { get; set; }
+
+    /// <summary>When the message was last posted or edited.</summary>
+    public DateTimeOffset? EditedAt { get; set; }
+
+    /// <summary>Nothing more will be said: the takeover ended and the last edit went, or the offer was put off.</summary>
+    public bool Closed { get; set; }
+
+    /// <summary>"Not now" was pressed on the offer.</summary>
+    public bool Dismissed { get; set; }
+
+    /// <summary>The chat member who last pressed a button on it, by the service's own id.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? PressedBy { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
 /// A channel somebody removed the app from, so <see cref="ChatChannelJoiner"/> does not join it
 /// again. The row goes when somebody invites the app back. Ids alone.
 /// </summary>

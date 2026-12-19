@@ -83,7 +83,11 @@ public class ChatConversationRelayJobDatabaseTests
             NullLogger<ChatMentionFiler>.Instance);
         var job = new ChatConversationRelayJob(
             db, filer, provider, links, new ConversationService(db, auth, keys, new RunnerSessions(runners), time, runners, claims),
-            runners, claims, new StubSiteSettings(), time, NullLogger<ChatConversationRelayJob>.Instance);
+            runners, claims, new StubSiteSettings(), time,
+            new ChatTakeoverRelay(
+                db, provider, links, new ConversationService(db, auth, keys, new RunnerSessions(runners), time, runners, claims), runners, claims,
+                new RunnerTakeovers(db, new RunnerSessions(runners), time), time, NullLogger<ChatTakeoverRelay>.Instance),
+            NullLogger<ChatConversationRelayJob>.Instance);
 
         await job.RunAsync(default);
         time.Advance(ChatDelivery.Interval);
