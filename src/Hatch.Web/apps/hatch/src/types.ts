@@ -2413,6 +2413,9 @@ export interface CapabilityCreateRequest {
   howToTell: string;
   /** Optional short name; left out or blank, the capability has none. */
   name?: string;
+  /** Places it in an area; set with `level`. A person's call: a key that sends either is refused. */
+  areaId?: number | null;
+  level?: number | null;
 }
 
 /** What PATCH .../capabilities/{id} takes to edit one - either line, or both.
@@ -2422,6 +2425,9 @@ export interface CapabilityPatchRequest {
   howToTell?: string;
   /** Left out, the name is left alone; `""` clears it. */
   name?: string;
+  /** Sent, the two go together: both set places or moves it, both null takes it out of its area. */
+  areaId?: number | null;
+  level?: number | null;
 }
 
 /** The order PUT .../capabilities/order writes: every capability id, once,
@@ -5603,6 +5609,8 @@ export interface ReadinessServedBy {
 export interface ReadinessCapability {
   id: number;
   shortName: string;
+  /** The short name as written; null where `shortName` is the start of the statement. */
+  name: string | null;
   statement: string;
   howToTell: string;
   level: number;

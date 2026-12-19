@@ -20,6 +20,7 @@ import type { ReadinessArea, ReadinessCapability, ReadinessProject } from '../ty
 const cap = (over: Partial<ReadinessCapability> = {}): ReadinessCapability => ({
   id: 1,
   shortName: 'A capability',
+  name: null,
   statement: '',
   howToTell: '',
   level: 3,

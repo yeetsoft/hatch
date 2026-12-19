@@ -141,6 +141,22 @@ describe('Capabilities', () => {
     expect(html).toContain('<p class="hatch-capability-name">Ordering</p><p>alpha</p>');
   });
 
+  it('says where a placed capability sits, under its statement', () => {
+    const html = renderCapabilities([capability({ statement: 'alpha', areaId: 3, areaName: 'Billing', level: 6 })]);
+
+    expect(html).toContain('<p>alpha</p><p class="hatch-capability-area">Billing, TRL 6</p>');
+  });
+
+  it('names the area above where it sits in one under another, and says nothing of one in no area', () => {
+    const nested = renderCapabilities([
+      capability({ statement: 'alpha', areaId: 4, areaName: 'Alerts › Email alerts', level: 6 }),
+    ]);
+    expect(nested).toContain('Alerts › Email alerts, TRL 6');
+
+    const loose = renderCapabilities([capability({ statement: 'alpha', areaId: null, areaName: null, level: null })]);
+    expect(loose).not.toContain('hatch-capability-area');
+  });
+
   it('draws no name line for a capability with none, whatever its short name', () => {
     const html = renderCapabilities([capability({ statement: 'alpha', name: null, shortName: 'stand-in' })]);
 

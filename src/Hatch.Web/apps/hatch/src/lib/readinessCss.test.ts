@@ -97,6 +97,22 @@ describe('the chart on a desk', () => {
     expect(bodyOf(outside, '.hatch-readiness-row--open')).toContain('box-shadow: inset 3px 0 0 var(--primary)');
   });
 
+  it('redraws a changed level at once: neither a bar\'s cells nor a row\'s level has a transition', () => {
+    const levelRules = rulesIn(css).filter((rule) =>
+      rule.selectors.some((s) => /\.hatch-trl-bar|\.hatch-readiness-row__(level|number|stage|bar)/.test(s)),
+    );
+    expect(levelRules.length).toBeGreaterThan(0);
+    for (const rule of levelRules) expect(rule.body).not.toMatch(/transition|animation/);
+  });
+
+  it('edges the level\'s meaning in its stage\'s colour', () => {
+    for (const stage of ['concept', 'prototype', 'beta', 'live']) {
+      expect(bodyOf(outside, `.hatch-readiness-cap-form > .hatch-readiness-means--${stage}`)).toContain(
+        `border-left-color: var(--trl-${stage})`,
+      );
+    }
+  });
+
   it('lays History and Capabilities side by side', () => {
     expect(bodyOf(outside, '.hatch-readiness-detail')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, [\d.]+fr\)/);
   });
@@ -143,6 +159,11 @@ describe('the chart on a phone', () => {
       '.hatch-readiness-detail__show-all',
       '.hatch-readiness-detail__cap-links a',
       '.hatch-btn.hatch-readiness-areafoot__press',
+      '.hatch-btn.hatch-readiness-cap-press',
+      '.hatch-readiness-cap-form .hatch-btn',
+      '.hatch-readiness-cap-form input',
+      '.hatch-readiness-cap-form select',
+      '.hatch-readiness-cap-remove .hatch-btn',
       '.hatch-readiness-add',
     ]) {
       expect(bodyOf(phone, part)).toContain('min-height: 44px');

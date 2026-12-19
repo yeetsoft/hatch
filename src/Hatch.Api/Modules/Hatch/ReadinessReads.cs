@@ -97,7 +97,7 @@ internal static class ReadinessReads
                     stoppedHolding.TryGetValue(c.Id, out var at) ? at : null,
                     c.AmbitionNumber is { } n ? IssueKey.Format(c.AmbitionProjectKey, n) : null,
                     c.AmbitionNumber is null ? null : c.AmbitionTitle,
-                    epics.Select(e => new ReadinessServedByDto(e.Key, e.Title)).ToList()), Holds: holds);
+                    epics.Select(e => new ReadinessServedByDto(e.Key, e.Title)).ToList(), c.Name), Holds: holds);
             })
             .ToLookup(r => r.AreaId);
 
