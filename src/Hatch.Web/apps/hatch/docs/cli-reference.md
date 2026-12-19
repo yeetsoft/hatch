@@ -70,6 +70,7 @@ without the flag.
 | `ask` | No | Yes: adds a question |
 | `questions` | No | No |
 | `answer` | No | Yes: answers a question |
+| `takeover` | No | Yes: offers a takeover, or gives one back |
 | `api` | No | Whatever the route does |
 | `work` | Yes | Yes |
 | `go-to-work` | Yes | Yes |
@@ -1765,6 +1766,37 @@ is walked here like any other, and the option you pick is recorded the same
 way. It never files the rework a disagreement would need: overturning is only
 on [the Ballot](questions-and-decisions#looking-back). A look back on an issue a
 person moved to Done is not walked at all.
+
+### takeover
+
+```
+hatch takeover offer
+hatch takeover give-back
+```
+
+What the agent in a [conversation](the-runner#conversations) says about its
+runner's machine. Both need `HATCH_CONVERSATION`, which a runner sets on every
+turn it runs and a shell does not have, so anywhere else they are refused and
+send nothing.
+
+- `offer` tells the person, in the conversation, that what they asked needs
+  code changed, and offers them the machine. It changes nothing: taking over is
+  the person's own press, never the agent's, and there is no `start` verb. Only
+  a turn that reads is told to say it, and only one with a turn open may.
+- `give-back` hands the machine back to the runner's loop, which puts every
+  checkout on the trunk, stashes what was left uncommitted and goes on. The
+  agent runs it only when the person says so. The loop does the same when the
+  conversation ends, is cancelled or is gone, and when the loop itself is
+  stopped.
+
+Both print one line, `offered to take over` or `given back`. A refusal from the
+board, such as a takeover that is not open, is printed as it was said and exits
+1.
+
+While a conversation holds the machine, `start` behaves differently: it only
+moves the ticket, marks nothing local, refuses a ticket another runner's live
+claim holds, and tells the loop the key, which takes the claim that keeps every
+other runner off it until the machine is given back.
 
 ### api
 

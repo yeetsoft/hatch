@@ -368,6 +368,34 @@ public sealed class LifecycleTests
         Assert.DoesNotContain(comments, c => c.Kind == "question");
     }
 
+    /// <summary>
+    /// HA-3701: a conversation took the runner. The put-down path is the preemption's, so the ticket is
+    /// pushed and commented; the comment says a conversation did it, and names no emergency ticket.
+    /// </summary>
+    [Fact]
+    public async Task A_conversation_taking_the_runner_pushes_the_branch_and_says_so_in_one_comment()
+    {
+        using var h = new Harness();
+        Board(h);
+        h.Workspace.Entry = (path, _) => On(path);
+        h.Workspace.PushFor[h.Root] = new LimitPushed(LimitPush.Pushed, "aer-1-thing", "abc1234", null);
+        h.Wire.Replace("POST", "/api/issues/AER-1/claim/heartbeat", HttpStatusCode.OK, Fixtures.Preempted("", "a conversation took the runner"));
+        h.Sessions.Behaviour = FakeSessions.UntilStopped();
+
+        await new GoToWorkCommand(h.Runtime).RunAsync(["--once"], default);
+
+        var comment = Assert.Single(
+            h.Wire.To("POST", "/api/issues/AER-1/comments").Select(c => c.Read<CommentCreateRequest>()));
+        Assert.StartsWith("A conversation took the runner.", comment.Body, StringComparison.Ordinal);
+        Assert.DoesNotContain("preempted by", comment.Body, StringComparison.Ordinal);
+        Assert.Contains("aer-1-thing was pushed, now at abc1234", comment.Body, StringComparison.Ordinal);
+        Assert.Contains("claude --resume s-1", comment.Body, StringComparison.Ordinal);
+
+        // Released as put down, so it counts neither as a drop nor as a stall.
+        var release = Assert.Single(h.Wire.To("DELETE", "/api/issues/AER-1/claim"));
+        Assert.Contains("outcome=preempted", release.Query, StringComparison.Ordinal);
+    }
+
     /// <summary>HA-169's mirror of <see cref="A_usage_limit_with_nothing_to_push_writes_no_comment_either"/>.</summary>
     [Fact]
     public async Task A_preemption_with_nothing_to_push_still_writes_the_one_comment()

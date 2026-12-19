@@ -60,12 +60,18 @@ the bulk endpoint and the plan reads. Read it on demand.
 
 `hatch` is the calls a working session actually makes — `board`, `next`,
 `queue`, `changelog`, `readme`, `render`, `activity`, `runners`, `show`, `comments`, `todos`, `start`, `move`, `comment`, `pr`, `landed`, `designed`, `verdict`, `depends`, `area`, `readiness`, `capability`, `serves`, `attachment`, `one-pr`, `dangerous`, `stopgap`, `pick`, `omit`, `recuse`, `dream`, `known-failure`, `trunk`, `ask`,
-`questions`, `answer`, `config`, `use`, `image`, `version`, `standby`, `work`, `go-to-work`, `do-my-work`, and `api`
+`questions`, `answer`, `takeover`, `config`, `use`, `image`, `version`, `standby`, `work`, `go-to-work`, `do-my-work`, and `api`
 for everything else. It finds a column by name rather than by id — on the
 letters and digits alone, so `todo` at a terminal reaches the column the board
 calls `To Do` — and folds off cards whose ready date has not arrived, exactly
 as the board does. `hatch --help` lists the surface and every subcommand
 takes `-h` for its own.
+
+`hatch takeover offer` and `hatch takeover give-back` are for a session in a
+conversation with a person, never for one the loop spawned for a ticket. A turn
+that only reads offers the person the machine where a fix needs code, and says
+nothing was changed; a turn that holds the machine gives it back only when the
+person says so.
 
 Told to put the ideas from a conversation on the Dream Board, a session calls
 `hatch dream "<words>"` once per gleaning, with its own reference — a session

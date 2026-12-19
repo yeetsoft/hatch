@@ -3176,6 +3176,38 @@ public sealed class IncrementTests
         await claim.ReleaseAsync();
     }
 
+    /// <summary>
+    /// HA-3701: a conversation's takeover asked for now. The claim is put down from outside, with no
+    /// heartbeat in it, and the increment reads it as a preemption that names no ticket.
+    /// </summary>
+    [Fact]
+    public async Task A_claim_put_down_by_a_conversation_ends_the_increment_as_a_preemption_naming_it()
+    {
+        using var h = new Harness();
+        var (claim, _) = await HoldingAsync(h, "AER-1", Guid.NewGuid());
+
+        h.Wire.Json("POST", "/api/issues/AER-1/work-log", Fixtures.WorkLogRow());
+        h.Wire.Json("GET", "/api/work/AER-1", Fixtures.Work("AER-1"));
+        h.Wire.Json("GET", "/api/issues/AER-1/questions", Array.Empty<QuestionDto>());
+
+        h.Sessions.Behaviour = FakeSessions.UntilStopped(() => Assert.True(claim.PutDown("a conversation took the runner")));
+
+        var report = await h.Runtime.Increment().RunAsync(
+            Fixtures.Work("AER-1"), h.Root, "opus", "high", quiet: false, claim, default);
+
+        Assert.True(report.Preempted);
+        Assert.True(report.PreemptedByConversation);
+        Assert.Equal("", report.PreemptedKey);
+        Assert.False(report.LostLease);
+        Assert.Equal(ClaimOutcomes.Preempted, report.ReleaseOutcome);
+        Assert.Equal("a conversation took this runner", report.Outcome);
+
+        // Said once: a second put-down finds the notice already raised.
+        Assert.False(claim.PutDown("again"));
+
+        await claim.ReleaseAsync();
+    }
+
     [Fact]
     public async Task A_run_that_reported_its_bill_before_the_lease_went_still_posts_it()
     {

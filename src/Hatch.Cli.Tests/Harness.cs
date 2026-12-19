@@ -610,6 +610,12 @@ public sealed class FakeWorkspace
     /// <summary>What <c>MergeBlocked</c> reads, for every checkout - null unless a test says what the reset stopped on.</summary>
     public MergeBlock? MergeBlockAnswer { get; set; }
 
+    /// <summary>Every <c>GiveBack</c>: the checkout and what the stash would say left the tree as it was.</summary>
+    public List<(string Path, string Left)> GivenBack { get; } = [];
+
+    /// <summary>The notes every <c>GiveBack</c> answers with.</summary>
+    public List<string> GiveBackNotes { get; } = [];
+
     public IWorkspace For(string path, string? baseBranch) => new Bound(this, path);
 
     private sealed class Bound(FakeWorkspace owner, string path) : IWorkspace
@@ -661,6 +667,13 @@ public sealed class FakeWorkspace
             owner.Left.Add((path, key, syncPullRequest, recordedBranch));
             owner.LeftCarrying.Add(carry);
             return new Leaving(path, [.. owner.LeaveNotes], owner.FoundFor.GetValueOrDefault(path));
+        }
+
+        public IReadOnlyList<string> GiveBack(string left)
+        {
+            owner.Calls.Add($"give-back {path}");
+            owner.GivenBack.Add((path, left));
+            return [.. owner.GiveBackNotes];
         }
 
         public RemoteHeads? Heads()

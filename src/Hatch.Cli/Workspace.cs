@@ -75,6 +75,15 @@ public interface IWorkspace
     Leaving Leave(string key, bool syncPullRequest, string? recordedBranch = null, Carrying? carry = null);
 
     /// <summary>
+    /// Put the tree right after a conversation held the machine (HA-3605): half-done work aborted, an
+    /// uncommitted tree stashed, a branch named for a ticket pushed, local trunk commits kept on a branch,
+    /// and the tree back on the trunk. Asks nothing of a pull request. Answers a line for each thing done
+    /// or found.
+    /// </summary>
+    /// <param name="left">What left the tree as it was - "takeover" - worded into the stash's message.</param>
+    IReadOnlyList<string> GiveBack(string left);
+
+    /// <summary>
     /// The trunk's name and every branch on origin, from one <c>ls-remote</c> -
     /// or null when origin does not answer. Fetches nothing, and touches no
     /// branch or tree.

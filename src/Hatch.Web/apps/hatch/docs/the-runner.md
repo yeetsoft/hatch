@@ -862,7 +862,8 @@ A `go-to-work` loop holds one read open to the board for as long as it is
 alive - running or paused - and answers a message sent to one of its owner's
 conversations with one turn: the agent may read the board and the code, may
 write the board only by filing, specifying, commenting, asking and moving, and
-may not write the code, the same agent as every increment, pinned
+may not write the code unless the conversation has [taken the machine
+over](#taking-the-machine-over), the same agent as every increment, pinned
 to whichever model and effort the loop decides for it. It takes the message
 within about two seconds of it being sent, posts the pieces of its answer as
 they arrive, and ends the turn with its tokens and price. One turn at a
@@ -922,6 +923,75 @@ cost, as its increments do. Codex counts a thread's tokens as a running total,
 so the runner keeps the last total in a temporary folder and takes it off. If
 that folder is cleared, the next turn is counted with the whole thread's
 total.
+
+### Taking the machine over
+
+A fix that needs code is more than a turn that reads may do. The agent says so
+and runs `hatch takeover offer`, which puts an offer in the conversation. Only
+the runner's owner can press it, on the conversation's own page, and a press is
+the person's alone: no key can take a machine over, and there is no `start`
+verb. They choose *after*, which lets the loop finish the ticket it holds, or
+*now*, which does not.
+
+While the takeover is open the loop **stands down**:
+
+1. It finishes its ticket for *after*. For *now* it puts the ticket down
+   instead: the session is stopped, the work committed and pushed, one comment
+   written saying a conversation took the runner, and the claim released.
+2. It puts every checkout on the trunk, and, where it has a workspace, clones
+   each repository its projects bind that it has no checkout of.
+3. It tells the board it has stood down, and prints that it did. The takeover is
+   held once every live loop on the machine has.
+
+A loop that stood down claims no ticket, takes no order and restarts for
+nothing, however long that is, paused or not: it only beats, and waits. An order
+the board hands it meanwhile is spent, as any order is the beat that reads it. A
+loop that holds no conversations (`--no-conversations`) stands down all the
+same, since its heartbeat says `takeovers: true` on every beat, which means "can
+stand down". A loop too old to say it blocks the press, and the page says to
+update it. A loop restarted while a takeover is held stands down again before it
+claims anything.
+
+A turn in a held conversation **may write**; any other turn still may not. The
+agent runs as an increment does, with the same permission mode, the
+repository's own settings loaded so each `CLAUDE.md` or `AGENTS.md` is read, and
+the checkouts' paths named. It is told each project's landing rule (a pull
+request or the trunk), to read each checkout's own instructions, to run `hatch
+start KEY` before it works a ticket, to push, to open the pull request or record
+the landing, to move the ticket to review, never to skip signing, and to ask
+*Give it back?* when it is done.
+
+- **`hatch start KEY` in a conversation** moves the ticket and nothing else:
+  it marks nothing local, and refuses a ticket another runner holds. It tells
+  the loop the key, and the loop takes the claim, so no other runner picks it
+  up; the claim's line moves with what the turn does, so the board's quiet
+  window moves too. Each held ticket is let go as worked when the machine is
+  given back.
+- **The work log** gets one row for the last ticket started, kept current after
+  each turn: the agent's session, the running totals and the model's tokens
+  by kind, titled *Worked from a conversation*.
+- **Claude** keeps the refusals a reading turn has for `.env`, `scripts/.env`
+  and your Hatch settings folder.
+- **Codex and Ollama** run with `--approve-for-me` and no permission profile,
+  and name each checkout as a directory. Codex has no way to refuse a file under
+  that flag, so **those turns can read the checkouts' `.env` files** and the
+  Codex sign-in. The person pressing *take over* is the consent to that. A
+  runner offers a takeover only where it offers conversations.
+
+**Giving back** happens when the agent runs `hatch takeover give-back` after the
+person says so, when the person gives it back or cancels, when the board no
+longer has the takeover (its conversation is gone), and when the loop itself is
+stopped (Ctrl-C or the board's stop). A board that cannot be reached is not
+read as any of these: the loop stays stood down until it hears. The loop waits for the open turn to end, and stops one that does
+not within two minutes. Then, for each checkout, it aborts a merge, rebase or
+cherry-pick left half done; stashes whatever is uncommitted as `hatch: takeover
+left uncommitted at <time>`; pushes the branch the tree was on where that
+names a ticket (a person's own branch is left alone); moves local trunk commits
+to a `takeover-rescued-<sha>` branch; and checks out the trunk. Nothing is lost,
+and nothing is forced: a push origin refuses stays a note. It lets go of each
+claim, tells the board what it left and where, which the conversation shows, and
+goes back to its own work. [`hatch takeover`](cli-reference#takeover) has the
+commands.
 
 ## What a runner refuses
 

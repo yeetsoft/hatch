@@ -483,7 +483,7 @@ public sealed class ConversationTurnTests : IDisposable
             Assert.Null(reader.Result);
 
             Assert.Empty(reader.Feed(Completed(100, 40, 10, 3)));
-            Assert.Equal(new TurnResult(0, "thread-9", 113, null, null), reader.Result);
+            Assert.Equal(new TurnResult(0, "thread-9", 113, null, null, new TurnTokens(60, 13, 0, 40)), reader.Result);
         }
         finally
         {
@@ -513,6 +513,210 @@ public sealed class ConversationTurnTests : IDisposable
             // No file, as after a cleared temp folder: the whole total.
             File.Delete(Path.Combine(dir.FullName, CodexTurnReader.TotalFile));
             Assert.Equal(330, Turn(resume: true, 300, 30));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    // ---- A conversation that holds the machine (HA-3605) ----
+
+    private static ConversationTurnRequest Writing(
+        bool resume = false, IReadOnlyList<string>? addDirs = null, string? instructions = "Be careful.") =>
+        Request(resume, addDirs) with { Writes = true, Instructions = instructions, Settings = Board() };
+
+    [Fact]
+    public void AWritingTurn_RunsAsAnUnattendedSessionDoes_AndALoadsTheRepositorysSettings()
+    {
+        var start = Adapter().BuildConversationTurn(Writing(addDirs: ["/work/repo", "/work/other"]));
+        var args = start.ArgumentList;
+
+        Assert.Equal(["bypassPermissions"], Values(args, "--permission-mode"));
+        Assert.DoesNotContain("dontAsk", args);
+        Assert.Contains("-p", args);
+        Assert.Equal(["stream-json"], Values(args, "--output-format"));
+        Assert.Contains("--verbose", args);
+        Assert.Contains("--include-partial-messages", args);
+
+        // CLAUDE.md has to load, so the sources are not emptied, and no allow-list narrows the tools.
+        Assert.DoesNotContain("--setting-sources", args);
+        Assert.DoesNotContain("--allowedTools", args);
+        Assert.DoesNotContain("--strict-mcp-config", args);
+
+        Assert.Equal(["/root", "/work/repo", "/work/other"], Values(args, "--add-dir"));
+        Assert.Equal(["Be careful."], Values(args, "--append-system-prompt"));
+        Assert.Equal(["--session-id"], args.Where(a => a is "--session-id" or "--resume"));
+        Assert.Equal("/root", start.WorkingDirectory);
+    }
+
+    [Fact]
+    public void AWritingTurn_KeepsTheSecretsRefusedToRead()
+    {
+        var denied = Values(Adapter().BuildConversationTurn(Writing()).ArgumentList, "--disallowedTools");
+
+        Assert.Contains("Read(**/.env)", denied);
+        Assert.Contains("Read(**/scripts/.env)", denied);
+        Assert.Contains(denied, rule => rule.StartsWith("Read(//", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AWritingTurn_ResumesItsSession_AndNamesItsConversation()
+    {
+        var start = Adapter().BuildConversationTurn(Writing(resume: true));
+
+        Assert.Equal(["5698f6cc-43cd-4c76-a03b-94e0d2c8e1f0"], Values(start.ArgumentList, "--resume"));
+        Assert.DoesNotContain("--session-id", start.ArgumentList);
+        Assert.Equal("conv-7", start.Environment[Cli.ConversationVariable]);
+        Assert.False(start.Environment.ContainsKey(Cli.SessionIssueVariable));
+        Assert.Equal("hatch_ak_x", start.Environment["HATCH_KEY"]);
+    }
+
+    [Fact]
+    public void AReadingTurn_StillMayNotWrite_AndIsToldHowToOfferATakeover()
+    {
+        var args = Adapter().BuildConversationTurn(
+            Request() with { Instructions = TakeoverInstructions.Reading }).ArgumentList;
+
+        Assert.Equal(["dontAsk"], Values(args, "--permission-mode"));
+        Assert.DoesNotContain("bypassPermissions", args);
+        Assert.Contains("--setting-sources", args);
+        Assert.Contains("Bash(hatch takeover offer)", Values(args, "--allowedTools"));
+        Assert.Contains("hatch takeover offer", Assert.Single(Values(args, "--append-system-prompt")));
+    }
+
+    [Fact]
+    public void AReadingTurn_WithNoInstructions_AppendsNothing()
+    {
+        Assert.DoesNotContain("--append-system-prompt", Adapter().BuildConversationTurn(Request()).ArgumentList);
+    }
+
+    [Fact]
+    public void TheOfferIsTheOnlyTakeoverCallAReadingTurnMayMake()
+    {
+        var allowed = Values(Adapter().BuildConversationTurn(Request()).ArgumentList, "--allowedTools");
+
+        Assert.DoesNotContain(allowed, rule => rule.Contains("give-back", StringComparison.Ordinal));
+        Assert.DoesNotContain(allowed, rule => rule.Contains("takeover:*", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ACodexWritingTurn_ApprovesForItself_UnderNoTalkProfile_AndNamesEachCheckout()
+    {
+        var start = Codex().BuildConversationTurn(Writing(addDirs: ["/work/repo", "/work/other"]));
+        var args = start.ArgumentList;
+        var config = Values(args, "-c");
+
+        Assert.Equal("exec", args[0]);
+        Assert.Contains("--approve-for-me", args);
+        Assert.Equal(["/root", "/work/repo", "/work/other"], Values(args, "--add-dir").Prepend("/root").Distinct());
+        Assert.DoesNotContain(config, c => c.Contains("default_permissions", StringComparison.Ordinal));
+        Assert.DoesNotContain(config, c => c.Contains("hatch-talk", StringComparison.Ordinal));
+        Assert.DoesNotContain("-s", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("--dangerously", StringComparison.Ordinal));
+        Assert.DoesNotContain("--enable", args);
+
+        // The instructions are the developer's, and the checkouts are named by --add-dir rather than in words.
+        Assert.Equal("developer_instructions=\"Be careful.\"", Assert.Single(config, c => c.StartsWith("developer_instructions=", StringComparison.Ordinal)));
+        Assert.Equal("/root", start.WorkingDirectory);
+        Assert.Equal("conv-7", start.Environment[Cli.ConversationVariable]);
+    }
+
+    [Fact]
+    public void ACodexWritingTurn_ResumesLast_WithThePromptOnStdin()
+    {
+        var args = Codex().BuildConversationTurn(Writing(resume: true)).ArgumentList;
+
+        Assert.Equal(["resume", "5698f6cc-43cd-4c76-a03b-94e0d2c8e1f0", "-"], args.TakeLast(3));
+    }
+
+    [Fact]
+    public void ACodexReadingTurn_AppendsItsInstructionsToTheLineAboutTheCode()
+    {
+        var config = Values(
+            Codex().BuildConversationTurn(
+                CodexRequest(checkouts: ["/work/repo"]) with { Instructions = TakeoverInstructions.Reading }).ArgumentList,
+            "-c");
+
+        var said = Assert.Single(config, c => c.StartsWith("developer_instructions=", StringComparison.Ordinal));
+        Assert.StartsWith("developer_instructions=\"The code is checked out at: /work/repo\\n\\n", said);
+        Assert.Contains("hatch takeover offer", said);
+        Assert.Contains("default_permissions=\"hatch-talk\"", config);
+    }
+
+    [Fact]
+    public void AnOllamaWritingTurn_IsCodexsWritingTurn_WithTheProviderFlags()
+    {
+        var adapter = new OllamaAdapter(configured: _bin, handler: new NoModels(), sandboxRun: _ => Held);
+        Assert.True(adapter.CanSpawn(out var why), why);
+
+        var args = adapter.BuildConversationTurn(Writing(resume: true, addDirs: ["/work/repo"])).ArgumentList;
+
+        Assert.Equal(["exec", "--oss", "--local-provider", "ollama"], args.Take(4));
+        Assert.Contains("--approve-for-me", args);
+        Assert.Contains("/work/repo", Values(args, "--add-dir"));
+        Assert.DoesNotContain(Values(args, "-c"), c => c.Contains("hatch-talk", StringComparison.Ordinal));
+        Assert.Equal("-", args[^1]);
+    }
+
+    [Fact]
+    public void TheInstructions_NameEachCheckoutAndHowEachProjectLands()
+    {
+        var text = TakeoverInstructions.Writing(
+            [new CheckoutEntry("/work/repo", "git@example.com:o/r.git", Standing: true), new CheckoutEntry("/work/other", null, Standing: false)],
+            [
+                new ProjectDto(1, "AA", "A", 0, DateTimeOffset.UnixEpoch, null, null, [], null, [], false, false),
+                new ProjectDto(2, "BB", "B", 0, DateTimeOffset.UnixEpoch, null, null, [], null, [], false, false, Landing: Landings.Trunk),
+            ]);
+
+        Assert.Contains("- /work/repo (git@example.com:o/r.git)", text);
+        Assert.Contains("- /work/other", text);
+        Assert.Contains("AA: by a pull request", text);
+        Assert.Contains("hatch pr KEY", text);
+        Assert.Contains("BB: straight to the trunk", text);
+        Assert.Contains("hatch landed KEY", text);
+        Assert.Contains("CLAUDE.md", text);
+        Assert.Contains("hatch start KEY", text);
+        Assert.Contains("Never skip signing", text);
+        Assert.Contains("Give it back?", text);
+        Assert.Contains("hatch takeover give-back", text);
+    }
+
+    [Fact]
+    public void TheReadingInstructions_ForbidClaimingAChange()
+    {
+        Assert.Contains("Never say you changed", TakeoverInstructions.Reading);
+        Assert.Contains("hatch takeover offer", TakeoverInstructions.Reading);
+    }
+
+    [Fact]
+    public void ClaudeReader_KeepsATurnsTokensByKind()
+    {
+        var reader = new ConversationTurnReader();
+        _ = reader.Feed("""
+            {"type":"result","is_error":false,"result":"Done.","session_id":"s-1","total_cost_usd":0.5,
+             "usage":{"input_tokens":10,"output_tokens":20,"cache_creation_input_tokens":30,"cache_read_input_tokens":40}}
+            """.ReplaceLineEndings("")).ToList();
+
+        Assert.Equal(new TurnTokens(10, 20, 30, 40), reader.Result!.Counts);
+        Assert.Equal(100, reader.Result.Tokens);
+    }
+
+    [Fact]
+    public void CodexReader_KeepsEachKindOfTokenAsADifferenceFromTheThread()
+    {
+        var dir = Directory.CreateTempSubdirectory("hatch-codex-reader-");
+        try
+        {
+            TurnTokens? Turn(bool resume, long input, long cached, long output)
+            {
+                var reader = new CodexTurnReader(dir.FullName, resume);
+                _ = reader.Feed(Completed(input, cached, output, 0)).ToList();
+                return reader.Result!.Counts;
+            }
+
+            Assert.Equal(new TurnTokens(60, 10, 0, 40), Turn(false, 100, 40, 10));
+            Assert.Equal(new TurnTokens(140, 20, 0, 60), Turn(true, 300, 100, 30));
         }
         finally
         {
