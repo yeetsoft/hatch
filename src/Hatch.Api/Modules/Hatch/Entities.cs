@@ -7780,7 +7780,8 @@ public class EfHatchChatFilingReply
 
 /// <summary>
 /// A chat thread that carries on a conversation: what <see cref="ChatConversationRelayJob"/> posts the
-/// conversation's answers into. Ids alone.
+/// conversation's answers into. Ids alone, bar the words a question asking which runner holds until it
+/// is answered.
 /// </summary>
 [Table("ChatConversations")]
 [Index(nameof(WorkspaceId), nameof(ChannelId), nameof(ThreadId), IsUnique = true)]
@@ -7803,11 +7804,24 @@ public class EfHatchChatConversation
     [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
     public required string MemberId { get; set; }
 
-    public required Guid ConversationId { get; set; }
+    /// <summary>
+    /// The conversation the thread carries on. Null while the row is only a claim on the thread: a start
+    /// in flight, or a question asking which runner (<see cref="PendingSince"/> is set then).
+    /// </summary>
+    public Guid? ConversationId { get; set; }
 
     public EfHatchConversation? Conversation { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>What the question asking which runner will send once one is chosen. Null where nothing is pending.</summary>
+    [MaxLength(MaxPendingTextLength)]
+    public string? PendingText { get; set; }
+
+    /// <summary>When the question asking which runner was posted, or null where none is waiting.</summary>
+    public DateTimeOffset? PendingSince { get; set; }
+
+    public const int MaxPendingTextLength = 4000;
 }
 
 /// <summary>

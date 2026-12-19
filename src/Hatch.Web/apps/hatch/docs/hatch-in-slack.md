@@ -690,20 +690,53 @@ for a public channel and `groups:history` for a private one: see
 
 ### In a direct message
 
-Anybody can send the app a direct message to file a ticket, with no mention and
-no channel. The title, the type and the project come from the text, the same way
-a mention's do, and Hatch answers in the message's own thread. Where the
-workspace has several projects and the message names none, Hatch asks there with
-a button for each. `help` or `hello` gets the same help a mention gets.
+A direct message to the app does one of two things, by who sent it.
+
+**If you have a runner, it starts a conversation.** This is for a member whose
+confirmed [Slack link](#link-your-slack-account) is to a Hatch person who owns
+a runner. Your message goes to one of your runners, as a message on the
+[Assistant](the-assistant.md) page does, and the answer is posted in the
+message's own thread: one message that is edited as the answer grows, then what
+the turn changed on the board. Nothing is filed from the message itself.
+
+- **The thread is the conversation.** Reply in it to carry on. A reply sent
+  while the runner is still answering is told so and is not sent; send it again
+  when the answer is finished. Each conversation also has its page in Hatch, and
+  the first answer links to it.
+- **Reply to Hatch's own message** about [a failing runner](#a-failing-runner)
+  or a stuck ticket, in that message's thread, and a conversation starts with
+  that message as its subject, so the agent knows what you are asking about. A
+  reply to any other message Hatch sent starts nothing.
+- **Which runner.** The one you chose under **Runner for Slack conversations**
+  on **Settings**, if it can answer. Without a choice, your only runner that can
+  answer. With several and no choice, Hatch asks in the thread with a button for
+  each, once, and keeps what you said for a day. Only you can press them. A
+  runner that cannot answer is passed over without a word.
+- **When none can answer.** Where you have runners and none is running, or none
+  offers conversations, the thread says so: each runner by name with when it was
+  last seen, how to start one, and how to file a ticket without one. A
+  runner that is picked and then refuses the message says why.
+- **One to one only.** A group direct message, a mention in a channel and
+  `/hatch` are as they were, and so are the people below.
+
+**Anybody else files a ticket.** A member with no confirmed link, or a person
+with no runner, sends the app a direct message to file a ticket, with no mention
+and no channel. The title, the type and the project come from the text, the
+same way a mention's do, and Hatch answers in the message's own thread. Where
+the workspace has several projects and the message names none, Hatch asks there
+with a button for each. `help` or `hello` gets the same help a mention gets.
 
 In a group direct message, only a message that mentions the app files a ticket.
 
 A reply in a thread files no new ticket; one to a ticket you filed is still
-[appended](#a-reply-that-follows). Hatch's own direct messages, such as news of
-a failing runner or a link to claim an account, file nothing.
+[appended](#a-reply-that-follows), whether or not you have a runner. Hatch's own
+direct messages, such as news of a failing runner or a link to claim an account,
+file nothing.
 
 Hatch needs the `im:history` scope, or `mpim:history` for a group direct
-message: see [After an upgrade](#after-an-upgrade).
+message: see [After an upgrade](#after-an-upgrade). The buttons that ask which
+runner need the app-level token, as the other buttons do; without it the thread
+says to choose a runner on **Settings** and send the message again.
 
 ## Join every public channel
 
@@ -1481,6 +1514,9 @@ sent directly.
 
 When a runner begins to fail, the person it belongs to is told in Slack, in
 every workspace where they have a confirmed link.
+
+A reply to that message, in its thread, [starts a conversation](#in-a-direct-message)
+about it with one of the person's own runners.
 
 - **Who.** While sign-in is on, the person whose key the runner uses. A runner
   with no owner tells nobody. With sign-in off there is no owner to ask, so every

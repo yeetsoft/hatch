@@ -133,6 +133,28 @@ public class ChatConversationRelayJobTests
         Assert.StartsWith("Filed it.\n", Slack(w.Messages()[0]));
     }
 
+    [Fact]
+    public async Task AThreadWithNoConversationYet_IsLeftAlone_WhateverTheTurnsOfOthers()
+    {
+        var w = await World.NewAsync();
+        var waiting = new EfHatchChatConversation
+        {
+            WorkspaceId = w.Workspace, ChannelId = World.Channel, ThreadId = "2.0", MemberId = "U1",
+            CreatedAt = w.Time.GetUtcNow(), PendingText = "hello", PendingSince = w.Time.GetUtcNow(),
+        };
+        w.Db.ChatConversations.Add(waiting);
+        await w.Db.SaveChangesAsync();
+        var turn = await w.SlackTurnAsync();
+        await w.TextAsync(turn, "Hello");
+
+        await w.TickAsync();
+
+        // The thread that has a conversation is answered; the one that has none gets nothing, and the tick does not fail.
+        var post = Assert.Single(w.Provider.ThreadPosts);
+        Assert.Equal(World.Thread, post.ThreadId);
+        Assert.Empty(await w.Db.ChatConversationAnswers.AsNoTracking().Where(a => a.ChatConversationId == waiting.Id).ToListAsync());
+    }
+
     // ---- the end of an answer ----
 
     [Fact]
@@ -471,6 +493,7 @@ public class ChatConversationRelayJobTests
         public FakeChatProvider Provider => theatre.Provider;
         public Microsoft.Extensions.Time.Testing.FakeTimeProvider Time => theatre.Time;
         public int Ha => theatre.Ha;
+        public int Workspace => theatre.Workspace;
         public Guid ConversationId => conversations[threadRow];
         public List<SendCall> Edits => [.. Provider.Sends.Where(s => s.Kind == "update")];
 
