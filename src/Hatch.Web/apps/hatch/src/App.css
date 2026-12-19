@@ -19124,7 +19124,8 @@ button.hatch-option.chosen {
   color: var(--danger);
 }
 
-.hatch-runner-glyph--throttled {
+.hatch-runner-glyph--throttled,
+.hatch-runner-glyph--held {
   color: var(--warn);
 }
 
@@ -19259,6 +19260,47 @@ button.hatch-option.chosen {
   flex-direction: column;
   gap: var(--sp-3);
   padding: var(--sp-3) 0;
+}
+
+/* A conversation has hold of the runner: the band across the top of its page.
+   The warn colours the glyph wears, so the row and the page agree. The words
+   say what it means; the button is only where the caller may give it back. */
+.hatch-takeover-band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-chip);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.hatch-takeover-band__words {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
+.hatch-takeover-band__words > span:last-child {
+  min-width: 0;
+}
+
+.hatch-takeover-band__words .hatch-runner-glyph {
+  color: var(--warn-ink);
+}
+
+.hatch-takeover-band a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.hatch-takeover-band__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
 }
 
 /* ---- A runner's columns ----

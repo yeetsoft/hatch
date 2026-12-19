@@ -39,15 +39,17 @@ Each row opens that runner's detail, and has three lines:
   it has sent none), `Paused`, `Stopping`,
   `Over 200k tokens/hour until 3:40am`, `Out of usage until …`, `Agent not
   starting until … - <what it said>`, `Agent needs signing in - <what it
-  said>`, `Gone - last seen …`, or `Not started`. The full line is its tooltip.
+  said>`, `Taken over by Ada since 12:58pm` (`Being given back - taken over by
+  Ada since 12:58pm` while its loop puts its tree right), `Gone - last seen …`,
+  or `Not started`. The full line is its tooltip.
 - Its owner, or `no owner`, then the machine it runs on - or `{n} machines` when
   its live sessions are on several. A runner with a column rule closes the same
   line with it too, as `only Breakdown, In Review` or `skips In Progress,
   Testing`.
 
 **The glyph** is the runner's most urgent state among its live sessions, ranked
-gone, agent down, out of usage, throttled, paused or stopping, working, idle,
-none. Its shape carries the state, so colour is never the only signal:
+gone, agent down, out of usage, throttled, taken over, paused or stopping,
+working, idle, none. Its shape carries the state, so colour is never the only signal:
 
 | State | Shape |
 | --- | --- |
@@ -55,6 +57,7 @@ none. Its shape carries the state, so colour is never the only signal:
 | Agent down | ring with an exclamation mark, red |
 | Out of usage | solid disc with a bar cut out, red |
 | Throttled | half-filled disc, amber |
+| Taken over | ring with a filled centre, amber |
 | Paused, stopping | two vertical bars, blue |
 | Working | solid disc, green |
 | Idle | hollow ring, grey |
@@ -69,6 +72,16 @@ Throttled is amber, not red, because it heals itself when the hour turns and
 nobody has to act. **Not started** is a runner that has never had a session, and
 it is never drawn as **Gone**: a runner that has not started has not gone
 missing. **Gone** is a runner that has had sessions and has none live now.
+
+**Taken over** is a runner a conversation holds: its loop takes no ticket until it
+is given back, so it counts as not available, as the API already counts it. It
+outranks paused, working, idle and not started, and every state above it in the
+ranking still wins - a runner that is gone, out of usage or throttled shows that
+instead. Its page opens with an amber band saying who holds it and since when, with
+a link to the conversation where you are that conversation's person. **Give back** is
+on the band for the runner's owner and for an admin, never for anyone else, and
+pressing it also stops the conversation's open turn. While the loop is putting its
+tree right the row reads `Being given back` and the band says so, with no button.
 
 A quiet loop is gone, and a gone runner holds no work back: the board judges it by its own beats - its heartbeat and its sessions - and never by its key still calling the board. A key that has never beat and never had a session has no last-heard time at all; where a runner's last-heard time is drawn, such as the runner strip in the queue, it says `never heard from`.
 

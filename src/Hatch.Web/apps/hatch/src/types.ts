@@ -4735,6 +4735,23 @@ export interface ConversationRunner {
   revoked: boolean;
 }
 
+/** A conversation holding a runner: its loop takes no ticket until it is given
+    back. Mirrors RunnerTakenOverDto.
+
+    `state` is `held` while the conversation has it and `returning` while the
+    loop is putting its tree right after a give-back. `by` is `someone` where
+    nobody is named. The conversation's id and title are null for everyone but
+    that conversation's own person. */
+export interface RunnerTakenOver {
+  by: string;
+  since: string;
+  state: 'held' | 'returning';
+  /** Whether the caller may give it back: its owner or an admin, never a key. */
+  canGiveBack: boolean;
+  conversationId: string | null;
+  conversationTitle: string | null;
+}
+
 /** One runner: a `go-to-work` or `work` process that has spoken to this Hatch
     lately. Mirrors RunnerDto.
 
@@ -4843,6 +4860,8 @@ export interface Runner {
   conversationsOff?: boolean;
   /** Whether the caller may flip that switch: the owner alone, an admin included. */
   canSwitchConversations?: boolean;
+  /** A conversation holds this runner, or null/absent when none does. */
+  takenOver?: RunnerTakenOver | null;
   /** Whether this row is the caller's own - the wall off, or the caller being its owner. Mirrors RunnerDto.Yours; not canControl, which an admin also has on others' rows. */
   yours: boolean;
   /** The increments this loop has run, as it last reported them - a fact about the process, never operator-set. Mirrors RunnerDto.Runs; null until a beat carries it. */

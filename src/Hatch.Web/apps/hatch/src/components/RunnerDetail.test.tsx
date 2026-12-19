@@ -617,4 +617,15 @@ describe('RunnerDetail: the secret panel', () => {
     const html = renderWithSecret('/runners/Quill', null);
     expect(html).not.toContain('New secret for');
   });
+
+  it('mounts the takeover band for a held runner, on a computer and on a phone, and not otherwise', () => {
+    const takenOver = { by: 'Ada', since: at(-3_600_000), state: 'held' as const, canGiveBack: true, conversationId: null, conversationTitle: null };
+    state.read = { runners: [runner({ name: 'Quill', takenOver })], error: null };
+    expect(renderAt('/runners/Quill')).toContain('hatch-takeover-band');
+    expect(renderAt('/runners/Quill', true)).toContain('hatch-takeover-band');
+
+    state.read = { runners: [runner({ name: 'Quill' })], error: null };
+    expect(renderAt('/runners/Quill')).not.toContain('hatch-takeover-band');
+    expect(renderAt('/runners/Quill', true)).not.toContain('hatch-takeover-band');
+  });
 });
