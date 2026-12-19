@@ -7,6 +7,7 @@ import { ReadinessChart } from '../components/ReadinessChart';
 import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapabilityForms';
 import { ReadinessDetail } from '../components/ReadinessDetail';
 import { FIRST_VISIT_NOTE } from '../lib/ambitionChanges';
+import type { SinceChoice } from '../lib/readinessSince';
 import type {
   CapabilityVerdict,
   Project,
@@ -336,7 +337,7 @@ describe('what moved since', () => {
   const heading = area('Stations', null);
   const project: ReadinessProject = { id: 1, key: 'AER', name: 'Aerial', areas: [rose, fell, still, heading] };
 
-  const withSince = (basis: 'visit' | 'week', r: ReadinessRead = read(project)) =>
+  const withSince = (basis: 'visit' | 'week', r: ReadinessRead = read(project), choice: SinceChoice = { kind: 'visit' }) =>
     renderToStaticMarkup(
       <MemoryRouter>
         <ReadinessBody
@@ -345,7 +346,7 @@ describe('what moved since', () => {
           now={NOW}
           offsetMinutes={0}
           scopeKeys={[]}
-          since={{ choice: { kind: 'visit' }, basis, onChoose: () => {} }}
+          since={{ choice, basis, onChoose: () => {} }}
         />
       </MemoryRouter>,
     );
@@ -385,14 +386,22 @@ describe('what moved since', () => {
     expect(none).not.toContain('fell');
   });
 
-  it('heads the column and names the press with the day read from', () => {
+  it('heads the column with the day read from, and lists the choices in its menu', () => {
     expect(html).toContain('hatch-readiness-heads__since">Since 7 Dec</span>');
-    expect(html).toMatch(/<button[^>]*class="hatch-btn hatch-btn--secondary hatch-readiness-since"[^>]*>Since 7 Dec /);
     expect(html).toContain('Since you last looked');
     expect(html).toContain('The last 7 days');
     expect(html).toContain('The last 30 days');
     expect(html).toContain('type="date"');
     expect(html).toContain('max="2026-12-18"');
+  });
+
+  it('names the press "Since you last looked" with no choice made', () => {
+    expect(html).toMatch(/<button[^>]*class="hatch-btn hatch-btn--secondary hatch-readiness-since"[^>]*>Since you last looked /);
+  });
+
+  it('names the press with the day read from once a choice is made', () => {
+    const chosen = withSince('visit', read(project), { kind: 'days', days: 7 });
+    expect(chosen).toMatch(/<button[^>]*class="hatch-btn hatch-btn--secondary hatch-readiness-since"[^>]*>Since 7 Dec /);
   });
 
   it('says beside the press that a first visit covers the last week, and only then', () => {

@@ -1,9 +1,10 @@
 import { useRef } from 'react';
 import { Menu, MenuCaret } from '@hatch/ui';
+import { SINCE_VISIT_LABEL } from '../lib/readinessSince';
 import type { SinceChoice } from '../lib/readinessSince';
 
 const PRESETS: { words: string; choice: SinceChoice }[] = [
-  { words: 'Since you last looked', choice: { kind: 'visit' } },
+  { words: SINCE_VISIT_LABEL, choice: { kind: 'visit' } },
   { words: 'The last 7 days', choice: { kind: 'days', days: 7 } },
   { words: 'The last 30 days', choice: { kind: 'days', days: 30 } },
 ];
