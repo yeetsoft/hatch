@@ -92,7 +92,7 @@ public class ChatMentionFilerTests
     [InlineData("create a MAP issue for the OP in this thread", "story", "", false)]
     [InlineData("make a MAP epic for the home page sample buttons", "epic", "The home page sample buttons", false)]
     [InlineData("please file a MAP bug: the export page is blank", "bug", "The export page is blank", false)]
-    [InlineData("YS ticket for the lantern project - mark clashing tiles. ", "story", "Mark clashing tiles", false)]
+    [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "story", "Mark clashing tiles", false)]
     [InlineData("new MAP epic my description goes here", "epic", "My description goes here", false)]
     [InlineData("Add dark mode to the settings page", "story", "Add dark mode to the settings page", false)]
     [InlineData("The home page crashes on save", "story", "The home page crashes on save", false)]
@@ -645,6 +645,77 @@ public class ChatMentionFilerTests
         Assert.Single(t.Provider.ChannelLookups);
     }
 
+    // ---- the eight real requests ----
+
+    /// <summary>
+    /// The original requests are not kept on HA-3564, so these stand in for them: the first four are
+    /// the rewordings on HA-3566, and the last four come from the first table of
+    /// <see cref="ARequest_IsTakenOff_AndTheWorkIsTheTitle"/>. Every name is made up. Each is filed with
+    /// HA, MAP and RKT bound. A null <paramref name="key"/> means Quacker asks which project, and files
+    /// when HA is pressed.
+    /// </summary>
+    [Theory]
+    [InlineData("new issue to push an empty commit", "all-company", null, null,
+        null, "story", "Push an empty commit", false)]
+    [InlineData("- create a new RKT ticket for “Lantern” project\ntitle - “Clean up first run of Lantern” with these requirements:\n• show larger images",
+        null, null, null,
+        "RKT", "story", "Clean up first run of Lantern", false)]
+    [InlineData("create a MAP issue for the OP in this thread", null, null, "The export page is blank",
+        "MAP", "story", "The export page is blank", false)]
+    [InlineData("QZ ticket for the lantern project - mark clashing tiles. ", "rocket-cannon-club", null, null,
+        "RKT", "story", "Mark clashing tiles", false)]
+    [InlineData("new task post empty commit", null, "HA", null,
+        "HA", "task", "Post empty commit", false)]
+    [InlineData("make a MAP epic for the home page sample buttons", "rocket-cannon-club", null, null,
+        "MAP", "epic", "The home page sample buttons", false)]
+    [InlineData("new MAP epic my description goes here", null, null, null,
+        "MAP", "epic", "My description goes here", false)]
+    [InlineData("please file a MAP bug: the export page is blank", null, null, null,
+        "MAP", "bug", "The export page is blank", false)]
+    public async Task EachRealRequest_IsFiledAsMeant(
+        string text, string? channelName, string? roomCarries, string? threadParent,
+        string? key, string type, string title, bool guess)
+    {
+        var t = await NewAsync(roomCarries: roomCarries);
+        var seed = new ChatOutboxSeed(t.Db, Now);
+        foreach (var (projectKey, name) in new[] { ("MAP", "Mapmaker"), ("RKT", "Rocket Cannon Club") })
+        {
+            var id = await seed.ProjectAsync(projectKey);
+            (await t.Db.Projects.SingleAsync(p => p.Id == id)).Name = name;
+            t.Db.ChatWorkspaceProjects.Add(new EfHatchChatWorkspaceProject { WorkspaceId = t.Workspace, ProjectId = id, CreatedAt = Now });
+        }
+        await t.Db.SaveChangesAsync();
+
+        var mention = Said(text);
+        if (threadParent is not null)
+        {
+            mention = InThread(text);
+            t.Provider.Threads[$"{Channel}:1.1"] = ChatThreadRead.Of(Post("U2", threadParent), []);
+        }
+        if (channelName is not null)
+        {
+            t.Provider.Channels[FakeChatProvider.AcmeToken] = [new ChatChannel("C404", channelName, false, true)];
+            mention = mention with { ChannelId = "C404" };
+        }
+
+        await t.Filer.HandleAsync(t.Workspace, mention, default);
+
+        if (key is null)
+        {
+            Assert.Empty(await t.Db.Issues.ToListAsync());
+            Assert.Equal("Which project is it for?", Assert.Single(t.Provider.ThreadPosts).Content.Title);
+            var ask = await t.Db.ChatFilingReplies.SingleAsync();
+            var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:ask:" + t.Ha, null, "https://chat.example.test/reply");
+            Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
+        }
+
+        var issue = await t.Db.Issues.Include(i => i.Project).SingleAsync();
+        Assert.Equal(key ?? "HA", issue.Project!.Key);
+        Assert.Equal(type, issue.Type);
+        Assert.Equal(title, issue.Title);
+        Assert.Equal(guess, issue.TitleStandIn);
+    }
+
     // ---- where the ticket came from ----
 
     [Theory]
@@ -741,7 +812,7 @@ public class ChatMentionFilerTests
     [InlineData("Fix the MAP spacing", null)]
     [InlineData("like HA-12, the page is blank", null)]
     [InlineData("a map page", null)]
-    [InlineData("YS ticket for the clutch project", null)]
+    [InlineData("QZ ticket for the clutch project", null)]
     public void TheMessage_NamesAProject_ByKeyThenByName(string text, string? key)
     {
         Assert.Equal(key, ChatProjectChoice.Named(text, Bound)?.Key);
