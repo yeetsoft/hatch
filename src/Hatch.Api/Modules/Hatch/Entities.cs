@@ -4155,10 +4155,10 @@ public class EfHatchArea
     [MaxLength(MaxSummaryLength)]
     public string? Summary { get; set; }
 
-    /// <summary>The level the area is aimed at, 1 to 9. Nothing writes it yet.</summary>
+    /// <summary>The level the area is aimed at, 1 to 9. A person writes it; see <c>AreaWrites.SetGoalAsync</c>.</summary>
     public int? GoalLevel { get; set; }
 
-    /// <summary>The day the goal is for. Nothing writes it yet.</summary>
+    /// <summary>The day the goal is for, or null.</summary>
     public DateOnly? GoalBy { get; set; }
 
     [MaxLength(Common.PersonName.MaxChars)]
@@ -4334,6 +4334,8 @@ public class EfHatchProjectEvent
     public const string AreaRenamed = "area_renamed";
     public const string AreaMoved = "area_moved";
     public const string AreaRemoved = "area_removed";
+    public const string GoalSet = "goal_set";
+    public const string GoalCleared = "goal_cleared";
 
     /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
     public const string LevelChanged = "level_changed";

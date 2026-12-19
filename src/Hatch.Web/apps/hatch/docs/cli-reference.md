@@ -1380,6 +1380,22 @@ With `--since`, an area that moved after that instant ends its line with the lev
 stood at then, as `HA Alerts  TRL 5  Works in a relevant setting  from 4`. An area
 that did not move, or went up and came back, and a heading, add nothing.
 
+An area with a goal, which a person sets in the browser, prints it under the next level.
+The goal line is `goal TRL <n>  <level name>`, then `by <day>` where the goal has a day,
+then `met` where the area has reached it, or `past its date` where it has not and the day is
+before today in UTC. Under it, one line for each capability between the area and the goal that
+does not hold, as `TRL <level>  #<id> <state> <stage>  <short name>`. Where nothing is written
+at the goal's level or above, a last line says so. The lines sit two spaces deeper than the
+area's own:
+
+```
+HA Alerts  TRL 4  Works in the lab
+  next TRL 5  Works in a relevant setting: #12 does_not_hold Page the on-call
+  goal TRL 7  Shown in operation  by 2027-06-30  past its date
+    TRL 5  #12 does_not_hold building  Page the on-call
+    nothing is written at TRL 7 or above, so the goal cannot be met
+```
+
 ### attachment
 
 ```

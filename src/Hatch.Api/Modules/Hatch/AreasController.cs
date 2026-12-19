@@ -88,6 +88,37 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
     }
 
     /// <summary>
+    /// Sets the area's goal: a level above the one it stands at, and optionally the day it is for. A person's call,
+    /// never a key's. Refuses a heading, an area at 9, and a level at or below the area's own. Answers the area.
+    /// </summary>
+    [HttpPut("api/areas/{id:long}/goal")]
+    public async Task<ActionResult<AreaDto>> PutGoal(long id, AreaGoalRequest request, CancellationToken ct)
+    {
+        if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return GoalForbidden();
+
+        var refused = await AreaWrites.SetGoalAsync(db, caller, time, area, request, ct);
+        if (refused is not null) return refused;
+
+        return await AreaWrites.ReadOneAsync(db, id, ct);
+    }
+
+    /// <summary>Clears the area's goal. Answers <c>204</c> whether or not there was one.</summary>
+    [HttpDelete("api/areas/{id:long}/goal")]
+    public async Task<IActionResult> DeleteGoal(long id, CancellationToken ct)
+    {
+        if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return GoalForbidden();
+
+        var refused = await AreaWrites.ClearGoalAsync(db, caller, time, area, ct);
+        if (refused is not null) return refused;
+
+        return NoContent();
+    }
+
+    private static ObjectResult GoalForbidden() => CapabilityWrites.Forbidden("setting a goal is a person's call, not an agent's");
+
+    /// <summary>
     /// What happened to the area, newest first: its events, and one <c>level_changed</c> for each row of its
     /// level history. Answers for one that has since been removed: 404 only where there is no event, no row and no area.
     /// </summary>

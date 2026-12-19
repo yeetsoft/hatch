@@ -4939,8 +4939,11 @@ brainstorm's pitch loop.
 `GoalLevel`, `GoalBy`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
 project's [capabilities](#capability), such as *Alerts*: what a person shapes a
 project into so the work reads as a chart rather than a list. Table `Areas`,
-indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are
-there for the goals story and nothing writes them yet.
+indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are a person's
+goal for the area: a level above the one it stands at, and the day it is for.
+`PUT` and `DELETE /areas/{id}/goal` write them, and `GET /readiness` answers the goal with
+its gap: the area's own capabilities above its level, up to the goal, that do not hold.
+A key is `403` on both, and a heading takes no goal and reads none.
 
 - **A capability has a level exactly when it has an area.** `Capabilities` gains
   `AreaId` and `Level`, and a check constraint holds that the two are both null or
@@ -4978,8 +4981,8 @@ there for the goals story and nothing writes them yet.
   capability that sits in an area, by `/issues/{key}/capabilities` or by
   `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
   area is accepted, and a reorder of an ambition's list stays gated by the column alone.
-- **History.** `area_added`, `area_renamed`, `area_moved` and `area_removed` go to
-  [ProjectEvents](#projectevents) with the area on them, and a placement writes
+- **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set` and
+  `goal_cleared` go to [ProjectEvents](#projectevents) with the area on them, and a placement writes
   `capability_placed` there and nowhere else: no issue event, so it opens no change on
   the ambition and does not touch the ambition's `UpdatedAt`.
   `GET /areas/{id}/events` reads them. A delete that holds something is `409` with the
@@ -5198,6 +5201,9 @@ on `ProjectId`.
   change to the name or the summary, `area_moved` `{ id, from: { parentId, position },
   to: { parentId, position } }` for a new parent or a reorder, and `area_removed`
   with the row as it was. `AreaId` on each is the area.
+- **The goal kinds** - `goal_set` `{ id, from: { level, by } | null, to: { level, by } }`
+  and `goal_cleared` `{ id, from: { level, by }, to: null }`. The same goal again and a
+  clear with none set write nothing.
 - **Filtered by its project**, as `ProjectKnownFailures` is, and ignored by
   `BoardVersion`: the review answer does not read it. `ProjectEventDto` is the
   [issue event](#issue-event)'s shape with the project, area and capability.
@@ -6109,6 +6115,7 @@ AcceptKey = true)]` except where noted. Issue routes take the display key (`AER-
 | `/projects/{id}/areas` | GET, POST | The project's [areas](#area) in order with their counts by level; **person** adds one |
 | `/projects/{id}/areas/order` | PUT | **person** - the areas under one parent in the order given |
 | `/areas/{id}` | PATCH, DELETE | **person** - rename, change the summary or move an area; remove an empty one, or `409` with a count |
+| `/areas/{id}/goal` | PUT, DELETE | **person** - set the level an area is aimed at, above the one it stands at, with an optional day; clear it. `400` for a heading, an area at 9 or a level at or below its own |
 | `/areas/{id}/events` | GET | The area's [ProjectEvents](#projectevents), newest first, also for one since removed |
 | `/issues/{key}/passes` | GET | An ambition's passes, newest first - one per work log row that ran from the implementation column and was released `worked` or carried no outcome, with the [capability verdicts](#capabilityverdict) and comments timed inside it. A verdict timed inside no row's window is a pass of its own, with no session. `400` on an issue that is not an ambition, naming its type; `404` on an unknown key |
 | `/issues/{key}/playbook` | PATCH | **Person only** — plain `[RequireRole(User)]`. The issue's own model and effort; `""` hands either back to the playbook |
