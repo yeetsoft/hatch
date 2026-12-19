@@ -856,6 +856,27 @@ The Makefile's header comment points at it, so the two move together.
 The same file is what a project's runner image is built from: [project runner
 images](project-runner-images) follows it from here to a running container.
 
+## Conversations
+
+A `go-to-work` loop holds one read open to the board for as long as it is
+alive - running or paused - and answers a message sent to one of its owner's
+conversations with one reading-only turn: the agent may read the board and
+the code and may not write either, the same agent as every increment, pinned
+to whichever model and effort the loop decides for it. It takes the message
+within about two seconds of it being sent, posts the pieces of its answer as
+they arrive, and ends the turn with its tokens and price. One turn at a
+time, and a conversation is pinned to the first machine that takes one of its
+turns - a second never competes for it. A turn in flight is never abandoned
+mid-way for a restart: the loop waits for it to end before coming back as a
+newer build, the same as it waits out an increment.
+
+`--no-conversations` switches this off on one machine: the loop opens no read
+at all, and its heartbeat carries `conversations: false` with why
+(`switched off on this machine (--no-conversations)`). The same fields read
+false with the agent's own reason where the agent itself cannot hold a
+conversation yet. Both are read back on the Runners page beside what else a
+runner advertises.
+
 ## What a runner refuses
 
 A ticket can be flagged dangerous: security testing, load testing, anything

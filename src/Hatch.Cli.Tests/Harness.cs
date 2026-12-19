@@ -129,6 +129,26 @@ public sealed class FakeSessions : ISessionRunner
         return Task.FromResult(0);
     }
 
+    /// <summary>Every turn asked for, in order - so a test can assert what it was given.</summary>
+    public List<ConversationTurnRequest> Turns { get; } = [];
+
+    /// <summary>
+    /// What a turn does. The default says one line and ends well, with the
+    /// request's own agent session id kept.
+    /// </summary>
+    public Func<ConversationTurnRequest, Action<TurnPiece>, CancellationToken, Task<TurnResult>> TurnBehaviour { get; set; } =
+        (request, onPiece, _) =>
+        {
+            onPiece(new TurnPiece(TurnPiece.Text, "hello"));
+            return Task.FromResult(new TurnResult(0, request.AgentSessionId, 10, 0.01m, null));
+        };
+
+    public Task<TurnResult> RunTurnAsync(ConversationTurnRequest request, Action<TurnPiece> onPiece, CancellationToken ct)
+    {
+        Turns.Add(request);
+        return TurnBehaviour(request, onPiece, ct);
+    }
+
     public bool CanSpawn(out string refusal)
     {
         refusal = Missing ?? "";
@@ -158,6 +178,25 @@ public sealed class FakeAdapter : IAgentAdapter
     public string Id => "fake-agent";
 
     public string DisplayName => "Fake Agent";
+
+    /// <summary>
+    /// What <see cref="CanConverse"/> answers; null takes the interface's own
+    /// default (false, "cannot hold a conversation yet"), the same as every
+    /// agent that has not said otherwise.
+    /// </summary>
+    public (bool Can, string Why)? ConverseAnswer { get; set; }
+
+    public bool CanConverse(out string refusal)
+    {
+        if (ConverseAnswer is { } answer)
+        {
+            refusal = answer.Why;
+            return answer.Can;
+        }
+
+        refusal = $"{DisplayName} cannot hold a conversation yet";
+        return false;
+    }
 
     public IHookOutputWriter HookOutput { get; } = new FakeHookOutputWriter();
 

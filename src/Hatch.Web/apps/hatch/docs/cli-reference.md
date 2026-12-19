@@ -1846,6 +1846,7 @@ hatch go-to-work [--mine] [--under <epic key>] [--project <key>]... [--once] [--
                  [--max-tokens <count>] [--until <HH:MM>] [--stop-file <path>] [--no-keys]
                  [--max-tokens-per-hour <count>]
                  [--restart-after <minutes> | --no-restart] [--abort-merge]
+                 [--no-conversations]
                  [--repo <path>]... [--workspace <dir>] [--runners <n>]
 ```
 
@@ -1951,6 +1952,11 @@ is simply never on the board this key reads.
   The two front scripts, `scripts/hatch.sh` and `scripts\hatch.ps1`, hand every
   argument through to `go-to-work` whole and again on each restart, so neither
   needed a change to carry it the whole night.
+- `--no-conversations` never holds a conversation on this machine - the loop
+  opens no read against the board for one. Its heartbeat carries
+  `conversations: false` and says why (`switched off on this machine
+  (--no-conversations)`); the same fields read the same way when the agent
+  itself cannot converse, with its own reason. [Conversations](the-runner#conversations).
 
 **Pulling held models.** An Ollama runner pulls the models the board asks it to
 hold ([Hold](the-runner#hold)). It does so at the top of a pass, after the
