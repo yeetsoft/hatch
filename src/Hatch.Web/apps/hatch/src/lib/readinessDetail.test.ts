@@ -224,6 +224,11 @@ describe('areaEventWords', () => {
     expect(areaEventWords(event({ kind: 'goal_cleared', payload: { from: { level: 7, by: null }, to: null } }), capsById)).toBe('Goal TRL 7 cleared.');
   });
 
+  it('says a goal put on the board, with the ambition it became', () => {
+    const payload = { id: 4, ambition: 'AER-160', carried: [1, 2], staying: [3] };
+    expect(areaEventWords(event({ kind: 'goal_slotted', payload }), capsById)).toBe('Goal put on the board as AER-160.');
+  });
+
   it('prints an unknown kind as its own name', () => {
     expect(areaEventWords(event({ kind: 'something_new' }), capsById)).toBe('something_new');
   });
