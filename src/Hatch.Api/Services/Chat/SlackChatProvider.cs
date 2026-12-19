@@ -1840,15 +1840,19 @@ public class SlackChatProvider(
     /// own line, then the links on a last line. Everything that came from a
     /// ticket is escaped so it cannot mention, link or break the text; a URL is
     /// Hatch's own and goes in as it is. A message too long is cut at the body,
-    /// then the lines, and the links are always kept.
+    /// then the lines, and the links are always kept. A message with a blank
+    /// title and no prefix has no title line.
     /// </summary>
     internal static string Format(ChatMessageContent content, int max = MaxTextLength)
     {
         // The send job names the type by its workspace's pattern; anything else gets the standard emoji.
         content = ChatTypeEmoji.Apply(content, null);
-        var title = "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
+        var title = string.IsNullOrWhiteSpace(content.Title)
+            ? ""
+            : "*" + TitleText(content.Title, content.TitleLink, MaxTitleLength - 2) + "*";
         // A prefix goes before the bold, in the plain weight, and is never cut: it is a few words.
-        if (!string.IsNullOrWhiteSpace(content.TitlePrefix)) title = Escape(OneLine(content.TitlePrefix)) + " " + title;
+        if (!string.IsNullOrWhiteSpace(content.TitlePrefix))
+            title = Escape(OneLine(content.TitlePrefix)) + (title.Length == 0 ? "" : " " + title);
         var links = LinksLine(content.Links);
 
         // Rich lines are kept whole, as the links are: a cut could split a link or a mark.
@@ -1895,12 +1899,9 @@ public class SlackChatProvider(
             }
         }
 
-        var text = new StringBuilder(title);
-        foreach (var part in parts) text.Append('\n').Append(part);
-        foreach (var line in rich) text.Append('\n').Append(line);
-        if (links is not null) text.Append('\n').Append(links);
+        IEnumerable<string> all = [title, .. parts, .. rich, links ?? ""];
 
-        return text.ToString();
+        return string.Join('\n', all.Where(p => p.Length > 0));
     }
 
     /// <summary>

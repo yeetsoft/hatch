@@ -260,6 +260,9 @@ public static class HatchModule
         // Edits the reply to a ticket filed from chat when the ticket's title, type or key changes.
         services.AddScoped<IAppJob, ChatFiledReplySyncJob>();
 
+        // Answers in the chat thread of a conversation that has one, as the answer grows.
+        services.AddScoped<IAppJob, ChatConversationRelayJob>();
+
         // The chat listener, which runs for the life of the server: one hosted
         // service, and a lock that holds one connection of its own while it listens.
         services.TryAddSingleton(TimeProvider.System);
