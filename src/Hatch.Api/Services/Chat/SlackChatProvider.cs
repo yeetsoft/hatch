@@ -1547,6 +1547,9 @@ public class SlackChatProvider(
     public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
+    public Task<ChatReactOutcome> UnreactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        ReactAsync(token, channelId, messageId, new ChatReaction(name, false), true, ct);
+
     /// <summary>Slack's code for links it will not draw cards under: it sent the app no <c>link_shared</c> for them, as for another app's message.</summary>
     private const string CannotUnfurlCode = "cannot_unfurl_url";
 

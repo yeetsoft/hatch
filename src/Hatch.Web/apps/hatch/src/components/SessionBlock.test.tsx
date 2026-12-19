@@ -156,6 +156,17 @@ describe('SessionBlock', () => {
     expect(draw(session())).not.toContain('probe off');
   });
 
+  it('says why a session offers no conversation', () => {
+    expect(draw(session({ conversations: false, conversationsWhy: 'no sandbox here' }))).toContain(
+      'no conversations: no sandbox here',
+    );
+  });
+
+  it('says nothing of conversations where the session holds them, or never said', () => {
+    expect(draw(session({ conversations: true }))).not.toContain('no conversations');
+    expect(draw(session())).not.toContain('no conversations');
+  });
+
   it('omits rows for an older CLI that never reported them, but still shows a set ip', () => {
     const html = draw(
       session({

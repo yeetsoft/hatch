@@ -91,6 +91,13 @@ public sealed class GrokAdapter : IAgentAdapter
 
     public bool CanHook => false;
 
+    public bool CanConverse(out string refusal)
+    {
+        refusal = $"{DisplayName} cannot hold a conversation: it cannot leave out the allow rules in this machine's "
+            + "settings files, so a turn cannot be held to reading";
+        return false;
+    }
+
     public bool CanDeny(IReadOnlyList<string> rules, out string refusal)
     {
         foreach (var rule in rules)

@@ -30,6 +30,11 @@ public class ConversationsWallTests
             (HttpMethod.Get, $"/api/conversations/{id}/events", null),
             (HttpMethod.Post, $"/api/conversations/{id}/messages", """{"text":"hi"}"""),
             (HttpMethod.Post, $"/api/conversations/{id}/stop", null),
+            (HttpMethod.Patch, $"/api/conversations/{id}", """{"title":"x"}"""),
+            (HttpMethod.Delete, $"/api/conversations/{id}", null),
+            (HttpMethod.Post, $"/api/conversations/{id}/seen", null),
+            (HttpMethod.Get, "/api/conversations/unseen", null),
+            (HttpMethod.Get, "/api/conversations/runners", null),
         };
         var runner = new (HttpMethod Method, string Path, string? Json)[]
         {

@@ -399,8 +399,11 @@ export function ManifestMergeView({ name, outcome }: { name: string; outcome: Me
         <CopyMarkdownButton markdown={outcome.text} label="Copy merged manifest" />
       </div>
       <ul className="hatch-chat-merge__changes">
-        {outcome.changes.map((change) => (
-          <li key={change.path}>
+        {/* Several changes share a path: each item added to a list is its own
+            change at the list's path. The list is built whole on every merge,
+            so the position is stable. */}
+        {outcome.changes.map((change, index) => (
+          <li key={`${change.path}#${index}`}>
             <code>{change.path}</code>: {JSON.stringify(change.value)} ({change.kind})
           </li>
         ))}

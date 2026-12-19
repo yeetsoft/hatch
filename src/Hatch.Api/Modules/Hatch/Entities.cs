@@ -3037,6 +3037,15 @@ public class EfHatchConversation
     public required DateTimeOffset CreatedAt { get; set; }
 
     public required DateTimeOffset UpdatedAt { get; set; }
+
+    /// <summary>What the person calls it. Set from the first message, or by a rename; null until either.</summary>
+    [MaxLength(MaxTitleLength)]
+    public string? Title { get; set; }
+
+    /// <summary>When the person last marked it seen; null if never. A finished turn after it (or after <see cref="CreatedAt"/>) is unseen.</summary>
+    public DateTimeOffset? SeenAt { get; set; }
+
+    public const int MaxTitleLength = 120;
 }
 
 /// <summary>
@@ -7626,6 +7635,18 @@ public class EfHatchChatFilingReply
     /// <see cref="ChatFiledReplySyncJob"/> compares with the ticket. Null until it is first known.
     /// </summary>
     public string? Shown { get; set; }
+
+    /// <summary>The id of the message the ticket was filed from, which carries the type's emoji. Null where it was not kept: an older ticket, or a command's.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? FiledMessageId { get; set; }
+
+    /// <summary>The type whose emoji the app last tried to put on <see cref="FiledMessageId"/>, whether the service took it or not.</summary>
+    [MaxLength(EfHatchIssue.MaxTypeLength)]
+    public string? ReactedType { get; set; }
+
+    /// <summary>The exact emoji name the app last tried, since a fallback or a later change of pattern means the type alone does not say. Null where none went on.</summary>
+    [MaxLength(128)]
+    public string? ReactedName { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 }

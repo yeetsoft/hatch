@@ -27,9 +27,12 @@ public class ChatFixPressHandlerTests
     private static ChatMention Mention(string text, string member = "U1") => new(member, Channel, "1.5", "1.5", text, []);
 
     /// <summary>A room with two projects and a ticket already filed in HA, its reply the one the buttons are on.</summary>
-    private static async Task<World> FiledAsync(string text = "HA bug The page will not load", bool wallOn = false)
+    private static async Task<World> FiledAsync(
+        string text = "HA bug The page will not load", bool wallOn = false, string? typeEmoji = null,
+        Func<string, ChatReactOutcome>? reactScript = null)
     {
-        var t = await NewAsync(secondProject: true);
+        var t = await NewAsync(secondProject: true, typeEmoji: typeEmoji);
+        t.Provider.ReactScript = reactScript;
         await t.Filer.HandleAsync(t.Workspace, Mention(text), default);
         return Around(t, wallOn);
     }
@@ -90,6 +93,122 @@ public class ChatFixPressHandlerTests
         Assert.Empty(await w.T.Db.IssueEvents.Where(e => e.Kind == EfHatchIssueEvent.Retyped).ToListAsync());
         Assert.Equal(sends, w.T.Provider.Sends.Count);
         Assert.Empty(w.T.Provider.Replies);
+    }
+
+    // ---- the type's emoji ----
+
+    [Fact]
+    public async Task ATypePress_TakesTheOldEmojiOffTheFiledMessage_AndPutsTheNewOneOn()
+    {
+        var w = await FiledAsync("HA task The page will not load");
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+
+        Assert.Equal([(FakeChatProvider.AcmeToken, Channel, "1.5", "wrench")], w.T.Provider.Unreactions);
+        Assert.Equal([ChatMentionFiler.FiledReaction, "wrench", "beetle"], w.T.Provider.Reactions.Select(r => r.Name));
+        Assert.All(w.T.Provider.Reactions, r => Assert.Equal("1.5", r.MessageId));
+        var row = await w.T.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("bug", "beetle"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task ATypePress_NeverTakesTheFiledTickOff()
+    {
+        var w = await FiledAsync("HA task The page will not load");
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+        await w.Press(ChatFixAction.WriteType("story"));
+
+        Assert.DoesNotContain(ChatMentionFiler.FiledReaction, w.T.Provider.Unreactions.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task AWorkspacesOwnEmoji_IsSwapped_AndTheStandardOneStandsInWhereTheServiceKnowsNotTheNewOne()
+    {
+        var w = await FiledAsync("HA task The page will not load", typeEmoji: "issue-{type}",
+            reactScript: n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done);
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+
+        Assert.Equal(["issue-task"], w.T.Provider.Unreactions.Select(r => r.Name));
+        Assert.Equal([ChatMentionFiler.FiledReaction, "issue-task", "issue-bug", "beetle"], w.T.Provider.Reactions.Select(r => r.Name));
+        Assert.Equal("beetle", (await w.T.Db.ChatFilingReplies.SingleAsync()).ReactedName);
+    }
+
+    [Fact]
+    public async Task ASecondPress_TakesOffWhatTheFirstRecorded()
+    {
+        var w = await FiledAsync("HA task The page will not load", typeEmoji: "issue-{type}",
+            reactScript: n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done);
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+        await w.Press(ChatFixAction.WriteType("story"));
+
+        // The fallback's name, not the pattern's, is what came off.
+        Assert.Equal(["issue-task", "beetle"], w.T.Provider.Unreactions.Select(r => r.Name));
+        Assert.Equal("issue-story", w.T.Provider.Reactions.Last().Name);
+        var row = await w.T.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("story", "issue-story"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task APressForTheTypeItAlreadyHas_MakesNoReactionCall()
+    {
+        var w = await FiledAsync("HA task The page will not load");
+        var reactions = w.T.Provider.Reactions.Count;
+
+        await w.Press(ChatFixAction.WriteType("task"));
+
+        Assert.Empty(w.T.Provider.Unreactions);
+        Assert.Equal(reactions, w.T.Provider.Reactions.Count);
+    }
+
+    [Fact]
+    public async Task WhereTheServiceRefusesTheRemovalOrTheAddition_TheTicketIsStillRetyped_AndTheReplyEdited()
+    {
+        var w = await FiledAsync("HA task The page will not load");
+        w.T.Provider.UnreactScript = _ => ChatReactOutcome.Refused;
+        w.T.Provider.ReactScript = _ => ChatReactOutcome.Refused;
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+
+        Assert.Equal("bug", (await IssueAsync(w)).Type);
+        Assert.Contains("Type: bug", w.T.Provider.Sends.Last().Content.Lines[0]);
+        var row = await w.T.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("bug", "beetle"), (row.ReactedType, row.ReactedName));
+        Assert.NotNull(row.Shown);
+
+        // The next press changes only from the type this one recorded: beetle comes off, never wrench again.
+        await w.Press(ChatFixAction.WriteType("story"));
+        Assert.Equal(["wrench", "beetle"], w.T.Provider.Unreactions.Select(r => r.Name));
+    }
+
+    [Fact]
+    public async Task ARowThatKeptNoFiledMessage_ChangesNoReaction()
+    {
+        var w = await FiledAsync("HA task The page will not load");
+        var kept = await w.T.Db.ChatFilingReplies.SingleAsync();
+        kept.FiledMessageId = null;
+        await w.T.Db.SaveChangesAsync();
+        var reactions = w.T.Provider.Reactions.Count;
+
+        await w.Press(ChatFixAction.WriteType("bug"));
+
+        Assert.Equal("bug", (await IssueAsync(w)).Type);
+        Assert.Empty(w.T.Provider.Unreactions);
+        Assert.Equal(reactions, w.T.Provider.Reactions.Count);
+    }
+
+    [Fact]
+    public async Task AProjectPress_ChangesNoReaction()
+    {
+        var w = await FiledAsync("HA task The page will not load");
+        var reactions = w.T.Provider.Reactions.Count;
+
+        await w.Press(ChatFixAction.WriteProject(w.T.Demo));
+
+        Assert.Empty(w.T.Provider.Unreactions);
+        Assert.Equal(reactions, w.T.Provider.Reactions.Count);
     }
 
     // ---- the project ----
