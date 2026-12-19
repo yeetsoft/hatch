@@ -49,9 +49,6 @@ export interface ConsoleControl {
   /** Open the New issue dialog the provider draws over whatever page this is.
       Stable. */
   newIssue: () => void;
-  /** The issue in view right now: the page's own, else the board's peeked
-      card, else the card with keyboard focus. Null where none is. Stable. */
-  issueInView: () => string | null;
 }
 
 export const ConsoleContext = createContext<ConsoleControl | null>(null);
@@ -63,12 +60,18 @@ export function useNewIssue(): () => void {
   return held.newIssue;
 }
 
+/** The issue in view right now: the page's own, else the board's own
+    last-looked-at card. Null anywhere else, or with nothing looked at. On its
+    own context, not ConsoleContext, so only what reads it - the Assistant
+    panel - renders again when it changes. AssistantPanel and ConsoleProvider
+    are always mounted together (App.tsx), so a plain default of null, with no
+    throw, covers every real case. */
+export const IssueInViewContext = createContext<string | null>(null);
+
 /** What the Assistant panel's empty box reads to offer a question about the
-    issue in view, with no console open. */
-export function useIssueInView(): () => string | null {
-  const held = useContext(ConsoleContext);
-  if (!held) throw new Error('useIssueInView outside ConsoleProvider');
-  return held.issueInView;
+    issue in view. */
+export function useIssueInView(): string | null {
+  return useContext(IssueInViewContext);
 }
 
 /**
