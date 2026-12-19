@@ -5047,6 +5047,20 @@ button.hatch-chip {
   overflow-wrap: anywhere;
 }
 
+.hatch-chat-merge textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8125rem;
+}
+
+.hatch-chat-merge__changes {
+  padding-left: var(--sp-4);
+  overflow-wrap: anywhere;
+}
+
 .hatch-chat-actions {
   display: flex;
   flex-wrap: wrap;
