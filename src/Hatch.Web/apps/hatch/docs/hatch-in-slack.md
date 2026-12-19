@@ -1210,6 +1210,10 @@ They see it whether or not they use Hatch.
   nothing.
 - **Hatch's own messages get no cards.** Slack does not tell an app about links
   in what it posted itself, and the ticket is already named in them.
+- **Another app's message too.** Slack sends no link event for a message an app
+  posts, so Hatch reads the links in its text, blocks and attachments instead, in
+  a channel the app is in, and asks Slack to draw the card under it. Where Slack
+  refuses, no card shows. Hatch's own messages and edits are not read.
 
 An app made before Hatch asked for `links:write` shows no cards. Add the
 permission as [After an upgrade](#after-an-upgrade) says, and install the app

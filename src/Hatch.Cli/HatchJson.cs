@@ -39,6 +39,8 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(ClaimPreemptedDto))]
 [JsonSerializable(typeof(RunnerInstructionDto))]
 [JsonSerializable(typeof(RunnerSessionRefusalDto))]
+[JsonSerializable(typeof(ConversationTurnDto))]
+[JsonSerializable(typeof(ConversationPiecesResponse))]
 [JsonSerializable(typeof(RunnerDto))]
 [JsonSerializable(typeof(List<RunnerDto>))]
 [JsonSerializable(typeof(List<string>))]
@@ -145,6 +147,8 @@ namespace Hatch.Cli;
 [JsonSerializable(typeof(CapabilityVerdictRequest))]
 [JsonSerializable(typeof(IssueServesWriteRequest))]
 [JsonSerializable(typeof(ChangeOutcomeRequest))]
+[JsonSerializable(typeof(ConversationPiecesRequest))]
+[JsonSerializable(typeof(ConversationEndRequest))]
 
 // What a hook prints for the session that ran it.
 [JsonSerializable(typeof(PostToolUseOutput))]

@@ -628,6 +628,20 @@ public class SlackChatProvider(
                                     }
                                 }
 
+                                // Not another branch of the chain: a message an app posts with a person's
+                                // token is also a person's message to MessageOf, and reads here as well.
+                                if (AppLinksOf(root) is { } posted)
+                                {
+                                    try
+                                    {
+                                        linked(posted);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        logger.LogWarning("The Slack listener's linked callback failed: {Kind}", ex.GetType().Name);
+                                    }
+                                }
+
                                 break;
                         }
                     }
@@ -754,6 +768,70 @@ public class SlackChatProvider(
 
         return urls.Count == 0 ? null : new ChatLinkShared(channel, ts, urls);
     }
+
+    /// <summary>
+    /// The links to tickets on this install in a message another app posted: one with a <c>bot_id</c> or
+    /// an <c>app_id</c>, or the <c>bot_message</c> subtype. Slack sends no <c>link_shared</c> for these,
+    /// so they are read from the message's text, blocks and attachments. Null for any other event, for
+    /// any other subtype, for the app's own message, and where no address names a ticket or a part is
+    /// missing. No word of the message is kept.
+    /// </summary>
+    private ChatLinkShared? AppLinksOf(JsonElement envelope)
+    {
+        if (links is null) return null;
+        if (!envelope.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object) return null;
+        if (!payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object) return null;
+        if (Str(e, "type") != MessageEvent) return null;
+
+        var subtype = Str(e, "subtype");
+        var appId = Str(e, "app_id");
+        if (Str(e, "bot_id") is null && appId is null && subtype != BotMessageSubtype) return null;
+        if (subtype is not null && subtype != BotMessageSubtype) return null;
+
+        if (SelfOf(payload) is { } self && Str(e, "user") == self) return null;
+        if (appId is not null && appId == Str(payload, "api_app_id")) return null;
+
+        var channel = Str(e, "channel");
+        var ts = Str(e, "ts");
+        if (channel is null || ts is null) return null;
+
+        var strings = new List<string>();
+        if (Str(e, "text") is { } text) strings.Add(text);
+        foreach (var part in new[] { "blocks", "attachments" })
+            if (e.TryGetProperty(part, out var found)) CollectStrings(found, strings);
+
+        var urls = new List<string>();
+        foreach (var s in strings)
+            foreach (var url in AddressesIn(s))
+                if (links.KeyOf(url) is not null && !urls.Contains(url)) urls.Add(url);
+
+        return urls.Count == 0 ? null : new ChatLinkShared(channel, ts, urls, Str(e, "thread_ts") ?? ts, ByApp: true);
+    }
+
+    private const string BotMessageSubtype = "bot_message";
+
+    private static void CollectStrings(JsonElement element, List<string> into)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                if (element.GetString() is { Length: > 0 } s) into.Add(s);
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray()) CollectStrings(item, into);
+                break;
+            case JsonValueKind.Object:
+                foreach (var property in element.EnumerateObject()) CollectStrings(property.Value, into);
+                break;
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Address = new(
+        @"https?://[^\s<>|)\]]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Every <c>http</c> or <c>https</c> address in a string, in order, with <c>&amp;amp;</c> read as <c>&amp;</c>.</summary>
+    private static IEnumerable<string> AddressesIn(string text) =>
+        Address.Matches(text).Select(m => m.Value.Replace("&amp;", "&", StringComparison.Ordinal));
 
     /// <summary>
     /// A person's message, from a <c>message</c> event of an <c>events_api</c> envelope: a reply in a
