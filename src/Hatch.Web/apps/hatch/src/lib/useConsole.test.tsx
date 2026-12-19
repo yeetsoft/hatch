@@ -33,7 +33,7 @@ vi.mock('react', () => ({
 
 import type { Issue, IssueCard, Status } from '../types';
 import { DEFAULT_FILTER } from './filter';
-import { useConsoleHost } from './useConsole';
+import { useConsoleHost, useIssueInView } from './useConsole';
 import type { ConsoleHost } from './useConsole';
 
 /** One render of the page, named as a component is so the hook may be called in it: the hook runs, then the effects it queued. */
@@ -59,6 +59,7 @@ function pageHost(onFiled: ConsoleHost['onFiled']): ConsoleHost {
     paused: false,
     onTake: vi.fn(),
     onFiled,
+    closePeek: vi.fn(),
     openQueue: vi.fn(),
     openTrains: vi.fn(),
     filters: { filter, projects, onChange: vi.fn() },
@@ -120,6 +121,21 @@ describe('useConsoleHost', () => {
     expect(events).toEqual(['reloaded', 'navigate']);
   });
 
+  it("calls the page's latest closePeek, and does not offer the host again for it", () => {
+    const first = pageHost(vi.fn().mockResolvedValue(undefined));
+    const second = pageHost(vi.fn().mockResolvedValue(undefined));
+    Page(first);
+    const offered = setHost.mock.calls.at(-1)![0] as ConsoleHost;
+    setHost.mockClear();
+
+    Page(second);
+    offered.closePeek();
+
+    expect(setHost).not.toHaveBeenCalled();
+    expect(first.closePeek).not.toHaveBeenCalled();
+    expect(second.closePeek).toHaveBeenCalledTimes(1);
+  });
+
   it('is a step that does nothing once the page has gone', async () => {
     Page(pageHost(vi.fn().mockResolvedValue(undefined)));
     const offered = setHost.mock.calls.at(-1)![0] as ConsoleHost;
@@ -128,5 +144,15 @@ describe('useConsoleHost', () => {
 
     expect(setHost).toHaveBeenLastCalledWith(null);
     await expect(offered.onFiled(created)).resolves.toBeUndefined();
+  });
+});
+
+describe('useIssueInView', () => {
+  it("is the console's own read of the issue in view, as held", () => {
+    const issueInView = vi.fn().mockReturnValue('HA-4');
+    rt.context = { setHost: vi.fn(), setMoves: vi.fn(), newIssue: vi.fn(), issueInView };
+
+    expect(useIssueInView()()).toBe('HA-4');
+    expect(issueInView).toHaveBeenCalledTimes(1);
   });
 });

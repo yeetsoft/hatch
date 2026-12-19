@@ -673,6 +673,10 @@ The commands are:
   board none of these rows is offered.
 - **Status** and **Status → <Column>**, offered only where an issue is in
   view. See below.
+- **Ask the Assistant**, offered only where an issue is in view, like
+  **Status**. It closes an open peek and opens the docked Assistant panel on a
+  new conversation about that issue, without leaving the page. See
+  [the Assistant](the-assistant.md).
 - **Priority**, **Pre-approval** and a **Priority → <Level>** and
   **Pre-approval → <Level>** for each level, offered where an issue is in view
   and you are a person, not an API key. See below.

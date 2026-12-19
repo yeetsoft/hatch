@@ -755,6 +755,7 @@ function BoardContent() {
             // with the card drawn.
             await reload();
           },
+          closePeek,
           openQueue: () => queue.current?.open(),
           openTrains: () => trains.current?.open(),
           filters: { filter: shown, projects: offered, onChange: changeFilter },
