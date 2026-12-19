@@ -9255,6 +9255,106 @@ input.hatch-inline-title-input {
   font-size: var(--t-label);
 }
 
+/* Writing capabilities into an area: the presses under a capability and at the foot of the part, quiet as This area's
+   are, and the form that opens where they were. */
+.hatch-readiness-cap-presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+
+.hatch-btn.hatch-readiness-cap-press {
+  padding: 4px 10px;
+  font-size: var(--t-label);
+  font-weight: 600;
+  background: transparent;
+  color: var(--primary);
+}
+
+.hatch-btn.hatch-readiness-cap-press:hover:not(:disabled) {
+  background: var(--line);
+}
+
+.hatch-readiness-cap-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+
+.hatch-readiness-cap-form > p {
+  margin: 0;
+}
+
+.hatch-readiness-cap-form__statement {
+  font-size: var(--t-label);
+  color: var(--muted);
+}
+
+.hatch-readiness-cap-form__presses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* Taking out and removing stand away from Save, and wrap together. */
+.hatch-readiness-cap-form__apart {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+/* The stack inside the dialog that removes one. */
+.hatch-readiness-cap-remove {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.hatch-readiness-cap-remove > p {
+  margin: 0;
+}
+
+/* What the chosen level means and what proves it, edged in its stage's colour. */
+.hatch-readiness-cap-form > .hatch-readiness-means {
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 3px solid var(--line);
+  border-radius: 0 var(--r-in) var(--r-in) 0;
+  background: var(--bg);
+  font-size: var(--t-label);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.hatch-readiness-means strong {
+  color: var(--ink);
+}
+
+.hatch-readiness-cap-form > .hatch-readiness-means--concept {
+  border-left-color: var(--trl-concept);
+}
+
+.hatch-readiness-cap-form > .hatch-readiness-means--prototype {
+  border-left-color: var(--trl-prototype);
+}
+
+.hatch-readiness-cap-form > .hatch-readiness-means--beta {
+  border-left-color: var(--trl-beta);
+}
+
+.hatch-readiness-cap-form > .hatch-readiness-means--live {
+  border-left-color: var(--trl-live);
+}
+
+/* Where a placed capability sits, on its ambition's page. */
+.hatch-capability-area {
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
 .hatch-readiness-failed {
   display: flex;
   flex-direction: column;
@@ -9486,10 +9586,36 @@ input.hatch-inline-title-input {
   .hatch-readiness-detail__show-all,
   .hatch-readiness-detail__cap-links a,
   .hatch-btn.hatch-readiness-areafoot__press,
+  .hatch-btn.hatch-readiness-cap-press,
+  .hatch-readiness-cap-form .hatch-btn,
+  .hatch-readiness-cap-remove .hatch-btn,
   .hatch-readiness-add {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
+  }
+
+  .hatch-readiness-cap-form__apart {
+    margin-left: 0;
+  }
+
+  .hatch-readiness-cap-form input,
+  .hatch-readiness-cap-form select {
+    min-height: 44px;
+  }
+
+  /* WebKit ignores a height on a natively drawn select, so the native face goes and the arrow is drawn here. */
+  .hatch-readiness-cap-form select {
+    appearance: none;
+    padding-right: 2rem;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      right 1rem center,
+      right 0.7rem center;
+    background-size: 0.3rem 0.3rem;
+    background-repeat: no-repeat;
   }
 
   .hatch-readiness-scale__table,

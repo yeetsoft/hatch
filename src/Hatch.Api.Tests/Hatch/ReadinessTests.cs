@@ -214,6 +214,22 @@ public class ReadinessTests
     // ---- What a capability carries ----
 
     [Fact]
+    public async Task ACapability_CarriesItsNameAsWritten_OrNullWhereItsShortNameStandsIn()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var named = await h.CapabilityAsync(area, 2, name: "Paging");
+        var unnamed = await h.CapabilityAsync(area, 3);
+
+        var read = await h.ReadAsync();
+
+        Assert.Equal("Paging", read.Capability(named).Name);
+        Assert.Equal("Paging", read.Capability(named).ShortName);
+        Assert.Null(read.Capability(unnamed).Name);
+        Assert.Equal("statement 3", read.Capability(unnamed).ShortName);
+    }
+
+    [Fact]
     public async Task ACapability_CarriesItsLevelOrder_VerdictAmbitionServingEpicsAndStage()
     {
         var h = await NewAsync();

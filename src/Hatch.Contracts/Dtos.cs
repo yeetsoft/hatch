@@ -5191,10 +5191,11 @@ public record ReadinessServedByDto(string Key, string Title);
 /// <param name="WaitsOnPerson">True where the capability does not hold, an open epic serves it, and every open epic serving it waits on a person: a hold-level question, a dangerous flag with an open question, or a hold.</param>
 /// <param name="StoppedHoldingAt">The instant of the first verdict after its newest holding one; null where it holds, or never held.</param>
 /// <param name="AmbitionKey">The ambition that drives it, or null for a loose capability.</param>
+/// <param name="Name">The short name as written, or null where none was written and <c>ShortName</c> is the start of the statement.</param>
 public record ReadinessCapabilityDto(
     long Id, string ShortName, string Statement, string HowToTell, int Level, string State, string Stage, bool WaitsOnPerson,
     CapabilityVerdictDto? NewestVerdict, DateTimeOffset? StoppedHoldingAt,
-    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy);
+    string? AmbitionKey, string? AmbitionTitle, IReadOnlyList<ReadinessServedByDto> ServedBy, string? Name = null);
 
 /// <summary>Puts an ambition's capabilities in a new order: every id, once, in the wanted order.</summary>
 public record CapabilityOrderRequest(IReadOnlyList<long> Ids);

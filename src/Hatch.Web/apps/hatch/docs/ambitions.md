@@ -86,6 +86,10 @@ statement and a line saying how anyone would tell. An ambition holds an
 ordered list of them. Each is a row of its own, not text in the description or the
 Specification, so it can be counted and, later, judged.
 
+A capability that sits in an area of [Readiness](readiness) shows the area and
+the level under its statement, e.g. *Billing, TRL 6* or
+*Alerts › Email alerts, TRL 6*. One in no area shows neither.
+
 A capability belongs to a project, and an ambition may drive it. A person or a
 session can also add one to a project with no ambition, from the project's own
 route, and edit, judge and remove it there; it has no position until an ambition

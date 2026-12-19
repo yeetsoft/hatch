@@ -10,10 +10,10 @@ export const routes: Route[] = [
     const note: ProjectReportNote = { note: null, writtenBy: null, writtenAt: null };
     return json(note);
   }),
-  get('/api/projects/:id/capabilities', ({ state, params }) => {
+  get('/api/projects/:id/capabilities', ({ state, params, query }) => {
     if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);
     // Every demo capability is driven by an ambition, so none is loose.
-    return json([]);
+    return json(query.get('loose') === 'true' ? [] : Object.values(state.capabilities).flat());
   }),
   get('/api/projects/:id/known-failures', ({ state, params, query }) => {
     if (params.id !== String(state.project.id)) return notFound(`There is no project ${params.id}.`);

@@ -2504,7 +2504,8 @@ under it and no capability of its own is a heading, whose three level fields and
 are `null`. `Stops` is `ReadinessStopDto(Level, LevelName, Blockers)` for the level above
 the area's own, each blocker a capability at that level that does not hold with its
 `State`, and is `null` where nothing is written above the area's level, at 9, or for a
-heading. Each `ReadinessCapabilityDto` has its `State` (`holds`, `does_not_hold`,
+heading. Each `ReadinessCapabilityDto` has its `ShortName`, its `Name` (the short name as
+written, `null` where none was), its `State` (`holds`, `does_not_hold`,
 `cannot_tell` or `not_checked`), its `Stage`, `WaitsOnPerson` (true where the capability
 does not hold, an open epic serves it, and every open epic serving it waits on a person: a
 hold-level question, a dangerous flag with an open question, or a hold; an epic in a
