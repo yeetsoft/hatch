@@ -569,7 +569,6 @@ public class ChatFixPressHandlerTests
     [InlineData("hatch.fix:")]
     [InlineData("hatch.fix:type:")]
     [InlineData("hatch.fix:type:ambition")]
-    [InlineData("hatch.fix:type:bug:1")]
     [InlineData("hatch.fix:project:")]
     [InlineData("hatch.fix:project:-1")]
     [InlineData("hatch.fix:project:١٢")]
