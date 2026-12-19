@@ -295,6 +295,7 @@ public class ChatCommandHandlerTests
 
         var kept = await w.T.Db.ChatFilingReplies.SingleAsync();
         Assert.Equal((issue.Id, null), (kept.IssueId, kept.Mention));
+        Assert.Equal((null, null, null), (kept.FiledMessageId, kept.ReactedType, kept.ReactedName));
         Assert.Empty(w.T.Db.ChatFiledThreads);
         Assert.Empty(w.T.Provider.ThreadPosts);
         Assert.Empty(w.T.Provider.Reactions);

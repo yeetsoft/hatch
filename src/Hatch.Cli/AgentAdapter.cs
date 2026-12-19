@@ -180,6 +180,16 @@ public interface IAgentAdapter
         throw new NotSupportedException($"{DisplayName} cannot hold a conversation yet");
 
     /// <summary>
+    /// Whether the caller names a new agent session's id. False where the CLI
+    /// makes its own and reports it in the stream, so no id may be made up for it.
+    /// </summary>
+    bool TakesSessionId => true;
+
+    /// <summary>The reader for the stream <see cref="BuildConversationTurn"/>'s process writes.</summary>
+    ITurnReader CreateTurnReader(ConversationTurnRequest request) =>
+        throw new NotSupportedException($"{DisplayName} cannot hold a conversation yet");
+
+    /// <summary>
     /// The hooks that carry a message sent while a session works into its
     /// context, or null where none could be written - a session without them
     /// still works its ticket, a message sent mid-run waits for the next one.

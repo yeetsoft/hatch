@@ -7302,6 +7302,30 @@ public sealed class GoToWorkTests
     }
 
     [Fact]
+    public async Task An_agent_that_makes_its_own_session_id_has_none_posted_for_it()
+    {
+        using var h = new Harness();
+        var turnId = OneTurn(h);
+        h.Sessions.TurnBehaviour = (_, onPiece, _) =>
+        {
+            onPiece(new TurnPiece(TurnPiece.Text, "hello"));
+            return Task.FromResult(new TurnResult(0, "thread-1", 10, null, null));
+        };
+        var runtime = h.Runtime with { Adapter = new FakeAdapter { ConverseAnswer = (true, ""), TakesSessionId = false } };
+
+        using var cts = new CancellationTokenSource();
+        var running = new GoToWorkCommand(runtime).RunAsync(["--interval", "3600"], cts.Token);
+
+        await Harness.Eventually(() => h.Wire.To("POST", End(turnId)).Count > 0, "the turn's own end");
+        cts.Cancel();
+        await running;
+
+        // The board keeps the first id it is given, so a made-up one would stick.
+        Assert.Null(Assert.Single(h.Wire.To("POST", Pieces(turnId))).Read<ConversationPiecesRequest>().AgentSessionId);
+        Assert.Equal("thread-1", Assert.Single(h.Wire.To("POST", End(turnId))).Read<ConversationEndRequest>().AgentSessionId);
+    }
+
+    [Fact]
     public async Task A_paused_loop_still_answers_a_conversation()
     {
         using var h = new Harness();

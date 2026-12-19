@@ -5064,13 +5064,6 @@ button.hatch-chip {
   overflow-wrap: anywhere;
 }
 
-.hatch-chat-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--sp-2);
-}
-
 .hatch-chat-replace {
   display: flex;
   flex-wrap: wrap;
@@ -5095,14 +5088,11 @@ button.hatch-chip {
   margin: 0;
 }
 
-/* The public channels tick, under the type emoji, and the line that says what it does not reach. The
-   width is held so the line wraps and does not widen the column. */
+/* The public channels tick, in the Filing group, and the line that says what it does not reach. */
 .hatch-chat-joinchannels {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  max-width: 13rem;
-  margin-top: var(--sp-3);
 }
 
 .hatch-chat-joinchannels__label {
@@ -5115,64 +5105,65 @@ button.hatch-chip {
   margin: 0;
 }
 
-/* The ticket column choice, under the public channels tick: in the same cell, not a column of its own,
-   and only as wide as its first choice needs. */
+/* The ticket column choice, in the Filing group. */
 .hatch-chat-replace.hatch-chat-column {
   flex-direction: column;
   align-items: stretch;
   gap: var(--sp-1);
-  max-width: 15rem;
-  margin-top: var(--sp-3);
 }
 
-/* On a phone a row is a small card, not a table row: the name, then the token
-   and when it was connected side by side, then the controls full width. A table
-   with an input in every row is wider than the screen, and scrolled sideways it
-   hides the very name the row is about. */
+/* One card per workspace. Its settings sit in groups with room between them, and Remove sits at the
+   foot, apart from them. A value is a line of its own above the controls that change it. */
+.hatch-chat-workspace .hatch-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.hatch-chat-workspace__name {
+  margin: 0;
+  font-size: var(--t-section);
+  overflow-wrap: anywhere;
+}
+
+.hatch-chat-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.hatch-chat-group__title {
+  font-size: var(--t-body);
+  font-weight: 700;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--sp-1);
+}
+
+.hatch-chat-group .hatch-field__control {
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hatch-chat-value,
+.hatch-chat-value p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hatch-chat-workspace__foot {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-4);
+}
+
+/* On a phone the card's controls stack and fill its width, so nothing runs off the screen. */
 @media (max-width: 40rem) {
-  .hatch-chat-table,
-  .hatch-chat-table tbody {
-    display: block;
-  }
-
-  .hatch-chat-table thead {
-    display: none;
-  }
-
-  .hatch-chat-table tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--sp-1) var(--sp-3);
-    padding: var(--sp-3) 0;
-  }
-
-  .hatch-chat-table td {
-    display: block;
-    padding: 0;
-    border: 0;
-  }
-
-  .hatch-chat-name,
-  .hatch-chat-apptoken-cell,
-  .hatch-chat-typeemoji-cell,
-  .hatch-chat-actions-cell {
-    grid-column: 1 / -1;
-  }
-
-  .hatch-chat-joinchannels,
-  .hatch-chat-replace.hatch-chat-column {
-    max-width: none;
-  }
-
   .hatch-chat-joinchannels__label {
     min-height: 2.75rem;
   }
 
-  .hatch-chat-actions-cell {
-    margin-top: var(--sp-2);
-  }
-
-  .hatch-chat-actions,
   .hatch-chat-replace {
     flex-direction: column;
     align-items: stretch;
@@ -5180,6 +5171,11 @@ button.hatch-chip {
 
   .hatch-chat-replace input,
   .hatch-chat-replace select {
+    width: 100%;
+  }
+
+  .hatch-chat-replace .hatch-btn,
+  .hatch-chat-workspace__foot .hatch-btn {
     width: 100%;
   }
 }
@@ -5313,7 +5309,6 @@ button.hatch-chip {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  margin-top: var(--sp-2);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5321,16 +5316,6 @@ button.hatch-chip {
 .hatch-chat-links-note {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-@media (max-width: 40rem) {
-  .hatch-chat-delivery-cell:empty {
-    display: none;
-  }
-
-  .hatch-chat-delivery-cell {
-    grid-column: 1 / -1;
-  }
 }
 
 /* The projects a workspace is bound to, and the rooms it posts to. Every flex
@@ -5475,10 +5460,6 @@ button.hatch-chip {
 }
 
 @media (max-width: 40rem) {
-  .hatch-chat-projects-cell {
-    grid-column: 1 / -1;
-  }
-
   .hatch-chat-room__actions {
     flex-direction: column;
     align-items: stretch;

@@ -4155,10 +4155,10 @@ public class EfHatchArea
     [MaxLength(MaxSummaryLength)]
     public string? Summary { get; set; }
 
-    /// <summary>The level the area is aimed at, 1 to 9. Nothing writes it yet.</summary>
+    /// <summary>The level the area is aimed at, 1 to 9. A person writes it; see <c>AreaWrites.SetGoalAsync</c>.</summary>
     public int? GoalLevel { get; set; }
 
-    /// <summary>The day the goal is for. Nothing writes it yet.</summary>
+    /// <summary>The day the goal is for, or null.</summary>
     public DateOnly? GoalBy { get; set; }
 
     [MaxLength(Common.PersonName.MaxChars)]
@@ -4334,6 +4334,8 @@ public class EfHatchProjectEvent
     public const string AreaRenamed = "area_renamed";
     public const string AreaMoved = "area_moved";
     public const string AreaRemoved = "area_removed";
+    public const string GoalSet = "goal_set";
+    public const string GoalCleared = "goal_cleared";
 
     /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
     public const string LevelChanged = "level_changed";
@@ -7619,6 +7621,18 @@ public class EfHatchChatFilingReply
     /// <see cref="ChatFiledReplySyncJob"/> compares with the ticket. Null until it is first known.
     /// </summary>
     public string? Shown { get; set; }
+
+    /// <summary>The id of the message the ticket was filed from, which carries the type's emoji. Null where it was not kept: an older ticket, or a command's.</summary>
+    [MaxLength(EfHatchChatFiledThread.MaxExternalIdLength)]
+    public string? FiledMessageId { get; set; }
+
+    /// <summary>The type whose emoji the app last tried to put on <see cref="FiledMessageId"/>, whether the service took it or not.</summary>
+    [MaxLength(EfHatchIssue.MaxTypeLength)]
+    public string? ReactedType { get; set; }
+
+    /// <summary>The exact emoji name the app last tried, since a fallback or a later change of pattern means the type alone does not say. Null where none went on.</summary>
+    [MaxLength(128)]
+    public string? ReactedName { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 }

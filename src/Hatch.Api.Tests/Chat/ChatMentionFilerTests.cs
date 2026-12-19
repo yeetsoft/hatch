@@ -537,6 +537,58 @@ public class ChatMentionFilerTests
     }
 
     [Fact]
+    public async Task AFiling_KeepsTheMessageTheTypeAndTheEmojiThatWentOn_ForAPressToSwap()
+    {
+        var t = await NewAsync();
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("1.5", "bug", "beetle"), (row.FiledMessageId, row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task AFiling_KeepsTheWorkspacesOwnEmoji_AndTheStandardOneWhereItWasTheFallback()
+    {
+        var own = await NewAsync(typeEmoji: "issue-{type}");
+        await own.Filer.HandleAsync(own.Workspace, Said("story A list of runners"), default);
+        Assert.Equal("issue-story", (await own.Db.ChatFilingReplies.SingleAsync()).ReactedName);
+
+        var fallback = await NewAsync(typeEmoji: "issue-{type}");
+        fallback.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.UnknownName : ChatReactOutcome.Done;
+        await fallback.Filer.HandleAsync(fallback.Workspace, Said("bug The page will not load"), default);
+        var row = await fallback.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("bug", "beetle"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task AFilingWhereTheEmojiWasRefused_StillKeepsWhatWasTried_SoItIsNotTriedAgain()
+    {
+        var t = await NewAsync(typeEmoji: "issue-{type}");
+        t.Provider.ReactScript = n => n == "issue-bug" ? ChatReactOutcome.Refused : ChatReactOutcome.Done;
+
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("bug", "issue-bug"), (row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
+    public async Task AFiledAsk_KeepsTheMessageTheTypeAndTheEmojiOnItsOwnRow()
+    {
+        var t = await NewAsync(secondProject: true);
+        await t.Filer.HandleAsync(t.Workspace, Said("bug The page will not load"), default);
+        var ask = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Null(ask.FiledMessageId);
+
+        var press = new ChatPress("U1", ask.ChannelId, ask.MessageId, "hatch.fix:project:" + t.Ha, null, "https://chat.example.test/reply");
+        Assert.True(await t.Filer.FileFromAskAsync(t.Workspace, press, t.Ha, default));
+
+        var row = await t.Db.ChatFilingReplies.SingleAsync();
+        Assert.Equal(("1.5", "bug", "beetle"), (row.FiledMessageId, row.ReactedType, row.ReactedName));
+    }
+
+    [Fact]
     public async Task AStandardEmojiRefused_IsAskedOnce()
     {
         var t = await NewAsync();

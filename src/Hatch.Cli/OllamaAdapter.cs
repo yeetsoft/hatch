@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 
 namespace Hatch.Cli;
@@ -64,8 +65,9 @@ public sealed class OllamaAdapter : CodexAdapter, IAgentAdapter
         Action<string>? warn = null,
         string? configured = null,
         string? path = null,
-        HttpMessageHandler? handler = null)
-        : base(configured, path)
+        HttpMessageHandler? handler = null,
+        Func<ProcessStartInfo, string>? sandboxRun = null)
+        : base(configured, path, sandboxRun)
     {
         _host = host ?? OllamaHost.Default;
         _warn = warn;
