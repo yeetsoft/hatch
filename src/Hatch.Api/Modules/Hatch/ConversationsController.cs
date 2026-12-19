@@ -251,6 +251,56 @@ public class ConversationsController(
         }
     }
 
+    /// <summary>The verb a receipt shows for each kind of change a turn can make to the board.</summary>
+    private static readonly (string Kind, string Verb)[] ReceiptVerbs =
+    [
+        (EfHatchIssueEvent.Created, "Filed"),
+        (EfHatchIssueEvent.Commented, "Commented on"),
+        (EfHatchIssueEvent.Asked, "Asked a question on"),
+        (EfHatchIssueEvent.Respecified, "Wrote the Specification of"),
+        (EfHatchIssueEvent.StatusChanged, "Moved"),
+    ];
+
+    /// <summary>
+    /// What the conversation's turns did to the board, oldest first: one receipt per filing, comment, question,
+    /// Specification or move that the board stamped with this conversation (HA-3705). Read from the board's own
+    /// events, so it is true whatever the agent said. A ticket the reader cannot see, or that is gone, has no row
+    /// here: the issue and its events are filtered to the reader's projects.
+    /// </summary>
+    [HttpGet("{id:guid}/receipts")]
+    public async Task<ActionResult<IReadOnlyList<ConversationReceiptDto>>> Receipts(Guid id, CancellationToken ct)
+    {
+        if (await OwnAsync(id, ct) is null) return NotFound();
+
+        var kinds = ReceiptVerbs.Select(v => v.Kind).ToArray();
+        var rows = await db.IssueEvents.AsNoTracking()
+            .Where(e => e.ConversationId == id && kinds.Contains(e.Kind))
+            .OrderBy(e => e.Id)
+            .Select(e => new
+            {
+                e.Id, e.Kind, e.At,
+                ProjectKey = e.Issue!.Project!.Key, e.Issue.Number, e.Issue.Type, e.Issue.Title,
+            })
+            .ToListAsync(ct);
+        if (rows.Count == 0) return new List<ConversationReceiptDto>();
+
+        var now = time.GetUtcNow();
+        var turns = await db.ConversationTurns.AsNoTracking()
+            .Where(t => t.ConversationId == id)
+            .Select(t => new { t.Id, t.CreatedAt, t.EndedAt })
+            .ToListAsync(ct);
+
+        // A turn's span does not overlap another's, so the first that holds the moment is the one.
+        Guid? TurnAt(DateTimeOffset at) =>
+            turns.Where(t => t.CreatedAt <= at && at <= (t.EndedAt ?? now)).Select(t => (Guid?)t.Id).FirstOrDefault();
+
+        return rows
+            .Select(r => new ConversationReceiptDto(
+                r.Id, TurnAt(r.At), ReceiptVerbs.First(v => v.Kind == r.Kind).Verb,
+                IssueKey.Format(r.ProjectKey, r.Number), r.Type, r.Title, r.At))
+            .ToList();
+    }
+
     /// <summary>
     /// Sends a message: it joins the transcript and becomes a turn a runner takes. Refused 409 where
     /// the runner's key is revoked or its conversations are switched off, and while a turn is open -

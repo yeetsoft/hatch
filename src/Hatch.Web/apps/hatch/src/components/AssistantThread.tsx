@@ -12,6 +12,7 @@ import {
 import { linkIssueKeys } from '../lib/linkIssueKeys';
 import { renderMarkdown } from '../lib/markdown';
 import type { ConversationRunner, ConversationRunnerState, ConversationState } from '../types';
+import { AssistantReceipt } from './AssistantReceipt';
 import { RunnerGlyph } from './RunnerGlyph';
 
 /** The runner a conversation is on. It is fixed, so there is no menu. */
@@ -80,6 +81,8 @@ export interface ThreadContext {
   projectKeys: readonly string[];
   issueHref: (key: string) => string;
   onIssue: (key: string) => void;
+  /** Follows an in-app path the answer links to, as `/issues/KEY#priority`, without leaving the page. */
+  onPath?: (path: string) => void;
 }
 
 /** One turn: what the person said, then what came back. */
@@ -91,11 +94,21 @@ export function TurnView({ turn, context }: { turn: Turn; context: ThreadContext
 
   const follow = (e: MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    const link = (e.target as Element).closest('a[data-issue-key]');
-    const key = link?.getAttribute('data-issue-key');
-    if (!key) return;
-    e.preventDefault();
-    context.onIssue(key);
+    const key = (e.target as Element).closest('a[data-issue-key]')?.getAttribute('data-issue-key');
+    if (key) {
+      e.preventDefault();
+      context.onIssue(key);
+      return;
+    }
+
+    /* A link the assistant wrote to a page here, such as the control it names
+       for a press that is yours. Routed, so the conversation stays put. */
+    const anchor = (e.target as Element).closest('a');
+    const href = anchor?.getAttribute('href');
+    if (context.onPath && href && /^\/(?!\/)/.test(href) && !anchor?.hasAttribute('target')) {
+      e.preventDefault();
+      context.onPath(href);
+    }
   };
 
   return (
@@ -138,6 +151,13 @@ export function TurnView({ turn, context }: { turn: Turn; context: ThreadContext
               __html: linkIssueKeys(renderMarkdown(turn.answer), context.projectKeys, context.issueHref),
             }}
           />
+        )}
+        {turn.receipts.length > 0 && (
+          <ul className="hatch-assistant-receipts" aria-label="What it did to the board">
+            {turn.receipts.map((receipt) => (
+              <AssistantReceipt key={receipt.id} receipt={receipt} />
+            ))}
+          </ul>
         )}
         {turn.end === 'stopped' && <p className="hatch-assistant-end">Stopped.</p>}
         {turn.end === 'failed' && <p className="hatch-assistant-end">{turn.error}</p>}

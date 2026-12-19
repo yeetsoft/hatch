@@ -114,6 +114,7 @@ public class ScopeRouteMatrixTests
         ("ConversationsController.List", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
         ("ConversationsController.Get", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
         ("ConversationsController.Events", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
+        ("ConversationsController.Receipts", "a conversation names no project and is its person's alone; the tickets it lists go through the issue and event query filters, pinned in ConversationReceiptsTests"),
         ("ConversationsController.Send", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
         ("ConversationsController.Stop", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),
         ("ConversationsController.Rename", "a conversation names no project and is its person's alone; pinned in ConversationsTests"),

@@ -5,7 +5,7 @@
  * runs in a test with no browser. `useConversation` is the wiring.
  */
 
-import type { Conversation, ConversationEvent } from '../types';
+import type { Conversation, ConversationEvent, ConversationReceipt } from '../types';
 import { HttpError, message } from './errors';
 
 /** How long one events request is held open, in seconds. */
@@ -18,12 +18,15 @@ export interface LiveClient {
   getConversation(id: string, signal?: AbortSignal): Promise<Conversation>;
   getConversationEvents(id: string, after: number, wait: number, signal?: AbortSignal): Promise<ConversationEvent[]>;
   getConversations(): Promise<Conversation[]>;
+  getConversationReceipts(id: string, signal?: AbortSignal): Promise<ConversationReceipt[]>;
 }
 
 export interface Followed {
   id: string;
   /** The last answer read, or null before one. */
   conversation: Conversation | null;
+  /** What the turns did to the board, as the last good read has it; empty before one. */
+  receipts: ConversationReceipt[];
   /** The board has no such conversation of the caller's. */
   missing: boolean;
   /** What the last read failed with, or null. */
@@ -44,6 +47,7 @@ export async function followConversation({
   signal,
   publish,
   initial = null,
+  initialReceipts = [],
 }: {
   id: string;
   client: LiveClient;
@@ -52,14 +56,32 @@ export async function followConversation({
   publish: (next: Followed) => void;
   /** What is already on screen, so a restart does not blank it. */
   initial?: Conversation | null;
+  initialReceipts?: ConversationReceipt[];
 }): Promise<void> {
   let conversation = initial;
+  let receipts = initialReceipts;
   /* The whole conversation is read first, and again once a turn ends, for the
      totals and any last lines. */
   let whole = true;
 
   const say = (error: string | null = null, missing = false) => {
-    if (!signal.aborted) publish({ id, conversation, missing, error });
+    if (!signal.aborted) publish({ id, conversation, receipts, missing, error });
+  };
+
+  /* Replaces what is held, never appends: the board's list is the whole record.
+     Its own try, so a failed read keeps the old receipts and never holds up the
+     transcript, which has already been published. */
+  const refreshReceipts = async () => {
+    try {
+      const read = await client.getConversationReceipts(id, signal);
+      if (signal.aborted) return;
+      /* Said again only where the list changed: most reads bring the same one. */
+      const changed = JSON.stringify(read) !== JSON.stringify(receipts);
+      receipts = read;
+      if (changed) say();
+    } catch {
+      /* Keep what is on screen. The next read tries again. */
+    }
   };
 
   while (!signal.aborted) {
@@ -70,6 +92,8 @@ export async function followConversation({
         conversation = { ...read, events: read.events ?? [] };
         whole = false;
         say();
+        await refreshReceipts();
+        if (signal.aborted) return;
         if (conversation.state === 'idle') return;
         continue;
       }
@@ -81,6 +105,7 @@ export async function followConversation({
       if (more.length > 0) {
         conversation = { ...conversation, events: mergeEvents(conversation.events ?? [], more) };
         say();
+        await refreshReceipts();
         continue;
       }
 

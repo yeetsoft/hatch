@@ -7,4 +7,5 @@ export const routes: Route[] = [
   get('/api/conversations', () => json([])),
   get('/api/conversations/runners', () => json([])),
   get('/api/conversations/unseen', () => json({ count: 0 })),
+  get('/api/conversations/:id/receipts', () => json([])),
 ];

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ConversationEvent, ConversationEventKind } from '../types';
-import { conversationTitle, durationPhrase, ranPhrase, runnerGlyphOf, turnsOf, workingLine } from './conversationLines';
+import type { ConversationEvent, ConversationEventKind, ConversationReceipt } from '../types';
+import { conversationTitle, durationPhrase, ranPhrase, runnerGlyphOf, touched, turnsOf, workingLine } from './conversationLines';
 
 let nextId = 0;
 const line = (turnId: string, kind: ConversationEventKind, body: string, second = 0): ConversationEvent => ({
@@ -113,5 +113,60 @@ describe('the lines of a turn', () => {
     expect(conversationTitle('Why')).toBe('Why');
     expect(runnerGlyphOf('off')).toBe('gone');
     expect(runnerGlyphOf('working')).toBe('working');
+  });
+});
+
+let nextReceipt = 0;
+const receipt = (turnId: string | null, issueKey: string, verb = 'Commented on'): ConversationReceipt => ({
+  id: ++nextReceipt,
+  turnId,
+  verb,
+  issueKey,
+  type: 'task',
+  title: `Title of ${issueKey}`,
+  at: '2026-01-01T12:00:00.000Z',
+});
+
+describe('receipts in their turn', () => {
+  const events = [line('a', 'user', 'One'), line('a', 'text', 'Done.', 1), line('b', 'user', 'Two', 10), line('b', 'text', 'Done.', 11)];
+
+  it('puts each receipt in the turn it names, in the order given', () => {
+    const turns = turnsOf(events, 'idle', [receipt('a', 'HA-1', 'Filed'), receipt('b', 'HA-2'), receipt('a', 'HA-3', 'Moved')]);
+
+    expect(turns.map((t) => t.receipts.map((r) => r.issueKey))).toEqual([['HA-1', 'HA-3'], ['HA-2']]);
+  });
+
+  it('puts a receipt with no turn at the end, on the last one', () => {
+    const turns = turnsOf(events, 'idle', [receipt(null, 'HA-9'), receipt('no-such-turn', 'HA-8')]);
+
+    expect(turns[0].receipts).toEqual([]);
+    expect(turns[1].receipts.map((r) => r.issueKey)).toEqual(['HA-9', 'HA-8']);
+  });
+
+  it('draws none where there are none, and none where there is no turn', () => {
+    expect(turnsOf(events, 'idle').every((t) => t.receipts.length === 0)).toBe(true);
+    expect(turnsOf([], 'idle', [receipt(null, 'HA-9')])).toEqual([]);
+  });
+});
+
+describe('touched', () => {
+  it('lists each ticket once, with its latest verb, newest first', () => {
+    const list = touched([
+      receipt('a', 'HA-1', 'Filed'),
+      receipt('a', 'HA-2', 'Filed'),
+      receipt('a', 'HA-1', 'Commented on'),
+      receipt('a', 'HA-3', 'Moved'),
+      receipt('a', 'HA-2', 'Moved'),
+    ]);
+
+    expect(list.map((t) => [t.issueKey, t.verb])).toEqual([
+      ['HA-2', 'Moved'],
+      ['HA-3', 'Moved'],
+      ['HA-1', 'Commented on'],
+    ]);
+  });
+
+  it('is empty for no receipts', () => {
+    expect(touched([])).toEqual([]);
   });
 });
