@@ -6,8 +6,9 @@ public sealed class ReadinessCommandTests : RepoFixture
     private const string Route = "/api/readiness";
 
     private static ReadinessAreaDto AnArea(
-        long id, long? parentId, string name, int? level, string? levelName, ReadinessStopDto? stops = null) =>
-        new(id, 3, parentId, name, null, level, levelName, null, stops, []);
+        long id, long? parentId, string name, int? level, string? levelName, ReadinessStopDto? stops = null,
+        string? note = null, string? noteBy = null, DateTimeOffset? noteAt = null) =>
+        new(id, 3, parentId, name, null, level, levelName, null, stops, [], Note: note, NoteBy: noteBy, NoteAt: noteAt);
 
     private static readonly ReadinessProjectDto Hatch = new(3, "HA", "Hatch",
     [
@@ -43,6 +44,24 @@ public sealed class ReadinessCommandTests : RepoFixture
 
     private static Task<int> Readiness(CliHarness h, params string[] args) =>
         new ReadinessCommand(h.Cli).RunAsync(args, default);
+
+    [Fact]
+    public async Task A_note_prints_under_its_area_with_who_and_the_day()
+    {
+        using var h = new CliHarness();
+        var at = new DateTimeOffset(2026, 12, 13, 9, 30, 0, TimeSpan.Zero);
+        h.Wire.Json("GET", Route, ARead(new ReadinessProjectDto(3, "HA", "Hatch",
+        [
+            AnArea(1, null, "Alerts", 4, "Works in the lab", note: "Invite-only\nfor now.", noteBy: "ada", noteAt: at),
+            AnArea(2, null, "Operations", null, null, note: "kept, not drawn", noteBy: "ada", noteAt: at),
+        ])));
+
+        Assert.Equal(0, await Readiness(h));
+
+        Assert.Equal(
+            "HA Alerts  TRL 4  Works in the lab\n  nothing is written above TRL 4\n  ada, 13 Dec 2026: Invite-only for now.\nOperations",
+            h.Said);
+    }
 
     [Fact]
     public async Task Each_area_prints_its_level_and_what_stops_the_next_one()

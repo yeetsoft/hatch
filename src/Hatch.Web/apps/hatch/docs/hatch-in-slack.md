@@ -524,7 +524,13 @@ a ticket or retitles it.
 When a runner or a person changes the ticket's title, type or key, Hatch edits
 the reply to match, within about a minute. This covers a reply in a channel and
 in a direct message. `Title will be tidied` is dropped once a guessed title has
-been changed. The type reaction on the original message stays as it was.
+been changed.
+
+The type's emoji on the message the ticket was filed from changes with the type,
+on the same terms as the reply, whoever retypes the ticket: Hatch takes off the
+one the app put there and puts on the new type's. Only the app's own emoji
+changes. The ✅ and anybody else's reactions stay. A ticket filed before this was
+added keeps its emoji, and a change Slack refused is not tried again.
 
 Hatch stops following a reply:
 

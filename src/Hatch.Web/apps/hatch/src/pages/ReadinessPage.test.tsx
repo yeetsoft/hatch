@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ReadinessBody, ReadinessFailed } from './ReadinessPage';
 import { AddAreaButton, AddAreaDialog, MoveUnderDialog, RemoveAreaDialog, RenameAreaDialog } from '../components/AreaDialogs';
+import { AreaNoteForm } from '../components/AreaNoteForm';
 import { ReadinessChart } from '../components/ReadinessChart';
 import { CapabilityHereForm, MoveToLevelForm } from '../components/ReadinessCapabilityForms';
 import { ReadinessDetail } from '../components/ReadinessDetail';
@@ -74,6 +75,10 @@ const area = (name: string, level: number | null, over: Partial<ReadinessArea> =
   capabilities: [],
   levelThen: level,
   movedAt: null,
+  note: null,
+  noteBy: null,
+  noteAt: null,
+  noteStale: false,
   ...over,
 });
 
@@ -170,6 +175,33 @@ describe('the page with areas across two projects', () => {
   it('reads an area under another with the one above it, indented', () => {
     expect(html).toContain('hatch-readiness-row hatch-readiness-row--under');
     expect(html).toContain('Email alerts<span class="hatch-visually-hidden">, under Alerts</span>');
+  });
+
+  it('draws a note under the sentence, inside its paragraph: the byline in bold, then the words, fresh by default', () => {
+    const noted = { ...alerts, note: 'Invite-only for now.', noteBy: 'ada', noteAt: '2026-12-13T09:00:00Z' };
+    const row = page(read({ ...projectA, areas: [noted] }));
+
+    expect(row).toContain(
+      '<span class="hatch-readiness-row__note hatch-readiness-row__note--fresh"><strong>ada, 13 Dec:</strong> Invite-only for now.</span></p>',
+    );
+    expect(row.indexOf('hatch-readiness-row__sentence')).toBeLessThan(row.indexOf('hatch-readiness-row__note'));
+  });
+
+  it('draws a stale note in the stale class, so it is never taken for a fresh one', () => {
+    const noted = { ...alerts, note: 'Invite-only for now.', noteBy: 'ada', noteAt: '2026-12-13T09:00:00Z', noteStale: true };
+    const row = page(read({ ...projectA, areas: [noted] }));
+
+    expect(row).toContain('hatch-readiness-row__note hatch-readiness-row__note--stale');
+    expect(row).not.toContain('hatch-readiness-row__note--fresh');
+  });
+
+  it('draws no note on a row that has none, and none on a heading that kept one', () => {
+    expect(page(read(projectA))).not.toContain('hatch-readiness-row__note');
+
+    const kept = { ...projectA.areas[2], note: 'kept, not drawn', noteBy: 'ada', noteAt: '2026-12-13T09:00:00Z' };
+    const html = page(read({ ...projectA, areas: [kept] }));
+    expect(html).toContain('Stations');
+    expect(html).not.toContain('kept, not drawn');
   });
 
   it('draws a heading as its name and summary alone', () => {
@@ -490,6 +522,12 @@ describe('the This area line in an open area', () => {
     }
   });
 
+  it('offers Note on an area, named for it, and on a heading neither Note nor its field', () => {
+    expect(detail(top, projectA)).toContain('aria-label="Note: Alerts"');
+    expect(detail(billing, projectA)).toContain('aria-label="Note: Billing"');
+    expect(detail(heading, projectA)).not.toContain('Note: Stations');
+  });
+
   it('says an area with areas under it stays at the top level, and offers neither Move under nor Remove', () => {
     const html = detail(top, projectA);
 
@@ -521,6 +559,41 @@ describe('the This area line in an open area', () => {
     const html = detail(under, projectA);
 
     expect(html.indexOf('hatch-readiness-areafoot"')).toBeGreaterThan(html.indexOf('hatch-readiness-detail__capabilities'));
+  });
+});
+
+describe('the field a note is written in', () => {
+  const form = (a: ReadinessArea) =>
+    renderToStaticMarkup(<AreaNoteForm area={a} onChanged={noop} onClose={noop} />);
+
+  it('holds the note where there is one, with Save, Clear and Cancel named for the area', () => {
+    const html = form({ ...alerts, note: 'Invite-only for now.', noteBy: 'ada', noteAt: '2026-12-13T09:00:00Z' });
+
+    expect(html).toContain('>Invite-only for now.</textarea>');
+    for (const press of ['Save the note', 'Clear the note', 'Cancel the note']) {
+      expect(html).toContain(`aria-label="${press}: Alerts"`);
+    }
+    expect(html).not.toMatch(/aria-label="Clear the note: Alerts"[^>]*disabled/);
+  });
+
+  it('starts empty with Save and Clear both off where the area has no note', () => {
+    const html = form(alerts);
+
+    expect(html).toMatch(/<textarea[^>]*><\/textarea>/);
+    expect(html).toMatch(/aria-label="Save the note: Alerts"[^>]*disabled|disabled[^>]*aria-label="Save the note: Alerts"/);
+    expect(html).toMatch(/aria-label="Clear the note: Alerts"[^>]*disabled|disabled[^>]*aria-label="Clear the note: Alerts"/);
+  });
+
+  it('is a group Escape cancels, labelled for the area', () => {
+    expect(form(alerts)).toContain('role="group" aria-label="Note: Alerts"');
+  });
+
+  it('says in a sentence, and holds Save off, where the note is over 300 characters, keeping what was typed', () => {
+    const html = form({ ...alerts, note: 'n'.repeat(301), noteBy: 'ada', noteAt: '2026-12-13T09:00:00Z' });
+
+    expect(html).toContain('A note is at most 300 characters; this one is 301.');
+    expect(html).toContain('n'.repeat(301));
+    expect(html).toMatch(/aria-label="Save the note: Alerts"[^>]*disabled|disabled[^>]*aria-label="Save the note: Alerts"/);
   });
 });
 

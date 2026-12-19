@@ -4936,7 +4936,7 @@ brainstorm's pitch loop.
 ### Area
 
 `EfHatchArea` — `Id`, `ProjectId`, `ParentId`, `Position`, `Name`, `Summary`,
-`GoalLevel`, `GoalBy`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
+`Note`, `NoteBy`, `NoteAt`, `GoalLevel`, `GoalBy`, `CreatedBy`, `CreatedAt`, `UpdatedAt`. A named group of a
 project's [capabilities](#capability), such as *Alerts*: what a person shapes a
 project into so the work reads as a chart rather than a list. Table `Areas`,
 indexed on `ProjectId, ParentId, Position`. `GoalLevel` and `GoalBy` are a person's
@@ -4976,13 +4976,25 @@ A key is `403` on both, and a heading takes no goal and reads none.
   stages: Concept 1 to 3, Prototype 4 and 5, Beta 6, Live 7 to 9. Level 0, *Not yet at
   level 1*, is where an area stands with nothing holding; no capability is written
   at it. `readiness.md` carries the same two tables and a test holds them together.
+- **A note.** `Note` (at most 300 characters), `NoteBy` and `NoteAt` are all null or
+  all set: a person's line on where the area stands, the one thing the page cannot work
+  out from capabilities. `PUT /areas/{id}/note` takes `{ text }`, trims it, refuses it
+  empty or over 300 with `400`, and **restamps `NoteBy` and `NoteAt` on every save**, the text
+  unchanged or not - that is how a person confirms an old note. `DELETE` clears the three,
+  and on an area with no note succeeds and writes no event. Both are a person's: a key is
+  `403`. A note never moves a level. `GET /readiness` adds `noteStale`, decided on the
+  server from the level history the read already loads: true where `NoteAt` is before the
+  area's newest `AreaLevels.At`. A heading keeps any note it had, and the read carries it,
+  but the page and `hatch readiness` neither draw nor offer one.
 - **Who may write.** A person writes areas and places capabilities. A key reads every
   area and is refused each area write, each placement, and each patch or delete of a
   capability that sits in an area, by `/issues/{key}/capabilities` or by
   `/capabilities/{id}`, with `403` and a sentence. A key's verdict on a capability in an
   area is accepted, and a reorder of an ambition's list stays gated by the column alone.
-- **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set` and
-  `goal_cleared` go to [ProjectEvents](#projectevents) with the area on them, and a placement writes
+- **History.** `area_added`, `area_renamed`, `area_moved`, `area_removed`, `goal_set`,
+  `goal_cleared`, `note_set` and `note_cleared` go to
+  [ProjectEvents](#projectevents) with the area on them (a note's payload is `{ id, from, to }`,
+  the old and new text, either `null`), and a placement writes
   `capability_placed` there and nowhere else: no issue event, so it opens no change on
   the ambition and does not touch the ambition's `UpdatedAt`.
   `GET /areas/{id}/events` reads them. A delete that holds something is `409` with the

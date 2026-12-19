@@ -345,6 +345,11 @@ export const routes: Route[] = [
         parentId: seed.under === null ? null : idOf(seed.under),
         name: seed.name,
         summary: seed.summary,
+        // The demo's visitor cannot write one, so no area carries a note.
+        note: null,
+        noteBy: null,
+        noteAt: null,
+        noteStale: false,
       };
 
       if (seed.caps === null) {

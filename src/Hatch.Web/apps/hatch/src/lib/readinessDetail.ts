@@ -95,6 +95,11 @@ export function areaEventWords(
     }
     case 'area_removed':
       return 'Removed.';
+    // The one pair of kinds that names the person: a note is signed, so its history is too.
+    case 'note_set':
+      return typeof payload.to === 'string' ? `Note set by ${event.actor}: "${payload.to}".` : `Note set by ${event.actor}.`;
+    case 'note_cleared':
+      return `Note cleared by ${event.actor}.`;
     case 'level_changed': {
       const from = payload.from as number | null;
       const to = payload.to as number;

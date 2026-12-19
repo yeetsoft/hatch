@@ -659,6 +659,103 @@ public class AreasTests
         Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
     }
 
+    // ---- A note on an area ----
+
+    [Fact]
+    public async Task APersonSetsANote_RestampsItOnEverySave_AndClearsIt_EachLeavingAnEventNamingThem()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        Assert.Null(alerts.Note);
+
+        var set = await h.SetNoteAsync(alerts.Id, "  Invite-only for now.  ");
+        Assert.Equal(("Invite-only for now.", "a person", Now), (set.Note, set.NoteBy, set.NoteAt));
+
+        // The same text again is a confirmation: it restamps who and when, and says so in the history.
+        h.Time.Advance(TimeSpan.FromDays(3));
+        var again = await h.SetNoteAsync(alerts.Id, "Invite-only for now.");
+        Assert.Equal(Now.AddDays(3), again.NoteAt);
+        Assert.Equal(2, (await h.AreaEventsAsync(alerts.Id)).Count(e => e.Kind == EfHatchProjectEvent.NoteSet));
+
+        var changed = await h.SetNoteAsync(alerts.Id, "Open to everyone.");
+        var newest = (await h.AreaEventsAsync(alerts.Id)).First();
+        Assert.Equal((EfHatchProjectEvent.NoteSet, "a person"), (newest.Kind, newest.Actor));
+        Assert.Equal("Invite-only for now.", newest.Payload!.Value.GetProperty("from").GetString());
+        Assert.Equal(changed.Note, newest.Payload!.Value.GetProperty("to").GetString());
+
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteNote(alerts.Id, default));
+        var cleared = (await h.ListAreasAsync(h.A)).Single();
+        Assert.Equal((null, null, null), (cleared.Note, cleared.NoteBy, cleared.NoteAt));
+        var clearEvent = (await h.AreaEventsAsync(alerts.Id)).First();
+        Assert.Equal((EfHatchProjectEvent.NoteCleared, "a person"), (clearEvent.Kind, clearEvent.Actor));
+        Assert.Equal("Open to everyone.", clearEvent.Payload!.Value.GetProperty("from").GetString());
+        Assert.Equal(JsonValueKind.Null, clearEvent.Payload!.Value.GetProperty("to").ValueKind);
+    }
+
+    [Fact]
+    public async Task ClearingAnAreaWithNoNote_Succeeds_AndWritesNoEvent()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var events = await h.Db.ProjectEvents.CountAsync();
+
+        Assert.IsType<NoContentResult>(await h.Areas.DeleteNote(alerts.Id, default));
+
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+        Assert.IsType<NotFoundResult>(await h.Areas.DeleteNote(9999, default));
+        Assert.IsType<NotFoundResult>((await h.Areas.PutNote(9999, new AreaNoteRequest("x"), default)).Result);
+    }
+
+    [Fact]
+    public async Task ANoteIs1To300Characters_Trimmed_AndARefusalLeavesTheOldNoteAlone()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        await h.SetNoteAsync(alerts.Id, "kept");
+        var events = await h.Db.ProjectEvents.CountAsync();
+
+        foreach (var bad in new[] { "", "   ", "\n", new string('n', 301), "  " + new string('n', 301) + "  " })
+            Assert.Contains("1 to 300", await h.RefusedAsync(h.Areas.PutNote(alerts.Id, new AreaNoteRequest(bad), default)));
+
+        Assert.Equal("kept", (await h.ListAreasAsync(h.A)).Single().Note);
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+
+        // The edge is allowed, and spaces around it do not count.
+        Assert.Equal(300, (await h.SetNoteAsync(alerts.Id, " " + new string('n', 300) + " ")).Note!.Length);
+    }
+
+    [Fact]
+    public async Task AKeyIsRefusedANote_Set_OrCleared_AndLeavesNoEvent()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        await h.SetNoteAsync(alerts.Id, "mine");
+        var events = await h.Db.ProjectEvents.CountAsync();
+        h.ActAsKey();
+
+        Assert.Equal(403, Status(await h.Areas.PutNote(alerts.Id, new AreaNoteRequest("a key's"), default)));
+        Assert.Equal(403, Status(await h.Areas.DeleteNote(alerts.Id, default)));
+
+        // A key still reads the note.
+        var read = (await h.Areas.GetAreas(h.A, default)).Value!.Single();
+        Assert.Equal(("mine", "a person"), (read.Note, read.NoteBy));
+        Assert.Equal(events, await h.Db.ProjectEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task ANote_NeverMovesALevel_AndSurvivesARename()
+    {
+        var h = await NewAsync();
+        var alerts = await h.AddAreaAsync(h.A, "Alerts");
+        var levels = await h.Db.AreaLevels.CountAsync();
+
+        await h.SetNoteAsync(alerts.Id, "kept");
+        await h.PatchAreaAsync(alerts.Id, new AreaPatchRequest(Name: "Paging"));
+
+        Assert.Equal(levels, await h.Db.AreaLevels.CountAsync());
+        Assert.Equal("kept", (await h.ListAreasAsync(h.A)).Single().Note);
+    }
+
     [Fact]
     public async Task AMetGoal_CannotBeSentAgain_OrGetANewDateAlone_ButCanBeCleared()
     {
@@ -758,6 +855,9 @@ public class AreasTests
 
         public async Task<AreaDto> PatchAreaAsync(long id, AreaPatchRequest request) =>
             (await Areas.PatchArea(id, request, default)).Value!;
+
+        public async Task<AreaDto> SetNoteAsync(long id, string text) =>
+            (await Areas.PutNote(id, new AreaNoteRequest(text), default)).Value!;
 
         public async Task<AreaDto[]> ListAreasAsync(int project) => (await Areas.GetAreas(project, default)).Value!;
 

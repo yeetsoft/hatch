@@ -4137,6 +4137,9 @@ public class EfHatchArea
 
     public const int MaxSummaryLength = 300;
 
+    /// <summary>A note is a line or two, as long as a summary.</summary>
+    public const int MaxNoteLength = 300;
+
     [Key, DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
 
@@ -4154,6 +4157,17 @@ public class EfHatchArea
 
     [MaxLength(MaxSummaryLength)]
     public string? Summary { get; set; }
+
+    /// <summary>A person's line on where the area stands, the one thing the page cannot work out from capabilities.</summary>
+    [MaxLength(MaxNoteLength)]
+    public string? Note { get; set; }
+
+    /// <summary>Who wrote <see cref="Note"/>, restamped by every save.</summary>
+    [MaxLength(Common.PersonName.MaxChars)]
+    public string? NoteBy { get; set; }
+
+    /// <summary>When <see cref="Note"/> was last saved, even with the same text.</summary>
+    public DateTimeOffset? NoteAt { get; set; }
 
     /// <summary>The level the area is aimed at, 1 to 9. A person writes it; see <c>AreaWrites.SetGoalAsync</c>.</summary>
     public int? GoalLevel { get; set; }
@@ -4336,6 +4350,8 @@ public class EfHatchProjectEvent
     public const string AreaRemoved = "area_removed";
     public const string GoalSet = "goal_set";
     public const string GoalCleared = "goal_cleared";
+    public const string NoteSet = "note_set";
+    public const string NoteCleared = "note_cleared";
 
     /// <summary>Not stored: <c>GET /api/areas/{id}/events</c> draws one from each row of the area's level history.</summary>
     public const string LevelChanged = "level_changed";
