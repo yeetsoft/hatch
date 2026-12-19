@@ -22,7 +22,8 @@ namespace Hatch.Api.Modules.Hatch;
 [ApiController]
 [Route("api/conversation-turns")]
 [RequireRole(PersonRole.User, AcceptKey = true)]
-public class ConversationTurnsController(HatchContext db, ICallerIdentity caller, TimeProvider time) : ControllerBase
+public class ConversationTurnsController(
+    HatchContext db, ICallerIdentity caller, TimeProvider time, RunnerTakeovers takeovers) : ControllerBase
 {
     /// <summary>The most pieces one post takes.</summary>
     public const int MaxPieces = 200;
@@ -51,9 +52,7 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
         if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
 
         var machine = where?.Trim();
-        if (string.IsNullOrEmpty(machine)) return BadRequest("where is required");
-        if (machine.Length > EfHatchConversationTurn.MaxMachineLength)
-            return BadRequest($"where is at most {EfHatchConversationTurn.MaxMachineLength} characters");
+        if (WhereRefusal(machine) is { } refusal) return BadRequest(refusal);
 
         await CutOrphansAsync(key.Id, machine, ct);
 
@@ -62,7 +61,7 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
 
         while (true)
         {
-            if (await TakeAsync(key.Id, machine, ct) is { } turn) return turn;
+            if (await TakeAsync(key.Id, machine!, ct) is { } turn) return turn;
 
             var left = limit - waited.Elapsed;
             if (left <= TimeSpan.Zero) return NoContent();
@@ -70,6 +69,109 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
             try { await Task.Delay(left < ConversationsController.Poll ? left : ConversationsController.Poll, ct); }
             catch (OperationCanceledException) { return NoContent(); }
         }
+    }
+
+    /// <summary>
+    /// The takeover this loop's machine is under, or 204 for none. With <c>wait</c> it holds the request
+    /// until the answer differs from <c>seen</c> - <c>{id}:{state}:{when}</c>, empty for none.
+    /// </summary>
+    [HttpGet("takeover")]
+    public async Task<ActionResult<RunnerTakeoverDto>> Takeover(
+        [FromQuery] string? where = null, [FromQuery] string? seen = null, [FromQuery] int wait = 0,
+        CancellationToken ct = default)
+    {
+        if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
+
+        var machine = where?.Trim();
+        if (WhereRefusal(machine) is { } refusal) return BadRequest(refusal);
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        var limit = TimeSpan.FromSeconds(Math.Clamp(wait, 0, ConversationsController.MaxWaitSeconds));
+
+        while (true)
+        {
+            var open = await takeovers.SettleAsync(key.Id, ct);
+            var at = open is null ? null : (await takeovers.LiveLoopsAsync(key.Id, ct)).LastOrDefault(s => s.Where == machine);
+            var dto = open is not null && at is not null && RunnerTakeovers.HostOf(at) == open.Host
+                ? RunnerTakeovers.ToLoopDto(open)
+                : null;
+
+            var now = dto is null ? "" : $"{dto.Id}:{dto.State}:{dto.When}";
+            var left = limit - waited.Elapsed;
+            if (now != (seen ?? "") || left <= TimeSpan.Zero) return dto is null ? NoContent() : dto;
+
+            try { await Task.Delay(left < ConversationsController.Poll ? left : ConversationsController.Poll, ct); }
+            catch (OperationCanceledException) { return NoContent(); }
+        }
+    }
+
+    /// <summary>A loop saying it has stood down. The takeover is held once every live loop on the machine has.</summary>
+    [HttpPost("takeover/{id:guid}/standing")]
+    public async Task<IActionResult> Standing(
+        Guid id, [FromBody] ConversationTakeoverStandingRequest? request, CancellationToken ct)
+    {
+        if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
+
+        var machine = request?.Where?.Trim();
+        if (WhereRefusal(machine) is { } refusal) return BadRequest(refusal);
+
+        await takeovers.SettleAsync(key.Id, ct);
+
+        var takeover = await db.RunnerTakeovers.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == id && t.ApiKeyId == key.Id, ct);
+        if (takeover is null) return NotFound();
+        if (takeover.EndedAt is not null || takeover.EndingAt is not null) return Conflict("the takeover is ending");
+
+        if ((await takeovers.LiveLoopsAsync(key.Id, ct)).LastOrDefault(s => s.Where == machine) is not { } session)
+            return Conflict("no live loop is running there");
+        if (RunnerTakeovers.HostOf(session) != takeover.Host) return NotFound();
+
+        await db.RunnerSessions.Where(s => s.Id == session.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.HoldingTakeoverId, (Guid?)id), ct);
+        await takeovers.SettleAsync(key.Id, ct);
+
+        return NoContent();
+    }
+
+    /// <summary>
+    /// A loop saying it has gone back to its own work, with what it left. Accepted after the takeover
+    /// has ended, and a repeat writes nothing.
+    /// </summary>
+    [HttpPost("takeover/{id:guid}/returned")]
+    public async Task<IActionResult> Returned(
+        Guid id, [FromBody] ConversationTakeoverReturnedRequest? request, CancellationToken ct)
+    {
+        if (await caller.ApiKeyAsync(ct) is not { } key) return StatusCode(403, NotAKey);
+
+        var machine = request?.Where?.Trim();
+        if (WhereRefusal(machine) is { } refusal) return BadRequest(refusal);
+
+        // Judged first, so that a quiet one says so on the line.
+        await takeovers.SettleAsync(key.Id, ct);
+
+        var takeover = await db.RunnerTakeovers.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == id && t.ApiKeyId == key.Id, ct);
+        if (takeover is null) return NotFound();
+
+        var cleared = await db.RunnerSessions
+            .Where(s => s.ApiKeyId == key.Id && s.Where == machine && s.HoldingTakeoverId == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.HoldingTakeoverId, (Guid?)null), ct);
+
+        var report = request?.Report?.Trim();
+        if (cleared > 0 && (takeover.HeldAt is not null || !string.IsNullOrEmpty(report)))
+        {
+            var body = takeover.EndWhy == EfHatchRunnerTakeover.Quiet
+                ? $"Given back after {(int)RunnerTakeovers.Quiet.TotalMinutes} quiet minutes."
+                    + (string.IsNullOrEmpty(report) ? "" : $"\n{report}")
+                : string.IsNullOrEmpty(report) ? "Given back." : report;
+
+            await takeovers.AppendAsync(takeover.ConversationId, EfHatchConversationEvent.Returned,
+                Cut(body, EfHatchConversationEvent.MaxBodyLength), ct);
+        }
+
+        await takeovers.SettleAsync(key.Id, ct);
+
+        return NoContent();
     }
 
     /// <summary>
@@ -206,6 +308,8 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
     /// </summary>
     private async Task<ConversationTurnDto?> TakeAsync(Guid apiKeyId, string machine, CancellationToken ct)
     {
+        var takeover = await takeovers.SettleAsync(apiKeyId, ct);
+
         var candidates = await (
                 from t in db.ConversationTurns.AsNoTracking()
                 join c in db.Conversations.AsNoTracking() on t.ConversationId equals c.Id
@@ -247,7 +351,11 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
                 }
             }
 
-            return new ConversationTurnDto(candidate.Id, candidate.ConversationId, candidate.Prompt, candidate.AgentSessionId);
+            var writes = takeover?.ConversationId == candidate.ConversationId
+                && RunnerTakeovers.StateOf(takeover) == RunnerTakeovers.Held;
+
+            return new ConversationTurnDto(
+                candidate.Id, candidate.ConversationId, candidate.Prompt, candidate.AgentSessionId, writes);
         }
 
         return null;
@@ -278,6 +386,12 @@ public class ConversationTurnsController(HatchContext db, ICallerIdentity caller
         await db.Conversations.Where(c => c.Id == conversationId)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.UpdatedAt, now), ct);
     }
+
+    private static string? WhereRefusal(string? where) =>
+        string.IsNullOrEmpty(where) ? "where is required"
+        : where.Length > EfHatchConversationTurn.MaxMachineLength
+            ? $"where is at most {EfHatchConversationTurn.MaxMachineLength} characters"
+            : null;
 
     private static string Cut(string value, int max) => value.Length > max ? value[..max] : value;
 }

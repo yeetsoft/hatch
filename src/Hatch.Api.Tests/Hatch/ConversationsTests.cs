@@ -506,7 +506,7 @@ public class ConversationsTests
         await h.People().Send(id, new ConversationMessageRequest("one"), default);
 
         // The same controller, answering as a person with no key.
-        var person = new ConversationTurnsController(h.Connect(), h.Caller, h.Time);
+        var person = h.Turns(h.Connect(), h.Caller);
         h.As(h.Admin);
         Assert.Equal(403, Code(await person.Next(Machine, 0, default)));
         var turn = (await h.Runner(key).Next(Machine, 0, default)).Value!;
@@ -1181,12 +1181,20 @@ public class ConversationsTests
         }
 
         /// <summary>A controller on a connection of its own, as the caller is now.</summary>
-        public ConversationsController People() =>
-            new(Connect(), Caller, auth, keys, new RunnerSessions(rule), Time, rule, TestClaims.With());
+        public ConversationsController People()
+        {
+            var db = Connect();
+            return new(db, Caller, auth, keys, new RunnerSessions(rule), Time, rule, TestClaims.With(), Takeovers(db));
+        }
+
+        private RunnerTakeovers Takeovers(HatchContext db) => new(db, new RunnerSessions(rule), Time);
+
+        public ConversationTurnsController Turns(HatchContext db, ICallerIdentity caller) =>
+            new(db, caller, Time, Takeovers(db));
 
         /// <summary>A controller as the runner's key, on a connection of its own.</summary>
         public ConversationTurnsController Runner(EfApiKey key) =>
-            new(Connect(), new StubCallerIdentity { ApiKey = key }, Time);
+            Turns(Connect(), new StubCallerIdentity { ApiKey = key });
 
         public RunnersController RunnersController()
         {
