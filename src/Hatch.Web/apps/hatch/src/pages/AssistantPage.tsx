@@ -115,6 +115,8 @@ export function AssistantPage() {
   /* The question belongs to the conversation it was asked of: an address that changes under it closes it. */
   const [deleting, setDeleting] = useState<{ id: string; busy: boolean; error: string | null } | null>(null);
   const [now, setNow] = useState(() => new Date());
+  /* Coming back to the conversation does not bring its question back. */
+  useEffect(() => setDeleting(null), [id]);
 
   /* An address that names no conversation of the caller's draws what /assistant
      draws, and stays where it is. */
