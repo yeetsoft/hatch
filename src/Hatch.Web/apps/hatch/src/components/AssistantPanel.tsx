@@ -113,7 +113,7 @@ export function AssistantPanel() {
   const navigate = useNavigate();
   const { projects } = useProjects();
   const list = useConversationList();
-  const issueInView = useIssueInView();
+  const inView = useIssueInView();
 
   const openId = panel.conversationId ?? undefined;
   const thread = useConversation(openId);
@@ -193,13 +193,14 @@ export function AssistantPanel() {
   };
   /* What a new conversation offers to ask about: the issue the console opened
      the panel for, else the one in view as this renders. Nothing in view, no
-     chip. The two standing questions are the board's. */
-  const subject = openId === undefined ? (panel.subjectKey ?? issueInView()) : null;
+     "Ask about" chip - but the two standing questions are the board's own,
+     and do not need a subject to go with them. */
+  const subject = openId === undefined ? (panel.subjectKey ?? inView) : null;
   const onBoard = pathname === BOARD || pathname === HOME;
-  const suggestions =
-    subject === null
-      ? []
-      : [`Ask about ${subject}`, ...(onBoard ? ['What is waiting on me?', 'Why is nothing moving?'] : [])];
+  const suggestions = [
+    ...(subject !== null ? [`Ask about ${subject}`] : []),
+    ...(onBoard ? ['What is waiting on me?', 'Why is nothing moving?'] : []),
+  ];
   const canAsk = runner !== null && runner.state !== 'off' && !composer.sending;
 
   const context: ThreadContext = {

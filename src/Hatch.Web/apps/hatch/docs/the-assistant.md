@@ -28,11 +28,12 @@ left out of a printed page.
 ### What the panel offers first
 
 On an issue's page, or on the board with a card peeked or focused with the
-keyboard, the panel's empty box offers **Ask about <KEY>**. Pressing it sends
+keyboard, the panel's empty box offers **Ask about DEMO-12**. Pressing it sends
 that as the first message. On the board it also offers **What is waiting on
-me?** and **Why is nothing moving?**, pressed the same way. Anywhere else, or
-with nothing in view, the box offers nothing and keeps its usual wording. What
-is offered never touches what you have typed.
+me?** and **Why is nothing moving?**, pressed the same way, whether or not a
+card is in view. Off the board, with nothing in view, the box offers nothing
+and keeps its usual wording. What is offered never touches what you have
+typed.
 
 The console's **Ask the Assistant**, offered wherever it offers **Status**,
 does the same from the keyboard: it closes an open peek and opens the panel on
