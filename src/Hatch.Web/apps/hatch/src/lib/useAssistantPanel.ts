@@ -24,6 +24,10 @@ export interface AssistantPanel {
   /** What is typed into the current conversation's box and not yet sent. */
   draft: string;
   setDraft: (text: string) => void;
+  /** Counts the openings that ask for the cursor in the box (the bar's entry
+      and `openFor`). The panel serves each count once, so a reload or a change
+      of page - which draw the box again - take no focus. Not stored. */
+  focusAsk: number;
   toggle: () => void;
   close: () => void;
   /** Holds the bar's Assistant button, so closing by Escape can give it

@@ -8,7 +8,8 @@ import { consoleSource } from '../lib/consoleSource';
 import { filingSource } from '../lib/filingSource';
 import { focusedIssueKey, issueInView, issueInViewNow } from '../lib/issueInView';
 import { closeSlot, openAnother, openFirst, slotOrder } from '../lib/newIssueSlots';
-import { BOARD, HOME } from '../lib/nav';
+import { ASK_ABOUT } from '../lib/assistantPanel';
+import { ASSISTANT_ROW, BOARD, HOME } from '../lib/nav';
 import { OPEN_QUEUE, OPEN_TRAINS, scopedPath } from '../lib/scope';
 import {
   currentPlatform,
@@ -22,6 +23,7 @@ import {
 import { ConsoleContext } from '../lib/useConsole';
 import type { ConsoleControl, ConsoleHost, HeldMoves } from '../lib/useConsole';
 import { useAssistantPanel } from '../lib/useAssistantPanel';
+import { matchesWidePanel } from '../lib/viewport';
 import { useCloseSubtree } from '../lib/useCloseSubtree';
 import { useMe } from '../lib/useMe';
 import { useCanAddDialog } from '../lib/useCanAddDialog';
@@ -291,11 +293,15 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
   };
 
   // Ask the Assistant: the peek goes, the docked panel opens on a new
-  // conversation about the card in view, and the page stays where it is.
+  // conversation about the card in view, and the page stays where it is. In a
+  // window too narrow to dock it, the Assistant page opens instead and offers
+  // to ask about the card.
   const onAskAssistant = () => {
     setOpen(false);
     host?.closePeek();
-    assistantPanel.openFor(view?.card.key ?? null);
+    const key = view?.card.key ?? null;
+    if (matchesWidePanel()) assistantPanel.openFor(key);
+    else navigate(scopedPath(ASSISTANT_ROW.to, scope.keys), key === null ? undefined : { state: { [ASK_ABOUT]: key } });
   };
 
   const onTake = (card: IssueCard) => {

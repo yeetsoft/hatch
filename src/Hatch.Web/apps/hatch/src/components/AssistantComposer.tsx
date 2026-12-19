@@ -1,3 +1,4 @@
+import type { ReactNode, Ref } from 'react';
 import { Button } from '@hatch/ui';
 import { sendsMessage } from '../lib/composerKey';
 
@@ -15,6 +16,8 @@ export function AssistantComposer({
   onChange,
   onSend,
   onStop,
+  inputRef,
+  above,
 }: {
   value: string;
   placeholder: string;
@@ -33,11 +36,16 @@ export function AssistantComposer({
   onChange: (value: string) => void;
   onSend: () => void;
   onStop?: () => void;
+  /** The box itself, for a caller that puts the cursor in it. */
+  inputRef?: Ref<HTMLTextAreaElement>;
+  /** Drawn first in the foot, above the box. */
+  above?: ReactNode;
 }) {
   const canSend = !running && !sending && !disabled && value.trim() !== '';
 
   return (
     <div className="hatch-assistant-foot">
+      {above}
       {error && (
         <p className="text-danger hatch-assistant-foot__error" role="alert">
           {error}
@@ -45,6 +53,7 @@ export function AssistantComposer({
       )}
       <div className="hatch-assistant-box">
         <textarea
+          ref={inputRef}
           className="hatch-assistant-box__input"
           rows={2}
           aria-label="Message"

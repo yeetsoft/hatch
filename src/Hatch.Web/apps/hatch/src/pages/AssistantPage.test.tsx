@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
@@ -8,7 +8,7 @@ import { AssistantRunnerCard, WALL_OFF_NOTE } from '../components/AssistantRunne
 import { AssistantThread, RunnerPicker, type ThreadContext } from '../components/AssistantThread';
 import { turnsOf } from '../lib/conversationLines';
 import type { Conversation, ConversationEvent, ConversationRunner, Utilization } from '../types';
-import { NoRunner } from './AssistantPage';
+import { AssistantPage, NoRunner } from './AssistantPage';
 
 // The client reaches lib/clientLogger, which reads `window` at import, and
 // there is no jsdom here. The sanitiser needs a DOM for the same reason.
@@ -223,5 +223,25 @@ describe('a person with no runner', () => {
     expect(html).toContain('You have no runner yet');
     expect(html).toContain('href="/runner"');
     expect(html).toContain('Get the runner');
+  });
+});
+
+describe('the page, asked about an issue', () => {
+  const page = (state?: Record<string, unknown>) =>
+    renderToStaticMarkup(
+      <MemoryRouter initialEntries={[{ pathname: '/assistant', state }]}>
+        <Routes>
+          <Route path="/assistant" element={<AssistantPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+  it('offers Ask about the issue the console sent it', () => {
+    expect(page({ hatchAskAbout: 'DEMO-12' })).toContain('Ask about DEMO-12');
+  });
+
+  it('offers nothing without it', () => {
+    expect(page()).not.toContain('Ask about DEMO');
+    expect(page({ somethingElse: 'DEMO-12' })).not.toContain('Ask about DEMO');
   });
 });
