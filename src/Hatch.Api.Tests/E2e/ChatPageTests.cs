@@ -97,6 +97,10 @@ public class ChatPageTests(ITestOutputHelper output)
     /// no done or deferred column, saves a pick at once (the server answers with it), and a pick of the first
     /// choice clears it again.
     /// </summary>
+    /// <summary>The Listening field of a workspace's card: its label, hint and what Hatch hears.</summary>
+    private static string ListenField(string workspace) =>
+        $"section.hatch-chat-workspace[aria-label=\"{workspace}\"] .hatch-field:has(.hatch-chat-listen)";
+
     private async Task AssertTicketColumnAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile)
     {
         const string Select = "select[aria-label=\"Ticket column for Acme\"]";
@@ -116,7 +120,7 @@ public class ChatPageTests(ITestOutputHelper output)
         {
             var edge = await harness.EvaluateAsync<double[]>(
                 deadline, "measuring the row's Remove",
-                "() => [Math.max(...[...document.querySelectorAll('.hatch-chat-actions-cell button')].map(b => b.getBoundingClientRect().right)), window.innerWidth]");
+                "() => [Math.max(...[...document.querySelectorAll('.hatch-chat-workspace button')].map(b => b.getBoundingClientRect().right)), window.innerWidth]");
             output.WriteLine($"the rightmost row button ends at {edge[0]}, screen {edge[1]}");
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-ticket-column"));
             Assert.True(edge[0] <= edge[1], $"a row's button runs off the screen: {edge[0]} > {edge[1]}");
@@ -189,12 +193,12 @@ public class ChatPageTests(ITestOutputHelper output)
 
             // Globex first, so the server's oldest-first order is the reverse of the name order.
             await ConnectAsync(harness, deadline, FakeChatProvider.GlobexToken);
-            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Globex\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] h2:text-is(\"Globex\")");
             await ConnectAsync(harness, deadline, FakeChatProvider.AcmeToken);
-            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] h2:text-is(\"Acme\")");
 
             var rows = await harness.EvaluateAsync<string[]>(
-                deadline, "reading the table's names", "() => [...document.querySelectorAll('main tbody tr td strong')].map(e => e.textContent)");
+                deadline, "reading the cards' names", "() => [...document.querySelectorAll('section.hatch-chat-workspace h2')].map(e => e.textContent)");
             Assert.Equal(["Acme", "Globex"], rows.Where(r => r is "Acme" or "Globex"));
             var cards = await harness.EvaluateAsync<string[]>(
                 deadline, "reading the Rooms on headings",
@@ -293,18 +297,18 @@ public class ChatPageTests(ITestOutputHelper output)
             Assert.Equal(0, await CountAsync(harness, deadline, WhatsNew));
 
             await ConnectAsync(harness, deadline, FakeChatProvider.AcmeToken);
-            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] h2:text-is(\"Acme\")");
             await ConnectAsync(harness, deadline, FakeChatProvider.GlobexToken);
-            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Globex\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] h2:text-is(\"Globex\")");
 
             Assert.Equal(
                 2,
-                await harness.EvaluateAsync<int>(deadline, "counting the rows", "() => document.querySelectorAll('main tbody tr').length"));
+                await harness.EvaluateAsync<int>(deadline, "counting the rows", "() => document.querySelectorAll('section.hatch-chat-workspace').length"));
             Assert.Equal(
                 2,
                 await harness.EvaluateAsync<int>(
                     deadline, "counting Token set",
-                    "() => [...document.querySelectorAll('main tbody td')].filter(td => td.textContent === 'Token set').length"));
+                    "() => [...document.querySelectorAll('.hatch-chat-workspace .hatch-chat-value')].filter(v => v.textContent === 'Token set').length"));
             await AssertNoTokenOnPageAsync(harness, deadline);
 
             await AssertManifestChangesShownAsync(harness, deadline, profile, provider);
@@ -317,14 +321,14 @@ public class ChatPageTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, $"{Form} .text-danger:text-is(\"{FakeChatProvider.RefusalSentence}\")");
             Assert.Equal(
                 2,
-                await harness.EvaluateAsync<int>(deadline, "counting the rows", "() => document.querySelectorAll('main tbody tr').length"));
+                await harness.EvaluateAsync<int>(deadline, "counting the rows", "() => document.querySelectorAll('section.hatch-chat-workspace').length"));
             await AssertNoTokenOnPageAsync(harness, deadline);
 
             // The same workspace's new token is taken.
             await deadline.BoundAsync(
                 "typing the replacement token",
                 () => harness.Page!.FillAsync("input[aria-label=\"New token for Acme\"]", FakeChatProvider.AcmeNewToken));
-            await harness.ClickAsync(deadline, "tr:has-text(\"Acme\") button:has-text(\"Replace token\")");
+            await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] button:has-text(\"Replace token\")");
             await harness.WaitForFunctionAsync(
                 deadline, "waiting for the replacement box to empty",
                 "() => document.querySelector('input[aria-label=\"New token for Acme\"]').value === ''");
@@ -332,15 +336,15 @@ public class ChatPageTests(ITestOutputHelper output)
 
             // Both start with no app-level token. Acme is given one; Globex stays without, so the page
             // shows one of each.
-            await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Acme\") .hatch-chat-apptoken__state:text-is(\"No app token\")");
-            await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Globex\") .hatch-chat-apptoken__state:text-is(\"No app token\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] .hatch-chat-apptoken__state:text-is(\"No app token\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] .hatch-chat-apptoken__state:text-is(\"No app token\")");
             // With no app token there is nothing to listen with, and no listening state in either row.
-            Assert.Equal(0, await CountAsync(harness, deadline, "main tbody .hatch-chat-listen"));
+            Assert.Equal(0, await CountAsync(harness, deadline, ".hatch-chat-workspace .hatch-chat-listen"));
             await deadline.BoundAsync(
                 "typing the app-level token",
                 () => harness.Page!.FillAsync("input[aria-label=\"App-level token for Acme\"]", FakeChatProvider.AcmeAppToken));
-            await harness.ClickAsync(deadline, "tr:has-text(\"Acme\") button:has-text(\"Set app token\")");
-            await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Acme\") .hatch-chat-apptoken__state:text-is(\"App token set\")");
+            await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] button:has-text(\"Set app token\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] .hatch-chat-apptoken__state:text-is(\"App token set\")");
             await harness.WaitForFunctionAsync(
                 deadline, "waiting for the app token box to empty",
                 "() => document.querySelector('input[aria-label=\"App-level token for Acme\"]').value === ''");
@@ -350,13 +354,13 @@ public class ChatPageTests(ITestOutputHelper output)
             await deadline.BoundAsync(
                 "typing the refused app-level token",
                 () => harness.Page!.FillAsync("input[aria-label=\"App-level token for Acme\"]", FakeChatProvider.RefusedAppToken));
-            await harness.ClickAsync(deadline, "tr:has-text(\"Acme\") button:has-text(\"Replace app token\")");
-            await harness.WaitForVisibleAsync(deadline, $"tr:has-text(\"Acme\") .text-danger:text-is(\"{FakeChatProvider.AppRefusalSentence}\")");
+            await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] button:has-text(\"Replace app token\")");
+            await harness.WaitForVisibleAsync(deadline, $"section.hatch-chat-workspace[aria-label=\"Acme\"] .text-danger:text-is(\"{FakeChatProvider.AppRefusalSentence}\")");
             await harness.WaitForFunctionAsync(
                 deadline, "waiting for the app token box to empty after the refusal",
                 "() => document.querySelector('input[aria-label=\"App-level token for Acme\"]').value === ''");
-            await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Acme\") .hatch-chat-apptoken__state:text-is(\"App token set\")");
-            await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Globex\") .hatch-chat-apptoken__state:text-is(\"No app token\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] .hatch-chat-apptoken__state:text-is(\"App token set\")");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] .hatch-chat-apptoken__state:text-is(\"No app token\")");
             await AssertNoTokenOnPageAsync(harness, deadline);
 
             await AssertTicketColumnAsync(harness, deadline, profile);
@@ -373,18 +377,18 @@ public class ChatPageTests(ITestOutputHelper output)
             await AssertDeliveryShownAsync(harness, deadline, profile);
 
             // Remove asks first, names the workspace, and removes nothing until it is confirmed.
-            await harness.ClickAsync(deadline, "tr:has-text(\"Globex\") button:text-is(\"Remove\")");
+            await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] button:text-is(\"Remove\")");
             await harness.WaitForVisibleAsync(deadline, "[aria-modal=\"true\"]:has-text(\"Remove Globex?\")");
             await harness.ClickAsync(deadline, "[aria-modal=\"true\"] button:text-is(\"Leave it\")");
             await harness.WaitForHiddenAsync(deadline, "[aria-modal=\"true\"]");
-            Assert.True(await harness.IsVisibleAsync(deadline, "td strong:text-is(\"Globex\")"), "Globex was removed without being confirmed");
+            Assert.True(await harness.IsVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] h2:text-is(\"Globex\")"), "Globex was removed without being confirmed");
 
-            await harness.ClickAsync(deadline, "tr:has-text(\"Globex\") button:text-is(\"Remove\")");
+            await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] button:text-is(\"Remove\")");
             await harness.WaitForVisibleAsync(deadline, "[aria-modal=\"true\"]:has-text(\"Remove Globex?\")");
             output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-remove-asks"));
             await harness.ClickAsync(deadline, "[aria-modal=\"true\"] button:text-is(\"Remove\")");
-            await harness.WaitForHiddenAsync(deadline, "td strong:text-is(\"Globex\")");
-            Assert.True(await harness.IsVisibleAsync(deadline, "td strong:text-is(\"Acme\")"), "Acme went with Globex");
+            await harness.WaitForHiddenAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] h2:text-is(\"Globex\")");
+            Assert.True(await harness.IsVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] h2:text-is(\"Acme\")"), "Acme went with Globex");
 
             harness.AssertNoPageErrors();
         }
@@ -461,8 +465,8 @@ public class ChatPageTests(ITestOutputHelper output)
     /// </summary>
     private async Task AssertFilingEmojiAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile)
     {
-        const string acmeState = "tr:has-text(\"Acme\") .hatch-chat-filingemoji__state";
-        const string globexState = "tr:has-text(\"Globex\") .hatch-chat-filingemoji__state";
+        const string acmeState = "section.hatch-chat-workspace[aria-label=\"Acme\"] .hatch-chat-filingemoji__state";
+        const string globexState = "section.hatch-chat-workspace[aria-label=\"Globex\"] .hatch-chat-filingemoji__state";
 
         await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Off\")");
         await harness.WaitForVisibleAsync(deadline, $"{globexState}:text-is(\"Off\")");
@@ -470,8 +474,8 @@ public class ChatPageTests(ITestOutputHelper output)
         await deadline.BoundAsync(
             "typing the filing emoji",
             () => harness.Page!.FillAsync("input[aria-label=\"Filing emoji for Acme\"]", " :ticket: "));
-        await harness.ClickAsync(deadline, "tr:has-text(\"Acme\") .hatch-chat-filingemoji-cell button:text-is(\"Save\")");
-        await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Adding :ticket: files a ticket\")");
+        await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Filing emoji for Acme\"]) button:text-is(\"Save\")");
+        await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\":ticket:\")");
         await harness.WaitForVisibleAsync(deadline, $"{globexState}:text-is(\"Off\")");
         await AssertNoTokenOnPageAsync(harness, deadline);
         await AssertFitsAsync(harness, deadline, profile);
@@ -484,15 +488,15 @@ public class ChatPageTests(ITestOutputHelper output)
     /// </summary>
     private async Task AssertTypeEmojiAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile)
     {
-        const string acmeState = "tr:has-text(\"Acme\") .hatch-chat-typeemoji__state";
-        const string globexState = "tr:has-text(\"Globex\") .hatch-chat-typeemoji__state";
+        const string acmeState = "section.hatch-chat-workspace[aria-label=\"Acme\"] .hatch-chat-typeemoji__state";
+        const string globexState = "section.hatch-chat-workspace[aria-label=\"Globex\"] .hatch-chat-typeemoji__state";
 
         await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Standard emoji, with the type\")");
 
         await deadline.BoundAsync(
             "typing the type emoji",
             () => harness.Page!.FillAsync("input[aria-label=\"Type emoji for Acme\"]", "issue-{type}"));
-        await harness.ClickAsync(deadline, "tr:has-text(\"Acme\") form:has(input[aria-label=\"Type emoji for Acme\"]) button:text-is(\"Save\")");
+        await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] form:has(input[aria-label=\"Type emoji for Acme\"]) button:text-is(\"Save\")");
         await harness.WaitForVisibleAsync(deadline, $"{acmeState}:text-is(\"Posts read shipped :issue-task:. Reacting with :issue-bug: files a bug.\")");
         await harness.WaitForVisibleAsync(deadline, $"{globexState}:text-is(\"Standard emoji, with the type\")");
         await AssertFitsAsync(harness, deadline, profile);
@@ -511,8 +515,8 @@ public class ChatPageTests(ITestOutputHelper output)
 
         // The page reads the projects when it opens, so open it again.
         await harness.GoToAsync(deadline, "/chat");
-        await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
-        await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Globex\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] h2:text-is(\"Acme\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] h2:text-is(\"Globex\")");
 
         const string acmeBound = "[aria-label=\"Projects bound to Acme\"]";
         const string globexBound = "[aria-label=\"Projects bound to Globex\"]";
@@ -676,28 +680,28 @@ public class ChatPageTests(ITestOutputHelper output)
     {
         // Initech joins only now, so the row counts asserted earlier in the case stay as they were.
         await ConnectAsync(harness, deadline, FakeChatProvider.InitechToken);
-        await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Initech\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Initech\"] h2:text-is(\"Initech\")");
         await deadline.BoundAsync(
             "typing Initech's app-level token",
             () => harness.Page!.FillAsync("input[aria-label=\"App-level token for Initech\"]", FakeChatProvider.InitechAppToken));
-        await harness.ClickAsync(deadline, "tr:has-text(\"Initech\") button:has-text(\"Set app token\")");
-        await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Initech\") .hatch-chat-apptoken__state:text-is(\"App token set\")");
+        await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Initech\"] button:has-text(\"Set app token\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Initech\"] .hatch-chat-apptoken__state:text-is(\"App token set\")");
 
         await deadline.BoundAsync(
             "typing Globex's app-level token",
             () => harness.Page!.FillAsync("input[aria-label=\"App-level token for Globex\"]", FakeChatProvider.GlobexAppToken));
-        await harness.ClickAsync(deadline, "tr:has-text(\"Globex\") button:has-text(\"Set app token\")");
-        await harness.WaitForVisibleAsync(deadline, "tr:has-text(\"Globex\") .hatch-chat-apptoken__state:text-is(\"App token set\")");
+        await harness.ClickAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] button:has-text(\"Set app token\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] .hatch-chat-apptoken__state:text-is(\"App token set\")");
 
         // The listener looks every few seconds and the page asks every thirty; open the page again until both have moved.
         string acme = "", globex = "", initech = "";
         while (true)
         {
             await harness.GoToAsync(deadline, "/chat");
-            await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Globex\")");
-            acme = await TextAsync(harness, deadline, "main tbody tr:has-text(\"Acme\") td.hatch-chat-apptoken-cell");
-            globex = await TextAsync(harness, deadline, "main tbody tr:has-text(\"Globex\") td.hatch-chat-apptoken-cell");
-            initech = await TextAsync(harness, deadline, "main tbody tr:has-text(\"Initech\") td.hatch-chat-apptoken-cell");
+            await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] h2:text-is(\"Globex\")");
+            acme = await TextAsync(harness, deadline, ListenField("Acme"));
+            globex = await TextAsync(harness, deadline, ListenField("Globex"));
+            initech = await TextAsync(harness, deadline, ListenField("Initech"));
             bool initechLooked;
             lock (provider.ListenCalls) initechLooked = provider.ListenCalls.Contains(FakeChatProvider.InitechAppToken);
             if (acme.Contains("opened") && globex.Contains($"Slack said: {SocketModeOffSentence}") && initechLooked) break;
@@ -718,8 +722,8 @@ public class ChatPageTests(ITestOutputHelper output)
         Assert.DoesNotContain("first failed", initech);
         Assert.DoesNotContain("opened", initech);
         Assert.DoesNotContain("Slack said", initech);
-        Assert.Equal(0, await CountAsync(harness, deadline, "main tbody tr:has-text(\"Initech\") td.hatch-chat-apptoken-cell .text-danger"));
-        Assert.Equal(3, await CountAsync(harness, deadline, "main tbody .hatch-chat-listen"));
+        Assert.Equal(0, await CountAsync(harness, deadline, ListenField("Initech") + " .text-danger"));
+        Assert.Equal(3, await CountAsync(harness, deadline, ".hatch-chat-workspace .hatch-chat-listen"));
 
         await AssertNoTokenOnPageAsync(harness, deadline);
         await AssertFitsAsync(harness, deadline, profile);
@@ -728,7 +732,7 @@ public class ChatPageTests(ITestOutputHelper output)
         // On a wide screen the page scrolls inside its frame, so the full-page shot ends at the fold. Bring the rows up and take the screen again.
         await harness.EvaluateAsync<bool>(
             deadline, "bringing the workspaces into view",
-            "() => { document.querySelector('main tbody').scrollIntoView(); return true; }");
+            "() => { document.querySelector('.hatch-chat-workspace').scrollIntoView(); return true; }");
         output.WriteLine("screenshot: " + await harness.ScreenshotAsync(deadline, "chat-listening-rows"));
     }
 
@@ -738,11 +742,11 @@ public class ChatPageTests(ITestOutputHelper output)
     /// </summary>
     private async Task AssertJoiningShownAsync(E2eHarness harness, Deadline deadline, DeviceProfile? profile, FakeChatProvider provider)
     {
-        const string label = "main tbody tr:has-text(\"Acme\") label.hatch-chat-joinchannels__label";
+        const string label = "section.hatch-chat-workspace[aria-label=\"Acme\"] label.hatch-chat-joinchannels__label";
         const string tick = label + " input";
 
-        Assert.Equal(3, await CountAsync(harness, deadline, "main tbody .hatch-chat-joinchannels__label:has-text(\"Join every public channel\")"));
-        Assert.Equal(0, await CountAsync(harness, deadline, "main tbody .hatch-chat-joinchannels input:checked"));
+        Assert.Equal(3, await CountAsync(harness, deadline, ".hatch-chat-workspace .hatch-chat-joinchannels__label:has-text(\"Join every public channel\")"));
+        Assert.Equal(0, await CountAsync(harness, deadline, ".hatch-chat-workspace .hatch-chat-joinchannels input:checked"));
         lock (provider.Joins) Assert.Empty(provider.Joins);
 
         if (profile is not null)
@@ -780,7 +784,7 @@ public class ChatPageTests(ITestOutputHelper output)
     private static Task WaitForTickAsync(E2eHarness harness, Deadline deadline, bool wanted) =>
         harness.WaitForFunctionAsync(
             deadline, $"waiting for the public channels tick to be {(wanted ? "on" : "off")}",
-            "(w) => { const r = [...document.querySelectorAll('main tbody tr')].find(x => x.textContent.includes('Acme')); " +
+            "(w) => { const r = [...document.querySelectorAll('section.hatch-chat-workspace')].find(x => x.getAttribute('aria-label') === 'Acme'); " +
             "const i = r && r.querySelector('.hatch-chat-joinchannels input'); return !!i && i.checked === w && !i.disabled; }",
             wanted);
 
@@ -795,21 +799,21 @@ public class ChatPageTests(ITestOutputHelper output)
 
         // The page reads the delivery state when it opens, and on a timer; open it again.
         await harness.GoToAsync(deadline, "/chat");
-        await harness.WaitForVisibleAsync(deadline, "td strong:text-is(\"Acme\")");
-        await harness.WaitForVisibleAsync(deadline, "td.hatch-chat-delivery-cell:has-text(\"2 waiting\")");
+        await harness.WaitForVisibleAsync(deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] h2:text-is(\"Acme\")");
+        await harness.WaitForVisibleAsync(deadline, ".hatch-chat-delivery:has-text(\"2 waiting\")");
 
         // The rooms are read after the workspaces, so wait for both cards before counting their switches.
         await harness.WaitForVisibleAsync(deadline, "[aria-label=\"Rooms on Acme\"] section[aria-label=\"Room general\"]");
         await harness.WaitForVisibleAsync(deadline, "[aria-label=\"Rooms on Globex\"] section[aria-label=\"Room lobby\"]");
 
-        var acme = await TextAsync(harness, deadline, "main tbody tr:has-text(\"Acme\") td.hatch-chat-delivery-cell");
+        var acme = await TextAsync(harness, deadline, "section.hatch-chat-workspace[aria-label=\"Acme\"] .hatch-chat-delivery");
         Assert.Contains("2 waiting", acme);
         Assert.Contains("1 dropped", acme);
         Assert.Contains("Slack said: ratelimited", acme);
         Assert.Matches("minutes? ago", acme);
 
         // Globex has its own counts, not Acme's, and the page adds no row of its own.
-        var globex = await TextAsync(harness, deadline, "main tbody tr:has-text(\"Globex\") td.hatch-chat-delivery-cell");
+        var globex = await TextAsync(harness, deadline, "section.hatch-chat-workspace[aria-label=\"Globex\"] .hatch-chat-delivery");
         Assert.Contains("1 waiting", globex);
         Assert.Contains("2 dropped", globex);
         Assert.Contains("Slack said: channel_not_found", globex);
@@ -826,12 +830,12 @@ public class ChatPageTests(ITestOutputHelper output)
             await CountAsync(harness, deadline, "[aria-label=\"Rooms on Globex\"] section[aria-label=\"Room lobby\"] [aria-label=\"What it posts\"] input:checked"));
         Assert.Equal(
             3,
-            await harness.EvaluateAsync<int>(deadline, "counting the rows", "() => document.querySelectorAll('main tbody tr').length"));
+            await harness.EvaluateAsync<int>(deadline, "counting the rows", "() => document.querySelectorAll('section.hatch-chat-workspace').length"));
         Assert.Equal(
             3,
             await harness.EvaluateAsync<int>(
                 deadline, "counting Token set",
-                "() => [...document.querySelectorAll('main tbody td')].filter(td => td.textContent === 'Token set').length"));
+                "() => [...document.querySelectorAll('.hatch-chat-workspace .hatch-chat-value')].filter(v => v.textContent === 'Token set').length"));
 
         // No public address is set on this host.
         var note = await TextAsync(harness, deadline, "p.hatch-chat-links-note");
