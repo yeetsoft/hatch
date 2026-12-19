@@ -70,7 +70,8 @@ describe('the pinned board page at phone width', () => {
 
   it('allows for no strip under the bar: the scope control is in the bar, so the one floor is the bar alone', () => {
     expect(readFileSync(new URL('../App.css', import.meta.url), 'utf8')).not.toContain('hatch-scope-strip');
-    expect(appCss.match(/min-height:\s*calc\(100dvh[^;]*/g)).toEqual(['min-height: calc(100dvh - 48px)']);
+    // Every page that floors itself on the viewport takes off the bar and nothing else.
+    expect(new Set(appCss.match(/min-height:\s*calc\(100dvh[^;]*/g))).toEqual(new Set(['min-height: calc(100dvh - 48px)']));
   });
 });
 

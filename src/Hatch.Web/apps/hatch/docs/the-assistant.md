@@ -1,0 +1,49 @@
+---
+title: The Assistant page
+section: Running agents
+order: 58
+summary: Talk to your own runner in the browser, and come back to a conversation by its address.
+---
+
+The Assistant page, at `/assistant`, is where you talk to your own runner. You
+ask about the board or the code, and the answer is written back as the agent
+works.
+
+## Conversations
+
+A conversation is one chat with one runner. `/assistant` lists yours, newest
+first, each with its runner and what that runner is doing now, and has a box
+that starts a new one. Each conversation has its own address,
+`/assistant/<id>`.
+
+- The first message names the conversation. Press the title to rename it.
+- Where you have several runners, pick one before the first message. An idle one
+  is picked for you. After that the conversation stays on its runner.
+- Enter sends. Shift+Enter starts a new line.
+- **Stop** ends a running turn. What was written stays.
+- The commands a turn ran fold into one line when it ends. Press it to see them.
+- Delete removes the conversation and its transcript. The tickets it touched
+  stay, with their history. A conversation with a turn running cannot be
+  deleted.
+
+The board keeps the transcript, so a conversation reads even when its runner is
+off. Carrying on needs the runner, because the agent's own memory of the
+conversation lives on that machine.
+
+A conversation is yours alone. To anybody else, its address reads like one that
+names nothing.
+
+## It reads only
+
+A conversation runs beside the loop and reads only: the agent may read the
+board and the checkout, and changes nothing. See
+[Conversations](the-runner.md#conversations) on the runner's page for how a
+runner takes a turn and how to switch conversations off on a machine.
+
+If you have no runner yet, the page says so and links to
+[Get the runner](/runner).
+
+## With the wall off
+
+With the wall off, whoever can reach this board's address can talk to any
+runner. See [the wall](the-wall-off-on-and-required.md).
