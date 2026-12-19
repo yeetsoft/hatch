@@ -42,6 +42,9 @@ export function AssistantList({
                 <span className="hatch-assistant-row__meta">
                   <RunnerGlyph state={runnerGlyphOf(c.runnerState)} label={runnerGlyphLabel(c.runner, c.runnerState)} />
                   {c.runner} · {agoPhrase(c.updatedAt, now)}
+                  {(c.takeover?.state === 'held' || c.takeover?.state === 'returning') && (
+                    <span className="hatch-assistant-holds">holds {c.runner}</span>
+                  )}
                 </span>
               </Link>
             </li>

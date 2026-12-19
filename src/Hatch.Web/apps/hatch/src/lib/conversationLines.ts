@@ -18,6 +18,8 @@ export interface TurnActivity {
 
 export interface Turn {
   turnId: string;
+  /** The id of its first line, which places a takeover's mark among the turns. */
+  firstId: number;
   /** The person's message; empty where the turn holds none. */
   text: string;
   /** When they sent it, or the turn's first line where they did not. */
@@ -48,10 +50,14 @@ export function turnsOf(
   const stopped = new Set<string>();
 
   for (const event of events) {
+    /* The takeover's own lines are no part of a turn, and two of them name none. */
+    if (event.kind === 'offer' || event.kind === 'takeover' || event.kind === 'returned') continue;
+
     let turn = turns.get(event.turnId);
     if (!turn) {
       turn = {
         turnId: event.turnId,
+        firstId: event.id,
         text: '',
         startedAt: event.at,
         lastAt: event.at,
@@ -108,6 +114,37 @@ export function turnsOf(
     else if (index === list.length - 1 && state !== 'idle') turn.end = 'open';
   });
   return list;
+}
+
+/** The machine taken or given back, drawn between turns. */
+export interface TakeoverMark {
+  id: number;
+  at: string;
+  kind: 'takeover' | 'returned';
+  summary: string;
+  /** What was set aside and where, one a line; empty for a `takeover`. */
+  details: string[];
+}
+
+export function marksOf(events: readonly ConversationEvent[]): TakeoverMark[] {
+  const marks: TakeoverMark[] = [];
+  for (const { id, at, kind, body } of events) {
+    if (kind !== 'takeover' && kind !== 'returned') continue;
+    const [summary = '', ...rest] = body.trim().split('\n');
+    const details = rest.map((line) => line.trim().replace(/^- /, '')).filter((line) => line !== '');
+    marks.push({ id, at, kind, summary: summary.trim(), details });
+  }
+  return marks;
+}
+
+/** The newest offer to take the machine over that no takeover has happened since, or null. */
+export function latestOffer(events: readonly ConversationEvent[]): ConversationEvent | null {
+  let offer: ConversationEvent | null = null;
+  for (const event of events) {
+    if (event.kind === 'offer') offer = event;
+    else if (event.kind === 'takeover' || event.kind === 'returned') offer = null;
+  }
+  return offer;
 }
 
 /** A ticket the conversation touched, and the last thing it did to it. */

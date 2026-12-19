@@ -20365,6 +20365,129 @@ button.hatch-assistant-ran:hover {
   font-size: var(--t-micro);
 }
 
+button.hatch-assistant-hint__link,
+button.hatch-assistant-hint__link:hover {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.hatch-assistant-hint__link:hover {
+  text-decoration: underline;
+}
+
+/* Taking a runner over: the band while it is held, the card that offers it and
+   the line that waits for it, all in the colour of something owed a look. */
+.hatch-assistant-band {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2-5) var(--sp-4);
+  border-bottom: 1px solid var(--warn);
+  border-left: 4px solid var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-band p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.hatch-assistant-offer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--warn);
+  border-left-width: 4px;
+  border-radius: var(--r-in);
+  background: var(--warn-bg);
+  font-size: var(--t-body);
+}
+
+.hatch-assistant-offer p {
+  margin: 0;
+}
+
+.hatch-assistant-offer strong {
+  color: var(--warn-ink);
+}
+
+.hatch-assistant-offer__muted,
+.hatch-assistant-offer__fine {
+  color: var(--muted);
+  font-size: var(--t-label);
+}
+
+.hatch-assistant-offer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* The band lays its error on a line of its own. */
+.hatch-assistant-band .hatch-assistant-takeover__error {
+  flex-basis: 100%;
+}
+
+.hatch-assistant-moment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.hatch-assistant-pill {
+  max-width: 100%;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--card);
+  color: var(--muted);
+  font-size: var(--t-label);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-pill__details {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--t-label);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.hatch-assistant-holds {
+  margin-left: auto;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The runner column's card for a machine that is held. */
+.hatch-assistant-card--held {
+  border-color: var(--warn);
+  border-left-width: 3px;
+}
+
+.hatch-assistant-card .hatch-assistant-card__held {
+  color: var(--warn-ink);
+}
+
 /* The no-runner state at the foot of the phone's list. */
 .hatch-assistant-none {
   display: flex;
@@ -20700,6 +20823,20 @@ button.hatch-assistant-ran:hover {
 
   button.hatch-assistant-more {
     min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Give back is only here on a phone, so the band stays under the head. */
+  .hatch-assistant-band {
+    position: sticky;
+    top: 101px;
+    z-index: 2;
+    background: var(--warn-ground);
+  }
+
+  .hatch-assistant-band .hatch-btn,
+  .hatch-assistant-offer .hatch-btn,
+  button.hatch-assistant-hint__link {
     min-height: 44px;
   }
 }

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationEvent, ConversationEventKind, ConversationReceipt } from '../types';
-import { conversationTitle, durationPhrase, ranPhrase, runnerGlyphOf, touched, turnsOf, workingLine } from './conversationLines';
+import {
+  conversationTitle,
+  durationPhrase,
+  latestOffer,
+  marksOf,
+  ranPhrase,
+  runnerGlyphOf,
+  touched,
+  turnsOf,
+  workingLine,
+} from './conversationLines';
 
 let nextId = 0;
 const line = (turnId: string, kind: ConversationEventKind, body: string, second = 0): ConversationEvent => ({
@@ -168,5 +178,49 @@ describe('touched', () => {
 
   it('is empty for no receipts', () => {
     expect(touched([])).toEqual([]);
+  });
+});
+
+describe('the takeover’s lines', () => {
+  const NONE = '00000000-0000-0000-0000-000000000000';
+
+  it('are no turn and no part of one', () => {
+    const events = [
+      line('a', 'user', 'Fix it'),
+      line('a', 'offer', 'Take over?'),
+      line(NONE, 'takeover', 'Took over'),
+      line('a', 'text', 'Done.'),
+      line(NONE, 'returned', 'Given back.'),
+    ];
+    const turns = turnsOf(events, 'idle');
+
+    expect(turns).toHaveLength(1);
+    expect(turns[0].firstId).toBe(events[0].id);
+    expect(turns[0].answer).toBe('Done.');
+    expect(turns[0].lastAt).toBe(events[3].at);
+  });
+
+  it('mark where the machine was taken and given back, with what was set aside', () => {
+    const marks = marksOf([
+      line(NONE, 'takeover', 'Took over after DEMO-18 finished · asked by you'),
+      line('a', 'user', 'Hi'),
+      line(NONE, 'returned', 'Given back.\n- cafe: stashed on demo-34\n\nsite: clean'),
+      line(NONE, 'returned', 'Given back.'),
+    ]);
+
+    expect(marks.map((m) => [m.kind, m.summary, m.details])).toEqual([
+      ['takeover', 'Took over after DEMO-18 finished · asked by you', []],
+      ['returned', 'Given back.', ['cafe: stashed on demo-34', 'site: clean']],
+      ['returned', 'Given back.', []],
+    ]);
+  });
+
+  it('keep the newest offer until the machine is taken or given back', () => {
+    const first = line('a', 'offer', 'one');
+    const second = line('b', 'offer', 'two');
+    expect(latestOffer([first, second])).toBe(second);
+    expect(latestOffer([first, line(NONE, 'takeover', 'Took over')])).toBeNull();
+    expect(latestOffer([first, line(NONE, 'returned', 'Given back.')])).toBeNull();
+    expect(latestOffer([])).toBeNull();
   });
 });

@@ -343,7 +343,9 @@ export function AssistantPanel() {
               ? runner
                 ? `Starts a new conversation on ${runner.name}.`
                 : ''
-              : 'Reads only, beside the loop.'
+              : conversation?.takeover?.state === 'held'
+                ? `${conversation.runner} is yours: this conversation can change code.`
+                : 'Reads only, beside the loop.'
           }
           running={running}
           stopping={conversation?.stopRequested ?? false}

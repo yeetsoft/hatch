@@ -1,4 +1,6 @@
 import { Link } from 'react-router-dom';
+import { Button } from '@hatch/ui';
+import { minutesPhrase, type TakeoverView } from '../lib/assistantTakeover';
 import { agoPhrase } from '../lib/claim';
 import { runnerGlyphLabel, runnerGlyphOf, runnerStateWord, type Touched } from '../lib/conversationLines';
 import { rowPercent, rowResetPhrase, usageVars, worstRow } from '../lib/utilization';
@@ -7,7 +9,7 @@ import type { ConversationRunnerState, Utilization } from '../types';
 import { TicketsTouched } from './AssistantReceipt';
 import { RunnerGlyph } from './RunnerGlyph';
 
-export const WALL_OFF_NOTE = 'With the wall off, whoever can reach this board’s address can talk to any runner.';
+export const WALL_OFF_NOTE = 'With the wall off, whoever can reach this board’s address can talk to or take over any runner.';
 
 export interface CardRunner {
   name: string;
@@ -34,6 +36,9 @@ export function AssistantRunnerCard({
   wallOff,
   now,
   touched = [],
+  takeover = null,
+  onTake,
+  onGive,
 }: {
   runner: CardRunner | null;
   /** Null where no runner has reported a reading. */
@@ -44,6 +49,10 @@ export function AssistantRunnerCard({
   now: Date;
   /** The tickets the conversation touched, for the block under the totals; none draws none. */
   touched?: readonly Touched[];
+  /** Where the takeover stands; null draws no control, as before a conversation starts. */
+  takeover?: TakeoverView | null;
+  onTake?: () => void;
+  onGive?: () => void;
 }) {
   const worst = worstRow(usage, now);
   const percent = worst ? rowPercent(worst, now) : 0;
@@ -51,23 +60,28 @@ export function AssistantRunnerCard({
   return (
     <aside className="hatch-assistant-rail" aria-label="What this runs on">
       {runner && (
-        <div className="hatch-assistant-card">
+        <div className={`hatch-assistant-card${takeover?.kind === 'held' ? ' hatch-assistant-card--held' : ''}`}>
           <h3>Running on</h3>
           <div className="hatch-assistant-card__name">
             <RunnerGlyph state={runnerGlyphOf(runner.state)} label={runnerGlyphLabel(runner.name, runner.state)} />
             {runner.name}
           </div>
-          <p className="text-muted">
-            {runner.state === 'working' && runner.claimKey ? (
-              <>
-                Working <Link to={`/issues/${runner.claimKey}`}>{runner.claimKey}</Link> beside this conversation
-              </>
-            ) : (
-              runnerStateWord(runner.state)
-            )}
-          </p>
+          {takeover?.kind === 'held' ? (
+            <p className="hatch-assistant-card__held">Taken over by you · {minutesPhrase(takeover.minutes)}</p>
+          ) : (
+            <p className="text-muted">
+              {runner.state === 'working' && runner.claimKey ? (
+                <>
+                  Working <Link to={`/issues/${runner.claimKey}`}>{runner.claimKey}</Link> beside this conversation
+                </>
+              ) : (
+                runnerStateWord(runner.state)
+              )}
+            </p>
+          )}
           {runner.state === 'off' && runner.why && <p className="text-muted">{runner.why}</p>}
           <dl className="hatch-assistant-facts">
+            {takeover?.kind === 'held' && <Fact name="Its loop" value="stopped" />}
             {runner.machine && <Fact name="Machine" value={runner.machine} mono />}
             {runner.agent && <Fact name="Agent" value={runner.agent} />}
             {worst && <Fact name="Account usage" value={`${Math.round(percent)}% · ${rowResetPhrase(worst, now)}`} />}
@@ -77,6 +91,8 @@ export function AssistantRunnerCard({
               <div style={{ ...usageVars(percent), width: `${Math.min(100, percent)}%` }} />
             </div>
           )}
+          {takeover?.kind === 'held' && <Button onClick={onGive}>Give back</Button>}
+          {(takeover?.kind === 'none' || takeover?.kind === 'offer') && <Button onClick={onTake}>Take over {runner.name}</Button>}
         </div>
       )}
       {totals && (

@@ -142,6 +142,7 @@ describe('choosing a runner', () => {
 describe('assistantNoticeState', () => {
   const turn = (over: Partial<Turn> = {}): Turn => ({
     turnId: 't1',
+    firstId: 1,
     text: 'What is open?',
     startedAt: '2026-03-01T11:58:00Z',
     lastAt: '2026-03-01T11:58:10Z',

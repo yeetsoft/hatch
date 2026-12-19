@@ -40,6 +40,9 @@ const conversation = (over: Partial<Conversation> = {}): Conversation => ({
   unseen: false,
   runnerFacts: null,
   cutOff: false,
+  takeover: null,
+  hostClaimKey: null,
+  hostClaimedAt: null,
   ...over,
 });
 
@@ -118,6 +121,53 @@ describe('followConversation', () => {
     expect(published[2].conversation?.events?.map((e) => e.id)).toEqual([1, 2]);
     expect(last.conversation?.tokens).toBe(40);
     expect(last.conversation?.events).toHaveLength(3);
+  });
+
+  it('keeps asking after an idle conversation that is taken over, and ends once the takeover has', async () => {
+    const asked_ = { state: 'asked', when: 'after', askedAt: '2026-01-01T12:00:00Z', heldAt: null } as const;
+    const held = { ...asked_, state: 'held', heldAt: '2026-01-01T12:01:00Z' } as const;
+    const { client, asked } = fake({
+      whole: [
+        conversation({ state: 'idle', takeover: asked_, events: [event(1, 'user')] }),
+        conversation({ state: 'idle', takeover: held, events: [event(1, 'user'), event(2, 'takeover')] }),
+        conversation({ state: 'idle', events: [event(1, 'user'), event(2, 'takeover'), event(3, 'returned')] }),
+      ],
+      lines: [[], [event(2, 'takeover')], [], [event(3, 'returned')]],
+      rows: [
+        [conversation({ state: 'idle', takeover: asked_, hostClaimKey: 'DEMO-19', events: null })],
+        [conversation({ state: 'idle', takeover: held, events: null })],
+      ],
+    });
+    const { published, last } = await run(client);
+
+    expect(asked).toEqual([
+      'get c1',
+      `events 1 ${WAIT_SECONDS}`,
+      'list',
+      `events 1 ${WAIT_SECONDS}`,
+      'get c1',
+      `events 2 ${WAIT_SECONDS}`,
+      'list',
+      `events 2 ${WAIT_SECONDS}`,
+      'get c1',
+    ]);
+    // The row moves the ticket waited on, with no line written.
+    expect(published[1].conversation?.hostClaimKey).toBe('DEMO-19');
+    expect(last.conversation?.takeover).toBeNull();
+    expect(last.conversation?.events).toHaveLength(3);
+  });
+
+  it('ends when an ask is withdrawn elsewhere, which writes no line', async () => {
+    const takeover = { state: 'asked', when: 'after', askedAt: '2026-01-01T12:00:00Z', heldAt: null } as const;
+    const { client, asked } = fake({
+      whole: [conversation({ state: 'idle', takeover }), conversation({ state: 'idle' })],
+      lines: [[]],
+      rows: [[conversation({ state: 'idle', events: null })]],
+    });
+    const { last } = await run(client);
+
+    expect(asked).toEqual(['get c1', `events 0 ${WAIT_SECONDS}`, 'list', 'get c1']);
+    expect(last.conversation?.takeover).toBeNull();
   });
 
   it('replaces the receipts after the whole read and after each new line, and once more when the turn ends', async () => {
