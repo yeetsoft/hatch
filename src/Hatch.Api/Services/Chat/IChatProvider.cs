@@ -209,6 +209,14 @@ public interface IChatProvider
         Task.FromResult(ChatReactOutcome.Done);
 
     /// <summary>
+    /// Takes a reaction, by its emoji name, off a message, where the token's own app put it: a service
+    /// only takes off the caller's own, so somebody else's by the same name stays. Not there is done.
+    /// Answers as <see cref="ReactAsync"/> does and never throws.
+    /// </summary>
+    Task<ChatReactOutcome> UnreactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        Task.FromResult(ChatReactOutcome.Done);
+
+    /// <summary>
     /// Draws a card under each address in a message somebody else posted, keyed by the address as the
     /// service sent it. Nothing is returned and nothing throws: a refusal is logged, as nothing waits on
     /// it. An empty map sends nothing. The card is a snapshot: it is not updated afterwards.

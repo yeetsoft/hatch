@@ -1547,6 +1547,9 @@ public class SlackChatProvider(
     public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
+    public Task<ChatReactOutcome> UnreactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
+        ReactAsync(token, channelId, messageId, new ChatReaction(name, false), true, ct);
+
     public async Task UnfurlAsync(
         string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct)
     {

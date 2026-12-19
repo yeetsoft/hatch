@@ -359,6 +359,18 @@ internal sealed class FakeChatProvider : IChatProvider
         return Task.FromResult(ReactScript?.Invoke(name) ?? ChatReactOutcome.Done);
     }
 
+    /// <summary>Every reaction taken off a message, in order.</summary>
+    public List<(string Token, string ChannelId, string MessageId, string Name)> Unreactions { get; } = [];
+
+    /// <summary>What taking a reaction by this name off comes to. Unset, every one is done.</summary>
+    public Func<string, ChatReactOutcome>? UnreactScript { get; set; }
+
+    public Task<ChatReactOutcome> UnreactAsync(string token, string channelId, string messageId, string name, CancellationToken ct)
+    {
+        Unreactions.Add((token, channelId, messageId, name));
+        return Task.FromResult(UnreactScript?.Invoke(name) ?? ChatReactOutcome.Done);
+    }
+
     /// <summary>Every member looked up by id, in order.</summary>
     public List<(string Token, string MemberId)> MemberLookups { get; } = [];
 
