@@ -273,8 +273,10 @@ public class ConversationReceiptsTests
                     ? VisibleProjects.Everything
                     : new VisibleProjects(false, new HashSet<int> { visible.Id }),
             };
+            var db = new HatchContext(options, scope);
             return new ConversationsController(
-                new HatchContext(options, scope), caller, auth, keys, new RunnerSessions(rule), time, rule, TestClaims.With());
+                db, caller, auth, keys, new RunnerSessions(rule), time, rule, TestClaims.With(),
+                new RunnerTakeovers(db, new RunnerSessions(rule), time));
         }
 
         public async Task<IReadOnlyList<ConversationReceiptDto>> ReadAsync(Guid conversation, EfHatchProject? visible = null)
