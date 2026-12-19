@@ -10,6 +10,8 @@ export function AssistantComposer({
   stopping = false,
   sending = false,
   disabled = false,
+  locked = false,
+  noStop = false,
   error = null,
   notes = [],
   onChange,
@@ -26,6 +28,10 @@ export function AssistantComposer({
   sending?: boolean;
   /** There is nothing to send to. */
   disabled?: boolean;
+  /** The runner cannot answer: the box is greyed, and what is typed is not sent. */
+  locked?: boolean;
+  /** Nothing is running that Stop could reach, though a turn reads as open. */
+  noStop?: boolean;
   /** The board's words for what it refused. */
   error?: string | null;
   /** Muted lines under the box. */
@@ -34,7 +40,8 @@ export function AssistantComposer({
   onSend: () => void;
   onStop?: () => void;
 }) {
-  const canSend = !running && !sending && !disabled && value.trim() !== '';
+  const showStop = running && !noStop;
+  const canSend = !showStop && !sending && !disabled && !locked && value.trim() !== '';
 
   return (
     <div className="hatch-assistant-foot">
@@ -43,12 +50,13 @@ export function AssistantComposer({
           {error}
         </p>
       )}
-      <div className="hatch-assistant-box">
+      <div className={`hatch-assistant-box${locked ? ' hatch-assistant-box--locked' : ''}`}>
         <textarea
           className="hatch-assistant-box__input"
           rows={2}
           aria-label="Message"
           placeholder={placeholder}
+          disabled={locked}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -58,7 +66,7 @@ export function AssistantComposer({
             if (canSend) onSend();
           }}
         />
-        {running ? (
+        {showStop ? (
           <Button onClick={onStop} disabled={stopping}>
             {stopping ? 'Stopping…' : 'Stop'}
           </Button>

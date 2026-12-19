@@ -504,6 +504,8 @@ export const patchRunner = (name: string, request: RunnerPatchRequest) =>
   fetchJson<Runner>(`/api/runners/${seg(name)}`, { method: 'PATCH', ...asJson(request) });
 export const putRunnerRefusedModels = (name: string, models: string[]) =>
   fetchJson<Runner>(`/api/runners/${seg(name)}/refused-models`, { method: 'PUT', ...asJson({ models }) });
+export const putRunnerConversations = (name: string, on: boolean) =>
+  fetchJson<Runner>(`/api/runners/${seg(name)}/conversations`, { method: 'PUT', ...asJson({ on }) });
 export const orderRunner = (name: string, request: RunnerOrderRequest) =>
   fetchJson<Runner>(`/api/runners/${seg(name)}/order`, { method: 'POST', ...asJson(request) });
 export const withdrawOrder = (name: string) =>
