@@ -40,6 +40,8 @@ public sealed class ChatMentionFiler(
     HatchContext db, IChatProvider provider, SecretProtector protector, ChatLinkRoster roster, ChatLinks links,
     RankService ranks, TimeProvider time, ILogger<ChatMentionFiler> logger) : IChatMentionHandler, IChatMessageHandler
 {
+    private readonly ChatTypeReaction typeReaction = new(provider);
+
     /// <summary>The reaction put on a message a ticket was filed from.</summary>
     public const string FiledReaction = "white_check_mark";
 
@@ -397,28 +399,17 @@ public sealed class ChatMentionFiler(
             messageId = posted.Outcome == ChatSendOutcome.Sent ? posted.MessageId : null;
         }
 
+        // The reactions go before the row is kept, so the row says which emoji went on the message: a
+        // press on the reply swaps it. Any refusal changes nothing, and nothing is tried again.
+        await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
+        var reacted = await typeReaction.PutOnAsync(
+            secret, mention.ChannelId, mention.MessageId, filing.Type, workspace.TypeEmoji, ct);
+
         if (messageId is not null)
         {
             var shown = ChatFiledReply.Signature(filed.Key, filing.Type, filing.Title, filing.TitleIsGuess);
-            await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, shown, asked, ct);
+            await RecordReplyAsync(workspaceId, mention.ChannelId, messageId, filed, filing, unread, shown, asked, reacted, mention.MessageId, ct);
         }
-        await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, FiledReaction, ct);
-        await ReactWithTypeAsync(secret, mention, filing.Type, workspace.TypeEmoji, ct);
-    }
-
-    /// <summary>
-    /// Puts the type's emoji on the message: the workspace's own where it has a pattern, else the
-    /// standard one. Where the service does not know the workspace's, the standard one instead. Any other
-    /// refusal changes nothing, and nothing is tried again.
-    /// </summary>
-    private async Task ReactWithTypeAsync(string secret, ChatMention mention, string type, string? pattern, CancellationToken ct)
-    {
-        if (ChatTypeEmoji.ReactionName(type, pattern) is not { } name) return;
-
-        var outcome = await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, name, ct);
-        if (outcome == ChatReactOutcome.UnknownName && !string.IsNullOrEmpty(pattern) &&
-            ChatTypeEmoji.ReactionName(type, null) is { } standard)
-            await provider.ReactAsync(secret, mention.ChannelId, mention.MessageId, standard, ct);
     }
 
     /// <summary>
@@ -490,8 +481,13 @@ public sealed class ChatMentionFiler(
     /// </summary>
     private async Task RecordReplyAsync(
         int workspaceId, string channelId, string messageId, Filed filed, ChatFiling filing, bool unread,
-        string shown, AskedReply? asked, CancellationToken ct)
+        string shown, AskedReply? asked, ChatTypeReacted reacted, string filedMessageId, CancellationToken ct)
     {
+        // A command has no message to carry an emoji, so its row keeps none and a press changes none.
+        var kept = string.IsNullOrEmpty(filedMessageId) ? null : filedMessageId;
+        var reactedType = kept is null ? null : reacted.Type;
+        var reactedName = kept is null ? null : reacted.Name;
+
         try
         {
             if (asked is not null)
@@ -500,6 +496,9 @@ public sealed class ChatMentionFiler(
                 if (row is null) return;
                 row.MessageId = messageId;
                 row.Shown = shown;
+                row.FiledMessageId = kept;
+                row.ReactedType = reactedType;
+                row.ReactedName = reactedName;
             }
             else
             {
@@ -513,6 +512,9 @@ public sealed class ChatMentionFiler(
                     TitleIsGuess = filing.TitleIsGuess,
                     ThreadUnread = unread,
                     Shown = shown,
+                    FiledMessageId = kept,
+                    ReactedType = reactedType,
+                    ReactedName = reactedName,
                     CreatedAt = time.GetUtcNow(),
                 });
             }

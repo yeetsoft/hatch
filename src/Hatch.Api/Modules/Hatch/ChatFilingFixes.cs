@@ -62,6 +62,8 @@ public sealed partial class ChatFilingFixes(
     HatchContext db, ChatMentionFiler filer, IChatProvider provider, ChatLinks links, IOptions<AuthOptions> auth,
     TimeProvider time, ILogger<ChatFilingFixes> logger)
 {
+    private readonly ChatTypeReaction typeReaction = new(provider);
+
     /// <summary>Same bound as <c>IssuesController.MintAttempts</c>, for the same reason.</summary>
     private const int MintAttempts = 5;
 
@@ -160,9 +162,26 @@ public sealed partial class ChatFilingFixes(
             // What it shows stays as it was, so ChatFiledReplySyncJob tries again.
             logger.LogWarning("A corrected reply in chat workspace {WorkspaceId} was not edited: {Sentence}", workspaceId, updated.Sentence);
         }
-        else if (await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == row.Id, ct) is { } kept)
+
+        // A retype swaps the type's emoji on the message the ticket was filed from, on the same terms as
+        // the reply. A move changes no type. What was tried is kept whether the service took it or not,
+        // so the next press changes only from this one's type.
+        var swapped = destination is null
+            ? await typeReaction.SwapAsync(
+                token, press.ChannelId, row.FiledMessageId, row.ReactedType, row.ReactedName,
+                changed.Type, workspace.TypeEmoji, ct)
+            : null;
+
+        if (await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == row.Id, ct) is { } kept)
         {
-            kept.Shown = ChatFiledReply.Signature(newKey, changed.Type, changed.Title, guess);
+            if (updated.Outcome == ChatSendOutcome.Sent)
+                kept.Shown = ChatFiledReply.Signature(newKey, changed.Type, changed.Title, guess);
+            if (swapped is not null)
+            {
+                kept.ReactedType = swapped.Type;
+                kept.ReactedName = swapped.Name;
+            }
+
             await db.SaveChangesAsync(ct);
         }
 
