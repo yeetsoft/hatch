@@ -74,6 +74,32 @@ public class AreasController(HatchContext db, ICallerIdentity caller, TimeProvid
         return await AreaWrites.ReadOneAsync(db, id, ct);
     }
 
+    /// <summary>Sets the area's note, 1 to 300 characters trimmed, and stamps who and when. Every save restamps. Answers the area.</summary>
+    [HttpPut("api/areas/{id:long}/note")]
+    public async Task<ActionResult<AreaDto>> PutNote(long id, AreaNoteRequest request, CancellationToken ct)
+    {
+        if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+
+        var refused = await AreaWrites.SetNoteAsync(db, caller, time, area, request, ct);
+        if (refused is not null) return refused;
+
+        return await AreaWrites.ReadOneAsync(db, id, ct);
+    }
+
+    /// <summary>Clears the area's note. An area with no note answers the same, and writes no event.</summary>
+    [HttpDelete("api/areas/{id:long}/note")]
+    public async Task<IActionResult> DeleteNote(long id, CancellationToken ct)
+    {
+        if (await db.Areas.FirstOrDefaultAsync(a => a.Id == id, ct) is not { } area) return NotFound();
+        if (await caller.IsProgramAsync(ct)) return AreaWrites.Forbidden();
+
+        var refused = await AreaWrites.ClearNoteAsync(db, caller, time, area, ct);
+        if (refused is not null) return refused;
+
+        return NoContent();
+    }
+
     /// <summary>Removes an area that holds no capability and has no area under it, or answers <c>409</c> with the count.</summary>
     [HttpDelete("api/areas/{id:long}")]
     public async Task<IActionResult> DeleteArea(long id, CancellationToken ct)

@@ -278,3 +278,16 @@ describe('a goal', () => {
     expect(bodyOf(print, '.hatch-readiness-page *')).toContain('print-color-adjust: exact');
   });
 });
+
+describe('a note on a row', () => {
+  it('is a block 2px under the sentence, its byline bold and muted, a fresh one in the ink and a stale one left muted', () => {
+    expect(bodyOf(outside, '.hatch-readiness-row__note').trim()).toBe('display: block; margin-top: 2px;');
+    expect(bodyOf(outside, '.hatch-readiness-row__note strong').trim()).toBe('font-weight: 700; color: var(--muted);');
+    expect(bodyOf(outside, '.hatch-readiness-row__note--fresh').trim()).toBe('color: var(--ink);');
+    expect(bodyOf(outside, '.hatch-readiness-row__note--stale').trim()).toBe('');
+  });
+
+  it('has its field at least 44px tall on a phone', () => {
+    expect(bodyOf(phone, '.hatch-readiness-cap-form textarea')).toContain('min-height: 44px');
+  });
+});

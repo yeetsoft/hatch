@@ -9,7 +9,9 @@ namespace Hatch.Api.Modules.Hatch;
 /// <summary>
 /// Keeps the reply to a ticket filed from chat true: when the ticket's title, type or key is no longer
 /// what the reply shows (<see cref="EfHatchChatFilingReply.Shown"/>), the reply is edited in place.
-/// A timed job, since a ticket is changed from several places.
+/// A timed job, since a ticket is changed from several places. It also keeps the type emoji on the
+/// message the ticket was filed from: when the ticket's type is no longer the one the emoji was last put
+/// on for, Quacker's own emoji is swapped for the new type's.
 /// </summary>
 /// <remarks>
 /// <para>A reply is followed for <see cref="FollowFor"/>, and only while the ticket's project is bound
@@ -19,6 +21,12 @@ namespace Hatch.Api.Modules.Hatch;
 /// <para>Takes no send lock: <see cref="ChatSendJob"/> holds it most of the time.
 /// <see cref="DisallowConcurrentExecutionAttribute"/> keeps two ticks apart, and an edit sent twice
 /// changes nothing.</para>
+///
+/// <para>The emoji is swapped on the same terms as the reply: the same age, the same workspace and
+/// project, and never for a command's answer. A row with no filed message (a ticket filed before it was
+/// kept) is left. It is swapped after the reply's edit, and not at all after an edit that stopped the
+/// workspace for this tick, since <see cref="ChatTypeReaction"/> records what it tried whatever the
+/// service answers and a throttled swap would never be tried again.</para>
 ///
 /// <para>Never throws, because Quartz re-fires a job that does.</para>
 /// </remarks>
@@ -30,8 +38,13 @@ public class ChatFiledReplySyncJob(
     /// <summary>How long after it was made a reply is still edited.</summary>
     public static readonly TimeSpan FollowFor = TimeSpan.FromDays(14);
 
-    /// <summary>The most calls to the chat service in one tick, across every workspace.</summary>
+    /// <summary>
+    /// The most calls to the chat service in one tick, across every workspace. Checked before each reply,
+    /// so a reply may run over it by its own calls: an edit, a take-off, a put-on and a fallback, at most four.
+    /// </summary>
     public const int MaxCallsPerTick = 20;
+
+    private readonly ChatTypeReaction typeReaction = new(provider);
 
     public string Name => "ChatFiledReplySync";
 
@@ -77,6 +90,9 @@ public class ChatFiledReplySyncJob(
                 r.TitleIsGuess,
                 r.ThreadUnread,
                 r.Shown,
+                r.FiledMessageId,
+                r.ReactedType,
+                r.ReactedName,
                 r.Issue!.ProjectId,
                 ProjectKey = r.Issue.Project!.Key,
                 r.Issue.Number,
@@ -100,13 +116,15 @@ public class ChatFiledReplySyncJob(
             var signature = ChatFiledReply.Signature(key, reply.Type, reply.Title, guess);
 
             // A reply nothing was recorded for is taken to be right: there is nothing to compare it with.
+            var needsEdit = reply.Shown != signature;
             if (reply.Shown is null)
             {
                 await ShowAsync(reply.Id, signature, ct);
-                continue;
+                needsEdit = false;
             }
 
-            if (reply.Shown == signature) continue;
+            var needsEmoji = !string.IsNullOrEmpty(reply.FiledMessageId) && reply.ReactedType != reply.Type;
+            if (!needsEdit && !needsEmoji) continue;
 
             if (!targets.TryGetValue(reply.WorkspaceId, out var target))
                 targets[reply.WorkspaceId] = target = await TargetAsync(reply.WorkspaceId, ct);
@@ -115,32 +133,45 @@ public class ChatFiledReplySyncJob(
             var project = target.Bound.FirstOrDefault(p => p.Id == reply.ProjectId);
             if (project is null) continue;
 
-            var content = ChatFiledReply.Build(
-                links, target.Workspace.TypeEmoji, key, reply.Title, reply.Type, project, guess, reply.ThreadUnread,
-                target.Bound);
-            // With no app-level token nothing hears a press, so the reply offers none.
-            if (string.IsNullOrEmpty(target.Workspace.AppToken)) content = content with { Actions = null };
-
-            calls++;
-            var sent = await provider.UpdateAsync(target.Token, reply.ChannelId, reply.MessageId, content, ct);
-            switch (sent.Outcome)
+            var stopped = false;
+            if (needsEdit)
             {
-                case ChatSendOutcome.Sent:
-                    await ShowAsync(reply.Id, signature, ct);
-                    break;
+                var content = ChatFiledReply.Build(
+                    links, target.Workspace.TypeEmoji, key, reply.Title, reply.Type, project, guess, reply.ThreadUnread,
+                    target.Bound);
+                // With no app-level token nothing hears a press, so the reply offers none.
+                if (string.IsNullOrEmpty(target.Workspace.AppToken)) content = content with { Actions = null };
 
-                case ChatSendOutcome.RoomRefused:
-                    // The message or its channel is gone: recorded as shown, so it is not asked again.
-                    logger.LogWarning(
-                        "A reply in chat workspace {WorkspaceId} could not be brought up to date: {Sentence}",
-                        reply.WorkspaceId, sent.Sentence);
-                    await ShowAsync(reply.Id, signature, ct);
-                    break;
+                calls++;
+                var sent = await provider.UpdateAsync(target.Token, reply.ChannelId, reply.MessageId, content, ct);
+                switch (sent.Outcome)
+                {
+                    case ChatSendOutcome.Sent:
+                        await ShowAsync(reply.Id, signature, ct);
+                        break;
 
-                default:
-                    targets[reply.WorkspaceId] = null;
-                    break;
+                    case ChatSendOutcome.RoomRefused:
+                        // The message or its channel is gone: recorded as shown, so it is not asked again.
+                        logger.LogWarning(
+                            "A reply in chat workspace {WorkspaceId} could not be brought up to date: {Sentence}",
+                            reply.WorkspaceId, sent.Sentence);
+                        await ShowAsync(reply.Id, signature, ct);
+                        break;
+
+                    default:
+                        targets[reply.WorkspaceId] = null;
+                        stopped = true;
+                        break;
+                }
             }
+
+            if (!needsEmoji || stopped) continue;
+
+            var swapped = await typeReaction.SwapAsync(
+                target.Token, reply.ChannelId, reply.FiledMessageId, reply.ReactedType, reply.ReactedName,
+                reply.Type, target.Workspace.TypeEmoji, ct);
+            calls += swapped.Calls;
+            await KeepReactedAsync(reply.Id, swapped, ct);
         }
     }
 
@@ -159,6 +190,24 @@ public class ChatFiledReplySyncJob(
         if (row is null) return;
 
         row.Shown = signature;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // The row went with its ticket or its workspace while this ran.
+            db.ChangeTracker.Clear();
+        }
+    }
+
+    private async Task KeepReactedAsync(long replyId, ChatTypeReacted swapped, CancellationToken ct)
+    {
+        var row = await db.ChatFilingReplies.FirstOrDefaultAsync(r => r.Id == replyId, ct);
+        if (row is null) return;
+
+        row.ReactedType = swapped.Type;
+        row.ReactedName = swapped.Name;
         try
         {
             await db.SaveChangesAsync(ct);

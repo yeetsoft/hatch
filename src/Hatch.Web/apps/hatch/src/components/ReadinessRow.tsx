@@ -5,7 +5,7 @@ import { countsOf, dotLabel, dotsByLevel, lookOf, stageOfArea } from '../lib/rea
 import { goalCaption, goalState } from '../lib/readinessGoal';
 import { sentenceOf } from '../lib/readinessSentence';
 import { TOP_LEVEL } from '../lib/trl';
-import { movementLabel, movementOf } from '../lib/readinessSince';
+import { movementLabel, movementOf, noteByline } from '../lib/readinessSince';
 import type { ReadinessArea, ReadinessLevel, ReadinessProject } from '../types';
 
 /** One capability's dot in the bar's cell: a button, so a keyboard reaches what a hover shows and pressing it opens
@@ -132,6 +132,8 @@ export function ReadinessRow({
 
   const stage = stageOfArea(area);
   const sentence = sentenceOf(area);
+  // A heading keeps any note it had and does not draw it, so only a row with a level gets here.
+  const byline = noteByline(area, now, offsetMinutes);
 
   return (
     <li className={classes.join(' ')}>
@@ -178,6 +180,13 @@ export function ReadinessRow({
               ) : (
                 part.text
               ),
+            )}
+            {byline && (
+              <span
+                className={`hatch-readiness-row__note hatch-readiness-row__note--${area.noteStale ? 'stale' : 'fresh'}`}
+              >
+                <strong>{byline}</strong> {area.note}
+              </span>
             )}
           </p>
         )}

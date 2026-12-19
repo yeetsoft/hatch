@@ -491,6 +491,8 @@ public class ScopeRouteMatrixTests
         ("AreasController.DeleteGoal", Lookup(t => Delete($"/api/areas/{t.AreaId}/goal")) with { Destructive = true }),
         ("AreasController.DeleteArea", Lookup(t => Delete($"/api/areas/{t.AreaId}")) with { Destructive = true }),
         ("AreasController.GetEvents", Lookup(t => Get($"/api/areas/{t.AreaId}/events"))),
+        ("AreasController.PutNote", Lookup(t => Put($"/api/areas/{t.AreaId}/note", new { text = "a note" }))),
+        ("AreasController.DeleteNote", Lookup(t => Delete($"/api/areas/{t.AreaId}/note"))),
         ("IssuePassesController.GetPasses", Lookup(t => Get($"/api/issues/{t.Key}/passes"))),
         ("IssueChangesController.GetChanges", Lookup(t => Get($"/api/issues/{t.Key}/changes"))),
         ("IssueChangesController.PostOutcome", Lookup(t => Post($"/api/issues/{t.Key}/changes/1/outcomes", new { epicKey = OtherIssue, outcome = "carries_on", why = "x" }))),

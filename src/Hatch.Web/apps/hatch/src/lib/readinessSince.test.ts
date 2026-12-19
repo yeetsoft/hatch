@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { holdFirstRead } from './ambitionVisit';
 import { leadLine } from './readiness';
-import { movedCounts, movedPart, movementLabel, movementOf, sinceFor, sinceHead, sincePressLabel } from './readinessSince';
+import { movedCounts, movedPart, movementLabel, movementOf, noteByline, sinceFor, sinceHead, sincePressLabel } from './readinessSince';
 import type { ReadinessArea } from '../types';
 
 const NOW = new Date('2026-12-18T12:00:00Z');
@@ -20,6 +20,10 @@ const area = (level: number | null, levelThen: number | null = level, movedAt: s
   capabilities: [],
   levelThen,
   movedAt,
+  note: null,
+  noteBy: null,
+  noteAt: null,
+  noteStale: false,
 });
 
 const rose = area(5, 4, '2026-12-11T09:00:00Z');
@@ -101,5 +105,26 @@ describe('movedPart', () => {
     expect(leadLine([rose, fell], '2026-12-18T10:42:00Z', NOW, 0, SINCE)).toBe(
       '2 areas on the 1 to 9 TRL scale · median TRL 5.5 · 1 moved up and 1 fell since 7 Dec · read today at 10:42',
     );
+  });
+});
+
+describe('noteByline', () => {
+  const noted = { note: 'Invite-only for now.', noteBy: 'ada', noteAt: '2026-12-13T09:00:00Z' };
+
+  it('signs a note with its writer and the day, year left off in this one', () => {
+    expect(noteByline(noted, NOW, 0)).toBe('ada, 13 Dec:');
+  });
+
+  it('adds the year where the note is from another', () => {
+    expect(noteByline({ ...noted, noteAt: '2025-12-13T09:00:00Z' }, NOW, 0)).toBe('ada, 13 Dec 2025:');
+  });
+
+  it('reads the day on the reader\'s own clock', () => {
+    expect(noteByline({ ...noted, noteAt: '2026-12-13T23:30:00Z' }, NOW, 120)).toBe('ada, 14 Dec:');
+  });
+
+  it('is null where there is no note to sign', () => {
+    expect(noteByline({ note: null, noteBy: null, noteAt: null }, NOW, 0)).toBeNull();
+    expect(noteByline({ ...noted, noteBy: null }, NOW, 0)).toBeNull();
   });
 });

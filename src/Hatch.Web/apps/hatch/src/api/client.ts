@@ -851,6 +851,11 @@ export const setAreaGoal = (id: number, request: AreaGoalRequest) =>
   fetchJson<Area>(`/api/areas/${id}/goal`, { method: 'PUT', ...asJson(request) });
 /** Clears an area's goal. History keeps it. */
 export const clearAreaGoal = (id: number) => fetchJson<void>(`/api/areas/${id}/goal`, { method: 'DELETE' });
+/** Sets an area's note (1 to 300 characters, trimmed by the server) and stamps who and when. Every save restamps. */
+export const setAreaNote = (id: number, text: string) =>
+  fetchJson<Area>(`/api/areas/${id}/note`, { method: 'PUT', ...asJson({ text }) });
+/** Clears an area's note. An area with none answers the same. */
+export const clearAreaNote = (id: number) => fetchJson<void>(`/api/areas/${id}/note`, { method: 'DELETE' });
 
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();

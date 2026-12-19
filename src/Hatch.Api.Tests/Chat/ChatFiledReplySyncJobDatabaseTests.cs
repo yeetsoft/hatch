@@ -44,12 +44,17 @@ public class ChatFiledReplySyncJobDatabaseTests
         db.Issues.Add(issue);
         await db.SaveChangesAsync();
 
+        // The reply filed from a message kept its type emoji as a task's, and the issue is a bug since.
         foreach (var messageId in new[] { "1.1", $"{ChatMentionFiler.CommandAskPrefix}abc" })
+        {
+            var filed = messageId == "1.1";
             db.ChatFilingReplies.Add(new EfHatchChatFilingReply
             {
                 WorkspaceId = workspace, ChannelId = "C1", MessageId = messageId, IssueId = issue.Id, StatusId = status.Id,
                 Shown = ChatFiledReply.Signature("AER-1", "bug", "The page", false), CreatedAt = Now,
+                FiledMessageId = filed ? "1.0" : null, ReactedType = filed ? "task" : null, ReactedName = filed ? "wrench" : null,
             });
+        }
         await db.SaveChangesAsync();
 
         var provider = new FakeChatProvider();
@@ -65,5 +70,7 @@ public class ChatFiledReplySyncJobDatabaseTests
 
         var edit = Assert.Single(provider.Sends);
         Assert.Equal(("update", "1.1", "AER-1 The page will not load"), (edit.Kind, edit.MessageId, edit.Content.Title));
+        Assert.Equal([(FakeChatProvider.AcmeToken, "C1", "1.0", "wrench")], provider.Unreactions);
+        Assert.Equal([(FakeChatProvider.AcmeToken, "C1", "1.0", "beetle")], provider.Reactions);
     }
 }

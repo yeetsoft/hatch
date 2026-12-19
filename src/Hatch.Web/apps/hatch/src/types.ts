@@ -5708,6 +5708,12 @@ export interface ReadinessArea {
   movedAt: string | null;
   /** The level a person set as this area's aim, and the gap to it; null with none, and always for a heading. */
   goal?: ReadinessGoal | null;
+  /** A person's line on where the area stands, or null. A heading may carry one; the page does not draw it. */
+  note: string | null;
+  noteBy: string | null;
+  noteAt: string | null;
+  /** True where the note was saved before the area's level last changed. */
+  noteStale: boolean;
 }
 
 /** One capability between an area's level and its goal that does not hold yet. Mirrors ReadinessGapDto. */
@@ -5779,6 +5785,9 @@ export interface Area {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  note: string | null;
+  noteBy: string | null;
+  noteAt: string | null;
 }
 
 /** What POST /api/projects/{id}/areas takes. Left out, `parentId` is the top level and the area goes last. Mirrors

@@ -52,6 +52,10 @@ const area = (level: number | null, over: Partial<ReadinessArea> = {}): Readines
   capabilities: [],
   levelThen: null,
   movedAt: null,
+  note: null,
+  noteBy: null,
+  noteAt: null,
+  noteStale: false,
   ...over,
 });
 
