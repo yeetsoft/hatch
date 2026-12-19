@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -182,7 +183,7 @@ public class ConversationsTests
     }
 
     [SkippableFact(Timeout = 120_000)]
-    public async Task ATurnWhoseRunnerWentAway_IsEndedAsFailed_SoTheNextSendGoesThrough()
+    public async Task ATurnWhoseRunnerWentAway_IsEndedAsCutOff_SoTheNextSendGoesThrough()
     {
         await using var h = await NewAsync(wall: true);
         var (key, id) = await h.StartedAsync(h.Ann);
@@ -196,7 +197,7 @@ public class ConversationsTests
         Assert.Equal(204, Code(await h.People().Send(id, new ConversationMessageRequest("two"), default)));
 
         var events = (await h.People().Get(id, default)).Value!.Events!;
-        Assert.Equal(["user", "error", "user"], events.Select(e => e.Kind).ToArray());
+        Assert.Equal(["user", "cut", "user"], events.Select(e => e.Kind).ToArray());
         await using var check = h.Connect();
         Assert.Equal(["failed", null], (await check.ConversationTurns.OrderBy(t => t.CreatedAt).ThenBy(t => t.State).ToListAsync())
             .OrderBy(t => t.State == "ended" ? 0 : 1).Select(t => t.Outcome).ToArray());
@@ -718,6 +719,350 @@ public class ConversationsTests
         Assert.All(list, r => Assert.Equal("idle", r.State));
     }
 
+    // ---- why a runner cannot answer (HA-3703) ----
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task EachConversationRoute_SaysWhatKeepsTheRunnerFromAnswering()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (_, id) = await h.StartedAsync(h.Ann);
+
+        var healthy = (await h.People().Get(id, default)).Value!.RunnerFacts!;
+        Assert.Equal(
+            new ConversationRunnerDto("mine", "idle", Machine, null, null, null, LastSeenAt: Now, Live: true),
+            healthy);
+
+        // Paused: a person's pause, on the only session offering.
+        await h.SessionsAsync(s => s.SetProperty(x => x.State, RunnerStates.Paused));
+        Assert.True((await h.People().Get(id, default)).Value!.RunnerFacts!.Paused);
+        Assert.True((await h.People().List(default)).Value!.Single().RunnerFacts!.Paused);
+        Assert.True((await h.People().Runners(default)).Value!.Single().Paused);
+
+        // The board's own pause is not a person's.
+        await h.SessionsAsync(s => s
+            .SetProperty(x => x.State, RunnerStates.Running)
+            .SetProperty(x => x.AgentDownKind, RunnerAgentDownKinds.BoardPaused)
+            .SetProperty(x => x.AgentDownUntil, (DateTimeOffset?)Now.AddHours(1)));
+        var boardPaused = (await h.People().Get(id, default)).Value!.RunnerFacts!;
+        Assert.Equal((false, null), (boardPaused.Paused, boardPaused.AgentDownKind));
+
+        // Signed out, and would not start, each for as long as it says.
+        foreach (var kind in new[] { RunnerAgentDownKinds.SignedOut, RunnerAgentDownKinds.NotStarting })
+        {
+            await h.SessionsAsync(s => s.SetProperty(x => x.AgentDownKind, kind));
+            Assert.Equal(kind, (await h.People().Get(id, default)).Value!.RunnerFacts!.AgentDownKind);
+        }
+        await h.SessionsAsync(s => s.SetProperty(x => x.AgentDownUntil, (DateTimeOffset?)Now.AddMinutes(-1)));
+        Assert.Null((await h.People().Get(id, default)).Value!.RunnerFacts!.AgentDownKind);
+
+        // Out of usage until the time it gave, and not once that has passed.
+        await h.SessionsAsync(s => s.SetProperty(x => x.ExhaustedUntil, (DateTimeOffset?)Now.AddHours(2)));
+        Assert.Equal(Now.AddHours(2), (await h.People().Get(id, default)).Value!.RunnerFacts!.ExhaustedUntil);
+        await h.SessionsAsync(s => s.SetProperty(x => x.ExhaustedUntil, (DateTimeOffset?)Now.AddMinutes(-1)));
+        Assert.Null((await h.People().Get(id, default)).Value!.RunnerFacts!.ExhaustedUntil);
+
+        // Gone: no session is answering, and the last it was heard from is still said.
+        await h.SessionsAsync(s => s.SetProperty(x => x.EndedAt, (DateTimeOffset?)Now));
+        var gone = (await h.People().Get(id, default)).Value!;
+        Assert.Equal(("off", false, false, Now), (gone.RunnerState, gone.RunnerFacts!.Live, gone.RunnerFacts.Paused, gone.RunnerFacts.LastSeenAt));
+        Assert.Null(gone.RunnerFacts.ExhaustedUntil);
+        Assert.False(gone.CutOff);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AFact_IsSaidOnlyWhereEveryOfferingSessionSaysIt_AndTheMachinesOwnReasonWins()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+
+        await h.SessionsAsync(s => s
+            .SetProperty(x => x.State, RunnerStates.Paused)
+            .SetProperty(x => x.ExhaustedUntil, (DateTimeOffset?)Now.AddHours(1))
+            .SetProperty(x => x.AgentDownKind, RunnerAgentDownKinds.SignedOut)
+            .SetProperty(x => x.AgentDownUntil, (DateTimeOffset?)Now.AddHours(1)));
+
+        // A second checkout that is well: the conversation, pinned to none yet, can run there.
+        await h.SessionAsync(key.Id, conversations: true, where: "other");
+        var either = (await h.People().Get(id, default)).Value!.RunnerFacts!;
+        Assert.Equal((false, null, null), (either.Paused, either.ExhaustedUntil, either.AgentDownKind));
+
+        // A session that offers no conversations has no say, and its reason is not the runner's.
+        await h.SessionAsync(key.Id, conversations: false, why: "no agent", where: "third");
+        Assert.Equal("idle", (await h.People().Get(id, default)).Value!.RunnerState);
+
+        await h.SessionsAsync(s => s
+            .SetProperty(x => x.Conversations, false)
+            .SetProperty(x => x.ConversationsWhy, "started with --no-conversations"));
+        await h.SwitchAsync(key, off: true);
+        var off = (await h.People().Get(id, default)).Value!.RunnerFacts!;
+        Assert.Equal(("off", "started with --no-conversations", true), (off.State, off.Why, off.Live));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task APinnedConversation_JudgesOnlyTheSessionsAtItsMachine()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        var fresh = Started(await h.People().Start(new ConversationStartRequest("mine"), default));
+        await h.AnswerAsync(key, id, "done");
+
+        await h.SessionsAsync(s => s
+            .SetProperty(x => x.LastSeenAt, Now.AddHours(-2))
+            .SetProperty(x => x.EndedAt, (DateTimeOffset?)Now.AddHours(-2)));
+        await h.SessionAsync(key.Id, conversations: true, where: "other", seen: h.Time.GetUtcNow());
+
+        var pinned = (await h.People().Get(id, default)).Value!;
+        Assert.Equal(("off", false, Now.AddHours(-2)), (pinned.RunnerState, pinned.RunnerFacts!.Live, pinned.RunnerFacts.LastSeenAt));
+
+        var free = (await h.People().Get(fresh, default)).Value!;
+        Assert.Equal(("idle", true, h.Time.GetUtcNow()), (free.RunnerState, free.RunnerFacts!.Live, free.RunnerFacts.LastSeenAt));
+
+        var list = (await h.People().List(default)).Value!;
+        Assert.Equal("off", list.Single(c => c.Id == id).RunnerState);
+        Assert.Equal("idle", list.Single(c => c.Id == fresh).RunnerState);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ARevokedKey_IsSaid_AndRefusesANewMessage_AndItsOpenTurnCanBeStoppedOrDeleted()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        h.As(h.Ann);
+        var other = Started(await h.People().Start(new ConversationStartRequest("mine"), default));
+        await h.People().Send(id, new ConversationMessageRequest("one"), default);
+        await h.People().Send(other, new ConversationMessageRequest("one"), default);
+        await h.Runner(key).Next(Machine, 0, default);
+        await h.Runner(key).Next(Machine, 0, default);
+        Assert.True(await h.RevokeAsync(key.Id));
+
+        var read = (await h.People().Get(id, default)).Value!;
+        Assert.Equal(("off", true, false), (read.RunnerState, read.RunnerFacts!.Revoked, read.RunnerFacts.Live));
+
+        var refused = await h.People().Send(id, new ConversationMessageRequest("two"), default);
+        Assert.Equal((409, "mine's key is revoked"), (Code(refused), Text(refused)));
+        Assert.Equal(["user"], (await h.People().Get(id, default)).Value!.Events!.Select(e => e.Kind).ToArray());
+
+        Assert.Equal(204, Code(await h.People().Stop(id, default)));
+        var stopped = (await h.People().Get(id, default)).Value!;
+        Assert.Equal("idle", stopped.State);
+        Assert.Equal(["user", "stopped"], stopped.Events!.Select(e => e.Kind).ToArray());
+
+        Assert.Equal(204, Code(await h.People().Delete(other, default)));
+    }
+
+    // ---- switching conversations off (HA-3703) ----
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task TheSwitch_IsTheRunnersOwnersAlone()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, _) = await h.StartedAsync(h.Ann);
+        await h.RunnerAsync("nobodys", null);
+        var off = new RunnerConversationsRequest(false);
+
+        foreach (var stranger in new[] { h.Bob, h.Admin })
+        {
+            h.As(stranger);
+            var refused = await h.RunnersController().PutConversations("mine", off, default);
+            Assert.Equal((403, "only its owner may switch conversations for mine"), (Code(refused), Text(refused)));
+        }
+        Assert.Equal(403, Code(await h.RunnersController().PutConversations("nobodys", off, default)));
+
+        h.As(h.Ann);
+        h.Caller.ApiKey = key;
+        Assert.Equal(403, Code(await h.RunnersController().PutConversations("mine", off, default)));
+        h.Caller.ApiKey = null;
+
+        await using (var db = h.Connect()) Assert.Empty(await db.RunnerConfigs.ToListAsync());
+
+        Assert.Equal(404, Code(await h.RunnersController().PutConversations("no-such-runner", off, default)));
+        Assert.Equal(400, Code(await h.RunnersController().PutConversations("mine", new RunnerConversationsRequest(null), default)));
+        Assert.Equal(400, Code(await h.RunnersController().PutConversations("mine", null, default)));
+
+        var switched = (await h.RunnersController().PutConversations("mine", off, default)).Value!;
+        Assert.Equal((true, true), (switched.ConversationsOff, switched.CanSwitchConversations));
+
+        // Another person sees that it is off, and that the switch is not theirs.
+        h.As(h.Admin);
+        var seen = (await h.RunnersController().GetRunner("mine", default)).Value!;
+        Assert.Equal((true, false), (seen.ConversationsOff, seen.CanSwitchConversations));
+
+        h.As(h.Ann);
+        var back = (await h.RunnersController().PutConversations("mine", new RunnerConversationsRequest(true), default)).Value!;
+        Assert.False(back.ConversationsOff);
+
+        Assert.True(await h.RevokeAsync(key.Id));
+        Assert.Equal(409, Code(await h.RunnersController().PutConversations("mine", off, default)));
+        Assert.False((await h.RunnersController().GetRunner("mine", default)).Value!.CanSwitchConversations);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task WithTheWallOff_TheSwitchIsTheCallers()
+    {
+        await using var h = await NewAsync(wall: false);
+        await h.RunnerAsync("lone", null);
+
+        var switched = (await h.RunnersController().PutConversations("lone", new RunnerConversationsRequest(false), default)).Value!;
+
+        Assert.Equal((true, true), (switched.ConversationsOff, switched.CanSwitchConversations));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task SwitchingOff_EndsTheQueuedTurns_LetsATakenOneFinish_AndRefusesNewOnes()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, running) = await h.StartedAsync(h.Ann);
+        h.As(h.Ann);
+        var waiting = Started(await h.People().Start(new ConversationStartRequest("mine"), default));
+        await h.People().Send(running, new ConversationMessageRequest("one"), default);
+        var turn = (await h.Runner(key).Next(Machine, 0, default)).Value!;
+        await h.People().Send(waiting, new ConversationMessageRequest("two"), default);
+
+        h.Time.Advance(TimeSpan.FromSeconds(1));
+        await h.RunnersController().PutConversations("mine", new RunnerConversationsRequest(false), default);
+
+        var ended = (await h.People().Get(waiting, default)).Value!;
+        Assert.Equal(("idle", "off", h.Time.GetUtcNow()), (ended.State, ended.RunnerState, ended.UpdatedAt));
+        Assert.Equal("switched off on the Runners page", ended.RunnerFacts!.Why);
+        Assert.Equal(("error", "conversations are switched off for this runner"), (ended.Events![^1].Kind, ended.Events![^1].Body));
+
+        // The one a runner has goes on to its end.
+        Assert.Equal("running", (await h.People().Get(running, default)).Value!.State);
+        Assert.False((await h.Runner(key).Pieces(turn.TurnId, new ConversationPiecesRequest(null, [new("text", "yes")]), default)).Value!.Stop);
+        Assert.Equal(200, Code(await h.Runner(key).End(turn.TurnId, new ConversationEndRequest("done"), default)));
+
+        var send = await h.People().Send(running, new ConversationMessageRequest("three"), default);
+        Assert.Equal((409, "conversations are switched off for mine"), (Code(send), Text(send)));
+        var start = await h.People().Start(new ConversationStartRequest("mine"), default);
+        Assert.Equal((409, "conversations are switched off for mine"), (Code(start), Text(start)));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ASwitchedOffRunner_IsHandedNoTurn_AndItsPollStillWaits()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        await h.People().Send(id, new ConversationMessageRequest("one"), default);
+
+        // Off by the row alone, so a turn is still queued for it.
+        await h.SwitchAsync(key, off: true);
+
+        var waited = Stopwatch.StartNew();
+        Assert.Equal(204, Code(await h.Runner(key).Next(Machine, 1, default)));
+        Assert.True(waited.Elapsed >= TimeSpan.FromSeconds(0.9), $"the poll gave up after {waited.Elapsed}");
+
+        await h.SwitchAsync(key, off: false);
+        Assert.Equal("one", (await h.Runner(key).Next(Machine, 0, default)).Value!.Prompt);
+    }
+
+    // ---- cut off (HA-3703) ----
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ATakenTurn_IsCutOff_OnceItsMachineIsGoneAndItIsQuietPastTheLimit()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        await h.People().Send(id, new ConversationMessageRequest("one"), default);
+
+        // It waits in the queue for longer than the limit before anyone takes it.
+        h.Time.Advance(TimeSpan.FromHours(1));
+        Assert.False((await h.People().Get(id, default)).Value!.CutOff);
+        await h.Runner(key).Next(Machine, 0, default);
+
+        // Just taken: its old message is not its last sign of life.
+        Assert.False((await h.People().Get(id, default)).Value!.CutOff);
+        Assert.Equal(409, Code(await h.People().Delete(id, default)));
+
+        // Another machine being live does not speak for this one.
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.SessionAsync(key.Id, conversations: true, where: "other", seen: h.Time.GetUtcNow());
+        Assert.True((await h.People().Get(id, default)).Value!.CutOff);
+        Assert.True((await h.People().List(default)).Value!.Single().CutOff);
+
+        // A session at its machine means it is only quiet.
+        await h.SessionAsync(key.Id, conversations: true, where: Machine, seen: h.Time.GetUtcNow());
+        Assert.False((await h.People().Get(id, default)).Value!.CutOff);
+        Assert.Equal(409, Code(await h.People().Delete(id, default)));
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task ACutOffTurn_EndsAtOnceWhenStopped_OrGoesWithADeleteOrASend()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        h.As(h.Ann);
+        var deleted = Started(await h.People().Start(new ConversationStartRequest("mine"), default));
+        var sent = Started(await h.People().Start(new ConversationStartRequest("mine"), default));
+        foreach (var each in new[] { id, deleted, sent })
+        {
+            await h.People().Send(each, new ConversationMessageRequest("one"), default);
+            await h.Runner(key).Next(Machine, 0, default);
+        }
+
+        // Its machine goes quiet while another of the key's stays up.
+        h.Time.Advance(TimeSpan.FromHours(1));
+        await h.SessionAsync(key.Id, conversations: true, where: "other", seen: h.Time.GetUtcNow());
+
+        Assert.Equal(204, Code(await h.People().Stop(id, default)));
+        var stopped = (await h.People().Get(id, default)).Value!;
+        Assert.Equal(("idle", false), (stopped.State, stopped.CutOff));
+        Assert.Equal(["user", "stopped"], stopped.Events!.Select(e => e.Kind).ToArray());
+
+        Assert.Equal(204, Code(await h.People().Delete(deleted, default)));
+
+        Assert.Equal(204, Code(await h.People().Send(sent, new ConversationMessageRequest("two"), default)));
+        var after = (await h.People().Get(sent, default)).Value!;
+        Assert.Equal(["user", "cut", "user"], after.Events!.Select(e => e.Kind).ToArray());
+        Assert.Equal("the runner stopped answering", after.Events![1].Body);
+        Assert.Equal("queued", after.State);
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AQueuedTurnWithNoRunnerLeft_KeepsTheErrorLine()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (_, id) = await h.StartedAsync(h.Ann);
+        await h.People().Send(id, new ConversationMessageRequest("one"), default);
+        await h.SessionsAsync(s => s.SetProperty(x => x.EndedAt, (DateTimeOffset?)Now));
+
+        await h.People().Send(id, new ConversationMessageRequest("two"), default);
+
+        Assert.Equal(["user", "error", "user"], (await h.People().Get(id, default)).Value!.Events!.Select(e => e.Kind).ToArray());
+    }
+
+    [SkippableFact(Timeout = 120_000)]
+    public async Task AListenerAskingForWork_CutsTheTurnItDropped_AndNoOther()
+    {
+        await using var h = await NewAsync(wall: true);
+        var (key, id) = await h.StartedAsync(h.Ann);
+        await h.People().Send(id, new ConversationMessageRequest("one"), default);
+        h.Time.Advance(TimeSpan.FromHours(1));
+        var turn = (await h.Runner(key).Next(Machine, 0, default)).Value!;
+
+        // A second poll racing the claim: the turn is old, its claim is not.
+        await h.Runner(key).Next(Machine, 0, default);
+        Assert.Equal("running", (await h.People().Get(id, default)).Value!.State);
+
+        // A line starts the quiet again.
+        h.Time.Advance(TimeSpan.FromSeconds(29));
+        await h.Runner(key).Pieces(turn.TurnId, new ConversationPiecesRequest(null, [new("text", "hi")]), default);
+        h.Time.Advance(TimeSpan.FromSeconds(29));
+        await h.Runner(key).Next(Machine, 0, default);
+        Assert.Equal("running", (await h.People().Get(id, default)).Value!.State);
+
+        // Another machine asking says nothing about this one.
+        h.Time.Advance(TimeSpan.FromSeconds(2));
+        await h.Runner(key).Next("other", 0, default);
+        Assert.Equal("running", (await h.People().Get(id, default)).Value!.State);
+
+        await h.Runner(key).Next(Machine, 0, default);
+        var read = (await h.People().Get(id, default)).Value!;
+        Assert.Equal(("idle", h.Time.GetUtcNow(), true), (read.State, read.UpdatedAt, read.Unseen));
+        Assert.Equal(["user", "text", "cut"], read.Events!.Select(e => e.Kind).ToArray());
+        await using var db = h.Connect();
+        Assert.Equal("failed", (await db.ConversationTurns.SingleAsync()).Outcome);
+    }
+
     // ---- the harness ----
 
     private static async Task<Guid> TurnAsync(Harness h)
@@ -812,7 +1157,7 @@ public class ConversationsTests
         public async Task<EfApiKey> RunnerAsync(string name, EfPerson? owner, bool session = true)
         {
             var key = (await keys.CreateApiKeyAsync(name, owner?.Id, default))!.Key;
-            if (session) await SessionAsync(key.Id, conversations: true);
+            if (session) await SessionAsync(key.Id, conversations: true, where: Machine);
             return key;
         }
 
@@ -836,6 +1181,23 @@ public class ConversationsTests
         }
 
         public Task<bool> RevokeAsync(Guid keyId) => keys.RevokeApiKeyAsync(keyId, default);
+
+        /// <summary>Writes every session alike, the way a beat would.</summary>
+        public async Task SessionsAsync(Action<UpdateSettersBuilder<EfHatchRunnerSession>> set)
+        {
+            await using var db = Connect();
+            await db.RunnerSessions.ExecuteUpdateAsync(set);
+        }
+
+        /// <summary>The switch on the row alone, with none of what the route does beside it.</summary>
+        public async Task SwitchAsync(EfApiKey key, bool off)
+        {
+            await using var db = Connect();
+            var config = await db.RunnerConfigs.FirstOrDefaultAsync(c => c.ApiKeyId == key.Id);
+            if (config is null) db.RunnerConfigs.Add(config = new EfHatchRunnerConfig { ApiKeyId = key.Id, UpdatedAt = Now });
+            config.ConversationsOff = off;
+            await db.SaveChangesAsync();
+        }
 
         /// <summary>A live claim on a new ticket, held by <paramref name="runner"/> at <paramref name="where"/>; the ticket's key.</summary>
         public async Task<string> HoldAsync(string runner, string where)

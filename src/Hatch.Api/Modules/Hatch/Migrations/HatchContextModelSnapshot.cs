@@ -1481,6 +1481,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ConversationId")
                         .HasColumnType("uuid");
 
@@ -3945,6 +3948,9 @@ namespace Hatch.Api.Modules.Hatch.Migrations
                 {
                     b.Property<Guid>("ApiKeyId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("ConversationsOff")
+                        .HasColumnType("boolean");
 
                     b.Property<int?>("MaxRuns")
                         .HasColumnType("integer");
