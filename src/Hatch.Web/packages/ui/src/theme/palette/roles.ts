@@ -84,6 +84,9 @@ const FIXED = [
   '--gradient-ink-to',
   '--shadow',
   '--overlay',
+  // The held mark's amber on the bar: the bar is what a palette moves, so this is
+  // authored once and kept as written.
+  '--on-chrome-warn',
   ...Array.from({ length: 8 }, (_, at) => `--series-${at + 1}`),
   '--on-series',
   '--type-epic',

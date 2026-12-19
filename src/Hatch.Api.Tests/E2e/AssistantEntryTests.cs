@@ -49,6 +49,7 @@ public class AssistantEntryTests(ITestOutputHelper output)
           return {
             lastText: last.textContent.trim(),
             lastHref: last.getAttribute('href'),
+            tag: last.tagName,
             lit: last.getAttribute('aria-current') === 'page',
             name: last.getAttribute('aria-label'),
             marked: mark !== null,
@@ -105,6 +106,30 @@ public class AssistantEntryTests(ITestOutputHelper output)
         return parts[0] > 200 && parts[1] > 200 && parts[2] > 200;
     }
 
+    /// <summary>The bright amber the held mark takes on the bar: about rgb(255, 183, 77).</summary>
+    private static bool IsAmber(string? colour)
+    {
+        if (colour is null) return false;
+        var parts = colour[(colour.IndexOf('(') + 1)..colour.IndexOf(')')].Split(',').Select(p => double.Parse(p.Trim(), System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return parts[0] > 200 && parts[1] > 150 && parts[2] < 130;
+    }
+
+    /// <summary>Reads <paramref name="script"/> under each scheme, then leaves the page light, as <see cref="Shot"/> does.</summary>
+    private async Task<(JsonElement Light, JsonElement Dark)> ReadInBothSchemesAsync(E2eHarness harness, Deadline deadline, string script)
+    {
+        JsonElement[] reads = new JsonElement[2];
+        var schemes = new[] { ColorScheme.Light, ColorScheme.Dark };
+        for (var at = 0; at < schemes.Length; at++)
+        {
+            await deadline.BoundAsync("emulating the scheme", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = schemes[at] }));
+            await deadline.BoundAsync("letting it draw", () => harness.Page!.WaitForTimeoutAsync(150));
+            reads[at] = await ReadAsync(harness, deadline, script);
+        }
+
+        await deadline.BoundAsync("emulating light", () => harness.Page!.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }));
+        return (reads[0], reads[1]);
+    }
+
     private async Task<JsonElement> ReadAsync(E2eHarness harness, Deadline deadline, string script) =>
         await harness.EvaluateAsync<JsonElement>(deadline, "reading the screen", script);
 
@@ -137,12 +162,14 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Volatile.Write(ref unseen, 1);
             await harness.OpenAsync(deadline, baseUrl, "/", AnswerUnseen);
             await harness.WaitForTopBarAsync(deadline);
-            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry .hatch-assistant-mark");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav .hatch-assistant-entry .hatch-assistant-mark");
 
             var waiting = await ReadAsync(harness, deadline, ReadBarScript);
             output.WriteLine($"waiting: {waiting}");
             Assert.Equal("Assistant", waiting.GetProperty("lastText").GetString());
-            Assert.Equal("/assistant", waiting.GetProperty("lastHref").GetString());
+            // Off the page, at this width, the entry opens the panel: a button, with no address.
+            Assert.Equal(JsonValueKind.Null, waiting.GetProperty("lastHref").ValueKind);
+            Assert.Equal("BUTTON", waiting.GetProperty("tag").GetString());
             Assert.Equal(Waiting, waiting.GetProperty("name").GetString());
             Assert.True(waiting.GetProperty("markInside").GetBoolean(), "the mark is not inside the entry: " + waiting);
             Assert.True(IsLight(waiting.GetProperty("markFill").GetString()), "the mark is not white: " + waiting);
@@ -153,26 +180,35 @@ public class AssistantEntryTests(ITestOutputHelper output)
             // A held runner marks the entry amber instead of white, and names it - ahead of the reply still waiting.
             Volatile.Write(ref holding, ["Nimbus"]);
             await deadline.BoundAsync("announcing a held runner", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
-            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry .hatch-assistant-mark--held");
-            var held = await ReadAsync(harness, deadline, ReadBarScript);
-            output.WriteLine($"held: {held}");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav .hatch-assistant-entry .hatch-assistant-mark--held");
+            var (held, heldDark) = await ReadInBothSchemesAsync(harness, deadline, ReadBarScript);
+            output.WriteLine($"held: {held}; dark: {heldDark}");
             Assert.Equal("Assistant, holding Nimbus", held.GetProperty("name").GetString());
             Assert.False(IsLight(held.GetProperty("markFill").GetString()), "the held mark is white: " + held);
+            Assert.True(IsAmber(held.GetProperty("markFill").GetString()), "the held mark is not the bright amber in light: " + held);
+            Assert.True(IsAmber(heldDark.GetProperty("markFill").GetString()), "the held mark is not the bright amber in dark: " + heldDark);
             await Shot(harness, deadline, "computer-held");
 
             // Given back, the mark switches back to white and the reply-waiting name returns.
             Volatile.Write(ref holding, []);
             await deadline.BoundAsync("announcing the runner given back", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
-            await harness.WaitForHiddenAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry .hatch-assistant-mark--held");
+            await harness.WaitForHiddenAsync(deadline, "nav.hatch-primary-nav .hatch-assistant-entry .hatch-assistant-mark--held");
             var backToWaiting = await ReadAsync(harness, deadline, ReadBarScript);
             output.WriteLine($"backToWaiting: {backToWaiting}");
             Assert.Equal(Waiting, backToWaiting.GetProperty("name").GetString());
             Assert.True(IsLight(backToWaiting.GetProperty("markFill").GetString()), "the mark did not go back to white: " + backToWaiting);
 
-            // Pressed, it goes to the page and is lit there, and under it.
-            await harness.ClickAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry");
+            // Pressed, it opens the panel and stays where it is; pressed again, it closes.
+            var before = harness.Page!.Url;
+            await harness.ClickAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry[aria-pressed=\"true\"]");
+            Assert.Equal(before, harness.Page!.Url);
+            await harness.ClickAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry");
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav button.hatch-assistant-entry[aria-pressed=\"false\"]");
+
+            // On its own page the entry is a link, lit there, and under it.
+            await harness.GoToAsync(deadline, "assistant");
             await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry[aria-current=\"page\"]");
-            Assert.EndsWith("/assistant", harness.Page!.Url);
             await harness.GoToAsync(deadline, "assistant/not-a-conversation");
             await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry[aria-current=\"page\"]");
 
@@ -242,10 +278,12 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Volatile.Write(ref holding, ["Nimbus"]);
             await deadline.BoundAsync("announcing a held runner", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
             await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a runner is held\"]");
-            var held = await ReadAsync(harness, deadline, ReadPhoneScript);
-            output.WriteLine($"held: {held}");
+            var (held, heldDark) = await ReadInBothSchemesAsync(harness, deadline, ReadPhoneScript);
+            output.WriteLine($"held: {held}; dark: {heldDark}");
             Assert.Equal("Settings and theme, a runner is held", held.GetProperty("gearName").GetString());
             Assert.False(IsLight(held.GetProperty("gearMarkFill").GetString()), "the gear's held mark is white: " + held);
+            Assert.True(IsAmber(held.GetProperty("gearMarkFill").GetString()), "the gear's held mark is not the bright amber in light: " + held);
+            Assert.True(IsAmber(heldDark.GetProperty("gearMarkFill").GetString()), "the gear's held mark is not the bright amber in dark: " + heldDark);
             Assert.Equal("Assistant, holding Nimbus", held.GetProperty("firstName").GetString());
             await Shot(harness, deadline, "phone-menu-held");
 

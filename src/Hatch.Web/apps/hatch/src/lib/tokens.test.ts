@@ -242,6 +242,15 @@ describe('tokens.css', () => {
     }
   });
 
+  /* The held mark sits on the bar: fixed amber, in every block, readable on --chrome. */
+  it('declares --on-chrome-warn on :root and in both dark blocks, at 4.4:1 or better on --chrome', () => {
+    for (const [name, block] of [['light', light], ['dark', darkAttr], ['dark (media)', darkMedia]] as const) {
+      expect(block, `--on-chrome-warn is missing from ${name}`).toHaveProperty('--on-chrome-warn');
+      const [hi, lo] = [luminance(block['--on-chrome-warn']), luminance(block['--chrome'])].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `--on-chrome-warn on --chrome in ${name} is below 4.4:1`).toBeGreaterThanOrEqual(4.4);
+    }
+  });
+
   it('runs the stage ramp pale to deep in light and dim to bright in dark', () => {
     const ramp = (block: Record<string, string>) => TRL_STAGES.map((stage) => luminance(block[`--trl-${stage}`]));
 
