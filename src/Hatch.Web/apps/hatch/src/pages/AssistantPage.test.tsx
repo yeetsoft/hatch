@@ -4,8 +4,10 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AssistantComposer } from '../components/AssistantComposer';
 import { AssistantList } from '../components/AssistantList';
+import { AssistantNotice } from '../components/AssistantNotice';
 import { AssistantRunnerCard, WALL_OFF_NOTE } from '../components/AssistantRunnerCard';
 import { AssistantThread, RunnerPicker, type ThreadContext } from '../components/AssistantThread';
+import { pickNotice } from '../lib/assistantState';
 import { turnsOf } from '../lib/conversationLines';
 import type { Conversation, ConversationEvent, ConversationRunner, Utilization } from '../types';
 import { NoRunner } from './AssistantPage';
@@ -36,6 +38,8 @@ const row = (id: string, over: Partial<Conversation> = {}): Conversation => ({
   machine: null,
   agent: null,
   unseen: false,
+  runnerFacts: null,
+  cutOff: false,
   ...over,
 });
 
@@ -134,6 +138,12 @@ describe('the runner picker', () => {
     agent: null,
     claimKey: null,
     why: null,
+    lastSeenAt: null,
+    live: true,
+    paused: false,
+    exhaustedUntil: null,
+    agentDownKind: null,
+    revoked: false,
     ...over,
   });
 
@@ -223,5 +233,140 @@ describe('a person with no runner', () => {
     expect(html).toContain('You have no runner yet');
     expect(html).toContain('href="/runner"');
     expect(html).toContain('Get the runner');
+    expect(html).toContain('the tokens it spends are yours');
+  });
+});
+
+describe('when a runner cannot answer', () => {
+  const facts = (name: string, over: Partial<ConversationRunner> = {}): ConversationRunner => ({
+    name,
+    state: 'idle',
+    where: null,
+    agent: null,
+    claimKey: null,
+    why: null,
+    lastSeenAt: '2026-03-01T11:58:00Z',
+    live: true,
+    paused: false,
+    exhaustedUntil: null,
+    agentDownKind: null,
+    revoked: false,
+    ...over,
+  });
+  const noticeFor = (
+    runner: ConversationRunner,
+    runners: ConversationRunner[] = [runner],
+    cutOff = false,
+    retry: { conversationId: string; text: string; restart: () => void } | null = null,
+  ) =>
+    draw(
+      <AssistantNotice
+        notice={pickNotice({ facts: runner, runners, cutOff }, NOW)}
+        runners={runners}
+        facts={runner}
+        now={NOW}
+        retry={retry}
+        onMove={noop}
+      />,
+    );
+
+  it('draws nothing where all is well', () => {
+    expect(noticeFor(facts('Nimbus'))).toBe('');
+  });
+
+  it('says how long ago a cut-off runner went quiet, and offers Try again', () => {
+    const html = noticeFor(facts('Nimbus'), undefined, true, { conversationId: 'c', text: 'Why?', restart: noop });
+    expect(html).toContain('The answer was cut off.');
+    expect(html).toContain('Nimbus stopped answering 2 minutes ago');
+    expect(html).toContain('Try again');
+    expect(noticeFor(facts('Nimbus'), undefined, true)).not.toContain('Try again');
+  });
+
+  it('offers another runner when usage is spent, and none when there is no other', () => {
+    const out = facts('Nimbus', { exhaustedUntil: '2026-03-01T14:00:00Z' });
+    const html = noticeFor(out, [out, facts('Pipette')]);
+    expect(html).toContain('Nimbus is out of usage until');
+    expect(html).toContain('Carry on with Pipette');
+    expect(noticeFor(out)).not.toContain('Carry on with');
+  });
+
+  it('words a signed-out agent from the failure table, and links the runner', () => {
+    const html = noticeFor(facts('Nimbus', { agentDownKind: 'signed-out' }));
+    expect(html).toContain('Its agent is signed out');
+    expect(html).toContain('Sign the agent in on that machine.');
+    expect(html).toContain('href="/runners/Nimbus"');
+    expect(noticeFor(facts('Nimbus', { agentDownKind: 'not-starting' }))).toContain('Its agent will not start');
+  });
+
+  it('sends a revoked runner’s person to a new conversation on another', () => {
+    const revoked = facts('Nimbus', { revoked: true, live: false, state: 'off' });
+    expect(noticeFor(revoked, [revoked, facts('Pipette')])).toContain('New conversation on Pipette');
+  });
+
+  it('gives an off runner’s own reason', () => {
+    const html = noticeFor(facts('Nimbus', { state: 'off', why: 'switched off on this machine' }));
+    expect(html).toContain('switched off on this machine');
+  });
+
+  it('lists every runner and when it was last seen where none is running', () => {
+    const quiet = facts('Pipette', { live: false, lastSeenAt: '2026-03-01T11:59:20Z' });
+    const never = facts('Quark', { live: false, lastSeenAt: null });
+    const html = noticeFor(quiet, [quiet, never]);
+    expect(html).toContain('None of your runners is running');
+    expect(html).toContain('last seen 40 seconds ago');
+    expect(html).toContain('never seen');
+    expect(html).toContain('hatch go-to-work');
+  });
+
+  it('says one muted line for a paused runner', () => {
+    expect(noticeFor(facts('Nimbus', { paused: true }))).toContain('Nimbus is paused');
+  });
+
+  it('draws the notice inside the thread’s log, after the turns', () => {
+    const html = thread([line(1, 'user', 'Why?')], 'idle', { notice: <p>THE NOTICE</p> });
+    expect(html.indexOf('Why?')).toBeLessThan(html.indexOf('THE NOTICE'));
+  });
+
+  it('tells a cut turn in a fixed sentence, not the stored line, and once where the notice tells it', () => {
+    const events = [line(1, 'user', 'Why?'), line(2, 'cut', 'the runner stopped answering')];
+    const html = thread(events, 'idle');
+    expect(html).toContain('The answer was cut off.');
+    expect(html).not.toContain('the runner stopped answering');
+
+    const told = draw(
+      <AssistantThread
+        title="t"
+        turns={turnsOf(events, 'idle')}
+        pending={null}
+        context={{ ...context('idle'), cutNoticed: turnsOf(events, 'idle')[0].turnId }}
+      />,
+    );
+    expect(told).not.toContain('The answer was cut off.');
+  });
+
+  it('greys the box where it is locked', () => {
+    const html = draw(
+      <AssistantComposer value="" placeholder="Send is off until 2:00pm" hint="" locked onChange={noop} onSend={noop} />,
+    );
+    expect(html).toContain('hatch-assistant-box--locked');
+    expect(html).toContain('placeholder="Send is off until 2:00pm"');
+    expect(html).toMatch(/<textarea[^>]*disabled=""/);
+  });
+
+  it('leaves out Stop where there is nothing for it to reach', () => {
+    const html = draw(
+      <AssistantComposer value="" placeholder="" hint="" running noStop locked onChange={noop} onSend={noop} />,
+    );
+    expect(html).not.toContain('>Stop</button>');
+  });
+
+  it('will not let a runner that is off while live be picked', () => {
+    const offLive = facts('Quark', { state: 'off', live: true, why: 'switched off' });
+    const ok = facts('Nimbus');
+    const html = draw(<RunnerPicker runners={[ok, offLive]} picked={ok} onPick={noop} />);
+    const buttons = html.match(/<button[^>]*hatch-assistant-choice[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).not.toContain('disabled');
+    expect(buttons[1]).toContain('disabled');
   });
 });

@@ -14,6 +14,7 @@ import {
 import { useRunnersOutlet } from './RunnersLayout';
 import { RunnerBoundsForm } from './RunnerBoundsForm';
 import { RunnerKeyActions } from './RunnerKeyActions';
+import { RunnerConversationsCard } from './RunnerConversationsCard';
 import { RunnerFailures } from './RunnerFailures';
 import { RunnerSettingsForm } from './RunnerSettingsForm';
 import { SecretPanel } from './SecretPanel';
@@ -336,6 +337,7 @@ export function RunnerDetail() {
         <RunnerFailures runner={runner} />
         <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
         <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
+        <RunnerConversationsCard runner={runner} live={live} reload={reload} />
         <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
       </>
     );
@@ -348,6 +350,7 @@ export function RunnerDetail() {
       <RunnerFailures runner={runner} />
       <IdentityCard runner={runner} actions={keyActions} ownerEditable={canManageKey && isAdmin} />
       <RunnerConfigCards runner={runner} live={live} statuses={statuses} reload={reload} />
+      <RunnerConversationsCard runner={runner} live={live} reload={reload} />
       <SessionsCards runner={runner} runners={runners} live={live} now={now} reload={reload} />
     </>
   );
