@@ -68,6 +68,9 @@ You need:
    - A channel that is already a room says **Already a room**, and its **Add**
      button is off. A channel is one room only.
 
+   The workspaces, the rooms and the channels are listed by name, ignoring case,
+   so a room you have just added takes its place in that order.
+
    Press **Add** beside a channel. A new room starts with every switch off and
    **Every bound project** chosen, so it posts nothing until you tick something,
    except a project's [blockers channel](#set-up-a-blockers-channel). Each room has:

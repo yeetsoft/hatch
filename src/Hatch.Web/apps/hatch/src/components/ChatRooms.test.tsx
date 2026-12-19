@@ -231,6 +231,14 @@ describe('the channel picker', () => {
     for (const name of ['#general', '#announcements', '#leaders']) expect(html).toContain(name);
   });
 
+  it('draws the channels in order of name, whatever order they came in', () => {
+    const html = picker();
+    const at = (name: string) => html.indexOf(`#${name}`);
+    expect(at('announcements')).toBeGreaterThan(-1);
+    expect(at('announcements')).toBeLessThan(at('general'));
+    expect(at('general')).toBeLessThan(at('leaders'));
+  });
+
   it('gives a channel the app is in a plain row', () => {
     const html = picker();
     expect(html.match(/Not invited yet/g)).toHaveLength(1);

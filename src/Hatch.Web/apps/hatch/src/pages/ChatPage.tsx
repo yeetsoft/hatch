@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Card, EmptyState, Field, Modal, PageHeader, Table, Text } from '@hatch/ui';
 import {
   createChatWorkspace,
@@ -19,6 +19,7 @@ import {
 import { ChatBindings } from '../components/ChatBindings';
 import { ChatRooms } from '../components/ChatRooms';
 import { CopyMarkdownButton } from '../components/CopyMarkdownButton';
+import { sortWorkspaces } from '../lib/chatOrder';
 import { agoPhrase } from '../lib/claim';
 import { message } from '../lib/errors';
 import { facetClass } from '../lib/facet';
@@ -47,6 +48,7 @@ export function ChatPage() {
   const [token, setToken] = useState('');
   const [pending, setPending] = useState<ChatWorkspace | null>(null);
   const [busy, setBusy] = useState(false);
+  const ordered = useMemo(() => sortWorkspaces(workspaces ?? []), [workspaces]);
   // What is waiting and what Slack last said move every few seconds, so they
   // are their own read, kept fresh while the page is on screen.
   const { data: delivery, reload: reloadDelivery } = useLoaded<ChatDelivery>(getChatDelivery, { everyMs: POLL_MS });
@@ -192,7 +194,7 @@ export function ChatPage() {
       />
 
       <Card>
-        <ManifestBlock manifest={manifest} workspaces={workspaces} />
+        <ManifestBlock manifest={manifest} workspaces={ordered} />
       </Card>
 
       <Card>
@@ -212,7 +214,7 @@ export function ChatPage() {
       {workspaces && workspaces.length > 0 && (
         <Card flush>
           <WorkspaceTable
-            workspaces={workspaces}
+            workspaces={ordered}
             projects={projects}
             delivery={delivery?.workspaces ?? []}
             now={new Date()}
@@ -231,7 +233,7 @@ export function ChatPage() {
         </Card>
       )}
 
-      {workspaces?.map((workspace) => (
+      {ordered.map((workspace) => (
         <Card key={workspace.id}>
           <h2 className="hatch-chat-heading">Rooms on {workspace.name}</h2>
           <ChatRooms workspace={workspace} projects={projects} />
@@ -250,7 +252,7 @@ export function ChatPage() {
     what each app lacks. */
 export function ManifestBlock({ manifest, workspaces }: { manifest: string | null; workspaces?: ChatWorkspace[] | null }) {
   const [showingNew, setShowingNew] = useState(false);
-  const connected = workspaces ?? [];
+  const connected = sortWorkspaces(workspaces ?? []);
 
   return (
     <div>
