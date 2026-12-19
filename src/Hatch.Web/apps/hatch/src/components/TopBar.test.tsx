@@ -41,7 +41,7 @@ describe('TopBar', () => {
   });
 
   it('marks the gear and says a reply is waiting only when asked to', () => {
-    const render = (menuMark?: 'unread') =>
+    const render = (menuMark?: 'unread' | 'held') =>
       renderToStaticMarkup(
         <ThemeProvider>
           <TopBar appName="Test" menuMark={menuMark} />
@@ -52,6 +52,19 @@ describe('TopBar', () => {
     expect(marked).toMatch(/<button[^>]*aria-label="Settings and theme, a reply is waiting"/);
     expect(marked).toContain('<i class="hatch-assistant-mark" aria-hidden="true"></i>');
     expect(render()).not.toContain('hatch-assistant-mark');
+  });
+
+  it('marks the gear amber and says a runner is held, ahead of a reply waiting', () => {
+    const render = (menuMark?: 'unread' | 'held') =>
+      renderToStaticMarkup(
+        <ThemeProvider>
+          <TopBar appName="Test" menuMark={menuMark} />
+        </ThemeProvider>,
+      );
+
+    const marked = render('held');
+    expect(marked).toMatch(/<button[^>]*aria-label="Settings and theme, a runner is held"/);
+    expect(marked).toContain('<i class="hatch-assistant-mark hatch-assistant-mark--held" aria-hidden="true"></i>');
   });
 
   it('carries the full-width modifier only when asked for it', () => {

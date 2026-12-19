@@ -12,7 +12,8 @@ let clockedInAt: number | null = null;
 vi.mock('../lib/useClockedIn', () => ({ useClockedIn: () => clockedInAt }));
 
 let unseen = 0;
-vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen }));
+let held: string[] = [];
+vi.mock('../lib/useUnseenReplies', () => ({ useUnseenReplies: () => unseen, useHeldRunners: () => held }));
 
 let peckOn = false;
 vi.mock('../lib/usePeck', () => ({ usePeck: () => peckOn }));
@@ -130,6 +131,30 @@ describe('PrimaryNav', () => {
       expect(link).toContain('aria-label="Assistant, a reply is waiting"');
       expect(link).toContain('<i class="hatch-assistant-mark" aria-hidden="true"></i>');
     } finally {
+      unseen = 0;
+    }
+  });
+
+  it('marks Assistant amber and names the held runner while one is held', () => {
+    held = ['Nimbus'];
+    try {
+      const link = assistantLink(renderAt('/ambitions'));
+      expect(link).toContain('aria-label="Assistant, holding Nimbus"');
+      expect(link).toContain('<i class="hatch-assistant-mark hatch-assistant-mark--held" aria-hidden="true"></i>');
+    } finally {
+      held = [];
+    }
+  });
+
+  it('holding wins over waiting when both are true', () => {
+    held = ['Nimbus'];
+    unseen = 2;
+    try {
+      const link = assistantLink(renderAt('/ambitions'));
+      expect(link).toContain('aria-label="Assistant, holding Nimbus"');
+      expect(link).toContain('<i class="hatch-assistant-mark hatch-assistant-mark--held" aria-hidden="true"></i>');
+    } finally {
+      held = [];
       unseen = 0;
     }
   });

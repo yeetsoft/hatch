@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { giveBackConversation, takeOverConversation } from '../api/client';
+import { announceAssistantSeen } from './assistantSeen';
 import { message } from './errors';
 import type { TakeoverPresses } from './assistantTakeover';
 
@@ -45,6 +46,7 @@ export function useTakeover({
     try {
       await call(openId);
       set(openId, { busy: false, ...answered });
+      announceAssistantSeen();
     } catch (err) {
       set(openId, { busy: false, error: message(err) });
     }

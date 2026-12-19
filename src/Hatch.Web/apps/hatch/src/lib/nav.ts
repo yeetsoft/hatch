@@ -101,6 +101,9 @@ export const ASSISTANT_ROW: NavRow = { to: '/assistant', label: 'Assistant' };
 /** The Assistant entry's accessible name while a reply waits to be seen. */
 export const ASSISTANT_WAITING = 'Assistant, a reply is waiting';
 
+/** The Assistant entry's accessible name while one or more runners are held. */
+export const assistantHolding = (runners: string[]): string => `Assistant, holding ${runners.join(' and ')}`;
+
 /** The pages other than the board a person can choose as home: where the logo
     goes, and what it is called. One table, so a new home page is one line. */
 const HOMES: Record<'ambitions' | 'readiness', { to: string; label: string }> = {

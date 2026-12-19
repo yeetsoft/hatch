@@ -58,12 +58,12 @@ import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
 import { PeckProvider, usePeck } from './lib/usePeck';
 import { ClockedInProvider } from './lib/useClockedIn';
-import { UnseenRepliesProvider, useUnseenReplies } from './lib/useUnseenReplies';
+import { UnseenRepliesProvider, useHeldRunners, useUnseenReplies } from './lib/useUnseenReplies';
 import { ClockedInRow } from './components/ClockedInMark';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
-import { ASSISTANT_ROW, ASSISTANT_WAITING, HOME, PECK_ROW, homeLabel, isHomeCurrent, navRows } from './lib/nav';
+import { ASSISTANT_ROW, ASSISTANT_WAITING, HOME, PECK_ROW, assistantHolding, homeLabel, isHomeCurrent, navRows } from './lib/nav';
 import { usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
@@ -105,6 +105,8 @@ function AppShell() {
   const { me, isAdmin } = useMe();
   const peck = usePeck();
   const replyWaiting = useUnseenReplies() > 0;
+  const held = useHeldRunners();
+  const holding = held.length > 0;
   const isPhone = usePhone();
   const location = useLocation();
   const pull = usePullToRefresh();
@@ -173,7 +175,7 @@ function AppShell() {
                 </>
               }
               /* The phone has no bar entries, so the gear says a reply waits. */
-              menuMark={isPhone && replyWaiting ? 'unread' : undefined}
+              menuMark={isPhone && holding ? 'held' : isPhone && replyWaiting ? 'unread' : undefined}
               menu={
                 <>
                   {isPhone && (
@@ -199,9 +201,14 @@ function AppShell() {
                                 as={NavLink}
                                 to={row.to}
                                 className="hatch-assistant-entry"
-                                aria-label={replyWaiting ? ASSISTANT_WAITING : undefined}
+                                aria-label={holding ? assistantHolding(held) : replyWaiting ? ASSISTANT_WAITING : undefined}
                               >
-                                {replyWaiting && <i className="hatch-assistant-mark" aria-hidden="true" />}
+                                {(holding || replyWaiting) && (
+                                  <i
+                                    className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`}
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 {row.label}
                               </Menu.Item>
                               {/* It and Search are both top-level, so no rule would fall between them by itself. */}

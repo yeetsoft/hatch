@@ -10069,7 +10069,7 @@ public record ConversationTakeoverReturnedRequest(string? Where = null, string? 
 public record ConversationRenameRequest(string? Title = null);
 
 /// <summary>How many of the caller's conversations have an answer they have not seen.</summary>
-public record ConversationUnseenDto(int Count);
+public record ConversationUnseenDto(int Count, IReadOnlyList<string>? Holding = null);
 
 /// <summary>A runner the caller can start a conversation on.</summary>
 /// <param name="State"><c>idle</c>, <c>working</c> or <c>off</c>.</param>
