@@ -53,8 +53,8 @@ function SinceCell({ area, now, offsetMinutes }: { area: ReadinessArea; now: Dat
 }
 
 /** One area as a row of the chart: its name and summary, its level and stage, the bar with its dots, what moved, and
-    the sentence under it. An area under another is indented with a tree mark; a heading is its name and summary alone. Pressing
-    the name, or Enter on it, opens the area's detail under the row; several rows may be open at once. */
+    the sentence under it. An area under another is indented with a tree mark; a heading is its name and summary alone.
+    Pressing the name, or Enter on it, opens the area's detail under the row; several rows may be open at once. */
 export function ReadinessRow({
   area,
   parent,
