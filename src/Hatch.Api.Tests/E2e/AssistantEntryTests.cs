@@ -27,11 +27,14 @@ public class AssistantEntryTests(ITestOutputHelper output)
     /// <summary>The count the stubbed read answers; a case sets it to change what the bar is told.</summary>
     private int unseen;
 
+    /// <summary>The held runners the stubbed read answers; a case sets it to change what the bar is told.</summary>
+    private string[] holding = [];
+
     private Task AnswerUnseen(IBrowserContext context) =>
         context.RouteAsync(UnseenPattern, route => route.FulfillAsync(new()
         {
             ContentType = "application/json",
-            Body = JsonSerializer.Serialize(new { count = Volatile.Read(ref unseen) }),
+            Body = JsonSerializer.Serialize(new { count = Volatile.Read(ref unseen), holding = Volatile.Read(ref holding) }),
         }));
 
     /// <summary>What the bar's Assistant entry looks like: whether it is last, lit, named and marked, and the mark's place and colour.</summary>
@@ -147,6 +150,25 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Assert.True(waiting.GetProperty("scroll").GetInt32() <= waiting.GetProperty("client").GetInt32(), "the page scrolls sideways: " + waiting);
             await Shot(harness, deadline, "computer-waiting");
 
+            // A held runner marks the entry amber instead of white, and names it - ahead of the reply still waiting.
+            Volatile.Write(ref holding, ["Nimbus"]);
+            await deadline.BoundAsync("announcing a held runner", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
+            await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry .hatch-assistant-mark--held");
+            var held = await ReadAsync(harness, deadline, ReadBarScript);
+            output.WriteLine($"held: {held}");
+            Assert.Equal("Assistant, holding Nimbus", held.GetProperty("name").GetString());
+            Assert.False(IsLight(held.GetProperty("markFill").GetString()), "the held mark is white: " + held);
+            await Shot(harness, deadline, "computer-held");
+
+            // Given back, the mark switches back to white and the reply-waiting name returns.
+            Volatile.Write(ref holding, []);
+            await deadline.BoundAsync("announcing the runner given back", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
+            await harness.WaitForHiddenAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry .hatch-assistant-mark--held");
+            var backToWaiting = await ReadAsync(harness, deadline, ReadBarScript);
+            output.WriteLine($"backToWaiting: {backToWaiting}");
+            Assert.Equal(Waiting, backToWaiting.GetProperty("name").GetString());
+            Assert.True(IsLight(backToWaiting.GetProperty("markFill").GetString()), "the mark did not go back to white: " + backToWaiting);
+
             // Pressed, it goes to the page and is lit there, and under it.
             await harness.ClickAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry");
             await harness.WaitForVisibleAsync(deadline, "nav.hatch-primary-nav a.hatch-assistant-entry[aria-current=\"page\"]");
@@ -215,6 +237,22 @@ public class AssistantEntryTests(ITestOutputHelper output)
             Assert.Equal("Search", waiting.GetProperty("secondRow").GetString());
             Assert.True(waiting.GetProperty("scroll").GetInt32() <= waiting.GetProperty("client").GetInt32(), "the page scrolls sideways: " + waiting);
             await Shot(harness, deadline, "phone-menu-waiting");
+
+            // A held runner marks the gear and the row amber instead, and names it - ahead of the reply still waiting.
+            Volatile.Write(ref holding, ["Nimbus"]);
+            await deadline.BoundAsync("announcing a held runner", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a runner is held\"]");
+            var held = await ReadAsync(harness, deadline, ReadPhoneScript);
+            output.WriteLine($"held: {held}");
+            Assert.Equal("Settings and theme, a runner is held", held.GetProperty("gearName").GetString());
+            Assert.False(IsLight(held.GetProperty("gearMarkFill").GetString()), "the gear's held mark is white: " + held);
+            Assert.Equal("Assistant, holding Nimbus", held.GetProperty("firstName").GetString());
+            await Shot(harness, deadline, "phone-menu-held");
+
+            // Given back, the gear and the row go back to the reply-waiting state.
+            Volatile.Write(ref holding, []);
+            await deadline.BoundAsync("announcing the runner given back", () => harness.Page!.EvaluateAsync("window.dispatchEvent(new Event('hatch:assistant-seen'))"));
+            await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Settings and theme, a reply is waiting\"]");
 
             // Pressed, it goes to the page.
             await harness.ClickAsync(deadline, ".hatch-phone-menu a");

@@ -11,14 +11,19 @@ export const UNSEEN_POLL_MS = 30 * 1000;
 /** Zero without a provider and until a read answers, so nothing draws the mark. */
 const UnseenRepliesContext = createContext(0);
 
+/** Empty without a provider and until a read answers, so nothing draws the mark. */
+const HeldRunnersContext = createContext<string[]>([]);
+
 /**
- * Holds how many conversations have a reply their person has not seen, so the bar, the phone menu and the gear read
- * one answer. It reads while the tab is on screen: every thirty seconds, on each change of page, and as soon as the
- * Assistant page says a reply has been seen. A read that fails leaves the last count, silently.
+ * Holds how many conversations have a reply their person has not seen, and which runners are held,
+ * so the bar, the phone menu and the gear read one answer. It reads while the tab is on screen: every
+ * thirty seconds, on each change of page, and as soon as the Assistant page says a reply has been seen.
+ * A read that fails leaves the last answer, silently.
  */
 export function UnseenRepliesProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [count, setCount] = useState(0);
+  const [holding, setHolding] = useState<string[]>([]);
 
   useEffect(() => {
     // An answer that arrives after a newer ask, or after this effect ended, is dropped.
@@ -27,7 +32,10 @@ export function UnseenRepliesProvider({ children }: { children: ReactNode }) {
       const mine = ++latest;
       getUnseenCount().then(
         (answer) => {
-          if (mine === latest) setCount(answer.count);
+          if (mine === latest) {
+            setCount(answer.count);
+            setHolding(answer.holding ?? []);
+          }
         },
         () => {},
       );
@@ -42,8 +50,15 @@ export function UnseenRepliesProvider({ children }: { children: ReactNode }) {
     };
   }, [pathname]);
 
-  return <UnseenRepliesContext.Provider value={count}>{children}</UnseenRepliesContext.Provider>;
+  return (
+    <UnseenRepliesContext.Provider value={count}>
+      <HeldRunnersContext.Provider value={holding}>{children}</HeldRunnersContext.Provider>
+    </UnseenRepliesContext.Provider>
+  );
 }
 
 /** How many replies are waiting to be seen. */
 export const useUnseenReplies = (): number => useContext(UnseenRepliesContext);
+
+/** The names of the runners a conversation currently holds. */
+export const useHeldRunners = (): string[] => useContext(HeldRunnersContext);

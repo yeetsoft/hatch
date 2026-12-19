@@ -2,12 +2,12 @@ import { useCallback } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu } from '@hatch/ui';
 import type { MenuTone } from '@hatch/ui';
-import { ASSISTANT_ROW, ASSISTANT_WAITING, PECK_ROW, activeGroup, navFor } from '../lib/nav';
+import { ASSISTANT_ROW, ASSISTANT_WAITING, PECK_ROW, activeGroup, assistantHolding, navFor } from '../lib/nav';
 import type { NavEntry } from '../lib/nav';
 import { useAssistantPanel } from '../lib/useAssistantPanel';
 import { useMe } from '../lib/useMe';
 import { usePeck } from '../lib/usePeck';
-import { useUnseenReplies } from '../lib/useUnseenReplies';
+import { useHeldRunners, useUnseenReplies } from '../lib/useUnseenReplies';
 import { useWidePanel } from '../lib/viewport';
 import { ClockedInMark } from './ClockedInMark';
 import { SearchGlyph } from './SearchGlyph';
@@ -52,6 +52,8 @@ function NavLinkEntry({ entry }: { entry: Extract<NavEntry, { kind: 'link' }> })
     (`registerEntry`). Lit on its own address and every one under it, with a
     white mark while a reply waits, on either branch. */
 function AssistantNavLink() {
+  const held = useHeldRunners();
+  const holding = held.length > 0;
   const waiting = useUnseenReplies() > 0;
   const wide = useWidePanel();
   const { pathname } = useLocation();
@@ -69,12 +71,16 @@ function AssistantNavLink() {
 
   if (wide && !underAssistant) {
     const label = panel.open
-      ? waiting
-        ? `${ASSISTANT_ROW.label}, open, a reply is waiting`
-        : `${ASSISTANT_ROW.label}, open`
-      : waiting
-        ? ASSISTANT_WAITING
-        : undefined;
+      ? holding
+        ? `${ASSISTANT_ROW.label}, open, holding ${held.join(' and ')}`
+        : waiting
+          ? `${ASSISTANT_ROW.label}, open, a reply is waiting`
+          : `${ASSISTANT_ROW.label}, open`
+      : holding
+        ? assistantHolding(held)
+        : waiting
+          ? ASSISTANT_WAITING
+          : undefined;
     return (
       <button
         type="button"
@@ -85,7 +91,9 @@ function AssistantNavLink() {
         onClick={panel.toggle}
       >
         {ASSISTANT_ROW.label}
-        {waiting && <i className="hatch-assistant-mark" aria-hidden="true" />}
+        {(holding || waiting) && (
+          <i className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`} aria-hidden="true" />
+        )}
       </button>
     );
   }
@@ -94,10 +102,12 @@ function AssistantNavLink() {
     <NavLink
       to={ASSISTANT_ROW.to}
       className={(state) => `${navLinkClass(state)} hatch-assistant-entry`}
-      aria-label={waiting ? ASSISTANT_WAITING : undefined}
+      aria-label={holding ? assistantHolding(held) : waiting ? ASSISTANT_WAITING : undefined}
     >
       {ASSISTANT_ROW.label}
-      {waiting && <i className="hatch-assistant-mark" aria-hidden="true" />}
+      {(holding || waiting) && (
+        <i className={`hatch-assistant-mark${holding ? ' hatch-assistant-mark--held' : ''}`} aria-hidden="true" />
+      )}
     </NavLink>
   );
 }

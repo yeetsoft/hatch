@@ -115,9 +115,13 @@ public class ConversationsController(
     [HttpGet("unseen")]
     public async Task<ActionResult<ConversationUnseenDto>> Unseen(CancellationToken ct)
     {
-        if (await MineAsync(ct) is not { } rows) return new ConversationUnseenDto(0);
+        if (await MineAsync(ct) is not { } rows) return new ConversationUnseenDto(0, []);
 
-        return new ConversationUnseenDto((await UnseenAsync(await rows.ToListAsync(ct), ct)).Count);
+        var materialized = await rows.ToListAsync(ct);
+        var unseen = await UnseenAsync(materialized, ct);
+        var holding = await HoldingAsync(materialized, ct);
+
+        return new ConversationUnseenDto(unseen.Count, holding);
     }
 
     /// <summary>
@@ -409,6 +413,27 @@ public class ConversationsController(
                 && t.EndedAt > (byId[t.ConversationId].SeenAt ?? byId[t.ConversationId].CreatedAt))
             .Select(t => t.ConversationId)
             .ToHashSet();
+    }
+
+    /// <summary>The names of the runners held on these conversations' keys, if any.</summary>
+    private async Task<IReadOnlyList<string>> HoldingAsync(IReadOnlyCollection<EfHatchConversation> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0) return [];
+
+        var keyIds = rows.Select(c => c.ApiKeyId).Distinct().ToList();
+        var heldKeyIds = await db.RunnerTakeovers.AsNoTracking()
+            .Where(t => keyIds.Contains(t.ApiKeyId) && t.HeldAt != null && t.EndedAt == null)
+            .Select(t => t.ApiKeyId)
+            .Distinct()
+            .ToListAsync(ct);
+        if (heldKeyIds.Count == 0) return [];
+
+        var allKeys = await keys.ListApiKeysAsync(ct);
+        return heldKeyIds
+            .Select(id => allKeys.FirstOrDefault(k => k.Id == id)?.Name)
+            .Where(name => name is not null)
+            .Select(name => name!)
+            .ToList();
     }
 
     /// <summary>Settles the takeovers on these conversations' runners, and answers each conversation's open one.</summary>

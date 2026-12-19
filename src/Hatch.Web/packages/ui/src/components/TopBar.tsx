@@ -41,7 +41,7 @@ export interface TopBarProps {
   menu?: ReactNode;
   /** Draws a mark on the gear, and says so in its name, while something in the
       panel is waiting. The app styles the mark (`.hatch-assistant-mark`). */
-  menuMark?: 'unread';
+  menuMark?: 'unread' | 'held';
   /** Opens the gear's panel on first render, uncontrolled. For the gallery's
       "open" specimens - see `Menu`'s own `defaultOpen`, which this forwards to. */
   menuDefaultOpen?: boolean;
@@ -114,14 +114,25 @@ export function TopBar({
         <div className="hatch-topbar__side hatch-topbar__side--end">
           {trailing}
           <Menu
-            label={menuMark ? 'Settings and theme, a reply is waiting' : 'Settings and theme'}
+            label={
+              menuMark === 'held'
+                ? 'Settings and theme, a runner is held'
+                : menuMark
+                  ? 'Settings and theme, a reply is waiting'
+                  : 'Settings and theme'
+            }
             tone="accent"
             align="end"
             defaultOpen={menuDefaultOpen}
             trigger={(props) => (
               <button {...props} className={menuMark ? `${props.className} hatch-assistant-entry` : props.className}>
                 <GearIcon />
-                {menuMark && <i className="hatch-assistant-mark" aria-hidden="true" />}
+                {menuMark && (
+                  <i
+                    className={`hatch-assistant-mark${menuMark === 'held' ? ' hatch-assistant-mark--held' : ''}`}
+                    aria-hidden="true"
+                  />
+                )}
               </button>
             )}
           >
