@@ -20,7 +20,15 @@ import { refusedModelsDraft, refusedModelsRequest } from './runnerModels';
 import { sameColumnIds, workableColumns } from './runnerColumns';
 import { runnerTagsDraft, runnerTagsRequest, sameTags } from './runnerTags';
 import { compactTokens, parseTokenCount, thousands, TOKEN_FIELD_HINT } from './workLog';
-import type { Runner, RunnerFailure, RunnerPatchRequest, RunnerSession, RunnerStatusMode, Status } from '../types';
+import type {
+  Runner,
+  RunnerFailure,
+  RunnerPatchRequest,
+  RunnerSession,
+  RunnerStatusMode,
+  RunnerTakenOver,
+  Status,
+} from '../types';
 
 /** The eight states a row can be in, in the order they are decided. */
 export type RunnerActivity = 'gone' | 'agent-down' | 'exhausted' | 'throttled' | 'paused' | 'stopping' | 'working' | 'idle';
@@ -298,17 +306,21 @@ export function runnerStrip(runners: readonly Runner[], now: Date): RunnerStripR
 /** Whether this row was replaced by another name from the same checkout. */
 export const isRetired = (runner: Runner) => Boolean(runner.retiredAt);
 
-/** The states the list's glyph can draw - `RunnerActivity` plus `none`, for a
-    runner that has never had a session at all. */
-export type RunnerGlyphState = RunnerActivity | 'none';
+/** The states the list's glyph can draw - `RunnerActivity`, `none` for a
+    runner that has never had a session at all, and `held` for one a
+    conversation has taken over. Holding is the runner's, not a session's, so
+    `held` is not a `RunnerActivity`. */
+export type RunnerGlyphState = RunnerActivity | 'none' | 'held';
 
 /** How the glyph states rank against each other, highest first: gone beats
-    everything, and a runner with no session at all outranks nothing. */
+    everything, a taken-over runner beats paused and below, and a runner with no
+    session at all outranks nothing. */
 const RANK: Record<RunnerGlyphState, number> = {
   gone: 7,
   'agent-down': 6,
   exhausted: 5,
   throttled: 4,
+  held: 3.5,
   paused: 3,
   stopping: 3,
   working: 2,
@@ -325,6 +337,12 @@ const RANK: Record<RunnerGlyphState, number> = {
  * sessions alone.
  */
 export function runnerGlyphState(runner: Runner, now: Date): RunnerGlyphState {
+  const base = sessionGlyphState(runner, now);
+  return runner.takenOver && RANK[base] < RANK.held ? 'held' : base;
+}
+
+/** The state its sessions alone give a runner, before a takeover is weighed. */
+function sessionGlyphState(runner: Runner, now: Date): RunnerGlyphState {
   const live = liveSessions(runner, now);
   if (live.length === 0) return runner.lastSeenAt !== null ? 'gone' : 'none';
 
@@ -361,6 +379,11 @@ export function runnerLastSeen(runner: Runner): string | null {
   return runner.lastSeenAt;
 }
 
+/** When a takeover began, as the clock words the page speaks in: `12:58pm`. */
+export function takenOverSince(held: RunnerTakenOver, now: Date): string {
+  return resetClockWords(new Date(held.since), now) ?? 'a while ago';
+}
+
 /** The row's second line, worded by its glyph state. */
 export function rowSecondLine(runner: Runner, now: Date): string {
   const state = runnerGlyphState(runner, now);
@@ -383,6 +406,11 @@ export function rowSecondLine(runner: Runner, now: Date): string {
     case 'exhausted':
     case 'agent-down':
       return sessionParts(speakingSession(runner, now) as RunnerSession, runner, now).words;
+    case 'held': {
+      const held = runner.takenOver as RunnerTakenOver;
+      const lead = held.state === 'returning' ? 'Being given back - taken over' : 'Taken over';
+      return `${lead} by ${held.by} since ${takenOverSince(held, now)}`;
+    }
     case 'gone':
       return `Gone - last seen ${agoPhrase(runnerLastSeen(runner), now)}`;
     default:

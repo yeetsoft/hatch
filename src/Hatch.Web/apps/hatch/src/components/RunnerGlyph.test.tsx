@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { RunnerGlyph } from './RunnerGlyph';
 import type { RunnerGlyphState } from '../lib/runners';
 
-const STATES: RunnerGlyphState[] = ['gone', 'exhausted', 'throttled', 'paused', 'stopping', 'working', 'idle', 'none'];
+const STATES: RunnerGlyphState[] = ['gone', 'exhausted', 'throttled', 'paused', 'stopping', 'working', 'idle', 'none', 'held'];
 
 const draw = (state: RunnerGlyphState) => renderToStaticMarkup(<RunnerGlyph state={state} label={`label for ${state}`} />);
 
@@ -35,6 +35,15 @@ describe('RunnerGlyph', () => {
   it('dashes the ring of a runner that never started', () => {
     expect(draw('none')).toContain('stroke-dasharray');
     expect(draw('idle')).not.toContain('stroke-dasharray');
+  });
+
+  it('draws a held runner as a ring with a filled centre, in its own class', () => {
+    const html = draw('held');
+
+    expect(html).toContain('hatch-runner-glyph--held');
+    expect(html).toContain('<circle cx="12" cy="12" r="3.5" fill="currentColor"></circle>');
+    expect(html).toContain('fill="none"');
+    expect(html).not.toContain('stroke-dasharray');
   });
 
   it('draws no literal colour: the ink is the class\'s', () => {

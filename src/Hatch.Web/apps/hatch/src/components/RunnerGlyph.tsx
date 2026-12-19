@@ -34,6 +34,13 @@ const SHAPES: Record<RunnerGlyphState, ReactElement> = {
       <path fill="currentColor" d="M12 4.5a7.5 7.5 0 0 0 0 15Z" />
     </>
   ),
+  // A ring with a filled centre: a conversation has hold of it.
+  held: (
+    <>
+      {RING}
+      <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+    </>
+  ),
   // Two bars, for paused and stopping alike: the words say which.
   paused: (
     <>

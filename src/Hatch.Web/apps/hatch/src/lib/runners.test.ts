@@ -70,7 +70,7 @@ import {
   TOKEN_WARN_PERCENT,
   ACTIVITY_TONES,
 } from './runners';
-import type { Runner, RunnerFailure, RunnerSession, Status } from '../types';
+import type { Runner, RunnerFailure, RunnerSession, RunnerTakenOver, Status } from '../types';
 import { resetClockWords } from './attention';
 import type { RunnerBounds } from './runners';
 import { agoPhrase } from './claim';
@@ -1893,5 +1893,69 @@ describe('releaseFailureWords', () => {
   it('draws a kind this build does not know as it came', () => {
     expect(releaseFailureWords('disk-full', 'build-box')).toBe('build-box hit a failure (disk-full)');
     expect(releaseFailureWords('board-paused', 'build-box')).toBe('build-box hit a failure (board-paused)');
+  });
+});
+
+describe('a taken-over runner', () => {
+  const held = (over: Partial<RunnerTakenOver> = {}): RunnerTakenOver => ({
+    by: 'Ada',
+    since: at(-3_600_000),
+    state: 'held',
+    canGiveBack: true,
+    conversationId: null,
+    conversationTitle: null,
+    ...over,
+  });
+  const quiet = at(-GONE_AFTER * 1000 - 1000);
+
+  it('is held over working, idle, paused, stopping and not started', () => {
+    const takenOver = held();
+
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1, claimKey: 'AER-1' })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1 })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1, state: 'paused' })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [session({ id: 1, state: 'stopping' })] }), NOW)).toBe('held');
+    expect(runnerGlyphState(runner({ takenOver, lastSeenAt: null }), NOW)).toBe('held');
+  });
+
+  it('loses to throttled, exhausted, agent-down and gone', () => {
+    const takenOver = held();
+    const states = (over: Partial<RunnerSession>) => runner({ takenOver, sessions: [session({ id: 1, ...over })] });
+
+    expect(runnerGlyphState(states({ throttledUntil: at(1000) }), NOW)).toBe('throttled');
+    expect(runnerGlyphState(states({ exhaustedUntil: at(1000) }), NOW)).toBe('exhausted');
+    expect(runnerGlyphState(states({ agentDownUntil: at(60_000), agentDownKind: 'signed-out' }), NOW)).toBe('agent-down');
+    expect(runnerGlyphState(states({ lastSeenAt: quiet }), NOW)).toBe('gone');
+    expect(runnerGlyphState(runner({ takenOver, sessions: [] }), NOW)).toBe('gone');
+  });
+
+  it('changes nothing for a runner no conversation holds', () => {
+    const sessions = [session({ id: 1, claimKey: 'AER-1' })];
+
+    expect(runnerGlyphState(runner({ sessions, takenOver: null }), NOW)).toBe('working');
+    expect(runnerGlyphState(runner({ sessions }), NOW)).toBe('working');
+  });
+
+  it('says who holds it and since when on the row', () => {
+    const since = at(-3_600_000);
+    const sessions = [session({ id: 1 })];
+    const clock = resetClockWords(new Date(since), NOW);
+
+    expect(rowSecondLine(runner({ sessions, takenOver: held({ since }) }), NOW)).toBe(`Taken over by Ada since ${clock}`);
+  });
+
+  it('says it is being given back while its loop puts its tree right', () => {
+    const since = at(-3_600_000);
+    const clock = resetClockWords(new Date(since), NOW);
+    const r = runner({ sessions: [session({ id: 1 })], takenOver: held({ since, state: 'returning' }) });
+
+    expect(runnerGlyphState(r, NOW)).toBe('held');
+    expect(rowSecondLine(r, NOW)).toBe(`Being given back - taken over by Ada since ${clock}`);
+  });
+
+  it('says a while ago for a time it cannot read', () => {
+    const r = runner({ sessions: [session({ id: 1 })], takenOver: held({ since: 'lately' }) });
+
+    expect(rowSecondLine(r, NOW)).toBe('Taken over by Ada since a while ago');
   });
 });
