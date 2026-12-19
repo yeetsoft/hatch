@@ -11,7 +11,8 @@ namespace Hatch.Api.Tests.E2e;
 /// <summary>
 /// HA-3711, drawn: the docked Assistant panel puts a refused first message back in its box, typed or pressed from a
 /// suggestion, and keeps it across a reload; and a reply read in the open panel clears the bar's mark, where a
-/// closed panel leaves it. A desktop case, since a phone has no docked panel.
+/// closed panel leaves it. Carry on with another runner still fills the new box. Desktop cases, since a phone has
+/// no docked panel.
 ///
 /// <para>A scratch database has no runner and no conversation, so every <c>/api/conversations</c> route is answered
 /// here with <c>context.RouteAsync</c>. Everything else, and the bundle, is real.</para>
@@ -44,6 +45,25 @@ public class AssistantPanelKeepsTests(ITestOutputHelper output)
     /// <summary>Whether the stubbed conversation holds a finished reply nobody has seen.</summary>
     private bool replied;
 
+    /// <summary>Whether Nimbus is out of usage, with Pipette there to carry on.</summary>
+    private bool spent;
+
+    private object Runner(string name, string? exhaustedUntil = null) => new
+    {
+        name,
+        state = "idle",
+        where = "galley",
+        agent = "claude",
+        claimKey = (string?)null,
+        why = (string?)null,
+        lastSeenAt = At,
+        live = true,
+        paused = false,
+        exhaustedUntil,
+        agentDownKind = (string?)null,
+        revoked = false,
+    };
+
     private object Conversation(bool withEvents) => new
     {
         id = "c1",
@@ -69,6 +89,8 @@ public class AssistantPanelKeepsTests(ITestOutputHelper output)
         machine = "galley",
         agent = "claude",
         unseen = replied && Volatile.Read(ref seen) == 0,
+        runnerFacts = (object?)null,
+        cutOff = false,
     };
 
     /// <summary>A conversation can be started and every message to it is refused.</summary>
@@ -94,7 +116,9 @@ public class AssistantPanelKeepsTests(ITestOutputHelper output)
             {
                 "/api/conversations" when route.Request.Method == "POST" => new { id = "c1" },
                 "/api/conversations" => Array.Empty<object>(),
-                "/api/conversations/runners" => new[] { new { name = "Nimbus", state = "idle", where = "galley", agent = "claude", claimKey = (string?)null, why = (string?)null } },
+                "/api/conversations/runners" => spent
+                    ? new[] { Runner("Nimbus", exhaustedUntil: "2099-01-01T00:00:00Z"), Runner("Pipette") }
+                    : new[] { Runner("Nimbus") },
                 "/api/conversations/unseen" => new { count = replied && Volatile.Read(ref seen) == 0 ? 1 : 0 },
                 _ when path.EndsWith("/receipts", StringComparison.Ordinal) => Array.Empty<object>(),
                 _ when path.EndsWith("/events", StringComparison.Ordinal) => Array.Empty<object>(),
@@ -173,6 +197,18 @@ public class AssistantPanelKeepsTests(ITestOutputHelper output)
         await WaitForSeen(deadline);
         await harness.WaitForHiddenAsync(deadline, Mark);
         Assert.Equal(1, Volatile.Read(ref seen));
+    });
+
+    [SkippableFact(Timeout = CaseTimeoutMs)]
+    public Task CarryOn_PutsTheLastQuestionInTheNewBox_Unsent() => RunAsync("AssistantPanelKeepsCarried", async (harness, deadline, baseUrl, _) =>
+    {
+        replied = true;
+        spent = true;
+        await harness.OpenAsync(deadline, baseUrl, "/", Stored(open: true, conversationId: "c1"));
+        await harness.ClickAsync(deadline, $"{Docked} button:text-is('Carry on with Pipette')");
+        await harness.WaitForVisibleAsync(deadline, $"{Box}:enabled");
+        await Settle(harness, deadline);
+        Assert.Equal("What is waiting on me?", await deadline.BoundAsync("reading the box", () => harness.Page!.Locator(Box).InputValueAsync()));
     });
 
     private async Task AssertRefusedAndKept(E2eHarness harness, Deadline deadline, string words, string state)
