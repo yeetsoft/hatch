@@ -29,7 +29,11 @@ left out of a printed page.
 
 On an issue's page, or on the board with a card peeked or focused with the
 keyboard, the panel's empty box offers **Ask about DEMO-12**. Pressing it sends
-that as the first message. On the board it also offers **What is waiting on
+that as the first message. A first message you type yourself with an issue in
+view reaches the runner with that issue's key after your words, so "why is
+this stuck?" is about the issue you are looking at; the transcript, the title
+and the draft keep only what you typed, and a later message adds nothing. On
+the board it also offers **What is waiting on
 me?** and **Why is nothing moving?**, pressed the same way, whether or not a
 card is in view. Off the board, with nothing in view, the box offers nothing
 and keeps its usual wording. What is offered never touches what you have

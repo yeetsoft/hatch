@@ -116,6 +116,10 @@ export function AssistantPanel() {
   const inView = useIssueInView();
 
   const openId = panel.conversationId ?? undefined;
+  /* What a new conversation offers to ask about: the issue the console opened
+     the panel for, else the one in view as this renders. The same key goes
+     with a first typed message, so what the chip offered is what is sent. */
+  const subject = openId === undefined ? (panel.subjectKey ?? inView) : null;
   const thread = useConversation(openId);
   const shown = wide && panel.open && !underAssistantPage(pathname);
 
@@ -141,6 +145,7 @@ export function AssistantPanel() {
     restart: thread.restart,
     reload: list.reload,
     onStarted: panel.setConversationId,
+    subject,
   });
 
   /* The composer's own draft is in-memory only; the panel's is the one kept
@@ -191,11 +196,8 @@ export function AssistantPanel() {
     panel.setConversationId(null);
     if (text !== '') panel.setDraft(text);
   };
-  /* What a new conversation offers to ask about: the issue the console opened
-     the panel for, else the one in view as this renders. Nothing in view, no
-     "Ask about" chip - but the two standing questions are the board's own,
-     and do not need a subject to go with them. */
-  const subject = openId === undefined ? (panel.subjectKey ?? inView) : null;
+  /* Nothing in view, no "Ask about" chip - but the two standing questions are
+     the board's own, and do not need a subject to go with them. */
   const onBoard = pathname === BOARD || pathname === HOME;
   const suggestions = [
     ...(subject !== null ? [`Ask about ${subject}`] : []),
