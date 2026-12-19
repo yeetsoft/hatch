@@ -1547,22 +1547,29 @@ public class SlackChatProvider(
     public Task<ChatReactOutcome> ReactAsync(string token, string channelId, string messageId, string name, CancellationToken ct) =>
         ReactAsync(token, channelId, messageId, new ChatReaction(name, true), false, ct);
 
-    public async Task UnfurlAsync(
+    /// <summary>Slack's code for links it will not draw cards under: it sent the app no <c>link_shared</c> for them, as for another app's message.</summary>
+    private const string CannotUnfurlCode = "cannot_unfurl_url";
+
+    public async Task<ChatUnfurlOutcome> UnfurlAsync(
         string token, string channelId, string messageId, IReadOnlyDictionary<string, ChatMessageContent> cards, CancellationToken ct)
     {
-        if (cards.Count == 0) return;
+        if (cards.Count == 0) return ChatUnfurlOutcome.Drawn;
 
         var unfurls = JsonSerializer.Serialize(cards.ToDictionary(
             c => c.Key, c => new Dictionary<string, object> { ["blocks"] = new object[] { Section(c.Value) } }));
 
         // CallAsync logs a refusal by its code - an app made before links:write gets missing_scope - and nothing waits on it.
-        await CallAsync("chat.unfurl", token, () => new HttpRequestMessage(HttpMethod.Post, UnfurlEndpoint)
+        var reply = await CallAsync("chat.unfurl", token, () => new HttpRequestMessage(HttpMethod.Post, UnfurlEndpoint)
         {
             Content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["channel"] = channelId, ["ts"] = messageId, ["unfurls"] = unfurls,
             }),
         }, ct);
+
+        return reply.Refusal is null ? ChatUnfurlOutcome.Drawn
+            : reply.Code == CannotUnfurlCode ? ChatUnfurlOutcome.NotShared
+            : ChatUnfurlOutcome.Refused;
     }
 
     public Task<ChatSendResult> UpdateAsync(string token, string channelId, string messageId, ChatMessageContent content, CancellationToken ct) =>
