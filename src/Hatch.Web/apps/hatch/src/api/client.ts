@@ -842,6 +842,11 @@ export const orderAreas = (projectId: number, request: AreaOrderRequest) =>
   fetchJson<Area[]>(`/api/projects/${projectId}/areas/order`, { method: 'PUT', ...asJson(request) });
 /** Removes an area that holds no capability and has none under it; the server refuses otherwise, in words. */
 export const removeArea = (id: number) => fetchJson<void>(`/api/areas/${id}`, { method: 'DELETE' });
+/** Sets an area's note (1 to 300 characters, trimmed by the server) and stamps who and when. Every save restamps. */
+export const setAreaNote = (id: number, text: string) =>
+  fetchJson<Area>(`/api/areas/${id}/note`, { method: 'PUT', ...asJson({ text }) });
+/** Clears an area's note. An area with none answers the same. */
+export const clearAreaNote = (id: number) => fetchJson<void>(`/api/areas/${id}/note`, { method: 'DELETE' });
 
 export const getAmbitions = (projectId?: number | number[]) => {
   const params = new URLSearchParams();

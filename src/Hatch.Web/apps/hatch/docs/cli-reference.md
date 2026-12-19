@@ -1372,7 +1372,10 @@ An area is a line of `<key> <name>  TRL <n>  <level name>`. The line under it
 names the next level and each capability that stops it, as
 `#<id> <state> <short name>`. Where nothing stops it, the line says the area is
 `at TRL 9` or that `nothing is written above TRL <n>`. An area under another is
-indented two spaces beneath the one above it. A heading prints its name alone.
+indented two spaces beneath the one above it. A heading prints its name alone. An area with a
+note prints it last, as `<who>, <day>: <note>` (`ada, 13 Dec 2026: Invite-only for now.`), the
+day read in UTC so a read prints the same on every machine; a heading's note, if it kept one,
+is not printed.
 A project with no area says `<key> has no areas`, and a key that can see none
 says `this key can see no project`.
 

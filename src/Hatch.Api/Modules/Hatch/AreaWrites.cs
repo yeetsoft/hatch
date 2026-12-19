@@ -50,6 +50,15 @@ internal static class AreaWrites
             : null;
     }
 
+    /// <summary>The note trimmed, or a refusal where it is blank or too long.</summary>
+    private static BadRequestObjectResult? CheckNote(string? raw, out string note)
+    {
+        note = (raw ?? string.Empty).Trim();
+        return note.Length == 0 || note.Length > EfHatchArea.MaxNoteLength
+            ? new($"a note is 1 to {EfHatchArea.MaxNoteLength} characters")
+            : null;
+    }
+
     private static async Task<BadRequestObjectResult?> NameFreeAsync(HatchContext db, int projectId, string name, long exceptId, CancellationToken ct)
     {
         var lowered = name.ToLower();
@@ -274,6 +283,45 @@ internal static class AreaWrites
         return null;
     }
 
+    /// <summary>
+    /// Sets the area's note and stamps who and when. Every save restamps, the text unchanged or not:
+    /// that is how a person confirms an old note. A note never moves a level.
+    /// </summary>
+    internal static async Task<ObjectResult?> SetNoteAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, AreaNoteRequest request, CancellationToken ct)
+    {
+        if (CheckNote(request.Text, out var note) is { } bad) return bad;
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        Record(db, area, actor, EfHatchProjectEvent.NoteSet, new { id = area.Id, from = area.Note, to = note }, now);
+        area.Note = note;
+        area.NoteBy = actor;
+        area.NoteAt = now;
+        area.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        return null;
+    }
+
+    /// <summary>Clears the area's note. An area with none succeeds and writes no event.</summary>
+    internal static async Task<ObjectResult?> ClearNoteAsync(
+        HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, CancellationToken ct)
+    {
+        if (area.Note is null) return null;
+
+        var now = time.GetUtcNow();
+        var actor = await caller.ActorNameAsync(ct);
+
+        Record(db, area, actor, EfHatchProjectEvent.NoteCleared, new { id = area.Id, from = area.Note, to = (string?)null }, now);
+        area.Note = null;
+        area.NoteBy = null;
+        area.NoteAt = null;
+        area.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+        return null;
+    }
+
     /// <summary>Removes an area that holds no capability and has no area under it, closing the gap it leaves; refuses with a count otherwise.</summary>
     internal static async Task<ObjectResult?> DeleteAsync(
         HatchContext db, ICallerIdentity caller, TimeProvider time, EfHatchArea area, CancellationToken ct)
@@ -372,5 +420,6 @@ internal static class AreaWrites
 
     internal static AreaDto Map(EfHatchArea a, string? parentName, int[] capabilitiesByLevel) =>
         new(a.Id, a.ProjectId, a.ParentId, a.Position, a.Name, FullName(parentName, a.Name), a.Summary,
-            a.GoalLevel, a.GoalBy, capabilitiesByLevel, a.CreatedBy, a.CreatedAt, a.UpdatedAt);
+            a.GoalLevel, a.GoalBy, capabilitiesByLevel, a.CreatedBy, a.CreatedAt, a.UpdatedAt,
+            a.Note, a.NoteBy, a.NoteAt);
 }

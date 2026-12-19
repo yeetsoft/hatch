@@ -2408,6 +2408,8 @@ written either. Two yeses at once file one epic.
 | PUT | `/projects/{id}/areas/order` | **person** - puts the areas under one parent (`null` for the top level) in the order the body names |
 | PATCH | `/areas/{id}` | **person** - renames an area, changes its summary, or moves it under another area or to the top level |
 | DELETE | `/areas/{id}` | **person** - removes an area that holds no capability and has no area under it, or answers `409` with the count |
+| PUT | `/areas/{id}/note` | **person** - sets the area's note (`{ text }`, 1 to 300 characters once trimmed) and stamps who and when, on every save |
+| DELETE | `/areas/{id}/note` | **person** - clears the area's note; `204` too where there is none |
 | GET | `/areas/{id}/events` | What happened to an area, newest first, also after it was removed |
 | GET | `/readiness` | What level each area of the caller's projects stands at, and what stops the next; `?projectId=` narrows it to one project, `404` for one the caller cannot see; `?since=` (an ISO 8601 instant, `400` if it is not one) adds what each area stood at then |
 | GET | `/issues/{key}/passes` | An ambition's passes, with the verdicts and comments each gave |
@@ -2466,7 +2468,7 @@ the one above it first, `Alerts › Email alerts`.
 `GET /projects/{id}/areas` answers `AreaDto[]`: each top-level area, then the areas
 under it, each in `Position` order. An `AreaDto` is `(Id, ProjectId, ParentId,
 Position, Name, FullName, Summary, GoalLevel, GoalBy, CapabilitiesByLevel, CreatedBy,
-CreatedAt, UpdatedAt)`. `CapabilitiesByLevel` is nine counts, index 0 being level 1,
+CreatedAt, UpdatedAt, Note, NoteBy, NoteAt)`. `CapabilitiesByLevel` is nine counts, index 0 being level 1,
 and counts only the area's own capabilities - nothing rolls up. `GoalLevel` and
 `GoalBy` are `null` until goals are written. A project that is not a board the caller
 can see answers `404`, and so does an area id its scope does not hold.
@@ -2482,6 +2484,13 @@ and `null` moves it to the top level. `PUT /projects/{id}/areas/order` takes
 A `400` says why: a parent in another project, a parent that is itself under another
 area, an area under itself, and moving an area that has areas under it under another.
 A write that changes nothing writes no event.
+
+`PUT /areas/{id}/note` takes `AreaNoteRequest(Text)` and answers the `AreaDto`. The text is
+trimmed; empty or over 300 characters is `400` with a sentence (`a note is 1 to 300
+characters`), and the old note stays. Every save restamps `NoteBy` (the caller's name) and
+`NoteAt`, even with the text unchanged: that is how a person confirms an old note.
+`DELETE /areas/{id}/note` answers `204`, and writes no event where the area had no note. An
+unknown area is `404`; a key is `403` with a sentence on both.
 
 `DELETE /areas/{id}` answers `204`, or `409` with a count where the area still holds
 something: `Alerts still has 2 capabilities in it`, `Alerts still has 2 areas under it`.
@@ -2524,11 +2533,16 @@ level now; an area that rose and came back, or did not move, has `MovedAt` `null
 `null` for a heading, and `LevelThen` is `null` for an area with no history yet. The read
 sends the same statements for one area as for twenty, with `since` or without.
 
+Each `ReadinessAreaDto` also carries `Note`, `NoteBy` and `NoteAt` (all `null` where it has no
+note) and `NoteStale`: true where the note was saved before the area's newest level change.
+A heading may carry a note, since a note outlives the area becoming one, but nothing draws it.
+
 A key reads every area and is refused each area write, each placement, and each
 patch or delete of a capability that sits in an area, with `403` and a sentence. Its
 verdict on a capability in an area is accepted. Every area write leaves a project
 event naming it: `area_added`, `area_renamed`, `area_moved` and `area_removed`,
-and `capability_placed` for a placement.
+`note_set` and `note_cleared` (payload `{ id, from, to }`, the old and new text), and
+`capability_placed` for a placement.
 
 `GET /areas/{id}/events` also carries each change of the area's level as a `level_changed`
 event: actor `board`, payload `{ from, to, cause }` (`from` is `null` on the first), and an

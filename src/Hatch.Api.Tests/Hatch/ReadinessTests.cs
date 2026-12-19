@@ -416,6 +416,40 @@ public class ReadinessTests
 
     // ---- The harness ----
 
+    [Fact]
+    public async Task ANote_IsReadOnItsArea_AndIsStaleOnlyOnceALevelRowFollowsIt_AHeadingCarriesItToo()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var heading = await h.AreaAsync("Platform");
+        await h.AreaAsync("Child", heading);
+        var plain = await h.AreaAsync("Plain");
+        h.Db.AreaLevels.Add(new EfHatchAreaLevel { ProjectId = h.A, AreaId = area, Level = 0, At = Start, Cause = AreaLevelCause.Added });
+        foreach (var id in new[] { area, heading })
+        {
+            var row = await h.Db.Areas.SingleAsync(a => a.Id == id);
+            (row.Note, row.NoteBy, row.NoteAt) = ("Invite-only.", "ada", Start.AddDays(1));
+        }
+
+        await h.Db.SaveChangesAsync();
+
+        // The note is newer than the area's only level row: fresh.
+        var read = await h.ReadAsync();
+        Assert.Equal(("Invite-only.", "ada", Start.AddDays(1), false), (read.Area(area).Note, read.Area(area).NoteBy, read.Area(area).NoteAt, read.Area(area).NoteStale));
+        Assert.Equal(("Invite-only.", false), (read.Area(heading).Note, read.Area(heading).NoteStale));
+        Assert.Equal((null, null, null, false), (read.Area(plain).Note, read.Area(plain).NoteBy, read.Area(plain).NoteAt, read.Area(plain).NoteStale));
+
+        // The level moves after it: stale.
+        h.Db.AreaLevels.Add(new EfHatchAreaLevel { ProjectId = h.A, AreaId = area, Level = 3, At = Start.AddDays(2), Cause = AreaLevelCause.Verdict });
+        await h.Db.SaveChangesAsync();
+        Assert.True((await h.ReadAsync()).Area(area).NoteStale);
+
+        // Saved again after the move, it is fresh again.
+        (await h.Db.Areas.SingleAsync(a => a.Id == area)).NoteAt = Start.AddDays(3);
+        await h.Db.SaveChangesAsync();
+        Assert.False((await h.ReadAsync()).Area(area).NoteStale);
+    }
+
     private sealed class Harness
     {
         public required HatchContext Db { get; init; }

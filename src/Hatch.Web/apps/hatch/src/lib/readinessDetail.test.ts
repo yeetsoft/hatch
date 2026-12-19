@@ -33,6 +33,10 @@ const area = (capabilities: ReadinessCapability[] = []): ReadinessArea => ({
   capabilities,
   levelThen: null,
   movedAt: null,
+  note: null,
+  noteBy: null,
+  noteAt: null,
+  noteStale: false,
 });
 
 const levels: ReadinessLevel[] = Array.from({ length: 10 }, (_, level) => ({
@@ -173,6 +177,14 @@ describe('areaEventWords', () => {
 
   it('says an area was removed', () => {
     expect(areaEventWords(event({ kind: 'area_removed' }), capsById)).toBe('Removed.');
+  });
+
+  it('says who set a note and what it said, and who cleared it', () => {
+    const set = event({ kind: 'note_set', actor: 'ada', payload: { id: 1, from: null, to: 'Invite-only for now' } });
+    expect(areaEventWords(set, capsById)).toBe('Note set by ada: "Invite-only for now".');
+    expect(areaEventWords(event({ kind: 'note_set', actor: 'ada', payload: {} }), capsById)).toBe('Note set by ada.');
+    const cleared = event({ kind: 'note_cleared', actor: 'grace', payload: { id: 1, from: 'x', to: null } });
+    expect(areaEventWords(cleared, capsById)).toBe('Note cleared by grace.');
   });
 
   it('names the capability a capability event is about, from the read, or falls back where it is gone', () => {

@@ -5108,9 +5108,16 @@ public record CapabilityPatchRequest(string? Statement = null, string? HowToTell
 /// <param name="GoalLevel">The level aimed at, or null. Nothing writes it yet.</param>
 /// <param name="GoalBy">The day the goal is for, or null. Nothing writes it yet.</param>
 /// <param name="CapabilitiesByLevel">Nine counts, index 0 being level 1. Each area counts only its own capabilities.</param>
+/// <param name="Note">A person's line on where the area stands, at most 300 characters, or null.</param>
+/// <param name="NoteBy">Who last saved the note, or null with <paramref name="Note"/>.</param>
+/// <param name="NoteAt">When the note was last saved, even with the same text, or null with <paramref name="Note"/>.</param>
 public record AreaDto(
     long Id, int ProjectId, long? ParentId, int Position, string Name, string FullName, string? Summary,
-    int? GoalLevel, DateOnly? GoalBy, int[] CapabilitiesByLevel, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    int? GoalLevel, DateOnly? GoalBy, int[] CapabilitiesByLevel, string CreatedBy, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null);
+
+/// <summary>Sets an area's note: one or two sentences, trimmed, 1 to 300 characters.</summary>
+public record AreaNoteRequest(string Text);
 
 /// <summary>Adds an area: a name of one line, at most 60 characters, and a summary of at most 300.</summary>
 /// <param name="ParentId">Put it under this area of the project. Left out, it is top level.</param>
@@ -5173,11 +5180,16 @@ public record ReadinessProjectDto(int Id, string Key, string Name, IReadOnlyList
 /// <param name="Capabilities">The area's own capabilities, by level then id.</param>
 /// <param name="LevelThen">The level the area stood at on <c>Since</c>, from its level history; null for a heading.</param>
 /// <param name="MovedAt">When the level last changed, where that is after <c>Since</c> and the level then differs from the level now; null where it did not move, or went up and back, or for a heading.</param>
+/// <param name="Note">A person's line on where the area stands, or null. A heading may carry one; the page and the CLI do not draw it.</param>
+/// <param name="NoteBy">Who last saved the note.</param>
+/// <param name="NoteAt">When the note was last saved.</param>
+/// <param name="NoteStale">True where the note was saved before the area's level last changed.</param>
 public record ReadinessAreaDto(
     long Id, int ProjectId, long? ParentId, string Name, string? Summary,
     int? Level, string? LevelName, string? LevelStage,
     ReadinessStopDto? Stops, IReadOnlyList<ReadinessCapabilityDto> Capabilities,
-    int? LevelThen = null, DateTimeOffset? MovedAt = null);
+    int? LevelThen = null, DateTimeOffset? MovedAt = null,
+    string? Note = null, string? NoteBy = null, DateTimeOffset? NoteAt = null, bool NoteStale = false);
 
 /// <summary>What stops an area reaching the next level: the level it is stopped at (its own plus one), and the capabilities at or below it that do not hold.</summary>
 public record ReadinessStopDto(int Level, string LevelName, IReadOnlyList<ReadinessBlockerDto> Blockers);

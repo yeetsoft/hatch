@@ -5642,6 +5642,12 @@ export interface ReadinessArea {
   levelThen: number | null;
   /** When the level last changed, where that is after `since` and differs from now; null where it did not move. */
   movedAt: string | null;
+  /** A person's line on where the area stands, or null. A heading may carry one; the page does not draw it. */
+  note: string | null;
+  noteBy: string | null;
+  noteAt: string | null;
+  /** True where the note was saved before the area's level last changed. */
+  noteStale: boolean;
 }
 
 /** One project's areas, each top-level area followed by those under it. Mirrors ReadinessProjectDto. */
@@ -5684,6 +5690,9 @@ export interface Area {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  note: string | null;
+  noteBy: string | null;
+  noteAt: string | null;
 }
 
 /** What POST /api/projects/{id}/areas takes. Left out, `parentId` is the top level and the area goes last. Mirrors

@@ -518,10 +518,12 @@ public class AdminSurfaceTests
         // A project's areas. Key-accepting like the
         // module around them; the action refuses a key every write - see AreasController.
         "AreasController.DeleteArea",
+        "AreasController.DeleteNote",
         "AreasController.GetAreas",
         "AreasController.GetEvents",
         "AreasController.PatchArea",
         "AreasController.PostArea",
+        "AreasController.PutNote",
         "AreasController.PutOrder",
 
         // A capability by its id, and a project's capabilities with or without an
@@ -1295,10 +1297,12 @@ public class AdminSurfaceTests
         "ImportController.Preview",
         "ImportController.PreviewText",
         "AreasController.DeleteArea",
+        "AreasController.DeleteNote",
         "AreasController.GetAreas",
         "AreasController.GetEvents",
         "AreasController.PatchArea",
         "AreasController.PostArea",
+        "AreasController.PutNote",
         "AreasController.PutOrder",
         "CapabilitiesController.DeleteCapability",
         "CapabilitiesController.GetEvents",

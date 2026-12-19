@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addArea, editArea, orderAreas, removeArea } from '../api/client';
+import { addArea, clearAreaNote, editArea, orderAreas, removeArea, setAreaNote } from '../api/client';
 import type { Me, ReadinessArea, ReadinessProject } from '../types';
 import {
+  AREA_NOTE_MAX,
   areaDraftOk,
   childCount,
   mayShape,
+  noteDraft,
   orderAfterMove,
   siblingsOf,
   thisAreaLine,
@@ -14,7 +16,9 @@ import {
   writeEditArea,
   writeMoveArea,
   writeOrderAreas,
+  writeClearNote,
   writeRemoveArea,
+  writeSetNote,
 } from './readinessShaping';
 
 vi.mock('../api/client', () => ({
@@ -22,6 +26,8 @@ vi.mock('../api/client', () => ({
   editArea: vi.fn(),
   orderAreas: vi.fn(),
   removeArea: vi.fn(),
+  setAreaNote: vi.fn(),
+  clearAreaNote: vi.fn(),
 }));
 
 const area = (id: number, name: string, over: Partial<ReadinessArea> = {}): ReadinessArea => ({
@@ -37,6 +43,10 @@ const area = (id: number, name: string, over: Partial<ReadinessArea> = {}): Read
   capabilities: [],
   levelThen: null,
   movedAt: null,
+  note: null,
+  noteBy: null,
+  noteAt: null,
+  noteStale: false,
   ...over,
 });
 
@@ -280,5 +290,40 @@ describe('writing an area', () => {
     vi.mocked(removeArea).mockRejectedValueOnce(new Error('Alerts still holds 2 capabilities'));
 
     expect(await writeRemoveArea(5)).toBe('Alerts still holds 2 capabilities');
+  });
+});
+
+describe('a note on an area', () => {
+  it('may be saved from 1 to 300 characters, counted trimmed, and says why where it is too long', () => {
+    expect(noteDraft('')).toEqual({ ok: false, sentence: null });
+    expect(noteDraft('   ')).toEqual({ ok: false, sentence: null });
+    expect(noteDraft('Invite-only for now.')).toEqual({ ok: true, sentence: null });
+    expect(noteDraft(` ${'n'.repeat(AREA_NOTE_MAX)} `)).toEqual({ ok: true, sentence: null });
+
+    const long = noteDraft('n'.repeat(AREA_NOTE_MAX + 1));
+    expect(long.ok).toBe(false);
+    expect(long.sentence).toBe('A note is at most 300 characters; this one is 301.');
+  });
+
+  it('sets one, and answers null', async () => {
+    vi.mocked(setAreaNote).mockResolvedValueOnce({} as never);
+
+    expect(await writeSetNote(5, 'Invite-only for now.')).toBeNull();
+    expect(setAreaNote).toHaveBeenLastCalledWith(5, 'Invite-only for now.');
+  });
+
+  it('answers the refusal of a set, for the page to show beside the field', async () => {
+    vi.mocked(setAreaNote).mockRejectedValueOnce(new Error('a note is 1 to 300 characters'));
+
+    expect(await writeSetNote(5, 'x')).toBe('a note is 1 to 300 characters');
+  });
+
+  it('clears one, and answers the refusal of that too', async () => {
+    vi.mocked(clearAreaNote).mockResolvedValueOnce(undefined);
+    expect(await writeClearNote(5)).toBeNull();
+    expect(clearAreaNote).toHaveBeenLastCalledWith(5);
+
+    vi.mocked(clearAreaNote).mockRejectedValueOnce(new Error('writing an area is a person\'s call'));
+    expect(await writeClearNote(5)).toBe('writing an area is a person\'s call');
   });
 });
