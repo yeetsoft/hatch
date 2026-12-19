@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Children, type ReactElement, type ReactNode } from 'react';
-import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, ManifestMergeView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, TypeEmojiHint, WorkspaceCard, deliveryIsQuiet } from './ChatPage';
+import { AddTokenForm, AppTokenCell, DeliveryState, FilingColumnCell, FilingEmojiCell, JoinChannelsCell, LinksOffNote, ListenState, ManifestBlock, ManifestChangesView, ManifestMergeView, RemoveDialog, ReplaceTokenForm, TypeEmojiCell, TypeEmojiHint, WorkspaceCard, deliveryIsQuiet, draftIsDirty } from './ChatPage';
 import { mergeSlackManifest } from '../lib/slackManifest';
 import type { ChatWorkspace, ChatWorkspaceDelivery, Project, Status } from '../types';
 
@@ -78,6 +78,35 @@ const cell = (w: ChatWorkspace, busy = false) =>
 
 const typeEmoji = (w: ChatWorkspace, busy = false) =>
   renderToStaticMarkup(<TypeEmojiCell workspace={w} busy={busy} onSet={async () => {}} />);
+
+describe('the draft rule', () => {
+  it('is dirty only once the box was typed in and its trimmed text differs', () => {
+    expect(draftIsDirty(null, 'ticket')).toBe(false);
+    expect(draftIsDirty('ticket', 'ticket')).toBe(false);
+    expect(draftIsDirty(' ticket ', 'ticket')).toBe(false);
+    expect(draftIsDirty('', 'ticket')).toBe(true);
+    expect(draftIsDirty('bug', '')).toBe(true);
+  });
+});
+
+describe('what the settings say at rest', () => {
+  it('draws neither Saved nor Not saved on any of the four cells', () => {
+    const w = { ...FELLOWSHIP, typeEmoji: 'issue-{type}', filingEmoji: 'ticket' };
+    for (const html of [typeEmoji(w), filingEmoji(w), filingColumn(w), joinChannels(w)]) {
+      expect(html).not.toContain('Saved');
+      expect(html).not.toContain('Not saved');
+    }
+  });
+
+  it('puts Save after the box in the same form on both emoji cells, which carry the row class', () => {
+    for (const html of [typeEmoji(FELLOWSHIP), filingEmoji(FELLOWSHIP)]) {
+      const form = html.slice(html.indexOf('<form'), html.indexOf('</form>'));
+      expect(form).toContain('hatch-chat-replace--row');
+      expect(form.indexOf('<input')).toBeGreaterThan(-1);
+      expect(form.indexOf('>Save<')).toBeGreaterThan(form.indexOf('<input'));
+    }
+  });
+});
 
 describe('the type emoji cell', () => {
   it('says the standard emoji and the type are used where no pattern is set, with an issue-{type} hint', () => {

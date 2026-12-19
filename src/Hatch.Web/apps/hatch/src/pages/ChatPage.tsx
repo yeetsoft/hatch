@@ -19,6 +19,7 @@ import {
 import { ChatBindings } from '../components/ChatBindings';
 import { ChatRooms } from '../components/ChatRooms';
 import { CopyMarkdownButton } from '../components/CopyMarkdownButton';
+import { SettingNote } from '../components/SettingNote';
 import { sortWorkspaces } from '../lib/chatOrder';
 import { agoPhrase } from '../lib/claim';
 import { message } from '../lib/errors';
@@ -518,8 +519,7 @@ export function WorkspaceCard({
 
         <Group title="Messages">
           <Field as="div" label="Type emoji" hint={<TypeEmojiHint saved={workspace.typeEmoji ?? ''} />}>
-            {/* Keyed by what is saved, so a save the server changed (colons taken off) redraws the box. */}
-            <TypeEmojiCell key={workspace.typeEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
+            <TypeEmojiCell workspace={workspace} busy={busy} onSet={onSetTypeEmoji} />
           </Field>
           <Field as="div" label="Sending" hint="Messages waiting, dropped, and what Slack last said">
             {deliveryIsQuiet(delivery) ? (
@@ -534,7 +534,7 @@ export function WorkspaceCard({
 
         <Group title="Filing">
           <Field as="div" label="Filing emoji" hint="Reacting with it on a message files a ticket">
-            <FilingEmojiCell key={workspace.filingEmoji ?? ''} workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
+            <FilingEmojiCell workspace={workspace} busy={busy} onSet={onSetFilingEmoji} />
           </Field>
           <Field as="div" label="Ticket column" hint="Where a ticket filed from chat starts">
             <FilingColumnCell workspace={workspace} statuses={statuses} busy={busy} onSet={onSetFilingColumn} />
@@ -704,6 +704,12 @@ export function TypeEmojiHint({ saved }: { saved: string }) {
   );
 }
 
+/** Whether a box's text differs from what is saved. A box nobody has typed in (`null`) never does,
+    and the text is compared trimmed, as it is sent. */
+export function draftIsDirty(draft: string | null, saved: string): boolean {
+  return draft !== null && draft.trim() !== saved;
+}
+
 /** How a workspace's messages name an issue's type. Empty is the standard emoji and the word
     ("shipped 🔧 task"); a pattern such as `issue-{type}` is the workspace's own emoji, `:issue-task:`,
     alone, since hovering it in Slack shows its name. The hint under the box says which is in force. */
@@ -718,21 +724,27 @@ export function TypeEmojiCell({
   onSet: (workspace: ChatWorkspace, pattern: string) => Promise<void>;
 }) {
   const saved = workspace.typeEmoji ?? '';
-  const [pattern, setPattern] = useState(saved);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const pattern = draft ?? saved;
+  const dirty = draftIsDirty(draft, saved);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
       await onSet(workspace, pattern.trim());
+      setDraft(null);
+      setDone(true);
       setFailure(null);
     } catch (err) {
+      setDone(false);
       setFailure(message(err));
     }
   }
 
   return (
-    <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
+    <form className="hatch-chat-replace hatch-chat-replace--row" onSubmit={(e) => void submit(e)}>
       <input
         type="text"
         autoComplete="off"
@@ -740,12 +752,15 @@ export function TypeEmojiCell({
         placeholder="issue-{type}"
         aria-label={`Type emoji for ${workspace.name}`}
         value={pattern}
-        onChange={(e) => setPattern(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setDone(false);
+        }}
       />
       <Button type="submit" disabled={busy || pattern.trim() === saved}>
         Save
       </Button>
-      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
+      <SettingNote dirty={dirty} saved={done} failure={failure} failureClassName="hatch-chat-replace__failure" />
     </form>
   );
 }
@@ -763,21 +778,27 @@ export function FilingEmojiCell({
   onSet: (workspace: ChatWorkspace, name: string) => Promise<void>;
 }) {
   const saved = workspace.filingEmoji ?? '';
-  const [name, setName] = useState(saved);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const name = draft ?? saved;
+  const dirty = draftIsDirty(draft, saved);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
       await onSet(workspace, name.trim());
+      setDraft(null);
+      setDone(true);
       setFailure(null);
     } catch (err) {
+      setDone(false);
       setFailure(message(err));
     }
   }
 
   return (
-    <form className="hatch-chat-replace" onSubmit={(e) => void submit(e)}>
+    <form className="hatch-chat-replace hatch-chat-replace--row" onSubmit={(e) => void submit(e)}>
       <Text tone="muted" className="hatch-chat-filingemoji__state">
         {saved ? `:${saved}:` : 'Off'}
       </Text>
@@ -788,12 +809,15 @@ export function FilingEmojiCell({
         placeholder="ticket"
         aria-label={`Filing emoji for ${workspace.name}`}
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setDone(false);
+        }}
       />
       <Button type="submit" disabled={busy || name.trim() === saved}>
         Save
       </Button>
-      {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
+      <SettingNote dirty={dirty} saved={done} failure={failure} failureClassName="hatch-chat-replace__failure" />
     </form>
   );
 }
@@ -810,11 +834,14 @@ export function JoinChannelsCell({
   /** Rejects with the server's sentence when the change is refused. */
   onSet: (workspace: ChatWorkspace, on: boolean) => Promise<void>;
 }) {
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   async function toggle(on: boolean) {
+    setDone(false);
     try {
       await onSet(workspace, on);
+      setDone(true);
       setFailure(null);
     } catch (err) {
       setFailure(message(err));
@@ -831,6 +858,7 @@ export function JoinChannelsCell({
           onChange={(e) => void toggle(e.target.checked)}
         />
         <span>Join every public channel</span>
+        <SettingNote dirty={false} saved={done} />
       </label>
       <Text tone="muted" className="hatch-chat-joinchannels__note">
         Private channels still need /invite. An older app needs new events in its manifest, or a channel you remove it
@@ -856,12 +884,15 @@ export function FilingColumnCell({
   /** Rejects with the server's sentence when the column is refused. */
   onSet: (workspace: ChatWorkspace, statusId: number | null) => Promise<void>;
 }) {
+  const [done, setDone] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const choices = statuses.filter((s) => !s.isTerminal && !s.isDeferred).sort((a, b) => a.sortOrder - b.sortOrder);
 
   async function change(value: string) {
+    setDone(false);
     try {
       await onSet(workspace, value === '' ? null : Number(value));
+      setDone(true);
       setFailure(null);
     } catch (err) {
       setFailure(message(err));
@@ -870,19 +901,22 @@ export function FilingColumnCell({
 
   return (
     <div className="hatch-chat-replace hatch-chat-column">
-      <select
-        aria-label={`Ticket column for ${workspace.name}`}
-        value={workspace.filingStatusId ?? ''}
-        disabled={busy}
-        onChange={(e) => void change(e.target.value)}
-      >
-        <option value="">The column marked for filing</option>
-        {choices.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-      </select>
+      <div className="hatch-chat-column__row">
+        <select
+          aria-label={`Ticket column for ${workspace.name}`}
+          value={workspace.filingStatusId ?? ''}
+          disabled={busy}
+          onChange={(e) => void change(e.target.value)}
+        >
+          <option value="">The column marked for filing</option>
+          {choices.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+        <SettingNote dirty={false} saved={done} />
+      </div>
       {failure && <p className="text-danger hatch-chat-replace__failure">{failure}</p>}
     </div>
   );
