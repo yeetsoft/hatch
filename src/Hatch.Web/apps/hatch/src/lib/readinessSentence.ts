@@ -4,6 +4,7 @@
 
 import { TOP_LEVEL } from './trl';
 import { lookOf } from './readiness';
+import { boardSentence } from './readinessGoal';
 import type { ReadinessArea, ReadinessBlocker, ReadinessCapability } from '../types';
 
 /** A piece of the sentence; a `name` is a capability's, drawn at weight 600. */
@@ -42,7 +43,7 @@ export function phraseOf(blocker: ReadinessBlocker, cap: ReadinessCapability | u
 }
 
 /** The sentence under an area's row, or null for a heading, which has none. */
-export function sentenceOf(area: Pick<ReadinessArea, 'level' | 'stops' | 'capabilities'>): SentencePart[] | null {
+export function sentenceOf(area: Pick<ReadinessArea, 'level' | 'stops' | 'capabilities' | 'goal'>): SentencePart[] | null {
   if (area.level === null) return null;
 
   if (area.stops === null) {
@@ -68,6 +69,7 @@ export function sentenceOf(area: Pick<ReadinessArea, 'level' | 'stops' | 'capabi
   if (blockers.length > NAMED) parts.push({ text: `, and ${blockers.length - 1} more` });
 
   parts.push({ text: '.' });
+  if (area.goal?.board) parts.push({ text: ` ${boardSentence(area.goal.board)}.` });
   return parts;
 }
 

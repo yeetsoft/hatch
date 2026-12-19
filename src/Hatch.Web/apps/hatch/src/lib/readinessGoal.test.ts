@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearAreaGoal, setAreaGoal } from '../api/client';
+import { clearAreaGoal, setAreaGoal, slotAreaGoal } from '../api/client';
 import {
   gapSentence,
   goalCaption,
@@ -12,10 +12,15 @@ import {
   nothingWrittenSentence,
   writeClearGoal,
   writeSetGoal,
+  writeSlotGoal,
+  boardSentence,
+  NOTHING_TO_SLOT,
+  slotFilesSentence,
+  slotPlan,
 } from './readinessGoal';
-import type { ReadinessGoal, ReadinessLevel } from '../types';
+import type { ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
 
-vi.mock('../api/client', () => ({ setAreaGoal: vi.fn(), clearAreaGoal: vi.fn() }));
+vi.mock('../api/client', () => ({ setAreaGoal: vi.fn(), clearAreaGoal: vi.fn(), slotAreaGoal: vi.fn() }));
 
 const goal = (over: Partial<ReadinessGoal> = {}): ReadinessGoal => ({
   level: 7,
@@ -123,5 +128,61 @@ describe('the writes', () => {
 
     vi.mocked(clearAreaGoal).mockRejectedValueOnce(new Error('Not for a key.'));
     expect(await writeClearGoal(4)).toBe('Not for a key.');
+  });
+
+  it('put the gap on the board, or answer the refusal', async () => {
+    vi.mocked(slotAreaGoal).mockResolvedValueOnce({ key: 'AER-1', title: 'T', carriedIds: [1] });
+    expect(await writeSlotGoal(4)).toBeNull();
+    expect(slotAreaGoal).toHaveBeenCalledWith(4);
+
+    vi.mocked(slotAreaGoal).mockRejectedValueOnce(new Error('Nothing in the gap is left to put on the board.'));
+    expect(await writeSlotGoal(4)).toBe('Nothing in the gap is left to put on the board.');
+  });
+});
+
+const gapRow = (capabilityId: number, covered: boolean | undefined): ReadinessGap => ({
+  capabilityId,
+  shortName: `Capability ${capabilityId}`,
+  level: 5,
+  state: 'not_checked',
+  stage: 'not_started',
+  ...(covered === undefined ? {} : { covered }),
+});
+
+describe('putting a gap on the board', () => {
+  const area = (over: Partial<ReadinessGoal> = {}) => ({ name: 'Billing', goal: goal({ level: 6, gap: [gapRow(1, false), gapRow(2, true), gapRow(3, false)], ...over }) });
+
+  it('splits the gap into what it carries and what stays, in gap order', () => {
+    const plan = slotPlan(area());
+
+    expect(plan.carries.map((g) => g.capabilityId)).toEqual([1, 3]);
+    expect(plan.staying.map((g) => g.capabilityId)).toEqual([2]);
+    expect(plan.title).toBe('Billing to TRL 6');
+    expect(plan.dueText).toBe('30 Jun 2027');
+  });
+
+  it('carries nothing from a read that does not say what is covered', () => {
+    const plan = slotPlan(area({ gap: [gapRow(1, undefined)] }));
+
+    expect(plan.carries).toEqual([]);
+    expect(plan.staying).toHaveLength(1);
+  });
+
+  it('has no day where the goal has none, and nothing where there is no goal', () => {
+    expect(slotPlan(area({ by: null })).dueText).toBeNull();
+    expect(slotPlan({ name: 'Billing', goal: null })).toEqual({ title: 'Billing', dueText: null, carries: [], staying: [] });
+  });
+
+  it('says what it files, with the board and the day where there are some', () => {
+    const plan = slotPlan(area());
+
+    expect(slotFilesSentence(plan, 'AER')).toBe("One ambition, Billing to TRL 6, in the AER board's first column, due 30 Jun 2027.");
+    expect(slotFilesSentence(plan)).toBe("One ambition, Billing to TRL 6, in the project's first column, due 30 Jun 2027.");
+    expect(slotFilesSentence({ ...plan, dueText: null }, 'AER')).toBe("One ambition, Billing to TRL 6, in the AER board's first column.");
+  });
+
+  it('says there is nothing to put, and where a goal is on the board', () => {
+    expect(NOTHING_TO_SLOT).toBe('Everything in the gap has work behind it, so there is nothing more to put on the board.');
+    expect(boardSentence({ key: 'AER-160' })).toBe('On the board as AER-160');
   });
 });

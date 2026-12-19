@@ -4,8 +4,8 @@
 
    Every write answers null on success or the server's own refusal sentence, never throwing. */
 
-import { clearAreaGoal, setAreaGoal } from '../api/client';
-import type { ReadinessArea, ReadinessGoal, ReadinessLevel } from '../types';
+import { clearAreaGoal, setAreaGoal, slotAreaGoal } from '../api/client';
+import type { ReadinessArea, ReadinessGap, ReadinessGoal, ReadinessLevel } from '../types';
 import { message } from './errors';
 import { goalDay } from './readiness';
 import { TOP_LEVEL } from './trl';
@@ -73,6 +73,56 @@ export async function writeSetGoal(id: number, level: number, by: string): Promi
 export async function writeClearGoal(id: number): Promise<string | null> {
   try {
     await clearAreaGoal(id);
+    return null;
+  } catch (err) {
+    return message(err);
+  }
+}
+
+/** What putting an area's gap on the board takes on and leaves. `carries` are the gap rows with nothing behind them
+    (`covered === false`, so a read without the field offers none); `staying` is the rest. Both keep the gap's order. */
+export interface SlotPlan {
+  title: string;
+  dueText: string | null;
+  carries: ReadinessGap[];
+  staying: ReadinessGap[];
+}
+
+export function slotPlan(area: Pick<ReadinessArea, 'name' | 'goal'>): SlotPlan {
+  const goal = area.goal ?? null;
+  if (goal === null) return { title: area.name, dueText: null, carries: [], staying: [] };
+
+  return {
+    title: `${area.name} to TRL ${goal.level}`,
+    dueText: goal.by === null ? null : goalDay(goal.by, true),
+    carries: goal.gap.filter((gap) => gap.covered === false),
+    staying: goal.gap.filter((gap) => gap.covered !== false),
+  };
+}
+
+/** The line that opens the dialog: "One ambition, Billing to TRL 6, in the AER board's first column, due 30 Jun 2027." */
+export function slotFilesSentence(plan: Pick<SlotPlan, 'title' | 'dueText'>, projectKey?: string): string {
+  const column = projectKey ? `the ${projectKey} board's first column` : "the project's first column";
+
+  return `One ambition, ${plan.title}, in ${column}${plan.dueText === null ? '' : `, due ${plan.dueText}`}.`;
+}
+
+/** The line under a gap where every capability has work behind it. */
+export const NOTHING_TO_SLOT = 'Everything in the gap has work behind it, so there is nothing more to put on the board.';
+
+/** The line that closes the dialog: what the filed ambition does next. */
+export const SLOT_WAITS = 'The ambition waits for you to start it. Its passes carve the epics and judge each capability until it holds.';
+
+/** What leads the line where a goal is on the board, before the key's link. */
+export const BOARD_AS = 'On the board as';
+
+/** Where a goal is on the board: "On the board as AER-160". */
+export const boardSentence = (board: { key: string }): string => `${BOARD_AS} ${board.key}`;
+
+/** Files the ambition for an area's gap. Answers null on success or the refusal. */
+export async function writeSlotGoal(id: number): Promise<string | null> {
+  try {
+    await slotAreaGoal(id);
     return null;
   } catch (err) {
     return message(err);
