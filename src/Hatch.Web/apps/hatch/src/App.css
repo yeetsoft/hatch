@@ -153,9 +153,10 @@
   background: var(--on-chrome);
 }
 
-/* While a runner is held, the mark is amber instead of white, in place of it. */
+/* While a runner is held, the mark is amber instead of white, in place of it.
+   --warn is too dark against the bar in light theme, so the bar has its own amber. */
 .hatch-assistant-mark--held {
-  background: var(--warn);
+  background: var(--on-chrome-warn);
 }
 
 /* In the phone menu the row sits on a card, where a white mark would not show, so

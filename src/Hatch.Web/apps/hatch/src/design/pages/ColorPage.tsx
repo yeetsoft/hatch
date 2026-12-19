@@ -77,12 +77,13 @@ const GROUPS: ColorGroup[] = [
   },
   {
     title: 'Chrome',
-    note: "The bar's own ground, apart from the accent fills above: in dark mode the bar stays dark while the accents turn light, so --on-chrome is light in both themes where --on-accent flips.",
+    note: "The bar's own ground, apart from the accent fills above: in dark mode the bar stays dark while the accents turn light, so --on-chrome is light in both themes where --on-accent flips. --on-chrome-warn is fixed: a custom palette moves the bar and keeps the amber as authored.",
     tokens: [
       { name: '--chrome', use: "The gradient's near stop" },
       { name: '--chrome-end', use: 'The far stop, violet' },
       { name: '--on-chrome', use: 'Ink on the bar' },
       { name: '--on-chrome-wash', use: "Hover and active ground on the bar; the bar's hairline" },
+      { name: '--on-chrome-warn', use: "The held mark on the bar and on the phone's gear" },
       { name: '--chrome-glow', use: "Hover ink, the active rule's far end, the focus ring on the bar" },
     ],
   },
