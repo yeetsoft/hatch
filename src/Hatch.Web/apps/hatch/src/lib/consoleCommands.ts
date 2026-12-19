@@ -74,6 +74,9 @@ export interface CommandEnv {
   openQueue: () => void;
   /** Opens the merge trains: on the board itself, or by landing on the board with them open. */
   openTrains: () => void;
+  /** Opens the docked Assistant panel on a new conversation about the issue
+      in view, and goes nowhere. */
+  askAssistant: () => void;
   /** Asks for the New issue dialog: the board's own on the board, the
       console's elsewhere. */
   newIssue: () => void;
@@ -268,6 +271,13 @@ export function commandList(ctx: CommandContext): Command[] {
         stays: true,
         step: 'preapproval',
         run: (env) => env.openStep('preapproval'),
+      },
+      {
+        id: 'ask-assistant',
+        name: 'Ask the Assistant',
+        hint: 'issue',
+        when: (c) => c.view !== null,
+        run: (env) => env.askAssistant(),
       },
       goTo(BOARD, HOME_LABEL),
       // The Ballot has no nav row, but stays one search away.
