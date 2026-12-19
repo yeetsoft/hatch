@@ -445,6 +445,64 @@ public class ReadinessTests
     }
 
     [Fact]
+    public async Task AGoalIsOnTheBoardAsNothing_WhileNoAmbitionDrivesItsGap_AndNoRowIsCovered()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        await h.CapabilityAsync(area, 5);
+        var served = await h.CapabilityAsync(area, 6);
+        var closed = await h.CapabilityAsync(area, 6);
+        await h.LinkAsync(await h.EpicAsync("open", h.Doing), served);
+        await h.LinkAsync(await h.EpicAsync("closed", h.Done), closed);
+        await h.GoalAsync(area, 6, null);
+
+        var goal = (await h.ReadAsync()).Area(area).Goal!;
+
+        Assert.Null(goal.Board);
+        // Only an open epic is work behind a capability: a closed one is not.
+        Assert.Equal([false, true, false], goal.Gap.Select(g => g.Covered));
+    }
+
+    [Fact]
+    public async Task AGoalIsOnTheBoardAsTheAmbitionDrivingMostOfItsGap_TiesToTheLowestNumber()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var few = await h.EpicAsync("a few", h.Doing, "ambition");
+        var most = await h.EpicAsync("the most", h.Doing, "ambition");
+        var other = await h.EpicAsync("another", h.Doing, "ambition");
+        await h.CapabilityAsync(area, 5, driver: few.Id);
+        await h.CapabilityAsync(area, 5, driver: most.Id);
+        await h.CapabilityAsync(area, 6, driver: most.Id);
+        await h.CapabilityAsync(area, 6);
+        // A capability that holds is not in the gap, so it counts for nobody.
+        await h.CapabilityAsync(area, 3, EfHatchCapabilityVerdict.Holds, driver: other.Id);
+        await h.CapabilityAsync(area, 4, EfHatchCapabilityVerdict.Holds, driver: other.Id);
+        await h.CapabilityAsync(area, 5, EfHatchCapabilityVerdict.Holds, driver: other.Id);
+        await h.GoalAsync(area, 6, null);
+
+        var goal = (await h.ReadAsync()).Area(area).Goal!;
+
+        Assert.Equal(("AER-2", "the most"), (goal.Board!.Key, goal.Board.Title));
+        Assert.Equal(AmbitionStage.Running, goal.Board.Stage);
+        Assert.Equal([true, true, true, false], goal.Gap.Select(g => g.Covered));
+    }
+
+    [Fact]
+    public async Task ATieBetweenAmbitionsDrivingTheGap_GoesToTheLowestNumber()
+    {
+        var h = await NewAsync();
+        var area = await h.AreaAsync("Alerts");
+        var low = await h.EpicAsync("the older", h.Doing, "ambition");
+        var high = await h.EpicAsync("the newer", h.Doing, "ambition");
+        await h.CapabilityAsync(area, 5, driver: high.Id);
+        await h.CapabilityAsync(area, 6, driver: low.Id);
+        await h.GoalAsync(area, 6, null);
+
+        Assert.Equal("AER-1", (await h.ReadAsync()).Area(area).Goal!.Board!.Key);
+    }
+
+    [Fact]
     public async Task AGoalWithNothingWrittenAtOrAboveIt_SaysSo()
     {
         var h = await NewAsync();
@@ -593,11 +651,12 @@ public class ReadinessTests
         }
 
         /// <summary>A capability in an area at a level, with one verdict where one is named.</summary>
-        public async Task<long> CapabilityAsync(long area, int level, string? verdict = null, string? name = null, bool ambition = false)
+        public async Task<long> CapabilityAsync(long area, int level, string? verdict = null, string? name = null, bool ambition = false, long? driver = null)
         {
             var project = await Db.Areas.Where(a => a.Id == area).Select(a => a.ProjectId).SingleAsync();
             long? issueId = null;
             if (ambition) issueId = (await EpicAsync("an ambition", Doing, "ambition")).Id;
+            if (driver is not null) issueId = driver;
 
             var capability = new EfHatchCapability
             {
