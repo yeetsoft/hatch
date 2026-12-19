@@ -298,7 +298,9 @@ public class ConversationsController(
     /// Sends a message: it joins the transcript and becomes a turn a runner takes. Refused 409 where
     /// the runner's key is revoked or its conversations are switched off, and while a turn is open -
     /// but first, an open turn that is cut off, or whose runner has no live session left, is ended as
-    /// failed, so a runner that went away does not hold the conversation shut.
+    /// failed, so a runner that went away does not hold the conversation shut. A <c>subject</c> - the key
+    /// of the issue the person has in view - is added to the first turn's prompt only: the transcript and
+    /// the title keep what was typed, and a later message carries nothing. Refused 400 where it is no key.
     /// </summary>
     [HttpPost("{id:guid}/messages")]
     public async Task<IActionResult> Send(Guid id, [FromBody] ConversationMessageRequest? request, CancellationToken ct)
@@ -308,7 +310,22 @@ public class ConversationsController(
         if (text.Length > EfHatchConversationTurn.MaxPromptLength)
             return BadRequest($"text is at most {EfHatchConversationTurn.MaxPromptLength} characters");
 
+        string? subject = null;
+        if (!string.IsNullOrWhiteSpace(request?.Subject))
+        {
+            if (!IssueKey.TryParse(request.Subject.Trim(), out var projectKey, out var number)
+                || !projectKey.All(char.IsAsciiLetterOrDigit))
+                return BadRequest("subject is not an issue key");
+            subject = IssueKey.Format(projectKey, number);
+        }
+
         if (await OwnAsync(id, ct) is not { } conversation) return NotFound();
+
+        // Only the first message of a conversation says what the person is looking at.
+        var first = subject is not null && !await db.ConversationTurns.AnyAsync(t => t.ConversationId == id, ct);
+        var prompt = first ? $"{text}\n\nThe person is looking at {subject} on the board." : text;
+        if (prompt.Length > EfHatchConversationTurn.MaxPromptLength)
+            return BadRequest($"text is at most {EfHatchConversationTurn.MaxPromptLength} characters");
 
         var now = time.GetUtcNow();
 
@@ -335,7 +352,7 @@ public class ConversationsController(
         {
             Id = Guid.NewGuid(),
             ConversationId = id,
-            Prompt = text,
+            Prompt = prompt,
             CreatedAt = now,
         };
         db.ConversationTurns.Add(turn);
