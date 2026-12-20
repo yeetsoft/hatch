@@ -87,6 +87,18 @@ describe('PitchCards', () => {
     expect(cards([pitch(1)], own, 'asked')).toContain('1 of 1, most asked for');
   });
 
+  it('counts the pitches every agent said no to at the end of the position line', () => {
+    const no = { yes: 0, yesDesign: 0, no: 1 };
+    const html = cards([pitch(1), pitch(2, { agents: no }), pitch(3, { agents: no })], own, 'agents');
+    expect(html).toContain('1 of 3, agents&#x27; pick, 2 the agents said no to');
+  });
+
+  it('ends the position line at the order where no agent said no to a pitch', () => {
+    const html = cards([pitch(1), pitch(2, { agents: { yes: 1, yesDesign: 0, no: 1 } })], own, 'agents');
+    expect(html).toContain('1 of 2, agents&#x27; pick<');
+    expect(html).not.toContain('said no to');
+  });
+
   it('says whose queue is empty where it is an outside source', () => {
     expect(cards([], { kind: 'outside', source: 'sentinel' })).toContain('No pitch from sentinel is waiting');
   });
