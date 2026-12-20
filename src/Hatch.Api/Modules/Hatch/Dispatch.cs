@@ -6254,6 +6254,30 @@ public sealed class PriorityTree
     }
 
     /// <summary>
+    /// The issues whose own priority can decide this one's, nearest first: the
+    /// issue itself, then each ancestor <see cref="Effective"/> would read a
+    /// level from - one in another project only where its level today is
+    /// honoured. Each comes with its own level today, null where it sets none.
+    /// For reading the same walk at an earlier instant - see
+    /// <see cref="PauseHistory"/>.
+    /// </summary>
+    internal IReadOnlyList<(long Id, int? Priority)> PriorityChain(long issueId)
+    {
+        var chain = new List<(long, int?)>();
+        var seen = new HashSet<long>();
+        long? at = issueId;
+
+        while (at is { } id && seen.Add(id))
+        {
+            if (!TryGet(id, out var row)) break;
+            if (HonoursAcross(id, issueId, false)) chain.Add((id, row.Priority));
+            at = row.ParentId;
+        }
+
+        return chain;
+    }
+
+    /// <summary>
     /// The pre-approval live on this issue: its own, if set, or the nearest
     /// ancestor's that is set - a real None is a level and stops the walk;
     /// only inherit passes through. <c>FromKey</c> is null when the level

@@ -269,9 +269,35 @@ public class BoardController(
 
         bool Candidate(CardRow i) => ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now);
 
-        var gate = issues.Concat(past).Any(Candidate)
+        var candidates = issues.Concat(past).Where(Candidate).ToList();
+
+        var gate = candidates.Count > 0
             ? await FamilyGate.ForAsync(db, actors, statuses, ct)
             : null;
+
+        bool PausedNow(CardRow i) => priorities.Effective(i.Id).Level == PriorityLevels.Paused;
+
+        // A paused card shows no age, and one that was paused leaves that time
+        // out of it. Leaving time out only makes a card younger, so the trail is
+        // read for the candidates alone, and not for one that is paused now.
+        var chains = candidates
+            .Where(i => !PausedNow(i))
+            .ToDictionary(i => i.Id, i => priorities.PriorityChain(i.Id));
+
+        var pausedFor = new Dictionary<long, TimeSpan>();
+        if (chains.Count > 0)
+        {
+            var changes = await PauseTrail.ReadAsync(
+                db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct);
+
+            foreach (var i in candidates)
+                if (chains.TryGetValue(i.Id, out var chain))
+                    pausedFor[i.Id] = PauseHistory.PausedBetween(chain, changes, EnteredAt(i), now);
+        }
+
+        bool PastNormalUnpaused(CardRow i) =>
+            !PausedNow(i)
+            && ColumnNormals.PastNormal(normalOf, i.StatusId, EnteredAt(i), now, pausedFor.GetValueOrDefault(i.Id));
 
         IssueCardDto Card(CardRow i)
         {
@@ -337,10 +363,11 @@ public class BoardController(
                 FromBeyondScope: disclosed.FromBeyondScope,
                 ProjectPriority: priorities.ProjectLevel(i.Id),
                 EnteredColumnAt: EnteredAt(i),
-                Aged: gate is not null && Candidate(i) && gate.IsLeaf(i.Id, i.Type, statuses),
+                Aged: gate is not null && PastNormalUnpaused(i) && gate.IsLeaf(i.Id, i.Type, statuses),
                 Design: i.Design,
                 DesignedAt: i.DesignedAt,
-                DesignDoneAt: i.DesignDoneAt);
+                DesignDoneAt: i.DesignDoneAt,
+                PausedSeconds: (long)pausedFor.GetValueOrDefault(i.Id).TotalSeconds);
         }
 
         var cards = issues.Select(Card).ToList();

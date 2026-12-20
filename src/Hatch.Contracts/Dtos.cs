@@ -873,12 +873,19 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="Aged">
 /// Whether this card has stood in its column longer than the column's normal
-/// (<see cref="ColumnNormalDto"/>) and has no open child. Set only on the
+/// (<see cref="ColumnNormalDto"/>), leaving out the time it was paused there,
+/// and has no open child. Never true while the card is paused. Set only on the
 /// board read; false elsewhere.
 /// </param>
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
+/// <param name="PausedSeconds">
+/// How long this card was paused since <paramref name="EnteredColumnAt"/>, in
+/// whole seconds, floored. Worked out only on the board read, for a card that is
+/// past normal on plain time and not paused now; 0 elsewhere. Trailing and
+/// defaulted.
+/// </param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -945,7 +952,8 @@ public record IssueCardDto(
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
-    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    long PausedSeconds = 0)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
