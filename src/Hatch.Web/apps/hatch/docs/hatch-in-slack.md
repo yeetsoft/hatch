@@ -1655,7 +1655,8 @@ Ended 2026-01-05 11:10 UTC
 
 When a ticket has been stuck for the goose's bound (an hour, unless
 `Hatch__GooseStuckMinutes` says otherwise), it is told once: in a direct message
-to the project's only owner, or else in the project's blockers channel.
+to the project's only owner, or else in the project's blockers channel. A ticket
+in the board's first column is never told, since it is still being written.
 
 - **Direct.** The one person with the role `owner` on the project who is still in
   Hatch, when they have a confirmed link in a workspace the project is bound to

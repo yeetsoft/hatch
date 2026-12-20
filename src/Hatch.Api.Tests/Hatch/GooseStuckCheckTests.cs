@@ -162,6 +162,43 @@ public class GooseStuckCheckTests
     }
 
     [Fact]
+    public async Task ATicketInTheFirstColumn_IsNeverCounted_AndMovingItOnStartsItsClockThere()
+    {
+        var h = new Harness();
+        var issue = await h.SeedAsync("task", h.Todo);
+        await h.AskAsync(issue);
+        var key = h.KeyOf(issue);
+
+        var seed = new ChatOutboxSeed(h.Db, Now);
+        var workspace = await seed.WorkspaceAsync("T1", h.ProjectId);
+        var owner = Guid.NewGuid();
+        h.AppDb.People.Add(new EfPerson { Id = owner, Name = "P", Role = PersonRole.User, CreatedAt = Now, UpdatedAt = Now });
+        await h.AppDb.SaveChangesAsync();
+        h.Db.ProjectMembers.Add(new EfHatchProjectMember { ProjectId = h.ProjectId, PersonId = owner, Role = ProjectMemberRole.Owner, CreatedAt = Now });
+        await h.Db.SaveChangesAsync();
+        await seed.LinkAsync(workspace, owner);
+
+        await h.SweepAsync();
+        h.Time.Advance(Bound);
+        var observation = await h.SweepAsync();
+        Assert.Equal("none", observation.Concluded);
+        Assert.Empty(h.Db.GooseSightings);
+        Assert.Empty(h.Db.ChatMessages);
+
+        issue.StatusId = h.InProgress;
+        await h.Db.SaveChangesAsync();
+        await h.SweepAsync(); // the clock starts here
+
+        h.Time.Advance(Bound - TimeSpan.FromMinutes(1));
+        observation = await h.SweepAsync();
+        Assert.Equal("none", observation.Concluded);
+
+        h.Time.Advance(TimeSpan.FromMinutes(1));
+        observation = await h.SweepAsync();
+        Assert.Equal(key, observation.Concluded);
+    }
+
+    [Fact]
     public async Task TwoSweepsWithTheSameStuckSet_FoldIntoOneEntry()
     {
         var h = new Harness();

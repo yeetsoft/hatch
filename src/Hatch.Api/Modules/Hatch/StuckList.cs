@@ -15,7 +15,8 @@ public sealed record StuckRead(DateTimeOffset Now, IReadOnlyList<StuckRow> Rows,
 /// <see cref="Deadlocks.Find"/> - each ticket with its reason and the instant
 /// the goose first saw it stuck (the read's own instant where it has not).
 /// Rows are every stuck ticket, under the bound or past it: the caller applies
-/// the bound. Saves nothing and adds no row.
+/// the bound. Saves nothing and adds no row. A ticket in the board's first
+/// column is left out, since it is still being written.
 /// </summary>
 public sealed class StuckList(HatchContext db, ReadyWork work, TimeProvider time)
 {
@@ -47,6 +48,13 @@ public sealed class StuckList(HatchContext db, ReadyWork work, TimeProvider time
         var sightings = await db.GooseSightings.Where(s => s.Check == GooseStuckCheck.CheckName).ToListAsync(ct);
         var rowsById = scan.Rows.ToDictionary(r => r.Issue.Id);
         var stepsById = steps.GroupBy(s => s.IssueId).ToDictionary(g => g.Key, g => g.First());
+
+        // The board's first column is still being written: a ticket there is
+        // never stuck, whatever mark or ready step put it in ids.
+        var firstColumnId = Columns.Board(scan.Statuses.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToList())
+            .FirstOrDefault()?.Id;
+        if (firstColumnId is { } firstId)
+            ids.RemoveWhere(id => rowsById.TryGetValue(id, out var r) && r.Issue.StatusId == firstId);
 
         var rows = ids.Where(info.ContainsKey)
             .Select(id =>

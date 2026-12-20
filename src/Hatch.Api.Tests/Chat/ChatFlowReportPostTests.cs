@@ -128,6 +128,22 @@ public class ChatFlowReportPostTests
 
         public string KeyOf(EfHatchIssue issue) =>
             $"{(issue.ProjectId == Aer ? "AER" : "OPS")}-{issue.Number}";
+
+        /// <summary>A task in the board's first column with an open question and a sighting well past the bound: never stuck.</summary>
+        public async Task<EfHatchIssue> DraftAsync(int project, TimeSpan ago, string title = "draft one")
+        {
+            var issue = Issue(project, "task", title, G.Todo, Now.AddDays(-20));
+            Db.Issues.Add(issue);
+            await Db.SaveChangesAsync();
+            Db.Comments.Add(new EfHatchComment { IssueId = issue.Id, Author = "runner", Body = "Which way?", Kind = EfHatchComment.Question, CreatedAt = Now });
+            Db.GooseSightings.Add(new EfHatchGooseSighting
+            {
+                Check = "stuck", Subject = KeyOf(issue), Token = "stuck", ProjectId = project, BeganAt = Now - ago,
+            });
+            await Db.SaveChangesAsync();
+
+            return issue;
+        }
     }
 
     /// <summary>A workspace bound to the goose harness's project and a second, and the clock at the harness's now.</summary>
@@ -480,6 +496,38 @@ public class ChatFlowReportPostTests
         var content = await PostedContentAsync(w, room);
 
         Assert.Equal("Nothing is stuck.", Assert.Single(content.Lines.Skip(2)));
+    }
+
+    [Fact]
+    public async Task AFirstColumnTicket_IsNotInTheFlowReport()
+    {
+        var w = await NewAsync();
+        await w.MovedAsync(await w.ShipAsync(w.Aer, w.Now.AddHours(-1)), w.Now.AddHours(-1));
+        await w.DraftAsync(w.Aer, TimeSpan.FromHours(5));
+        var room = await w.RoomAsync();
+
+        var content = await PostedContentAsync(w, room);
+
+        Assert.Equal("Nothing is stuck.", Assert.Single(content.Lines.Skip(2)));
+    }
+
+    [Fact]
+    public async Task AFirstColumnTicket_IsNotInTheFlowReport_AndALaterColumnTicketStillIs()
+    {
+        var w = await NewAsync();
+        await w.DraftAsync(w.Aer, TimeSpan.FromHours(5), "draft one");
+        var later = await w.StuckAsync(w.Aer, TimeSpan.FromHours(2), "later one");
+        var room = await w.RoomAsync();
+
+        var content = await PostedContentAsync(w, room);
+
+        var goose = await w.G.NewStuckList().ReadAsync(default);
+        var reason = goose!.Rows.Single(r => r.Key == w.KeyOf(later)).Reason;
+
+        Assert.Equal(
+            ["Cannot move without a person: 1", $"• {w.KeyOf(later)} later one · {reason} · 2h 0m"],
+            content.Lines.Skip(2).ToList());
+        Assert.DoesNotContain(content.Lines, l => l.Contains("draft one"));
     }
 
     [Fact]

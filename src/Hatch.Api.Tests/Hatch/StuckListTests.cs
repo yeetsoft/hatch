@@ -64,6 +64,21 @@ public class StuckListTests
     }
 
     [Fact]
+    public async Task AFirstColumnTicket_IsLeftOut()
+    {
+        var h = new GooseStuckCheckTests.Harness();
+        var draft = await h.SeedAsync("task", h.Todo);
+        await h.AskAsync(draft);
+        var (inProgress, _) = await h.SeedStuckQuestionAsync();
+
+        var read = await h.NewStuckList().ReadAsync(CancellationToken.None);
+
+        Assert.NotNull(read);
+        var row = Assert.Single(read.Rows);
+        Assert.Equal(h.KeyOf(inProgress), row.Key);
+    }
+
+    [Fact]
     public async Task TwoReadsOfOneBoard_GiveEqualRows()
     {
         var h = new GooseStuckCheckTests.Harness();
