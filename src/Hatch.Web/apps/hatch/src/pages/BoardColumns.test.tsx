@@ -119,6 +119,7 @@ const column = (cards: LineageCard[], over: { normals?: ColumnNormal[]; at?: str
       statuses={[status]}
       stories={new Map()}
       collapsedEpics={new Set()}
+      awaiting={new Set()}
       onToggleEpic={() => {}}
     />,
   );
@@ -142,6 +143,7 @@ const phone = (cards: LineageCard[], over: { normals?: ColumnNormal[]; at?: stri
       statuses={[status]}
       stories={new Map()}
       collapsedEpics={new Set()}
+      awaiting={new Set()}
       onToggleEpic={() => {}}
     />,
   );

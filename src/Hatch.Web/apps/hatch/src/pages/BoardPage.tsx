@@ -59,6 +59,7 @@ import {
   writeBoardTypes,
 } from '../lib/filter';
 import type { CardFilter } from '../lib/filter';
+import { awaitingHuman } from '../lib/awaitsHuman';
 import { OPEN_QUEUE, OPEN_TRAINS, OPEN_TRAINS_AT, cardsInScope, withoutOpenQueue, withoutOpenTrains } from '../lib/scope';
 import { aimAt } from '../lib/aim';
 import { boardLoader } from '../lib/flowViz';
@@ -370,6 +371,10 @@ function BoardContent() {
   );
 
   const cards = cardsInScope(board?.issues ?? [], scope.keys);
+  /* Which cards have open human work somewhere beneath them. Worked out on `cards`
+     - scoped, never filtered - so a filter hiding the human card does not take
+     the border off the epic it is holding up. */
+  const awaiting = useMemo(() => awaitingHuman(cards, board?.statuses ?? []), [cards, board?.statuses]);
   /* Decided on the whole board, never on `vis`: a story is carried because of
      where its epic stands, not because a filter happens to show it, so the
      type filter hiding an epic hides the stories it carries too. */
@@ -976,6 +981,7 @@ function BoardContent() {
                 stories={storiesByEpic}
                 collapsedEpics={collapsedEpics}
                 onToggleEpic={toggleEpic}
+                awaiting={awaiting}
               />
             ))}
           </div>
@@ -988,6 +994,7 @@ function BoardContent() {
                 project={showProjectMark ? (projectsByKey.get(dragging.projectKey) ?? null) : null}
                 statuses={board.statuses}
                 stories={storiesByEpic.get(dragging.key)}
+                awaitsHuman={awaiting.has(dragging.key)}
               />
             )}
           </DragOverlay>
@@ -1033,6 +1040,7 @@ function BoardContent() {
                   stories={storiesByEpic}
                   collapsedEpics={collapsedEpics}
                   onToggleEpic={toggleEpic}
+                  awaiting={awaiting}
                 />
               ))}
             </div>
@@ -1053,6 +1061,7 @@ function BoardContent() {
                 project={showProjectMark ? (projectsByKey.get(dragging.projectKey) ?? null) : null}
                 statuses={board.statuses}
                 stories={storiesByEpic.get(dragging.key)}
+                awaitsHuman={awaiting.has(dragging.key)}
               />
             )}
           </DragOverlay>
@@ -1174,6 +1183,7 @@ export function Column({
   stories,
   collapsedEpics,
   onToggleEpic,
+  awaiting,
 }: {
   status: Status;
   /** The column shows no card and is drawn at half width. */
@@ -1222,6 +1232,8 @@ export function Column({
   collapsedEpics: Set<string>;
   /** Fold or unfold one epic's stories. */
   onToggleEpic: (key: string) => void;
+  /** The keys of the cards with open human work beneath them - they wear the border. */
+  awaiting: Set<string>;
 }) {
   const [showWaiting, setShowWaiting] = useState(false);
 
@@ -1288,6 +1300,7 @@ export function Column({
                 stories={stories.get(card.key)}
                 collapsed={collapsedEpics.has(card.key)}
                 onToggle={onToggleEpic}
+                awaitsHuman={awaiting.has(card.key)}
               />
             );
           })}
@@ -1343,6 +1356,7 @@ export function PhoneColumn({
   stories,
   collapsedEpics,
   onToggleEpic,
+  awaiting,
 }: {
   status: Status;
   cards: LineageCard[];
@@ -1375,6 +1389,8 @@ export function PhoneColumn({
   collapsedEpics: Set<string>;
   /** Fold or unfold one epic's stories. */
   onToggleEpic: (key: string) => void;
+  /** The keys of the cards with open human work beneath them - they wear the border. */
+  awaiting: Set<string>;
 }) {
   const [showWaiting, setShowWaiting] = useState(false);
   const [open, setOpen] = useState(() => !startsCollapsed(status));
@@ -1426,6 +1442,7 @@ export function PhoneColumn({
                 stories={stories.get(card.key)}
                 collapsed={collapsedEpics.has(card.key)}
                 onToggle={onToggleEpic}
+                awaitsHuman={awaiting.has(card.key)}
               />
             );
           })}
