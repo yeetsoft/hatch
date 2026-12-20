@@ -1295,7 +1295,8 @@ the key a link when [links are on](#links-in-messages). It shows the release
 note under it when the issue has one.
 
 - Only an issue with no parent is news, as in the changelog. A task or story
-  closing under a parent posts nothing.
+  closing under a parent posts nothing. Neither does a screening, which the
+  changelog leaves out.
 - A task Hatch files to bring a changelog file current posts nothing when it
   closes.
 - An import posts nothing. Issues that arrive already closed are history.

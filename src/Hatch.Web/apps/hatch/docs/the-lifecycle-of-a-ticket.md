@@ -150,7 +150,7 @@ flowchart TD
 
 ### The changelog task
 
-Closing a top-level issue can make the board file one more ticket. When the
+Closing a top-level issue can make the board file one more ticket. A screening is left out: closing one files nothing, and the changelog never lists it. When the
 project has a repository that keeps a changelog file, the board files a task
 called `Record <KEY> in the changelog`, in the column that feeds the one where
 code gets written, so the file is brought current with no one asking. This is

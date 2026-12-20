@@ -82,6 +82,33 @@ public class ChangelogControllerTests
     }
 
     [Fact]
+    public async Task AClosedScreening_IsNotInTheFeed_NorTheMonthCounts()
+    {
+        var h = await NewAsync();
+        await h.CloseAsync("story", "ships", Now - TimeSpan.FromMinutes(1));
+        await h.CloseAsync("screening", "a look", Now - TimeSpan.FromMinutes(1));
+        await h.CloseAsync("brainstorm", "an idea", Now - TimeSpan.FromMinutes(1));
+
+        var result = await h.GetChangelogAsync();
+
+        var day = Assert.Single(result.Days);
+        Assert.Equal(["AER-1", "AER-3"], day.Features.Concat(day.Fixes).Select(e => e.Key).OrderBy(k => k));
+        Assert.Equal(2, Assert.Single(result.Months).Count);
+    }
+
+    [Fact]
+    public async Task OnlyAScreeningClosed_LeavesTheFeedEmpty()
+    {
+        var h = await NewAsync();
+        await h.CloseAsync("screening", "a look", Now - TimeSpan.FromMinutes(1));
+
+        var result = await h.GetChangelogAsync();
+
+        Assert.Empty(result.Days);
+        Assert.Empty(result.Months);
+    }
+
+    [Fact]
     public async Task TwoProjectIds_AnswerEitherProjects()
     {
         var h = await NewAsync();

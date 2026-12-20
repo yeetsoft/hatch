@@ -276,7 +276,7 @@ choose. Any type, in any column, a landed one included, may be pulled in.
 
 ## The changelog task
 
-When a top-level issue closes in a project with a repository that keeps a
+A screening is the one type left out: closing it files no task, and the changelog never lists it. When a top-level issue closes in a project with a repository that keeps a
 changelog file, the board files a task under it, `Record <KEY> in the
 changelog`, and the closed issue's history shows a `changelog_task_filed` event
 naming the task. The task's text is the board's own, so it is stored as the
