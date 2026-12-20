@@ -97,7 +97,7 @@ public sealed class BoardVersion
         typeof(EfHatchPersonHome), typeof(EfHatchPersonClock), typeof(EfHatchPersonRounding), typeof(EfHatchPersonVisit), typeof(EfHatchWorkSession), typeof(EfHatchWorkSessionEntry),
         typeof(EfHatchProjectLogo), typeof(EfHatchProjectReportNote), typeof(EfHatchProjectKnownFailure), typeof(EfHatchProjectEvent), typeof(EfHatchArea), typeof(EfHatchAreaLevel),
         typeof(EfHatchDream), typeof(EfHatchDreamThread), typeof(EfHatchDreamRemand),
-        typeof(EfHatchPitch), typeof(EfHatchPitchVerdict), typeof(EfHatchPitchSeed),
+        typeof(EfHatchPitch), typeof(EfHatchPitchVerdict), typeof(EfHatchPitchSeed), typeof(EfHatchScreeningPitch),
         typeof(EfHatchRunnerIdleReason),
         typeof(EfHatchPlaybook), typeof(EfHatchLocalModel), typeof(EfHatchPlaybookProposal), typeof(EfHatchPlaybookProposalChange),
         typeof(EfHatchWipLimit), typeof(EfHatchIssueDependency), typeof(EfHatchIssueRunnerOmission), typeof(EfHatchIssueBreakdown),

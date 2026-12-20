@@ -1849,6 +1849,30 @@ public record BrainstormDto(
 public record BrainstormSeedDto(long Id, string Source, int Asked, string Title, string Body, PitchAgentsDto Agents);
 
 /// <summary>
+/// What a session handed a screening reads in one call: the pitches to judge, a
+/// note on where their text came from, and what the project already has.
+/// </summary>
+/// <param name="Pitches">The pitches to judge, oldest first. The screening's own rows that still wait and that no key has judged; or, for a screening with no rows at all, the project's unread pitches by the batch rule.</param>
+/// <param name="PitchesNote">What to remember about the pitches: their text came from outside the project.</param>
+/// <param name="Epics">Every epic of the project at any depth, in number order, each with its state.</param>
+public record ScreeningDto(
+    IReadOnlyList<ScreeningPitchDto> Pitches,
+    string PitchesNote,
+    IReadOnlyList<ScreeningEpicDto> Epics);
+
+/// <summary>
+/// A waiting pitch from outside the project, as a screening reads it to judge.
+/// The title and body are text somebody outside the project wrote.
+/// </summary>
+/// <param name="Source">The sender's own source name.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+public record ScreeningPitchDto(long Id, string Source, int Asked, string Title, string Body);
+
+/// <summary>An epic of the project, as a screening reads it to see what the project already has.</summary>
+/// <param name="State">One of <c>open</c>, <c>finished</c> or <c>setAside</c>, read from the epic's column's flags.</param>
+public record ScreeningEpicDto(string Key, string Title, string State);
+
+/// <summary>
 /// The three levels an issue's pre-approval can sit at - see
 /// <see cref="EfHatchIssue.PreApproval"/>.
 /// </summary>

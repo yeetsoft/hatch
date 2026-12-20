@@ -73,6 +73,7 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         // Two pitches each: the one a seed link starts from, and the seed it points at.
         new("Pitches", db => db.Pitches.CountAsync(), 4, 2, 0) { OfList = 0 },
         new("PitchSeeds", db => db.PitchSeeds.CountAsync(), 2, 1, 0) { OfList = 0 },
+        new("ScreeningPitches", db => db.ScreeningPitches.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("PitchVerdicts", db => db.PitchVerdicts.CountAsync(), 2, 1, 0) { OfList = 0 },
         new("Attachments", db => db.Attachments.CountAsync(), 3, 2, 1),
         new("Comments", db => db.Comments.CountAsync(), 2, 1, 0),
@@ -200,6 +201,10 @@ internal sealed record ScopeSeed(int ProjectA, int ProjectB, long IssueA, long I
         }
 
         await db.SaveChangesAsync();
+
+        // A screening's row joins a board's first issue to that board's pitch. A list has neither.
+        db.ScreeningPitches.Add(new EfHatchScreeningPitch { IssueId = 0, Issue = issues[a.Id].One, PitchId = 0, Pitch = pitchA });
+        db.ScreeningPitches.Add(new EfHatchScreeningPitch { IssueId = 0, Issue = issues[b.Id].One, PitchId = 0, Pitch = pitchB });
 
         // A link with a hidden side from each project's point of view: the
         // second issue of each board hangs under the first of the other. The

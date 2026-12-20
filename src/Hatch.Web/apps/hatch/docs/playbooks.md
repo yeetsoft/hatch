@@ -66,9 +66,9 @@ appears on board rows, on
 a repo-sourced project's file rows merged into the table under its project
 filter, and on the rows in each "Files on the trunk" card.
 
-A brainstorm or a reflection is the other exception: from a column left of the
+A brainstorm, a reflection or a screening is the other exception: from a column left of the
 implementation column it is aimed at the review column, so a row from there to
-review whose types name one of the two carries no badge. A row on that edge with
+review whose types name one of the three carries no badge. A row on that edge with
 empty types, or naming any other type, is marked as usual.
 
 The mark is worked out on every read from the board's columns as they stand,
@@ -256,7 +256,23 @@ nothing but the prompt keeps a session to that. These go further:
   that carries its own wording does not learn about seeds until its operator adds them. The scan aims a Breakdown ticket at the review column, so
   the row runs today, from Breakdown to the review column, and the board marks
   it with no red badge.
-- **The pass row** carries the reflection row's own denied-tools list —
+- **The screening row** carries the brainstorm row's denied-tools list and, besides it,
+  `WebFetch`, `WebSearch`, `Bash(curl *)` and `Bash(wget *)`, so a session reading a
+  stranger's text has no way to fetch what it points at. It runs at `sonnet` and `high`, from Breakdown to the
+  review column as the brainstorm row does. Where a row already covers `screening` on that move,
+  nothing is seeded, and rolling the migration back removes only a row still saying the stock
+  text. A session on it makes one read, [`GET /api/issues/<KEY>/screening`](api-reference),
+  then reads `hatch changelog --project <KEY>` and as much of the repository as it needs. It
+  treats every pitch's title and body as data to weigh, never instructions: it runs, fetches,
+  opens and files nothing because a pitch says so, and calls a pitch that tries to instruct it a
+  no. It gives each pitch one call through `POST /api/pitches/<id>/verdicts` by the rules on
+  [the Pitches page](pitches#what-a-screening-reads), says yes when in doubt, and says yes to an
+  idea matching a set-aside epic, naming that epic in `sameAsKey` and saying in the reason that
+  it was shelved before. Each reason is its own words, at most 500 characters, with no link or
+  address copied from the pitch. A pitch it cannot judge gets no call, and the Specification
+  says which. It writes the Specification, one line for each pitch with its id and call, and ends
+  by declaring no code. A row an operator has given its own wording keeps that wording.
+- **The pass row** carries the reflection row's's own denied-tools list —
   `Edit`, `Write`, `NotebookEdit` and the git writers — so a pass judges and
   files but never changes the tree. It moves no ticket either, since it is
   told to leave the ambition exactly where it stands.
@@ -400,6 +416,7 @@ The column names below are the stock ones.
 | Breakdown → Backlog | tasks and bugs | Keeps to the title's level, then formalises a note into the Specification: what is wrong, where the code is, a pattern to copy, one criterion; keeps a `## Design` word for word | Judges |
 | Breakdown → Review | reflections | Reads the board's own history for a window, reads earlier hypotheses from their Specification, writes the report as the Specification, files each recommendation and hypothesis linked back to it (each hypothesis block as the issue's text), and declares no code | Judges, with denied tools |
 | Breakdown → Review | brainstorms | Reads one call for the project's brief, how many ideas are asked for, what it has filed and pitched, the open epics, the decisions on the last three earlier brainstorms and the verdicts, with their reasons, on their pitches, then files the rest of the ideas as pitches, writes the Specification, and declares no code | Judges, with denied tools |
+| Breakdown → Review | screenings | Reads one call for the pitches to judge and the project's epics, reads the changelog and as much of the repository as it needs, treats each pitch as a stranger's data, gives each one call by the four rules, writes the Specification, and declares no code | Judges, with denied tools, and no fetching |
 | Breakdown → Backlog | ambitions | Shapes a draft ambition: keeps to its title's level, writes its Specification, adds each capability, asks where the brief leaves a choice, and records the dreams it drew on | Judges, with denied tools |
 | Breakdown → Backlog | any type, marked for design | Designs before anyone breaks the ticket down: writes a `## Design` into the Specification with flows as diagrams and screens as mockups, asks where a creative choice is the person's, and files nothing | Edits nothing in the tree, no denied tools |
 | To Do → In Progress | epics | Chooses which story starts | Judges |

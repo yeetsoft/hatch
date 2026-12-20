@@ -3500,6 +3500,22 @@ public class EfHatchPitchSeed
 }
 
 /// <summary>
+/// One pitch handed to one screening: a row the job writes when it files the
+/// screening, naming the pitches that screening is to judge. A screening with no
+/// row at all is one a person filed by hand, and is given the project's unread
+/// pitches instead. A row never changes a pitch's own state.
+/// </summary>
+[Table("ScreeningPitches")]
+public class EfHatchScreeningPitch
+{
+    public required long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
+}
+
+/// <summary>
 /// What a runner found when it merged an issue's branch against the trunk of
 /// one repository, and what it was looking at when it did.
 ///
