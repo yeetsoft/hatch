@@ -22,7 +22,8 @@ namespace Hatch.Api.Tests;
 ///
 /// <para>It runs twice over the same pair of scratch databases: once against
 /// one nobody has migrated, which is what used to exit 139 before the first
-/// request, and once after MigrateAsync. Both have to start.</para>
+/// request, and once after MigrateAsync. Both have to start; only the migrated
+/// one is ready (HA-3769).</para>
 ///
 /// <para>Skippable on the same variable as <see cref="HatchDatabase"/>, and
 /// for the same reason - asserted in CI, where ci.yml's api job sets it, and
@@ -57,7 +58,9 @@ public class MinimalStartupTests
     /// migrate step has not touched, found a table that did not exist. The
     /// exception used to unwind out of Main before the first request.
     ///
-    /// <para>What is asserted is that it stays up and it serves. Not the
+    /// <para>What is asserted is that it stays up, answers /health/ready 503
+    /// (HA-3769: its migrations are not applied) and /health/live 200, and
+    /// serves its other routes. Not the
     /// absence of Error lines - a job's first firing against an unmigrated
     /// database may report the missing table at Error, correctly, because a
     /// serving process that cannot read its database has something wrong with
@@ -125,7 +128,8 @@ public class MinimalStartupTests
 
     /// <summary>
     /// What both cases share: the host builds and starts, /health/ready answers
-    /// 200, and the store holds exactly the expected triggers - every phase of
+    /// 200 once migrated and 503 before (/health/live 200 either way), and the
+    /// store holds exactly the expected triggers - every phase of
     /// it, including making the scratch databases, bounded against one
     /// <see cref="Deadline"/> so a stalled phase fails this case alone, naming
     /// itself, rather than taking the whole run with it.
@@ -151,7 +155,12 @@ public class MinimalStartupTests
             Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is StuckTriggerReset);
 
             var health = await deadline.BoundAsync("serving /health/ready", () => client.GetAsync("/health/ready"));
-            Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+            // Ready only once the migrate step has run: an unmigrated database
+            // holds the copy out of the Service (HA-3769), while live and the
+            // routes below still answer.
+            var live = await deadline.BoundAsync("serving /health/live", () => client.GetAsync("/health/live"));
+            Assert.Equal(HttpStatusCode.OK, live.StatusCode);
+            Assert.Equal(migrated ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable, health.StatusCode);
 
             // Routes that no longer exist: the platform config seam, the
             // kiosk-era app-version probe and the four family apps. This

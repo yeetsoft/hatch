@@ -239,7 +239,10 @@ builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
     // Flips /health/ready to 503 once the host starts to stop, so the proxy
     // moves traffic away while the requests already taken finish.
-    .AddCheck<ShuttingDownHealthCheck>("stopping", tags: ["ready"]);
+    .AddCheck<ShuttingDownHealthCheck>("stopping", tags: ["ready"])
+    // Holds a new copy out of the Service until its migrate step has run, so a
+    // deploy that starts the two in either order never serves on an old schema.
+    .AddCheck<MigrationHealthCheck>("migrations", tags: ["ready"]);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
