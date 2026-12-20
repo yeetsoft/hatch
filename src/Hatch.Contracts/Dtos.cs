@@ -439,6 +439,18 @@ public record ProjectFeedWriteRequest(int? Floor, int? BatchSize = null, IReadOn
 /// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
 public record ProjectFeedStandingDto(int ProjectId, string ProjectKey, int? Floor, int Count, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
 
+/// <summary>
+/// Where one project's screening of pitches stands - the verdict of <c>ScreeningStanding.ReadAsync</c>.
+/// <paramref name="Unread"/> is 0 where the setting is off.
+/// </summary>
+/// <param name="On">Whether the project screens pitches from outside.</param>
+/// <param name="Unread">Pitches from outside that no screening has read, and that one may still be handed.</param>
+/// <param name="Kind">The verdict's kind, lower-camel: off, clear, open, limitReached, noRow or due.</param>
+/// <param name="Sentence">The verdict's own sentence - the one the screening job logs.</param>
+/// <param name="OpenKey">The screening standing open, where there is one.</param>
+/// <param name="NextMayFileAt">The earliest instant the daily limit lets another be filed, where it is reached.</param>
+public record ProjectScreeningStandingDto(int ProjectId, string ProjectKey, bool On, int Unread, string Kind, string Sentence, string? OpenKey, DateTimeOffset? NextMayFileAt);
+
 /// <summary>A write to a project's playbook source - see <see cref="EfHatchProject.RepoSourced"/>.</summary>
 public record ProjectRepoSourcedWriteRequest(bool RepoSourced);
 

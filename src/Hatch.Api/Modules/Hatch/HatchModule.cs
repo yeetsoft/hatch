@@ -236,6 +236,10 @@ public static class HatchModule
         // epics. Scoped for the same reason as ReflectionCadenceJob, and a module's own.
         services.AddScoped<IAppJob, FeedJob>();
 
+        // Files a screening of the unread pitches from outside where a project screens
+        // them. Scoped for the same reason as FeedJob, and a module's own.
+        services.AddScoped<IAppJob, ScreeningJob>();
+
         // Scoped like ReflectionCadenceJob, though it holds only singletons: a
         // module's own job, not one of Program.cs's house jobs. Its "on start,
         // then daily" is JobsInit's, not a trigger of its own.

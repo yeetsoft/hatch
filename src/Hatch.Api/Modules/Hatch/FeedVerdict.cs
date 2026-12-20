@@ -122,6 +122,6 @@ public sealed record FeedVerdict(
         return (title, specification);
     }
 
-    private static string Stamp(DateTimeOffset at) =>
+    internal static string Stamp(DateTimeOffset at) =>
         at.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC";
 }

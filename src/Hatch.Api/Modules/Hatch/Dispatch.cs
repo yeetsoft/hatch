@@ -4899,6 +4899,21 @@ public sealed class Dispatch(
             .FirstOrDefault();
 
     /// <summary>
+    /// The playbook that would run a screening for this project - the row a
+    /// screening is filed under. The same body as <see cref="MatchBrainstorm"/>
+    /// with the screening type in its place. Null when nothing covers it.
+    /// </summary>
+    public static EfHatchPlaybook? MatchScreening(List<EfHatchPlaybook> playbooks, int projectId) =>
+        playbooks
+            .Where(p => !p.AnswersQuestions && !p.WorksOutChanges && !p.ShapesAmbition && !p.Designs
+                        && (p.Types.Length == 0 || EfHatchPlaybook.SplitTypes(p.Types).Contains("screening"))
+                        && (p.ProjectId == null || p.ProjectId == projectId))
+            .OrderByDescending(p => p.ProjectId is not null)
+            .ThenByDescending(p => p.Specificity)
+            .ThenBy(p => p.Id)
+            .FirstOrDefault();
+
+    /// <summary>
     /// The playbook a weave press files its epic into the column of: the row
     /// covering <c>epic</c> whose from-column sits leftmost on the board, since
     /// that is where an epic is born. Ties on the column break as
