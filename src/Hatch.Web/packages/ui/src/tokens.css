@@ -349,6 +349,7 @@
   --type-bug: var(--danger);
   --type-reflection: #b97a00;
   --type-brainstorm: #b5179e;
+  --type-screening: #4d7c0f;
 
   /* The flame a tile wears for priority: an amber body with a paler core. Heat
      is amber so that red stays the bug's. The same in both themes, as
@@ -479,6 +480,7 @@
     --type-bug: var(--danger);
     --type-reflection: #f0b93a;
     --type-brainstorm: #f06ad8;
+    --type-screening: #9be564;
     --trl-concept: #3f6fae;
     --trl-concept-ink: #8db7ee;
     --trl-prototype: #3f8fe0;
@@ -580,6 +582,7 @@
   --type-bug: var(--danger);
   --type-reflection: #f0b93a;
   --type-brainstorm: #f06ad8;
+  --type-screening: #9be564;
   --trl-concept: #3f6fae;
   --trl-concept-ink: #8db7ee;
   --trl-prototype: #3f8fe0;

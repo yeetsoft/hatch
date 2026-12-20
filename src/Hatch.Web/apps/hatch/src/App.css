@@ -13517,6 +13517,11 @@ button.hatch-readiness-since-item[aria-current='true'] {
   border-left-color: var(--type-brainstorm);
 }
 
+.hatch-type-pill-band.screening {
+  background: color-mix(in srgb, var(--type-screening) 10%, var(--card));
+  border-left-color: var(--type-screening);
+}
+
 .hatch-type-pill-band.story {
   background: color-mix(in srgb, var(--type-story) 10%, var(--card));
   border-left-color: var(--type-story);
