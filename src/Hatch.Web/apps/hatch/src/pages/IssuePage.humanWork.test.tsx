@@ -185,3 +185,9 @@ describe('Progress: the way to human work', () => {
     expect(rows(html)).toBe(0);
   });
 });
+
+describe('Progress: the jump target', () => {
+  it('carries the id the page\'s "and N more" line jumps to', () => {
+    expect(render('E', 'epic', [card('T', TODO, 'E', 'human')])).toContain('id="progress"');
+  });
+});

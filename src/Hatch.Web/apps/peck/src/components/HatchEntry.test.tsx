@@ -9,7 +9,7 @@ const controlled = vi.hoisted(() => ({ standing: { kind: 'clear' } as Standing }
 // `online` and `offline` are tested at lib/standing.test.ts.
 vi.mock('../lib/useStanding', () => ({ useStanding: () => controlled.standing }));
 
-import { HatchEntry } from './HatchEntry';
+import { HatchEntry, HatchLink } from './HatchEntry';
 
 const draw = (standing: Standing) => {
   controlled.standing = standing;
@@ -79,5 +79,36 @@ describe('<HatchEntry>', () => {
     const last = draw({ kind: 'clear' });
     expect(middle).not.toEqual(first);
     expect(last).toEqual(first);
+  });
+});
+
+describe('<HatchLink> in a browser tab', () => {
+  const markup = renderToStaticMarkup(<HatchLink standalone={false} />);
+
+  it('is a plain anchor to the board, named and titled Hatch', () => {
+    expect(markup).toMatch(/^<a href="\/" class="peck-hatch-entry" aria-label="Hatch" title="Hatch">/);
+    expect(markup).not.toContain('target=');
+  });
+});
+
+describe('<HatchLink> in an installed Peck', () => {
+  const markup = renderToStaticMarkup(<HatchLink standalone />);
+
+  it('still goes to the board', () => {
+    expect(markup).toContain('href="/"');
+  });
+
+  it('opens outside Peck\'s window, without handing the page its opener', () => {
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain('rel="noopener noreferrer"');
+  });
+
+  it('says where it goes, in its name and its title', () => {
+    expect(markup).toContain('aria-label="Hatch, opens in the browser"');
+    expect(markup).toContain('title="Hatch, opens in the browser"');
+  });
+
+  it('carries no current state', () => {
+    expect(markup).not.toContain('aria-current');
   });
 });

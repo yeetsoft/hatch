@@ -2,19 +2,24 @@
 // component styles with it.
 import { HatchMark } from '@hatch/ui/hatchMarkIcon';
 import { useStanding } from '../lib/useStanding';
+import { useStandalone } from '../lib/useStandalone';
 
-/** The way back to the board, drawn right after the Peck mark in the masthead:
-    a plain anchor that loads the board's home in the same window, never a
-    router link and never lit as current. The board does not work with no
-    signal, so while the strip says there is none the mark waits: no address,
-    so a press does nothing and a screen reader does not offer to follow it. It
-    is the same element and the same box, so nothing moves when signal comes
-    and goes. */
-export function HatchEntry() {
-  const waiting = useStanding().kind === 'no-signal';
-  if (waiting) {
+/** The anchor itself. In a browser tab it loads the board's home in the same
+    window. In an installed Peck it opens the board in the browser, in a new
+    window, and its name says so: Peck's window is scoped to `/peck/`, and a
+    same-window link out of that scope would lose the window Peck was in. Never
+    a router link and never lit as current. */
+export function HatchLink({ standalone }: { standalone: boolean }) {
+  if (standalone) {
     return (
-      <a role="img" className="peck-hatch-entry" aria-label="Hatch needs a connection" title="Hatch needs a connection">
+      <a
+        href="/"
+        className="peck-hatch-entry"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Hatch, opens in the browser"
+        title="Hatch, opens in the browser"
+      >
         <HatchMark size={28} />
       </a>
     );
@@ -24,4 +29,22 @@ export function HatchEntry() {
       <HatchMark size={28} />
     </a>
   );
+}
+
+/** The way back to the board, drawn right after the Peck mark in the masthead.
+    The board does not work with no signal, so while the strip says there is
+    none the mark waits: no address, so a press does nothing and a screen
+    reader does not offer to follow it. It is the same element and the same
+    box, so nothing moves when signal comes and goes. */
+export function HatchEntry() {
+  const standalone = useStandalone();
+  const waiting = useStanding().kind === 'no-signal';
+  if (waiting) {
+    return (
+      <a role="img" className="peck-hatch-entry" aria-label="Hatch needs a connection" title="Hatch needs a connection">
+        <HatchMark size={28} />
+      </a>
+    );
+  }
+  return <HatchLink standalone={standalone} />;
 }

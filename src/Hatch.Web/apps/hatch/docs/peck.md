@@ -49,11 +49,21 @@ no mark. The public demo has none.
 ## Open the board from Peck
 
 Peck's own masthead carries the Hatch mark too, right after the Peck mark,
-named **Hatch**. Pressing it opens the board in the same window, whether you
-are signed in, signed out, or a phone is holding another person's lists. With
-no signal the mark waits: it is dimmed, pressing it does nothing, and a screen
-reader reads it as "Hatch needs a connection" instead of as a link. It is a
-link again as soon as signal returns, with no reload.
+named **Hatch**. Pressing it opens the board, whether you are signed in,
+signed out, or a phone is holding another person's lists. With no signal the
+mark waits: it is dimmed, pressing it does nothing, and a screen reader reads
+it as "Hatch needs a connection" instead of as a link. It is a link again as
+soon as signal returns, with no reload.
+
+In a browser tab the board opens in the same window. In an installed Peck it
+opens the board in the browser, in a new window, and the mark's name says so:
+**Hatch, opens in the browser**. Peck's window is scoped to `/peck/` and the
+board is outside it, so a link in the same window would hand Peck's window to
+the system and lose it.
+
+Peck's scope is not widened to `/` to avoid that. The board's own installed app
+claims `/`, two apps on one scope leave the browser to choose which window a
+link opens in, and Peck would capture every board address on the phone.
 
 ## The list
 
