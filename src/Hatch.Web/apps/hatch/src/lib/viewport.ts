@@ -58,50 +58,6 @@ export function usePhone(): boolean {
   return useMedia(PHONE_QUERY);
 }
 
-/** The width up to which the bar's three menus fold into its menu button, and
-    the project level marks beside the project control are not drawn. */
-export const MENU_FOLD_QUERY = '(max-width: 75rem)';
-
-/** Whether the bar folds its menus behind the menu button, re-answered as the viewport changes. */
-export function useMenuFolded(): boolean {
-  return useMedia(MENU_FOLD_QUERY);
-}
-
-/** The width up to which the bar draws the battery, the attention control and
-    the project control in their small forms. */
-export const SMALL_BAR_QUERY = '(max-width: 62.5rem)';
-
-/** Whether the bar draws its small forms, re-answered as the viewport changes. */
-export function useSmallBar(): boolean {
-  return useMedia(SMALL_BAR_QUERY);
-}
-
-/** The width up to which the battery leaves the bar for a row at the top of the
-    gear's panel. A fixed line for now, measured on the iPhone profile in the
-    widest state (BarFitsPhoneTests, StubTheSessionReads): with the battery and
-    the attention control both drawn the bar is clean from 360px up and its
-    scope control runs under New issue at 359px. 361px is that line and 2px of
-    slack, so both are in the bar from 362px. HA-3729 replaces it with a step
-    measured from the bar itself. */
-export const BATTERY_FOLD_QUERY = '(max-width: 22.5625rem)';
-
-/** The width up to which the attention control leaves the bar for a row in the
-    gear's panel, above the battery's. Measured the same way, with the battery
-    already folded: the bar is clean from 312px up and the scope control runs
-    under New issue at 311px. 313px is that line and 2px of slack, so the robot
-    is in the bar from 314px. HA-3729 replaces it with a measured step. */
-export const ROBOT_FOLD_QUERY = '(max-width: 19.5625rem)';
-
-/** Whether the battery is folded into the gear's panel, re-answered as the viewport changes. */
-export function useBatteryFolded(): boolean {
-  return useMedia(BATTERY_FOLD_QUERY);
-}
-
-/** Whether the attention control is folded into the gear's panel, re-answered as the viewport changes. */
-export function useRobotFolded(): boolean {
-  return useMedia(ROBOT_FOLD_QUERY);
-}
-
 export const PANEL_QUERY = '(min-width: 66.25rem)';
 
 /**

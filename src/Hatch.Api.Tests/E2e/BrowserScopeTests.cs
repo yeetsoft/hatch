@@ -13,10 +13,10 @@ namespace Hatch.Api.Tests.E2e;
 /// move to Plan (where a one-project scope has nothing to pick, so no picker is
 /// drawn), and, on a desktop, the brand link - a real address, so a full page
 /// load - lands back on the board still scoped. A bare address then reads
-/// <c>All projects</c> on a desktop and <c>All</c> on a phone, and draws both
+/// <c>All projects</c> on a desktop and <c>All</c> on a narrow phone, and draws both
 /// cards. Run at the desktop viewport in Chromium (all four steps) and at the
 /// <c>iPhone 14 Pro</c> profile in WebKit (all but the brand link, reaching Plan
-/// through the menu button, since a phone has no primary nav).
+/// through the menu button, since a narrow phone's bar has no page of its own).
 ///
 /// <para>One card per project, so what the page fetched is what it drew: the
 /// card titles are the assert, and each look is saved as a PNG beside the
@@ -72,6 +72,8 @@ public class BrowserScopeTests(ITestOutputHelper output)
 
             // 1. A tab opened scoped to one project draws that project's card alone.
             await harness.OpenAsync(deadline, baseUrl, "/?scope=BCA");
+            // A phone with room keeps the full trigger: at 360px the bar draws the compact one.
+            if (!desktop) await harness.SetViewportAsync(deadline, 360, 660);
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForFirstColumnAsync(deadline);
             await AssertScopedBoardAsync(harness, deadline, "scoped board", scopedControl);
@@ -120,7 +122,7 @@ public class BrowserScopeTests(ITestOutputHelper output)
             await harness.WaitForVisibleAsync(deadline, CardTitle("BCB"));
             var unscoped = await ReadBoardAsync(harness, deadline, "unscoped board", UnscopedControl);
             Assert.Equal([Title("BCA"), Title("BCB")], Titles(unscoped));
-            // The phone's trigger is the compact one: the word All, and the same control.
+            // The narrow phone's trigger is the compact one: the word All, and the same control.
             Assert.Equal(desktop ? "All projects" : "All", unscoped.GetProperty("control").GetString());
             harness.AssertNoPageErrors();
             await Shot(harness, deadline, $"4-board-unscoped-{profileName}");

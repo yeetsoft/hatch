@@ -124,7 +124,7 @@ function LevelCluster({
  * paused: the level's glyph, then a pill per project, with an x on an owner's
  * pill that sets it back to normal. The glyphs ride inside the trigger too.
  *
- * `compact` is the narrow bar's: there is room for little more than a word, so
+ * `compact` is the crowded bar's: there is room for little more than a word, so
  * the trigger reads All, or shows the first project in scope as its chip and
  * +N for the rest. The trigger's label and hint still name every project in
  * scope. `cluster` says whether the pills beside it are drawn: by default they
@@ -205,7 +205,7 @@ export function ScopeControl({
   const scopeWords = `Projects in scope: ${inScope.map((project) => project.name).join(', ')}`;
 
   return (
-    <div className="hatch-scope-control">
+    <div className={compact ? 'hatch-scope-control hatch-scope-control--compact' : 'hatch-scope-control'}>
       <Menu
         label={scoped ? scopeWords : 'Projects in scope'}
         tone="accent"

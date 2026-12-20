@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, matchPath, useLocation } from 'react-router-dom';
 import { TopBar } from '@hatch/ui';
 import './App.css';
@@ -9,7 +9,6 @@ import { ConfirmationsProvider } from './components/Confirmations';
 import { ConsoleProvider } from './components/ConsoleProvider';
 import { GearBarRows } from './components/GearBarRows';
 import { GearRows } from './components/GearRows';
-import { MainMenu } from './components/MainMenu';
 import { NavAttention } from './components/NavAttention';
 import { NewerHatchNotice } from './components/NewerHatchNotice';
 import { NewIssueButton } from './components/NewIssueButton';
@@ -60,17 +59,19 @@ import { ChatPage } from './pages/ChatPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { appHref } from './lib/basename';
 import { MeProvider, useMe } from './lib/useMe';
-import { PeckProvider } from './lib/usePeck';
-import { ClockedInProvider } from './lib/useClockedIn';
+import { PeckProvider, usePeck } from './lib/usePeck';
+import { ClockedInProvider, useClockedIn } from './lib/useClockedIn';
 import { UnseenRepliesProvider } from './lib/useUnseenReplies';
 import { scopedPath, scopeTitle } from './lib/scope';
 import { usePageTitle, PageTitleProvider } from './lib/usePageTitle';
 import { ScopeProvider, useScope } from './lib/useScope';
 import { HOME, homeLabel, isHomeCurrent } from './lib/nav';
-import { attentionDotTone, attentionLabel } from './lib/attention';
+import { attentionDotTone, attentionLabel, attentionTone } from './lib/attention';
 import { useAttentionContext } from './lib/useAttentionContext';
 import { useBarFold } from './lib/useBarFold';
-import { useMenuFolded, usePhone, useSmallBar } from './lib/viewport';
+import { useBarMeter } from './lib/useBarMeter';
+import { useHasBattery } from './lib/useUtilizationContext';
+import { useCoarsePointer, usePhone } from './lib/viewport';
 import { usePullToRefresh } from './lib/usePullToRefresh';
 
 /** The old Bulk edit address: bulk edit is done from Search now, so this opens
@@ -115,13 +116,16 @@ export function App() {
 
 function AppShell() {
   const { me } = useMe();
-  const isPhone = usePhone();
-  const folded = useMenuFolded();
-  const isSmall = useSmallBar();
+  const phone = usePhone();
+  const coarse = useCoarsePointer();
+  const peck = usePeck();
+  const clockedIn = useClockedIn() !== null;
+  const battery = useHasBattery();
+  const app = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const pull = usePullToRefresh();
   const { attention } = useAttentionContext();
-  const { robotFolded } = useBarFold();
+  const { step, head, cluster, scopeCompact, batterySquare, attentionSmall, robotFolded } = useBarFold();
   /* While the robot is folded into the gear, the gear carries its dot and its
      sentence, so what waits is not lost with the button. */
   const waitingTone = robotFolded ? attentionDotTone(attention) : null;
@@ -131,6 +135,27 @@ function AppShell() {
   const { keys, allProjects, setScope, applyProject } = useScope();
 
   const { title: pageTitle } = usePageTitle();
+
+  /* What the bar holds: a change here makes what was learned about each fold
+     step's width stale (lib/useBarMeter.ts). */
+  useBarMeter(
+    app,
+    [
+      phone,
+      coarse,
+      peck,
+      clockedIn,
+      battery,
+      keys.join(','),
+      allProjects.map((project) => `${project.key}:${project.priority}`).join(','),
+      attentionTone(attention),
+      (attention?.reviews.length ?? 0) > 0,
+      (attention?.questions.length ?? 0) > 0,
+      (attention?.exhaustedRunners?.length ?? 0) > 0,
+      (attention?.trunkBuilds?.length ?? 0) > 0,
+      (attention?.deadlocked?.length ?? 0) > 0,
+    ].join('|'),
+  );
 
   // The only document.title write in the app: the title a page has given
   // (an issue's), else the scope's. `keys` keeps its identity until the scope
@@ -147,7 +172,7 @@ function AppShell() {
     <ConfirmationsProvider>
       <AssistantPanelProvider>
         <ConsoleProvider>
-          <div className="hatch-app">
+          <div className="hatch-app" ref={app} data-bar-step={step}>
             <PullToRefresh {...pull} />
             <TopBar
               appName="Hatch"
@@ -158,31 +183,25 @@ function AppShell() {
               homeLabel={homeLabel(me?.home)}
               homeCurrent={isHomeCurrent(location.pathname, me?.home)}
               width="full"
-              /* Below the phone breakpoint PrimaryNav is absent rather than
-                 hidden by CSS - its triggers must not sit in the tab order when
-                 the same pages are reached from the menu button instead. The
-                 scope control stays, compact, after it: it is the one control
-                 in the bar that gives way for room. */
+              /* One row at every width, folded as far as it must be (lib/barFold.ts).
+                 What folds is absent rather than hidden by CSS - it must not sit
+                 in the tab order when it is reached from the menu button or the
+                 gear instead. */
               leading={
-                isPhone ? (
-                  <>
-                    <MainMenu tone="accent" phone />
-                    <ScopeControl compact projects={allProjects} keys={keys} onChange={setScope} onApply={applyProject} />
-                  </>
-                ) : (
-                  <>
-                    <PeckEntry />
-                    <PrimaryNav tone="accent" />
-                    <ScopeControl
-                      compact={isSmall}
-                      cluster={!folded}
-                      projects={allProjects}
-                      keys={keys}
-                      onChange={setScope}
-                      onApply={applyProject}
-                    />
-                  </>
-                )
+                <>
+                  {/* The false keeps what follows in its place, so the nav and the
+                      scope control stay mounted while Peck folds away and back. */}
+                  {!head && <PeckEntry />}
+                  <PrimaryNav tone="accent" />
+                  <ScopeControl
+                    compact={scopeCompact}
+                    cluster={cluster}
+                    projects={allProjects}
+                    keys={keys}
+                    onChange={setScope}
+                    onApply={applyProject}
+                  />
+                </>
               }
               trailing={
                 <>
@@ -193,12 +212,12 @@ function AppShell() {
                       board. Draws nothing until a runner of mine has reported a
                       reading - a fresh install, and anybody who has never run
                       one, are both in that state. */}
-                  <NavUtilization compact={isSmall} />
+                  <NavUtilization compact={batterySquare} />
                   {/* Last, at the right end of the bar: whether the loop is
                       waiting on a person. Unlike the one above it this always draws
                       something - "nothing is waiting" is an answer, and it is the
                       one it gives most of the time. */}
-                  <NavAttention compact={isSmall} />
+                  <NavAttention compact={attentionSmall} />
                 </>
               }
               menu={<GearRows />}

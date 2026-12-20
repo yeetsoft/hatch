@@ -1,35 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BATTERY_FOLD_QUERY,
   isStandalone,
   matchesCoarse,
   matchesPhone,
   matchesStandalone,
   matchesWidePanel,
-  MENU_FOLD_QUERY,
   PANEL_QUERY,
   PHONE_QUERY,
-  ROBOT_FOLD_QUERY,
-  SMALL_BAR_QUERY,
 } from './viewport';
 
 describe('PHONE_QUERY', () => {
   it('is the one breakpoint, written the same way everywhere it appears', () => {
     expect(PHONE_QUERY).toBe('(max-width: 40rem)');
-  });
-});
-
-describe('the bar\'s fold lines', () => {
-  it('folds the menus up to 75rem and draws the small forms up to 62.5rem', () => {
-    expect(MENU_FOLD_QUERY).toBe('(max-width: 75rem)');
-    expect(SMALL_BAR_QUERY).toBe('(max-width: 62.5rem)');
-  });
-});
-
-describe('the battery and robot fold lines', () => {
-  it('are in rem, the robot line narrower than the battery line', () => {
-    expect(BATTERY_FOLD_QUERY).toBe('(max-width: 22.5625rem)');
-    expect(ROBOT_FOLD_QUERY).toBe('(max-width: 19.5625rem)');
   });
 });
 

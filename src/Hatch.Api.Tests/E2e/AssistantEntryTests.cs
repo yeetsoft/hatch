@@ -335,6 +335,8 @@ public class AssistantEntryTests(ITestOutputHelper output)
 
             Volatile.Write(ref unseen, 1);
             await harness.OpenAsync(deadline, baseUrl, "/", AnswerUnseen);
+            // The narrowest phone: with room, the Assistant and Search stay in the bar and not in the menu.
+            await harness.SetViewportAsync(deadline, 320, 640);
             await harness.WaitForTopBarAsync(deadline);
             await harness.WaitForVisibleAsync(deadline, "header.hatch-topbar button[aria-label=\"Menu, a reply is waiting\"]");
             await Shot(harness, deadline, "phone-bar-waiting");

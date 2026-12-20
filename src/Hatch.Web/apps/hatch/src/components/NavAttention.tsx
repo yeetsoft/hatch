@@ -22,7 +22,7 @@ import { Robot } from './Robot';
  * It is a prop of its own, set by the caller, rather than a phone rule in the
  * stylesheet, so that the bar can fold it as a step of its own.
  *
- * While the robot is folded into the gear (below the robot line), there is no
+ * While the robot is folded into the gear (the bar's last fold step), there is no
  * button: only the container and the panel are drawn, and the gear's attention
  * row opens it (`attentionOpen`, lib/useBarFold.ts). The gear's panel is hidden
  * once a row is pressed, taking the focus with it, so the container takes the

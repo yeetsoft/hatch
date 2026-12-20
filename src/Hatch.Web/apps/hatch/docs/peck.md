@@ -26,8 +26,9 @@ next for Peck**, opens this page.
 ## Open it from the board
 
 While Peck is on, the board's top bar has the Peck mark, an egg, right after the
-Hatch logo. It is named **Peck**, and its tooltip says so. On a phone it is a
-**Peck** row behind the bar's **Menu** button, with the other pages. It opens Peck in the same
+Hatch logo. It is named **Peck**, and its tooltip says so. Where the bar is
+short of room it is a **Peck** row behind the **Menu** button, with the other
+pages. It opens Peck in the same
 window, as a new page: the board does not draw Peck inside itself, and it does
 not open a new tab.
 

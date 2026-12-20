@@ -696,7 +696,7 @@ off: ` and the reason; a reading that has not said where from shows neither.
 The page itself re-reads every thirty seconds while the tab is on screen.
 A tab nobody is looking at asks nothing, and asks once when it is brought
 forward, so it follows a runner within about a minute.
-On a phone or a window up to 1000px the battery is a square of its colour with
+Where the top bar is short of room the battery is a square of its colour with
 the glyph and no percentage; pressing it still opens the same windows, and its name and tooltip
 are unchanged.
 [Flow, WIP and the battery](flow-wip-and-the-battery) covers what the board
@@ -708,12 +708,12 @@ The control at the right of the bar is board-wide, not per person. At rest it
 reads **Clear**; the moment anything needs a person or the loop is stuck, it
 lights and opens a panel in two groups.
 
-On a phone or a window up to 1000px the control is the robot alone in a square,
+Where the top bar is short of room the control is the robot alone in a square,
 with no word and no counts. While anything waits, one dot sits at its top right, in the colour of
 the worst thing waiting: red for a failing trunk build, a deadlock or a runner
 out of usage (even with a review or a question beside it), amber for a
 question, and white for a review or any other section that lights the control.
-At rest there is no dot. On the narrowest phones (below about 314px) the control leaves the bar altogether: it is a row at the top of the gear's panel, and the gear carries the dot. The control's name still reads the full sentence, and
+At rest there is no dot. Where there is no room even for that, the control leaves the bar altogether: it is a row at the top of the gear's panel, and the gear carries the dot ([the order the bar folds in](getting-started#the-top-bar)). The control's name still reads the full sentence, and
 the panel is the same as on a desk.
 
 **Human** - things only a person can clear, in the order to work through

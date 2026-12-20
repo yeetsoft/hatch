@@ -12,7 +12,7 @@ import { UtilizationModal } from './UtilizationModal';
  * on the bar and the row alike. Whether the modal is open is the bar fold's
  * (lib/useBarFold.ts), because the row in the gear opens it too.
  *
- * While the battery is folded into the gear (below the battery line), the
+ * While the battery is folded into the gear (lib/barFold.ts), the
  * battery is absent from the markup, and the modal stays drawn: it is not
  * portalled, so it cannot live inside the gear's hidden panel, and the row
  * there only sets the state that opens it.

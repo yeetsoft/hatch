@@ -207,7 +207,7 @@ within about a minute of them.
 **What it shows.** The colour is decided on the client from the percentage
 used: green under 50%, yellow from 50% to 79%, red from 80%. The battery takes
 the worst window, the one with the highest percentage, and never the `extra`
-credit-line row. On a phone or a window up to 1000px the battery is its colour alone, a square with the glyph and no figure; its name and tooltip still say the percentage. Below about 360px it leaves the bar for a usage row at the top of the gear's panel, with the same colour, the percentage and the same dialog. Opened, each window is two bars, spent and time gone; a dashed time bar
+credit-line row. Where the top bar is short of room the battery is its colour alone, a square with the glyph and no figure; its name and tooltip still say the percentage. Shorter still, it leaves the bar for a usage row at the top of the gear's panel, with the same colour, the percentage and the same dialog ([the order the bar folds in](getting-started#the-top-bar)). Opened, each window is two bars, spent and time gone; a dashed time bar
 means no reset is known, and a window that has already reset reads as not
 started. A reading is `ok` within five minutes of when Hatch received it and
 `stale` after, still shown with its age; there is no other state. Below those

@@ -205,10 +205,10 @@ export function activeGroup(pathname: string, home?: Me['home']): NavGroup | nul
 }
 
 /** Whether the menu button is lit at `pathname`: on a page its panel lists.
-    That is a page of one of the groups, and on a phone, where the panel also
-    lists the Assistant and Search, a page under either of those. */
-export function menuLit(pathname: string, home: Me['home'] | undefined, phone: boolean): boolean {
+    That is a page of one of the groups, and where the panel also lists the
+    Assistant and Search at its head, a page under either of those. */
+export function menuLit(pathname: string, home: Me['home'] | undefined, head: boolean): boolean {
   if (activeGroup(pathname, home) !== null) return true;
-  if (!phone) return false;
+  if (!head) return false;
   return matches(pathname, ASSISTANT_ROW.to) || NAV.some((entry) => entry.kind === 'link' && matches(pathname, entry.to));
 }
