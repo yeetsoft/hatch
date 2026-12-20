@@ -12,11 +12,20 @@ internal static class PauseTrail
     /// stay on the server; only the time worked out from them leaves it. A
     /// payload that names no level on a side it carries is skipped.
     /// </summary>
+    /// <param name="since">
+    /// Leaves out the changes before this instant, for a caller that asks about
+    /// nothing earlier. The answers from then on are the same: before the first
+    /// change kept, the level is what that change replaced, and with none kept
+    /// the level on the row has held since.
+    /// </param>
     public static async Task<ILookup<long, PauseHistory.Change>> ReadAsync(
-        HatchContext db, IReadOnlyCollection<long> ids, CancellationToken ct)
+        HatchContext db, IReadOnlyCollection<long> ids, CancellationToken ct, DateTimeOffset? since = null)
     {
-        var rows = await db.IssueEvents.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
-            .Where(e => e.Kind == EfHatchIssueEvent.PriorityChanged && ids.Contains(e.IssueId))
+        var events = db.IssueEvents.IgnoreQueryFilters().BoardsOnly().AsNoTracking()
+            .Where(e => e.Kind == EfHatchIssueEvent.PriorityChanged && ids.Contains(e.IssueId));
+        if (since is { } floor) events = events.Where(e => e.At >= floor);
+
+        var rows = await events
             .Select(e => new { e.IssueId, e.Id, e.At, e.Payload })
             .ToListAsync(ct);
 
@@ -30,5 +39,26 @@ internal static class PauseTrail
         }
 
         return changes.ToLookup(c => c.IssueId);
+    }
+
+    /// <summary>
+    /// How long each of these issues was paused between two instants, as
+    /// <see cref="FlowReport.Fold"/> asks it. <paramref name="needs"/> is
+    /// <see cref="FlowReport.PauseNeeds"/>'s answer: an issue not in it reads as
+    /// never paused, and no instant before its own may be asked about. The one
+    /// statement is skipped when there is nothing to ask.
+    /// </summary>
+    public static async Task<Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>> BetweenAsync(
+        HatchContext db, PriorityTree tree, IReadOnlyDictionary<long, DateTimeOffset> needs, CancellationToken ct)
+    {
+        if (needs.Count == 0) return (_, _, _) => TimeSpan.Zero;
+
+        var chains = needs.Keys.ToDictionary(id => id, tree.PriorityChain);
+        var changes = await ReadAsync(
+            db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct, needs.Values.Min());
+
+        return (id, from, to) => chains.TryGetValue(id, out var chain)
+            ? PauseHistory.PausedBetween(chain, changes, from, to)
+            : TimeSpan.Zero;
     }
 }

@@ -216,8 +216,15 @@ public class QueryFilterAuditTests
             + "never a row."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["PauseTrail.ReadAsync"] = (1, ListRule.LeftOut,
-            "the priority changes of cards past normal on the board and of their ancestors, read past the "
-            + "caller's scope because a hidden parent can pause a visible card; only the paused seconds leave"),
+            "the priority changes of cards past normal on the board, of the stays a column's normal and the flow "
+            + "report's dwell are worked out from, and of their ancestors, read past the caller's scope because a "
+            + "hidden parent can pause a visible card; only seconds worked out from them leave"
+            + " List: the read is narrowed to boards, so a list's event never leaves it."),
+        ["Dispatch.ForChainsAsync"] = (1, ListRule.LeftOut,
+            "Every issue's parent, priority and setter, for the chain a pause reaches a finished stay through "
+            + "(HA-3746). A parent in a project the caller cannot see still pauses a stay they can, and only the "
+            + "flow report's dwell figures leave; no row and no key does."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["BoardHealthTrail.Events"] = (1, ListRule.LeftOut,
             "The events a column's normal is worked out from, when the caller asks for every project's "
             + "(HA-2786). A column is shared by every project, so a scoped reader must get the same normal as "

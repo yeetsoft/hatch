@@ -98,7 +98,7 @@ public class BoardHealthController(
 
         var questions = await QuestionTrail.ReadAsync(db, axis.From, axis.To, ct);
 
-        var table = await normals.ForAsync(db, statuses, now, ct, BoardHealthTrail.RowsFrom(tree));
+        var table = await normals.ForAsync(db, statuses, now, tree, ct, BoardHealthTrail.RowsFrom(tree));
         var normalOf = table.Where(n => n.Seconds is not null).ToDictionary(n => n.StatusId, n => n.Seconds!.Value);
 
         // Leaf-ness is taken for every scoped row, not only those in flight now:

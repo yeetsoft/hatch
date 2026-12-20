@@ -166,6 +166,10 @@ public class ReportTrailEquivalenceTests
         // What the answers hold across the windows, so a seed that left a count at nothing is noticed.
         long dropped = 0, sessionCount = 0, errors = 0, asked = 0, answered = 0, lapsed = 0, dwelled = 0;
 
+        // What every priority change there is says was paused, and how many windows that moved an answer in.
+        var paused = await EveryPauseAsync(db);
+        var movedByPauses = 0;
+
         // The control: the same fold on the cut without the walk back. It has to be wrong
         // somewhere, or the hand-written stays do not reach a window and nothing is proved.
         var withoutWalkBack = 0;
@@ -178,9 +182,12 @@ public class ReportTrailEquivalenceTests
             IReadOnlyList<int>? onlyProjects = w % 3 == 1 ? [projectIds[0]] : null;
             var type = w % 4 == 2 ? "task" : w % 7 == 3 ? "story" : null;
 
-            var whole = FlowReport.Fold(rows, events, questions, sessions, statuses, start, end, onlyProjects, type);
-            var read = await FlowRead.ReadAsync(db, rows, statuses, start, end, onlyProjects, type, default);
+            var whole = FlowReport.Fold(rows, events, questions, sessions, statuses, start, end, onlyProjects, type, paused);
+            var read = await FlowRead.ReadAsync(db, rows, statuses, start, end, onlyProjects, type, new StubActorDirectory(), default);
             Compare(failures, "flow", w, start, end, whole, read);
+
+            var unpaused = FlowReport.Fold(rows, events, questions, sessions, statuses, start, end, onlyProjects, type);
+            if (JsonSerializer.Serialize(unpaused.Columns) != JsonSerializer.Serialize(whole.Columns)) movedByPauses++;
 
             dropped += whole.Window.Dropped;
             sessionCount += whole.Window.Sessions;
@@ -194,7 +201,7 @@ public class ReportTrailEquivalenceTests
                     db, [EfHatchIssueEvent.StatusChanged], start, null, null, default, until: end, wholeInstant: true))
                 .Select(e => new FlowReport.Event(e.IssueId, e.Id, e.Kind, e.At, e.Payload))
                 .ToList();
-            var uncorrected = FlowReport.Fold(rows, cut, questions, sessions, statuses, start, end, onlyProjects, type);
+            var uncorrected = FlowReport.Fold(rows, cut, questions, sessions, statuses, start, end, onlyProjects, type, paused);
             if (JsonSerializer.Serialize(uncorrected.Columns) != JsonSerializer.Serialize(whole.Columns)) withoutWalkBack++;
         }
 
@@ -204,6 +211,7 @@ public class ReportTrailEquivalenceTests
             $"a count is nothing in every window: dropped {dropped}, sessions {sessionCount}, errors {errors}, " +
             $"asked {asked}, answered {answered}, lapsed {lapsed}, dwelled {dwelled}");
         Assert.True(withoutWalkBack > 0, "no window needed the walk back, so the hand-written stays prove nothing");
+        Assert.True(movedByPauses > 0, "no window held a paused stay, so the pauses prove nothing");
     }
 
     /// <summary>
@@ -251,7 +259,11 @@ public class ReportTrailEquivalenceTests
         var nows = WindowsOf(rng, instants, first).Select(w => w.End).ToList();
         nows.AddRange([latest.AddDays(10), latest.AddDays(35), latest.AddDays(100), Base.AddDays(62), Base.AddDays(75)]);
 
+        var tree = await TreeAsync(db);
+        var paused = await EveryPauseAsync(db);
+
         var failures = new List<string>();
+        var movedByPauses = 0;
         var withNormal = 0;
         var reachedMinimum = 0;
         var withoutWalkBack = 0;
@@ -260,9 +272,11 @@ public class ReportTrailEquivalenceTests
         {
             var start = now - ColumnNormals.Window;
 
-            var whole = ColumnNormals.Fold(rows, everyMove, statuses, now);
-            var read = await new ColumnNormals().ForAsync(db, statuses, now, default);
+            var whole = ColumnNormals.Fold(rows, everyMove, statuses, now, paused);
+            var read = await new ColumnNormals().ForAsync(db, statuses, now, tree, default);
             Compare(failures, "column normals", 0, start, now, whole, read);
+            if (JsonSerializer.Serialize(ColumnNormals.Fold(rows, everyMove, statuses, now)) != JsonSerializer.Serialize(whole))
+                movedByPauses++;
 
             // The flow fold a normal is made of, so an answer with no normal in it still proves something.
             var flowWhole = FlowReport.Fold(leaves, everyMove, [], [], statuses, start, now, null, null);
@@ -291,6 +305,7 @@ public class ReportTrailEquivalenceTests
         Assert.True(withNormal > 0 && reachedMinimum > 0,
             $"no column has a normal at any instant (normals {withNormal}, columns at the minimum {reachedMinimum}), so equal answers prove nothing");
         Assert.True(withoutWalkBack > 0, "no instant needed the walk back, so the hand-written stays prove nothing");
+        Assert.True(movedByPauses > 0, "no pause moved a normal, so the pauses prove nothing");
     }
 
     /// <summary>
@@ -319,8 +334,8 @@ public class ReportTrailEquivalenceTests
         var withNormal = 0;
         foreach (var now in new[] { Base.AddDays(62), Base.AddDays(75), latest.AddDays(10) })
         {
-            var all = await new ColumnNormals().ForAsync(db, statuses, now, default);
-            var seen = await new ColumnNormals().ForAsync(scoped, statuses, now, default);
+            var all = await new ColumnNormals().ForAsync(db, statuses, now, await TreeAsync(db), default);
+            var seen = await new ColumnNormals().ForAsync(scoped, statuses, now, await TreeAsync(scoped), default);
 
             Assert.Equal(JsonSerializer.Serialize(all), JsonSerializer.Serialize(seen));
             if (all.Any(n => n.Seconds is not null)) withNormal++;
@@ -383,6 +398,44 @@ public class ReportTrailEquivalenceTests
 
         db.IssueEvents.AddRange(moves);
         await db.SaveChangesAsync();
+
+        // Half of six of the doing stays paused; a pause over before the thirty days, inside the
+        // older review stay; and one still standing, inside the other.
+        for (var n = 0; n < 6; n++)
+            Pause(db, leaves[n], Base.AddDays(60 + n).AddHours(3), Base.AddDays(60 + n).AddHours(15));
+        Pause(db, leaves[12], Base.AddDays(22), Base.AddDays(30));
+        Pause(db, leaves[13], Base.AddDays(25), null);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// A change to paused and, where <paramref name="to"/> is given, one back, on an issue
+    /// that sets no other level; the row ends at what the last change set.
+    /// </summary>
+    private static void Pause(HatchContext db, EfHatchIssue issue, DateTimeOffset from, DateTimeOffset? to)
+    {
+        void Changed(string was, string now, DateTimeOffset at) => db.IssueEvents.Add(new EfHatchIssueEvent
+        {
+            IssueId = issue.Id, Actor = "ann", Kind = EfHatchIssueEvent.PriorityChanged, At = at,
+            Payload = JsonSerializer.Serialize(new Dictionary<string, object?> { ["from"] = was, ["to"] = now }),
+        });
+
+        Changed("inherit", "paused", from);
+        if (to is { } over) Changed("paused", "inherit", over);
+        else issue.Priority = PriorityLevels.Paused;
+    }
+
+    private static Task<PriorityTree> TreeAsync(HatchContext db) =>
+        PriorityTree.ForAsync(db, new StubActorDirectory(), default, ignoreFilters: true);
+
+    /// <summary>What was paused, from every priority change there is: the read the bounded ones are held to.</summary>
+    private static async Task<Func<long, DateTimeOffset, DateTimeOffset, TimeSpan>> EveryPauseAsync(HatchContext db)
+    {
+        var tree = await TreeAsync(db);
+        var ids = await db.Issues.IgnoreQueryFilters().Select(i => i.Id).ToListAsync();
+        var changes = await PauseTrail.ReadAsync(db, ids, default);
+
+        return (id, from, to) => PauseHistory.PausedBetween(tree.PriorityChain(id), changes, from, to);
     }
 
     /// <summary>
@@ -466,6 +519,18 @@ public class ReportTrailEquivalenceTests
 
             await db.SaveChangesAsync();
         }
+
+        // Pauses, on a third of the issues, epics and stories among them, so an ancestor's reaches
+        // the issues under it: most come back, some before any window, and some are still standing.
+        foreach (var issue in await db.Issues.OrderBy(i => i.Id).ToListAsync())
+        {
+            if (rng.Next(3) != 0) continue;
+
+            var from = Time();
+            Pause(db, issue, from, rng.Next(4) == 0 ? null : from.AddHours(rng.Next(1, 40 * 24)));
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static async Task<List<TimelineReport.Change>> BoundedAsync(

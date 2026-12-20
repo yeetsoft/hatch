@@ -147,10 +147,11 @@ public class ReportReadCostTests
         // scanned Issues for the question reads where the small one did not. With the ambition the
         // seed now holds (HA-2850) the large size reads less of it. That is the planner's choice on
         // a few hundred rows, not the read's, so the test below keeps holding apart what the report
-        // is meant to keep equal. Two loads of Issues: the report's rows and the trail's probe.
+        // is meant to keep equal. Three loads of Issues: the report's rows, the trail's probe, and the
+        // chains a pause reaches a stay through (HA-3746), which also reads who may set a level.
         ["GET /api/reports/flow"] = (
-            new(10, 2, 1242, 836, "Comments=568;IssueEvents=704;Issues=1422;Projects=14;Statuses=6;WorkLogEntries=500"),
-            new(10, 2, 1242, 836, "Comments=245;IssueEvents=704;Issues=1422;Projects=14;Statuses=6;WorkLogEntries=300")),
+            new(15, 3, 1445, 836, "Comments=568;IssueEvents=704;Issues=1625;Projects=16;Statuses=6;WorkLogEntries=500"),
+            new(15, 3, 1445, 836, "Comments=245;IssueEvents=704;Issues=1625;Projects=16;Statuses=6;WorkLogEntries=300")),
         // The decisions-owed read (HA-3492) is the board health trail's own five reads and the flow
         // report's question read, each bounded in the query to the window and the newest event before
         // it, so it does not grow with history: the rows are the same at both sizes. Comments reads
@@ -168,10 +169,11 @@ public class ReportReadCostTests
         // The column normals read the thirty days' moves alone (HA-2786): the issues once for the rows,
         // and the trail's probe, which reads them again. The same rows at both sizes. Unlike the flow
         // report, the read opts out of the query filters; since HA-3101 it keeps the board rows by a join to
-        // the issue and its project, which reads Issues and Projects once more.
+        // the issue and its project, which reads Issues and Projects once more. One statement more for the
+        // priority changes its stays are read against (HA-3746), bounded by the earliest entry.
         ["ColumnNormals.ForAsync"] = (
-            new(4, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8"),
-            new(4, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8")),
+            new(5, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8"),
+            new(5, 2, 928, 563, "IssueEvents=704;Issues=812;Projects=8")),
     };
 
     /// <summary>
@@ -251,11 +253,11 @@ public class ReportReadCostTests
         // filters in each of its subqueries, and is shared with GET /api/attention. Neither can
         // change without a new index or a change to what the attention panel answers.
         ["GET /api/board/health"] = (
-            new(62, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
-            new(62, 14, 5137, 2648, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
+            new(63, 14, 5137, 2648, "Comments=2319;IssueEvents=2759;Issues=7090;LegacyRunners=3;Projects=62;RunnerStates=27;Statuses=44"),
+            new(63, 14, 5137, 2648, "Comments=2790;IssueEvents=2647;Issues=7090;LegacyRunners=3;Projects=210;RunnerStates=3;Statuses=44")),
         ["GET /api/board/health?project"] = (
-            new(66, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
-            new(66, 15, 5101, 2598, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
+            new(67, 15, 5101, 2598, "Comments=2319;IssueEvents=2803;Issues=7323;LegacyRunners=3;Projects=68;RunnerStates=27;Statuses=44"),
+            new(67, 15, 5101, 2598, "Comments=2790;IssueEvents=2691;Issues=7323;LegacyRunners=3;Projects=214;RunnerStates=3;Statuses=44")),
         // What changed under the ambitions (HA-2850): the same statements, the same rows and the same rows of
         // IssueEvents at both sizes - the window off IX_IssueEvents_Kind_At, never the old trail - which the test
         // below holds apart. It is here for one table: CapabilityVerdicts. The seed holds a few dozen, too
@@ -330,7 +332,7 @@ public class ReportReadCostTests
         // Where each area stands on the readiness scale (HA-3642): the same statements for one area as for twenty.
         new("GET /api/readiness", h => Ok(h.Readiness.Get(null, null, default))),
         new("GET /api/readiness (since)", h => Ok(h.Readiness.Get(null, WindowStart.ToString("o"), default))),
-        new("ColumnNormals.ForAsync", async h => await new ColumnNormals().ForAsync(h.Db, h.Statuses, Now, default)),
+        new("ColumnNormals.ForAsync", async h => await new ColumnNormals().ForAsync(h.Db, h.Statuses, Now, h.Tree!, default)),
         // The poll's own trail reads, apart from the rest of the poll (HA-2783).
         new("BoardHealthTrail.MovesAsync", async h => await BoardHealthTrail.MovesAsync(h.Db, WindowStart, null, default)),
         new("BoardHealthTrail.ReadAsync (claims)", async h => await BoardHealthTrail.ReadAsync(
@@ -453,7 +455,7 @@ public class ReportReadCostTests
         // probe for cumulative flow (2), and those and the cards and the priority
         // tree for the timeline (4).
         foreach (var (name, loads) in new[]
-                 { ("GET /api/reports/timeline", 4), ("GET /api/reports/cumulative-flow", 2), ("GET /api/reports/flow", 2) })
+                 { ("GET /api/reports/timeline", 4), ("GET /api/reports/cumulative-flow", 2), ("GET /api/reports/flow", 3) })
         {
             var (before, after) = (small[name].Row, large[name].Row);
             var (eventsBefore, eventsAfter) = (
@@ -578,6 +580,8 @@ public class ReportReadCostTests
         // Not counted: the statuses a read is handed rather than loads.
         await using var setup = new HatchContext(new DbContextOptionsBuilder<HatchContext>().UseNpgsql(connectionString).Options);
         var statuses = await setup.Statuses.AsNoTracking().ToListAsync();
+        // Nor the tree the column normals are handed: both of their callers already hold one.
+        var tree = await PriorityTree.ForAsync(setup, new StubActorDirectory(), default, ignoreFilters: true);
 
         var measured = new Dictionary<string, Measurement>();
 
@@ -586,7 +590,7 @@ public class ReportReadCostTests
             // Every read gets a context, controllers and caches of its own, so
             // nothing a read before it left behind hides what this one does.
             var m = await ReadCounter.MeasureAsync(connectionString, async db =>
-                await read.Call(Harness.On(db, statuses)));
+                await read.Call(Harness.On(db, statuses, tree)));
 
             var c = m.Cost;
             measured[read.Name] = new Measurement(new Row(c.Statements, c.IssueLoads, c.Rows, c.RowsOutsideIssueLoads, c.Read), m.Statements);
@@ -771,13 +775,14 @@ public class ReportReadCostTests
     {
         public required HatchContext Db { get; init; }
         public required List<EfHatchStatus> Statuses { get; init; }
+        public PriorityTree? Tree { get; init; }
         public required ReportsController Reports { get; init; }
         public required WorkLogController WorkLog { get; init; }
         public required BoardHealthController Health { get; init; }
         public required AmbitionsController Ambitions { get; init; }
         public required ReadinessController Readiness { get; init; }
 
-        public static Harness On(HatchContext db, List<EfHatchStatus> statuses)
+        public static Harness On(HatchContext db, List<EfHatchStatus> statuses, PriorityTree? tree = null)
         {
             var time = new FakeTimeProvider(Now);
             var actors = new StubActorDirectory();
@@ -797,6 +802,7 @@ public class ReportReadCostTests
             {
                 Db = db,
                 Statuses = statuses,
+                Tree = tree,
                 Reports = new ReportsController(db, actors, TestClaims.With(), time),
                 WorkLog = new WorkLogController(db, time),
                 Ambitions = new AmbitionsController(db, actors, new StubCallerIdentity(), time),

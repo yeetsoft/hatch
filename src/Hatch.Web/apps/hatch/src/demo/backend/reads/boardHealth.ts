@@ -55,6 +55,51 @@ function forwardMoves(state: DemoState, scope: Issue[]): Move[] {
   return moves;
 }
 
+/**
+ * One issue's own priority at `at`: what the newest change at or before it set,
+ * else what the first change after it replaced, else the level it carries now.
+ */
+function ownLevelAt(state: DemoState, issue: Issue, at: number): unknown {
+  const changes = (state.events[issue.key] ?? [])
+    .filter((event) => event.kind === 'priority_changed')
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id);
+  if (changes.length === 0) return issue.priorityOwn;
+  const last = changes.filter((event) => Date.parse(event.at) <= at).pop();
+  return last === undefined ? changes[0].payload?.from : last.payload?.to;
+}
+
+/** Whether the level in force was paused at `at`: the first own level set, walking up. */
+function pausedAt(state: DemoState, issue: Issue, at: number): boolean {
+  let link: Issue | undefined = issue;
+  while (link !== undefined) {
+    const level = ownLevelAt(state, link, at);
+    if (level !== 'inherit') return level === 'paused';
+    const parentKey: string | null = link.parentKey;
+    link = state.issues.find((candidate) => candidate.key === parentKey);
+  }
+  return false;
+}
+
+/** How long between `from` and `to` the issue was paused, by itself or from above. */
+function pausedMs(state: DemoState, issue: Issue, from: number, to: number): number {
+  const chain: Issue[] = [];
+  let link: Issue | undefined = issue;
+  while (link !== undefined) {
+    chain.push(link);
+    const parentKey: string | null = link.parentKey;
+    link = state.issues.find((candidate) => candidate.key === parentKey);
+  }
+  // The level in force only moves at a change, so the range cut at each holds one answer a piece.
+  const cuts = chain
+    .flatMap((each) => state.events[each.key] ?? [])
+    .filter((event) => event.kind === 'priority_changed')
+    .map((event) => Date.parse(event.at))
+    .filter((at) => at > from && at < to)
+    .concat(from, to)
+    .sort((a, b) => a - b);
+  return cuts.slice(1).reduce((sum, end, at) => (pausedAt(state, issue, cuts[at]) ? sum + end - cuts[at] : sum), 0);
+}
+
 /** The nearest-rank 90th percentile of `values`, or null with too few. */
 function normalOf(values: number[]): number | null {
   if (values.length < MOST_STAYS_FOR_NORMAL) return null;
@@ -112,14 +157,22 @@ function healthOf(state: DemoState, query: URLSearchParams): Response {
   const runnerNames = new Set(state.runners.map((runner) => runner.name));
   const personNames = new Set(state.people.map((person) => person.name));
 
-  // What is normal for a column: the stays of childless issues that ended in the last thirty days.
+  // What is normal for a column: the stays of childless issues that ended in the last thirty days,
+  // less the time each was paused. A stay paused from entry to exit says nothing.
   const normals = new Map<number, number | null>();
   for (const status of state.statuses) {
     const seconds = scope
       .filter((issue) => !hasChildren(issue))
-      .flatMap((issue) => stays.get(issue.key) ?? [])
-      .filter((stay) => stay.statusId === status.id && stay.to !== null && stay.to <= now && stay.to > now - 30 * DAY)
-      .map((stay) => Math.floor(((stay.to ?? 0) - stay.from) / 1000));
+      .flatMap((issue) =>
+        (stays.get(issue.key) ?? [])
+          .filter((stay) => stay.statusId === status.id && stay.to !== null && stay.to <= now && stay.to > now - 30 * DAY)
+          .flatMap((stay) => {
+            const to = stay.to ?? 0;
+            const paused = pausedMs(state, issue, stay.from, to);
+            const counted = to - stay.from - paused;
+            return paused > 0 && counted <= 0 ? [] : [Math.floor(counted / 1000)];
+          }),
+      );
     normals.set(status.id, normalOf(seconds));
   }
 
