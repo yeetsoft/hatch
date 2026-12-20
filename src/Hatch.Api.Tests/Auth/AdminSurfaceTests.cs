@@ -295,6 +295,11 @@ public class AdminSurfaceTests
         // the work log; key-accepting and open to a person, like GetTimeline.
         "ReportsController.GetFlow",
 
+        // How many increments and epics shipped in each period of a range -
+        // counts only, read off when each issue closed; key-accepting and open
+        // to a person, like GetFlow.
+        "ReportsController.GetVelocity",
+
         // How much work came back over a range and the one before it - counts,
         // dollars and issue keys per project, read off the status history, the
         // checks and the work log; key-accepting and open to a person, like GetFlow.
@@ -677,6 +682,8 @@ public class AdminSurfaceTests
         "IssueBudgetController.PatchIssueBudget",
         // What a session handed a brainstorm reads, in one call. Key-accepting and a read. See IssueBrainstormController.
         "IssueBrainstormController.GetBrainstorm",
+        // What a session handed a screening reads, in one call. Key-accepting and a read. See IssueScreeningController.
+        "IssueScreeningController.GetScreening",
         "IssueBudgetController.GetIssueBudget",
 
         // The runners, and the same split drawn a third time. The heartbeat and
@@ -929,6 +936,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutPlaybooksSource",
         "ProjectsController.PutReflection",
         "ProjectsController.PutFeed",
+        "ProjectsController.PutScreening",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutStoriesOnEpics",
@@ -1233,6 +1241,7 @@ public class AdminSurfaceTests
         "ProjectsController.PutPlaybooksSource",
         "ProjectsController.PutReflection",
         "ProjectsController.PutFeed",
+        "ProjectsController.PutScreening",
         "ProjectsController.PutRunnerTags",
         "ProjectsController.PutBindsTracker",
         "ProjectsController.PutStoriesOnEpics",
@@ -1374,6 +1383,7 @@ public class AdminSurfaceTests
         "IssueDreamsController.GetIssueDreams",
         "IssueDreamsController.PutIssueDreams",
         "IssueAttachmentsController.PostIssueAttachment",
+        "IssueScreeningController.GetScreening",
         "IssueServesController.GetServes",
         "IssueServesController.PutServes",
         "IssueMessagesController.Deliver",
@@ -1477,6 +1487,7 @@ public class AdminSurfaceTests
         "ReportsController.GetFlow",
         "ReportsController.GetRework",
         "ReportsController.GetTimeline",
+        "ReportsController.GetVelocity",
         "RunnerController.Download",
         "RunnerController.Get",
         "RunnersController.GetRunner",

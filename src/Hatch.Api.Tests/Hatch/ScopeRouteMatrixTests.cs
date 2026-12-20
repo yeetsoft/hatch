@@ -542,6 +542,7 @@ public class ScopeRouteMatrixTests
         ("IssueWipLimitController.PatchIssueWipLimit", Lookup(t => Patch($"/api/issues/{t.Key}/wip", new { limit = (string?)null }))),
         ("IssueBudgetController.PatchIssueBudget", Lookup(t => Patch($"/api/issues/{t.Key}/budget", new { amount = (string?)null }))),
         ("IssueBrainstormController.GetBrainstorm", Lookup(t => Get($"/api/issues/{t.Key}/brainstorm"))),
+        ("IssueScreeningController.GetScreening", Lookup(t => Get($"/api/issues/{t.Key}/screening"))),
         ("IssueBudgetController.GetIssueBudget", Lookup(t => Get($"/api/issues/{t.Key}/budget"))),
         // No role at all, so open to a key: a dispatcher is who leaves this mark.
         ("IssueStallController.PutStall", Lookup(t => Put($"/api/issues/{t.Key}/stall", new { why = "x" }))),
@@ -588,6 +589,7 @@ public class ScopeRouteMatrixTests
         // project N", for a hidden project as for one nothing has.
         ("BoardHealthController.GetBoardHealth", Lookup(t => Get($"/api/board/health?project={t.ProjectKey}"))),
         ("ReportsController.GetCumulativeFlow", Lookup(t => Get($"/api/reports/cumulative-flow?project={t.ProjectKey}"))),
+        ("ReportsController.GetVelocity", Lookup(t => Get($"/api/reports/velocity?project={t.ProjectKey}"))),
         ("ReportsController.GetChangelogReport", Lookup(t => Get($"/api/reports/changelog?projectId={t.ProjectId}"))),
         ("ReportsController.GetActivityReport", Lookup(t => Get($"/api/reports/activity?actor=someone&projectId={t.ProjectId}"))),
         ("ReportsController.GetConsumption", Lookup(t => Get($"/api/reports/consumption?projectId={t.ProjectId}"))),
@@ -641,6 +643,7 @@ public class ScopeRouteMatrixTests
         ("ProjectsController.PutPlaybooksSource", Lookup(t => Put($"/api/projects/{t.ProjectId}/playbooks-source", new { repoSourced = false }))),
         ("ProjectsController.PutReflection", Lookup(t => Put($"/api/projects/{t.ProjectId}/reflection", new { cadenceDays = (int?)null }))),
         ("ProjectsController.PutFeed", Lookup(t => Put($"/api/projects/{t.ProjectId}/feed", new { floor = (int?)null }))),
+        ("ProjectsController.PutScreening", Lookup(t => Put($"/api/projects/{t.ProjectId}/screening", new { on = false }))),
         ("ProjectsController.PutRunnerTags", Lookup(t => Put($"/api/projects/{t.ProjectId}/runner-tags", new { tags = Array.Empty<string>() }))),
         ("ProjectsController.PutBindsTracker", Lookup(t => Put($"/api/projects/{t.ProjectId}/binds-tracker", new { bindsTracker = false }))),
         ("ProjectsController.PutStoriesOnEpics", Lookup(t => Put($"/api/projects/{t.ProjectId}/stories-on-epics", new { storiesOnEpics = false }))),

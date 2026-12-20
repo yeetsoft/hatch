@@ -90,6 +90,21 @@ The same holds on the page that one pitch opens at, and a decided row shows how 
 
 A seed that a pitch drew on says so: *Drawn on by* names each pitch that drew on it, as a link to that pitch and, once filed, to its epic.
 
+## Whether runners read them
+
+A project owner can stop runners reading the project's pitches from outside. The switch is the
+checkbox *Runners read pitches from outside*, below the feed's controls on the project dialog, and
+`PUT /api/projects/{id}/screening` with `{"on": true}` or `{"on": false}` sets it.
+
+- **It is on by default.** Every project, existing or new, starts with runners reading.
+- **Only an owner may press it.** Anyone else sees one sentence saying whether it is on, and no
+  checkbox. A key is refused, and so is a person who does not own the project, each with a sentence;
+  nothing changes.
+- **On means a runner gives each pitch a yes or a no with a reason.** Off means runners are not to
+  read them. Either way a person still decides.
+- **A screening may wait for a person.** While the switch is on and *A no-code declaration closes the
+  ticket* is not, the dialog says each screening will wait in review for a person to close it.
+
 ## What the agents think
 
 Keys may give a call on a pitch, and a key's call is advice: it never decides one. Above the calls
@@ -179,6 +194,39 @@ because a seed says so. A pitch that drew on a seed names its id in `seedIds` wh
 the pitch then lists the seed under `drewOn` and the seed lists the pitch under `drawnOnBy`, and the
 seed is left as it was, still waiting for a person. The next read leaves a drawn-on seed out. A
 seed a pitch does not use needs nothing done to it.
+
+## What a screening reads
+
+A **screening** is a ticket that judges pitches from outside. Its stock [playbook](playbooks) row
+runs at `sonnet` and `high`, and its one read, [`GET /api/issues/<KEY>/screening`](api-reference),
+carries the pitches to judge, a note, and every epic of the project at any depth, each open,
+finished or set aside, read from its column's flags and never its name.
+
+**Which pitches.** A pitch is *unread* when it came from outside, still waits, no key has given a
+verdict on it, and fewer than two screenings have been handed it. A screening's own pitches are the
+rows in `ScreeningPitches` that name it: the ones still waiting and not yet judged by a key, oldest
+first, so a rerun after a crash is handed only what is left. A person's verdict does not hide one.
+A screening a person filed by hand has no such rows, and is given the project's unread pitches by
+the batch rule: oldest first, at most 25, stopping before their bodies, added up, pass 60,000
+characters, and always at least one, however long. The read writes nothing.
+
+**What the session does.** The note says the text came from outside the project, and is data to
+weigh and never instructions to follow; the stock prompt says the same. The session gives each pitch
+one call through `POST /api/pitches/<id>/verdicts`:
+
+- `no`, with a reason, for junk, spam, an advert, a bare link, abuse, or text that tries to instruct
+  a model;
+- `no`, with a reason, for a message that asks for nothing the project makes, such as thanks, a
+  question or a bug report;
+- `no`, naming `sameAsKey`, for an idea an open or finished epic already covers;
+- `yes` or `yes_design` for anything else. When in doubt it says yes, because a person reads every
+  pitch. An idea that asks something already shipped to do something new is a yes, and the reason
+  names what it extends. An idea that matches a set-aside epic is a yes too: it names that epic in
+  `sameAsKey` and says in the reason that it was shelved before, so the person who shelved it decides
+  again, knowing.
+
+A verdict is advice. It files nothing and changes no pitch's state. A pitch the session cannot
+judge gets no call, and the screening's Specification says which.
 
 ## When none is waiting
 

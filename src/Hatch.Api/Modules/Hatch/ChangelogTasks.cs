@@ -83,12 +83,13 @@ public static class ChangelogTasks
 
     /// <summary>
     /// Whether a move from <paramref name="from"/> to <paramref name="to"/>
-    /// closed <paramref name="issue"/> now: parentless, into a terminal column,
+    /// closed <paramref name="issue"/> now: parentless, of a type a changelog lists
+    /// (<see cref="EfHatchIssue.InChangelog"/>, so never a screening), into a terminal column,
     /// out of one that was not. Beside <see cref="Columns.ClosedAt"/> at every
     /// call site, which answers the same question about the date.
     /// </summary>
     public static bool JustClosed(EfHatchStatus? from, EfHatchStatus to, EfHatchIssue issue) =>
-        issue.ParentId == null && to.IsTerminal && from?.IsTerminal != true;
+        issue.ParentId == null && EfHatchIssue.InChangelog(issue.Type) && to.IsTerminal && from?.IsTerminal != true;
 
     /// <summary>
     /// Files the changelog task for each closed issue, one issue at a time and
@@ -98,7 +99,7 @@ public static class ChangelogTasks
     public static async Task FileForAsync(
         HatchContext db, IActorDirectory actors, RankService ranks, TimeProvider time, IEnumerable<EfHatchIssue> closed, CancellationToken ct, ILogger? log = null)
     {
-        var issues = closed.Where(i => i.ParentId == null && i.ClosedAt != null).DistinctBy(i => i.Id).ToList();
+        var issues = closed.Where(i => i.ParentId == null && EfHatchIssue.InChangelog(i.Type) && i.ClosedAt != null).DistinctBy(i => i.Id).ToList();
         if (issues.Count == 0) return;
 
         var statuses = await LoadStatusesAsync(db, ct);
@@ -130,7 +131,7 @@ public static class ChangelogTasks
         HatchContext db, IActorDirectory actors, RankService ranks, TimeProvider time, int projectId, string canonical, CancellationToken ct, ILogger? log = null)
     {
         var latest = await db.Issues
-            .Where(i => i.ProjectId == projectId && i.ParentId == null && i.Status!.IsTerminal && i.ClosedAt != null
+            .Where(i => i.ProjectId == projectId && i.ParentId == null && !EfHatchIssue.LeftOutOfChangelog.Contains(i.Type) && i.Status!.IsTerminal && i.ClosedAt != null
                         && !db.ChangelogTasks.Any(t => t.IssueId == i.Id))
             .OrderByDescending(i => i.ClosedAt).ThenByDescending(i => i.Id)
             .FirstOrDefaultAsync(ct);

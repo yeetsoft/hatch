@@ -72,6 +72,7 @@ namespace Hatch.Contracts;
 /// <param name="KeysPickModels">Whether an API key may set an issue's picks here, only where there is none or lower - see <see cref="EfHatchProject.KeysPickModels"/>. Off by default.</param>
 /// <param name="KeysPickModelsBy">Who last changed <paramref name="KeysPickModels"/>, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsBy"/>.</param>
 /// <param name="KeysPickModelsAt">When <paramref name="KeysPickModels"/> was last changed, or null until the first change - see <see cref="EfHatchProject.KeysPickModelsAt"/>.</param>
+/// <param name="ScreensPitches">Whether runners may read this project's pitches from outside, giving each a yes or a no with a reason - see <see cref="EfHatchProject.ScreensPitches"/>. On by default.</param>
 public record ProjectDto(
     int Id, string Key, string Name, int IssueCount, DateTimeOffset CreatedAt, string? Color, string? Icon,
     IReadOnlyList<ProjectRepositoryDto> Repositories, DateTimeOffset? LogoUpdatedAt,
@@ -100,7 +101,8 @@ public record ProjectDto(
     int? DecisionsOwed = null,
     // Contracts cannot see ProjectFeed in Hatch.Api, so its defaults (10 and 1) are written out here.
     int? FeedFloor = null, int FeedBatchSize = 10, IReadOnlyList<int>? FeedColumnIds = null, string FeedBrief = "", int FeedDailyLimit = 1,
-    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null)
+    bool KeysPickModels = false, string? KeysPickModelsBy = null, DateTimeOffset? KeysPickModelsAt = null,
+    bool ScreensPitches = true)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -416,6 +418,10 @@ public record ProjectLandingWriteRequest(
 /// <summary>A write to a project's reflection cadence - see <see cref="EfHatchProject.ReflectionCadenceDays"/>.</summary>
 /// <param name="CadenceDays">A positive number of days, or null to turn reflection off.</param>
 public record ProjectReflectionWriteRequest(int? CadenceDays);
+
+/// <summary>A write to whether runners read a project's pitches - see <see cref="EfHatchProject.ScreensPitches"/>.</summary>
+/// <param name="On">True to let runners read them, false to stop. Required: a body without it is refused.</param>
+public record ProjectScreeningWriteRequest(bool? On);
 
 /// <summary>
 /// A write to a project's feed setting - see <see cref="EfHatchProject.FeedFloor"/>. A null
@@ -867,12 +873,19 @@ public record RunnerOmissionDto(string Runner, string? Reason, string By, DateTi
 /// </param>
 /// <param name="Aged">
 /// Whether this card has stood in its column longer than the column's normal
-/// (<see cref="ColumnNormalDto"/>) and has no open child. Set only on the
+/// (<see cref="ColumnNormalDto"/>), leaving out the time it was paused there,
+/// and has no open child. Never true while the card is paused. Set only on the
 /// board read; false elsewhere.
 /// </param>
 /// <param name="Design">Whether a person has marked this issue for design - see <see cref="EfHatchIssue.Design"/>. The issue's own and never inherited, so there is no effective or "own" variant. Trailing and defaulted so every existing caller still compiles.</param>
 /// <param name="DesignedAt">When <paramref name="Design"/> was turned on; null exactly when it is off.</param>
 /// <param name="DesignDoneAt">When the design was finished; null while a marked issue is still to be designed, and always null on an unmarked one. Cleared when the mark is turned off and when a person changes the description. Trailing and defaulted.</param>
+/// <param name="PausedSeconds">
+/// How long this card was paused since <paramref name="EnteredColumnAt"/>, in
+/// whole seconds, floored. Worked out only on the board read, for a card that is
+/// past normal on plain time and not paused now; 0 elsewhere. Trailing and
+/// defaulted.
+/// </param>
 public record IssueCardDto(
     string Key,
     string ProjectKey,
@@ -939,7 +952,8 @@ public record IssueCardDto(
     bool Design = false,
     DateTimeOffset? DesignedAt = null,
     DateTimeOffset? DesignDoneAt = null,
-    IReadOnlyList<TrunkFixDto>? TrunkFix = null)
+    IReadOnlyList<TrunkFixDto>? TrunkFix = null,
+    long PausedSeconds = 0)
 {
     // A default parameter value must be a compile-time constant, so the
     // empty-rather-than-null default lives here instead of on the parameter -
@@ -1833,6 +1847,30 @@ public record BrainstormDto(
 /// <param name="Asked">How many times the idea has been put.</param>
 /// <param name="Agents">How many keys' latest call on it is each of the three.</param>
 public record BrainstormSeedDto(long Id, string Source, int Asked, string Title, string Body, PitchAgentsDto Agents);
+
+/// <summary>
+/// What a session handed a screening reads in one call: the pitches to judge, a
+/// note on where their text came from, and what the project already has.
+/// </summary>
+/// <param name="Pitches">The pitches to judge, oldest first. The screening's own rows that still wait and that no key has judged; or, for a screening with no rows at all, the project's unread pitches by the batch rule.</param>
+/// <param name="PitchesNote">What to remember about the pitches: their text came from outside the project.</param>
+/// <param name="Epics">Every epic of the project at any depth, in number order, each with its state.</param>
+public record ScreeningDto(
+    IReadOnlyList<ScreeningPitchDto> Pitches,
+    string PitchesNote,
+    IReadOnlyList<ScreeningEpicDto> Epics);
+
+/// <summary>
+/// A waiting pitch from outside the project, as a screening reads it to judge.
+/// The title and body are text somebody outside the project wrote.
+/// </summary>
+/// <param name="Source">The sender's own source name.</param>
+/// <param name="Asked">How many times the idea has been put.</param>
+public record ScreeningPitchDto(long Id, string Source, int Asked, string Title, string Body);
+
+/// <summary>An epic of the project, as a screening reads it to see what the project already has.</summary>
+/// <param name="State">One of <c>open</c>, <c>finished</c> or <c>setAside</c>, read from the epic's column's flags.</param>
+public record ScreeningEpicDto(string Key, string Title, string State);
 
 /// <summary>
 /// The three levels an issue's pre-approval can sit at - see
@@ -6550,6 +6588,40 @@ public record FlowDto(
     IReadOnlyList<FlowColumnDto> Columns,
     FlowWindowDto Window,
     int Unresolved);
+
+/// <summary>How many increments and epics shipped in one period, or in the whole range.</summary>
+/// <param name="Increments">Issues with no children of their own that shipped.</param>
+/// <param name="Epics">Issues of type epic that shipped, whatever their children.</param>
+public record VelocityCountsDto(int Increments, int Epics);
+
+/// <summary>The same two counts, divided by the range's length in periods and left unrounded.</summary>
+/// <param name="Increments">Increments shipped per period.</param>
+/// <param name="Epics">Epics shipped per period.</param>
+public record VelocityMeanDto(double Increments, double Epics);
+
+/// <summary>One period of the velocity read, half-open: <c>[Start, End)</c>.</summary>
+/// <param name="Start">The period's start; the range's start in the first, which may be short.</param>
+/// <param name="End">The period's end; the range's end in the last.</param>
+/// <param name="Increments">Increments that shipped in the period.</param>
+/// <param name="Epics">Epics that shipped in the period.</param>
+public record VelocityBucketDto(DateTimeOffset Start, DateTimeOffset End, int Increments, int Epics);
+
+/// <summary>
+/// How many increments and epics shipped in each period of a range. No member names an issue.
+/// </summary>
+/// <param name="From">The start of the range, clamped forward to the first issue's creation and never past <see cref="To"/>.</param>
+/// <param name="To">The end of the range, as resolved.</param>
+/// <param name="BucketMinutes">The length of one period, in minutes.</param>
+/// <param name="Buckets">The periods, oldest first. The last ends at <see cref="To"/>.</param>
+/// <param name="Totals">The counts over the whole range.</param>
+/// <param name="MeanPerBucket">Each total over the range's length in periods; a fraction where the first period is short.</param>
+public record VelocityDto(
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int BucketMinutes,
+    IReadOnlyList<VelocityBucketDto> Buckets,
+    VelocityCountsDto Totals,
+    VelocityMeanDto MeanPerBucket);
 
 /// <summary>An issue and how many of its sessions errored having spent nothing.</summary>
 /// <param name="Key">The issue's display key, as <c>HA-12</c>.</param>

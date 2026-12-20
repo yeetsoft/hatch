@@ -37,12 +37,14 @@ public sealed class ColumnNormals
     /// <summary>
     /// Whether a card that entered <paramref name="statusId"/> at <paramref name="enteredAt"/>
     /// has stood past that column's normal at <paramref name="now"/>: the column has a
-    /// normal, and the time in it is strictly greater. The board's aged flag and the
-    /// board health's past-normal count both read this, so neither can disagree.
+    /// normal, and the time in it, less <paramref name="paused"/>, is strictly greater.
+    /// The board's aged flag, which leaves paused time out, and the board health's
+    /// past-normal count both read this.
     /// </summary>
     public static bool PastNormal(
-        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset now) =>
-        normalOf.TryGetValue(statusId, out var seconds) && (now - enteredAt).TotalSeconds > seconds;
+        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset now,
+        TimeSpan paused = default) =>
+        normalOf.TryGetValue(statusId, out var seconds) && (now - enteredAt - paused).TotalSeconds > seconds;
 
     /// <summary>Under half the column's normal.</summary>
     public const string Healthy = "healthy";

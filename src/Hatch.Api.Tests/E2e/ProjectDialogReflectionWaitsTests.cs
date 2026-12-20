@@ -23,7 +23,7 @@ public class ProjectDialogReflectionWaitsTests(ITestOutputHelper output)
 
     private const string CloseLabel = "A no-code declaration closes the ticket";
 
-    private const string Wording = "will wait in review for a person";
+    private const string Wording = "Each reflection, and each hypothesis it files, will wait in review";
 
     /// <summary>Runs against the dialog: how many hint paragraphs carry the line, and the text of the first.</summary>
     private const string LineScript =

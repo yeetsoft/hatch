@@ -215,6 +215,9 @@ public class QueryFilterAuditTests
             + "anyone else - and the first reader to ask fills the cache for everyone. What leaves is a duration, "
             + "never a row."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["PauseTrail.ReadAsync"] = (1, ListRule.LeftOut,
+            "the priority changes of cards past normal on the board and of their ancestors, read past the "
+            + "caller's scope because a hidden parent can pause a visible card; only the paused seconds leave"),
         ["BoardHealthTrail.Events"] = (1, ListRule.LeftOut,
             "The events a column's normal is worked out from, when the caller asks for every project's "
             + "(HA-2786). A column is shared by every project, so a scoped reader must get the same normal as "
@@ -398,6 +401,13 @@ public class QueryFilterAuditTests
             "The goose's own retention prune of closed findings, on a timer with no request and no caller scope "
             + "at all - the same reason the run pruning beside it reads every project. Nothing leaves the "
             + "process; a row is only ever deleted, never returned."
+            + " List: the read is narrowed to boards, so a list's issue never leaves it."),
+        ["VelocityRead.ReadAsync"] = (1, ListRule.LeftOut,
+            "Which of the issues the velocity read has counted as shipped are the parent of something, to tell an "
+            + "increment from a story or epic that holds others. A child rides in any project, so an epic reads the "
+            + "same to every caller, and a child in a project the caller cannot see must still make its parent not "
+            + "an increment. The read takes only ids the caller's own scoped read already returned, and what leaves "
+            + "is a count, never a child's key, title or column."
             + " List: the read is narrowed to boards, so a list's issue never leaves it."),
         ["StatusesController.DeleteStatus"] = (1, ListRule.Reads,
             "Whether a column still holds an issue of a list, which the filter hides from a caller whose scope does not name the list: a delete would then reach the foreign key and answer a 500. List: it counts a list's issues and names none, so what leaves is a number in the refusal."),

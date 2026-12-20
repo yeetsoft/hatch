@@ -3188,6 +3188,22 @@ public class WorkControllerTests
     }
 
     [Fact]
+    public async Task AsksReleaseNote_IsFalseForAScreening_ButTrueForABrainstorm()
+    {
+        var h = await NewAsync();
+        var screening = await h.FileAsync("screening", "a look, no parent", h.InProgress);
+        var brainstorm = await h.FileAsync("brainstorm", "an idea, no parent", h.InProgress);
+
+        var looked = Value(await h.Work.GetWork(Key(screening), null, default));
+        var idea = Value(await h.Work.GetWork(Key(brainstorm), null, default));
+
+        Assert.Equal(WorkKinds.Advance, looked.Kind);
+        Assert.False(looked.AsksReleaseNote);
+        Assert.Equal(WorkKinds.Advance, idea.Kind);
+        Assert.True(idea.AsksReleaseNote);
+    }
+
+    [Fact]
     public async Task AsksReleaseNote_IsTrueForAParentlessEpicsCloseout()
     {
         var h = await NewAsync();

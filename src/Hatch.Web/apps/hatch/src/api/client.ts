@@ -146,6 +146,7 @@ import type {
   ProjectDecisionsLimitWriteRequest,
   ProjectFeedStanding,
   ProjectFeedWriteRequest,
+  ProjectScreeningWriteRequest,
   ProjectOnePrPolicyWriteRequest,
   ProjectPriorityWriteRequest,
   ProjectRepoSourcedWriteRequest,
@@ -327,6 +328,9 @@ export const putProjectDecisionsLimit = (id: number, request: ProjectDecisionsLi
 /** Sets, or with a null floor clears, a project's feed. */
 export const putProjectFeed = (id: number, request: ProjectFeedWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/feed`, { method: 'PUT', ...asJson(request) });
+/** Sets whether runners read a project's pitches from outside. */
+export const putProjectScreening = (id: number, request: ProjectScreeningWriteRequest) =>
+  fetchJson<Project>(`/api/projects/${id}/screening`, { method: 'PUT', ...asJson(request) });
 /** Sets whether a ticket's work must land in one pull request. */
 export const putProjectOnePrPolicy = (id: number, request: ProjectOnePrPolicyWriteRequest) =>
   fetchJson<Project>(`/api/projects/${id}/one-pr-policy`, { method: 'PUT', ...asJson(request) });

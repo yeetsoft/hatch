@@ -91,6 +91,9 @@ export interface Project {
   /** Whether the merge train brings a branch current with the trunk before merging it. Absent from a
       server that predates it, which reads as on. See ProjectDto.UpdateBeforeMerge. */
   updateBeforeMerge?: boolean;
+  /** Whether runners may read this project's pitches from outside. Absent from a server that predates it,
+      which reads as on. See ProjectDto.ScreensPitches. */
+  screensPitches?: boolean;
   /** How many decisions this project may owe a person at once, or null for no limit. Absent from a
       server that predates it. See ProjectDto.DecisionsLimit. */
   decisionsLimit?: number | null;
@@ -399,6 +402,9 @@ export interface IssueCard {
   /** The server's verdict: it has sat in this column longer than is normal for
       it. Absent reads as not aged. */
   aged?: boolean;
+  /** Seconds it was paused since it entered the column, which its age leaves
+      out. The server works it out only for a card that may be aged. */
+  pausedSeconds?: number;
   /** Who owns this card, or null for nobody - which is most of the board, and
       why the card draws no element at all rather than an empty chip. */
   assignee: Assignee | null;
@@ -2106,6 +2112,11 @@ export interface ProjectFeedWriteRequest {
   columnIds?: number[];
   brief?: string;
   dailyLimit?: number;
+}
+
+/** A write to whether runners read a project's pitches. See ProjectScreeningWriteRequest (Hatch.Contracts). */
+export interface ProjectScreeningWriteRequest {
+  on: boolean;
 }
 
 /** A write to which runners may be handed a project's work. See ProjectRunnerTagsWriteRequest (Hatch.Contracts). */

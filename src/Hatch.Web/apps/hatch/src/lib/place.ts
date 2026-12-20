@@ -171,6 +171,7 @@ function reorder(
   if (statusId !== card.statusId) {
     moved.aged = false;
     delete moved.enteredColumnAt;
+    delete moved.pausedSeconds;
   }
   const rest = all.filter((i) => i.key !== card.key);
 

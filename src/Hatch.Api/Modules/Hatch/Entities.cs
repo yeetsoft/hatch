@@ -515,6 +515,15 @@ public class EfHatchProject
     public DateTimeOffset? KeysPickModelsAt { get; set; }
 
     /// <summary>
+    /// Whether runners may read this project's pitches from outside, giving each
+    /// a yes or a no with a reason. On for every project, existing or new; a
+    /// person still decides. Changed only by an owner, through
+    /// <see cref="ProjectsController.PutScreening"/>. The job that obeys it reads
+    /// this column. No who-and-when columns: the log line names who changed it.
+    /// </summary>
+    public bool ScreensPitches { get; set; } = true;
+
+    /// <summary>
     /// How many decisions this project may owe a person at once, or null for no
     /// limit. A decision is a question waiting on an answer, or a pull request
     /// waiting on an approver. The board reads how many a limited project owes
@@ -1650,6 +1659,17 @@ public class EfHatchIssue
     /// <see cref="Types"/>, which is built from it.
     /// </summary>
     public static readonly string[] BoardTypes = ["ambition", "epic", "reflection", "brainstorm", "screening", "story", "task", "bug"];
+
+    /// <summary>
+    /// The types a changelog leaves out: they ship nothing, so closing one is
+    /// no news. Every place that lists, announces or files for a changelog asks
+    /// this one rule. In a query use <c>!LeftOutOfChangelog.Contains(i.Type)</c>,
+    /// which translates to SQL; <see cref="InChangelog"/> is for a loaded row.
+    /// </summary>
+    public static readonly string[] LeftOutOfChangelog = ["screening"];
+
+    /// <summary>Whether a changelog lists an issue of this type.</summary>
+    public static bool InChangelog(string? type) => type is null || !LeftOutOfChangelog.Contains(type);
 
     /// <summary>The type of an issue that lives on a list and never on a board.</summary>
     public const string Todo = "todo";
@@ -3488,6 +3508,22 @@ public class EfHatchPitchSeed
 
     public required long SeedId { get; set; }
     public EfHatchPitch? Seed { get; set; }
+}
+
+/// <summary>
+/// One pitch handed to one screening: a row the job writes when it files the
+/// screening, naming the pitches that screening is to judge. A screening with no
+/// row at all is one a person filed by hand, and is given the project's unread
+/// pitches instead. A row never changes a pitch's own state.
+/// </summary>
+[Table("ScreeningPitches")]
+public class EfHatchScreeningPitch
+{
+    public required long IssueId { get; set; }
+    public EfHatchIssue? Issue { get; set; }
+
+    public required long PitchId { get; set; }
+    public EfHatchPitch? Pitch { get; set; }
 }
 
 /// <summary>

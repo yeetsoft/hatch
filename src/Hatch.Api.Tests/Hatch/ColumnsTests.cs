@@ -432,6 +432,8 @@ public class ColumnsTests
         Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "brainstorm"));
         Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "reflection"));
         Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "brainstorm,reflection"));
+        Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "screening"));
+        Assert.Null(Columns.UnreachableReason(board, 1, 4, false, "story,screening"));
         Assert.Null(Columns.UnreachableReason(board, 1, 2, false, "story"));
     }
 
@@ -447,6 +449,8 @@ public class ColumnsTests
         Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, true, "brainstorm"));
         Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "brainstorm", shapesAmbition: true));
         Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "brainstorm", designs: true));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, true, "screening"));
+        Assert.Equal(sentence, Columns.UnreachableReason(board, 1, 4, false, "screening", designs: true));
     }
 
     [Fact]
@@ -460,6 +464,8 @@ public class ColumnsTests
         Assert.NotNull(Columns.UnreachableReason(board, 1, 3, false, "brainstorm"));
         Assert.NotNull(Columns.UnreachableReason(board, 1, 6, false, "brainstorm"));
         Assert.NotNull(Columns.UnreachableReason(board, 2, 6, false, "brainstorm"));
+        Assert.NotNull(Columns.UnreachableReason(board, 4, 6, false, "screening"));
+        Assert.NotNull(Columns.UnreachableReason(board, 1, 3, false, "screening"));
     }
 
     [Fact]
@@ -484,13 +490,23 @@ public class ColumnsTests
     }
 
     [Fact]
-    public void ReachesReview_NamesOnlyBrainstormAndReflection_AndEmptyTypesDoNotCount()
+    public void ReachesReview_NamesBrainstormAndReflection_AndEmptyTypesDoNotCount()
     {
         Assert.True(Columns.ReachesReview("brainstorm", "brainstorm"));
         Assert.True(Columns.ReachesReview("story,reflection", "reflection"));
         Assert.False(Columns.ReachesReview("", "brainstorm"));
         Assert.False(Columns.ReachesReview("brainstorm", "reflection"));
         Assert.False(Columns.ReachesReview("story", "story"));
+    }
+
+    [Fact]
+    public void ReachesReview_NamesAScreening_ButOnlyWhereTheTypesListIt()
+    {
+        Assert.True(Columns.ReachesReview("screening", "screening"));
+        Assert.True(Columns.ReachesReview("story,screening", "screening"));
+        Assert.False(Columns.ReachesReview("", "screening"));
+        Assert.False(Columns.ReachesReview("brainstorm,reflection", "screening"));
+        Assert.False(Columns.ReachesReview("screening", "brainstorm"));
     }
     [Fact]
     public void UnreachableReason_ProtectedColumnBeforeDone_ReviewReachesMergesOnlyAsACheck()

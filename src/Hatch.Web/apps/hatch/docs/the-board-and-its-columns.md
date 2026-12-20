@@ -1176,6 +1176,14 @@ the last 30 days, taken over work with no children. A column shows it once it
 has ten such stays; before that its cards show nothing. A card is aged when its
 stay so far is longer than that.
 
+A paused card shows no age, whether it is paused itself or takes `paused` from
+an epic or story above it. A card that sets its own level under a paused one
+keeps aging. Once a card is unpaused, its age carries on from where it stopped:
+every pause in its current column is left out, so a card that stood two hours,
+was paused for three days and was unpaused reads `2h` and counting. The
+sentence says how much was left out: "In In Progress for 14h 20m, not counting
+3d paused. Normal here is under 6h (p90, last 30 days)."
+
 A parent waiting on its children shows nothing, since the time it sits in a
 column is the time its children take.
 

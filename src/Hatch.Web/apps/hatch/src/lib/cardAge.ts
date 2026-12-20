@@ -35,14 +35,15 @@ export function formatSpan(seconds: number): string {
 }
 
 /**
- * What a card says about its age, or null for a card that says nothing.
+ * What a card says about its age, or null for a card that says nothing. The
+ * time it was paused in this column is left out, and the tooltip says how much.
  *
  * Null unless the server marked it `aged`, it knows when the card entered the
  * column, and the column has a normal. Any one missing and there is nothing
  * honest to put on the card.
  */
 export function cardAge(
-  card: Pick<IssueCard, 'aged' | 'enteredColumnAt'>,
+  card: Pick<IssueCard, 'aged' | 'enteredColumnAt' | 'pausedSeconds'>,
   status: Pick<Status, 'id' | 'name'>,
   normals: ColumnNormal[] | undefined,
   at?: string,
@@ -55,9 +56,11 @@ export function cardAge(
   const now = at ? Date.parse(at) : Date.now();
   if (!Number.isFinite(entered) || !Number.isFinite(now)) return null;
 
-  const words = formatSpan((now - entered) / 1000);
+  const paused = card.pausedSeconds ?? 0;
+  const words = formatSpan((now - entered) / 1000 - paused);
+  const without = paused > 0 ? `, not counting ${formatSpan(paused)} paused` : '';
   return {
     words,
-    title: `In ${status.name} for ${words}. Normal here is under ${formatSpan(normal)} (p90, last 30 days).`,
+    title: `In ${status.name} for ${words}${without}. Normal here is under ${formatSpan(normal)} (p90, last 30 days).`,
   };
 }
