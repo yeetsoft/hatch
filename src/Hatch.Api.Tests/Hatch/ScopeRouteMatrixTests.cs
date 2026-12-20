@@ -698,6 +698,10 @@ public class ScopeRouteMatrixTests
         {
             written = "client", every = 1, timeZone = "Europe/Berlin",
         })) with { AdminOnly = true }),
+        ("ChatFlowReportController.PostFlowReport", Lookup(t => Post($"/api/chat/rooms/{t.ScheduleRoomId}/flow-report", new
+        {
+            everyHours = 4, timeZone = "Europe/Berlin",
+        })) with { AdminOnly = true }),
     ];
 
     // ---- The lists are held to the code ----

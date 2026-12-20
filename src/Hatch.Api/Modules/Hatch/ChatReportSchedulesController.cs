@@ -227,7 +227,7 @@ public partial class ChatReportSchedulesController(
     private static string? EveryRefusal(int? every) => every is (1 or 2 or 4) ? null : "every must be 1, 2 or 4 weeks";
 
     /// <summary>The zone a name is, with the name as it was sent, or the sentence saying why it is not one.</summary>
-    private static (TimeZoneInfo? Zone, string? Name, string? Refusal) ZoneOf(string? timeZone)
+    internal static (TimeZoneInfo? Zone, string? Name, string? Refusal) ZoneOf(string? timeZone)
     {
         var name = timeZone?.Trim();
         if (string.IsNullOrEmpty(name)) return (null, null, "timeZone must name a time zone, such as Europe/Berlin");
