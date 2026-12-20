@@ -126,9 +126,22 @@ public class BoardHealthController(
             windowWaited, keptWaited, attention.PullRequests + attention.Questions,
             scopedIssues.Count == 0 ? null : scopedIssues.Min(i => i.Row.CreatedAt), now);
 
+        // Paused time is left out of every age, so the level changes are read for the issues in
+        // flight at some bar, and their ancestors, from the earliest entry any bar reads. Nothing
+        // in flight, nothing read.
+        var needs = BoardHealthReport.PauseNeeds(issues, moves, statuses, hours, now, scope, leaves);
+        var pauses = BoardHealthReport.Pauses.None;
+        if (needs.Count > 0)
+        {
+            var chains = needs.Keys.ToDictionary(id => id, id => tree.PriorityChain(id));
+            var changes = await PauseTrail.ReadAsync(
+                db, chains.Values.SelectMany(c => c).Select(link => link.Id).Distinct().ToList(), ct, needs.Values.Min());
+            pauses = BoardHealthReport.PausesOf(chains, changes);
+        }
+
         var result = BoardHealthReport.Fold(
             issues, moves, claims, levels, records, questions, statuses,
-            hours, now, scope, leaves, normalOf, attention);
+            hours, now, scope, leaves, normalOf, attention, pauses);
 
         // Titles for the issues listed and no others; `db.Issues` already keeps to what the caller may see.
         var listedIds = result.InFlightNow.Select(r => r.Row.Id).ToList();

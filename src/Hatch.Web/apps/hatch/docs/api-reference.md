@@ -1027,8 +1027,11 @@ write here, and no refusal beyond the standard ones.
 counts and durations, and one list that names the issues in flight now. That is safe because the
 route is open only to a caller who may see them and `project` narrows the list as it narrows every
 count. Each bar also carries `Ages`, a `BoardHealthAgesDto` (`Healthy`, `Aging`, `PastNormal`,
-`NoNormal`): the in-flight issues with no children at the bar's end, by age against their column's
-normal, which add up to those issues and not to `InFlight`. `InFlightIssues` is a list of
+`NoNormal`): the in-flight issues with no children at the bar's end that were not paused then, by
+age against their column's normal, which add up to those issues and not to `InFlight`. An age is
+the counted time: the stay in the column less the time it was paused there, and the same holds for
+`OldestInFlightSeconds`, `PastNormal` and each row's `Seconds`; `EnteredAt` stays the true entry.
+A paused issue is left out of the ages and of `InFlightIssues`, and stays in `InFlight`. `InFlightIssues` is a list of
 `BoardHealthIssueDto` - `Key`, `Title`, `StatusId`, `StatusName`, `EnteredAt`, `Seconds`,
 `NormalSeconds` (null without a normal) and `Band` (`healthy`, `aging`, `pastNormal` or
 `noNormal`) - longest stay first, capped by nothing, so a page that draws fewer says how many it

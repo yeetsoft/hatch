@@ -64,14 +64,16 @@ public sealed class ColumnNormals
     /// normal: <see cref="NoNormal"/>. <see cref="PastNormal"/> is true:
     /// <see cref="PastNormalBand"/>. Under half the normal: <see cref="Healthy"/>;
     /// otherwise <see cref="Aging"/>. The seconds are never rounded, so exactly half
-    /// and exactly the normal are both aging.
+    /// and exactly the normal are both aging. <paramref name="paused"/> is time the card
+    /// was paused in the column, left out of its age.
     /// </summary>
     public static string AgeBand(
-        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset read)
+        IReadOnlyDictionary<int, long> normalOf, int statusId, DateTimeOffset enteredAt, DateTimeOffset read,
+        TimeSpan paused = default)
     {
         if (!normalOf.TryGetValue(statusId, out var normal)) return NoNormal;
-        if (PastNormal(normalOf, statusId, enteredAt, read)) return PastNormalBand;
-        return (read - enteredAt).TotalSeconds * 2 < normal ? Healthy : Aging;
+        if (PastNormal(normalOf, statusId, enteredAt, read, paused)) return PastNormalBand;
+        return (read - enteredAt - paused).TotalSeconds * 2 < normal ? Healthy : Aging;
     }
 
     private readonly SemaphoreSlim _one = new(1, 1);

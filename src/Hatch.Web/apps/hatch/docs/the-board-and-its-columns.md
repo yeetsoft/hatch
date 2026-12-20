@@ -994,7 +994,10 @@ same moment on all four.
   flow](flow-wip-and-the-battery) report on the same window and the same projects;
   pressing the sparkline opens the dialog described below.
 - **Oldest in flight** is the longest stay of an issue that has no children and
-  is in flight, as a time such as `14h 20m`, or "none". Under it is how many
+  is in flight, as a time such as `14h 20m`, or "none". A paused issue is not in
+  play, so it is left out, and the time any issue was paused in its column is
+  left out of its stay: the tile reads "none" when every issue in flight is
+  paused. Unpausing brings an issue back at the age it had when it was paused. Under it is how many
   in-flight cards are past normal for their column, in amber with a warning
   sign, or "none past normal". The warning sign and the "N past normal" line
   are pressable, and say where they lead, as "Open the 3 issues past normal".
@@ -1084,8 +1087,9 @@ The dialog draws from the same read as the strip and redraws as it refreshes.
   scale is a count of issues, and a bar's sentence gives the oldest stay and the
   split by age.
 
-  Under the legend is a list of every in-flight issue that has no children,
-  longest stay first. Each row is one link that opens the issue, and shows its
+  Under the legend is a list of every in-flight issue that has no children and is
+  not paused, longest stay first, the stay being the time less any it was paused.
+  A bar from before an issue was paused still counts it. Each row is one link that opens the issue, and shows its
   key and title, its column, and its time in that column. The time is also drawn
   as a bar against the column's normal. Every row shares one scale, and a mark on
   each bar shows where the normal falls, so an issue at twice its normal reads

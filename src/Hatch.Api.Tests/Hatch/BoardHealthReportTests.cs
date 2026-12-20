@@ -1,4 +1,5 @@
 using Hatch.Api.Modules.Hatch;
+using Hatch.Contracts;
 
 namespace Hatch.Api.Tests.Hatch;
 
@@ -55,10 +56,28 @@ public class BoardHealthReportTests
         BoardHealthReport.ClaimEvent[]? claims = null, BoardHealthReport.PreApprovalChange[]? levels = null,
         BoardHealthReport.PullRequestChange[]? prs = null, FlowReport.Question[]? questions = null,
         List<EfHatchStatus>? board = null, int hours = 8, DateTimeOffset? now = null, string[]? keys = null,
-        long[]? leaves = null, Dictionary<int, long>? normals = null, BoardHealthReport.Attention? attention = null) =>
+        long[]? leaves = null, Dictionary<int, long>? normals = null, BoardHealthReport.Attention? attention = null,
+        BoardHealthReport.Pauses? pauses = null) =>
         BoardHealthReport.Fold(
             rows, moves ?? [], claims ?? [], levels ?? [], prs ?? [], questions ?? [], board ?? Board(), hours,
-            now ?? Now, keys?.ToHashSet(), leaves?.ToHashSet() ?? [], normals ?? [], attention);
+            now ?? Now, keys?.ToHashSet(), leaves?.ToHashSet() ?? [], normals ?? [], attention, pauses);
+
+    // ---- pauses ----
+
+    private const int Paused = PriorityLevels.Paused;
+
+    private static PauseHistory.Change Level(long issue, long eventId, DateTimeOffset at, int? from, int? to) =>
+        new(issue, eventId, at, from, to);
+
+    /// <summary>The pauses of issues whose chains are given (the issue first, then each ancestor with its level today), and their level changes.</summary>
+    private static BoardHealthReport.Pauses Pausing(
+        Dictionary<long, (long Id, int? Priority)[]> chains, params PauseHistory.Change[] changes) =>
+        BoardHealthReport.PausesOf(
+            chains.ToDictionary(c => c.Key, c => (IReadOnlyList<(long Id, int? Priority)>)c.Value),
+            changes.ToLookup(c => c.IssueId));
+
+    private static BoardHealthReport.Pauses PausingAlone(long issue, int? today, params PauseHistory.Change[] changes) =>
+        Pausing(new() { [issue] = [(issue, today)] }, changes);
 
     // ---- the axis ----
 
@@ -520,6 +539,250 @@ public class BoardHealthReportTests
         var result = Fold(rows, keys: ["HA"], leaves: [1]);
 
         Assert.Equal(1L, Assert.Single(result.InFlightNow).Row.Id);
+    }
+
+    // ---- pauses: a paused leaf is not in play ----
+
+    [Fact]
+    public void APausedOldest_LeavesTheNextOldestTheNumber_AndTheFirstRow()
+    {
+        var rows = new[] { Issue(1, 3, At(8, 0)), Issue(2, 3, At(10, 0)) };
+        var pauses = PausingAlone(1, Paused, Level(1, 1, At(11, 0), null, Paused));
+
+        var result = Fold(rows, leaves: [1, 2], pauses: pauses);
+
+        Assert.Equal(2 * 3600 + 7 * 60 + 30, result.Bars[23].OldestInFlightSeconds);
+        Assert.Equal(2L, Assert.Single(result.InFlightNow).Row.Id);
+        Assert.Equal(result.Bars[23].OldestInFlightSeconds, result.InFlightNow[0].Seconds);
+    }
+
+    [Fact]
+    public void WhenEveryLeafIsPaused_TheTileReadsNone()
+    {
+        var rows = new[] { Issue(1, 3, At(8, 0)), Issue(2, 3, At(10, 0)) };
+        var pauses = Pausing(
+            new() { [1] = [(1, Paused)], [2] = [(2, Paused)] },
+            Level(1, 1, At(11, 0), null, Paused), Level(2, 2, At(11, 0), null, Paused));
+
+        var result = Fold(rows, leaves: [1, 2], normals: new() { [3] = 60 }, pauses: pauses);
+
+        Assert.Null(result.Bars[23].OldestInFlightSeconds);
+        Assert.Equal(0, result.PastNormal);
+        Assert.Empty(result.InFlightNow);
+        Assert.Equal(new BoardHealthReport.Ages(0, 0, 0, 0), result.Bars[23].Ages);
+        Assert.Equal(2, result.Bars[23].InFlight);   // the cumulative flow still counts them
+    }
+
+    [Fact]
+    public void PausingTheOnlyIssuePastNormal_ClearsTheWarning()
+    {
+        var rows = new[] { Issue(1, 3, At(8, 0)), Issue(2, 3, At(12, 0)) };
+        var normals = new Dictionary<int, long> { [3] = 3600 };
+        var pauses = PausingAlone(1, Paused, Level(1, 1, At(11, 0), null, Paused));
+
+        Assert.Equal(1, Fold(rows, leaves: [1, 2], normals: normals).PastNormal);
+
+        var result = Fold(rows, leaves: [1, 2], normals: normals, pauses: pauses);
+        Assert.Equal(0, result.PastNormal);
+        Assert.Equal(0, result.Bars[23].Ages.PastNormal);
+        Assert.DoesNotContain(result.InFlightNow, r => r.Band == "pastNormal");
+    }
+
+    [Fact]
+    public void AnIssueUnpaused_ComesBackAtTheAgeItHadWhenPaused_AndTheTimePausedStaysOut()
+    {
+        // Entered 08:00, paused 09:00 to 11:00, read at 12:07:30: 4h07m30s stood, 2h paused.
+        var rows = new[] { Issue(1, 3, At(8, 0)) };
+        var pauses = PausingAlone(
+            1, null, Level(1, 1, At(9, 0), null, Paused), Level(1, 2, At(11, 0), Paused, null));
+
+        var result = Fold(rows, leaves: [1], pauses: pauses);
+
+        var row = Assert.Single(result.InFlightNow);
+        Assert.Equal(2 * 3600 + 7 * 60 + 30, row.Seconds);
+        Assert.Equal(At(8, 0), row.Opens);   // the true entry
+        Assert.Equal(row.Seconds, result.Bars[23].OldestInFlightSeconds);
+    }
+
+    [Fact]
+    public void AnIssueThatStoodThreeDaysPaused_ReadsOnlyTheTwoHoursItWasPlayed()
+    {
+        var entered = Now.AddDays(-3).AddHours(-2);
+        var rows = new[] { new BoardHealthReport.Issue(Row(1, 3, entered.AddDays(-1)), null, false) };
+        var moves = new[] { Move(1, 1, entered, 2, 3) };
+        var pauses = PausingAlone(
+            1, null,
+            Level(1, 2, entered.AddHours(1), null, Paused), Level(1, 3, entered.AddHours(1).AddDays(3), Paused, null));
+
+        var result = Fold(rows, moves, leaves: [1], pauses: pauses, normals: new() { [3] = 3 * 3600 });
+
+        var row = Assert.Single(result.InFlightNow);
+        Assert.Equal(7200, row.Seconds);          // 3d2h stood, 3d paused
+        Assert.Equal(entered, row.Opens);
+        Assert.Equal("aging", row.Band);          // 2h of a 3h normal: past half, not past the normal
+        Assert.Equal(7200, result.Bars[23].OldestInFlightSeconds);
+    }
+
+    [Fact]
+    public void APauseHalfwayThroughTheWindow_IsCountedByTheBarsBeforeIt_AndNotByTheOnesAfter()
+    {
+        // Bar k reads at 04:40 plus 20 minutes a bar. The pause starts at 09:00, which is bar 13's read.
+        var rows = new[] { Issue(1, 3, At(6, 0)) };
+        var pauses = PausingAlone(1, Paused, Level(1, 1, At(9, 0), null, Paused));
+
+        var paused = Fold(rows, leaves: [1], pauses: pauses);
+        var plain = Fold(rows, leaves: [1]);
+
+        Assert.Equal(2 * 3600 + 40 * 60, paused.Bars[12].OldestInFlightSeconds);   // read 08:40
+        Assert.Equal(1, paused.Bars[12].Ages.NoNormal);
+        for (var k = 13; k < 24; k++)
+        {
+            Assert.Null(paused.Bars[k].OldestInFlightSeconds);
+            Assert.Equal(0, paused.Bars[k].Ages.NoNormal);
+        }
+
+        for (var k = 0; k < 24; k++)
+        {
+            Assert.Equal(plain.Bars[k].InFlight, paused.Bars[k].InFlight);
+            Assert.Equal(plain.Bars[k].Waiting, paused.Bars[k].Waiting);
+            Assert.Equal(plain.Bars[k].Done, paused.Bars[k].Done);
+        }
+    }
+
+    [Fact]
+    public void ABarAfterTheUnpause_CountsTheIssueAtItsPlayedAge()
+    {
+        // Entered 06:00, paused 07:00 to 09:00. Bars read at 04:40 + 20 minutes a bar.
+        var rows = new[] { Issue(1, 3, At(6, 0)) };
+        var pauses = PausingAlone(1, null, Level(1, 1, At(7, 0), null, Paused), Level(1, 2, At(9, 0), Paused, null));
+
+        var result = Fold(rows, leaves: [1], pauses: pauses);
+
+        Assert.Equal(40 * 60, result.Bars[6].OldestInFlightSeconds);     // read 06:40, before the pause
+        Assert.Null(result.Bars[7].OldestInFlightSeconds);                // read 07:00, paused from then
+        Assert.Null(result.Bars[12].OldestInFlightSeconds);               // read 08:40, still paused
+        Assert.Equal(3600, result.Bars[13].OldestInFlightSeconds);        // read 09:00, unpaused at that instant: 3h stood, 2h paused
+        Assert.Equal(2 * 3600, result.Bars[16].OldestInFlightSeconds);    // read 10:00: 4h stood, 2h paused
+    }
+
+    [Fact]
+    public void AnIssueUnderAPausedEpic_IsLeftOutTheSameWay()
+    {
+        var rows = new[] { Issue(1, 3, At(8, 0), parent: 2), Issue(2, 3, At(7, 0), type: "epic") };
+        var pauses = Pausing(
+            new() { [1] = [(1, null), (2, Paused)] },
+            Level(2, 1, At(9, 0), null, Paused));
+
+        var result = Fold(rows, leaves: [1], normals: new() { [3] = 60 }, pauses: pauses);
+
+        Assert.Empty(result.InFlightNow);
+        Assert.Equal(0, result.PastNormal);
+        Assert.Null(result.Bars[23].OldestInFlightSeconds);
+        Assert.Equal(40 * 60, result.Bars[12].OldestInFlightSeconds);   // read 08:40, before the epic was paused
+        Assert.Null(result.Bars[13].OldestInFlightSeconds);
+    }
+
+    [Fact]
+    public void ThePausesNeverChange_TheCumulativeFlowsCounts()
+    {
+        var rows = new[]
+        {
+            Issue(1, 3, At(8, 0)), Issue(2, 3, At(9, 0), parent: 4), Issue(3, 4, At(7, 0)), Issue(4, 3, At(6, 0), type: "epic"),
+            Issue(5, 1, At(5, 0)), Issue(6, 5, At(5, 0)),
+        };
+        var pauses = Pausing(
+            new() { [1] = [(1, Paused)], [2] = [(2, null), (4, Paused)], [3] = [(3, null)] },
+            Level(1, 1, At(9, 0), null, Paused), Level(4, 2, At(10, 0), null, Paused));
+
+        var plain = Fold(rows, leaves: [1, 2, 3, 5, 6]);
+        var paused = Fold(rows, leaves: [1, 2, 3, 5, 6], pauses: pauses);
+
+        Assert.Equal(plain.Bars.Select(b => (b.InFlight, b.Waiting, b.Done, b.Moved)), paused.Bars.Select(b => (b.InFlight, b.Waiting, b.Done, b.Moved)));
+        Assert.Equal(plain.Bars.Select(b => (b.WaitingPullRequests, b.WaitingQuestions)), paused.Bars.Select(b => (b.WaitingPullRequests, b.WaitingQuestions)));
+    }
+
+    [Fact]
+    public void ThePausedFirstRow_StillEqualsTheLastBarsOldest_AndPastNormalRowsStillNumberPastNormal()
+    {
+        var rows = new[] { Issue(1, 3, At(6, 0)), Issue(2, 3, At(8, 0)), Issue(3, 3, At(10, 0)), Issue(4, 3, At(11, 0)) };
+        var normals = new Dictionary<int, long> { [3] = 3600 };
+        var pauses = PausingAlone(1, Paused, Level(1, 1, At(7, 0), null, Paused));
+
+        var result = Fold(rows, leaves: [1, 2, 3, 4], normals: normals, pauses: pauses);
+
+        Assert.Equal([2L, 3, 4], result.InFlightNow.Select(r => r.Row.Id));
+        Assert.Equal(result.Bars[23].OldestInFlightSeconds, result.InFlightNow[0].Seconds);
+        Assert.Equal(result.PastNormal, result.InFlightNow.Count(r => r.Band == "pastNormal"));
+        Assert.Equal(result.PastNormal, result.Bars[23].Ages.PastNormal);
+    }
+
+    [Fact]
+    public void TheCountedAgeSortsTheList_NotTheEntry()
+    {
+        // Issue 1 entered first but was paused two hours of it, so issue 2 has played longer.
+        var rows = new[] { Issue(1, 3, At(8, 0)), Issue(2, 3, At(9, 0)) };
+        var pauses = PausingAlone(1, null, Level(1, 1, At(8, 30), null, Paused), Level(1, 2, At(10, 30), Paused, null));
+
+        var result = Fold(rows, leaves: [1, 2], pauses: pauses);
+
+        Assert.Equal([2L, 1], result.InFlightNow.Select(r => r.Row.Id));
+        Assert.Equal(At(8, 0), result.InFlightNow[1].Opens);
+        Assert.Equal(result.Bars[23].OldestInFlightSeconds, result.InFlightNow[0].Seconds);
+    }
+
+    // ---- pauses: what the read must fetch ----
+
+    [Fact]
+    public void PauseNeeds_IsTheEarliestEntryOfEachLeafInFlightAtSomeRead()
+    {
+        // Issue 1 entered the work column at 06:00 after a move; issue 2 stands there since 09:00.
+        var rows = new[] { Issue(1, 3, At(1, 0)), Issue(2, 3, At(9, 0)) };
+        var moves = new[] { Move(1, 1, At(6, 0), 2, 3) };
+
+        var needs = BoardHealthReport.PauseNeeds(rows, moves, Board(), 8, Now, null, new HashSet<long> { 1, 2 });
+
+        Assert.Equal(At(6, 0), needs[1]);
+        Assert.Equal(At(9, 0), needs[2]);
+    }
+
+    [Fact]
+    public void PauseNeeds_SkipsParents_RowsOutOfScope_AndIssuesNotInFlightAtAnyRead()
+    {
+        var rows = new[]
+        {
+            Issue(1, 3, At(8, 0)),                 // a parent: not a leaf
+            Issue(2, 3, At(8, 0), key: "OTH"),     // out of scope
+            Issue(3, 1, At(8, 0)),                 // waiting
+            Issue(4, 5, At(8, 0)),                 // done
+            Issue(5, 3, At(8, 0)),                 // the one that counts
+        };
+
+        var needs = BoardHealthReport.PauseNeeds(rows, [], Board(), 8, Now, new HashSet<string> { "HA" }, new HashSet<long> { 2, 3, 4, 5 });
+
+        Assert.Equal([5L], needs.Keys);
+    }
+
+    [Fact]
+    public void PauseNeeds_ReadsAStretchThatEndedInsideTheWindow_ButNotOneThatEndedBeforeIt()
+    {
+        var rows = new[] { Issue(1, 5, At(1, 0)), Issue(2, 5, At(1, 0)) };
+        var moves = new[]
+        {
+            Move(1, 1, At(2, 0), 2, 3), Move(1, 2, At(3, 0), 3, 5),   // in flight 02:00-03:00, before the window (04:20)
+            Move(2, 3, At(5, 0), 2, 3), Move(2, 4, At(6, 0), 3, 5),   // in flight 05:00-06:00, inside it
+        };
+
+        var needs = BoardHealthReport.PauseNeeds(rows, moves, Board(), 8, Now, null, new HashSet<long> { 1, 2 });
+
+        Assert.Equal([2L], needs.Keys);
+        Assert.Equal(At(5, 0), needs[2]);
+    }
+
+    [Fact]
+    public void PauseNeeds_IsEmpty_WithNothingInFlight()
+    {
+        Assert.Empty(BoardHealthReport.PauseNeeds([Issue(1, 2, At(8, 0))], [], Board(), 8, Now, null, new HashSet<long> { 1 }));
+        Assert.Empty(BoardHealthReport.PauseNeeds([], [], Board(), 8, Now, null, new HashSet<long>()));
     }
 
     // ---- waiting on you: questions ----

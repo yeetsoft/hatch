@@ -92,6 +92,16 @@ public class BoardHealthControllerTests
             await Db.SaveChangesAsync();
         }
 
+        /// <summary>Sets an issue's own priority and writes the event that says so, as the issue route does.</summary>
+        public async Task SetPriorityAsync(EfHatchIssue issue, int? priority, DateTimeOffset at)
+        {
+            await EventAsync(
+                issue, EfHatchIssueEvent.PriorityChanged,
+                $"{{\"from\":\"{PriorityLevels.OwnName(issue.Priority)}\",\"to\":\"{PriorityLevels.OwnName(priority)}\"}}", at);
+            issue.Priority = priority;
+            await Db.SaveChangesAsync();
+        }
+
         public async Task<EfHatchComment> AskAsync(EfHatchIssue issue, DateTimeOffset at)
         {
             var question = new EfHatchComment
@@ -444,6 +454,57 @@ public class BoardHealthControllerTests
         Assert.Equal("noNormal", row.Band);
         Assert.Null(row.NormalSeconds);
         Assert.Equal(new BoardHealthAgesDto(0, 0, 0, 1), answer.Bars[^1].Ages);
+    }
+
+    [Fact]
+    public async Task APausedIssue_LeavesTheTileAndTheList_ButNotTheCumulativeFlowsCount()
+    {
+        var h = await NewAsync();
+        await h.GiveNormalsAsync();
+        var old = await h.FileTitledAsync("the oldest", h.Doing, At(8, 0));
+        var next = await h.FileTitledAsync("the next", h.Doing, At(11, 30));
+        var before = Value(await h.Health.GetBoardHealth(null, null, default));
+        Assert.Equal("the oldest", before.InFlightIssues[0].Title);
+        Assert.Equal(1, before.PastNormal);
+
+        await h.SetPriorityAsync(old, PriorityLevels.Paused, At(11, 0));
+
+        var answer = Value(await h.Health.GetBoardHealth(null, null, default));
+        var first = Assert.Single(answer.InFlightIssues);
+        Assert.Equal($"AER-{next.Number}", first.Key);
+        Assert.Equal(37 * 60 + 30, first.Seconds);
+        Assert.Equal(first.Seconds, answer.Bars[^1].OldestInFlightSeconds);
+        Assert.Equal(0, answer.PastNormal);   // the only issue past normal is paused
+        Assert.Equal(0, answer.Bars[^1].Ages.PastNormal);
+        Assert.Equal(before.Bars[^1].InFlight, answer.Bars[^1].InFlight);
+        Assert.Equal(2, answer.Bars[^1].InFlight);
+
+        // Before the pause the oldest still counts, at the age it had.
+        Assert.Equal(2 * 3600 + 40 * 60, answer.Bars[^6].OldestInFlightSeconds);   // the bar read at 10:40
+    }
+
+    [Fact]
+    public async Task AnIssueUnderAPausedEpic_IsLeftOut_AndAnUnpausedOneReturnsAtItsPlayedAge()
+    {
+        var h = await NewAsync();
+        var epic = await h.FileTitledAsync("the epic", h.Doing, At(7, 0));
+        epic.Type = "epic";
+        var child = await h.FileTitledAsync("the child", h.Doing, At(8, 0));
+        child.ParentId = epic.Id;
+        await h.Db.SaveChangesAsync();
+        await h.SetPriorityAsync(epic, PriorityLevels.Paused, At(9, 0));
+
+        var paused = Value(await h.Health.GetBoardHealth(null, null, default));
+        Assert.Empty(paused.InFlightIssues);
+        Assert.Null(paused.Bars[^1].OldestInFlightSeconds);
+
+        await h.SetPriorityAsync(epic, null, At(11, 0));
+
+        var back = Value(await h.Health.GetBoardHealth(null, null, default));
+        var row = Assert.Single(back.InFlightIssues);
+        Assert.Equal("the child", row.Title);
+        Assert.Equal(At(8, 0), row.EnteredAt);
+        Assert.Equal(2 * 3600 + 7 * 60 + 30, row.Seconds);   // 4h07m30s stood, 2h paused
     }
 
     [Fact]
