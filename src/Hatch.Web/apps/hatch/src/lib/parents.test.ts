@@ -75,6 +75,7 @@ describe('parentCandidates', () => {
     expect(board[0].type).toBe('ambition');
     expect(parentCandidates(board, 'HATCH', 'ambition')).toEqual([]);
     expect(parentCandidates(board, 'HATCH', 'brainstorm')).toEqual([]);
+    expect(parentCandidates(board, 'HATCH', 'screening')).toEqual([]);
   });
 
   it('offers cards from every project, whatever the project', () => {
@@ -138,6 +139,7 @@ describe('parentHint', () => {
   it('says an ambition takes no parent, and offers an epic its ambitions', () => {
     expect(parentHint('ambition')).toBe('An ambition takes no parent.');
     expect(parentHint('brainstorm')).toBe('A brainstorm takes no parent.');
+    expect(parentHint('screening')).toBe('A screening takes no parent.');
     expect(parentHint('epic')).toBe('An epic hangs under an epic, a reflection or an ambition, in any project.');
   });
 

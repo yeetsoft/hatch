@@ -14,6 +14,7 @@ public class ChatTypeEmojiTests
     [InlineData("bug", "🪲")]
     [InlineData("reflection", "💭")]
     [InlineData("brainstorm", "💡")]
+    [InlineData("screening", "🔍")]
     public void WithNoPattern_EachTypeIsItsStandardEmoji_AndItsName(string type, string emoji)
     {
         Assert.Equal($"{emoji} {type}", ChatTypeEmoji.For(type, null));
