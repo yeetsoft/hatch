@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awaitingHuman } from './awaitsHuman';
+import { awaitingHuman, humanWorkBeneath } from './awaitsHuman';
 import type { HumanWork, IssueCard, Status } from '../types';
 
 const TODO = 1;
@@ -118,5 +118,59 @@ describe('awaitingHuman', () => {
 
   it('is empty for no cards', () => {
     expect(awaiting([])).toEqual([]);
+  });
+});
+
+const beneath = (cards: IssueCard[], key: string) => humanWorkBeneath(cards, statuses, key).map((c) => c.key);
+
+describe('humanWorkBeneath', () => {
+  it('finds a human task under an agent story under an agent epic', () => {
+    const cards = [card('E', TODO, null), card('S', TODO, 'E'), card('T', TODO, 'S', 'human')];
+    expect(beneath(cards, 'E')).toEqual(['T']);
+  });
+
+  it('returns a human story alone, and its tasks when asked by the story', () => {
+    const cards = [
+      card('E', TODO, null),
+      card('S', TODO, 'E', 'human'),
+      card('T1', TODO, 'S', 'human'),
+      card('T2', TODO, 'S', 'human'),
+    ];
+    expect(beneath(cards, 'E')).toEqual(['S']);
+    expect(beneath(cards, 'S')).toEqual(['T1', 'T2']);
+  });
+
+  it('skips a done, won\'t-do or deferred human card', () => {
+    const cards = [
+      card('E', TODO, null),
+      card('A', DONE, 'E', 'human'),
+      card('B', DROPPED, 'E', 'human'),
+      card('C', SHELVED, 'E', 'human'),
+    ];
+    expect(beneath(cards, 'E')).toEqual([]);
+  });
+
+  it('walks through a settled card to the open human work under it', () => {
+    expect(beneath([card('E', TODO, null), card('S', DONE, 'E'), card('T', TODO, 'S', 'human')], 'E')).toEqual(['T']);
+    expect(beneath([card('E', TODO, null), card('S', DONE, 'E', 'human'), card('T', TODO, 'S', 'human')], 'E')).toEqual(['T']);
+  });
+
+  it('does not return local work', () => {
+    expect(beneath([card('E', TODO, null), card('T', TODO, 'E', 'local')], 'E')).toEqual([]);
+  });
+
+  it('returns cards in the order given, not the order the walk met them', () => {
+    const cards = [
+      card('E', TODO, null),
+      card('S2', TODO, 'E'),
+      card('T2', TODO, 'S2', 'human'),
+      card('T1', TODO, 'E', 'human'),
+    ];
+    expect(beneath(cards, 'E')).toEqual(['T2', 'T1']);
+  });
+
+  it('is empty for an unknown key and for a parent cycle of agent cards', () => {
+    expect(beneath([card('E', TODO, null), card('T', TODO, 'E', 'human')], 'GONE')).toEqual([]);
+    expect(beneath([card('A', TODO, 'B'), card('B', TODO, 'A')], 'A')).toEqual([]);
   });
 });

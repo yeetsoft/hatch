@@ -60,3 +60,56 @@ export function awaitingHuman(cards: IssueCard[], statuses: Status[]): Set<strin
   }
   return awaiting;
 }
+
+/**
+ * The open human-work cards nearest beneath `key`, at any depth, in the order
+ * `cards` holds them.
+ *
+ * It answers "what human work is waiting beneath this issue" for the peek and
+ * the issue page, and is a module for the same reason `awaitingHuman` is: the
+ * test run can ask it with plain cards.
+ *
+ * "Nearest" means no other open human-work card stands between the card and
+ * `key`. The walk goes down generation by generation and stops at a card it
+ * returns, so a human story under an agent epic is returned alone and its own
+ * tasks are left out; ask with the story's key to get them. A settled card
+ * (done, won't do or deferred) and an agent or local card are walked through,
+ * so a human task under a done story is still found. `local` is somebody
+ * working outside the runners, not a person the runners wait on, so it is
+ * never returned.
+ *
+ * `key` itself is never returned, an unknown key returns nothing, and a card
+ * is walked once, so a parent cycle ends rather than spins. The result is the
+ * cards filtered in their given order, not the order the walk met them.
+ */
+export function humanWorkBeneath(cards: IssueCard[], statuses: Status[], key: string): IssueCard[] {
+  const statusById = new Map<number, Status>();
+  for (const status of statuses) statusById.set(status.id, status);
+
+  const open = (card: IssueCard) => !isSettled(statusById.get(card.statusId));
+
+  const children = new Map<string, IssueCard[]>();
+  for (const card of cards) {
+    if (card.parentKey === null) continue;
+    const siblings = children.get(card.parentKey);
+    if (siblings) siblings.push(card);
+    else children.set(card.parentKey, [card]);
+  }
+
+  const seen = new Set<string>([key]);
+  const found = new Set<string>();
+  let generation = [key];
+  while (generation.length > 0) {
+    const next: string[] = [];
+    for (const parentKey of generation) {
+      for (const child of children.get(parentKey) ?? []) {
+        if (seen.has(child.key)) continue;
+        seen.add(child.key);
+        if (open(child) && isHumanWork(child.humanWork)) found.add(child.key);
+        else next.push(child.key);
+      }
+    }
+    generation = next;
+  }
+  return cards.filter((card) => found.has(card.key));
+}
